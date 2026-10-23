@@ -23,11 +23,28 @@ KEY_NORMALIZERS: tuple[str, ...] = (
 )
 
 
+def cell_text(value) -> str:
+    """The canonical text of one cell. An integral float is written as the integer it is:
+    a numeric column read natively (a machine download, ``csv_io`` without ``dtype=str``)
+    is upcast to float by any blank cell, and ``str(21.0)`` = "21.0" would never match the
+    "21" the other source holds (T-11 lane: 0 of 88 invoices matched)."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def series_text(s: pd.Series) -> pd.Series:
+    """:func:`cell_text` over a column, as pandas ``string`` (NaN stays missing)."""
+    if pd.api.types.is_float_dtype(s):
+        return s.map(lambda v: v if pd.isna(v) else cell_text(float(v))).astype("string")
+    return s.astype("string")
+
+
 def normalize_key_value(value, ops: list[str]):
     """Apply the requested normalizers to ONE key cell. NaN passes through unchanged."""
     if pd.isna(value):
         return value
-    s = str(value)
+    s = cell_text(value)
     for op in ops:
         if op in ("trim", "strip"):
             s = s.strip()

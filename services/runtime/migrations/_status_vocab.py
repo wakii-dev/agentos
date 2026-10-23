@@ -153,8 +153,13 @@ VOCAB: dict[str, dict[str, Enum]] = {
     "edge_jobs": {
         # 'op' is REMOVED on purpose (B 2026-10-14 §3): there is no interpreter on
         # the user's machine; deterministic ops run in the cluster.
+        # spec teach-recorded-workflow-e2e D-14: 'replay_test' (a trial replay of a
+        # taught step — linked to edge_test_replays, no run), 'session_probe' (is the
+        # login still alive on that machine? — linked to device_session_probes) and
+        # 'open_login' (open the sign-in page for the owner). Widened on existing
+        # databases by migrations/edge_jobs_teach_kinds.
         "kind": Enum(("replay_web", "record_web", "file_read", "file_write",
-                      "desktop_action")),
+                      "desktop_action", "replay_test", "session_probe", "open_login")),
         "status": Enum(("queued", "leased", "running", "succeeded", "failed",
                         "degraded", "resolved", "cancelled")),
     },
@@ -173,6 +178,29 @@ VOCAB: dict[str, dict[str, Enum]] = {
     "edge_standing_approvals": {
         "status": Enum(("active", "revoked", "invalidated"),
                        name="chk_edge_standing_status"),
+    },
+    # spec teach-recorded-workflow-e2e D-14 — one module per table under migrations/.
+    "workflow_param_sets": {
+        "status": Enum(("active", "archived"), name="chk_workflow_param_sets_status"),
+        "login_policy": Enum(("fresh", "shared"), name="chk_workflow_param_sets_login"),
+    },
+    "edge_test_replays": {
+        "verdict": Enum(("pending", "pass", "fail", "error"),
+                        name="chk_edge_test_replays_verdict"),
+    },
+    "device_session_probes": {
+        "result": Enum(("pending", "ok", "login_required", "offline", "error"),
+                       name="chk_device_session_probes_result"),
+        "profile_mode": Enum(("default", "isolated"),
+                             name="chk_device_session_probes_profile"),
+    },
+    "notify_recipients": {
+        "role": Enum(("owner", "extra"), name="chk_notify_recipients_role"),
+        "status": Enum(("active", "removed"), name="chk_notify_recipients_status"),
+    },
+    "run_summaries": {
+        "narrative_status": Enum(("verified", "held", "none"),
+                                 name="chk_run_summaries_narrative"),
     },
     "approvals": {
         "status": Enum(("pending", "approved", "rejected")),

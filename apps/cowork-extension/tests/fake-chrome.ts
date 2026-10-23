@@ -41,6 +41,10 @@ export type FakeChrome = {
   fromHost(frame: unknown): void;
   /** The tab `tabs.query({active})` would answer — must never be recorded. */
   readonly activeTab: number;
+  /** `tabs.remove` tab ids, in order. */
+  removed: number[];
+  /** What `Page.captureScreenshot` answers as `data` (absent ⇒ `{}`). */
+  screenshot?: string;
 };
 
 let nextTab = 100;
@@ -73,6 +77,7 @@ export function installFakeChrome(): FakeChrome {
     tabs: new Set<number>(),
     connects: 0,
     activeTab: 99,
+    removed: [],
     emit(tabId, method, params) {
       for (const listener of [...onEvent]) {
         listener({ tabId }, method, params);
@@ -108,6 +113,10 @@ export function installFakeChrome(): FakeChrome {
       async query() {
         return [{ id: fake.activeTab }];
       },
+      async remove(id: number) {
+        fake.removed.push(id);
+        fake.tabs.delete(id);
+      },
     },
     windows: {
       async update(id: number, props: { focused?: boolean }) {
@@ -135,6 +144,9 @@ export function installFakeChrome(): FakeChrome {
         if (method === "Runtime.evaluate") {
           const expression = String((params as { expression?: string } | undefined)?.expression ?? "");
           return { result: { value: fake.evaluate ? fake.evaluate(expression) : "installed" } };
+        }
+        if (method === "Page.captureScreenshot" && fake.screenshot !== undefined) {
+          return { data: fake.screenshot };
         }
         if (method === "Page.getFrameTree" && fake.pageUrl) {
           return { frameTree: { frame: { url: fake.pageUrl } } };

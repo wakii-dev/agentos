@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, Route, RouterProvider, createRoutesFromElements, useParams } from "react-router-dom";
 import { WizardFlow } from "@/components/wizard/WizardFlow";
 import { useTeachSession } from "@/components/teach/useTeachSession";
 import { api } from "@/lib/api";
+import { ApiError } from "@/lib/http";
 import { workforceApi } from "@/lib/workforceApi";
 
 vi.mock("@/lib/api", () => ({
@@ -150,5 +151,23 @@ describe("step 5 activated workflow", () => {
 
     expect(await screen.findByText("Quy trình này không lấy dữ liệu từ portal.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Dạy lại thao tác" })).toBeNull();
+  });
+
+  /**
+   * D-13 (S2-I1 REQUEST R4): biểu mẫu ghi QUA `teach.patchDraft` — kèm `draft_version` đang
+   * giữ; cửa kia ghi trước (409 `draft_version_stale`) ⇒ nạp lại bản nháp thay vì đè. Đỏ khi
+   * `WizardFlow` quay lại `api.patchDraft(sessionId, body)` (không version, không nạp lại).
+   */
+  it("ghi của biểu mẫu kèm draft_version; 409 ⇒ nạp lại bản nháp", async () => {
+    vi.mocked(api.getDraft).mockResolvedValue({ data: { name: "Bản nháp", phase: "intake", draft_version: 5 } });
+    vi.mocked(api.patchDraft).mockRejectedValue(new ApiError(409, "Conflict", JSON.stringify({ detail: "draft_version_stale" })));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter(createRoutesFromElements(
+      <Route path="/workflows/new/:sessionId" element={<WizardHarness sessionId="session-3" />} />,
+    ), { initialEntries: ["/workflows/new/session-3"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    await waitFor(() => expect(api.patchDraft).toHaveBeenCalledWith("session-3", { phase: "propose", draft_version: 5 }));
+    await waitFor(() => expect(vi.mocked(api.getDraft).mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 });

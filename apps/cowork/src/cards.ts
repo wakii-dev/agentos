@@ -16,6 +16,8 @@
  *    `options[]` (which the server builds from `definition_json.next_steps`), so
  *    this module never invents a follow-up action.
  */
+import type { ChatCard as ContractChatCard } from "../../../contracts/generated/ts/schemas";
+
 import { type FormSpec, isFormField } from "./form";
 
 /**
@@ -159,6 +161,13 @@ export interface HeldCard {
   readonly text: string;
 }
 
+/**
+ * `run_result` — the end-of-shift summary (spec teach-recorded-workflow-e2e
+ * R-14), the generated contract type itself (`chat-card.schema.json`): numbers
+ * computed by code, a narrative only when the server verified it.
+ */
+export type RunResultCard = Extract<ContractChatCard, { card: "run_result" }>;
+
 export type ChatCard =
   | ThinkingCard
   | CitationCard
@@ -168,9 +177,10 @@ export type ChatCard =
   | ConfirmCard
   | RunStatusCard
   | ApprovalCard
-  | HeldCard;
+  | HeldCard
+  | RunResultCard;
 
-/** The nine card kinds, in the order plan §2.3 lists them. */
+/** The nine card kinds of plan §2.3, then `run_result` (teach-recorded-workflow-e2e R-14). */
 export const CHAT_CARD_KINDS = [
   "thinking",
   "citation",
@@ -181,6 +191,7 @@ export const CHAT_CARD_KINDS = [
   "run_status",
   "approval",
   "held",
+  "run_result",
 ] as const;
 
 export type ChatCardKind = (typeof CHAT_CARD_KINDS)[number];
@@ -249,8 +260,20 @@ export function isChatCard(value: unknown): value is ChatCard {
         typeof value.state === "string" &&
         isStringOrNull(value.approver_display ?? null)
       );
+    case "run_result":
+      return (
+        typeof value.run_id === "string" &&
+        isRecord(value.numbers) &&
+        isRecord(value.numbers.counts) &&
+        Object.values(value.numbers.counts).every((n) => typeof n === "number") &&
+        ["verified", "held", "none"].includes(String(value.narrative_status)) &&
+        // The server ships a narrative ONLY when verified (AD-S1I-2); the
+        // published schema cannot say so, so the client refuses anything else.
+        (value.narrative_status === "verified" ? typeof value.narrative === "string" : value.narrative == null) &&
+        Array.isArray(value.artifacts)
+      );
     default:
-      // A tenth card kind: unknown, so not rendered — and not an error.
+      // An eleventh card kind: unknown, so not rendered — and not an error.
       return false;
   }
 }

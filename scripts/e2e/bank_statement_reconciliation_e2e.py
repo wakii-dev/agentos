@@ -184,7 +184,7 @@ def pick_activation_owner(api, body) -> tuple[str, str]:
         return (str(chosen.get("worker_id") or ""),
                 f"dùng nhân viên số có sẵn: {chosen.get('display_name')!r}")
     r = api("POST", "/api/workers",
-            json={"display_name": f"An Đối Soát E2E {int(time.time())}"})
+            json={"display_name": f"An Đối Soát E{int(time.time())}"})
     created = body(r) if r.ok else {}
     return (str(created.get("worker_id") or ""),
             f"tạo mới qua POST /workers: status={r.status_code} "

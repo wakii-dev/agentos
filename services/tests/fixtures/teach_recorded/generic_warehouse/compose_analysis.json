@@ -1,0 +1,44 @@
+{
+  "_comment": "Second-domain analysis double (test fixture only, synthetic): proves the composer builds the SAME structure for a non-finance process. Stands in for the real-model analysis.",
+  "_description": "Cuối tuần tôi vào phần mềm kho, đăng nhập từng kho (Bắc, Trung, Nam) và xuất file tồn kho; bỏ hàng ngừng kinh doanh, cộng theo kho và mã hàng. Rồi tải sổ kho từ hệ thống kế toán nội bộ, đổi tên cột cho khớp, đối chiếu tồn thực tế với sổ, xuất file chênh lệch và nhắn tôi kết quả.",
+  "domain_detected": "supply_chain",
+  "confidence": 0.85,
+  "summary": "Xuất tồn kho từng kho, gộp, đối chiếu với sổ kho và báo chênh lệch",
+  "data_sources": [
+    {"name": "Tồn kho từng kho", "type": "file", "role": "input",
+     "access_method": "device_recording", "target_url": "https://wms.example.test/login",
+     "description": "Đăng nhập phần mềm kho cho từng kho và xuất file tồn",
+     "iterate": {"key": "Mã kho", "label": "Kho", "values": [
+       {"label": "Kho Bắc", "value": "KHO-A"}, {"label": "Kho Trung", "value": "KHO-B"},
+       {"label": "Kho Nam", "value": "KHO-C"}]}},
+    {"name": "Sổ kho", "type": "file", "role": "input",
+     "access_method": "device_recording", "target_url": "https://ledger.example.test/stock",
+     "description": "Tải sổ kho từ hệ thống kế toán nội bộ"},
+    {"name": "File chênh lệch tồn kho", "type": "file", "role": "output", "format": "xlsx",
+     "description": "Danh sách mặt hàng lệch"}
+  ],
+  "business_rules": [
+    {"id": "BR-01", "condition": "Mặt hàng ngừng kinh doanh", "action": "Bỏ khỏi đối chiếu", "priority": 1}
+  ],
+  "decision_points": [],
+  "human_gates": [],
+  "notify": {"requested": true, "quote": "nhắn tôi kết quả", "recipients": []},
+  "detailed_operations": [
+    {"kind": "transform", "applies_to": "Tồn kho từng kho",
+     "description": "Bỏ hàng ngừng kinh doanh, chuẩn hoá mã hàng", "source_br": ["BR-01"],
+     "quote": "bỏ hàng ngừng kinh doanh",
+     "rule": {"type": "filter", "keep": true, "columns": ["Trạng thái"], "operator": "not_contains",
+              "values": ["ngừng"]}},
+    {"kind": "aggregate", "applies_to": "Tồn kho từng kho",
+     "description": "Cộng số lượng tồn theo kho và mã hàng",
+     "quote": "cộng theo kho và mã hàng",
+     "rule": {"type": "aggregate", "group_by": ["Mã kho", "Mã hàng"], "columns": ["Số lượng tồn"],
+              "function": "sum", "as": "Số lượng"}},
+    {"kind": "transform", "applies_to": "Sổ kho", "description": "Đổi tên cột cho khớp tồn kho",
+     "quote": "đổi tên cột cho khớp",
+     "rule": {"type": "rename", "columns": ["Tồn sổ sách"], "values": ["Số lượng"]}},
+    {"kind": "reconcile", "description": "Đối chiếu tồn thực tế với sổ kho theo kho + mã hàng",
+     "quote": "đối chiếu tồn thực tế với sổ"},
+    {"kind": "report", "description": "Xuất file chênh lệch", "quote": "xuất file chênh lệch"}
+  ]
+}

@@ -99,7 +99,7 @@ def unassigned_worker_name(tenant_id: str) -> str:
     if not word[0].isupper():
         word = "T" + word
     name = f"{UNASSIGNED_NAME_PREFIX} {word}"
-    from services.runtime.workers.registry import _validate_display_name
+    from services.runtime.workers.persona_name import validate_persona_name as _validate_display_name
 
     return _validate_display_name(name)
 

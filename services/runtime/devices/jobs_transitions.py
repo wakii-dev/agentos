@@ -27,7 +27,7 @@ import logging
 from typing import Any
 
 from .jobs import (
-    DEGRADE_DEVICE_REVOKED, DEGRADE_TIMEOUT, RESOLVABLE_DEGRADE_REASONS,
+    DEGRADE_DEVICE_REVOKED, DEGRADE_TIMEOUT, RESOLVABLE_DEGRADE_REASONS, RUNLESS_KINDS,
     DeviceJobError, get_job,
 )
 
@@ -100,15 +100,35 @@ def settle_for_run(store: Any, connection: Any, *, run_id: str) -> int:
 
 def _degrade_overdue(store: Any, connection: Any, *, scope_sql: str,
                      params: tuple) -> int:
-    cursor = store._exec(
+    rows = store._fetchall(
         connection,
         "UPDATE edge_jobs SET status = 'degraded', degrade_reason = ?, "
         "finished_at = NOW() "
         f"WHERE ({scope_sql}) AND timeout_at <= NOW() "
-        "  AND status IN ('queued', 'leased', 'running')",
+        "  AND status IN ('queued', 'leased', 'running') RETURNING job_id, kind",
         (DEGRADE_TIMEOUT, *params),
     )
-    return int(getattr(cursor, "rowcount", 0) or 0)
+    _settle_runless(store, connection,
+                    [dict(r)["job_id"] for r in rows if dict(r)["kind"] in RUNLESS_KINDS])
+    return len(rows)
+
+
+def _settle_runless(store: Any, connection: Any, job_ids: list[str]) -> None:
+    """A run-less job that ran out of time settles its evidence row in the SAME
+    transaction (``runless_results.settle``) — the deadline is an outcome too, so a test
+    replay / login check never stays ``pending`` behind a dead job (review DEV-2). The
+    probe notice it may owe is sent by the notice sweep (``session_scheduled_gate``),
+    which reads committed rows; a test replay's teach event is woken best-effort."""
+    if not job_ids:
+        return
+    from ..teach_events import publish
+    from . import runless_results
+
+    for job_id in job_ids:
+        followups = runless_results.settle(store, connection, get_job(
+            store, connection, job_id=job_id))
+        for event in followups.get("teach_events") or []:
+            publish(event)
 
 
 def expire_overdue(store: Any, connection: Any, *, tenant_id: str) -> int:
@@ -164,6 +184,14 @@ def requeue(
     job = get_job(store, connection, job_id=job_id, tenant_id=tenant_id)
     if user_scope is not None and job["user_scope"] != user_scope:
         raise DeviceJobError("Việc này không thuộc về bạn.", reason="not_found")
+    if job["kind"] in RUNLESS_KINDS:
+        # A test replay / login check is settled from its FIRST outcome (its evidence
+        # row moves out of `pending` once — `runless_results.settle`); re-running the
+        # same job would let a later success contradict that row, and clear the pin to
+        # the machine the check is about. The retry is a NEW test replay / check.
+        raise DeviceJobError(
+            "Lần chạy thử / kiểm đăng nhập đã có kết quả — hãy chạy thử hoặc kiểm lại.",
+            reason="conflict")
     if job["status"] != "degraded":
         raise DeviceJobError(
             f"Chỉ việc đang chờ mới chạy lại được (hiện: {job['status']}).",
@@ -187,6 +215,16 @@ def requeue(
             "Việc này đã quá hạn chờ, không chạy lại được.", reason="conflict")
     logger.info("edge job requeued id=%s (was %s)", job_id, reason)
     return get_job(store, connection, job_id=job_id, tenant_id=tenant_id)
+
+
+def fail_degraded(store: Any, connection: Any, *, job_id: str, error: str) -> bool:
+    """End a degraded job that nobody resolved in time (spec teach-recorded-workflow-e2e
+    D-11: a login wait past its bound ⇒ ``login_timeout``). True when it moved."""
+    cursor = store._exec(
+        connection,
+        "UPDATE edge_jobs SET status = 'failed', error = ?, finished_at = NOW() "
+        "WHERE job_id = ? AND status = 'degraded'", (error, job_id))
+    return bool(getattr(cursor, "rowcount", 0))
 
 
 def cancel_for_device(
@@ -218,6 +256,7 @@ __all__ = [
     "RUN_ENDED_STATUSES",
     "cancel_for_device",
     "expire_overdue",
+    "fail_degraded",
     "job_lifecycle",
     "live_run_sql",
     "requeue",

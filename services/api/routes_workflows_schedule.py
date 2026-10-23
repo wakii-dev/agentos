@@ -13,15 +13,14 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import datetime
 from typing import Literal
 from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from ._dataset_read_access import authorize_stored_workflow_schedule
+from ._schedule_preview import SchedulePreviewBody, preview_schedule, schema_relative_defaults
 from .auth import Principal, current_principal, require_permission, tenant_of
 from .config import get_require_temporal
 from .errors import canonical_errors
@@ -48,6 +47,13 @@ def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
     """Delegate to the shared tenant-ownership 404 guard in ``routes_workflows``."""
     from . import routes_workflows
     return routes_workflows._assert_owned(store, wf_id, tenant_id)
+def _audit_schedule(store, p: Principal, event: str, wf_id: str, schedule_id: str,
+                    **payload) -> None:
+    """R-12 "sửa lịch có audit" (review MAP-5): one row per create/update/delete."""
+    store.audit(event_type=event, actor=p.username, tenant_id=tenant_of(p),
+                payload={"workflow_id": wf_id, "schedule_id": schedule_id, **payload})
+
+
 # ── Models ─────────────────────────────────────────────────────
 
 class ScheduleCreateBody(BaseModel):
@@ -68,16 +74,6 @@ class ScheduleUpdateBody(BaseModel):
     # mode flip the route reconciles enabled/cron + the Temporal schedule.
     schedule_mode: Literal["auto", "manual"] | None = None
     schedule: str | None = None
-
-
-class SchedulePreviewBody(BaseModel):
-    """relative-date-inputs (RD-5): preview what a schedule's relative-date inputs
-    resolve to at the NEXT firing. The cron + timezone drive the next-fire instant so
-    the preview matches the actual run (resolving against ``now`` would drift across
-    midnight)."""
-    default_inputs: dict = {}
-    cron_expression: str | None = None
-    timezone: str = "Asia/Ho_Chi_Minh"
 
 
 # ── Helpers ───────────────────────────────────────────────────
@@ -246,10 +242,13 @@ async def create_schedule(wf_id: str, body: ScheduleCreateBody,
 
     with store._conn() as c:
         store._exec(c,
-            "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, enabled, default_inputs, temporal_schedule_id, created_by, tenant_id) "
+            "INSERT INTO workflow_schedules (id, tenant_id, workflow_id, cron_expression, timezone, enabled, default_inputs, temporal_schedule_id, created_by) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",  # tenant: the owner's, fail-closed (TD-1207)
-            (schedule_id, wf_id, body.cron_expression, body.timezone, body.enabled,
-             json.dumps(body.default_inputs), temporal_schedule_id, p.username, tenant_of(p)))
+            (schedule_id, tenant_of(p), wf_id, body.cron_expression, body.timezone,
+             body.enabled, json.dumps(body.default_inputs), temporal_schedule_id, p.username))
+    _audit_schedule(store, p, "schedule.created", wf_id, schedule_id,
+                    cron=body.cron_expression, timezone=body.timezone, enabled=body.enabled,
+                    default_input_keys=sorted(body.default_inputs))
 
     return {"id": schedule_id, "workflow_id": wf_id, "cron_expression": body.cron_expression,
             "timezone": body.timezone, "enabled": body.enabled, "temporal_schedule_id": temporal_schedule_id}
@@ -266,82 +265,12 @@ async def preview_schedule_dates(wf_id: str, body: SchedulePreviewBody,
     firing day's D-1, not today's. Falls back to ``now`` when no cron is supplied
     (e.g. previewing before a schedule exists). Returns only the resolved values +
     the next-fire instant; a malformed token surfaces a 422 (never a wrong date)."""
-    store = _get_store()
-    _assert_owned(store, wf_id, tenant_of(p))
-    tz = (body.timezone or "Asia/Ho_Chi_Minh").strip() or "Asia/Ho_Chi_Minh"
-    try:
-        zone = ZoneInfo(tz)
-    except Exception:
-        from .errors import workflow_problem
-        raise workflow_problem(
-            "INVALID_TIMEZONE",
-            detail=f"Múi giờ '{tz}' không hợp lệ.",
-            detail_en=f"The timezone '{tz}' is not valid.",
-            resolution="Nhập tên múi giờ hợp lệ, ví dụ: Asia/Ho_Chi_Minh, UTC.",
-            resolution_en="Enter a valid timezone name, for example: Asia/Ho_Chi_Minh, UTC.",
-            scope="workflow_schedule", phase="schedule_config",
-            phase_label="Cấu hình lịch chạy", phase_label_en="Schedule configuration",
-            step_name="Xem trước lịch chạy", step_name_en="Preview schedule",
-            step_task="Xác minh múi giờ hợp lệ.",
-            step_task_en="Verify the timezone is valid.",
-            resource_id=wf_id, field="timezone",
-        )
-
-    now = datetime.now(zone)
-    next_fire = now
-    cron = (body.cron_expression or "").strip()
-    if cron:
-        try:
-            from croniter import croniter
-            if not croniter.is_valid(cron):
-                raise ValueError("invalid cron")
-            next_fire = croniter(cron, now).get_next(datetime)
-        except Exception:
-            from .errors import workflow_problem
-            raise workflow_problem(
-                "INVALID_SCHEDULE",
-                detail="Không nhận diện được thời gian chạy từ biểu thức cron đã nhập.",
-                detail_en="The run time could not be determined from the entered cron expression.",
-                resolution="Nhập biểu thức cron hợp lệ gồm 5 phần, ví dụ: 0 8 * * 1-5.",
-                resolution_en="Enter a valid five-part cron expression, for example: 0 8 * * 1-5.",
-                scope="workflow_schedule", phase="schedule_config",
-                phase_label="Cấu hình lịch chạy", phase_label_en="Schedule configuration",
-                step_name="Xem trước lịch chạy", step_name_en="Preview schedule",
-                step_task="Xác minh biểu thức cron hợp lệ.",
-                step_task_en="Verify the cron expression is valid.",
-                resource_id=wf_id, field="cron_expression",
-            )
-
-    from services.runtime.relative_date import is_relative_descriptor, resolve_run_inputs
-    try:
-        resolved_all = resolve_run_inputs(dict(body.default_inputs or {}), next_fire)
-    except ValueError as exc:
-        from .errors import workflow_problem
-        raise workflow_problem(
-            "INVALID_DATE_RANGE",
-            detail=str(exc),
-            detail_en=str(exc),
-            resolution="Kiểm tra lại các giá trị ngày tương đối (ví dụ: 'today', 'last_month')",
-            resolution_en="Check the relative date values (e.g., 'today', 'last_month')",
-            scope="workflow_schedule",
-            phase="schedule_config",
-            phase_label="Cấu hình lịch chạy",
-            phase_label_en="Schedule configuration",
-            step_name="Xem trước lịch chạy",
-            step_name_en="Preview schedule",
-            step_task="Xác minh giá trị ngày hợp lệ",
-            step_task_en="Verify date values are valid",
-            resource_id=wf_id
-        )
-
-    # Surface only the keys that WERE relative descriptors (the date previews) so the
-    # UI renders one preview line per relative input; literals are the user's own.
-    resolved = {
-        k: resolved_all[k]
-        for k, v in (body.default_inputs or {}).items()
-        if is_relative_descriptor(v)
-    }
-    return {"resolved": resolved, "next_fire": next_fire.isoformat(), "timezone": tz}
+    store, tenant_id = _get_store(), tenant_of(p)
+    _assert_owned(store, wf_id, tenant_id)
+    defaults = schema_relative_defaults(store, wf_id, tenant_id)  # MAP-11
+    if defaults:
+        body = body.model_copy(update={"default_inputs": {**defaults, **body.default_inputs}})
+    return preview_schedule(body, resource_id=wf_id)
 
 
 @router.get("/{wf_id}/schedule")
@@ -573,6 +502,10 @@ async def update_schedule(wf_id: str, body: ScheduleUpdateBody,
         params.append(sched["id"])
         with store._conn() as c:
             store._exec(c, f"UPDATE workflow_schedules SET {', '.join(sets)} WHERE id=%s", tuple(params))
+        changed = dict(zip((x.split("=")[0] for x in sets), params))
+        if "default_inputs" in changed:  # business values stay out of the audit row
+            changed["default_inputs"] = sorted(body.default_inputs or {})
+        _audit_schedule(store, p, "schedule.updated", wf_id, sched["id"], changed=changed)
 
     # Return the updated summary including the (possibly changed) run mode so the FE
     # can re-render the completion screen without a second GET.
@@ -660,5 +593,7 @@ async def delete_schedule(wf_id: str,
 
     with store._conn() as c:
         store._exec(c, "DELETE FROM workflow_schedules WHERE id=%s", (sched["id"],))
+    _audit_schedule(store, p, "schedule.deleted", wf_id, sched["id"],
+                    cron=sched.get("cron_expression"), timezone=sched.get("timezone"))
 
     return {"deleted": True, "id": sched["id"]}

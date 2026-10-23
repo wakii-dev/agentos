@@ -132,6 +132,8 @@ def test_build_compiles_the_submit_to_one_edge_dispatch_step_under_its_own_id():
         "level": ACTION_JOB_LEVEL, "expect": "result", "filename": "result.json",
         "content_type": "application/json",
         "dynamic_params": {"full_name": "${doc_nhan_su.next.full_name}"},
+        # teach-recorded R-20a: a one-shot browser job runs in the person's own profile.
+        "profile": {"mode": "default", "key": None, "label": None},
     }
     assert step["retry_policy"] == DEVICE_RETRY_POLICY
     assert step["device_for"]["op_kind"] == "tool_call"
@@ -398,5 +400,6 @@ def test_the_onboarding_lane_double_compiles_to_the_golden_s_steps(monkeypatch):
     assert [s["id"] for s in definition["steps"]] == list(golden["steps"])
     by_id = {s["id"]: s for s in definition["steps"]}
     assert [by_id[k].get("activity") for k in golden["steps"]] == [
-        "mcp_call", None, "edge_dispatch", "mcp_call", None]
+        "mcp_call", None, "edge_dispatch", "mcp_call",
+        "notify_send"]  # teach-recorded-workflow-e2e D-12: notify sends (was noop, TD-0662)
     assert [i["name"] for i in definition["inputs"]] == list(golden["run_inputs"])

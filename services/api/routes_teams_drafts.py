@@ -13,7 +13,7 @@ import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .auth import Principal, current_principal, require_permission
 from ._teams_gates import _intake_structured_enabled_flag, _publish_gate_enabled
@@ -22,11 +22,17 @@ from ._teams_helpers import (
     _get_store,
     _require_session,
 )
+from ._teach_activation_extras import TYPED_KEYS as TYPED_FORM_KEYS
+from ._teach_activation_extras import FormDraftInvalid, merge_form_draft
 from .teams_draft_read_helpers import compute_skill_input_columns, uploaded_samples_projection
 from .routes_teams_draft_delete import delete_router
+from .routes_teach_events import bind_teach_door
+from .teams_session_store import DraftVersionStale
 
 logger = logging.getLogger("agentos.api.routes_teams")
-router = APIRouter(prefix="/teach", tags=["teach"])
+# ``bind_teach_door``: the ``X-AgentOS-Door`` of this request stamps the session
+# events its writes produce (spec teach-recorded-workflow-e2e D-13).
+router = APIRouter(prefix="/teach", tags=["teach"], dependencies=[Depends(bind_teach_door)])
 
 
 # ── 1b. Drafts: list / detail / meta / delete ───────────────────────────────
@@ -49,6 +55,7 @@ def _draft_summary(sess: dict) -> dict:
 async def list_drafts(
     page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=200),
     p: Principal = Depends(require_permission("teams.list")),
+    mine: int = Query(0, ge=0, le=1),
 ) -> dict:
     """R-03: the caller's own team drafts within their tenant, newest first.
 
@@ -61,7 +68,9 @@ async def list_drafts(
     offset = (page - 1) * page_size
     # Admin (platform.admin) sees ALL team drafts across every tenant + owner
     # (test/debug); a non-admin sees ONLY their own (tenant + owner scoped).
-    if p.is_admin:
+    # ``mine=1`` (Cowork "phiên của tôi", D-13) is the owner filter even for an admin.
+    # Compared to 1 (not truthiness): a direct call (the v2 facade) leaves the Query default.
+    if p.is_admin and mine != 1:
         rows, total = store.list_all(limit=page_size, offset=offset)
     else:
         rows, total = store.list_by_owner(tenant_id, p.username, limit=page_size, offset=offset)
@@ -207,6 +216,9 @@ async def get_draft(session_id: str, p: Principal = Depends(current_principal)) 
     """
     tenant_id = _get_tenant_id(p)
     store = _get_store()
+    # D-13: read the sync counters BEFORE the blob — the state handed back is then at
+    # least as new as ``last_event_seq`` (a replay from it may repeat, never skip).
+    sync = store.sync_state(session_id)
     sess = _require_session(session_id, tenant_id, store, actor=p.username, is_admin=p.is_admin)
     team_proposal = sess.get("team_proposal")
     # F-31 / bug 2.3: the badge ("Đề xuất") reads config_draft.recording_id while the
@@ -251,6 +263,9 @@ async def get_draft(session_id: str, p: Principal = Depends(current_principal)) 
         "name": sess.get("name"),
         "phase": sess.get("phase") or "recruit",
         "status": sess.get("status") or "draft",
+        # D-13: optimistic version for PATCH + the event seq this state already folds in.
+        "draft_version": sync[0] if sync else 0,
+        "last_event_seq": sync[1] if sync else 0,
         "analysis": analysis,
         "rule_coverage": rule_coverage,
         # R-1/R-4 (async analyze): lifecycle separate from draft ``status``. "failed" carries
@@ -304,6 +319,9 @@ class DraftMetaBody(BaseModel):
     # activate flow prefers it over analysis.domain_detected. Tenant comes from the
     # JWT (not this body) — the override is allowed user input, not a tenant claim.
     domain: str | None = None
+    # D-13: the version the client last read; stale ⇒ 409 ``draft_version_stale``.
+    # Omitted = accepted unchecked (pre-spec clients, last write wins).
+    draft_version: int | None = Field(default=None, ge=0)
 
 
 def _active_domain_slugs() -> set[str]:
@@ -318,7 +336,10 @@ _ALLOWED_PHASES = {"recruit", "propose", "orchestrate", "trial", "activate"}
 # (fail-safe — a stray client key never lands in the session blob). ``scheduleMode``
 # is the step-5 run-mode enum ('auto'|'manual'); it MUST round-trip so a manual
 # selection survives resume (without it the FE hydrates back to the default 'auto').
-_FORM_DRAFT_KEYS = {"schedule", "scheduleMode", "departments", "notifyOn", "supervisor", "workflow_name"}
+# B-4 (INV-1): ``timezone`` / ``paramSets`` / ``notifyExtras`` are typed BEFORE activation
+# and persisted by the activation door (``_teach_activation_extras``).
+_FORM_DRAFT_KEYS = {"schedule", "scheduleMode", "departments", "notifyOn", "supervisor",
+                    "workflow_name", *TYPED_FORM_KEYS}
 # scheduleMode is a short enum stored inside the JSONB blob (not bound into a typed
 # column) — defensively clamp it to the allowed set so a bad client value can't poison
 # the resume hydration; an out-of-range value is dropped rather than persisted.
@@ -330,7 +351,7 @@ async def patch_draft_meta(session_id: str, body: DraftMetaBody, p: Principal = 
     """R-04: update name and/or current phase as the user progresses."""
     tenant_id = _get_tenant_id(p)
     store = _get_store()
-    _require_session(session_id, tenant_id, store, actor=p.username)
+    sess = _require_session(session_id, tenant_id, store, actor=p.username)
     updates: dict = {}
     if body.name is not None:
         name = body.name.strip()
@@ -342,22 +363,36 @@ async def patch_draft_meta(session_id: str, body: DraftMetaBody, p: Principal = 
             raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {"phase": "invalid"}})
         updates["phase"] = body.phase
     if body.form_draft is not None:
-        # Whitelist keys — never persist arbitrary client-supplied keys into the blob.
-        draft = {k: v for k, v in body.form_draft.items() if k in _FORM_DRAFT_KEYS}
-        # Defensively clamp the run-mode enum: drop an out-of-range value instead of
-        # persisting it (a bad value would otherwise corrupt resume hydration).
-        if "scheduleMode" in draft and draft["scheduleMode"] not in _SCHEDULE_MODE_VALUES:
-            draft.pop("scheduleMode")
-        updates["form_draft"] = draft
+        # SHALLOW MERGE over the stored draft (sent key replaces, null removes, absent
+        # kept — two surfaces write different keys); whitelisted keys only, typed keys
+        # validated fail-loud. An out-of-range run mode is dropped from the patch (kept
+        # as stored) rather than persisted — it would corrupt resume hydration.
+        patch = dict(body.form_draft)
+        if patch.get("scheduleMode") not in (None, *_SCHEDULE_MODE_VALUES):
+            patch.pop("scheduleMode")
+        try:
+            updates["form_draft"] = merge_form_draft(sess.get("form_draft"), patch,
+                                                     _FORM_DRAFT_KEYS)
+        except FormDraftInvalid as exc:
+            raise HTTPException(422, {"error": "VALIDATION_ERROR",
+                                      "fields": {exc.key: "invalid"}}) from None
     if body.domain is not None:
         domain = body.domain.strip()
         if domain and domain not in _active_domain_slugs():
             # Reject anything that is not an active domain slug — no free text.
             raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {"domain": "unknown_domain"}})
         updates["domain_override"] = domain
-    if updates:
-        store.update(session_id, **updates)
-    return {"ok": True, "data": {"session_id": session_id, **updates}}
+    try:
+        if updates:
+            version = store.update(session_id, expect_tenant=tenant_id,
+                                   expect_version=body.draft_version, **updates)
+        else:
+            version = store.draft_version(session_id)
+            if body.draft_version is not None and body.draft_version != version:
+                raise DraftVersionStale(session_id)
+    except DraftVersionStale:
+        raise HTTPException(409, "draft_version_stale") from None
+    return {"ok": True, "data": {"session_id": session_id, "draft_version": version, **updates}}
 
 
 router.include_router(delete_router)

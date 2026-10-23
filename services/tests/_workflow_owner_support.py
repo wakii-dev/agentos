@@ -42,7 +42,8 @@ from typing import Any
 
 #: Digital employees are personas named "An X" (``digital-workforce-glossary``),
 #: and ``uq_workers_display_name_ci`` is GLOBAL, so the name carries a per-worker
-#: suffix — a bare "An Chủ" would collide on the second workflow in a suite.
+#: suffix — a bare "An Chủ" would collide on the second workflow in a suite. The
+#: suffix starts with "W" so it is a capitalised word (persona naming rule).
 _NAME_PREFIX = "An Chủ"
 
 
@@ -73,7 +74,7 @@ def give_workflow_an_owner(store: Any, workflow_id: str,
             c,
             "INSERT INTO workers (worker_id, tenant_id, display_name, status) "
             "VALUES (%s,%s,%s,'active') ON CONFLICT (worker_id) DO NOTHING",
-            (wid, tenant, f"{_NAME_PREFIX} {wid[-8:]}"))
+            (wid, tenant, f"{_NAME_PREFIX} W{wid[-8:]}"))
         store._exec(  # noqa: SLF001
             c, "UPDATE workflows SET worker_id=%s WHERE id=%s", (wid, workflow_id))
     return wid
@@ -107,7 +108,7 @@ def activate_owner(tenant_id: str = "fptshop",
 
     return roster_store.create_worker(
         get_store(), tenant_id=tenant_id, owner_sub=owner_sub,
-        display_name=f"{_NAME_PREFIX} {uuid.uuid4().hex[:10]}",
+        display_name=f"{_NAME_PREFIX} W{uuid.uuid4().hex[:10]}",
         visibility="tenant",
     )
 

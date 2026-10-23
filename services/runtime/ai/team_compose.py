@@ -30,12 +30,20 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from services.runtime.operations._key_normalize import KEY_NORMALIZERS
+
+from ._analysis_grounding import fold_notify_actions, notify_request, requested_gates
 from ._skill_factory import apply_names_to_nodes, op_to_skill
 from ._intake_build_parts import build_report_skills, slugify
 from ._reground_ops import synth_provenance
-from ._device_source import device_card_config, order_for_fan_in
-from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source, mcp_card_config
-from ._source_adapter import build_source_skill, recording_id_of, source_descriptor
+from ._sample_sources import fold_sample_sources
+from ._chain_normal_form import canonical_op_graph
+from ._compose_sources import compose_source_branches, drop_write_targets, write_target_cards
+from ._device_source import order_for_fan_in
+from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source
+from ._team_cards import card_from_spec as _card_from_spec
+from ._rule_params import (
+    compile_rule, index_of, is_uncompiled, nth_of_kind, unbuilt_question)
 from ._synth_params import (
     ordered_union,
     columns_after_op,
@@ -83,6 +91,7 @@ def _build_op_chain(
     chain: CanonicalOpChain,
     source_outputs: list[tuple[str, str]],
     headers_by_ref: dict[str, list[str]] | None = None,
+    questions: list[dict] | None = None,
 ) -> tuple[list[dict], list[dict], list[dict], str | None, str | None]:
     """Build the op-derived transform skills from the canonical op-chain (op→skill + wiring).
 
@@ -120,6 +129,7 @@ def _build_op_chain(
     # be stated, which makes a generated predicate fall back to the scaffold + the activate
     # gate instead of naming a column that may be gone.
     avail: list[str] = ordered_union(src_headers)
+    kind_seen: dict[str, int] = {}
 
     for pos, canonical_op in enumerate(chain.ops):
         kind = canonical_op.kind or "transform"
@@ -138,14 +148,31 @@ def _build_op_chain(
             if align_map:
                 op_headers = [src_headers[0],
                               [align_map.get(c, c) for c in src_headers[1]]]
+        # The analysis op this chain op stands for (same-kind ops keep analysis order).
+        dop_index, dop = nth_of_kind(analysis.get("detailed_operations"), kind,
+                                     kind_seen.get(kind, 0))
+        kind_seen[kind] = kind_seen.get(kind, 0) + 1
+        compiled = compile_rule(kind, dop, avail)  # runs as its executor kind (aggregate/derive)
         op: dict[str, Any] = {
             "id": f"op_{kind}_{idx}",
-            "kind": kind,
-            "params": synthesize_op_params(
+            "kind": compiled[0] if compiled else kind,
+            "params": compiled[1] if compiled else synthesize_op_params(
                 kind, mission=mission_blob, business_rules=business_rules,
                 source_headers=op_headers, available_columns=avail,
             ),
         }
+        if not compiled and is_uncompiled(kind, op["params"]):  # PA P1: asked, never composed
+            if questions is not None and (dop.get("description") or canonical_op.description):
+                questions.append(unbuilt_question(
+                    kind, dop.get("description") or canonical_op.description, dop_index))
+            continue
+        # A key rule folded into this reconcile (``_column_ownership._with_key_rules``)
+        # runs as the executor's own normalizers, on both sides (review CMP-2).
+        folded_kn = [n for n in (canonical_op.params or {}).get("key_normalize") or []
+                     if kind == "reconcile" and n in KEY_NORMALIZERS]
+        if folded_kn:
+            op["params"]["key_normalize"] = list(dict.fromkeys(
+                [*(op["params"].get("key_normalize") or []), *folded_kn]))
         # BR trace from the SAME sketch work_chain read the description from (kept coupled).
         op_brs = [str(b) for b in (detailed_op_for_kind(analysis, kind).get("source_br") or []) if b]
         if op_brs:
@@ -262,61 +289,6 @@ def _deliverables(analysis: dict[str, Any], *, extraction: bool = False) -> list
     return [{"name": "Báo cáo", "format": "xlsx", "description": "Báo cáo kết quả."}]
 
 
-def _card_from_spec(spec: dict[str, Any], *, sources: list[str] | None = None) -> dict[str, Any]:
-    """A team_proposal skill CARD from a built skill_spec (id/name/skill_type/mission +
-    embedded spec + config_draft carrying a recording_id when the spec has one)."""
-    config_draft: dict[str, Any] = {**device_card_config(spec), **mcp_card_config(spec)}
-    rid = recording_id_of(spec)
-    if rid:
-        config_draft["recording_id"] = rid
-    if spec.get("skill_type") == "report":
-        report_op = next((op for op in (spec.get("operations") or [])
-                          if isinstance(op, dict) and op.get("kind") == "report"), {})
-        config_draft["language"] = (report_op.get("params") or {}).get("language", "vi")
-    card = {
-        "id": spec["skill_id"],
-        "name": spec.get("name") or spec["skill_id"],
-        "skill_type": spec.get("skill_type") or "transform",
-        "mission": spec.get("mission") or "",
-        "config_draft": config_draft,
-        "is_new_type": False,
-        "skill_spec": spec,
-    }
-    if sources:
-        card["sources"] = list(sources)
-    return card
-
-
-def _headers_by_output_ref(
-    source_specs: list[dict[str, Any]], samples: list[Any] | None,
-) -> dict[str, list[str]]:
-    """``{source output ref: that source's real header}`` via the ONE file↔source binder.
-
-    AD-5: the uploaded files are keyed by the Portal's slot id, the sources by their
-    business name — ``sample_source_binding.bind_upload_inputs`` is the single place that
-    pairs them (by evidence, never by position). A source with no bound file simply has
-    no entry, and param synthesis falls back to its prose hints for that branch."""
-    if not samples:
-        return {}
-    from .sample_source_binding import bind_upload_inputs
-
-    bound = bind_upload_inputs(source_specs, samples)
-    if not bound:
-        return {}
-    out: dict[str, list[str]] = {}
-    for spec in source_specs:
-        outputs = spec.get("outputs") or []
-        if not outputs or not isinstance(outputs[0], dict):
-            continue
-        ref = str(outputs[0].get("name") or "")
-        for decl in spec.get("inputs") or []:
-            sample = bound.get(str((decl or {}).get("name") or "")) if isinstance(decl, dict) else None
-            if ref and sample is not None:
-                out[ref] = list(sample.columns)
-                break
-    return out
-
-
 def compose_team_from_analysis(
     analysis: dict[str, Any], *, tenant_id: str = "", name: str = "", locale: str = "vi",
     samples: list[Any] | None = None,
@@ -341,27 +313,32 @@ def compose_team_from_analysis(
     """
     if not isinstance(analysis, dict):
         return {"ok": False, "issues": ["analysis must be an object"]}
+    # "Send the result over FPT Chat" is the notify step, never a write into a company
+    # system (an action node behind an approval) — folded before anything is composed.
+    analysis = fold_notify_actions(analysis)
+    # The analysis sketched its own steps — also when the grounding gate dropped every
+    # one of them (``_op_grounding``): then the chain is empty, never the invented default.
+    grounding = analysis.get("grounding") if isinstance(analysis.get("grounding"), dict) else {}
+    op_stats = grounding.get("ops") if isinstance(grounding.get("ops"), dict) else {}
+    sketched = any(isinstance(d, dict) for d in analysis.get("detailed_operations") or []) \
+        or int(op_stats.get("sketched") or 0) > 0
 
     # mcp-enablement R-4: tool reads/writes are checked against the tenant's allowed tools
     # (refused, never dropped) and kept out of the tabular chain (a tool returns an object).
     mcp = compose_mcp_part(analysis, tenant_id=tenant_id)
     if mcp.issues:
         return {"ok": False, "issues": mcp.issues}
+    # A system the flow only WRITES to is no source (MEAS3 D1) — dropped before the sample
+    # fold counts the sources that acquire data. A pasted sample header grounds a declared
+    # source's columns; it is not a source.
+    analysis = drop_write_targets(analysis)
+    analysis, sample_questions = fold_sample_sources(analysis)
     sources = [ds for ds in order_for_fan_in(_input_sources(analysis)) if not is_mcp_source(ds)]
-    # ── 1. SOURCE skills (intake source factories — role-named, fetch/upload/api ops). ──
-    source_specs: list[dict] = []
-    source_nodes: list[dict] = []
-    source_outputs: list[tuple[str, str]] = []       # (output ref name, node id)
-    source_binding: dict[str, str] = {}              # node id → original data_source name
-    for i, ds in enumerate(sources):
-        if not isinstance(ds, dict):
-            continue
-        spec, node = build_source_skill(i, source_descriptor(ds))
-        source_specs.append(spec)
-        source_nodes.append(node)
-        out_name = spec["outputs"][0]["name"]
-        source_outputs.append((out_name, node["id"]))
-        source_binding[node["id"]] = str(ds.get("name") or "")
+    # ── 1. SOURCE branches: a source skill (or a device download per item: body + map +
+    #    merge), then that source's own preparation ops (``applies_to``) — R-2 / R-9. ──
+    br, chain_analysis = compose_source_branches(sources, analysis, samples)
+    source_specs, source_nodes = br.source_specs, br.source_nodes
+    source_outputs, source_binding = br.outputs, br.binding
 
     if not source_outputs and not mcp.present:
         return {"ok": False, "issues": [
@@ -373,17 +350,28 @@ def compose_team_from_analysis(
     #    — so BOTH lanes literally build + consume the ONE canonical model (P6b). The
     #    chain-coherence/fan-in normalization lives in work_chain; here we just iterate
     #    ``chain.ops`` → ``op_to_skill``. ──
+    unbuilt: list[dict] = []
     chain_specs, chain_nodes, chain_edges, terminal_output, terminal_node = _build_op_chain(
-        analysis, analysis_to_chain(analysis, n_sources=len(source_outputs)), source_outputs,
-        _headers_by_output_ref(source_specs, samples),
+        chain_analysis,
+        analysis_to_chain(chain_analysis, n_sources=len(source_outputs), sketched=sketched),
+        source_outputs, br.headers, questions=unbuilt,
     ) if source_outputs else ([], [], [], None, None)
+    br.questions += [{**q, "op_index": index_of(  # one numbering base (review CMP-18)
+        analysis.get("detailed_operations"), q["kind"], q["rule"])} for q in unbuilt]
+    terminal_type = chain_specs[-1]["outputs"][0].get("type", "table") if chain_specs else "table"
+    if terminal_output is None and len(source_outputs) == 1:
+        # An empty chain (every rule sits on the source branch or was asked back): the
+        # deliverable reads the branch output as it is — nothing is invented in between.
+        terminal_output, terminal_node = source_outputs[0]
+        terminal_type = next((o.get("type", "table") for spec in source_specs + br.extra_specs
+                              for o in (spec.get("outputs") or [])[:1]
+                              if o.get("name") == terminal_output), "table")
 
     report_specs: list[dict] = []
     report_nodes: list[dict] = []
     report_edges: list[dict] = []
     report_terminal = terminal_node
     if terminal_output:
-        terminal_type = chain_specs[-1]["outputs"][0].get("type", "table") if chain_specs else "table"
         # Analysis deliverables read the terminal output.
         for rep_spec, rep_node, src_node in build_report_skills(
             _deliverables(analysis, extraction=terminal_type == "structured_data"),
@@ -396,13 +384,25 @@ def compose_team_from_analysis(
             report_terminal = rep_node["id"]
 
     # ── 4. GOVERNANCE cards (approval per gate + notify) — NON_OP, after the report. ──
+    #    Only what the analysis asks for (``_analysis_grounding``): a read-only flow gets
+    #    no approval it did not name, and no message nobody asked for (D-2 / D-3, R-15).
+    # A write held as a question is still a write: the approvals it carries stay.
     gate_cards, gate_nodes, gate_edges = compose_tail(
-        analysis.get("human_gates") or [], [report_terminal] + [n["id"] for n in mcp.read_nodes],
-        mcp.write_nodes,
+        requested_gates(analysis, has_writes=bool(mcp.write_nodes or mcp.questions)),
+        [report_terminal] + [n["id"] for n in mcp.read_nodes],
+        mcp.write_nodes, notify=notify_request(analysis),
     )
 
     # ── 5. Assemble graph + specs, then GATE on runnability (build_workflow_definition). ──
-    skill_specs = source_specs + mcp.read_specs + chain_specs + report_specs + mcp.write_specs
+    # The normal form (spec D-2): one preparation skill per stream segment, decided once
+    # over the whole wired graph — branch rules, the reconcile's column alignment, rules
+    # after the fan-in — never by the loop that emitted an op.
+    skill_specs, nodes, raw_edges = canonical_op_graph(
+        source_specs + mcp.read_specs + br.extra_specs + chain_specs + report_specs
+        + mcp.write_specs,
+        source_nodes + mcp.read_nodes + br.extra_nodes + chain_nodes + report_nodes
+        + mcp.write_nodes + gate_nodes,
+        br.edges + chain_edges + report_edges + gate_edges)
     # teams-wizard-coherence P6a: give every skill a UNIQUE PERSONAL display name
     # ("An Hải", deterministic + stable via the ONE naming SoT) — overriding the role-title
     # placeholder op_to_skill set — then sync the graph node labels so the Đề xuất card
@@ -410,8 +410,6 @@ def compose_team_from_analysis(
     # personal name. The role/Tổ stays each skill's ``skill_type`` (the FE maps it → Tổ
     # badge); governance gate nodes carry no spec → keep their role label (skipped by sync).
     assign_team_display_names(skill_specs)
-    nodes = (source_nodes + mcp.read_nodes + chain_nodes + report_nodes + mcp.write_nodes
-             + gate_nodes)
     apply_names_to_nodes(nodes, skill_specs)
     # Stamp each edge with the ``e_{source}_{target}`` id the FE renderer + the
     # directive_engine (graph-op edits) + the graph-ops route expect — the SAME edge
@@ -419,7 +417,7 @@ def compose_team_from_analysis(
     # id-bearing edges ONCE and use them for both the runnability gate and current_graph.
     edges = [
         {"id": f"e_{e['source']}_{e['target']}", "source": e["source"], "target": e["target"]}
-        for e in (chain_edges + report_edges + gate_edges)
+        for e in raw_edges
     ]
 
     workflow_id = slugify(name or "classic_workflow", fallback="classic_workflow")
@@ -441,23 +439,27 @@ def compose_team_from_analysis(
     for node in source_nodes:
         nid = node["id"]
         bound = source_binding.get(nid)
-        skill_cards.append(_card_from_spec(spec_by_id[nid], sources=[bound] if bound else None))
+        skill_cards.append(_card_from_spec(spec_by_id[nid], sources=[bound] if bound else None,
+                                           extra=br.card_extra.get(nid)))
     for spec in mcp.read_specs:
         bound = mcp.read_sources.get(spec["skill_id"])
-        skill_cards.append(_card_from_spec(spec, sources=[bound] if bound else None))
-    for spec in chain_specs:
+        skill_cards.append(_card_from_spec(spec_by_id[spec["skill_id"]],
+                                           sources=[bound] if bound else None))
+    skill_cards.extend(_card_from_spec(spec_by_id[s["skill_id"]]) for s in br.extra_specs
+                       if s["skill_id"] in spec_by_id)
+    for spec in (spec_by_id[s["skill_id"]] for s in chain_specs if s["skill_id"] in spec_by_id):
         # bind a reconcile card to the two sources it compares (Đặc tả editing aid).
         srcs = None
         op0 = (spec.get("operations") or [{}])[0]
         if op0.get("kind") == "reconcile":
-            srcs = [source_binding.get(n) for _, n in source_outputs[:2] if source_binding.get(n)]
+            srcs = [n for n in br.output_names[:2] if n]
         skill_cards.append(_card_from_spec(spec, sources=srcs or None))
     for spec in report_specs:
-        skill_cards.append(_card_from_spec(spec))
-    # Graph order: approvals → writes (each behind its approval) → the one notify (last).
-    skill_cards.extend(gate_cards[:-1])
-    skill_cards.extend(_card_from_spec(spec) for spec in mcp.write_specs)
-    skill_cards.append(gate_cards[-1])
+        skill_cards.append(_card_from_spec(spec_by_id[spec["skill_id"]]))
+    # Graph order: approvals → writes (each behind its approval) → the notify (last).
+    skill_cards.extend(c for c in gate_cards if c["skill_type"] != "notify")
+    skill_cards.extend(_card_from_spec(spec_by_id[spec["skill_id"]]) for spec in mcp.write_specs)
+    skill_cards.extend(c for c in gate_cards if c["skill_type"] == "notify")
 
     current_graph = {"nodes": nodes, "edges": edges, "parallel_groups": []}
     return {"ok": True, "data": {
@@ -465,6 +467,11 @@ def compose_team_from_analysis(
         "skill_specs": skill_specs,
         "current_graph": current_graph,
         "new_types_needed": [],
+        # R-9: rules too vague to run — asked back to the person, never composed; then the
+        # model's notes on rules that were built (``blocking: false`` — shown, not asked).
+        "rule_questions": br.questions + mcp.questions + sample_questions
+        + write_target_cards(analysis)
+        + [n for n in chain_analysis.get("rule_notes") or [] if isinstance(n, dict)],
     }}
 
 

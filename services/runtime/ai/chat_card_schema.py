@@ -1,8 +1,8 @@
 """``chat_card`` — the CLOSED union every Cowork turn renders (G-16).
 
 Harness component: **Validation**. This module owns the SCHEMA TEXT of the nine
-cards in the Golden-2 plan §2.3 (``docs/_handoff/v3-golden2-leave.md``) and
-nothing else: no I/O, no DB, no model. It is the single source both sides of the
+cards in the Golden-2 plan §2.3 (``docs/_handoff/v3-golden2-leave.md``) plus
+``run_result`` (spec teach-recorded-workflow-e2e D-12) and nothing else: no I/O, no DB, no model. It is the single source both sides of the
 boundary read —
 
   * the server validates every card before it reaches the wire
@@ -41,11 +41,15 @@ CARD_CONFIRM = "confirm"
 CARD_RUN_STATUS = "run_status"
 CARD_APPROVAL = "approval"
 CARD_HELD = "held"
+#: End-of-run summary (spec teach-recorded-workflow-e2e D-12 / R-14): deterministic numbers
+#: + an optional narrative that is shown only when the verifier and ``check_output``
+#: passed (``narrative_status = verified``) — the ``run_summaries`` row, pushed to chat.
+CARD_RUN_RESULT = "run_result"
 
 #: Every card the union admits, in plan §2.3 order.
 CARD_KINDS: tuple[str, ...] = (
     CARD_THINKING, CARD_CITATION, CARD_CLARIFY, CARD_NEXT_STEPS, CARD_FORM,
-    CARD_CONFIRM, CARD_RUN_STATUS, CARD_APPROVAL, CARD_HELD,
+    CARD_CONFIRM, CARD_RUN_STATUS, CARD_APPROVAL, CARD_HELD, CARD_RUN_RESULT,
 )
 
 # ── bounded vocabularies (every enum in the union lives HERE) ────────────────
@@ -80,8 +84,11 @@ APPROVAL_STATES: tuple[str, ...] = ("pending", "approved", "rejected")
 #: Where the "manager" came from, so an audit can answer "who decided who signs".
 MANAGER_SOURCES: tuple[str, ...] = ("keycloak", "hrm", "user_override")
 #: Form field types (plan §2.4). Deliberately small: a type the client cannot
-#: render is worse than an advanced raw editor.
-FIELD_TYPES: tuple[str, ...] = ("text", "integer", "date", "enum", "boolean")
+#: render is worse than an advanced raw editor. ``number`` / ``datetime`` (spec
+#: teach-recorded-workflow-e2e R-5) = the typed recording-parameter vocabulary
+#: (``recording_params.PARAM_TYPES``), so a parameter typed once renders the same here.
+FIELD_TYPES: tuple[str, ...] = (
+    "text", "number", "integer", "date", "datetime", "enum", "boolean")
 #: Where a field's prefilled value came from. ``derived`` = computed by CODE
 #: (a date/number), ``user`` = the person typed it, ``default`` = the definition.
 FIELD_SOURCES: tuple[str, ...] = ("derived", "user", "default")
@@ -92,10 +99,15 @@ EFFECTS: tuple[str, ...] = ("read", "write", "irreversible_external")
 #: S5 gate denied the work. All three mean "the user gets copy, never the
 #: unproven text" (rules.md §4.6).
 HELD_REASONS: tuple[str, ...] = ("verify_failed", "guard_blocked", "policy_denied")
+#: ``run_result.narrative_status`` = ``run_summaries.narrative_status`` VERBATIM
+#: (``chk_run_summaries_narrative``): ``verified`` carries the narrative; ``held`` /
+#: ``none`` carry ``narrative: null`` and the client shows the numbers only.
+NARRATIVE_STATUSES: tuple[str, ...] = ("verified", "held", "none")
 
 _STR = {"type": "string"}
 _STR_OR_NULL = {"type": ["string", "null"]}
 _INT_OR_NULL = {"type": ["integer", "null"]}
+_NUM_OR_NULL = {"type": ["number", "null"]}
 
 
 def _obj(properties: dict[str, Any], required: tuple[str, ...]) -> dict[str, Any]:
@@ -114,13 +126,25 @@ _NEXT_OPTION = _obj({"id": _STR, "label": _STR, "kind": _enum(NEXT_STEP_KINDS)},
 _FIELD = _obj({
     "name": _STR, "type": _enum(FIELD_TYPES), "label": _STR,
     "required": {"type": "boolean"},
-    "value": {"type": ["string", "integer", "boolean", "null"]},
+    "value": {"type": ["string", "number", "boolean", "null"]},
     "source": _enum(FIELD_SOURCES), "note": _STR_OR_NULL,
-    "min": _INT_OR_NULL, "max": _INT_OR_NULL,
+    "min": _NUM_OR_NULL, "max": _NUM_OR_NULL,
     "max_length": _INT_OR_NULL,
     "values": {"type": "array", "items": _STR},
 }, ("name", "type", "label", "required", "value"))
 _ROW = _obj({"label": _STR, "value": _STR}, ("label", "value"))
+_NON_NEG = {"type": "integer", "minimum": 0}
+#: ``run_result.numbers`` mirrors the OpenAPI ``RunSummary.numbers``: counts by name
+#: (``match`` / ``mismatch`` / ``missing_left`` …) + the per-rule row impact.
+_RULE_IMPACT = _obj({"rule_id": _STR, "label": _STR, "rows_before": _NON_NEG,
+                     "rows_after": _NON_NEG}, ("rule_id", "label", "rows_before", "rows_after"))
+_RUN_NUMBERS = _obj({"counts": {"type": "object", "additionalProperties": _NON_NEG},
+                     "rules": {"type": "array", "items": _RULE_IMPACT}}, ("counts",))
+#: A result file: ``artifact_id`` is opened through the permission-checked download route
+#: ``GET /artifacts/{artifact_id}/download-url`` (never a public URL — spec D-12; the
+#: storage key never reaches a client, review UI-9), as in ``RunSummary.artifacts``.
+_RUN_ARTIFACT = _obj({"artifact_id": {"type": "integer", "minimum": 1}, "name": _STR},
+                     ("artifact_id", "name"))
 
 #: card kind → JSON Schema of that card. The ONE table everything derives from.
 _CARDS: dict[str, dict[str, Any]] = {
@@ -183,7 +207,22 @@ _CARDS: dict[str, dict[str, Any]] = {
     CARD_HELD: _obj(
         {"card": _enum((CARD_HELD,)), "reason": _enum(HELD_REASONS),
          "text": _STR}, ("card", "reason", "text")),
+    CARD_RUN_RESULT: _obj(
+        {"card": _enum((CARD_RUN_RESULT,)), "run_id": _STR, "numbers": _RUN_NUMBERS,
+         "narrative": _STR_OR_NULL, "narrative_status": _enum(NARRATIVE_STATUSES),
+         "artifacts": {"type": "array", "items": _RUN_ARTIFACT}},
+        ("card", "run_id", "numbers", "narrative", "narrative_status", "artifacts")),
 }
+# Unverified text never reaches the wire (rules §4.6): only ``verified`` may carry a
+# narrative. A cross-field rule, so it is ENFORCED by ``validate_card`` (every card
+# leaves the server through it) and only DESCRIBED in the published schema. JSON Schema
+# ``if/then`` breaks the Rust generator (typify: "if/then/else schemas are not
+# supported") and two exclusive ``run_result`` branches rename every generated ChatCard
+# type (``ChatCardPhase`` → ``ChatCardVariant6Phase``) — S1-I, spec D-19.
+_CARDS[CARD_RUN_RESULT]["properties"]["narrative"] = {
+    **_STR_OR_NULL,
+    "description": "Non-null ONLY when narrative_status is 'verified' (held/none text "
+                   "is never shipped; enforced server-side by validate_card)."}
 
 
 class CardSchemaError(ValueError):
@@ -300,15 +339,20 @@ def validate_card(card: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(kind, str):
         raise CardSchemaError("a chat card must carry a string 'card' field")
     _check_object(dict(card), card_schema(kind), kind)
+    if (kind == CARD_RUN_RESULT and card.get("narrative") is not None
+            and card.get("narrative_status") != "verified"):
+        raise CardSchemaError(
+            "run_result: a narrative rides only with narrative_status 'verified' — "
+            "held/none text is never shipped (rules §4.6)")
     return dict(card)
 
 
 __all__ = [
     "APPROVAL_STATES", "CARD_APPROVAL", "CARD_CITATION", "CARD_CLARIFY",
     "CARD_CONFIRM", "CARD_FORM", "CARD_HELD", "CARD_KINDS", "CARD_NEXT_STEPS",
-    "CARD_RUN_STATUS", "CARD_THINKING", "CLARIFY_REASONS", "CardSchemaError",
+    "CARD_RUN_RESULT", "CARD_RUN_STATUS", "CARD_THINKING", "CLARIFY_REASONS", "CardSchemaError",
     "EFFECTS", "FIELD_SOURCES", "FIELD_TYPES", "HELD_REASONS",
-    "MANAGER_SOURCES", "NEXT_STEP_KINDS", "PARKED_RUN_PHASES", "RUN_PHASES",
+    "MANAGER_SOURCES", "NARRATIVE_STATUSES", "NEXT_STEP_KINDS", "PARKED_RUN_PHASES", "RUN_PHASES",
     "TERMINAL_RUN_PHASES",
     "card_schema", "chat_card_schema", "validate_card",
 ]

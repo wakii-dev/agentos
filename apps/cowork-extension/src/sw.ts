@@ -35,10 +35,12 @@ import {
 } from "./cdp";
 import {
   EnvelopeError,
+  type ExtensionMessageType,
   extensionMessage,
   parseHostMessage,
   type HostMessage,
 } from "./native";
+import { runProbe } from "./probe";
 import { type Recorder, classifyRecording, startRecording, withLoginPhaseMarker } from "./record";
 import { describe } from "./replay";
 import {
@@ -295,7 +297,7 @@ export function resetForTest(): void {
   wake = undefined;
 }
 
-function send(type: "replay.done" | "record.done" | "replay.event" | "record.event", id: string, body: Record<string, unknown>): void {
+function send(type: ExtensionMessageType, id: string, body: Record<string, unknown>): void {
   host.post(extensionMessage(type, id, body));
 }
 
@@ -346,6 +348,9 @@ export async function handleHostMessage(message: HostMessage): Promise<void> {
       return;
     case "record.stop":
       await onRecordStop(id);
+      return;
+    case "probe.start":
+      send("probe.done", id, await runProbe(message));
       return;
     default: {
       // Unreachable (parseHostMessage rejects unknown types); a new type fails tsc here.
@@ -456,7 +461,7 @@ const host = createHostPort({
     }
     void handleHostMessage(message).catch((error: unknown) => {
       // A handler that throws would leave the host waiting; report instead.
-      const kind = message.type.startsWith("record") ? "record.done" : "replay.done";
+      const kind = `${message.type.split(".")[0]}.done` as ExtensionMessageType;
       send(kind, String(message.id), { status: "failed", reason: describe(error) });
     });
   },

@@ -75,7 +75,7 @@ export type ChatCard =
       submit_label: string;
       fields: {
         name: string;
-        type: "text" | "integer" | "date" | "enum" | "boolean";
+        type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean";
         label: string;
         required: boolean;
         value: string | number | boolean | null;
@@ -88,7 +88,7 @@ export type ChatCard =
       }[];
       advanced: {
         name: string;
-        type: "text" | "integer" | "date" | "enum" | "boolean";
+        type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean";
         label: string;
         required: boolean;
         value: string | number | boolean | null;
@@ -151,6 +151,30 @@ export type ChatCard =
       card: "held";
       reason: "verify_failed" | "guard_blocked" | "policy_denied";
       text: string;
+    }
+  | {
+      card: "run_result";
+      run_id: string;
+      numbers: {
+        counts: {
+          [k: string]: number;
+        };
+        rules?: {
+          rule_id: string;
+          label: string;
+          rows_before: number;
+          rows_after: number;
+        }[];
+      };
+      /**
+       * Non-null ONLY when narrative_status is 'verified' (held/none text is never shipped; enforced server-side by validate_card).
+       */
+      narrative: string | null;
+      narrative_status: "verified" | "held" | "none";
+      artifacts: {
+        artifact_id: number;
+        name: string;
+      }[];
     };
 /**
  * Every message on the device channel — the outbound WebSocket and its long-poll fallback — between the Edge Gateway (Rust) and the Cowork host (Rust). One schema for all ten frame types (B-P1-03), and the job and policy-pack bodies are referenced from their own files rather than copied, so there is exactly one shape per concept. Unknown members are rejected on purpose: a frame the other side does not understand fails loudly instead of being silently half-applied. The machine always dials out; the server never opens a port into a user's machine.
@@ -203,12 +227,27 @@ export type PolicyPackDelegationLevel = number;
  */
 export type EdgeJobId = string;
 /**
- * What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine.
+ * What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "EdgeJobKind".
  */
-export type EdgeJobKind = "replay_web" | "record_web" | "file_read" | "file_write" | "desktop_action";
+export type EdgeJobKind =
+  | "replay_web"
+  | "record_web"
+  | "file_read"
+  | "file_write"
+  | "desktop_action"
+  | "replay_test"
+  | "session_probe"
+  | "open_login";
+/**
+ * Lower-case hex SHA-256.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobSha256Hex".
+ */
+export type EdgeJobSha256Hex = string;
 /**
  * Full lifecycle, matching the edge_jobs CHECK constraint. `degraded` and `resolved` exist so a job that needs a person (a login, a missing grant) is visibly waiting on a human instead of being reported as a failure.
  *
@@ -217,13 +256,6 @@ export type EdgeJobKind = "replay_web" | "record_web" | "file_read" | "file_writ
  */
 export type EdgeJobStatus =
   "queued" | "leased" | "running" | "succeeded" | "failed" | "degraded" | "resolved" | "cancelled";
-/**
- * Lower-case hex SHA-256.
- *
- * This interface was referenced by `AgentosContracts`'s JSON-Schema
- * via the `definition` "EdgeJobSha256Hex".
- */
-export type EdgeJobSha256Hex = string;
 /**
  * Effect class of a job, used by the enforcer and shown in the approval window. Anything other than `read` is an approval trigger under the default policy.
  *
@@ -238,6 +270,20 @@ export type EdgeFrameEffect = "read" | "write" | "delete" | "send_external";
  * via the `definition` "EdgeJobLevel".
  */
 export type EdgeJobLevel = number;
+/**
+ * Server checks (one place): text ≤ 512 chars, no control characters · number/integer with optional min/max · date/datetime ISO 8601 in, `format` out · enum ∈ enum_values · boolean true/false. `number` and `datetime` are also added to the chat card FIELD_TYPES (T-2).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParamType".
+ */
+export type RecordingParamType = "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean";
+/**
+ * Where the value comes from: `fixed` = `default`, always · `runtime` = the person / the run input · `relative` = a date descriptor resolved per firing · `iterate` = one row of the map step's param set (R-7).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParamMode".
+ */
+export type RecordingParamMode = "fixed" | "runtime" | "relative" | "iterate";
 /**
  * Where the value comes from. `skill` means another skill's output in the same workflow — this replaces the v2 value `agent`, since a node is a skill now.
  *
@@ -278,6 +324,7 @@ export interface AgentosContracts {
   edge_frame?: EdgeFrame;
   edge_job?: EdgeJob;
   policy_pack?: PolicyPack;
+  recording_param_schema?: RecordingParamSchema;
   skill_spec?: SkillSpec;
 }
 /**
@@ -506,7 +553,7 @@ export interface EdgeFrameJob {
 export interface EdgeJob {
   job_id: EdgeJobId;
   /**
-   * The shift ('Ca làm') this job belongs to.
+   * The shift ('Ca làm') this job belongs to. For a job that belongs to no shift (`replay_test`, `session_probe`, and `open_login` raised from a probe) the `edge_jobs.run_id` column is NULL and no fake run exists; on the wire this field then carries the job's correlation id (`test_replay_id` or `probe_id`) so it stays a non-empty string for every consumer. A consumer MUST branch on `kind` (or on `test_replay_id` / `probe_id` being set) before treating it as a shift — e.g. the gateway never signals a workflow for these jobs.
    */
   run_id: string;
   /**
@@ -522,6 +569,18 @@ export interface EdgeJob {
    */
   user_scope?: string | null;
   kind: EdgeJobKind;
+  /**
+   * Which Chrome profile the machine runs this job in (spec teach-recorded-workflow-e2e R-20). The server always sets it on `replay_web`, `replay_test`, `session_probe` and `open_login`; a host that knows R-20 refuses such a job without it with `profile_missing` (fail-loud, never a guess). Optional on the wire so jobs from an older server and file/desktop kinds stay valid.
+   */
+  profile?: EdgeJobProfile | null;
+  /**
+   * Set on `replay_test` only: the `edge_test_replays` row this job proves (spec D-6). A test replay is NOT a run — no `runs` row exists; `run_id` on the wire then carries this same id.
+   */
+  test_replay_id?: string | null;
+  /**
+   * The `device_session_probes` row (spec D-11): always set on `session_probe` and on `open_login` (an `open_login` is raised from a probe only — a shift parked in `awaiting_login` shows the person the sign-in box instead; review DEV-14). When set, `run_id` on the wire carries this id.
+   */
+  probe_id?: string | null;
   /**
    * Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed). A recorded form submit (spec mcp-enablement R-13) also carries `confirm` — see $defs/EdgeJobWriteConfirm: the only way such a job runs past the ceiling is a server-signed EdgeWriteApprovalRef (edge-frame.schema.json) for exactly this summary.
    */
@@ -557,6 +616,23 @@ export interface EdgeJob {
   created_at?: string | null;
   started_at?: string | null;
   finished_at?: string | null;
+}
+/**
+ * Browser profile rule (spec teach-recorded-workflow-e2e R-20, B 2026-10-21). `default` = the person's own everyday Chrome profile — used for a machine step that runs once (not inside a map), so a site the person is already signed in to never asks again. `isolated` = a Cowork-managed profile (its own `--user-data-dir`, mode 0700 in the Cowork data area) for ONE row of a map step whose rows are different accounts: never shared between rows, kept across runs (one sign-in per period), deleted when the row or the workflow is deleted. The host refuses an `isolated` job whose profile cannot run the Cowork extension with `profile_unavailable` and never falls back to the default profile.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobProfile".
+ */
+export interface EdgeJobProfile {
+  mode: "default" | "isolated";
+  /**
+   * Required when `mode` = `isolated`, null for `default` (the host refuses a mismatch with `profile_missing`). `sha256(tenant, workflow_id, step_id, row_key)` computed by the server — an opaque hash, NEVER an account name, branch name or login. The host uses it as the profile directory name.
+   */
+  key?: EdgeJobSha256Hex | null;
+  /**
+   * Label the host shows on the sign-in prompt (`Đăng nhập cho: Đà Nẵng`) — the param-set row label, business data, never a credential.
+   */
+  label?: string | null;
 }
 /**
  * Where the job's output landed in the object store. The bytes never travel through the control channel.
@@ -728,6 +804,142 @@ export interface EdgeFrameRevoke {
    */
   kid: string;
   reason?: string | null;
+}
+/**
+ * Typed dynamic-parameter schema of ONE recording (spec teach-recorded-workflow-e2e D-5, R-5) — stored in `skill_recordings.dynamic_param_config` (JSONB, no new column) and served by `GET/PUT /recordings/{recording_id}/params`. ONE validator owns it (`services/runtime/recording_params.py`); the run form, the schedule, the chat form card and the map step all read this same object, so a parameter is typed once and checked in one place. `schema_version` 2 is this shape; the validator still READS the legacy v1 shape (`params[] = {key, mode: fixed|runtime|relative, value?, relative?}` or a bare list of names) and upgrades it on the next write. Values are business data (dates, branch codes, expected account labels) — never a password, OTP or captcha: sign-in is done by the person in their own browser (R-8) and a recording never stores the value of a password field.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParamSchema".
+ */
+export interface RecordingParamSchema {
+  /**
+   * Shape version. 2 = typed (this file).
+   */
+  schema_version: 2;
+  /**
+   * Declared parameters, in display order. `key` is unique within the array (validator, not expressible here).
+   *
+   * @maxItems 50
+   */
+  params: RecordingParam[];
+  /**
+   * What a correct test replay (R-6) produces. The deterministic diff expected ↔ actual is computed from this; null = only 'every step ran' is checked.
+   */
+  expectations?: RecordingParamExpectations | null;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParam".
+ */
+export interface RecordingParam {
+  /**
+   * Machine name, ASCII identifier — new keys are snake_case (rules §13.1 — never a transliterated label); upper-case letters are accepted only so legacy placeholder keys such as `from_Date` stay readable and editable (spec teach-recorded-workflow-e2e D-19, S1-I). Becomes the workflow input name and the `{{key}}` placeholder of the bound step.
+   */
+  key: string;
+  /**
+   * Display label in the product language (`Từ ngày`).
+   */
+  label: string;
+  type: RecordingParamType;
+  /**
+   * Output format typed into the page for `date` / `datetime` (`dd/MM/yyyy`, `dd/MM/yyyy HH:mm`); ignored for other types. Values travel ISO 8601 and are formatted only when substituted into the step.
+   */
+  format?: string | null;
+  /**
+   * Allowed values when `type` = `enum` (required non-empty then; validator). A value outside the list is `param_invalid`.
+   *
+   * @maxItems 200
+   */
+  enum_values?: string[] | null;
+  required: boolean;
+  mode: RecordingParamMode;
+  /**
+   * `fixed`: the value always used. `runtime`: pre-filled in the run form. `relative`: a RecordingParamRelative resolved at each firing in the schedule's time zone (Q2 default for `date_from`/`date_to` = last month: `M-1:SOM` / `M-1:EOM`). `iterate`: unused — the value comes from the map's param-set row.
+   */
+  default?: string | number | boolean | RecordingParamRelative | null;
+  /**
+   * Inclusive lower bound for `number` / `integer`.
+   */
+  min?: number | null;
+  /**
+   * Inclusive upper bound for `number` / `integer`.
+   */
+  max?: number | null;
+  /**
+   * Which recorded step receives the value. A parameter with neither `bind` nor `check` is refused (validator: it would do nothing).
+   */
+  bind?: RecordingParamBind | null;
+  /**
+   * Account check (R-8): the value read from the page at `step_seq` must satisfy `op` against this parameter's value, else the replay stops with `account_mismatch` before any download.
+   */
+  check?: RecordingParamCheck | null;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParamRelative".
+ */
+export interface RecordingParamRelative {
+  /**
+   * Grammar of `services/runtime/relative_date.py`: `<UNIT D|W|M|Y><±N>[:ANCHOR]` plus the aliases of `recording_params._RELATIVE_ALIASES`. Last month = `M-1:SOM` … `M-1:EOM`.
+   */
+  relative: string;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParamBind".
+ */
+export interface RecordingParamBind {
+  /**
+   * `seq` of the recorded step (stable within one recording version; a new version re-validates every bind).
+   */
+  step_seq: number;
+  /**
+   * Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step.
+   */
+  field: "value" | "url";
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParamCheck".
+ */
+export interface RecordingParamCheck {
+  /**
+   * `seq` of a read step after the sign-in boundary whose text is compared.
+   */
+  step_seq: number;
+  /**
+   * Comparison after trimming and Unicode NFC normalisation; case-sensitive.
+   */
+  op: "equals" | "contains";
+}
+/**
+ * Declared at teach time (proposed from the sample file the person attached, editable). The diff is deterministic (spec D-6).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParamExpectations".
+ */
+export interface RecordingParamExpectations {
+  /**
+   * Kind of the downloaded file; null = not checked.
+   */
+  file_kind?: "xlsx" | "xls" | "csv" | "pdf" | "json" | null;
+  /**
+   * Header names that must be present after `load_download_frame` (exact match after trim).
+   *
+   * @maxItems 200
+   */
+  required_columns?: string[];
+  /**
+   * Inclusive bounds on data rows; a null bound is open.
+   */
+  row_range?: {
+    min?: number | null;
+    max?: number | null;
+  } | null;
+  /**
+   * True when every parameter with a `check` must pass for the replay to pass.
+   */
+  account_check?: boolean;
 }
 /**
  * Versioned, schema-validated description of ONE skill's detailed work. It captures requirement logic as PARAMETERS (merging six files becomes expected_parts: 6 plus on_missing_part: 'fail') rather than as prose labels, so the runtime can execute it faithfully and the trial can assert the acceptance criteria instead of a human eyeballing the output. This is the AgentOS successor of the v2 `agent_spec`: a node is a SKILL, not a persona — personas live only on workers.display_name (spec D-4b). Stored in skill_versions.spec_json; a published version is immutable, so a change always produces a new version.

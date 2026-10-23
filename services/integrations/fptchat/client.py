@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass
 
 import httpx
+from prometheus_client import Counter, Histogram
 
 from services.api.config import settings as _settings
 
@@ -18,8 +19,39 @@ from .exceptions import FPTChatError, FPTChatTimeoutError
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Settings helpers — read from config.settings (pydantic-settings)
+# Metrics (rules §6.7: every external call has a latency metric + error counter)
 # ---------------------------------------------------------------------------
+
+#: Latency of one HTTP call to the bot API, by endpoint (``send-message`` …).
+FPTCHAT_REQUEST_SECONDS = Histogram(
+    "agentos_fptchat_request_seconds",
+    "FPT Chat bot API call latency (seconds)",
+    ["endpoint"],
+    buckets=(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30),
+)
+#: Every call that did not deliver, by a closed code: ``circuit_open`` ·
+#: ``rate_limited`` · ``http_<status>`` · ``timeout`` · ``transport``.
+FPTCHAT_ERRORS_TOTAL = Counter(
+    "agentos_fptchat_errors_total",
+    "FPT Chat bot API calls that did not deliver, by error code",
+    ["code"],
+)
+
+
+def _count_error(code: str) -> None:
+    """Never raises: a metrics backend problem must not change a send outcome."""
+    try:
+        FPTCHAT_ERRORS_TOTAL.labels(code).inc()
+    except Exception:  # noqa: BLE001 - metrics are best-effort
+        logger.debug("fptchat error metric failed", exc_info=True)
+
+
+def _observe(endpoint: str, seconds: float) -> None:
+    try:
+        FPTCHAT_REQUEST_SECONDS.labels(endpoint).observe(seconds)
+    except Exception:  # noqa: BLE001 - metrics are best-effort
+        logger.debug("fptchat latency metric failed", exc_info=True)
+
 
 
 # ---------------------------------------------------------------------------
@@ -119,6 +151,20 @@ def _truncate(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Delivery certainty (review NE-4)
+# ---------------------------------------------------------------------------
+
+#: Transport faults raised BEFORE the request left this process — the message was
+#: certainly not delivered, so a retry cannot duplicate it. Every other transport
+#: fault (read/write timeout, broken connection, protocol error from the server) may
+#: follow a delivered POST and is reported as ``ambiguous``.
+_NOT_SENT_ERRORS: tuple[type[BaseException], ...] = (
+    httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ConnectError, httpx.ProxyError,
+    httpx.UnsupportedProtocol, httpx.LocalProtocolError,
+)
+
+
+# ---------------------------------------------------------------------------
 # FPTChatClient / Client FPT Chat
 # ---------------------------------------------------------------------------
 
@@ -183,8 +229,10 @@ class FPTChatClient:
     ) -> FPTChatResponse:
         """Gửi ảnh cho user qua email (upload multipart qua URL)."""
         if _cb_is_open():
+            _count_error("circuit_open")
             return FPTChatResponse(success=False, status_code=0)
         if not _check_rate_limit(self._rate_limit_rpm):
+            _count_error("rate_limited")
             return FPTChatResponse(success=False, status_code=429)
 
         try:
@@ -196,6 +244,7 @@ class FPTChatClient:
             logger.warning("fptchat_photo_download_failed", extra={"url": image_url, "error": str(exc)})
             return FPTChatResponse(success=False, status_code=0)
 
+        t0 = time.perf_counter()
         try:
             resp = self._client.post(
                 f"{self._url}/send-photo",
@@ -209,16 +258,21 @@ class FPTChatClient:
                 },
                 headers={"accept": "*/*"},
             )
+            _observe("send-photo", time.perf_counter() - t0)
             if resp.status_code < 300:
                 _cb_record_success()
                 return FPTChatResponse(success=True, status_code=resp.status_code)
             _cb_record_failure()
+            _count_error(f"http_{resp.status_code}")
             return FPTChatResponse(success=False, status_code=resp.status_code)
         except httpx.TimeoutException:
             _cb_record_failure()
+            _observe("send-photo", time.perf_counter() - t0)
+            _count_error("timeout")
             return FPTChatResponse(success=False, status_code=0)
         except Exception:
             _cb_record_failure()
+            _count_error("transport")
             return FPTChatResponse(success=False, status_code=0)
 
     def health_check(self) -> bool:
@@ -235,9 +289,12 @@ class FPTChatClient:
 
     def _post(self, endpoint: str, payload: dict) -> FPTChatResponse:
         """POST với circuit breaker + rate limit. Retry handled by httpx transport."""
+        endpoint_label = endpoint.strip("/") or "root"
         if _cb_is_open():
+            _count_error("circuit_open")
             return FPTChatResponse(success=False, status_code=0)
         if not _check_rate_limit(self._rate_limit_rpm):
+            _count_error("rate_limited")
             return FPTChatResponse(success=False, status_code=429)
 
         import time as _time
@@ -250,6 +307,7 @@ class FPTChatClient:
                 headers={"accept": "*/*", "Content-Type": "application/json"},
             )
             EXTERNAL_LATENCY.labels("fptchat", "post").observe(_time.perf_counter() - t0)
+            _observe(endpoint_label, _time.perf_counter() - t0)
             if resp.status_code < 300:
                 _cb_record_success()
                 EXTERNAL_CALLS.labels("fptchat", "post", "ok").inc()
@@ -264,15 +322,19 @@ class FPTChatClient:
                 return FPTChatResponse(success=True, status_code=resp.status_code, message_id=msg_id)
             _cb_record_failure()
             EXTERNAL_CALLS.labels("fptchat", "post", "error").inc()
+            _count_error(f"http_{resp.status_code}")
             return FPTChatResponse(success=False, status_code=resp.status_code)
-        except httpx.TimeoutException:
+        except httpx.TimeoutException as exc:
             _cb_record_failure()
             EXTERNAL_LATENCY.labels("fptchat", "post").observe(_time.perf_counter() - t0)
             EXTERNAL_CALLS.labels("fptchat", "post", "error").inc()
-            raise FPTChatTimeoutError()
+            _observe(endpoint_label, _time.perf_counter() - t0)
+            _count_error("timeout")
+            raise FPTChatTimeoutError(ambiguous=not isinstance(exc, _NOT_SENT_ERRORS))
         except Exception as exc:
             _cb_record_failure()
             EXTERNAL_CALLS.labels("fptchat", "post", "error").inc()
+            _count_error("transport")
             # Sanitize: never include bot token in error messages
             err_msg = str(exc).replace(self._bot_token, "***") if self._bot_token else str(exc)
-            raise FPTChatError(0, err_msg)
+            raise FPTChatError(0, err_msg, ambiguous=not isinstance(exc, _NOT_SENT_ERRORS))

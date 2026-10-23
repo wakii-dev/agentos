@@ -475,29 +475,54 @@ class TestNoFalseBlock:
         ]
 
     def test_an_unmodelled_op_fails_open_for_its_branch_only(self):
-        """An ``aggregate`` output cannot be stated exactly, so everything downstream of it
-        is judged by the permissive union (today's behaviour) — a filter on the aggregate's
-        own output column is NOT blocked. A sibling branch keeps its own frame."""
+        """A ``pivot`` output cannot be stated exactly (its wide columns come from the DATA),
+        so everything downstream of it is judged by the permissive union (today's behaviour) —
+        the consumer of the pivot fails open, the pivot itself is framed."""
         specs = [
             _ingest("ingest_src", "src_upload", "src_data", "nguồn"),
-            _spec("totals", "An Tổng Hợp", "aggregate", "Tổng tiền theo chứng từ.",
-                  [_from_skill("src_data")], "totals_out",
-                  [{"id": "totals_out", "kind": "aggregate", "input_ref": "src_data",
-                    "params": {"group_by": ["ref"],
-                               "aggregations": [{"field": "so_tien", "func": "sum",
-                                                 "as": "tong_tien"}]}}]),
+            _spec("wide", "An Tổng Hợp", "aggregate", "Tiền theo chứng từ × ngày.",
+                  [_from_skill("src_data")], "wide_out",
+                  [{"id": "wide_out", "kind": "pivot", "input_ref": "src_data",
+                    "params": {"index": ["ref"], "columns": ["ngay"],
+                               "values": ["so_tien"], "aggfunc": "sum"}}]),
             _spec("big_only", "An Lọc Lớn", "transform", "Chỉ giữ dòng tổng tiền lớn.",
-                  [_from_skill("totals_out")], "big_out",
-                  [{"id": "big_out", "kind": "transform", "input_ref": "totals_out",
+                  [_from_skill("wide_out")], "big_out",
+                  [{"id": "big_out", "kind": "transform", "input_ref": "wide_out",
                     "params": {"rules": [{"type": "keep_rows",
-                                          "predicate": "expr: tong_tien > 1000"}]}}]),
+                                          "predicate": "expr: ref != ''"}]}}]),
         ]
-        edges = [{"source": "ingest_src", "target": "totals"},
-                 {"source": "totals", "target": "big_only"}]
+        edges = [{"source": "ingest_src", "target": "wide"},
+                 {"source": "wide", "target": "big_only"}]
         definition = _build(specs, edges, workflow_id="wf_failopen")
         assert _column_issues(definition, known=BANK_COLUMNS) == []
         framed, fail_open = _walk_coverage(definition, BANK_COLUMNS)
-        assert (framed, fail_open) == (2, 1), "the aggregate's consumer must fail open"
+        assert (framed, fail_open) == (2, 1), "the pivot's consumer must fail open"
+
+    def test_an_aggregate_output_is_stated_exactly(self):
+        """``aggregate`` emits its ``group_by`` keys + each ``as`` (``_op_columns``, golden
+        round 2 FI): its consumer is framed, its own output column passes, and a column the
+        aggregate dropped is caught instead of failing open."""
+        def chain(predicate: str) -> dict:
+            specs = [
+                _ingest("ingest_src", "src_upload", "src_data", "nguồn"),
+                _spec("totals", "An Tổng Hợp", "aggregate", "Tổng tiền theo chứng từ.",
+                      [_from_skill("src_data")], "totals_out",
+                      [{"id": "totals_out", "kind": "aggregate", "input_ref": "src_data",
+                        "params": {"group_by": ["ref"],
+                                   "aggregations": [{"field": "so_tien", "func": "sum",
+                                                     "as": "tong_tien"}]}}]),
+                _spec("big_only", "An Lọc Lớn", "transform", "Chỉ giữ dòng tổng tiền lớn.",
+                      [_from_skill("totals_out")], "big_out",
+                      [{"id": "big_out", "kind": "transform", "input_ref": "totals_out",
+                        "params": {"rules": [{"type": "keep_rows", "predicate": predicate}]}}]),
+            ]
+            edges = [{"source": "ingest_src", "target": "totals"},
+                     {"source": "totals", "target": "big_only"}]
+            return _build(specs, edges, workflow_id="wf_agg_exact")
+        kept = chain("expr: tong_tien > 1000")
+        assert _column_issues(kept, known=BANK_COLUMNS) == []
+        assert _walk_coverage(kept, BANK_COLUMNS) == (3, 0)
+        assert _column_issues(chain("expr: so_tien > 1000"), known=BANK_COLUMNS)
 
     def test_a_union_only_run_degrades_instead_of_blocking(self):
         """Pinned on purpose (rules §0 degrade-to-resolvable): with only the UNION header the

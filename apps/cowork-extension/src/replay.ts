@@ -34,7 +34,8 @@
  */
 import { type CdpSession, CdpError, evaluate, sleep, waitForEvent } from "./cdp";
 import type { CompletedDownload, DownloadWatcher } from "./downloads";
-import { locate, resolverSource } from "./locate";
+import { locate, readElementText, resolverSource } from "./locate";
+import { type AccountCheck, type AccountMismatch, runAccountChecks } from "./account-check";
 import { detectLogin, siteName } from "./login";
 import {
   type Selector,
@@ -58,9 +59,14 @@ export type ReplayOutcome =
       steps_skipped: number;
       /** `{result_field: text}` — present only when a `read_text` step ran (R-8). */
       result?: Record<string, string>;
+      /** Test mode (R-6): the seq of the submit step the run stopped BEFORE. */
+      stopped_before_seq?: number;
     }
-  | { status: "login_required"; system?: string }
-  | { status: "failed"; reason: string };
+  /** `at_seq`: the step the sign-in page was found before (R-6 per-step report). */
+  | { status: "login_required"; system?: string; at_seq?: number }
+  | AccountMismatch
+  /** `failed_step_seq`: the step that failed, when one did (R-6 "đúng bước số N"). */
+  | { status: "failed"; reason: string; failed_step_seq?: number };
 
 /** One form value the first half typed or selected (R-13); `null` when sensitive. */
 export type FilledValue = { seq: number; value: string | null };
@@ -89,6 +95,17 @@ export type ReplayOptions = {
   downloads?: DownloadWatcher;
   /** Called per step, so a long replay reports progress. */
   onProgress?: (progress: { seq: number; action: string }) => void;
+  /** Account checks bound to recorded steps (R-8 of teach-recorded-workflow-e2e). */
+  checks?: readonly AccountCheck[];
+  /**
+   * Test replay (R-6): never run a submit. The run ends as a success BEFORE
+   * `testStopBeforeSeq`, the commit point the server named (spec mcp-enablement
+   * R-13: explicit, never inferred here — a `submits` marker on a search
+   * button is not a commit). Nothing is held for a resume: a test never
+   * continues past that point.
+   */
+  testMode?: boolean;
+  testStopBeforeSeq?: number;
 };
 
 /** Actions this build replays. Anything else is refused by name. */
@@ -166,6 +183,25 @@ async function runSteps(
   from: ReplayPause,
   stopBeforeSeq: number | undefined,
 ): Promise<ReplayOutcome | ReplayPause> {
+  const cursor: { seq?: number } = {};
+  const outcome = await runLoop(session, options, from, stopBeforeSeq, cursor);
+  if (outcome.status === "failed" && cursor.seq !== undefined && outcome.failed_step_seq === undefined) {
+    return { ...outcome, failed_step_seq: cursor.seq };
+  }
+  if (outcome.status === "login_required" && cursor.seq !== undefined) {
+    return { ...outcome, at_seq: cursor.seq };
+  }
+  return outcome;
+}
+
+/** [`runSteps`]' body; `cursor.seq` is the step in hand while one is. */
+async function runLoop(
+  session: CdpSession,
+  options: ReplayOptions,
+  from: ReplayPause,
+  stopBeforeSeq: number | undefined,
+  cursor: { seq?: number },
+): Promise<ReplayOutcome | ReplayPause> {
   const params = options.dynamicParams ?? {};
   const filled = [...from.filled];
   let download = from.download;
@@ -183,6 +219,17 @@ async function runSteps(
 
     for (let index = from.nextIndex; index < options.steps.length; index += 1) {
       const step = options.steps[index];
+      if (options.testMode && isTestStop(step, options.testStopBeforeSeq)) {
+        // R-6: a test replay proves the steps up to the submit, and stops.
+        const stopped: ReplayOutcome = {
+          status: "success",
+          download,
+          steps_run: run,
+          steps_skipped: from.steps_skipped,
+          stopped_before_seq: step.seq,
+        };
+        return result ? { ...stopped, result } : stopped;
+      }
       if (stopBeforeSeq !== undefined && step.seq >= stopBeforeSeq) {
         // R-13: the commit step is NOT run here — the person decides first.
         const pause: ReplayPause = {
@@ -195,6 +242,7 @@ async function runSteps(
         return { ...pause, ...(result ? { result } : {}), ...(download ? { download } : {}) };
       }
       options.onProgress?.({ seq: step.seq, action: step.action });
+      cursor.seq = step.seq;
 
       if (!(REPLAYABLE_ACTIONS as readonly string[]).includes(step.action)) {
         return { status: "failed", reason: `unsupported_action:${step.action}` };
@@ -205,6 +253,12 @@ async function runSteps(
       const login = await detectLogin(session);
       if (login.required) {
         return { status: "login_required", system: login.system };
+      }
+      // R-8: in the right account before this step runs — or stop, with nothing
+      // downloaded after it.
+      const checked = await runAccountChecks(session, step, options.checks ?? [], params);
+      if (checked !== null) {
+        return checked;
       }
 
       switch (step.action) {
@@ -271,6 +325,7 @@ async function runSteps(
   } catch (error) {
     return { status: "failed", reason: describe(error) };
   }
+  cursor.seq = undefined;
 
   if (stopBeforeSeq !== undefined) {
     return { status: "failed", reason: "stop_before_seq_not_reached" };
@@ -284,6 +339,11 @@ async function runSteps(
   return result ? { ...done, result } : done;
 }
 
+/** Test mode stops before the server's commit point, when there is one. */
+function isTestStop(step: Step, stopBeforeSeq: number | undefined): boolean {
+  return stopBeforeSeq !== undefined && step.seq >= stopBeforeSeq;
+}
+
 /**
  * Reads the visible text of a recorded element (R-8): `value` for a form
  * control, `innerText` otherwise. Returns the normalised text, or the outcome
@@ -295,21 +355,8 @@ async function readText(session: CdpSession, step: Step): Promise<string | Repla
   if (selectors.length === 0 || !step.result_field) {
     return { status: "failed", reason: `step_${step.seq}_no_selector` };
   }
-  const box = await locate(session, selectors, stepTimeoutMs(step));
-  if (!box) {
-    return { status: "failed", reason: `step_${step.seq}_element_not_found` };
-  }
-  const raw = await evaluate<string | null>(
-    session,
-    `${resolverSource(selectors)}((node) => {
-      if (!node) { return null; }
-      const tag = (node.tagName || "").toLowerCase();
-      const text = (tag === "input" || tag === "textarea" || tag === "select")
-        ? String(node.value || "") : String(node.innerText || node.textContent || "");
-      return text.slice(0, 65536);
-    })`,
-  );
-  if (typeof raw !== "string") {
+  const raw = await readElementText(session, selectors, stepTimeoutMs(step));
+  if (raw === null) {
     return { status: "failed", reason: `step_${step.seq}_element_not_found` };
   }
   const text = normalizeReadText(raw);

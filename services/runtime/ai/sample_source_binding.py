@@ -205,6 +205,17 @@ def _tokens(text: Any) -> set[str]:
     }
 
 
+def best_overlap(subject: Any, names: list[str]) -> str | None:
+    """The name in ``names`` sharing ≥ 2 tokens with ``subject`` and strictly more than
+    any other — the binder's evidence rule (also how the composer resolves an op's
+    ``applies_to``); a tie or a weak overlap names nothing."""
+    want = _tokens(subject)
+    scored = sorted(((len(want & _tokens(n)), n) for n in names if n), reverse=True)
+    if scored and scored[0][0] >= 2 and (len(scored) == 1 or scored[0][0] > scored[1][0]):
+        return scored[0][1]
+    return None
+
+
 def _overlap_candidates(
     pairs: list[tuple[dict, dict]], by_slot: dict[str, UploadedSample],
     bound: dict[str, UploadedSample], claimed: set[str],
@@ -354,6 +365,7 @@ def source_columns_by_input(skill_specs: list[dict[str, Any]] | None,
 __all__ = [
     "source_columns_by_input",
     "UploadedSample",
+    "best_overlap",
     "bind_upload_inputs",
     "columns_by_skill",
     "read_uploaded_samples",

@@ -28,6 +28,8 @@ pub struct AgentosContracts {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub policy_pack: ::std::option::Option<PolicyPack>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub recording_param_schema: ::std::option::Option<RecordingParamSchema>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub skill_spec: ::std::option::Option<SkillSpec>,
 }
 #[doc = "One server-sent event as it reaches the browser through the BFF. The BFF relays what the core emitted UNCHANGED — same event name, same payload, same timestamp, same trace id — and only re-establishes the stream when it drops, resuming from the last event id. It must not re-wrap, rename, summarise or soften a frame: the browser and the core agree on this one shape, and the BFF is a pipe between them, which is what keeps a failure looking the same to the user as it does in the logs. `event` must equal the SSE `event:` line, because a client filtering on that line would otherwise silently miss payloads it was told it would get. This schema is the single owner of that envelope; the transport rules around it (an `id:` line the client echoes as Last-Event-ID, and a heartbeat sent as an SSE COMMENT rather than a data frame, so it never reaches onmessage and never invalidates a cache) live in the SSE convention and are deliberately not modelled as frames here. The BFF's own HTTP surface — login, callback, logout, session, the CSRF header — is an HTTP contract, not a frame, and is described by the BFF service's own OpenAPI document when that service is built."]
@@ -240,6 +242,16 @@ pub enum ChatCard {
         reason: ChatCardReason,
         text: ::std::string::String,
     },
+    #[serde(rename = "run_result")]
+    RunResult {
+        artifacts: ::std::vec::Vec<ChatCardArtifactsItem>,
+        #[doc = "Non-null ONLY when narrative_status is 'verified' (held/none text is never shipped; enforced server-side by validate_card)."]
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        narrative: ::std::option::Option<::std::string::String>,
+        narrative_status: ChatCardNarrativeStatus,
+        numbers: ChatCardNumbers,
+        run_id: ::std::string::String,
+    },
 }
 #[doc = "`ChatCardAdvancedItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -247,11 +259,11 @@ pub enum ChatCard {
 pub struct ChatCardAdvancedItem {
     pub label: ::std::string::String,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub max: ::std::option::Option<i64>,
+    pub max: ::std::option::Option<f64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub max_length: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub min: ::std::option::Option<i64>,
+    pub min: ::std::option::Option<f64>,
     pub name: ::std::string::String,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub note: ::std::option::Option<::std::string::String>,
@@ -335,10 +347,14 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardAdvancedItemSour
 pub enum ChatCardAdvancedItemType {
     #[serde(rename = "text")]
     Text,
+    #[serde(rename = "number")]
+    Number,
     #[serde(rename = "integer")]
     Integer,
     #[serde(rename = "date")]
     Date,
+    #[serde(rename = "datetime")]
+    Datetime,
     #[serde(rename = "enum")]
     Enum,
     #[serde(rename = "boolean")]
@@ -348,8 +364,10 @@ impl ::std::fmt::Display for ChatCardAdvancedItemType {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Text => f.write_str("text"),
+            Self::Number => f.write_str("number"),
             Self::Integer => f.write_str("integer"),
             Self::Date => f.write_str("date"),
+            Self::Datetime => f.write_str("datetime"),
             Self::Enum => f.write_str("enum"),
             Self::Boolean => f.write_str("boolean"),
         }
@@ -360,8 +378,10 @@ impl ::std::str::FromStr for ChatCardAdvancedItemType {
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "text" => Ok(Self::Text),
+            "number" => Ok(Self::Number),
             "integer" => Ok(Self::Integer),
             "date" => Ok(Self::Date),
+            "datetime" => Ok(Self::Datetime),
             "enum" => Ok(Self::Enum),
             "boolean" => Ok(Self::Boolean),
             _ => Err("invalid value".into()),
@@ -388,7 +408,7 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardAdvancedItemType
 pub enum ChatCardAdvancedItemValue {
     Null,
     Boolean(bool),
-    Integer(i64),
+    Number(f64),
     String(::std::string::String),
 }
 impl ::std::convert::From<bool> for ChatCardAdvancedItemValue {
@@ -396,10 +416,17 @@ impl ::std::convert::From<bool> for ChatCardAdvancedItemValue {
         Self::Boolean(value)
     }
 }
-impl ::std::convert::From<i64> for ChatCardAdvancedItemValue {
-    fn from(value: i64) -> Self {
-        Self::Integer(value)
+impl ::std::convert::From<f64> for ChatCardAdvancedItemValue {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
     }
+}
+#[doc = "`ChatCardArtifactsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardArtifactsItem {
+    pub artifact_id: ::std::num::NonZeroU64,
+    pub name: ::std::string::String,
 }
 #[doc = "`ChatCardDelegationLevel`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -514,11 +541,11 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardEffects {
 pub struct ChatCardFieldsItem {
     pub label: ::std::string::String,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub max: ::std::option::Option<i64>,
+    pub max: ::std::option::Option<f64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub max_length: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub min: ::std::option::Option<i64>,
+    pub min: ::std::option::Option<f64>,
     pub name: ::std::string::String,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub note: ::std::option::Option<::std::string::String>,
@@ -602,10 +629,14 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardFieldsItemSource
 pub enum ChatCardFieldsItemType {
     #[serde(rename = "text")]
     Text,
+    #[serde(rename = "number")]
+    Number,
     #[serde(rename = "integer")]
     Integer,
     #[serde(rename = "date")]
     Date,
+    #[serde(rename = "datetime")]
+    Datetime,
     #[serde(rename = "enum")]
     Enum,
     #[serde(rename = "boolean")]
@@ -615,8 +646,10 @@ impl ::std::fmt::Display for ChatCardFieldsItemType {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Text => f.write_str("text"),
+            Self::Number => f.write_str("number"),
             Self::Integer => f.write_str("integer"),
             Self::Date => f.write_str("date"),
+            Self::Datetime => f.write_str("datetime"),
             Self::Enum => f.write_str("enum"),
             Self::Boolean => f.write_str("boolean"),
         }
@@ -627,8 +660,10 @@ impl ::std::str::FromStr for ChatCardFieldsItemType {
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "text" => Ok(Self::Text),
+            "number" => Ok(Self::Number),
             "integer" => Ok(Self::Integer),
             "date" => Ok(Self::Date),
+            "datetime" => Ok(Self::Datetime),
             "enum" => Ok(Self::Enum),
             "boolean" => Ok(Self::Boolean),
             _ => Err("invalid value".into()),
@@ -655,7 +690,7 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardFieldsItemType {
 pub enum ChatCardFieldsItemValue {
     Null,
     Boolean(bool),
-    Integer(i64),
+    Number(f64),
     String(::std::string::String),
 }
 impl ::std::convert::From<bool> for ChatCardFieldsItemValue {
@@ -663,9 +698,9 @@ impl ::std::convert::From<bool> for ChatCardFieldsItemValue {
         Self::Boolean(value)
     }
 }
-impl ::std::convert::From<i64> for ChatCardFieldsItemValue {
-    fn from(value: i64) -> Self {
-        Self::Integer(value)
+impl ::std::convert::From<f64> for ChatCardFieldsItemValue {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
     }
 }
 #[doc = "`ChatCardManagerSource`"]
@@ -722,6 +757,78 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardManagerSource {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "`ChatCardNarrativeStatus`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardNarrativeStatus {
+    #[serde(rename = "verified")]
+    Verified,
+    #[serde(rename = "held")]
+    Held,
+    #[serde(rename = "none")]
+    None,
+}
+impl ::std::fmt::Display for ChatCardNarrativeStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Verified => f.write_str("verified"),
+            Self::Held => f.write_str("held"),
+            Self::None => f.write_str("none"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardNarrativeStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "verified" => Ok(Self::Verified),
+            "held" => Ok(Self::Held),
+            "none" => Ok(Self::None),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardNarrativeStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardNarrativeStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardNumbers`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardNumbers {
+    pub counts: ::std::collections::HashMap<::std::string::String, u64>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub rules: ::std::vec::Vec<ChatCardNumbersRulesItem>,
+}
+#[doc = "`ChatCardNumbersRulesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardNumbersRulesItem {
+    pub label: ::std::string::String,
+    pub rows_after: u64,
+    pub rows_before: u64,
+    pub rule_id: ::std::string::String,
 }
 #[doc = "`ChatCardOptionsItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -2427,9 +2534,15 @@ pub struct EdgeJob {
     #[doc = "Version of the policy pack the machine enforced for this job. Pinned into evidence so a decision can be replayed against the rules that were actually in force."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub policy_version: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "The `device_session_probes` row (spec D-11): always set on `session_probe` and on `open_login` (an `open_login` is raised from a probe only — a shift parked in `awaiting_login` shows the person the sign-in box instead; review DEV-14). When set, `run_id` on the wire carries this id."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub probe_id: ::std::option::Option<EdgeJobProbeId>,
+    #[doc = "Which Chrome profile the machine runs this job in (spec teach-recorded-workflow-e2e R-20). The server always sets it on `replay_web`, `replay_test`, `session_probe` and `open_login`; a host that knows R-20 refuses such a job without it with `profile_missing` (fail-loud, never a guess). Optional on the wire so jobs from an older server and file/desktop kinds stay valid."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub profile: ::std::option::Option<EdgeJobProfile>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub result_ref: ::std::option::Option<EdgeJobResultRef>,
-    #[doc = "The shift ('Ca làm') this job belongs to."]
+    #[doc = "The shift ('Ca làm') this job belongs to. For a job that belongs to no shift (`replay_test`, `session_probe`, and `open_login` raised from a probe) the `edge_jobs.run_id` column is NULL and no fake run exists; on the wire this field then carries the job's correlation id (`test_replay_id` or `probe_id`) so it stays a non-empty string for every consumer. A consumer MUST branch on `kind` (or on `test_replay_id` / `probe_id` being set) before treating it as a shift — e.g. the gateway never signals a workflow for these jobs."]
     pub run_id: EdgeJobRunId,
     #[doc = "Highest device->server frame sequence accepted for this job. 64-bit, so it never wraps. The server drops a report at or below it as a duplicate (the internal report answers `accepted: false, duplicate: true`, nothing is re-applied or re-audited) — not an error. Reset to 0 when the job is requeued, because device->server sequences are per machine; the machine-wide high-water mark is `edge_devices.seq_in`."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -2439,6 +2552,9 @@ pub struct EdgeJob {
     pub status: EdgeJobStatus,
     #[doc = "Step within the workflow definition. (run_id, step_id) is unique, so a retry never forks into two jobs."]
     pub step_id: EdgeJobStepId,
+    #[doc = "Set on `replay_test` only: the `edge_test_replays` row this job proves (spec D-6). A test replay is NOT a run — no `runs` row exists; `run_id` on the wire then carries this same id."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub test_replay_id: ::std::option::Option<EdgeJobTestReplayId>,
     #[doc = "Hard deadline. Past it the gateway degrades the job rather than waiting forever."]
     pub timeout_at: ::chrono::DateTime<::chrono::offset::Utc>,
     #[doc = "Keycloak `sub` the job may run for when no device is pinned — any active device of that person can lease it."]
@@ -2674,7 +2790,7 @@ impl<'de> ::serde::Deserialize<'de> for EdgeJobId {
             })
     }
 }
-#[doc = "What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine."]
+#[doc = "What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0)."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -2698,6 +2814,12 @@ pub enum EdgeJobKind {
     FileWrite,
     #[serde(rename = "desktop_action")]
     DesktopAction,
+    #[serde(rename = "replay_test")]
+    ReplayTest,
+    #[serde(rename = "session_probe")]
+    SessionProbe,
+    #[serde(rename = "open_login")]
+    OpenLogin,
 }
 impl ::std::fmt::Display for EdgeJobKind {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -2707,6 +2829,9 @@ impl ::std::fmt::Display for EdgeJobKind {
             Self::FileRead => f.write_str("file_read"),
             Self::FileWrite => f.write_str("file_write"),
             Self::DesktopAction => f.write_str("desktop_action"),
+            Self::ReplayTest => f.write_str("replay_test"),
+            Self::SessionProbe => f.write_str("session_probe"),
+            Self::OpenLogin => f.write_str("open_login"),
         }
     }
 }
@@ -2719,6 +2844,9 @@ impl ::std::str::FromStr for EdgeJobKind {
             "file_read" => Ok(Self::FileRead),
             "file_write" => Ok(Self::FileWrite),
             "desktop_action" => Ok(Self::DesktopAction),
+            "replay_test" => Ok(Self::ReplayTest),
+            "session_probe" => Ok(Self::SessionProbe),
+            "open_login" => Ok(Self::OpenLogin),
             _ => Err("invalid value".into()),
         }
     }
@@ -2780,6 +2908,171 @@ impl ::std::convert::TryFrom<String> for EdgeJobLevel {
         value.parse()
     }
 }
+#[doc = "The `device_session_probes` row (spec D-11): always set on `session_probe` and on `open_login` (an `open_login` is raised from a probe only — a shift parked in `awaiting_login` shows the person the sign-in box instead; review DEV-14). When set, `run_id` on the wire carries this id."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobProbeId(::std::string::String);
+impl ::std::ops::Deref for EdgeJobProbeId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobProbeId> for ::std::string::String {
+    fn from(value: EdgeJobProbeId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobProbeId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^dsp_[0-9a-f]{8,32}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^dsp_[0-9a-f]{8,32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobProbeId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobProbeId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobProbeId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Browser profile rule (spec teach-recorded-workflow-e2e R-20, B 2026-10-21). `default` = the person's own everyday Chrome profile — used for a machine step that runs once (not inside a map), so a site the person is already signed in to never asks again. `isolated` = a Cowork-managed profile (its own `--user-data-dir`, mode 0700 in the Cowork data area) for ONE row of a map step whose rows are different accounts: never shared between rows, kept across runs (one sign-in per period), deleted when the row or the workflow is deleted. The host refuses an `isolated` job whose profile cannot run the Cowork extension with `profile_unavailable` and never falls back to the default profile."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeJobProfile {
+    #[doc = "Required when `mode` = `isolated`, null for `default` (the host refuses a mismatch with `profile_missing`). `sha256(tenant, workflow_id, step_id, row_key)` computed by the server — an opaque hash, NEVER an account name, branch name or login. The host uses it as the profile directory name."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key: ::std::option::Option<EdgeJobSha256Hex>,
+    #[doc = "Label the host shows on the sign-in prompt (`Đăng nhập cho: Đà Nẵng`) — the param-set row label, business data, never a credential."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<EdgeJobProfileLabel>,
+    pub mode: EdgeJobProfileMode,
+}
+#[doc = "Label the host shows on the sign-in prompt (`Đăng nhập cho: Đà Nẵng`) — the param-set row label, business data, never a credential."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobProfileLabel(::std::string::String);
+impl ::std::ops::Deref for EdgeJobProfileLabel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobProfileLabel> for ::std::string::String {
+    fn from(value: EdgeJobProfileLabel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobProfileLabel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 120usize {
+            return Err("longer than 120 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobProfileLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobProfileLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobProfileLabel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeJobProfileMode`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeJobProfileMode {
+    #[serde(rename = "default")]
+    Default,
+    #[serde(rename = "isolated")]
+    Isolated,
+}
+impl ::std::fmt::Display for EdgeJobProfileMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Default => f.write_str("default"),
+            Self::Isolated => f.write_str("isolated"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeJobProfileMode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "default" => Ok(Self::Default),
+            "isolated" => Ok(Self::Isolated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobProfileMode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobProfileMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "Where the job's output landed in the object store. The bytes never travel through the control channel."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2838,7 +3131,7 @@ impl<'de> ::serde::Deserialize<'de> for EdgeJobResultRefObjectKey {
             })
     }
 }
-#[doc = "The shift ('Ca làm') this job belongs to."]
+#[doc = "The shift ('Ca làm') this job belongs to. For a job that belongs to no shift (`replay_test`, `session_probe`, and `open_login` raised from a probe) the `edge_jobs.run_id` column is NULL and no fake run exists; on the wire this field then carries the job's correlation id (`test_replay_id` or `probe_id`) so it stays a non-empty string for every consumer. A consumer MUST branch on `kind` (or on `test_replay_id` / `probe_id` being set) before treating it as a shift — e.g. the gateway never signals a workflow for these jobs."]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
 pub struct EdgeJobRunId(::std::string::String);
@@ -3060,6 +3353,58 @@ impl ::std::convert::TryFrom<::std::string::String> for EdgeJobStepId {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for EdgeJobStepId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Set on `replay_test` only: the `edge_test_replays` row this job proves (spec D-6). A test replay is NOT a run — no `runs` row exists; `run_id` on the wire then carries this same id."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobTestReplayId(::std::string::String);
+impl ::std::ops::Deref for EdgeJobTestReplayId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobTestReplayId> for ::std::string::String {
+    fn from(value: EdgeJobTestReplayId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobTestReplayId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^etr_[0-9a-f]{8,32}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^etr_[0-9a-f]{8,32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobTestReplayId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobTestReplayId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobTestReplayId {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -4433,6 +4778,795 @@ impl<'de> ::serde::Deserialize<'de> for PolicyPackTenantId {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "`RecordingParam`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingParam {
+    #[doc = "Which recorded step receives the value. A parameter with neither `bind` nor `check` is refused (validator: it would do nothing)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub bind: ::std::option::Option<RecordingParamBind>,
+    #[doc = "Account check (R-8): the value read from the page at `step_seq` must satisfy `op` against this parameter's value, else the replay stops with `account_mismatch` before any download."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub check: ::std::option::Option<RecordingParamCheck>,
+    #[doc = "`fixed`: the value always used. `runtime`: pre-filled in the run form. `relative`: a RecordingParamRelative resolved at each firing in the schedule's time zone (Q2 default for `date_from`/`date_to` = last month: `M-1:SOM` / `M-1:EOM`). `iterate`: unused — the value comes from the map's param-set row."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub default: ::std::option::Option<RecordingParamDefault>,
+    #[doc = "Allowed values when `type` = `enum` (required non-empty then; validator). A value outside the list is `param_invalid`."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub enum_values: ::std::option::Option<::std::vec::Vec<RecordingParamEnumValuesItem>>,
+    #[doc = "Output format typed into the page for `date` / `datetime` (`dd/MM/yyyy`, `dd/MM/yyyy HH:mm`); ignored for other types. Values travel ISO 8601 and are formatted only when substituted into the step."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub format: ::std::option::Option<RecordingParamFormat>,
+    #[doc = "Machine name, ASCII identifier — new keys are snake_case (rules §13.1 — never a transliterated label); upper-case letters are accepted only so legacy placeholder keys such as `from_Date` stay readable and editable (spec teach-recorded-workflow-e2e D-19, S1-I). Becomes the workflow input name and the `{{key}}` placeholder of the bound step."]
+    pub key: RecordingParamKey,
+    #[doc = "Display label in the product language (`Từ ngày`)."]
+    pub label: RecordingParamLabel,
+    #[doc = "Inclusive upper bound for `number` / `integer`."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<f64>,
+    #[doc = "Inclusive lower bound for `number` / `integer`."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<f64>,
+    pub mode: RecordingParamMode,
+    pub required: bool,
+    #[serde(rename = "type")]
+    pub type_: RecordingParamType,
+}
+#[doc = "`RecordingParamBind`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingParamBind {
+    #[doc = "Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step."]
+    pub field: RecordingParamBindField,
+    #[doc = "`seq` of the recorded step (stable within one recording version; a new version re-validates every bind)."]
+    pub step_seq: u64,
+}
+#[doc = "Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RecordingParamBindField {
+    #[serde(rename = "value")]
+    Value,
+    #[serde(rename = "url")]
+    Url,
+}
+impl ::std::fmt::Display for RecordingParamBindField {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Value => f.write_str("value"),
+            Self::Url => f.write_str("url"),
+        }
+    }
+}
+impl ::std::str::FromStr for RecordingParamBindField {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "value" => Ok(Self::Value),
+            "url" => Ok(Self::Url),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamBindField {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamBindField {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RecordingParamCheck`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingParamCheck {
+    #[doc = "Comparison after trimming and Unicode NFC normalisation; case-sensitive."]
+    pub op: RecordingParamCheckOp,
+    #[doc = "`seq` of a read step after the sign-in boundary whose text is compared."]
+    pub step_seq: u64,
+}
+#[doc = "Comparison after trimming and Unicode NFC normalisation; case-sensitive."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RecordingParamCheckOp {
+    #[serde(rename = "equals")]
+    Equals,
+    #[serde(rename = "contains")]
+    Contains,
+}
+impl ::std::fmt::Display for RecordingParamCheckOp {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Equals => f.write_str("equals"),
+            Self::Contains => f.write_str("contains"),
+        }
+    }
+}
+impl ::std::str::FromStr for RecordingParamCheckOp {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "equals" => Ok(Self::Equals),
+            "contains" => Ok(Self::Contains),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamCheckOp {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamCheckOp {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`fixed`: the value always used. `runtime`: pre-filled in the run form. `relative`: a RecordingParamRelative resolved at each firing in the schedule's time zone (Q2 default for `date_from`/`date_to` = last month: `M-1:SOM` / `M-1:EOM`). `iterate`: unused — the value comes from the map's param-set row."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RecordingParamDefault {
+    String(RecordingParamDefaultString),
+    Number(f64),
+    Boolean(bool),
+    RecordingParamRelative(RecordingParamRelative),
+    Null,
+}
+impl ::std::convert::From<RecordingParamDefaultString> for RecordingParamDefault {
+    fn from(value: RecordingParamDefaultString) -> Self {
+        Self::String(value)
+    }
+}
+impl ::std::convert::From<f64> for RecordingParamDefault {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+impl ::std::convert::From<bool> for RecordingParamDefault {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<RecordingParamRelative> for RecordingParamDefault {
+    fn from(value: RecordingParamRelative) -> Self {
+        Self::RecordingParamRelative(value)
+    }
+}
+#[doc = "`RecordingParamDefaultString`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RecordingParamDefaultString(::std::string::String);
+impl ::std::ops::Deref for RecordingParamDefaultString {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RecordingParamDefaultString> for ::std::string::String {
+    fn from(value: RecordingParamDefaultString) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RecordingParamDefaultString {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamDefaultString {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamDefaultString {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RecordingParamDefaultString {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`RecordingParamEnumValuesItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RecordingParamEnumValuesItem(::std::string::String);
+impl ::std::ops::Deref for RecordingParamEnumValuesItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RecordingParamEnumValuesItem> for ::std::string::String {
+    fn from(value: RecordingParamEnumValuesItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RecordingParamEnumValuesItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 200usize {
+            return Err("longer than 200 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamEnumValuesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamEnumValuesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RecordingParamEnumValuesItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Declared at teach time (proposed from the sample file the person attached, editable). The diff is deterministic (spec D-6)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingParamExpectations {
+    #[doc = "True when every parameter with a `check` must pass for the replay to pass."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub account_check: ::std::option::Option<bool>,
+    #[doc = "Kind of the downloaded file; null = not checked."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub file_kind: ::std::option::Option<RecordingParamExpectationsFileKind>,
+    #[doc = "Header names that must be present after `load_download_frame` (exact match after trim)."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub required_columns: ::std::vec::Vec<RecordingParamExpectationsRequiredColumnsItem>,
+    #[doc = "Inclusive bounds on data rows; a null bound is open."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub row_range: ::std::option::Option<RecordingParamExpectationsRowRange>,
+}
+#[doc = "Kind of the downloaded file; null = not checked."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RecordingParamExpectationsFileKind {
+    #[serde(rename = "xlsx")]
+    Xlsx,
+    #[serde(rename = "xls")]
+    Xls,
+    #[serde(rename = "csv")]
+    Csv,
+    #[serde(rename = "pdf")]
+    Pdf,
+    #[serde(rename = "json")]
+    Json,
+}
+impl ::std::fmt::Display for RecordingParamExpectationsFileKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Xlsx => f.write_str("xlsx"),
+            Self::Xls => f.write_str("xls"),
+            Self::Csv => f.write_str("csv"),
+            Self::Pdf => f.write_str("pdf"),
+            Self::Json => f.write_str("json"),
+        }
+    }
+}
+impl ::std::str::FromStr for RecordingParamExpectationsFileKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "xlsx" => Ok(Self::Xlsx),
+            "xls" => Ok(Self::Xls),
+            "csv" => Ok(Self::Csv),
+            "pdf" => Ok(Self::Pdf),
+            "json" => Ok(Self::Json),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamExpectationsFileKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamExpectationsFileKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RecordingParamExpectationsRequiredColumnsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RecordingParamExpectationsRequiredColumnsItem(::std::string::String);
+impl ::std::ops::Deref for RecordingParamExpectationsRequiredColumnsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RecordingParamExpectationsRequiredColumnsItem> for ::std::string::String {
+    fn from(value: RecordingParamExpectationsRequiredColumnsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RecordingParamExpectationsRequiredColumnsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 200usize {
+            return Err("longer than 200 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamExpectationsRequiredColumnsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for RecordingParamExpectationsRequiredColumnsItem
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RecordingParamExpectationsRequiredColumnsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`RecordingParamExpectationsRowRange`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingParamExpectationsRowRange {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<u64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<u64>,
+}
+#[doc = "Output format typed into the page for `date` / `datetime` (`dd/MM/yyyy`, `dd/MM/yyyy HH:mm`); ignored for other types. Values travel ISO 8601 and are formatted only when substituted into the step."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RecordingParamFormat(::std::string::String);
+impl ::std::ops::Deref for RecordingParamFormat {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RecordingParamFormat> for ::std::string::String {
+    fn from(value: RecordingParamFormat) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RecordingParamFormat {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 32usize {
+            return Err("longer than 32 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RecordingParamFormat {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Machine name, ASCII identifier — new keys are snake_case (rules §13.1 — never a transliterated label); upper-case letters are accepted only so legacy placeholder keys such as `from_Date` stay readable and editable (spec teach-recorded-workflow-e2e D-19, S1-I). Becomes the workflow input name and the `{{key}}` placeholder of the bound step."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RecordingParamKey(::std::string::String);
+impl ::std::ops::Deref for RecordingParamKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RecordingParamKey> for ::std::string::String {
+    fn from(value: RecordingParamKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RecordingParamKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[A-Za-z][A-Za-z0-9_]{0,63}$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z][A-Za-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RecordingParamKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Display label in the product language (`Từ ngày`)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RecordingParamLabel(::std::string::String);
+impl ::std::ops::Deref for RecordingParamLabel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RecordingParamLabel> for ::std::string::String {
+    fn from(value: RecordingParamLabel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RecordingParamLabel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 120usize {
+            return Err("longer than 120 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RecordingParamLabel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Where the value comes from: `fixed` = `default`, always · `runtime` = the person / the run input · `relative` = a date descriptor resolved per firing · `iterate` = one row of the map step's param set (R-7)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RecordingParamMode {
+    #[serde(rename = "fixed")]
+    Fixed,
+    #[serde(rename = "runtime")]
+    Runtime,
+    #[serde(rename = "relative")]
+    Relative,
+    #[serde(rename = "iterate")]
+    Iterate,
+}
+impl ::std::fmt::Display for RecordingParamMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Fixed => f.write_str("fixed"),
+            Self::Runtime => f.write_str("runtime"),
+            Self::Relative => f.write_str("relative"),
+            Self::Iterate => f.write_str("iterate"),
+        }
+    }
+}
+impl ::std::str::FromStr for RecordingParamMode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "fixed" => Ok(Self::Fixed),
+            "runtime" => Ok(Self::Runtime),
+            "relative" => Ok(Self::Relative),
+            "iterate" => Ok(Self::Iterate),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamMode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RecordingParamRelative`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingParamRelative {
+    #[doc = "Grammar of `services/runtime/relative_date.py`: `<UNIT D|W|M|Y><±N>[:ANCHOR]` plus the aliases of `recording_params._RELATIVE_ALIASES`. Last month = `M-1:SOM` … `M-1:EOM`."]
+    pub relative: RecordingParamRelativeRelative,
+}
+#[doc = "Grammar of `services/runtime/relative_date.py`: `<UNIT D|W|M|Y><±N>[:ANCHOR]` plus the aliases of `recording_params._RELATIVE_ALIASES`. Last month = `M-1:SOM` … `M-1:EOM`."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RecordingParamRelativeRelative(::std::string::String);
+impl ::std::ops::Deref for RecordingParamRelativeRelative {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RecordingParamRelativeRelative> for ::std::string::String {
+    fn from(value: RecordingParamRelativeRelative) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RecordingParamRelativeRelative {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(
+            || {
+                :: regress :: Regex :: new ("^(TODAY|YESTERDAY|MTD|WTD|YTD|[DWMY]([+-]?[0-9]+)?(:(SOM|EOM|SOY|EOY|SOW|EOW))?)$") . unwrap ()
+            },
+        );
+        if PATTERN.find(value).is_none() {
+            return Err ("doesn't match pattern \"^(TODAY|YESTERDAY|MTD|WTD|YTD|[DWMY]([+-]?[0-9]+)?(:(SOM|EOM|SOY|EOY|SOW|EOW))?)$\"" . into ()) ;
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamRelativeRelative {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamRelativeRelative {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RecordingParamRelativeRelative {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Typed dynamic-parameter schema of ONE recording (spec teach-recorded-workflow-e2e D-5, R-5) — stored in `skill_recordings.dynamic_param_config` (JSONB, no new column) and served by `GET/PUT /recordings/{recording_id}/params`. ONE validator owns it (`services/runtime/recording_params.py`); the run form, the schedule, the chat form card and the map step all read this same object, so a parameter is typed once and checked in one place. `schema_version` 2 is this shape; the validator still READS the legacy v1 shape (`params[] = {key, mode: fixed|runtime|relative, value?, relative?}` or a bare list of names) and upgrades it on the next write. Values are business data (dates, branch codes, expected account labels) — never a password, OTP or captcha: sign-in is done by the person in their own browser (R-8) and a recording never stores the value of a password field."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingParamSchema {
+    #[doc = "What a correct test replay (R-6) produces. The deterministic diff expected ↔ actual is computed from this; null = only 'every step ran' is checked."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub expectations: ::std::option::Option<RecordingParamExpectations>,
+    #[doc = "Declared parameters, in display order. `key` is unique within the array (validator, not expressible here)."]
+    pub params: ::std::vec::Vec<RecordingParam>,
+    #[doc = "Shape version. 2 = typed (this file)."]
+    pub schema_version: ::serde_json::Value,
+}
+#[doc = "Server checks (one place): text ≤ 512 chars, no control characters · number/integer with optional min/max · date/datetime ISO 8601 in, `format` out · enum ∈ enum_values · boolean true/false. `number` and `datetime` are also added to the chat card FIELD_TYPES (T-2)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RecordingParamType {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "integer")]
+    Integer,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "datetime")]
+    Datetime,
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "boolean")]
+    Boolean,
+}
+impl ::std::fmt::Display for RecordingParamType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Text => f.write_str("text"),
+            Self::Number => f.write_str("number"),
+            Self::Integer => f.write_str("integer"),
+            Self::Date => f.write_str("date"),
+            Self::Datetime => f.write_str("datetime"),
+            Self::Enum => f.write_str("enum"),
+            Self::Boolean => f.write_str("boolean"),
+        }
+    }
+}
+impl ::std::str::FromStr for RecordingParamType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "text" => Ok(Self::Text),
+            "number" => Ok(Self::Number),
+            "integer" => Ok(Self::Integer),
+            "date" => Ok(Self::Date),
+            "datetime" => Ok(Self::Datetime),
+            "enum" => Ok(Self::Enum),
+            "boolean" => Ok(Self::Boolean),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RecordingParamType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RecordingParamType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 #[doc = "Versioned, schema-validated description of ONE skill's detailed work. It captures requirement logic as PARAMETERS (merging six files becomes expected_parts: 6 plus on_missing_part: 'fail') rather than as prose labels, so the runtime can execute it faithfully and the trial can assert the acceptance criteria instead of a human eyeballing the output. This is the AgentOS successor of the v2 `agent_spec`: a node is a SKILL, not a persona — personas live only on workers.display_name (spec D-4b). Stored in skill_versions.spec_json; a published version is immutable, so a change always produces a new version."]

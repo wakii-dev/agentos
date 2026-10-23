@@ -94,7 +94,9 @@ async def v2_patch_draft(
         store = _get_store()
         sess = _require_session(session_id, _get_tenant_id(p), store, actor=p.username)
         setup = {**(sess.get("v2_setup") or {}), **schedule_fields}
-        store.update(session_id, v2_setup=setup)
+        # D-13: this second write bumps draft_version again — hand back the CURRENT one,
+        # or the client's next PATCH carries a stale version and is refused 409.
+        response["data"]["draft_version"] = store.update(session_id, v2_setup=setup)
     return response
 
 
@@ -300,3 +302,17 @@ async def v2_preview_schedule_dates(
     from .routes_workflows_schedule import preview_schedule_dates
 
     return await preview_schedule_dates(wf_id, body, p)
+
+
+@router.post("/schedule/preview-dates")
+async def v2_preview_schedule_dates_draft(
+    body: SchedulePreviewBody,
+    p: Principal = Depends(current_principal),
+) -> dict:
+    """Workflow-less preview for the teach activation panel (no workflow exists yet):
+    the next ``count`` firings of the chosen schedule and what each resolves the
+    relative-date inputs to. Same body, same response, same ONE computation as the
+    per-workflow preview (``_schedule_preview.preview_schedule``)."""
+    from ._schedule_preview import preview_schedule
+
+    return preview_schedule(body)

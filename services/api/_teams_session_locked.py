@@ -36,6 +36,38 @@ from __future__ import annotations
 from typing import Any
 
 
+class DraftVersionStale(Exception):
+    """A compare-and-set write on ``draft_version`` lost: the draft moved on (spec
+    teach-recorded-workflow-e2e D-13). Raised by ``TeamsSessionStore.update``."""
+
+    def __init__(self, session_id: str) -> None:
+        self.session_id = session_id
+        super().__init__(f"draft_version_stale: {session_id}")
+
+
+def claim_event_seq(conn: Any, session_id: str,
+                    tenant_id: str | None = None) -> tuple[str, int] | None:
+    """Take the next teach-event ``seq`` of a session on ``conn`` → ``(tenant_id, seq)``.
+
+    ``UPDATE … RETURNING`` row-locks the session until the caller's transaction ends,
+    so concurrent writers serialise here and the sequence is gapless and unique (a
+    rolled-back write gives its number back). ``None`` = no such session (in that
+    tenant). Lives with the locked-row handle so ``team_sessions`` SQL stays in the
+    owner's two files (``test_teams_session_store_dsn_guard`` inventory)."""
+    from psycopg.rows import dict_row
+
+    sql = "UPDATE team_sessions SET last_event_seq = last_event_seq + 1 WHERE id = %s"
+    params: list[Any] = [session_id]
+    if tenant_id is not None:
+        sql += " AND tenant_id = %s"
+        params.append(tenant_id)
+    sql += " RETURNING tenant_id, last_event_seq"
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(sql, tuple(params))
+        row = cur.fetchone()
+    return None if row is None else (row["tenant_id"], int(row["last_event_seq"]))
+
+
 class LockedSession:
     """One ``team_sessions`` row, locked, plus the cursor that locked it.
 
@@ -44,7 +76,7 @@ class LockedSession:
     same cursor so no second connection can interleave.
     """
 
-    __slots__ = ("session_id", "tenant_id", "data", "_cursor")
+    __slots__ = ("session_id", "tenant_id", "data", "_cursor", "events")
 
     def __init__(
         self,
@@ -58,6 +90,10 @@ class LockedSession:
         self.tenant_id = tenant_id
         self.data = data
         self._cursor = cursor
+        # D-13 (teach-recorded-workflow-e2e T-6): one ``draft_patch`` event per
+        # successful merge, appended in THIS transaction; the store publishes them
+        # after commit (a rolled-back transition leaves neither row nor wake-up).
+        self.events: list[dict[str, Any]] = []
 
     def merge(
         self,
@@ -94,7 +130,8 @@ class LockedSession:
                 f"run_id={expect_run_id!r}) — half a predicate is not a compare-and-set"
             )
 
-        sql = "UPDATE team_sessions SET data = data || %s::jsonb, updated_at = NOW() WHERE id = %s"
+        sql = ("UPDATE team_sessions SET data = data || %s::jsonb, "
+               "draft_version = draft_version + 1, updated_at = NOW() WHERE id = %s")
         params: list[Any] = [Json(patch), self.session_id]
         if self.tenant_id is not None:
             sql += " AND tenant_id = %s"
@@ -107,8 +144,18 @@ class LockedSession:
         if expect_run_id is not None:
             sql += " AND data->>'active_trial_run_id' = %s"
             params.append(expect_run_id)
+        sql += " RETURNING draft_version"
         self._cursor.execute(sql, tuple(params))
-        return int(self._cursor.rowcount)
+        affected = int(self._cursor.rowcount)
+        if affected:
+            from services.runtime import teach_events
+
+            version = int(self._cursor.fetchone()["draft_version"])
+            self.events.append(teach_events.append_in_tx(
+                self._cursor.connection, session_id=self.session_id, kind="draft_patch",
+                payload={"draft_version": version, "changed": sorted(patch)},
+                door=teach_events.current_door(), tenant_id=self.tenant_id))
+        return affected
 
 
-__all__ = ["LockedSession"]
+__all__ = ["DraftVersionStale", "LockedSession", "claim_event_seq"]

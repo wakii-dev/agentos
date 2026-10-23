@@ -75,7 +75,24 @@ describe("draftUnderstanding — bỏ mục rỗng, ghép câu quy tắc", () =>
 
   it("bản nháp trắng ⇒ mọi mục rỗng, không ném lỗi", () => {
     const view = draftUnderstanding(null);
-    expect(view).toEqual({ summary: "", dataSources: [], openQuestions: [], rules: [], approvals: [] });
+    expect(view).toEqual({ summary: "", dataSources: [], openQuestions: [], notes: [], rules: [], approvals: [] });
+  });
+
+  it("câu bộ dựng đội hỏi lại (rule_questions) hiện cùng câu hỏi; blocking:false là ghi chú", () => {
+    const view = draftUnderstanding({
+      ...DRAFT_WITH_STEPS,
+      team_proposal: {
+        ...DRAFT_WITH_STEPS.team_proposal,
+        rule_questions: [
+          { kind: "transform", reason: "rule_not_executable", question: "Bước “lọc” chưa dựng được — cột nào?" },
+          { kind: "transform", reason: "model_note", blocking: false, question: "Có cần bỏ dòng tổng không?" },
+          { kind: "write_target", reason: "write_target_not_source", blocking: false, question: "" },
+          { kind: "transform", question: "Ngưỡng lệch bao nhiêu?" },
+        ],
+      },
+    });
+    expect(view.openQuestions).toEqual(["Ngưỡng lệch bao nhiêu?", "Bước “lọc” chưa dựng được — cột nào?"]);
+    expect(view.notes).toEqual(["Có cần bỏ dòng tổng không?"]);
   });
 });
 

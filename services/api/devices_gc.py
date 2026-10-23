@@ -13,6 +13,10 @@ never depends on it — ``pairings.consume`` refuses an overdue token in SQL,
 ``denylist.is_denied`` ignores expired rows — so this is a backstop that keeps the
 tables honest for readers (rosters, dashboards), not a security gate.
 
+It also hosts the 30-day retention of the two live-stream logs
+(``teach_session_events``, ``run_stream_events`` — spec teach-recorded-workflow-e2e
+D-14): the one periodic task the API already runs, rather than a second scheduler.
+
 Tenant iteration: the two tenant-scoped sweeps run once per tenant from
 ``tenant_registry.list_tenants(active_only=False)`` (an inactive tenant's overdue
 rows still need settling); the denylist purge is global (a kid is globally unique).
@@ -32,7 +36,9 @@ DEFAULT_INTERVAL_SECONDS = 300
 DEVICES_GC_ROWS = Counter(
     "agentos_devices_gc_rows_total",
     "Rows settled by the device housekeeping reaper",
-    ["sweep"],  # pairings_expired | jobs_degraded | denylist_purged
+    # pairings_expired | jobs_degraded | denylist_purged | session_probes |
+    # teach_events_purged | run_stream_purged
+    ["sweep"],
 )
 DEVICES_GC_PASSES = Counter(
     "agentos_devices_gc_passes_total",
@@ -72,7 +78,9 @@ def _run_sweep(store: Any, name: str, sweep: Callable[[Any], int]) -> bool:
 
 def reap_once(store: Any | None = None, tenant_ids: list[str] | None = None) -> dict:
     """Run every device sweep once. Returns ``{"ok": bool, "failed": [names]}``."""
+    from ..runtime import run_stream_events, teach_events
     from ..runtime.devices import denylist, jobs, pairings
+    from ..runtime.session_scheduled_gate import probe_upcoming_firings
 
     store = store if store is not None else _get_store()
     tenants = tenant_ids if tenant_ids is not None else _tenant_ids()
@@ -83,6 +91,15 @@ def reap_once(store: Any | None = None, tenant_ids: list[str] | None = None) -> 
         sweeps.append((f"jobs_degraded:{tid}",
                        lambda c, t=tid: jobs.expire_overdue(store, c, tenant_id=t)))
     sweeps.append(("denylist_purged", lambda c: denylist.purge_expired(store, c)))
+    # Spec teach-recorded-workflow-e2e R-13: check machine logins ahead of every firing
+    # inside its tenant's lead time (manages its own transactions — the notices read
+    # committed probe rows).
+    sweeps.append(("session_probes",   # the reaper's tenant scope (review DEV-6 / R-1)
+                   lambda _c: probe_upcoming_firings(store, tenant_ids=tenant_ids)))
+    # Spec teach-recorded-workflow-e2e D-14: the two live-stream logs keep 30 days
+    # (review NE-3 — the purge existed but nothing ran it). Global: by created_at.
+    sweeps.append(("teach_events_purged", teach_events.purge_expired))
+    sweeps.append(("run_stream_purged", run_stream_events.purge_expired))
     failed = [name for name, sweep in sweeps if not _run_sweep(store, name, sweep)]
     DEVICES_GC_PASSES.labels(outcome="partial" if failed else "ok").inc()
     return {"ok": not failed, "failed": failed}

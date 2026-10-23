@@ -449,7 +449,10 @@ fn the_relay_exits_when_the_app_socket_closes() {
         .expect("the hello arrives first")
         .expect("read")
         .expect("one frame");
-        assert_eq!(hello, cowork::native::bridge_hello(None, pinned));
+        // The unified frame (AD-20): the browser half (the test runner is no
+        // browser ⇒ `unknown`) and the profile half (its command line has no
+        // `--user-data-dir` ⇒ the person's own profile).
+        assert_eq!(hello, cowork::native::bridge_hello(None, pinned, Ok(None)));
 
         // Let the relay start reading Chrome's stdin before the app goes away —
         // that read is what used to keep the process alive.

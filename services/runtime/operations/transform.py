@@ -79,7 +79,9 @@ def _normalize_series(
     apostrophe, parses day-first (``17/05/2026 08:00:38``), then reformats to
     ``date_format`` (default ``dd/MM/yyyy``) — and PRESERVES the cleaned original where a
     value cannot be parsed, so a stray non-date never becomes a silent blank."""
-    text = s.astype("string")
+    from ._key_normalize import series_text
+
+    text = series_text(s)
     for op in ops:
         o = str(op).strip().lower()
         if o in ("strip_apostrophe", "apostrophe"):

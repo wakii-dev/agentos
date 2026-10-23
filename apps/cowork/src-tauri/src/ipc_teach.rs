@@ -25,6 +25,27 @@ use crate::{HostState, MAIN_WINDOW};
 /// Event name carrying files the user dropped onto the window.
 pub const DROP_EVENT: &str = "cowork://files-dropped";
 
+/// Window events: files dropped onto the window arrive HERE, in the host, so
+/// the paths never pass through the webview ([`crate::files`]).
+pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    use tauri::Emitter as _;
+    if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+        let state = window.app_handle().state::<HostState>();
+        match state.files().offer(paths) {
+            Ok(offered) => {
+                let _ = window.emit_to(MAIN_WINDOW, DROP_EVENT, offered);
+            }
+            Err(err) => {
+                let _ = window.emit_to(
+                    MAIN_WINDOW,
+                    DROP_EVENT,
+                    serde_json::json!({ "error": err.code() }),
+                );
+            }
+        }
+    }
+}
+
 /// `teach_pick_files` — open the native picker and return tokens.
 ///
 /// The dialog is opened by the **host**; the webview holds no `dialog:` plugin
@@ -86,7 +107,7 @@ pub async fn teach_start(
             reqwest::Method::POST,
             &segments.iter().map(String::as_str).collect::<Vec<_>>(),
             &bearer,
-            &[],
+            &teach::with_door(&[]),
         )?
         .multipart(form);
     let body = state.core().json("teach.start", request).await?;
@@ -121,7 +142,12 @@ pub async fn teach_attach(
             );
         let request = state
             .core()
-            .request(reqwest::Method::POST, &["uploads"], &bearer, &[])?
+            .request(
+                reqwest::Method::POST,
+                &["uploads"],
+                &bearer,
+                &teach::with_door(&[]),
+            )?
             .multipart(form);
         let body = state.core().json("teach.upload", request).await?;
         attached.push(TeachAttachment::from_response(&filename, size, &body));
@@ -150,7 +176,7 @@ pub async fn teach_send(
             reqwest::Method::POST,
             &segments.iter().map(String::as_str).collect::<Vec<_>>(),
             &bearer,
-            &[],
+            &teach::with_door(&[]),
         )?
         .json(&serde_json::json!({ "message": turn.message }));
     let response = state.core().send("teach.chat", request).await?;
@@ -211,7 +237,7 @@ pub async fn teach_activate(
             reqwest::Method::POST,
             &segments.iter().map(String::as_str).collect::<Vec<_>>(),
             &bearer,
-            &[],
+            &teach::with_door(&[]),
         )?
         .json(&serde_json::json!({
             "worker_id": activation.worker_id,
@@ -242,7 +268,7 @@ pub async fn teach_undo(
             reqwest::Method::POST,
             &segments.iter().map(String::as_str).collect::<Vec<_>>(),
             &bearer,
-            &[],
+            &teach::with_door(&[]),
         )?
         .json(&serde_json::json!({ "turn_id": turn_id }));
     Ok(state.core().json("teach.undo", request).await?)

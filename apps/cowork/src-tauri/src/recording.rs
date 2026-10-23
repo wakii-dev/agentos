@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+pub use crate::chrome::{BROWSER_NOT_INSTALLED, LaunchError};
 use crate::ipc::IpcError;
 use crate::native::ExtensionFrame;
 use crate::release_channel::{self, Browser};
@@ -74,18 +75,6 @@ where
     }
 }
 
-/// The launch failure when none of the candidate browsers is installed.
-pub const BROWSER_NOT_INSTALLED: &str = "browser_not_installed";
-
-/// Why one browser could not be opened.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LaunchError {
-    /// Not on this machine: the next browser is tried.
-    NotInstalled,
-    /// Installed but the launch itself failed: stop, with the reason.
-    Failed(String),
-}
-
 /// The browsers "Bắt đầu ghi" tries, in order (R-12): the one whose extension
 /// the bridge last named first, then this channel's fallback order
 /// ([`release_channel::BROWSER_ORDER`]) without repeating it.
@@ -118,127 +107,19 @@ where
 }
 
 /// Opens the browser the extension should connect from (or brings it forward
-/// when it is already running) — Chrome or Edge, per [`launch_order`].
-///
-/// A plain OS launch, not `tauri_plugin_opener`: the opener opens a URL or a
-/// path *with* an app, and there is nothing to open here — only the browser to
-/// start. Runs on a blocking thread (`open` waits for Launch Services).
+/// when it is already running) — Chrome or Edge, per [`launch_order`], in the
+/// person's own profile, through the one launcher ([`crate::chrome::open`]).
 pub async fn launch_browser(connected: Option<Browser>) -> Result<(), String> {
     let candidates = launch_order(connected, release_channel::BROWSER_ORDER);
-    let opened = tokio::task::spawn_blocking(move || open_first(&candidates, open_browser))
-        .await
-        .map_err(|_| "join".to_string())??;
+    let opened = tokio::task::spawn_blocking(move || {
+        open_first(&candidates, |browser| {
+            crate::chrome::open(browser, &crate::chrome::Launch::default())
+        })
+    })
+    .await
+    .map_err(|_| "join".to_string())??;
     crate::edge::observe("record_browser_launch", opened.as_str());
     Ok(())
-}
-
-/// macOS: `open -a`, which exits non-zero when Launch Services knows no such
-/// application — the "not installed" answer.
-#[cfg(target_os = "macos")]
-fn open_browser(browser: Browser) -> Result<(), LaunchError> {
-    let app = match browser {
-        Browser::Chrome => "Google Chrome",
-        Browser::Edge => "Microsoft Edge",
-    };
-    let status = std::process::Command::new("open")
-        .args(["-a", app])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map_err(|err| LaunchError::Failed(err.kind().to_string()))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(LaunchError::NotInstalled)
-    }
-}
-
-/// Windows: the browser's own executable, found through its `App Paths`
-/// registration (read-only), started directly — no `cmd /C start`, so no
-/// console window flashes. Not registered, or registered at a file that is
-/// gone (uninstalled) ⇒ not installed.
-#[cfg(windows)]
-fn open_browser(browser: Browser) -> Result<(), LaunchError> {
-    use std::os::windows::process::CommandExt as _;
-    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
-    let exe = match browser {
-        Browser::Chrome => "chrome.exe",
-        Browser::Edge => "msedge.exe",
-    };
-    let path = app_path(exe).ok_or(LaunchError::NotInstalled)?;
-    std::process::Command::new(path)
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(drop)
-        .map_err(|err| LaunchError::Failed(err.kind().to_string()))
-}
-
-/// `HKCU` then `HKLM` `…\CurrentVersion\App Paths\<exe>` (default value), when
-/// it names an existing file.
-#[cfg(windows)]
-fn app_path(exe: &str) -> Option<std::path::PathBuf> {
-    use std::os::windows::ffi::OsStringExt as _;
-    use windows_sys::Win32::System::Registry::{
-        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
-    };
-    let key: Vec<u16> = format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}")
-        .encode_utf16()
-        .chain([0])
-        .collect();
-    for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
-        let mut bytes = 0u32;
-        let get = |data: *mut core::ffi::c_void, bytes: &mut u32| {
-            // SAFETY: `key` is NUL-terminated; `data` is null (size query) or a
-            // buffer of `bytes` bytes; a null value name reads the default.
-            unsafe {
-                RegGetValueW(
-                    hive,
-                    key.as_ptr(),
-                    std::ptr::null(),
-                    RRF_RT_REG_SZ,
-                    std::ptr::null_mut(),
-                    data,
-                    bytes,
-                )
-            }
-        };
-        if get(std::ptr::null_mut(), &mut bytes) != 0 || bytes < 2 {
-            continue;
-        }
-        let mut buffer = vec![0u16; (bytes as usize).div_ceil(2)];
-        if get(buffer.as_mut_ptr().cast(), &mut bytes) != 0 {
-            continue;
-        }
-        let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
-        let path = std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..len]));
-        if path.is_file() {
-            return Some(path);
-        }
-    }
-    None
-}
-
-/// Elsewhere: the launcher on `PATH`; absent ⇒ not installed.
-#[cfg(not(any(target_os = "macos", windows)))]
-fn open_browser(browser: Browser) -> Result<(), LaunchError> {
-    let launcher = match browser {
-        Browser::Chrome => "google-chrome",
-        Browser::Edge => "microsoft-edge",
-    };
-    match std::process::Command::new(launcher)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-    {
-        Ok(_) => Ok(()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(LaunchError::NotInstalled),
-        Err(err) => Err(LaunchError::Failed(err.kind().to_string())),
-    }
 }
 
 /// The [`RECORD_PROGRESS_EVENT`] payload.

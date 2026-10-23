@@ -8,26 +8,43 @@
 use crate::contracts::{EdgeJob, EdgeJobKind, EdgeJobStatus};
 use crate::http::CoreClient;
 use crate::jobs::{self, ExtensionOutcome, Outcome, form_result};
+use crate::profiles::ProfileSlot;
 use crate::runtime::{DeviceRuntime, JobReport};
 
 /// Hands a browser job to the extension and turns its answer into a report.
+/// `slot` is the Chrome profile the job named (spec teach-recorded-workflow-e2e
+/// R-20); it is never served by another profile's extension.
 pub async fn run(
     runtime: &DeviceRuntime,
     core: &CoreClient,
     job: &EdgeJob,
+    slot: &ProfileSlot,
     policy_version: Option<u64>,
     hash: Option<String>,
 ) -> JobReport {
-    let kind = if job.kind == EdgeJobKind::RecordWeb {
-        "record.start"
+    let (kind, body) = if job.kind == EdgeJobKind::RecordWeb {
+        ("record.start", Ok(jobs::browser_request_body(job)))
     } else {
-        "replay.start"
+        // R-8: a replay carries the row's account checks to the extension.
+        ("replay.start", crate::job_kinds::extension_body(job))
     };
-    match runtime
-        .bridge()
-        .request(kind, jobs::browser_request_body(job))
-        .await
-    {
+    let body = match body {
+        Ok(body) => body,
+        Err(reason) => {
+            return JobReport {
+                job: jobs::report(
+                    job,
+                    EdgeJobStatus::Failed,
+                    Outcome::failed(reason),
+                    policy_version,
+                    hash,
+                ),
+                notice: None,
+                recording: None,
+            };
+        }
+    };
+    match runtime.bridge().request_in(slot, kind, body).await {
         Ok(answer) => finish(runtime, core, job, &answer.body, policy_version, hash).await,
         Err(err) => unreachable_report(job, &err, policy_version, hash),
     }
@@ -67,6 +84,17 @@ pub async fn finish(
     policy_version: Option<u64>,
     hash: Option<String>,
 ) -> JobReport {
+    if body.get("status").and_then(|v| v.as_str()) == Some(crate::test_replay::ACCOUNT_MISMATCH) {
+        // R-8: signed in as another account — stopped before the download, and
+        // a person resolves it (signs out, signs in as the row's account).
+        let mut outcome = Outcome::degraded(crate::test_replay::ACCOUNT_MISMATCH);
+        outcome.error = Some(crate::test_replay::mismatch_detail(body));
+        return JobReport {
+            job: jobs::report(job, EdgeJobStatus::Degraded, outcome, policy_version, hash),
+            notice: None,
+            recording: None,
+        };
+    }
     match jobs::read_extension_outcome(body) {
         ExtensionOutcome::LoginRequired { system } => JobReport {
             job: jobs::report(

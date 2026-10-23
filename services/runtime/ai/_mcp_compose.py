@@ -53,6 +53,13 @@ logger = logging.getLogger("agentos.runtime.ai._mcp_compose")
 DEFAULT_WRITE_GATE = {"role": "quản lý",
                       "required_action": "duyệt trước khi ghi vào hệ thống"}
 
+#: The notify step's spec (spec teach-recorded-workflow-e2e R-2 / R-15, D-12): sent over
+#: FPT Chat to the run owner. Recipients are DATA (``notify_recipients``, owner by
+#: default + extras the person adds on the activation card); ``"owner"`` here only states
+#: the default the ``notify_send`` executor applies. A notify node never ships without
+#: it (a spec-less ``notify_0`` was TD-0662's noop).
+NOTIFY_CONFIG = {"channel": "fptchat", "recipients": ["owner"]}
+
 
 @dataclass
 class McpPart:
@@ -64,6 +71,9 @@ class McpPart:
     write_specs: list[dict[str, Any]] = field(default_factory=list)
     write_nodes: list[dict[str, Any]] = field(default_factory=list)
     issues: list[str] = field(default_factory=list)
+    # Writes that name NO tool and no recorded form: asked back (R-9 card vocabulary),
+    # never composed and never rewritten into another step (review CMP-1).
+    questions: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def present(self) -> bool:
@@ -129,7 +139,20 @@ def compose_mcp_part(
     if not has_mcp_refs(analysis):
         return part
     sources = [ds for ds in (analysis.get("data_sources") or []) if is_mcp_source(ds)]
-    actions = _actions(analysis)
+    actions = []
+    for action in _actions(analysis):
+        if is_device_action(action) or str(action.get("tool") or "").strip():
+            actions.append(action)
+            continue
+        # A write naming no tool and no form cannot be built, and what it writes is the
+        # person's to say — a question, the rest of the team still composes.
+        what = " ".join(str(action.get("description") or action.get("name") or "").split())
+        part.questions.append({
+            "op_index": None, "kind": "write_target", "reason": "tool_missing",
+            "rule": what[:300],
+            "question": (f"Bước ghi “{what[:120]}” ghi vào hệ thống nào (công cụ hoặc trang "
+                         "web nào)? Nếu chỉ là gửi kết quả qua tin nhắn, anh chị nói giúp "
+                         "em.")[:300]})
     # R-8: a form submitted through a recording needs no catalog — only tools do.
     if allowed is None and not (sources or any(not is_device_action(a) for a in actions)):
         allowed = {}
@@ -172,13 +195,18 @@ def compose_mcp_part(
 
 def compose_tail(
     human_gates: list, after_nodes: list[str], write_nodes: list[dict[str, Any]] = (),
+    notify: Mapping[str, Any] | None = None,
 ) -> tuple[list[dict], list[dict], list[dict]]:
-    """Governance tail: approval per gate → each write → ONE notify, in control-flow order.
+    """Governance tail: approval per gate → each write → the notify, in control-flow order.
 
     Returns ``(cards, nodes, edges)`` for the NON-op cards (approval, notify — no
-    skill_spec, compiled to approval/noop). Write skills carry their own spec, so only
-    their EDGES are produced here. Every node in ``after_nodes`` feeds the first tail
-    step. With no writes this is exactly the historic ``_gate_cards`` shape.
+    skill_spec). Write skills carry their own spec, so only their EDGES are produced
+    here. Every node in ``after_nodes`` feeds the first tail step. Only steps the
+    analysis asks for are composed (``_analysis_grounding``): ``human_gates`` is already
+    the requested set, and the notify exists only when ``notify`` is given — its
+    ``extras`` (addresses the person wrote) are a PROPOSAL on the card, saved as
+    recipients only when the person confirms them, and sent only behind an enforced
+    approval (``activities/notify_send.extras_approved``, R-15 L3).
     """
     gates = list(human_gates or [])
     if write_nodes and not gates:
@@ -207,13 +235,20 @@ def compose_tail(
         link(node["id"])
         prev = [node["id"]]
 
+    if notify is None:
+        return cards, nodes, edges
     notify_id = "notify_0"
     notify_name = resolve_persona("notify")
+    config_draft: dict[str, Any] = dict(NOTIFY_CONFIG)
+    extras = [str(e) for e in (notify.get("extras") or []) if e]
+    if extras:
+        config_draft["extra_recipients_proposed"] = extras
     cards.append({"id": notify_id, "name": notify_name, "skill_type": "notify",
-                  "mission": "Gửi thông báo kết quả cho các bên liên quan.",
-                  "config_draft": {}, "is_new_type": False})
+                  "mission": "Gửi tóm tắt kết quả qua FPT Chat cho người chạy quy trình.",
+                  "config_draft": config_draft, "is_new_type": False})
     nodes.append({"id": notify_id, "type": "notify",
-                  "data": {"label": notify_name, "desc": "Thông báo"}})
+                  "data": {"label": notify_name, "desc": "Thông báo qua FPT Chat",
+                           "config": dict(NOTIFY_CONFIG)}})
     link(notify_id)
     return cards, nodes, edges
 
@@ -235,6 +270,6 @@ def mcp_card_config(spec: Mapping[str, Any]) -> dict[str, str]:
 
 
 __all__ = [
-    "DEFAULT_WRITE_GATE", "McpPart", "build_mcp_read_skill", "build_mcp_write_skill",
+    "DEFAULT_WRITE_GATE", "McpPart", "NOTIFY_CONFIG", "build_mcp_read_skill", "build_mcp_write_skill",
     "compose_mcp_part", "compose_tail", "has_mcp_refs", "is_mcp_source", "mcp_card_config",
 ]

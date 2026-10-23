@@ -88,10 +88,16 @@ class TestSafetyNeverMisroutesGateOrApproval:
 
     def test_spec_backed_kinds_route_by_spec_presence(self):
         for kind in ("fetch", "transform", "reconcile", "mapping", "detect",
-                     "report", "narrative", "action", "notify", "sentinel",
+                     "report", "narrative", "action", "sentinel",
                      "evaluator"):
             assert map_designer_kind(kind, has_spec=True) == "ai_generated"
             assert map_designer_kind(kind, has_spec=False) == "noop"
+
+    def test_notify_is_an_activity_with_or_without_spec(self):
+        # teach-recorded-workflow-e2e D-12 / TD-0662: notify SENDS (notify_send), so
+        # it is activity-backed — a spec-less notify used to compile to noop.
+        for has_spec in (True, False):
+            assert map_designer_kind("notify", has_spec=has_spec) == "activity"
 
 
 def _spec(skill_id: str, *, inputs=None, outputs=None) -> dict:

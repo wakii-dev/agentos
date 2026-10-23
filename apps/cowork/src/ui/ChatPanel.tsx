@@ -49,7 +49,12 @@ function Composer({ chat }: { chat: CoworkChat }) {
   );
 }
 
-export function ChatPanel({ chat, onReview }: { chat: CoworkChat; onReview: (approvalId: string) => void }) {
+export function ChatPanel({ chat, onReview, onOpenRun }: {
+  chat: CoworkChat;
+  onReview: (approvalId: string) => void;
+  /** R-16: watch a shift live in the "Lượt chạy" tab (desktop only). */
+  onOpenRun?: (runId: string) => void;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
@@ -89,7 +94,7 @@ export function ChatPanel({ chat, onReview }: { chat: CoworkChat; onReview: (app
             </div>
           );
         })}
-        {runs.map((run) => <RunStatusView key={run.run_id} card={run} />)}
+        {runs.map((run) => <RunStatusView key={run.run_id} card={run} onOpen={onOpenRun} />)}
       </div>
       <Composer chat={chat} />
     </section>

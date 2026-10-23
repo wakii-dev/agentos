@@ -45,3 +45,58 @@ export function readStopBeforeSeq(raw: unknown): number | undefined | null {
   }
   return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : null;
 }
+
+/**
+ * One account check (spec teach-recorded-workflow-e2e R-8, D-5 `check`): read
+ * the element of step `step_seq` and compare it with `expected` — the row's
+ * value the server resolved — or, without one, `dynamic_params[key]`.
+ */
+export type AccountCheck = { step_seq: number; key: string; op: AccountCheckOp; expected?: string };
+
+/** `RecordingParamCheck.op` (contract): the whole badge, or a part of it. */
+export type AccountCheckOp = "equals" | "contains";
+
+/**
+ * `checks`: `[]` when absent, the list when every entry is well-formed, `null`
+ * otherwise. Fail closed: a check that cannot be read must not be read as "no
+ * check", or a run in the wrong account would download that account's data.
+ */
+export function readChecks(raw: unknown): AccountCheck[] | null {
+  if (raw === undefined) {
+    return [];
+  }
+  if (!Array.isArray(raw) || raw.length > 20) {
+    return null;
+  }
+  const checks: AccountCheck[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return null;
+    }
+    const { step_seq: seq, key, op, expected } = item as Record<string, unknown>;
+    if (typeof seq !== "number" || !Number.isInteger(seq) || seq < 0) {
+      return null;
+    }
+    if (typeof key !== "string" || !/^[A-Za-z0-9_.-]{1,64}$/.test(key)
+      || (op !== "equals" && op !== "contains")) {
+      return null;
+    }
+    if (expected !== undefined && typeof expected !== "string") {
+      return null;
+    }
+    checks.push(expected === undefined ? { step_seq: seq, key, op } : { step_seq: seq, key, op, expected });
+  }
+  return checks;
+}
+
+/**
+ * `test_mode` (R-6): `false` when absent, the boolean when one, `null` for
+ * anything else — a test run that cannot be told apart from a real one is
+ * refused, never run as the real one (which may submit).
+ */
+export function readTestMode(raw: unknown): boolean | null {
+  if (raw === undefined) {
+    return false;
+  }
+  return typeof raw === "boolean" ? raw : null;
+}

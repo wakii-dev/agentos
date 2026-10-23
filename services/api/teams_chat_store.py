@@ -167,6 +167,30 @@ class InMemoryTeamsChatStore:
         self._seq = 0
 
 
+def _chat_turn_event(conn: Any, session_id: str, tenant_id: str, role: str, content: str,
+                     phase: str | None, turn_id: str,
+                     tool_calls: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """Spec teach-recorded-workflow-e2e D-13 (T-6): the transcript row and its
+    ``chat_turn`` event commit together, so the other door replays every turn — with
+    the chat card the row carries (``tool_calls[i].card``, e.g. ``run_result``), so the
+    other door draws it live, not only on reload. ``tool`` rows are internal (not a
+    ``TeachChatTurnPayload`` role). A row for a session that has no ``team_sessions``
+    row has no stream to feed (``None``)."""
+    if role not in ("user", "assistant"):
+        return None
+    from services.runtime import teach_events
+
+    door = "server" if role == "assistant" else teach_events.current_door()
+    payload = {"turn_id": turn_id, "role": role, "content": content, "phase": phase}
+    cards = [c["card"] for c in (tool_calls or [])
+             if isinstance(c, dict) and isinstance(c.get("card"), dict)]
+    if cards:
+        payload["card"] = cards[-1]
+    return teach_events.append_in_tx(
+        conn, session_id=session_id, kind="chat_turn", tenant_id=tenant_id, door=door,
+        payload=payload, missing_ok=True)
+
+
 class TeamsChatStore:
     """PostgreSQL-backed chat store (table ``team_chat_messages``)."""
 
@@ -214,7 +238,12 @@ class TeamsChatStore:
                         Json(analysis_snapshot) if analysis_snapshot is not None else None,
                     ),
                 )
+            event = _chat_turn_event(conn, session_id, tenant_id, role, content, phase,
+                                     turn_id or message_id, tool_calls)
             conn.commit()
+        from services.runtime import teach_events
+
+        teach_events.publish(event)
         return message_id
 
     def list_messages(self, session_id: str, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:

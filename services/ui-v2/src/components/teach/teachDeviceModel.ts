@@ -9,7 +9,7 @@
  * (`step_key`) = `config_draft.step_key`, không có thì là `id` của thẻ — đúng luật
  * backend dùng để gắn bản ghi (`_provisional_recording_binding`).
  */
-import type { TeachDraft, TeachSkillCard, TeachSpecOperation } from "@/lib/teachApi";
+import type { TeachDraft, TeachMapFoldProposal, TeachSkillCard, TeachSpecOperation } from "@/lib/teachApi";
 import type { RecordingEffect, TeachStepRecording } from "@/lib/deviceStepApi";
 
 export const DEVICE_ACCESS_METHOD = "device_recording";
@@ -27,6 +27,13 @@ export interface DeviceStepView {
   recording: TeachStepRecording | null;
   /** `true` = bước gửi biểu mẫu và đọc lại kết quả (R-8); `false` = bước tải file. */
   submitsForm: boolean;
+  /**
+   * Id node lặp (map) bọc bước này — `null` = bước chạy MỘT lần (hồ sơ Chrome mặc định,
+   * R-20a). Có ⇒ bước chạy một lần cho mỗi dòng của danh sách tham số (R-7).
+   */
+  mapStepId: string | null;
+  /** "Loại thao tác" composer đề xuất (`config_draft.proposed_effect`, S2-H) — chỉ là gợi ý. */
+  proposedEffect: RecordingEffect | null;
 }
 
 export function isDeviceOp(op: TeachSpecOperation | undefined | null): boolean {
@@ -44,7 +51,16 @@ function stringMap(value: unknown): Record<string, string> {
   return out;
 }
 
-function stepFromCard(card: TeachSkillCard, recordings: TeachStepRecording[]): DeviceStepView | null {
+/** Node map bọc một thẻ: `data.body` trỏ id thẻ (hoặc id đặc tả / khoá bước). */
+export function mapStepOf(draft: TeachDraft | null, ids: string[]): string | null {
+  const nodes = draft?.current_graph?.nodes ?? [];
+  const map = nodes.find((node) => node.type === "map" && ids.includes(String(node.data?.body ?? "")));
+  return map ? map.id : null;
+}
+
+function stepFromCard(
+  card: TeachSkillCard, recordings: TeachStepRecording[], draft: TeachDraft | null,
+): DeviceStepView | null {
   const op = (card.skill_spec?.operations ?? []).find(isDeviceOp);
   if (!op) return null;
   const stepKey = card.config_draft?.step_key || card.id;
@@ -58,6 +74,9 @@ function stepFromCard(card: TeachSkillCard, recordings: TeachStepRecording[]): D
     targetUrl: typeof params.target_url === "string" ? params.target_url : "",
     recording: recordings.find((row) => row.step_key === stepKey) ?? null,
     submitsForm: op.kind === "tool_call",
+    mapStepId: mapStepOf(draft, [card.id, card.skill_spec?.skill_id ?? "", stepKey].filter(Boolean)),
+    proposedEffect: card.config_draft?.proposed_effect === "read" || card.config_draft?.proposed_effect === "write"
+      ? card.config_draft.proposed_effect : null,
   };
 }
 
@@ -65,8 +84,21 @@ function stepFromCard(card: TeachSkillCard, recordings: TeachStepRecording[]): D
 export function deviceSteps(draft: TeachDraft | null, recordings: TeachStepRecording[]): DeviceStepView[] {
   const cards = draft?.team_proposal?.skills ?? [];
   return cards
-    .map((card) => stepFromCard(card, recordings))
+    .map((card) => stepFromCard(card, recordings, draft))
     .filter((step): step is DeviceStepView => step !== null);
+}
+
+/** Đề xuất gộp bước lặp của bản nháp (server tính khi đọc; rỗng khi không có). */
+export function foldProposals(draft: TeachDraft | null): TeachMapFoldProposal[] {
+  const items = draft?.team_proposal?.fold_proposals;
+  return Array.isArray(items)
+    ? items.filter((item) => item?.kind === "map_fold" && typeof item.recording_id === "string" && item.recording_id !== "")
+    : [];
+}
+
+/** Khoá "đang bận" của một đề xuất gộp trong `device.busyStep` (không trùng khoá bước). */
+export function foldBusyKey(recordingId: string): string {
+  return `map-fold:${recordingId}`;
 }
 
 export interface ReusableRecording {

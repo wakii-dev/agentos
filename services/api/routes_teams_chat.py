@@ -14,8 +14,7 @@ Endpoints (pinned FE↔BE contract):
 * ``POST /teach/{session_id}/chat/undo`` ``{"turn_id": str}`` → restores every
   draft field that turn changed, returns ``{ok, analysis, changed_fields, version}``.
 
-Kept separate from ``routes_teams.py`` (921 LOC — at the file-size guardrail);
-included in ``app.py`` exactly like ``routes_teams_directives``.
+Kept separate from ``routes_teams.py`` (921 LOC); included in ``app.py`` like ``routes_teams_directives``.
 """
 from __future__ import annotations
 
@@ -40,11 +39,12 @@ from ._teams_helpers import (
 )
 from .auth import Principal, current_principal
 from .config import llm_mock_enabled, settings
+from .routes_teach_events import bind_teach_door  # D-13: door of the chat_turn events
 from .teams_chat_store import get_teams_chat_store
 
 logger = logging.getLogger("agentos.api.routes_teams_chat")
 
-router = APIRouter(prefix="/teach", tags=["teach-chat"])
+router = APIRouter(prefix="/teach", tags=["teach-chat"], dependencies=[Depends(bind_teach_door)])
 
 # Contract: GET /teach/{id} returns the 50 most recent transcript rows; the
 # same window is what the skill loop receives (it trims further to last-12).
@@ -300,7 +300,7 @@ async def chat(
         history=history,
         current_analysis=analysis if isinstance(analysis, dict) else None,
         phase=phase, locale=locale,
-        actor=p.username, turn_id=turn_id, mock=mock,
+        actor=p.username, actor_email=p.email or "", turn_id=turn_id, mock=mock,
     )
     return StreamingResponse(
         _chat_event_stream(

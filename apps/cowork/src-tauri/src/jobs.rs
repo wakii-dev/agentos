@@ -33,7 +33,7 @@ use std::path::PathBuf;
 use sha2::Digest as _;
 use url::Url;
 
-use crate::contracts::{EdgeJob, EdgeJobKind, EdgeJobResultRef, EdgeJobStatus};
+use crate::contracts::{EdgeJob, EdgeJobResultRef, EdgeJobStatus};
 use crate::enforcer::{Decision, JobRequest};
 use crate::http::MAX_UPLOAD_BYTES;
 
@@ -205,10 +205,12 @@ pub const DEFAULT_CONTENT_TYPE: &str = "application/octet-stream";
 /// host would POST the user's file to it; with it, the target is limited to a
 /// URL the object store itself signed for one key.
 pub fn upload_target(job: &EdgeJob) -> Result<UploadTarget, JobError> {
-    let node = job
-        .payload
-        .get(payload::UPLOAD)
-        .ok_or_else(|| JobError::Payload("upload_missing".into()))?;
+    upload_target_at(job, payload::UPLOAD)
+}
+
+/// [`upload_target`] for another presigned member (`screenshot_upload`, R-6).
+pub fn upload_target_at(job: &EdgeJob, key: &str) -> Result<UploadTarget, JobError> {
+    let node = (job.payload.get(key)).ok_or_else(|| JobError::Payload("upload_missing".into()))?;
     let raw = node
         .get("url")
         .and_then(|v| v.as_str())
@@ -392,13 +394,8 @@ pub fn refusal(decision: &Decision) -> Option<(EdgeJobStatus, Outcome)> {
     }
 }
 
-/// Which kinds this build can actually run.
-pub fn is_supported(kind: &EdgeJobKind) -> bool {
-    matches!(
-        kind,
-        EdgeJobKind::ReplayWeb | EdgeJobKind::RecordWeb | EdgeJobKind::FileRead
-    )
-}
+/// Which kinds this build can actually run (one list, with the runners).
+pub use crate::job_kinds::is_supported;
 
 /// Reads the body of a `replay.done` / `record.done` frame into an outcome.
 ///
@@ -788,6 +785,7 @@ fn notice_params(job: &EdgeJob) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contracts::EdgeJobKind;
     use crate::enforcer::GRANT_MISS;
 
     fn job(kind: &str, payload: serde_json::Value) -> EdgeJob {

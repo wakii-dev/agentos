@@ -43,11 +43,17 @@ pub const HOST_MESSAGE_TYPES: &[&str] = &[
     "replay.resume",
     "record.start",
     "record.stop",
+    "probe.start",
 ];
 
 /// Frames the extension sends back.
-pub const EXTENSION_MESSAGE_TYPES: &[&str] =
-    &["replay.event", "replay.done", "record.event", "record.done"];
+pub const EXTENSION_MESSAGE_TYPES: &[&str] = &[
+    "replay.event",
+    "replay.done",
+    "record.event",
+    "record.done",
+    "probe.done",
+];
 
 /// Chrome's cap on a message **to** the extension (1 MB). Also applied to
 /// inbound frames: a recording of real steps is tens of kilobytes, and the
@@ -326,16 +332,36 @@ pub fn admit_origin(origin: &str) -> Result<&str, NativeError> {
     }
 }
 
-/// The `bridge.hello` frame: which browser launched the bridge (`unknown` when
-/// it could not tell) and which extension it relays for.
+/// The `bridge.hello` frame — ONE frame for both things the app must know
+/// before it serves a relay (spec `cowork-windows` AD-20):
+///
+/// * `browser` / `extension_id` — which browser launched the bridge
+///   (`unknown` when it could not tell) and which extension it relays for (R-12);
+/// * `launcher_read` / `user_data_dir` — the launching browser's
+///   `--user-data-dir` ([`crate::profiles::launcher_user_data_dir`]): `Ok(None)`
+///   is the person's own profile, `Err` means the command line could not be
+///   read (teach-recorded-workflow-e2e R-20, [`crate::profiles::hello_slot`]).
+///
+/// A directory that is not UTF-8 cannot be named in JSON, so it is reported as
+/// unread rather than as `null` — which would mean the default profile.
 pub fn bridge_hello(
     browser: Option<crate::release_channel::Browser>,
     extension_id: &str,
+    launcher: Result<Option<&std::path::Path>, &str>,
 ) -> serde_json::Value {
+    let user_data_dir = match launcher {
+        Ok(None) => Ok(None),
+        Ok(Some(dir)) => dir.to_str().map(Some).ok_or(()),
+        Err(_) => Err(()),
+    };
     serde_json::json!({
+        "v": ENVELOPE_VERSION,
+        "id": "hello",
         "type": BRIDGE_HELLO,
         "browser": browser.map_or("unknown", |b| b.as_str()),
         "extension_id": extension_id,
+        "launcher_read": user_data_dir.is_ok(),
+        "user_data_dir": user_data_dir.ok().flatten(),
     })
 }
 
@@ -639,11 +665,17 @@ mod tests {
         use crate::release_channel::Browser;
         let id = "ljgmklfooocbibfinifilbonbheiopkh";
         for browser in [Some(Browser::Chrome), Some(Browser::Edge), None] {
-            assert_eq!(parse_bridge_hello(&bridge_hello(browser, id)), Ok(browser));
+            assert_eq!(
+                parse_bridge_hello(&bridge_hello(browser, id, Ok(None))),
+                Ok(browser)
+            );
         }
         assert_eq!(
-            bridge_hello(None, id),
-            serde_json::json!({ "type": "bridge.hello", "browser": "unknown", "extension_id": id })
+            bridge_hello(None, id, Ok(None)),
+            serde_json::json!({
+                "v": 1, "id": "hello", "type": "bridge.hello", "browser": "unknown",
+                "extension_id": id, "launcher_read": true, "user_data_dir": null,
+            })
         );
         for (raw, why) in [
             (
@@ -670,5 +702,48 @@ mod tests {
                 format!("native_frame_invalid:bridge_hello:{why}")
             );
         }
+    }
+
+    #[test]
+    fn one_hello_carries_both_the_browser_and_the_profile() {
+        // AD-20: ONE frame for R-12 (browser) and R-20 (profile). RED when either
+        // half is dropped from the builder or no longer read by the app side.
+        use crate::profiles::{ProfileSlot, ProfileStore, hello_slot};
+        use crate::release_channel::Browser;
+        let id = "ljgmklfooocbibfinifilbonbheiopkh";
+        let key = "3b1f8d2c4e5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e";
+        let root = std::env::temp_dir().join(format!("cowork-hello-{}", std::process::id()));
+        let store = ProfileStore::new(root.clone());
+        store.ensure(key).expect("profile dir");
+        let dir = root.join(key);
+
+        let hello = bridge_hello(Some(Browser::Edge), id, Ok(Some(dir.as_path())));
+        assert_eq!(
+            hello["user_data_dir"],
+            serde_json::json!(dir.to_str().unwrap())
+        );
+        assert_eq!(parse_bridge_hello(&hello), Ok(Some(Browser::Edge)));
+        assert_eq!(
+            hello_slot(Some(&store), &hello),
+            ProfileSlot::Isolated(key.into())
+        );
+        // The person's own profile; and a command line that could not be read is
+        // never mistaken for it.
+        let own = bridge_hello(Some(Browser::Chrome), id, Ok(None));
+        assert_eq!(hello_slot(Some(&store), &own), ProfileSlot::Default);
+        let unread = bridge_hello(Some(Browser::Chrome), id, Err("unreadable"));
+        assert_eq!(unread["launcher_read"], serde_json::json!(false));
+        assert_eq!(hello_slot(Some(&store), &unread), ProfileSlot::Unidentified);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_profile_directory_json_cannot_name_is_reported_unread_not_default() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let dir = std::path::Path::new(std::ffi::OsStr::from_bytes(b"/tmp/\xff-profile"));
+        let hello = bridge_hello(None, "ljgmklfooocbibfinifilbonbheiopkh", Ok(Some(dir)));
+        assert_eq!(hello["launcher_read"], serde_json::json!(false));
+        assert_eq!(hello["user_data_dir"], serde_json::Value::Null);
     }
 }

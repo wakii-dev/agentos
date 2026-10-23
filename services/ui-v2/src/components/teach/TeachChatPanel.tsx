@@ -13,6 +13,14 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCcw, Send, Sparkles } from "lucide-react";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import type { TeachTurn } from "@/components/teach/teachReducer";
+import { TeachRunResultCard } from "@/components/teach/TeachRunResultCard";
+import { runIdFromTurnId } from "@/lib/teachRunResultApi";
+
+/** Lượt `run_result` (R-14) ⇒ mã lượt chạy để dựng thẻ kết quả; lượt khác ⇒ `null`. */
+function runResultOf(turn: TeachTurn): string | null {
+  const fromCard = turn.card?.card === "run_result" && typeof turn.card.run_id === "string" ? turn.card.run_id : null;
+  return fromCard ?? (turn.phase === "run_result" ? runIdFromTurnId(turn.turn_id) : null);
+}
 
 export interface TeachChatPanelProps {
   turns: TeachTurn[];
@@ -74,10 +82,12 @@ export function TeachChatPanel({
           </p>
         )}
         <ul role="log" aria-label="Bản ghi hội thoại" aria-live="off" className="flex flex-col gap-3">
-          {turns.map((turn, index) => (
+          {turns.map((turn, index) => {
+            const runId = runResultOf(turn);
+            return (
             <li
               key={`${turn.turn_id ?? "turn"}-${index}`}
-              className={turn.role === "user" ? "flex justify-end" : "flex justify-start"}
+              className={turn.role === "user" ? "flex justify-end" : "flex flex-col items-start gap-2"}
             >
               <div
                 className={
@@ -89,8 +99,10 @@ export function TeachChatPanel({
                 {turn.content}
                 {turn.streaming && <span className="ml-1 animate-pulse text-muted">▍</span>}
               </div>
+              {runId && <TeachRunResultCard runId={runId} card={turn.card} />}
             </li>
-          ))}
+            );
+          })}
         </ul>
         <p className="sr-only" role="status" aria-live="polite" data-testid="teach-chat-announcer">
           {announcement}

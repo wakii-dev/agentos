@@ -154,12 +154,20 @@ def build_device_action_skill(index: int, action: dict[str, Any]) -> tuple[dict,
 
 def device_card_config(spec: dict[str, Any]) -> dict[str, Any]:
     """``config_draft`` keys of a device step's proposal card (``{}`` otherwise) — a
-    download or a recorded form submit (R-8): both are recorded against ``step_key``."""
+    download or a recorded form submit (R-8): both are recorded against ``step_key``.
+
+    ``proposed_effect`` (TD-0931, MCP R-13): a download-only step is proposed ``read``, a
+    form submit ``write``. A PROPOSAL shown to the person on the "Loại thao tác" field —
+    the recording's ``effect`` column is set only when they confirm it (unclassified
+    stays write, fail-closed)."""
     from .device_step import device_recording_ops
 
-    if not device_recording_ops(spec):
+    ops = device_recording_ops(spec)
+    if not ops:
         return {}
-    return {"step_key": str(spec.get("skill_id") or ""), "access_method": DEVICE_ACCESS_METHOD}
+    effect = "read" if all(op.get("kind") == "fetch" for op in ops) else "write"
+    return {"step_key": str(spec.get("skill_id") or ""), "access_method": DEVICE_ACCESS_METHOD,
+            "proposed_effect": effect}
 
 
 def order_for_fan_in(sources: list[Any]) -> list[Any]:

@@ -52,7 +52,7 @@ pub fn confirm_job(level: u8, confirm: Option<serde_json::Value>) -> EdgeJob {
     }
     serde_json::from_value(serde_json::json!({
         "job_id": JOB_ID, "run_id": "run_1", "step_id": "gui-to-khai",
-        "kind": "replay_web", "payload": payload,
+        "kind": "replay_web", "payload": payload, "profile": { "mode": "default" },
         "status": "queued", "timeout_at": "2026-12-31T00:00:00Z",
     }))
     .unwrap()
