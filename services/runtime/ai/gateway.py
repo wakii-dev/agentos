@@ -126,6 +126,8 @@ def call_tool(
     locale: str | None = None,
     metadata: dict | None = None,
     restore: bool = True,
+    extra_body: dict | None = None,
+    max_tokens: int | None = None,
 ) -> ToolCallOutcome:
     """Redact → injection-defend → forced-tool call → unredact, in one place.
 
@@ -135,7 +137,15 @@ def call_tool(
     (its ``name`` drives the forced ``tool_choice``). Returns a :class:`ToolCallOutcome`
     whose ``data`` is the model's tool_input UNREDACTED (so a sentinel can never be
     forgotten); the caller does schema validation / repair on it.
+
+    ``extra_body`` is a PER-CALL override of the tier's endpoint fields (spec
+    kb-faq-admin-restore OQ-4: ``{"reasoning_effort": "low"}`` for ``kb_derive`` only),
+    merged OVER ``LLM_EXTRA_BODY_<TIER>`` for this call alone — the shared tier config is
+    never mutated. Gateway-owned keys stay gateway-owned: a reserved key raises
+    (rules §4.2, same set as ``config_llm.get_llm_extra_body``). ``max_tokens`` overrides
+    the output budget of this call (``None`` keeps ``LLMService``'s default).
     """
+    llm = with_extra_body(llm, extra_body)
     if locale is not None:
         lang = ("\n\nText fields in Vietnamese." if locale.startswith("vi")
                 else "\n\nText fields in English.")
@@ -163,6 +173,7 @@ def call_tool(
         tools=[tool],
         tool_choice={"type": "tool", "name": tool["name"]},
         metadata=md,
+        **({"max_tokens": int(max_tokens)} if max_tokens else {}),
     )
     data = resp.tool_input
     if data is not None and restore:
@@ -187,6 +198,40 @@ def call_tool(
         model=resp.model, usage=dict(resp.usage or {}), latency_ms=resp.latency_ms,
         cost_usd=cost_usd, _leftover=leftover,
     )
+
+
+def with_extra_body(llm: Any, extra_body: dict | None) -> Any:
+    """``llm`` whose openai_compat calls send ``extra_body`` over the tier's own fields.
+
+    The override is carried by a per-call subclass instance of the caller's LLMService,
+    so the retry/recover path inside ``complete_with_tool`` (TD-0310) keeps it too, and
+    nothing global (tier config, env) changes. Anthropic calls ignore it (no such
+    endpoint field). Reserved keys raise — ``extra_body`` must never reach the prompt,
+    the tool contract or the token budget the gateway owns (rules §4.2)."""
+    if not extra_body:
+        return llm
+    from services.api.config_llm import _EXTRA_BODY_RESERVED
+
+    clash = sorted(_EXTRA_BODY_RESERVED & set(extra_body))
+    if clash:
+        raise ValueError(f"per-call extra_body may not set gateway-owned field(s): {clash}")
+    if not callable(getattr(type(llm), "_invoke_openai_compat", None)):
+        # A test double standing in for LLMService has no endpoint to send fields to;
+        # every production caller passes LLMService, which always has this method.
+        logger.debug("gateway: %s has no openai_compat path — extra_body not applicable",
+                     type(llm).__name__)
+        return llm
+    override = dict(extra_body)
+
+    class _PerCallExtraBody(type(llm)):  # type: ignore[misc, valid-type]
+        def _invoke_openai_compat(self, *, tier_cfg: dict, **kw: Any):  # noqa: ANN202
+            merged = {**(tier_cfg.get("extra_body") or {}), **override}
+            return super()._invoke_openai_compat(tier_cfg={**tier_cfg, "extra_body": merged},
+                                                 **kw)
+
+    clone = object.__new__(_PerCallExtraBody)
+    clone.__dict__.update(llm.__dict__)
+    return clone
 
 
 # ── Streaming-safe unredact (T-1.1, AC-8.2) ──────────────────────────────────
@@ -279,6 +324,7 @@ __all__ = [
     "call_tool",
     "capture_spec_policy",
     "stream_unredact",
+    "with_extra_body",
     "LeftoverSentinelError",
     "ToolCallOutcome",
 ]

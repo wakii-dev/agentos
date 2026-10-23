@@ -275,8 +275,12 @@ def test_only_a_refused_span_is_ever_re_asked(monkeypatch, reason):
 
 
 def test_both_span_reasons_are_declared_revisable():
+    # kb-faq-admin-restore R-3 adds the two answer-quality reasons (heading-only answer,
+    # question without its qualifier): the section still answers, so a re-ask may recover it.
     assert gate.REVISABLE_REASONS == (gate.REASON_ANSWER_NOT_VERBATIM,
-                                      gate.REASON_ANSWER_EMPTY)
+                                      gate.REASON_ANSWER_EMPTY,
+                                      gate.REASON_ANSWER_HEADING_ONLY,
+                                      gate.REASON_QUESTION_MISSING_QUALIFIER)
     assert all(r in gate.REASONS for r in gate.REVISABLE_REASONS)
 
 

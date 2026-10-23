@@ -1,0 +1,582 @@
+{
+  "about": "FAQ-generation golden (spec kb-faq-admin-restore R-1, T-1). Metadata ONLY (OQ-3): no HR text, no FAQ text. Content lives in the gitignored data dir and the eval bucket; rebuild with `python -m services.runtime.ai.eval.kb_faq_golden_build extract`.",
+  "documents": [
+    {
+      "content_sha256": "9c76f3a73608ec3c690d43f1029296089192f37a685ed5d63975ae4ace47d363",
+      "ext": ".docx",
+      "key": "doc-013",
+      "kind": "docx",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-013.docx",
+        "references": "kb-faq-golden/v1/references/doc-013.json",
+        "sections": "kb-faq-golden/v1/sections/doc-013.json"
+      },
+      "pair_group": "fpt-care",
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 8,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 4,
+      "sha256": "7ca34b5035c82f6e4c31bde3549ce051c80475ea9b298a036cf0f45eef1d45a8",
+      "size": 33398,
+      "sonnet_reference_from": "doc-013",
+      "sonnet_reference_mode": "own",
+      "v2_id": 13,
+      "v3_id": 13
+    },
+    {
+      "content_sha256": "869b915179e295f872c9b7001886d6a3cc05a6665698f02aa9ca915616d55ba6",
+      "ext": ".docx",
+      "key": "doc-059",
+      "kind": "docx",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-059.docx",
+        "references": "kb-faq-golden/v1/references/doc-059.json",
+        "sections": "kb-faq-golden/v1/sections/doc-059.json"
+      },
+      "pair_group": "fpt-care",
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 13,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 4,
+      "sha256": "1ba6ec3ea8a47724242e085ae7026326937d50b00efc7c761862a2c6e92b4efb",
+      "size": 25910,
+      "sonnet_reference_from": "doc-059",
+      "sonnet_reference_mode": "own",
+      "v2_id": 59,
+      "v3_id": 59
+    },
+    {
+      "content_sha256": "6d6ea8e16730d4d78363a244846e296ae55ff26149eaa0192509d4ecb5f1872b",
+      "ext": ".pdf",
+      "key": "doc-308",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-308.pdf",
+        "references": "kb-faq-golden/v1/references/doc-308.json",
+        "sections": "kb-faq-golden/v1/sections/doc-308.json"
+      },
+      "pair_group": "fpt-care",
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 0,
+        "v3_gemma": 9
+      },
+      "role": "positive",
+      "sections": 8,
+      "sha256": "ce58a5d7d53ed27d7c5f2dbb0e5c3067078fd887ec89a4a056218734ebb21dee",
+      "size": 390485,
+      "sonnet_reference_from": "doc-059",
+      "sonnet_reference_mode": "pair",
+      "structure": "level-lead-in",
+      "v2_id": null,
+      "v3_id": 308
+    },
+    {
+      "content_sha256": "7d5b21a50efe840e28ce5ff00448e5478ddda7fceaa9cc750a99cd94821d828c",
+      "ext": ".pdf",
+      "key": "doc-092",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-092.pdf",
+        "references": "kb-faq-golden/v1/references/doc-092.json",
+        "sections": "kb-faq-golden/v1/sections/doc-092.json"
+      },
+      "pair_group": "seniority-pay",
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 5,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 1,
+      "sha256": "985bf91e9e1a4ef51c1ff8331a9c472893b738b7342fd5586ea70867479669ca",
+      "size": 138255,
+      "sonnet_reference_from": "doc-092",
+      "sonnet_reference_mode": "own",
+      "v2_id": 92,
+      "v3_id": 92
+    },
+    {
+      "content_sha256": "7d5b21a50efe840e28ce5ff00448e5478ddda7fceaa9cc750a99cd94821d828c",
+      "ext": ".pdf",
+      "key": "doc-158",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-158.pdf",
+        "references": "kb-faq-golden/v1/references/doc-158.json",
+        "sections": "kb-faq-golden/v1/sections/doc-158.json"
+      },
+      "pair_group": "seniority-pay",
+      "reference_counts": {
+        "v2_gemma": 5,
+        "v2_sonnet": 0,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 1,
+      "sha256": "985bf91e9e1a4ef51c1ff8331a9c472893b738b7342fd5586ea70867479669ca",
+      "size": 138255,
+      "sonnet_reference_from": "doc-092",
+      "sonnet_reference_mode": "identical",
+      "v2_id": 158,
+      "v3_id": 158
+    },
+    {
+      "content_sha256": "4bcbf4d6fcf373fad64a9abaa4e5099670ed3ee3a6325e101c16c8fabcf11afc",
+      "ext": ".pdf",
+      "key": "doc-084",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-084.pdf",
+        "references": "kb-faq-golden/v1/references/doc-084.json",
+        "sections": "kb-faq-golden/v1/sections/doc-084.json"
+      },
+      "pair_group": "health-check",
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 5,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 1,
+      "sha256": "7e04954793e5ae8152dd013c8b24753669467835e11dc74733c92051f6900ad0",
+      "size": 170394,
+      "sonnet_reference_from": "doc-084",
+      "sonnet_reference_mode": "own",
+      "v2_id": 84,
+      "v3_id": 84
+    },
+    {
+      "content_sha256": "4bcbf4d6fcf373fad64a9abaa4e5099670ed3ee3a6325e101c16c8fabcf11afc",
+      "ext": ".pdf",
+      "key": "doc-157",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-157.pdf",
+        "references": "kb-faq-golden/v1/references/doc-157.json",
+        "sections": "kb-faq-golden/v1/sections/doc-157.json"
+      },
+      "pair_group": "health-check",
+      "reference_counts": {
+        "v2_gemma": 3,
+        "v2_sonnet": 0,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 1,
+      "sha256": "7e04954793e5ae8152dd013c8b24753669467835e11dc74733c92051f6900ad0",
+      "size": 170394,
+      "sonnet_reference_from": "doc-084",
+      "sonnet_reference_mode": "identical",
+      "v2_id": 157,
+      "v3_id": 157
+    },
+    {
+      "content_sha256": "cc1624b19bfe5a95ddbed26796d04d6b48edd7931780037aa8fbdb4278a4e55b",
+      "ext": ".pdf",
+      "key": "doc-012",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-012.pdf",
+        "references": "kb-faq-golden/v1/references/doc-012.json",
+        "sections": "kb-faq-golden/v1/sections/doc-012.json"
+      },
+      "pair_group": "business-trip",
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 60,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 25,
+      "sha256": "7957fc32985ce97ac1870f9d2ba901c7144421dc58a4b0e075f818a916fb5bf7",
+      "size": 438117,
+      "sonnet_reference_from": "doc-012",
+      "sonnet_reference_mode": "own",
+      "v2_id": 12,
+      "v3_id": 12
+    },
+    {
+      "content_sha256": "1d152f48fac56e0177e6344a39fab25a107701941c6121b6d0ecd1412ae925db",
+      "ext": ".pdf",
+      "key": "doc-193",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-193.pdf",
+        "references": "kb-faq-golden/v1/references/doc-193.json",
+        "sections": "kb-faq-golden/v1/sections/doc-193.json"
+      },
+      "pair_group": "business-trip",
+      "reference_counts": {
+        "v2_gemma": 39,
+        "v2_sonnet": 0,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 25,
+      "sha256": "648c29dd8008e444b61a21339324c7ecd8d822c5cc7305f7c34686baff990838",
+      "size": 438137,
+      "sonnet_reference_from": "doc-012",
+      "sonnet_reference_mode": "pair",
+      "v2_id": 193,
+      "v3_id": 193
+    },
+    {
+      "content_sha256": "9b44466f1af34283de0bdaeea0f7d3022ba1beaaf708a35f25ea8fee7f053d3f",
+      "ext": ".xlsx",
+      "key": "doc-099",
+      "kind": "sheet",
+      "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-099.xlsx",
+        "references": "kb-faq-golden/v1/references/doc-099.json",
+        "sections": "kb-faq-golden/v1/sections/doc-099.json"
+      },
+      "pair_group": "hourly-wage",
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 5,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 1,
+      "sha256": "2b3b3144dc37ffb00032972f642ec54b783327edfaab0b710f0d0bc31e93b7ef",
+      "size": 28949,
+      "sonnet_reference_from": "doc-099",
+      "sonnet_reference_mode": "own",
+      "v2_id": 99,
+      "v3_id": 99
+    },
+    {
+      "content_sha256": "168e2a8c20039c79636eb27e1cc7d4afa0c70a6a9dd7108d0464d4bfd05f4e7a",
+      "ext": ".xlsx",
+      "key": "doc-192",
+      "kind": "sheet",
+      "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-192.xlsx",
+        "references": "kb-faq-golden/v1/references/doc-192.json",
+        "sections": "kb-faq-golden/v1/sections/doc-192.json"
+      },
+      "pair_group": "hourly-wage",
+      "reference_counts": {
+        "v2_gemma": 4,
+        "v2_sonnet": 0,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 1,
+      "sha256": "181a6c9de0db803dc3a5f44893195cf54aebd23c93033a6186cb856eac8d3994",
+      "size": 10124,
+      "sonnet_reference_from": "doc-099",
+      "sonnet_reference_mode": "pair",
+      "v2_id": 192,
+      "v3_id": 192
+    },
+    {
+      "content_sha256": "79abbdaa617933bd19a53c9c25ffb830f254cc846cbafee2b4c71cd8b5f8e78e",
+      "ext": ".pdf",
+      "key": "doc-008",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-008.pdf",
+        "references": "kb-faq-golden/v1/references/doc-008.json",
+        "sections": "kb-faq-golden/v1/sections/doc-008.json"
+      },
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 58,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 33,
+      "sha256": "42e4d93907b286665b2eb84ce9816e5c34dbd1d83bd005a6956c7984249c5545",
+      "size": 279079,
+      "sonnet_reference_from": "doc-008",
+      "sonnet_reference_mode": "own",
+      "structure": "level-lead-in",
+      "v2_id": 8,
+      "v3_id": 8
+    },
+    {
+      "content_sha256": "67b266a71b78db62d87bac2cb49dc0db6883c7ea6ecbbbb7a83963a632e4a90d",
+      "ext": ".pdf",
+      "key": "doc-086",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-086.pdf",
+        "references": "kb-faq-golden/v1/references/doc-086.json",
+        "sections": "kb-faq-golden/v1/sections/doc-086.json"
+      },
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 5,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 1,
+      "sha256": "561a24e22f33ac6f197ac5a86f411cda8fd149606f73b9cf2b3f0e767dff09d4",
+      "size": 198974,
+      "sonnet_reference_from": "doc-086",
+      "sonnet_reference_mode": "own",
+      "v2_id": 86,
+      "v3_id": 86
+    },
+    {
+      "content_sha256": "5ce2b5f4e69997bed07957b4007b98185005aa0f8287a16974f73eb94ad2f6a9",
+      "ext": ".pdf",
+      "key": "doc-104",
+      "kind": "pdf",
+      "mime": "application/pdf",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-104.pdf",
+        "references": "kb-faq-golden/v1/references/doc-104.json",
+        "sections": "kb-faq-golden/v1/sections/doc-104.json"
+      },
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 5,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 1,
+      "sha256": "e4b1713f978d1d679720d4fd5af6643544b81aa07fdfeef3472fa9dc720679c8",
+      "size": 201195,
+      "sonnet_reference_from": "doc-104",
+      "sonnet_reference_mode": "own",
+      "v2_id": 104,
+      "v3_id": 104
+    },
+    {
+      "content_sha256": "6f733c217687f5b3e58a79536f482f06aa08ab7a86f344b7a0c43d9059a41165",
+      "ext": ".xlsx",
+      "key": "doc-019",
+      "kind": "sheet",
+      "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-019.xlsx",
+        "references": "kb-faq-golden/v1/references/doc-019.json",
+        "sections": "kb-faq-golden/v1/sections/doc-019.json"
+      },
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 30,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 15,
+      "sha256": "3b2ac10d371c0e06b8e580b805aa9e8072d47865d83182ade6371388cdf827e2",
+      "size": 30804,
+      "sonnet_reference_from": "doc-019",
+      "sonnet_reference_mode": "own",
+      "v2_id": 19,
+      "v3_id": 19
+    },
+    {
+      "content_sha256": "dfb4315d2b8bf65e4dc964694d969549b2a5224c202269fcd1086179b8bac7fb",
+      "ext": ".xlsx",
+      "key": "doc-089",
+      "kind": "sheet",
+      "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-089.xlsx",
+        "references": "kb-faq-golden/v1/references/doc-089.json",
+        "sections": "kb-faq-golden/v1/sections/doc-089.json"
+      },
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 14,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 6,
+      "sha256": "27396274e5083aeb0b5c05554832a6a35fb431ec43d1f7316886d5551a83d654",
+      "size": 31616,
+      "sonnet_reference_from": "doc-089",
+      "sonnet_reference_mode": "own",
+      "v2_id": 89,
+      "v3_id": 89
+    },
+    {
+      "content_sha256": "09af8b5cb27fd024fea69d6a7e474a45aec8f964edef679c74c7013859105c03",
+      "ext": ".docx",
+      "key": "doc-033",
+      "kind": "docx",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-033.docx",
+        "references": "kb-faq-golden/v1/references/doc-033.json",
+        "sections": "kb-faq-golden/v1/sections/doc-033.json"
+      },
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 10,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 4,
+      "sha256": "ce0ba3a7b51ae1b98796146ecae133535f37d0378b8d56c1a0b58625f087932e",
+      "size": 35036,
+      "sonnet_reference_from": "doc-033",
+      "sonnet_reference_mode": "own",
+      "v2_id": 33,
+      "v3_id": 33
+    },
+    {
+      "content_sha256": "96d2f4265c33a4ccdc4b1c1a1b93e8c0651f253158198904fe49ae89dbb3ac72",
+      "ext": ".docx",
+      "key": "doc-050",
+      "kind": "docx",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-050.docx",
+        "references": "kb-faq-golden/v1/references/doc-050.json",
+        "sections": "kb-faq-golden/v1/sections/doc-050.json"
+      },
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 24,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 7,
+      "sha256": "5b98b1485b10b62ddbf2746fe527de4b3ee64084ff7c6c36f72cbcc751dd3aa9",
+      "size": 53396,
+      "sonnet_reference_from": "doc-050",
+      "sonnet_reference_mode": "own",
+      "v2_id": 50,
+      "v3_id": 50
+    },
+    {
+      "content_sha256": "ebbaedcd82ecb9f198294ba542046baa2318c57d33d28828ed16ca0ec71524be",
+      "ext": ".docx",
+      "key": "doc-162",
+      "kind": "docx",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-162.docx",
+        "references": "kb-faq-golden/v1/references/doc-162.json",
+        "sections": "kb-faq-golden/v1/sections/doc-162.json"
+      },
+      "reference_counts": {
+        "v2_gemma": 5,
+        "v2_sonnet": 0,
+        "v3_gemma": 0
+      },
+      "role": "positive",
+      "sections": 1,
+      "sha256": "4604835a619d4cfc9c4ad70bb5c57286792d6f592185a8c01c109f5797e6f2da",
+      "size": 802422,
+      "sonnet_reference_from": null,
+      "sonnet_reference_mode": null,
+      "v2_id": 162,
+      "v3_id": 162
+    },
+    {
+      "content_sha256": "044b5e8309c6b7f599489ba5ccdce03ccb89d6216ed7c83cd043bd4b02d68de5",
+      "ext": ".html",
+      "key": "doc-307",
+      "kind": "url-stub",
+      "mime": "text/html;charset=utf-8",
+      "objects": {
+        "file": "kb-faq-golden/v1/files/doc-307.html",
+        "references": "kb-faq-golden/v1/references/doc-307.json",
+        "sections": "kb-faq-golden/v1/sections/doc-307.json"
+      },
+      "reference_counts": {
+        "v2_gemma": 0,
+        "v2_sonnet": 0,
+        "v3_gemma": 0
+      },
+      "role": "negative",
+      "sections": 1,
+      "sha256": "fc0f37d5b68b65718951aed8d4998325f633760c44c4dc1074128d2198e3debb",
+      "size": 2196,
+      "sonnet_reference_from": null,
+      "sonnet_reference_mode": null,
+      "v2_id": null,
+      "v3_id": 307
+    }
+  ],
+  "expected_documents": 20,
+  "object_store": {
+    "bucket": "eval",
+    "prefix": "kb-faq-golden/v1/"
+  },
+  "pairs": [
+    {
+      "group": "fpt-care",
+      "members": [
+        "doc-013",
+        "doc-059",
+        "doc-308"
+      ]
+    },
+    {
+      "group": "seniority-pay",
+      "members": [
+        "doc-092",
+        "doc-158"
+      ]
+    },
+    {
+      "group": "health-check",
+      "members": [
+        "doc-084",
+        "doc-157"
+      ]
+    },
+    {
+      "group": "business-trip",
+      "members": [
+        "doc-012",
+        "doc-193"
+      ]
+    },
+    {
+      "group": "hourly-wage",
+      "members": [
+        "doc-099",
+        "doc-192"
+      ]
+    }
+  ],
+  "reference_periods": {
+    "v2_gemma": {
+      "from": "2026-10-14T00:00:00+00:00",
+      "to": "2026-10-20T00:00:00+00:00"
+    },
+    "v2_sonnet": {
+      "from": "2026-10-09T00:00:00+00:00",
+      "to": "2026-10-14T00:00:00+00:00"
+    },
+    "v3_gemma": {
+      "from": "2026-10-20T00:00:00+00:00",
+      "to": null
+    }
+  },
+  "required_pairs": [
+    "fpt-care",
+    "seniority-pay",
+    "health-check",
+    "business-trip"
+  ],
+  "version": 1
+}

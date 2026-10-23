@@ -131,12 +131,18 @@ def _ask(proposal: Any, section_text: str, reason: str, detail: str,
 
 
 def revise_proposal(proposal: Any, outcome: Any, section_text: str,
-                    tenant_id: str = "") -> Any:
+                    tenant_id: str = "", *, verify: Any = None) -> Any:
     """``proposal`` with gate-passing spans, or ``proposal`` unchanged — never ``None``.
 
     ``outcome`` is the :class:`faq_gate.GateOutcome` that refused it. Returning the original
     on every failure path is what keeps the caller's reject identical to the pre-R-12 one:
     it re-verifies and records the same reason, detail and quarantined row.
+
+    ``verify`` (``proposal -> GateOutcome``) is the caller's FULL check — the publish path
+    passes ``faq_gate.verify_proposal`` (spans + the R-3 answer-quality reasons, which are
+    revisable too). A retry is ``accepted`` only when THAT check passes, so a span that is
+    verbatim but still only a heading spends the second round instead of being reported
+    as fixed. Omitted, the span check alone decides (the historical R-12 contract).
 
     Never raises: a model fault is a *recall* problem, so it degrades to the historical
     reject rather than failing the whole document's gate run (the same exception tuple
@@ -155,7 +161,8 @@ def revise_proposal(proposal: Any, outcome: Any, section_text: str,
             if candidate is None:
                 return _metered(proposal, "empty")
             candidate = faq_clean.clean_proposal(candidate)
-            check = faq_gate.verify_spans(section_text, candidate.answer_spans)
+            check = (verify(candidate) if verify is not None
+                     else faq_gate.verify_spans(section_text, candidate.answer_spans))
         except (RuntimeError, ValueError, TimeoutError, OSError) as exc:
             # LLMUnavailableError / BreakerOpenError are RuntimeError subclasses.
             logger.warning("kb_derive revise failed (%s: %s) — keeping the reject",

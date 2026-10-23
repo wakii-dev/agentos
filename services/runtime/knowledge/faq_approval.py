@@ -40,10 +40,10 @@ from . import faq_gate as gate, faq_store
 from .approval_chain import (
     ADMIN_ROLE, CODE_STAGE_AMBIGUOUS, DECISION_STAGE_APPROVED, DECISION_SUBMITTED,
     GRANULARITY_PER_DOCUMENT, GRANULARITY_PER_QUESTION, SOD_MODES, SOD_NO_PREV_ACTOR,
-    SOD_OFF, Ambiguity, Chain, ChainRoleError, ChainStateError, Stage, acting_role,
-    assert_four_eyes, assert_sod, category_of_document, category_of_row, first_stage, is_final,
-    load_chain, may_act, may_edit, next_stage, previous_stage, resolve_chain,
-    sod_blocking_stage, stage_by_id, stage_by_key,
+    SOD_NO_SELF_EDIT, SOD_OFF, Ambiguity, Chain, ChainRoleError, ChainStateError, Stage,
+    acting_role, assert_four_eyes, assert_sod, category_of_document, category_of_row,
+    first_stage, is_final, load_chain, may_act, may_edit, next_stage, previous_stage,
+    resolve_chain, sod_blocking_stage, stage_by_id, stage_by_key,
 )
 
 logger = logging.getLogger(__name__)
@@ -407,7 +407,7 @@ __all__ = [
     # R-13 split the module along "resolve / configure" vs "decide", not the API.
     "ADMIN_ROLE", "CODE_STAGE_AMBIGUOUS", "DECISION_STAGE_APPROVED",
     "DECISION_SUBMITTED", "GRANULARITY_PER_DOCUMENT", "GRANULARITY_PER_QUESTION",
-    "SOD_MODES", "SOD_NO_PREV_ACTOR", "SOD_OFF", "Ambiguity", "Chain",
+    "SOD_MODES", "SOD_NO_PREV_ACTOR", "SOD_NO_SELF_EDIT", "SOD_OFF", "Ambiguity", "Chain",
     "ChainRoleError", "ChainStateError", "Stage", "acting_role", "assert_four_eyes",
     "assert_sod",
     "category_of_document", "category_of_row", "first_stage", "is_final", "load_chain",

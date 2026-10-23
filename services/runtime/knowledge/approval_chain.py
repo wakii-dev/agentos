@@ -35,7 +35,9 @@ makes that case impossible — keep one, and every FAQ has a chain.
 default ``off`` ⇒ today's behaviour unchanged, OQ-16). ``no_prev_actor`` reads the
 JOURNAL — the person who moved this FAQ through the previous step may not also give
 this step's verdict — so it needs no new column and cannot disagree with the audit
-trail it is derived from.
+trail it is derived from. ``no_self_edit`` (spec kb-faq-admin-restore R-9, OQ-1 (b))
+refuses whoever wrote or last rewrote the FAQ (``kb_faq.edited_by``) — the former
+code-wide "four-eyes" rule, now opt-in per step like the other mode.
 
 Pure DB reads except the three stage-admin writers at the bottom; callers own the
 transaction (the API's ``kb_connection`` commits on clean exit).
@@ -47,8 +49,9 @@ from dataclasses import dataclass
 from typing import Any, Sequence
 
 from services.runtime.migrations.kb_governance_wave3 import (
-    ROLE_ID_PATTERN, SOD_MODES, SOD_NO_PREV_ACTOR, SOD_OFF,
+    ROLE_ID_PATTERN, SOD_NO_PREV_ACTOR, SOD_OFF,
 )
+from services.runtime.migrations.kb_sod_self_edit import SOD_MODES, SOD_NO_SELF_EDIT
 from services.runtime.migrations.kb_quality_wave2 import (
     STAGE_GRANULARITIES, STAGE_STATUSES,
 )
@@ -407,19 +410,26 @@ def assert_sod(conn: Any, tenant_id: str, *, faq_id: Any, chain: Sequence[Stage]
         f"“{previous.label}” — anh chị đã gửi/duyệt FAQ này ở bước trước, nên bước này "
         "phải do người khác quyết.", stage=stage, code=CODE_FORBIDDEN_SOD)
 
-#: Four-eyes (T-22): nobody passes forward content they wrote or last rewrote.
+#: Four-eyes: at a ``no_self_edit`` step nobody passes forward content they wrote or
+#: last rewrote.
 CODE_FORBIDDEN_SELF_APPROVAL = "FORBIDDEN_SELF_APPROVAL"
 
 
 def assert_four_eyes(row: dict[str, Any], *, stage: Stage, actor: str) -> None:
-    """Raise ``FORBIDDEN_SELF_APPROVAL`` (403) when ``actor`` authored or last edited the
-    FAQ's content (``kb_faq.edited_by``: set by manual create and by every content edit).
+    """Raise ``FORBIDDEN_SELF_APPROVAL`` (403) when the step demands it
+    (``sod_mode = 'no_self_edit'``) and ``actor`` authored or last edited the FAQ's
+    content (``kb_faq.edited_by``: set by manual create and by every content edit).
 
-    Unlike ``sod_mode`` this is not per-step data: it holds for EVERY forward verdict and
-    every role, ``platform.admin`` included, so no stage configuration can switch it off.
-    Generated FAQ carry no human ``edited_by`` and system actors (``seed:…``) never
-    match a person, so the seeded chain walk is unaffected.
+    **A property of the STEP, like every SoD mode** (spec kb-faq-admin-restore R-9,
+    OQ-1 (b)). It used to hold for every step in code, which v2 never did: the person at
+    a ``can_edit`` step who corrects a question and sends it on was refused. ``off`` (the
+    default) and ``no_prev_actor`` return at once — a tenant opts in by editing DATA in
+    the "Chuỗi duyệt" tab (audited as ``kb.approval_stage.write``). When on, it binds
+    every role, ``platform.admin`` included. Generated FAQ carry no human ``edited_by``
+    and system actors (``seed:…``) never match a person, so the seeded walk is unaffected.
     """
+    if str(stage.sod_mode or SOD_OFF) != SOD_NO_SELF_EDIT:
+        return
     editor = str(row.get("edited_by") or "").strip().lower()
     if not editor or editor != str(actor or "").strip().lower():
         return
@@ -435,7 +445,8 @@ __all__ = [
     "ADMIN_ROLE", "CODE_FORBIDDEN_SELF_APPROVAL", "CODE_FORBIDDEN_SOD", "CODE_STAGE_AMBIGUOUS",
     "DECISION_STAGE_APPROVED", "DECISION_SUBMITTED", "GRANULARITY_PER_DOCUMENT",
     "GRANULARITY_PER_QUESTION", "ROLE_ID_PATTERN", "SOD_FORWARD_DECISIONS",
-    "SOD_MODES", "SOD_NO_PREV_ACTOR", "SOD_OFF", "STAGE_COLUMNS", "STAGE_FROM",
+    "SOD_MODES", "SOD_NO_PREV_ACTOR", "SOD_NO_SELF_EDIT", "SOD_OFF", "STAGE_COLUMNS",
+    "STAGE_FROM",
     "STAGE_GRANULARITIES", "STAGE_STATUSES", "STATUS_ACTIVE", "STATUS_ARCHIVED",
     "Ambiguity", "Chain", "ChainRoleError", "ChainStateError", "Stage", "acting_role",
     "assert_four_eyes", "assert_sod", "category_of_document", "category_of_row", "first_stage",

@@ -64,6 +64,45 @@ def _extra(name: str):
     return _seed
 
 
+def _const(value: object):
+    """Seed for an admin/DB-only knob that has no env var: the code default itself."""
+    def _seed() -> object:
+        return value
+    return _seed
+
+
+#: FAQ generation variants (spec kb-faq-admin-restore R-5, OQ-4). ``A`` = the current
+#: prompt (v2 ``a51e47ba``), ``B`` = the Sonnet-era prompt (v2 ``6cf1bc79``) — texts live in
+#: ``knowledge/faq_gen_prompts.py``; the pair is pinned equal by ``test_kb_faq_gen_context``.
+FAQ_PROMPT_VARIANTS = ("A", "B")
+FAQ_PROMPT_VARIANT_DEFAULT = "A"
+#: ``reasoning_effort`` sent per call for feature ``kb_derive`` only (vLLM: ``none`` turns
+#: thinking off, ``low``/``medium`` turn it on). Never changes ``LLM_EXTRA_BODY_<TIER>``.
+FAQ_REASONING_EFFORTS = ("none", "low", "medium")
+FAQ_REASONING_EFFORT_DEFAULT = "none"
+#: Output budget of one derive call; thinking tokens share it (spec §Design-6).
+FAQ_MAX_TOKENS_DEFAULT = 4096
+#: An answer with fewer words than this is "heading only" (R-3). 2 = only a single bare
+#: token is refused — the conservative end, so v2-Sonnet answers are never false-blocked.
+FAQ_ANSWER_MIN_WORDS_DEFAULT = 2
+#: Tenants whose FAQ generation (feature ``kb_derive``) runs on the dedicated ``faq`` LLM
+#: tier (ADR-0084; mapping in ``ai.llm_feature_tier.FEATURE_OPT_IN_TIER``). Comma-separated
+#: tenant ids; empty (default) = every tenant stays on the self-hosted tiers.
+FAQ_TIER_TENANTS_PATTERN = r"([A-Za-z0-9_.-]+(\s*,\s*[A-Za-z0-9_.-]+)*)?"
+#: Two-pass, aspect-driven FAQ generation (spec kb-faq-admin-restore R-16, T-17; module
+#: ``knowledge/faq_aspect_gen.py``). ``single`` (default) = the one-call-per-section path,
+#: unchanged. ``aspect`` = pass 1 lists ≤ K verified aspects, pass 2 asks ≤ N FAQ per aspect.
+FAQ_GENERATION_MODES = ("single", "aspect")
+FAQ_GENERATION_MODE_DEFAULT = "single"
+FAQ_ASPECT_K_DEFAULT = 8
+FAQ_PER_ASPECT_DEFAULT = 2
+#: Per-section FAQ cap in aspect mode. The single-pass cap (``kb.faq.max_per_section``,
+#: 5 = v2 ``MAX_FAQ_PER_SECTION`` at 6cf1bc79/a51e47ba) bounds ONE model list; in aspect
+#: mode every FAQ is anchored on its own verified span, so the natural bound is K×N
+#: (8×2 = 16). Kept as its own knob so raising it never touches single mode.
+FAQ_MAX_PER_SECTION_ASPECT_DEFAULT = FAQ_ASPECT_K_DEFAULT * FAQ_PER_ASPECT_DEFAULT
+
+
 def _embedding_backend() -> object:
     from services.api.config_flags import get_embedding_backend
     return get_embedding_backend()
@@ -82,6 +121,31 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
          _tun("get_kb_faq_max_per_section"), minimum=1, maximum=50),
     _def("kb.faq.near_dup_tau", "AGENTOS_KB_FAQ_NEAR_DUP_TAU", "float", "ingest",
          _extra("kb_faq_near_dup_threshold"), minimum=0.0, maximum=1.0, min_exclusive=True),
+    # ── FAQ generation variant + quality gate (spec kb-faq-admin-restore R-2/R-3/R-5) ──
+    # Admin/DB-only knobs: no env seed (``env_key=""``) — the code default IS the seed, so
+    # the variant chosen by measurement (T-11) is set here, audited, without a redeploy.
+    _def("kb.faq.prompt_variant", "", "enum", "ingest", _const(FAQ_PROMPT_VARIANT_DEFAULT),
+         choices=FAQ_PROMPT_VARIANTS),
+    _def("kb.faq.reasoning_effort", "", "enum", "ingest", _const(FAQ_REASONING_EFFORT_DEFAULT),
+         choices=FAQ_REASONING_EFFORTS),
+    _def("kb.faq.max_tokens", "", "int", "ingest", _const(FAQ_MAX_TOKENS_DEFAULT),
+         minimum=256, maximum=16384, unit="tokens"),
+    _def("kb.faq.context", "", "bool", "ingest", _const(True)),
+    _def("kb.faq.answer_min_words", "", "int", "ingest", _const(FAQ_ANSWER_MIN_WORDS_DEFAULT),
+         minimum=1, maximum=20, unit="words"),
+    # ADR-0084: per-tenant opt-in of FAQ generation to the ``faq`` tier (external model,
+    # after PII redaction). Save refused while that tier is not configured on the deploy.
+    _def("kb.faq.faq_tier_tenants", "", "str", "ingest", _const(""),
+         pattern=FAQ_TIER_TENANTS_PATTERN, max_len=500),
+    # R-16: two-pass aspect generation (default off = single, the measured path).
+    _def("kb.faq.generation_mode", "", "enum", "ingest", _const(FAQ_GENERATION_MODE_DEFAULT),
+         choices=FAQ_GENERATION_MODES),
+    _def("kb.faq.aspect_k", "", "int", "ingest", _const(FAQ_ASPECT_K_DEFAULT),
+         minimum=1, maximum=20),
+    _def("kb.faq.faqs_per_aspect", "", "int", "ingest", _const(FAQ_PER_ASPECT_DEFAULT),
+         minimum=1, maximum=5),
+    _def("kb.faq.max_per_section_aspect", "", "int", "ingest",
+         _const(FAQ_MAX_PER_SECTION_ASPECT_DEFAULT), minimum=1, maximum=100),
     # ── OCR for scanned PDFs (bounds = config_tunables KB_OCR_* ceilings) ──
     _def("kb.ocr.enabled", "AGENTOS_KB_OCR_ENABLED", "bool", "ocr", _tun("kb_ocr_enabled")),
     _def("kb.ocr.dpi", "AGENTOS_KB_OCR_DPI", "int", "ocr", _tun("kb_ocr_dpi"),
@@ -198,11 +262,22 @@ def _check_cross_field(store: Any, defn: SettingDef, value: object) -> None:
 
     Turning rerank ON without an endpoint would make every retrieval turn hit a
     loud adapter error, so the save is refused while the base URL is unset."""
+    if defn.key == "kb.faq.faq_tier_tenants" and tenant_list(value):
+        from services.api.config_llm import LLMTierNotConfiguredError, get_llm_tier_config
+        try:
+            get_llm_tier_config("faq")
+        except LLMTierNotConfiguredError as exc:
+            raise SettingValueError(f"the faq LLM tier is not configured on this deploy: {exc}")
     if defn.key == "kb.rerank.backend" and value != "off":
         base_url = effective("kb.rerank.base_url", store)
         if not str(base_url or "").strip():
             raise SettingValueError(
                 "rerank base URL (AGENTOS_RERANK_BASE_URL) is not configured on this deploy")
+
+
+def tenant_list(value: object) -> frozenset[str]:
+    """Parse a comma-separated tenant-id setting (``kb.faq.faq_tier_tenants``)."""
+    return frozenset(t.strip() for t in str(value or "").split(",") if t.strip())
 
 
 def effective(key: str, store: Any = None) -> object:

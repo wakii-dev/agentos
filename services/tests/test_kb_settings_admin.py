@@ -32,6 +32,12 @@ _EDITABLE = {
     "kb.rerank.backend", "kb.rerank.model", "kb.rerank.top_k", "kb.rerank.timeout_s",
     "kb.rerank.max_doc_chars", "kb.answer.condition_audit",
     "kb.answer.evidence_gate_decision",
+    # kb-faq-admin-restore R-2/R-3/R-5 (admin/DB-only, no env seed)
+    "kb.faq.prompt_variant", "kb.faq.reasoning_effort", "kb.faq.max_tokens",
+    "kb.faq.context", "kb.faq.answer_min_words", "kb.faq.faq_tier_tenants",
+    # R-16 (aspect-driven generation)
+    "kb.faq.generation_mode", "kb.faq.aspect_k", "kb.faq.faqs_per_aspect",
+    "kb.faq.max_per_section_aspect",
 }
 _READ_ONLY = {"kb.rerank.base_url", "kb.embedding.backend"}
 
@@ -239,3 +245,47 @@ class TestEvidenceGateDecisionSwitch:
         assert audit["payload"]["key"] == "kb.answer.evidence_gate_decision"
         assert (audit["payload"]["before"], audit["payload"]["after"]) == (False, True)
         assert kbs.effective("kb.answer.evidence_gate_decision", get_store()) is True
+
+
+class TestFaqVariantSettings:
+    """kb-faq-admin-restore R-5 / OQ-4: the FAQ variant knobs are data — listed in the
+    "Kho văn bản" panel (group ``ingest``), validated, audited, live without a redeploy."""
+
+    _DEFAULTS = {"kb.faq.prompt_variant": "A", "kb.faq.reasoning_effort": "none",
+                 "kb.faq.max_tokens": 4096, "kb.faq.context": True,
+                 "kb.faq.answer_min_words": 2}
+
+    def test_listed_with_defaults_and_choices(self, client):
+        for key, value in self._DEFAULTS.items():
+            row = _row(client, key)
+            assert (row["group"], row["read_only"]) == ("ingest", False), key
+            assert (row["value"], row["source"]) == (value, "default"), key
+        assert _row(client, "kb.faq.prompt_variant")["choices"] == ["A", "B"]
+        assert _row(client, "kb.faq.reasoning_effort")["choices"] == ["none", "low", "medium"]
+
+    @pytest.mark.parametrize("key,value", [
+        ("kb.faq.prompt_variant", "C"), ("kb.faq.reasoning_effort", "high"),
+        ("kb.faq.max_tokens", 100), ("kb.faq.max_tokens", "4096"),
+        ("kb.faq.context", "on"), ("kb.faq.answer_min_words", 0),
+    ])
+    def test_invalid_is_422(self, client, key, value):
+        r = client.put(f"/admin/kb-settings/{key}", json={"value": value}, headers=_hdr(_ADMIN))
+        assert r.status_code == 422, r.text
+        assert _audits() == []
+
+    def test_put_variant_is_audited_and_read_by_the_generator(self, client):
+        from services.runtime.knowledge import faq_gen_context, faq_gen_prompts
+
+        for key, value in (("kb.faq.prompt_variant", "B"), ("kb.faq.reasoning_effort", "low"),
+                           ("kb.faq.max_tokens", 8192), ("kb.faq.context", False)):
+            r = client.put(f"/admin/kb-settings/{key}", json={"value": value},
+                           headers=_hdr(_ADMIN))
+            assert r.status_code == 200, r.text
+        assert {a["payload"]["key"] for a in _audits()} >= {
+            "kb.faq.prompt_variant", "kb.faq.reasoning_effort", "kb.faq.max_tokens",
+            "kb.faq.context"}
+        opts = faq_gen_context.derive_options()
+        assert opts.system_prompt == faq_gen_prompts.SYSTEM_PROMPT_B
+        assert opts.tool is faq_gen_prompts.PROPOSE_TOOL_B
+        assert opts.extra_body == {"reasoning_effort": "low"}
+        assert (opts.max_tokens, opts.include_context) == (8192, False)

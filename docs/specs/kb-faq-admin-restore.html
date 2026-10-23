@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KB: khôi phục chất lượng FAQ và màn quản trị — kb-faq-admin-restore</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .note { border-left: 3px solid var(--accent); padding: 6px 12px; margin: 12px 0; background: var(--code-bg); border-radius: 0 8px 8px 0; font-size: 14px; }
+  .diagram { margin: 20px 0; }
+  .diagram svg { width: 100%; height: auto; display: block; }
+  .diagram svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: var(--ink); }
+  .diagram svg .m { fill: var(--muted); }
+  .diagram svg .box { fill: var(--code-bg); stroke: var(--line); stroke-width: 1.2; }
+  .diagram svg .chg { fill: var(--code-bg); stroke: var(--accent); stroke-width: 2; }
+  .diagram svg .new { fill: var(--code-bg); stroke: var(--ok); stroke-width: 2; }
+  .diagram svg .rem { fill: var(--code-bg); stroke: var(--err); stroke-width: 2; stroke-dasharray: 5 4; }
+  .diagram svg .arr { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+  .diagram svg .ah { fill: var(--muted); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>KB: khôi phục chất lượng FAQ và màn quản trị</h1>
+  <div class="sub">Spec slug <code>kb-faq-admin-restore</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-22 · Nhánh <code>fix/v3-kb-faq-admin-restore</code> (từ <code>origin/ci</code> <code>574bac9</code>) · Đầu vào: <code>docs/_handoff/kb-v3-regression-rca.md</code></div>
+
+  <!-- ═══════════════════════════ CHANGELOG ═══════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-22</td><td>Bản nháp đầu, chuyển RCA §5–§7 thành spec. B xếp việc này ưu tiên cao nhất (2026-10-22: <em>"cái FAQ, màn hình cho kb_chat là ưu tiên"</em>). </td></tr>
+      <tr><td>2026-10-22</td><td>B duyệt spec (<em>"Tạm duyệt hết nhé, duyệt OCR ấy, rồi approve spec"</em>) và chấp nhận mọi khuyến nghị OQ-1…OQ-8 (xem cột Decision). Bổ sung từ B: lệnh sửa OCR trên CI chạy dry-run trước, kết quả dry-run gửi phiên chính và chờ "go" rồi mới ghi thật; commit ở ranh giới stage (thay câu "chỉ commit sau khi user test" ở §Tasks). Bắt đầu thực thi theo <code>docs/_handoff/kb-faq-admin-restore.md</code>.</td></tr>
+      <tr><td>2026-10-22</td><td>Stage 1 xong (T-1…T-8, T-10): §Tasks ✅ kèm bằng chứng; §Design-1 thêm D-9, D-5 đã quyết, D-6 xong; §Design-10 thêm Autonomous Decisions của stage 1; §Verification "So với v2" điền R-10, R-13; T-15 phần OCR đã áp trên CI; Reviewer Log Pass 1. Handoff <code>docs/_handoff/kb-faq-admin-restore-stage-1-done.md</code>.</td></tr>
+      <tr><td>2026-10-22/23</td><td>
+        <ul>
+          <li><b>Sửa R-4 (span-overlap, rules §13.3).</b> Golden T-11 V0 trên kind/H100: R-4 giữ 73/135 FAQ, trong đó 42 cặp trả lời điều mà FAQ được giữ lại không trả lời (văn bản 12: "ngắn hạn"/"dài hạn", "chi phí ở"/"chi phí đi lại"…). Gốc: <code>faq_derived.select_batch_holds</code> chỉ dựa cosine câu hỏi. Sửa một lần ở tầng generic: thêm tín hiệu thứ hai, hai đáp án phải chồng lên cùng đoạn nguồn (<code>knowledge/faq_span_overlap.py</code>, dùng chung với golden). Phát lại offline: v0-1022 33→2, v0b 79→6, v1b 3→0. AD-R4.</li>
+          <li><b>ADR-0084 — ngoại lệ Sonnet cho sinh FAQ.</b> B 2026-10-22: <em>"Thử đi, nếu do model có thể set luôn faq thì sonnet cũng ko sao, tốn tý lúc gen faq thôi"</em>. Tier <code>faq</code> chỉ cho feature <code>kb_derive</code>, bật theo tenant qua setting <code>kb.faq.faq_tier_tenants</code> (mặc định rỗng = H100), không failover. AD-sonnet.</li>
+          <li><b>V6 Muse Glimmer — B duyệt:</b> Meta Muse Glimmer 30B (GGUF Q4_K_M) chạy cục bộ (llama-server), chỉ cho <code>kb_derive</code>, đo chất lượng; env tạm trên kind và trả lại sau khi đo.</li>
+          <li><b>V5 BLOCKED:</b> khoá Anthropic trống trên kind, chưa đo được Sonnet.</li>
+          <li>Stage 2/3/4 + senior review pass 1: §Tasks, §Design-10 (AD-R4, AD-sonnet, AD-regen-1, AD-uat-*, sửa review), §Verification R-12 (golden chat CI), Reviewer Log Pass 2.</li>
+        </ul></td></tr>
+      <tr><td>2026-10-23</td><td>Chốt tài liệu sau T-11 + review pass 2 (HEAD <code>54c5b17</code> = <code>6178829</code> + merge <code>origin/ci</code>): §Design-6 điền ma trận thật (V0, V1, V2, V3 một phần, V4f, V1-R4, V1-R4b; V5/V6 BLOCKED) — không biến thể nào qua R-1, giữ mặc định code; §Tasks T-11 ✅, T-14 🔄 (dry-run kind, <code>--apply</code> chờ OQ-6), T-15 🔄, T-16 ✅; §Verification bảng R-1 trước/sau + "So với v2" điền R-1…R-8 + golden chat kind; §Open Questions "Quyết định còn chờ B"; Reviewer Log Pass 3. Handoff <code>-stage-3-done.md</code>, <code>-stage-4-done.md</code>.</td></tr>
+    <tr><td>2026-10-23</td><td>B quyết định thêm (2026-10-23): <em>"Thử đi, làm nhiều vào để sinh sẵn nhiều FAQ đi"</em> — tăng số FAQ bằng harness (không bằng model): sinh FAQ 2 lượt theo khía cạnh (R-16, T-17…T-19). MR !24 giữ mở cho tới khi đo xong V7/V8.</td></tr>
+    <tr><td>2026-10-23</td><td><b>R-16 đã đo (T-17 ✅, T-18 ✅).</b> Sinh FAQ theo khía cạnh nằm sau setting <code>kb.faq.generation_mode</code> (commit <code>c8e7cefe</code>, review pass 3 <code>80684388</code>, sửa metric <code>e99bb225</code>, preflight <code>scripts/kind-drain-temporal.sh</code> <code>ae10c106</code>). Golden kind/H100: V7 (aspect, K=8, N=2, thinking tắt) phủ v2 <b>0,743</b> (V1-R4b 0,589), V8c (thinking low, 16000) 0,753, V9 (K=16) 0,730 — <b>không biến thể nào qua cổng 0,90</b>; mặc định code giữ <code>single</code>, setting kind đã trả về mặc định. Golden chat kind trên mặc định 0,9511 / <code>excl_qa_sheet</code> 0,977, không thoái lui; <code>kb_uat</code> 15/15 trên image cuối. §Design-11, §Verification R-16, B-4, Reviewer Log Pass 4; TD-1346…TD-1348.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ CONTEXT ═══════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Tóm tắt cho B</h3>
+    <p>Tester HR thử KB trên CI v3 và phản hồi ba điều: tài khoản khác không có quyền, FAQ sinh ra kém hơn bản cũ, phần quản trị văn bản khó hiểu hơn. RCA (<code>kb-v3-regression-rca.md</code>) đã truy nguyên nhân. Phần quyền đã xử lý ở chỗ khác (MR !17), 0 người mất quyền. Spec này xử lý hai phần còn lại.</p>
+    <ol>
+      <li><b>FAQ kém hơn là có thật, nhưng không do port.</b> Code sinh FAQ v3 giống từng byte với v2 <code>a51e47ba</code>. Chất lượng giảm từ 2026-10-14, khi v2 đổi model sinh FAQ từ Sonnet 4.6 sang Gemma 4 26B-A4B (ADR-0057). Việc đổi được duyệt chỉ dựa trên golden <b>chat</b>; chưa ai đo bước <b>sinh FAQ</b>. Từ thời kỳ Sonnet sang Gemma (v2), số FAQ/mục giảm 37% (1,99 → 1,26) và độ phủ mục giảm 10 điểm (87,4% → 77,0%). Trên v3 doc 308 có 2 đáp án chỉ là tiêu đề (<em>"Đối với CBNV level 2:"</em>), 3 câu hỏi mất điều kiện "level", và 7/9 câu trùng gần vẫn được publish.</li>
+      <li><b>Màn quản trị: giao diện port nguyên văn, nhưng có hai hành vi lệch v2 làm hỏng luồng của HR.</b>
+        <ul>
+          <li>ETL map <code>ocr_review → processing</code> nên 14 văn bản OCR treo ở "Đang xử lý" và không còn thao tác nào. v3 đã có trạng thái <code>ocr_review</code>.</li>
+          <li>Quy tắc "4 mắt" (<code>assert_four_eyes</code>, AD-S5-1) do người review tự thêm ở T-22. v2 không có quy tắc này. Nó chặn người ở bước <code>can_edit</code> "sửa rồi gửi": <code>hr.manager.lc</code> nhận 403 sáu lần.</li>
+          <li>Ngoài ra, mục "Quản trị kho văn bản" bị đẩy từ vị trí 8/11 (v2) xuống 14/19.</li>
+        </ul>
+      </li>
+    </ol>
+
+    <h3>Bài học quy trình (thành yêu cầu R-15)</h3>
+    <p>Ta đã chứng minh port tương đương bằng diff code và golden chat, nhưng không đo đầu ra sinh FAQ, luồng quản trị, dữ liệu sau ETL, và không có nghiệm thu nghiệp vụ. Từ spec này: <b>mỗi hành vi người dùng nhìn thấy trong một port phải có phép so đo được với v2</b>. Lệch v2 chỉ hợp lệ khi có rule v3 bắt buộc hoặc B ký, và phải được ghi vào bảng điểm lệch (§Design-1).</p>
+
+    <h3>Phạm vi</h3>
+    <ul>
+      <li><b>Trong phạm vi:</b> RCA §5.1 F-2…F-8, §5.2 U-2, U-3, U-4, U-7, U-8, U-9, §6 (golden sinh FAQ), §7 mục 1–7, 9–11, sửa doc lệch.</li>
+      <li><b>Ngoài phạm vi:</b>
+        <ul>
+          <li>RBAC/SSO (đã xử lý ở MR !17 và việc của agent khác);</li>
+          <li>quay lại Sonnet (B chốt mọi tier trên H100; xem lệch D-1);</li>
+          <li>nợ UX kế thừa từ v2 (<code>#id</code>, ô JSON cấu hình nguồn), sẽ ghi ledger;</li>
+          <li>lỗi ingest PDF vỡ dấu cách (doc 84/157), ghi ledger;</li>
+          <li>script so tương đương FE/mã lỗi v2–v3 (RCA §7-8, P2), chỉ đưa vào ledger và OQ-7.</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h3>Ánh xạ mã hiệu (yêu cầu giao việc ↔ RCA)</h3>
+    <table>
+      <tr><th>Spec này</th><th>RCA</th><th>Nội dung</th></tr>
+      <tr><td>U-1</td><td>U-2 (§5.2), §3.1-A</td><td>Khôi phục trạng thái "Chờ duyệt OCR"</td></tr>
+      <tr><td>U-2</td><td>F-7 / U-3, §3.1-B</td><td>Quy tắc "4 mắt" (OQ-1)</td></tr>
+      <tr><td>U-3</td><td>U-4, §3.1-C</td><td>Đưa KB lên lại trong menu</td></tr>
+      <tr><td>U-4</td><td>U-7</td><td>Đo lại golden chat sau công tắc TD-0716</td></tr>
+      <tr><td>U-5</td><td>U-8, §7-7</td><td>Port bộ UAT + lane Playwright + cổng "sẵn sàng UAT"</td></tr>
+      <tr><td>U-6</td><td>U-9</td><td>BFF cắt khoảng trắng ở username</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ REQUIREMENTS ═══════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted">"Comp." là thành phần harness (§0). Mọi ngưỡng nằm ở <code>services/runtime/ai/eval/thresholds.yaml</code>, không rải trong code.</p>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Comp. · Prio</th></tr>
+      <tr><td colspan="4"><b>A. Chất lượng sinh FAQ</b></td></tr>
+      <tr><td>R-1</td><td><b>Golden sinh FAQ là cổng phát hành</b> (RCA §6). 20 văn bản, gồm đủ docx, PDF (2 PDF có cấu trúc "Đối với CBNV level N:"), sheet và một trang URL stub làm ca âm. Bắt buộc có các cặp cùng nội dung: FPT Care (v2 13/59 ↔ v3 308), thâm niên (92/158), khám sức khoẻ (84/157), công tác (12/193). Tham chiếu gồm: FAQ v2 thời Sonnet (lô 10-09), tập Gemma v2 nếu có, và khía cạnh mong đợi theo từng mục do một sub-agent <b>độc lập</b> viết, không thấy prompt (held-out). Ba bước run / score / report đặt cạnh các runner trong <code>services/runtime/ai/eval/</code>. Chạy model thật qua đường thật (upload qua ingress → ingest → <code>kb_derive</code> trên worker), so với lần chạy trước, và là một bước của <code>kb_release_check</code>.</td><td>
+        <ul>
+          <li>Runner thoát khác 0 khi bất kỳ ngưỡng nào trượt:
+            <ul>
+              <li>độ phủ so với v2 ≥ <b>0,90</b>;</li>
+              <li>đáp án chỉ là tiêu đề ≤ <b>2%</b>;</li>
+              <li>câu hỏi tự đủ nghĩa ≥ <b>95%</b>;</li>
+              <li>trùng gần trong văn bản sau publish ≤ <b>5%</b>;</li>
+              <li>có căn cứ = <b>100%</b>;</li>
+              <li>chạm <code>max_tokens</code> = 0;</li>
+              <li>ca âm bị từ chối, 0 FAQ.</li>
+            </ul>
+          </li>
+          <li>Báo cáo thêm, có sàn theo RCA §6: độ phủ khía cạnh held-out ≥ v2-Sonnet − 2 điểm; độ phủ mục ≥ v2-Sonnet − 2 điểm (baseline 87,4%); FAQ/mục ≥ 0,9 × v2-Sonnet.</li>
+          <li><code>--compare</code> đưa ra delta có chiều so với lần trước và với baseline v2-Sonnet.</li>
+          <li>Chấm điểm tái lặp: chạy hai lần trên cùng <code>run_dir</code> cho ra file giống từng byte.</li>
+        </ul></td><td>Validation · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Context cho bộ sinh FAQ</b> (F-3, generic). Payload của <code>faq_gen._llm_section</code> (<code>faq_gen.py:370-373</code>) có thêm tên văn bản, chuỗi tiêu đề cha đầy đủ, và <b>câu dẫn</b>: dòng cuối của mục liền trước khi dòng đó kết thúc bằng ":" (ví dụ "1. Đối với CBNV level 2:"). Không đổi luật prompt; bộ gate vẫn chỉ kiểm span trên <code>section_text</code>.</td><td>
+        <ul>
+          <li>Unit test: payload của mục con trong PDF FPT Care chứa tên văn bản và "level 2".</li>
+          <li>Span trích từ câu dẫn bị gate từ chối (<code>answer_not_verbatim</code>), nên câu dẫn chỉ là ngữ cảnh, không thành bằng chứng.</li>
+          <li>Golden R-1: câu hỏi tự đủ nghĩa tăng so với baseline.</li>
+        </ul></td><td>Context · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Gate kiểm nội dung đáp án và câu hỏi tự đủ nghĩa</b> (F-6, deterministic, không gọi LLM).
+        <ul>
+          <li>Lý do mới <code>answer_heading_only</code>: đáp án kết thúc bằng ":", hoặc trùng nguyên một dòng tiêu đề/câu dẫn, hoặc ít hơn ngưỡng số từ (đặt trong settings).</li>
+          <li>Lý do mới <code>question_missing_qualifier</code>: chuỗi tiêu đề hoặc câu dẫn có bổ ngữ (level/cấp/đối tượng/vai trò, theo bộ từ vựng dạng dữ liệu cộng với scope needles của <code>kb_scope</code>), nhưng câu hỏi (đã fold) không chứa bổ ngữ đó.</li>
+          <li>Cả hai lý do được thêm vào <code>REVISABLE_REASONS</code>.</li>
+        </ul></td><td>
+        <ul>
+          <li>Hai lý do có trong <code>faq_gate</code>; mỗi lý do có test đỏ khi gỡ bản sửa, dùng đúng FAQ 3998/4003 (đáp án là tiêu đề) và 3999 (mất "level 2") của doc 308 làm fixture.</li>
+          <li>FAQ v2 thời Sonnet của doc 13/59 không bị chặn nhầm (0 false-block trên các cặp golden).</li>
+        </ul></td><td>Validation · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Không publish câu trùng gần trong cùng văn bản.</b> Khi publish theo văn bản, FAQ có <code>near_dup_score ≥ kb.faq.near_dup_tau</code> so với một FAQ khác của <b>cùng văn bản</b> trong cùng lô thì giữ ở <code>candidate</code>, lý do <code>duplicate</code>, cờ <code>needs_dup_review</code>. Câu trong cặp có điểm gate tốt hơn được publish. Trùng gần khác văn bản giữ như v2: chỉ gắn cờ.</td><td>
+        <ul>
+          <li>Tái hiện lô doc 308 (9 câu, 7 câu trùng gần): sau sửa, chỉ còn số câu không trùng được publish.</li>
+          <li>Golden R-1: trùng gần ≤ 5%.</li>
+          <li>Test đỏ khi gỡ bản sửa.</li>
+        </ul></td><td>Validation · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Chọn hành vi model bằng số đo, chỉ trên H100.</b> Không quay lại Sonnet (lệch hợp lệ D-1). Ma trận biến thể:
+        <ul>
+          <li>(i) prompt A = <code>a51e47ba</code> (hiện tại), prompt B = <code>6cf1bc79</code> thời Sonnet (luật 1–4, không có 2b/5);</li>
+          <li>(ii) thinking tắt (<code>reasoning_effort=none</code>) hoặc bật (<code>low</code>/<code>medium</code>);</li>
+          <li>(iii) tier <code>light</code> hoặc <code>standard</code> cho <code>kb_derive</code>;</li>
+          <li>mỗi biến thể chạy có và không có context R-2.</li>
+        </ul>
+        Biến thể được chọn bằng <b>dữ liệu</b>: khoá mới trong <code>kb_settings_store</code> (<code>kb.faq.prompt_variant</code>, <code>kb.faq.reasoning_effort</code>), hiện trên panel "Kho văn bản" ở <code>/admin/settings</code>; tier qua <code>llm.feature_tier.kb_derive</code> (đã có). Không cần redeploy.</td><td>
+        <ul>
+          <li>Có bảng kết quả từng biến thể × chỉ số trong §Design-6, kèm <code>run_dir</code>.</li>
+          <li>Biến thể thắng đạt toàn bộ ngưỡng R-1 và được đặt làm mặc định platform.</li>
+          <li>Nếu không biến thể nào đạt: dừng, báo B kèm số đo (luật 2 lần §13.3), không hạ ngưỡng.</li>
+          <li>Đổi setting được ghi audit.</li>
+        </ul></td><td>Context, Governance · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Chính sách sinh lại.</b> Lệnh sinh lại (CLI chạy qua workflow <code>KbDeriveKnowledgeWorkflow</code>) chỉ chọn FAQ do máy sinh (<code>origin='generated'</code>) mà chưa người nào chạm vào (<code>edited_by</code> rỗng, không có quyết định người trong <code>kb_gate_log</code>) <b>và</b> trượt gate mới (R-3/R-4). Những FAQ này được sinh lại hoặc gắn cờ. FAQ người sửa hoặc đã duyệt <b>không bao giờ bị ghi đè</b>. Bản sinh lại vào chuỗi duyệt như một <code>candidate</code> mới.</td><td>
+        <ul>
+          <li><code>--dry-run</code> in danh sách và số lượng theo lý do.</li>
+          <li>Test: FAQ có <code>edited_by</code>, hoặc có quyết định người, giữ nguyên từng byte.</li>
+          <li>Chạy lại lần hai không đổi gì (idempotent).</li>
+        </ul></td><td>Governance · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Fail-loud ở biên ingest và sinh</b> (F-5, F-8).
+        <ul>
+          <li><code>doc_quality</code> coi trang URL chỉ có stub JavaScript (doc 307, 45 ký tự) là văn bản rỗng, nên ingest thất bại to tiếng.</li>
+          <li>Thêm metric đếm số lần <code>kb_derive</code> chạm <code>max_tokens</code> (v2 có 7 lần).</li>
+        </ul></td><td>
+        <ul>
+          <li>Unit test với stub doc 307 → <code>failed</code>, kèm lý do.</li>
+          <li>Metric <code>agentos_kb_derive_max_tokens_hit_total</code> có trên <code>/metrics</code> của worker.</li>
+          <li>Ca âm của golden R-1 đạt.</li>
+        </ul></td><td>Validation, Observability · <span class="pill p2">Should</span></td></tr>
+
+      <tr><td colspan="4"><b>B. Màn quản trị KB và kb_chat</b></td></tr>
+      <tr><td>R-8</td><td><b>U-1 Khôi phục "Chờ duyệt OCR".</b>
+        <ul>
+          <li>Bỏ <code>value_maps={"status": {"ocr_review": "processing"}}</code> ở <code>etl_v2/plan_knowledge.py:47</code> và dòng tương ứng ở <code>contracts/naming-map.json:159</code>.</li>
+          <li>ETL kiểm khi khởi động: mọi giá trị đích trong <code>value_maps</code> của <code>kb_document.status</code> phải nằm trong <code>DOC_STATUSES</code>; sai thì báo lỗi ngay.</li>
+          <li>Verify ETL so phân bố <code>status</code> giữa nguồn và đích.</li>
+          <li>Đưa 14 văn bản đang kẹt trên CI sang <code>ocr_review</code> bằng một lệnh sửa idempotent, khoá theo trạng thái nguồn v2 (OQ-2). Sau đó thao tác sẵn có <code>POST /kb/documents/{id}/ocr-review</code> và <code>OcrReviewActions</code> đưa chúng đi tiếp.</li>
+        </ul></td><td>
+        <ul>
+          <li>Test ETL: <code>ocr_review</code> → <code>ocr_review</code>.</li>
+          <li>Test map trỏ tới trạng thái không có ⇒ ETL báo lỗi.</li>
+          <li>Reconcile báo sai lệch khi số đếm theo trạng thái khác nhau.</li>
+          <li>Lệnh sửa chạy lần hai đổi 0 dòng.</li>
+          <li>Trên kind và CI: bộ lọc "Chờ duyệt OCR" có 14 văn bản; duyệt một văn bản → <code>ready</code> → sinh FAQ.</li>
+        </ul></td><td>Context (ETL), Governance · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>U-2 "4 mắt" theo quyết định của B (OQ-1).</b> Khuyến nghị (b): biến quy tắc thành dữ liệu theo từng bước, mặc định tắt. Cụ thể:
+        <ul>
+          <li>thêm giá trị <code>no_self_edit</code> vào <code>sod_mode</code> (hiện có <code>off</code> | <code>no_prev_actor</code>, CHECK ở <code>kb_governance_wave3</code>);</li>
+          <li><code>assert_four_eyes</code> chỉ chặn khi bước đó bật <code>no_self_edit</code>;</li>
+          <li>tab "Chuỗi duyệt" (<code>ApprovalStagesTab.tsx</code>) đổi nút bật/tắt thành bộ chọn ba giá trị;</li>
+          <li>mọi thay đổi được ghi audit.</li>
+        </ul></td><td>
+        <ul>
+          <li>Test luồng HR seed: người ở bước <code>can_edit</code> sửa rồi gửi → 200 khi <code>sod_mode=off</code>.</li>
+          <li>Cùng thao tác → 403 <code>FORBIDDEN_SELF_APPROVAL</code> khi bước bật <code>no_self_edit</code>.</li>
+          <li>Migration chạy hai lần không lỗi.</li>
+          <li>Playwright: chuỗi 3 bước của HR đi hết bằng đúng các vai đã cấu hình.</li>
+        </ul></td><td>Governance · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>U-3 Menu.</b> Đưa "Quản trị kho văn bản" lên ngay sau "Hỏi đáp quy định" trong <code>NAV_ITEMS</code> (<code>lib/nav.ts</code>), tức vị trí 3. Danh sách vẫn phẳng, không thêm khái niệm nhóm. Nội dung IA ghi ở §Design-5.</td><td>
+        <ul>
+          <li>Vitest <code>nav.test.ts</code> khoá thứ tự: kb-chat (2) → kb-admin (3).</li>
+          <li>Đếm số thao tác cho 6 tác vụ quản trị so với v2: không tác vụ nào phải bấm nhiều hơn v2.</li>
+          <li>Có hướng dẫn VN/EN đi kèm.</li>
+        </ul></td><td>— (FE IA) · <span class="pill p2">Should</span></td></tr>
+      <tr><td>R-11</td><td><b>U-5 Port bộ UAT của v2.</b>
+        <ul>
+          <li>Port <code>frt-aix-bo/docs/guides/kb-uat-pack.html</code> (9 mục, 41 dòng đánh số; RCA ghi 65 mục, sẽ đối chiếu khi port) sang <code>docs/guides/kb-uat-pack.html</code>. Thêm các tác vụ quản trị v3: nạp, xem FAQ của văn bản, duyệt 3 bước, gỡ, QMS, OCR.</li>
+          <li>Mỗi dòng tự động hoá được thì có một test trong lane Playwright mới <code>kb-uat</code>, chạy trên kind qua ingress, đăng nhập bằng đúng vai HR theo kịch bản thật.</li>
+        </ul></td><td>
+        <ul>
+          <li><code>npx playwright test --project=kb-uat</code> xanh trên kind.</li>
+          <li>Có bảng ánh xạ dòng UAT → test. Dòng không tự động hoá được ghi lý do, không âm thầm bỏ.</li>
+          <li>Lane được thêm vào <code>scripts/e2e-local.sh</code>.</li>
+        </ul></td><td>Validation · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>U-4 + cổng "sẵn sàng UAT".</b>
+        <ul>
+          <li>Đo lại golden chat qua ingress CI sau công tắc TD-0716 (<code>kb.answer.evidence_gate_decision=False</code>).</li>
+          <li>Script <code>scripts/kb-uat-ready.sh</code> thoát khác 0 trừ khi đủ các điều kiện:
+            <ul>
+              <li>image trên CI ≥ commit merge;</li>
+              <li>phân bố trạng thái <code>kb_document</code> khớp v2;</li>
+              <li><code>kb_release_check</code> (gồm bước FAQ golden) PASS;</li>
+              <li>lane <code>kb-admin</code> chỉ-đọc qua ingress CI xanh.</li>
+            </ul>
+          </li>
+        </ul></td><td>
+        <ul>
+          <li>Golden chat: strict ≥ 0,95 và <code>excl_qa_sheet</code> ≥ 0,9656, hoặc trượt thì báo số kèm phân tích.</li>
+          <li>Script đỏ trên CI hiện tại (14 văn bản kẹt), xanh sau khi chạy T-15.</li>
+          <li>Chỉ giao CI cho HR khi script xanh.</li>
+        </ul></td><td>Validation · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>U-6 BFF cắt khoảng trắng hai đầu username</b> ở <code>POST /auth/login</code> (<code>services/bff/src/authRoutes.ts:150</code>) trước khi kiểm rỗng và độ dài.</td><td>Unit test (vitest): <code>"hr.manager.lc "</code> được gửi đi là <code>"hr.manager.lc"</code>; chuỗi chỉ có khoảng trắng → 400.</td><td>Security (biên) · <span class="pill p3">Could</span></td></tr>
+
+      <tr><td colspan="4"><b>C. Tài liệu và quy trình</b></td></tr>
+      <tr><td>R-14</td><td><b>Sửa doc lệch thực tế.</b>
+        <ul>
+          <li><code>docs/_handoff/kb-v2-v3-diff-data.md:18</code> vẫn ghi "v3 CI KB is empty". Thực tế CI có 308 văn bản, 4.007 FAQ, 11 danh mục, 3 bước duyệt, 87 viết tắt; cần ghi thêm ai chạy ETL lên CI, lúc nào, verify ra sao.</li>
+          <li>Ghi vào <code>TECHDEBT.md</code>: việc dọn map <code>ocr_review</code> đã bị rơi ở T-9; lỗi PDF vỡ dấu cách; nợ UX kế thừa.</li>
+          <li>Thêm dòng Nhật ký trong tracker.</li>
+          <li>Cập nhật hướng dẫn người dùng VN/EN cho R-9/R-10.</li>
+        </ul></td><td>Diff có các file trên trong cùng commit với code (rules §1.10).</td><td>— · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Bài học thành yêu cầu.</b> Mọi hành vi người dùng nhìn thấy trong một port phải có phép so đo được với v2, và mọi điểm lệch phải được khai trong bảng điểm lệch có B ký. Spec này tự áp dụng (§Design-1, §Verification). Việc đưa thành luật chung (<code>rules.md</code> §1 + <code>_template.html</code>) thuộc quyền B (OQ-7).</td><td>Mỗi R-x có dòng "so với v2" trong §Verification. §Design-1 liệt kê đủ điểm lệch còn lại kèm lý do.</td><td>Governance · <span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Sinh FAQ 2 lượt theo khía cạnh</b> (B 2026-10-23: <em>"Thử đi, làm nhiều vào để sinh sẵn nhiều FAQ đi"</em>). Lượt 1: mỗi mục, LLM liệt kê các khía cạnh mục thực sự nói (taxonomy cố định: đối tượng áp dụng / điều kiện / mức tiền-số liệu / thời hạn / thủ tục-hồ sơ / ngoại lệ / chế tài / định nghĩa / trách nhiệm / khác + nhãn tự do), mỗi khía cạnh kèm span bằng chứng nguyên văn trong mục; khía cạnh không kiểm được span bị bỏ deterministic; tối đa K khía cạnh/mục. Lượt 2: mỗi khía cạnh (gộp được thì gộp) sinh 1–N FAQ neo vào span của khía cạnh, cùng context R-2. Mọi cổng giữ nguyên (verbatim/grounded, bổ ngữ, chỉ-tiêu-đề, R-4 v2, conflict, max_tokens, cap mỗi mục — chỉ nâng cap qua setting có lý do). Bật bằng <code>kb.faq.generation_mode=single|aspect</code> (mặc định <code>single</code> tới khi đo) + K, N; có UI admin + audit; lượt 1 dùng đường structured hiện có (tool + parser khoan dung), tương thích json_schema của gateway (MR !25) khi merge.</td><td>
+        <ul><li>Unit: span khía cạnh không có trong mục ⇒ bị bỏ; K/N được tôn trọng; mode=single giữ nguyên hành vi (test đỏ khi gỡ).</li>
+        <li>Golden R-1 V7 (aspect, thinking tắt) và V8 (aspect + low, ~16k, nếu V7 &lt; 0,90) so với V1-R4b (0,589) và V4f (0,644): phủ v2, FAQ/mục, mọi cổng, s/mục, lời gọi/mục.</li>
+        <li>Golden chat không tụt; lane <code>kb-uat</code> xanh.</li></ul></td><td>Context, Validation · Must</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ DESIGN ═══════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>1. Bảng điểm lệch v2 (port principle: v2 thắng trừ khi rule v3 cấm)</h3>
+    <table>
+      <tr><th>#</th><th>Hành vi</th><th>v2</th><th>v3 sau spec</th><th>Căn cứ</th></tr>
+      <tr><td>D-1</td><td>Model sinh FAQ</td><td>Sonnet 4.6 (đến 10-13), sau đó Gemma</td><td>Mặc định Gemma 4 26B-A4B trên H100; biến thể chọn theo số đo (R-5). Tenant có trong <code>kb.faq.faq_tier_tenants</code> sinh FAQ bằng tier <code>faq</code> (Sonnet, ADR-0084); V6 (Muse Glimmer) đo cục bộ.</td><td>ADR-0057 / rules §4.1 giữ H100 cho mọi feature khác. <b>ADR-0084</b>: B cho phép tier Sonnet theo tenant, chỉ cho <code>kb_derive</code>, không failover, che PII trước khi gọi. <b>Lệch hợp lệ.</b></td></tr>
+      <tr><td>D-2</td><td>Nhãn "trợ lý"</td><td>"trợ lý"</td><td>"Tím" / "hỏi đáp quy định"</td><td><code>contracts/naming-map.json:506-509</code>. Lệch hợp lệ.</td></tr>
+      <tr><td>D-3</td><td>kb_chat: thẻ nghỉ phép, <code>next_step</code></td><td>có</td><td>bỏ</td><td>B loại khỏi scope (<code>kb-v2-port-s3-t17.md:10</code>). Lệch hợp lệ.</td></tr>
+      <tr><td>D-4</td><td>kb_chat: <code>IntentCards</code></td><td>không có</td><td>có</td><td>ADR-0064 Intent Gateway. Lệch hợp lệ.</td></tr>
+      <tr><td>D-5</td><td>"4 mắt"</td><td>không có</td><td>dữ liệu theo bước <code>sod_mode=no_self_edit</code>, mặc định <code>off</code> (= v2), đổi ở tab "Chuỗi duyệt", có audit</td><td>Không có rule v3 nào bắt buộc. <b>Đã quyết: B 2026-10-22, OQ-1 (b).</b> Làm ở T-7.</td></tr>
+      <tr><td>D-6</td><td>Trạng thái OCR sau ETL</td><td><code>ocr_review</code></td><td><code>ocr_review</code> (khôi phục)</td><td>Hết lệch. <b>Xong:</b> code T-4; dữ liệu CI sửa 2026-10-22 (14 văn bản, T-15).</td></tr>
+      <tr><td>D-7</td><td>Gate FAQ: tiêu đề, bổ ngữ, trùng gần cùng văn bản</td><td>không có</td><td>có (R-3, R-4)</td><td>Bổ sung chặt hơn v2, được đo trên golden R-1 (0 false-block với FAQ Sonnet). Cần B ký.</td></tr>
+      <tr><td>D-8</td><td>Vị trí menu KB admin</td><td>8/11</td><td>3/19</td><td>Lên cao hơn v2 vì v3 có nhiều mục hơn (OQ-5).</td></tr>
+      <tr><td>D-9</td><td>Gate "câu hỏi thiếu điều kiện" với văn bản chỉ nói về một đối tượng</td><td>không có gate (FAQ Sonnet không lặp đối tượng trong từng câu)</td><td>chỉ đòi điều kiện mà văn bản <b>có phân biệt</b> (≥2 giá trị cùng loại trong văn bản); văn bản toàn bộ về một đối tượng (vd chỉ "cán bộ quản lý", chỉ "dược sĩ") không bắt câu hỏi nhắc lại đối tượng đó</td><td>OQ-8 (0 false-block trên FAQ v2-Sonnet: 16/219 → 0/219). Đánh đổi: trong phạm vi áp dụng của văn bản, người thuộc đối tượng khác vẫn có thể đọc FAQ đó — giống hành vi v2-Sonnet. Cần B ký.</td></tr>
+    </table>
+
+    <h3>2. Luồng sinh FAQ sau thay đổi</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 960 300" role="img" aria-label="Luồng sinh FAQ: upload qua ingress, ingest và tách mục, dựng context mới, gọi model H100 theo biến thể trong settings, gate với hai lý do mới, publish chặn trùng gần cùng văn bản, chuỗi duyệt 3 bước; golden R-1 đo đầu ra">
+        <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+        <rect x="10" y="30" width="130" height="70" rx="10" class="box"/>
+        <text x="75" y="58" text-anchor="middle" font-size="13" font-weight="600">Upload / ETL</text>
+        <text x="75" y="78" text-anchor="middle" font-size="11" class="m">ingress → kb_ingest</text>
+        <rect x="170" y="30" width="130" height="70" rx="10" class="new"/>
+        <text x="235" y="52" text-anchor="middle" font-size="13" font-weight="600">Context R-2</text>
+        <text x="235" y="70" text-anchor="middle" font-size="11" class="m">tên văn bản + tiêu đề</text>
+        <text x="235" y="85" text-anchor="middle" font-size="11" class="m">cha + câu dẫn</text>
+        <rect x="330" y="30" width="140" height="70" rx="10" class="chg"/>
+        <text x="400" y="52" text-anchor="middle" font-size="13" font-weight="600">faq_gen (H100)</text>
+        <text x="400" y="70" text-anchor="middle" font-size="11" class="m">prompt A|B · thinking</text>
+        <text x="400" y="85" text-anchor="middle" font-size="11" class="m">từ kb_settings (R-5)</text>
+        <rect x="500" y="30" width="140" height="70" rx="10" class="chg"/>
+        <text x="570" y="52" text-anchor="middle" font-size="13" font-weight="600">faq_gate</text>
+        <text x="570" y="70" text-anchor="middle" font-size="11" class="m">+ answer_heading_only</text>
+        <text x="570" y="85" text-anchor="middle" font-size="11" class="m">+ question_missing_qualifier</text>
+        <rect x="670" y="30" width="130" height="70" rx="10" class="chg"/>
+        <text x="735" y="52" text-anchor="middle" font-size="13" font-weight="600">Publish</text>
+        <text x="735" y="70" text-anchor="middle" font-size="11" class="m">trùng gần cùng văn bản</text>
+        <text x="735" y="85" text-anchor="middle" font-size="11" class="m">giữ candidate (R-4)</text>
+        <rect x="830" y="30" width="120" height="70" rx="10" class="chg"/>
+        <text x="890" y="52" text-anchor="middle" font-size="13" font-weight="600">Chuỗi duyệt</text>
+        <text x="890" y="70" text-anchor="middle" font-size="11" class="m">3 bước · sod_mode</text>
+        <text x="890" y="85" text-anchor="middle" font-size="11" class="m">+ no_self_edit (R-9)</text>
+        <path d="M140,65 L168,65" class="arr" marker-end="url(#a1)"/>
+        <path d="M300,65 L328,65" class="arr" marker-end="url(#a1)"/>
+        <path d="M470,65 L498,65" class="arr" marker-end="url(#a1)"/>
+        <path d="M640,65 L668,65" class="arr" marker-end="url(#a1)"/>
+        <path d="M800,65 L828,65" class="arr" marker-end="url(#a1)"/>
+        <rect x="170" y="180" width="460" height="80" rx="12" class="new"/>
+        <text x="400" y="206" text-anchor="middle" font-size="13" font-weight="600">Golden sinh FAQ (R-1): run → score → report --compare</text>
+        <text x="400" y="226" text-anchor="middle" font-size="11" class="m">20 văn bản · tham chiếu v2-Sonnet + held-out độc lập · tenant eval cô lập</text>
+        <text x="400" y="244" text-anchor="middle" font-size="11" class="m">exit ≠ 0 khi trượt · bước "faq-golden" trong kb_release_check</text>
+        <path d="M570,100 L570,178" class="arr" marker-end="url(#a1)"/>
+        <path d="M735,100 L735,220 L632,220" class="arr" marker-end="url(#a1)"/>
+        <rect x="680" y="180" width="270" height="80" rx="12" class="new"/>
+        <text x="815" y="206" text-anchor="middle" font-size="13" font-weight="600">Sinh lại (R-6)</text>
+        <text x="815" y="226" text-anchor="middle" font-size="11" class="m">chỉ generated + chưa ai chạm</text>
+        <text x="815" y="244" text-anchor="middle" font-size="11" class="m">+ trượt gate mới · không ghi đè</text>
+      </svg>
+      <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>3. Golden sinh FAQ (R-1): cách chạy và chấm</h3>
+    <ul>
+      <li><b>Module mới</b>, theo khuôn của <code>kb_golden_run/score/report.py</code>:
+        <ul>
+          <li><code>kb_faq_golden_run.py</code> (upload qua ingress vào tenant eval cô lập, chờ <code>kb_derive</code>, đọc FAQ qua <code>GET /kb/faq</code>, ghi <code>results.jsonl</code> append-only để chạy tiếp được);</li>
+          <li><code>kb_faq_golden_score.py</code> (deterministic, không gọi LLM);</li>
+          <li><code>kb_faq_golden_report.py</code> (<code>--compare runA runB</code>).</li>
+        </ul>
+        Đăng nhập dùng <code>kb_eval_auth.py</code> sẵn có. TLS verify chỉ tắt cho host local.</li>
+      <li><b>Biến thể</b> được ghi vào <code>run_dir/variant.json</code>. Runner đọc settings thật qua API admin, không tự giả định.</li>
+      <li><b>Độ phủ so với v2:</b> một FAQ v2 được coi là có bản v3 tương ứng khi cosine câu hỏi ≥ 0,85 (embedding tự host hiện hành; mã model được ghi vào báo cáo để tái lặp) <b>và</b> span đáp án v3 chồng lên span v2 trên cùng văn bản nguồn.</li>
+      <li><b>Câu hỏi tự đủ nghĩa:</b> dùng chung hàm phát hiện bổ ngữ với R-3 (một chỗ, DRY), nên gate và golden không thể đo khác nhau.</li>
+      <li><b>Ngưỡng</b> được thêm vào <code>thresholds.yaml</code> mục <code>kb_faq_golden</code>. Bước <code>faq-golden</code> nằm trong file mới <code>kb_release_check_faq.py</code>, vì <code>kb_release_check_steps.py</code> đã ở mức 500/500 LOC.</li>
+      <li><b>Bộ dữ liệu:</b> văn bản thật của HR là dữ liệu nội bộ. Theo OQ-3, chỉ commit manifest (hash, metadata, khía cạnh held-out đã sạch PII). Nội dung văn bản và FAQ tham chiếu nằm ở bucket eval MinIO, không vào git.</li>
+    </ul>
+
+    <h3>4. Gate mới (R-3, R-4): vị trí và hợp đồng</h3>
+    <ul>
+      <li><code>faq_gate.py</code> (387 LOC) có thêm 2 hằng lý do và đưa chúng vào <code>REVISABLE_REASONS</code>. Logic chuỗi được đặt ở file mới <code>faq_gate_text.py</code> (<code>is_heading_only</code>, <code>missing_qualifiers</code>) để <code>faq_gen.py</code> (499 LOC) và golden cùng import.</li>
+      <li>Bộ từ vựng bổ ngữ được seed từ fixture mới <code>faq_qualifier.fixture.json</code> (level/cấp/bậc + số, CBNV, đối tượng…), cộng với <code>kb_scope._needles</code> của các scope đang thấy. Không có regex per-case trong code.</li>
+      <li><b>Hợp đồng ở biên:</b> lý do mới đi qua <code>kb_gate_log.reason</code>, FE <code>FaqFilters</code> và nhãn lý do (<code>lib/labels.ts</code>). T-3 phải đọc cả hai phía. Nếu FE hiển thị lý do bằng map tĩnh thì thêm 2 nhãn tiếng Việt.</li>
+      <li>R-4 sửa ở <code>faq_derived.py</code> (326 LOC), chỗ quyết định publish theo lô văn bản. <code>flag_near_duplicate</code> giữ nguyên hành vi với trùng gần khác văn bản. Ngưỡng τ dùng lại <code>kb.faq.near_dup_tau</code>.</li>
+    </ul>
+
+    <h3>5. IA menu (R-10)</h3>
+    <table>
+      <tr><th>Vị trí</th><th>Mục</th><th>Ai thấy</th><th>Người dùng đi từ đâu</th></tr>
+      <tr><td>1</td><td>Giới thiệu chung</td><td>mọi người</td><td>cửa vào</td></tr>
+      <tr><td>2</td><td>Hỏi đáp quy định</td><td>mọi người</td><td>dùng hằng ngày, như v2 (vị trí 2)</td></tr>
+      <tr><td><b>3</b></td><td><b>Quản trị kho văn bản</b></td><td><code>kb.admin</code></td><td>HR soạn/duyệt FAQ ngay sau khi thấy câu trả lời sai ở mục 2. Trước đây ở vị trí 14.</td></tr>
+      <tr><td>4…19</td><td>các mục còn lại, giữ nguyên thứ tự</td><td>như cũ</td><td>—</td></tr>
+    </table>
+    <p class="muted">Người không có <code>kb.admin</code> không thấy thay đổi nào. "Phiếu duyệt" (<code>/approvals</code>) không chứa duyệt FAQ; có thêm lối tắt sang "Chuỗi duyệt" của KB hay không là OQ-5, vì hiện chưa có trong yêu cầu.</p>
+
+    <h3>6. Ma trận đo biến thể (R-5): kết quả T-11</h3>
+    <p class="note"><b>Đã kiểm trên code:</b> <code>values-local.yaml</code> và <code>values-prod-selfhost.example.yaml</code> trỏ mọi tier text vào cùng model <code>google/gemma-4-26B-A4B-it</code> trên cùng endpoint H100, chỉ khác <code>LLM_EXTRA_BODY_&lt;TIER&gt;</code>. Như vậy trục "<code>light</code> hay <code>standard</code>" chỉ khác nhau khi <code>extra_body</code> của hai tier khác nhau. Đó là một biến thể thinking, không phải model mạnh hơn. <code>env.ci</code> của CI <b>chưa kiểm</b> trong spec này.</p>
+    <p><b>Cách đo (2026-10-22/23, kind <code>kind-agentos</code>, qua ingress, H100 Gemma 4 26B-A4B):</b> 20 văn bản golden mỗi lần chạy; setting đổi trực tiếp qua <code>PUT /admin/kb-settings/*</code>, giá trị thật ghi trong <code>variant.json</code> của từng run. Chấm bằng <code>kb_faq_golden_score</code> (embedding <code>intfloat/multilingual-e5-base</code>, τ = <code>kb.faq.near_dup_tau</code> = 0,9). "s/mục" = thời gian derive trung bình mỗi mục (poll 5 s). "Chạm max" = delta counter <code>agentos_kb_derive_max_tokens_hit_total</code> của worker. Chi tiết, phân tích nhóm lỗi (G1–G4) và bảng so: <code>docs/_handoff/kb-faq-admin-restore-stage-3-golden.md</code>.</p>
+    <table>
+      <tr><th>Run</th><th>Image</th><th>Prompt</th><th>Context</th><th>Thinking</th><th>max_tokens</th><th>Phủ v2 (≥0,90)</th><th>Tiêu đề (≤0,02)</th><th>Tự đủ nghĩa (≥0,95)</th><th>Trùng cùng VB (≤0,05)</th><th>Có căn cứ (=1)</th><th>Chạm max (=0)</th><th>Ca âm</th><th>Held-out</th><th>Phủ mục</th><th>FAQ/mục</th><th>s/mục</th><th>VB</th><th>Kết quả</th></tr>
+      <tr><td><b>V0</b> <code>v0b</code></td><td>trước sửa</td><td>A</td><td>tắt</td><td>none</td><td>4096</td><td>0,377</td><td>0,0</td><td>1,0</td><td>0,0</td><td>1,0</td><td>0</td><td>✓</td><td>0,929</td><td>0,571</td><td>0,98</td><td>2,2</td><td>20/20</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V1</b> <code>v1b</code></td><td>trước sửa</td><td>A</td><td>bật</td><td>none</td><td>4096</td><td>0,370</td><td>0,0</td><td>1,0</td><td>0,0</td><td>1,0</td><td>0</td><td>✓</td><td>0,915</td><td>0,536</td><td>0,91</td><td>2,05</td><td>20/20</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V2</b> <code>v2b</code></td><td>trước sửa</td><td>B</td><td>bật</td><td>none</td><td>4096</td><td>0,360</td><td>0,0</td><td>1,0</td><td>0,0</td><td>1,0</td><td>0</td><td>✓</td><td>0,906</td><td>0,593</td><td>0,80</td><td>1,19</td><td>20/20</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V3</b> <code>v3b</code> (một phần)</td><td>trước sửa</td><td>A</td><td>bật</td><td>low</td><td>4096</td><td>0,223</td><td>0,0</td><td>1,0</td><td>0,0</td><td>1,0</td><td>không đo được¹</td><td>—</td><td>0,615</td><td>0,338</td><td>0,44</td><td>9,84</td><td>10/20</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V4f</b> <code>v4f</code></td><td>6a0937e (+R-4)</td><td>A</td><td>bật</td><td>low</td><td><b>12000</b></td><td><b>0,644</b></td><td>0,0</td><td>1,0</td><td>0,0</td><td>1,0</td><td>2 (VB 092, 193; vẫn ra FAQ)</td><td>✓</td><td>0,943</td><td>0,821</td><td>1,61</td><td>10,92</td><td>20/20</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V1-R4</b> <code>v1r4</code></td><td>6a0937e (+R-4)</td><td>A</td><td>bật</td><td>none</td><td>4096</td><td>0,575</td><td>0,0</td><td>1,0</td><td>0,0</td><td>1,0</td><td>1 (VB 012, vẫn 34 FAQ)</td><td>✓</td><td>0,934</td><td>0,814</td><td>1,38</td><td>2,35</td><td>20/20</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V1-R4b (cuối)</b> <code>v1r4b</code></td><td>6c150a3 (+R-4 v2)</td><td>A</td><td>bật</td><td>none</td><td>4096</td><td><b>0,589</b></td><td>0,0</td><td>1,0</td><td>0,0</td><td>1,0</td><td>1 (VB 012, vẫn 35 FAQ)</td><td>✓</td><td>0,943</td><td>0,807</td><td>1,49</td><td>2,17</td><td>20/20</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V5</b> Sonnet (tier <code>faq</code>)</td><td>—</td><td colspan="16" class="muted"><b>BLOCKED</b>: <code>ANTHROPIC_API_KEY</code> trống trong secret của kind. Đo sau merge, khi có khoá (local <code>secret.yaml</code> hoặc Vault trên CI).</td><td>—</td></tr>
+      <tr><td><b>V6</b> Muse Glimmer 30B (llama-server, tier <code>faq</code>)</td><td>6a0937e + env faq</td><td colspan="16" class="muted"><b>BLOCKED ở smoke</b> (VB 013): llama-server trên Mac khoảng 14 tok/s (1 lời gọi xong: 103 s, 1500 vào / 1480 ra); các mục sau <code>httpx.ReadTimeout</code> ⇒ <code>LLMUnavailableError</code> sau 3 lần ⇒ 0 FAQ. Không đo được chất lượng trên máy này. Setting và env đã trả về mặc định.</td><td>—</td></tr>
+    </table>
+    <p class="muted">¹ V3 bị dừng (coordinator, phương án B) trước khi ghi <code>run.json</code>, nên không có delta counter; không bịa số. Bằng chứng cắt cụt: log worker có 40 lời gọi <code>kb_derive</code> với <code>tokens_out=4096</code>, 5 văn bản (092/158/084/157/099) <code>zero_yield</code> sau 900 s. V4 gốc (B, bật, low, 4096) được thay bằng V4f vì chỉ lặp lại cắt cụt của V3. Hàng V0 chấm lại bằng chính luật trùng của gate sau khi sửa scorer.</p>
+    <p><b>Run dir</b> (dưới <code>/Users/koi/Documents/workspaces/agentos/tmp/kb-faq-golden-runs/</code>, không commit): <code>v0b/</code> · <code>v1b/</code> · <code>v2b/</code> · <code>v3b/</code> · <code>v4f/</code> · <code>v1r4/</code> · <code>v1r4b/</code> · <code>v6-smoke/</code>. Mỗi run có <code>results.jsonl</code>, <code>variant.json</code>, <code>run.json</code>, <code>scores.json</code>, <code>report.html</code>; so sánh: <code>v1r4/compare.html</code>, <code>v4f/compare.html</code>, <code>v1r4b/compare-vs-v1r4.html</code>, <code>v1r4b/compare-vs-v0b.html</code>. <code>v0-1022/</code> là lần chạy đầu bị huỷ (false-yield do PATCH recategorize của chính runner).</p>
+    <p><b>Sàn so với v2-Sonnet</b> (chỉ báo cáo; tập con 13 văn bản có bộ FAQ Sonnet riêng; tham chiếu FAQ/mục 2,126, phủ mục 0,806, held-out 0,92):</p>
+    <table>
+      <tr><th>Run</th><th>FAQ/mục (sàn 1,914)</th><th>Phủ mục (sàn 0,786)</th><th>Held-out (sàn 0,90)</th></tr>
+      <tr><td>V1-R4</td><td class="bad">1,340</td><td class="ok">0,816</td><td class="ok">0,907</td></tr>
+      <tr><td>V4f</td><td class="bad">1,602</td><td class="ok">0,854</td><td class="ok">0,933</td></tr>
+      <tr><td>V1-R4b (cuối)</td><td class="bad">1,485</td><td class="ok">0,816</td><td class="ok">0,92</td></tr>
+    </table>
+    <p><b>Kết luận T-11:</b> không biến thể nào qua đủ cổng R-1 (trượt "phủ v2" ở mọi run; "chạm max" ở mọi run sau sửa). Theo §13.3 không chỉnh code để đuổi số và không hạ cổng. <b>Giữ mặc định code</b>: prompt A, context bật, <code>reasoning_effort=none</code>, <code>max_tokens=4096</code> (setting trên kind đã trả về đúng các giá trị này, <code>kb.faq.faq_tier_tenants=""</code>). Cải thiện đo được là sửa R-4 (span overlap + chủ thể khác nhau): phủ v2 0,377 → 0,589, phủ mục và held-out đạt sàn v2-Sonnet, độ trễ không đổi. Ba quyết định còn chờ B: §Open Questions "Quyết định còn chờ B".</p>
+    <p>Khi thinking bật, token suy luận chiếm chung giới hạn đầu ra. Biến thể thinking được đo với <code>kb.faq.max_tokens</code> (khoá mới trong settings, seed 4096) và chỉ số "chạm max = 0" là điều kiện bắt buộc. Thinking được truyền theo <b>feature</b> (<code>kb_derive</code>), không đổi <code>LLM_EXTRA_BODY_LIGHT</code> dùng chung. Cơ chế (setting KB đi qua gateway, hay tier riêng) là OQ-4. Gateway vẫn sở hữu các khoá reserved (rules §4.2); <code>reasoning_effort</code> không thuộc tập reserved.</p>
+
+    <h3>7. OCR (R-8): đường dữ liệu</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 960 170" role="img" aria-label="ETL v2 sang v3: bỏ map ocr_review sang processing, kiểm value_maps với DOC_STATUSES khi khởi động, reconcile so phân bố trạng thái, lệnh sửa 14 văn bản khoá theo trạng thái nguồn v2, sau đó thao tác duyệt OCR sẵn có">
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+        <rect x="10" y="40" width="150" height="80" rx="10" class="box"/>
+        <text x="85" y="72" text-anchor="middle" font-size="13" font-weight="600">v2 kb_document</text>
+        <text x="85" y="92" text-anchor="middle" font-size="11" class="m">status=ocr_review</text>
+        <rect x="190" y="40" width="170" height="80" rx="10" class="rem"/>
+        <text x="275" y="72" text-anchor="middle" font-size="13" font-weight="600">value_map (bỏ)</text>
+        <text x="275" y="92" text-anchor="middle" font-size="11" class="m">ocr_review → processing</text>
+        <rect x="390" y="40" width="170" height="80" rx="10" class="new"/>
+        <text x="475" y="66" text-anchor="middle" font-size="13" font-weight="600">Kiểm khi khởi động</text>
+        <text x="475" y="86" text-anchor="middle" font-size="11" class="m">đích ∈ DOC_STATUSES</text>
+        <text x="475" y="102" text-anchor="middle" font-size="11" class="m">+ reconcile phân bố</text>
+        <rect x="590" y="40" width="170" height="80" rx="10" class="new"/>
+        <text x="675" y="66" text-anchor="middle" font-size="13" font-weight="600">Lệnh sửa (OQ-2)</text>
+        <text x="675" y="86" text-anchor="middle" font-size="11" class="m">khoá theo trạng thái v2</text>
+        <text x="675" y="102" text-anchor="middle" font-size="11" class="m">dry-run · idempotent</text>
+        <rect x="790" y="40" width="160" height="80" rx="10" class="box"/>
+        <text x="870" y="66" text-anchor="middle" font-size="13" font-weight="600">Chờ duyệt OCR</text>
+        <text x="870" y="86" text-anchor="middle" font-size="11" class="m">POST …/ocr-review</text>
+        <text x="870" y="102" text-anchor="middle" font-size="11" class="m">(đã có)</text>
+        <path d="M160,80 L188,80" class="arr" marker-end="url(#a2)"/>
+        <path d="M360,80 L388,80" class="arr" marker-end="url(#a2)"/>
+        <path d="M560,80 L588,80" class="arr" marker-end="url(#a2)"/>
+        <path d="M760,80 L788,80" class="arr" marker-end="url(#a2)"/>
+      </svg>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-err">Bỏ</span></div>
+    </div>
+    <p><code>engine.py</code> đã ở mức 500/500 LOC, nên phần kiểm value_maps được đặt ở file mới <code>etl_v2/value_map_check.py</code>, gọi từ chỗ dựng plan. Reconcile phân bố trạng thái được thêm vào <code>etl_v2/reconcile.py</code>. Lệnh sửa chọn văn bản v3 có <code>status='processing'</code>, <code>provenance='ocr'</code> <b>và</b> nguồn v2 cùng id (qua idmap của ETL) là <code>ocr_review</code>. Không dùng heuristic chỉ dựa trên dữ liệu v3.</p>
+
+    <h3>8. Canonical path và hợp đồng ở biên</h3>
+    <table>
+      <tr><th>Việc</th><th>Canonical path dùng lại</th><th>Hợp đồng chạm (đọc cả hai phía)</th></tr>
+      <tr><td>Gọi model sinh FAQ</td><td><code>ai/gateway.call_tool</code> + <code>LLMService</code> (redact, audit <code>ai_invocations</code>)</td><td>payload <code>faq_gen</code> ↔ prompt; <code>extra_body</code> ↔ vLLM <code>reasoning_effort</code></td></tr>
+      <tr><td>Cấu hình biến thể</td><td><code>kb_settings_store</code> + panel <code>/admin/settings</code>; <code>llm.feature_tier.*</code></td><td>SettingDef ↔ <code>KbSettingsPanel.tsx</code></td></tr>
+      <tr><td>Gate</td><td><code>faq_gate</code> / <code>kb_gate_log</code></td><td>lý do ↔ <code>FaqFilters</code> / labels FE</td></tr>
+      <tr><td>SoD</td><td><code>sod_mode</code> dạng dữ liệu theo bước (<code>kb_approval_stage</code>)</td><td>CHECK migration ↔ <code>routes_kb_approval</code> (<code>sod_mode</code> max_length 20) ↔ <code>kbApprovalTypes.ts</code> ↔ <code>ApprovalStagesTab.tsx</code></td></tr>
+      <tr><td>ETL</td><td><code>etl_v2</code> plan + reconcile</td><td><code>plan_knowledge</code> ↔ <code>naming-map.json</code> ↔ <code>DOC_STATUSES</code></td></tr>
+      <tr><td>Eval</td><td>khuôn <code>kb_golden_*</code>, <code>kb_release_check</code></td><td><code>thresholds.yaml</code> ↔ <code>kb_release_check_faq.py</code></td></tr>
+    </table>
+
+    <h3>9. Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>@playwright/test</td><td>1.60.0 (pin trong <code>services/ui-v2/package.json</code>)</td><td>1.64.1 (<code>npm view</code>, 2026-10-22)</td><td><span class="ok">OK</span>. Context7 <code>/microsoft/playwright</code>: dùng setup project + <code>dependencies</code> + <code>storageState</code> theo vai, khớp khuôn <code>kb-auth</code> đang có. Nâng bản không thuộc scope (ghi ledger nếu cần).</td></tr>
+      <tr><td>vLLM (OpenAI-compatible)</td><td>endpoint H100 (bản server chưa kiểm)</td><td>—</td><td><span class="ok">OK (API)</span>. Context7 <code>/websites/vllm_ai_en_stable</code>: <code>reasoning_effort</code> <code>low|medium|high</code> tự bật <code>enable_thinking</code>; <code>none</code> tắt; ví dụ dùng đúng <code>google/gemma-4-26B-A4B-it</code>. Bản vLLM trên H100 <b>unverified</b>.</td></tr>
+      <tr><td>psycopg, FastAPI, Fastify, react-router-dom, TanStack Query</td><td>như lockfile hiện có</td><td>—</td><td>Không thêm thư viện, không dùng API mới. <span class="muted">unverified</span> (không cần đổi).</td></tr>
+    </table>
+
+    <h3>10. Autonomous Decisions (trước khi duyệt; B có thể bác)</h3>
+    <ul>
+      <li>AD-1: biến thể và ngưỡng phụ là dữ liệu (settings, <code>thresholds.yaml</code>), không là hằng số trong code.</li>
+      <li>AD-2: tách file mới ở những chỗ đã chạm ngân sách LOC (<code>faq_gen.py</code> 499, <code>engine.py</code> 500, <code>kb_release_check_steps.py</code> 500, <code>faq_publish.py</code> 498). Không tăng baseline.</li>
+      <li>AD-3: không thêm khái niệm "nhóm" vào nav. Chỉ đổi thứ tự (phạm vi tối thiểu).</li>
+      <li>AD-4: số dòng UAT thật của v2 là 41 (đếm <code>td.no</code>); RCA ghi 65. Port theo file thật và ghi chênh lệch.</li>
+    </ul>
+    <p><b>Stage 1 (2026-10-22)</b> — chi tiết ở handoff từng agent:</p>
+    <ul>
+      <li>AD-faq-1: gate nối vào MỘT lời gọi <code>faq_gate.verify_proposal</code>; bộ phát hiện <code>faq_gate_text</code> dùng chung cho gate và golden.</li>
+      <li>AD-faq-2: ngữ cảnh điều kiện = chuỗi tiêu đề + câu dẫn của mục trước + dòng <code>…:</code> gần nhất phía trên span; không lấy tên văn bản; phạm vi của chính văn bản (+ tổ tiên) không tính là điều kiện. Sau sửa OQ-8: chỉ giữ loại điều kiện mà văn bản có phân biệt (D-9).</li>
+      <li>AD-faq-3: R-4 không giữ cặp câu hỏi nêu điều kiện khác nhau (level 2 vs level 4) — giữ đảm bảo R-11 "cùng chữ, khác quyền lợi".</li>
+      <li>AD-faq-4: 5 khoá <code>kb.faq.*</code> mới không có env seed; seed là default trong code (TD-1304).</li>
+      <li>AD-faq-5: biến thể B là TOÀN BỘ hợp đồng <code>6cf1bc79</code> (prompt + schema tool), không trộn với A.</li>
+      <li>AD-faq-6: bật/tắt context R-2 là setting <code>kb.faq.context</code> (mặc định bật) để đo V0/V1.</li>
+      <li>AD-faq-7: điểm giữ R-4 = lượt gate (<code>publish_derived</code>); FAQ bị giữ rời chuỗi duyệt (<code>approval_stage_id=NULL</code>).</li>
+      <li>AD-faq-8: <code>kb.faq.answer_min_words</code> mặc định 2 (đầu bảo thủ cho OQ-8); T-11 đo.</li>
+      <li>AD-etl-1: vocabulary kiểm map = <code>DOC_CHECK_STATUSES</code> (đúng tập mà CHECK <code>kb_document_status_chk</code> cho phép), không phải <code>DOC_STATUSES</code>. Map gộp <code>ocr_review→processing</code> vẫn bị bắt bởi reconcile phân bố trạng thái thô v2 vs v3.</li>
+      <li>AD-etl-2: kiểm map gắn ở <code>plan.py</code> lúc dựng <code>PLAN</code> (mọi entry point ETL dùng chung plan); lệnh sửa ghi nhật ký <code>decision='restored'</code>, <code>subject_kind='document'</code> qua <code>faq_store.log_gate</code>.</li>
+      <li>AD-sod-1…5: các mode loại trừ nhau (một cột, một giá trị); vocabulary do migration mới <code>kb_sod_self_edit</code> sở hữu; không đổi code route. <b>Đường audit đã là đường chuẩn</b>: spec ghi "chỉ có <code>logger.info</code>" là <b>sai</b> — mọi tạo/sửa bước đã đi <code>_kb_faq_http.stage_written</code> → <code>audit_events</code> (<code>kb.approval_stage.write</code>), có test pin. Selector lấy giá trị từ API (<code>sod_modes</code>).</li>
+      <li>AD-ingest-1: không có ngưỡng "quá ngắn" chung; dấu hiệu là dòng nhắc bật JavaScript, bằng chứng là thân &lt; 400 ký tự. Bộ từ khoá + ngưỡng stub là hằng số dữ liệu của module <code>doc_quality.py</code> (cùng chỗ với <code>HOLLOW_BODY_MIN_CHARS</code>, D-3), chưa thành setting (TD-1310). Chạm <code>max_tokens</code> suy từ <code>usage</code> ≥ cap (TD-1309).</li>
+      <li>AD-G1: PDF thứ hai có cấu trúc theo level của golden = văn bản 8 (CI chỉ có MỘT PDF chứa nguyên văn "Đối với CBNV level N:" là 308).</li>
+      <li>AD-G7: ngưỡng golden nằm ở mục riêng top-level <code>kb_faq_golden:</code> trong <code>thresholds.yaml</code> (không trong <code>gates:</code> của release, tránh làm mọi release NOT_CHECKABLE trước T-12).</li>
+      <li>AD-9: cổng trùng gần cùng văn bản của R-1 có tên <code>intra_doc_duplicate_rate_max</code> trong <code>thresholds.yaml</code>, và τ ở lại trong KB settings (<code>kb.faq.near_dup_tau</code>). R-26 (v2, kb-harness-hardening) cấm đưa cờ NGHI trùng gần (khác văn bản) vào cổng release; điều đó vẫn đúng. R-1/R-4, B đã duyệt, gác FAQ trùng cùng văn bản mà R-4 nay giữ một cách deterministic, nên cổng này đo một lần giữ deterministic, không phải một nghi vấn.</li>
+    </ul>
+    <p><b>Stage 2–4 + review pass 1 (2026-10-22/23)</b> — chi tiết ở handoff <code>-stage-2-faq.md</code>, <code>-stage-3-sonnet.md</code>, <code>-stage-3-uat.md</code>, <code>-review-pass-1.md</code>:</p>
+    <ul>
+      <li>AD-R4: cặp FAQ cùng văn bản chỉ là trùng khi đủ cả ba: cosine câu hỏi ≥ τ, không khác điều kiện, <b>và</b> hai đáp án chồng lên cùng đoạn nguồn (khoảng ký tự trong văn bản đã chuẩn hoá; không định vị được thì xét chứa token; <code>span_token_overlap_min = 0.5</code> từ <code>thresholds.yaml</code>). Định nghĩa chồng lấn nằm MỘT chỗ (<code>faq_span_overlap.py</code>), golden import lại. Đây là tín hiệu thứ hai mà OQ-25 / TD-0580 đã đòi; đóng ý định đó. Gắn cờ khác văn bản (<code>flag_near_duplicate</code>) không đổi.</li>
+      <li>AD-sonnet (ADR-0084): tier riêng <code>faq</code> không có default trong code (thiếu cấu hình ⇒ <code>LLMTierNotConfiguredError</code>, không fallback); công tắc theo tenant = danh sách tenant trong MỘT setting KB nền tảng <code>kb.faq.faq_tier_tenants</code> (DB, audit, panel sẵn có; không store/route/FE mới); đọc opt-in fail-loud; lưu bị từ chối (422) khi tier chưa cấu hình trên api, giá trị rỗng luôn lưu được; <code>LLMService</code> ghi <code>provider</code> vào <code>ai_invocations</code> cho mọi feature; <code>LLM_EXTRA_BODY_FAQ</code> kèm <code>anthropic</code> là cấu hình sai (raise). Model <code>claude-sonnet-4-6</code> chỉ ở deploy values.</li>
+      <li>AD-regen-1: <code>faq_publish</code> giữ nguyên từng byte mọi FAQ máy sinh đang sống mà người đã phát hành, sửa hoặc quyết, ở MỌI lần sinh lại — kể cả re-ingest văn bản không đổi (<code>faq_regen.is_protected</code>). FAQ bị rút do nguồn đổi không còn sống nên vẫn được sinh lại như trước. AD-regen-2…4: "superseded" = <code>archived</code> + <code>retract_reason='regen:&lt;lý do&gt;'</code>; FAQ không sinh lại được thì gắn <code>needs_review</code>; FAQ trùng R-4 được giữ, không sinh lại, bên người sở hữu luôn được giữ.</li>
+      <li>AD-uat-1: dòng UAT đã tự động ở lane <code>kb</code>/<code>kb-admin</code> trỏ về test đó, không nhân bản. AD-uat-2: vai HR đăng nhập một lần (storageState) vì throttle 10 lần/phút/user. AD-uat-3: điều kiện OCR do chính rule sản phẩm chạy trong pod worker quyết; "không giao được ảnh" ⇒ skip có lý do (= "Không kiểm được"), không bao giờ là pass. AD-uat-4: 10.8 (<code>no_self_edit</code>) kiểm tay trên kind (bước dùng chung), hành vi đã pin bằng pytest. AD-uat-5: chỉ dữ liệu tổng hợp (<code>KBUAT…</code>), dọn qua endpoint sản phẩm.</li>
+      <li>AD-ready-1…5 (<code>kb-uat-ready.sh</code>): bước 3 chấm <code>summary.json</code> có sẵn, không tự chạy release check (giữ chỉ-đọc); <code>faq-golden</code> SKIP = FAIL; image không mang commit ⇒ NOT_CHECKABLE (TD-1326/TD-1327), không bao giờ coi là đạt.</li>
+      <li>Sửa từ review pass 1: F-1 (P1) hold R-4 nay sống qua lần sinh lại (so lô với các FAQ sống khác của văn bản làm anchor; <code>faq_regen</code> dùng chung <code>select_batch_holds</code>); F-2 (P2) vòng revise chấm bằng cùng <code>verify_proposal</code> của gate; F-3 (P3) nhãn VN cho <code>etl_ocr_status_repair</code>. Test đỏ khi gỡ cho F-1, F-2.</li>
+    </ul>
+
+    <h3>11. Sinh FAQ theo khía cạnh (R-16)</h3>
+    <p>Harness: <b>Context</b> (mỗi lời gọi FAQ neo vào một đoạn trích đã kiểm) · <b>Validation</b> (đầu ra lượt 1 kiểm deterministic) · <b>AgentOps</b> (lời gọi và khía cạnh được đếm). Chi tiết: <code>docs/_handoff/kb-faq-admin-restore-stage-5-aspect.md</code>, review <code>-review-pass-3.md</code>, đo <code>-stage-5-measure.md</code>.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0">
+      <div class="card" style="padding:8px 12px;margin:0">Mục</div><div>→</div>
+      <div class="card" style="padding:8px 12px;margin:0"><b>Lượt 1</b> (1 lời gọi, tool <code>list_section_aspects</code>)<br><span class="muted">khía cạnh {kind, label, evidence_span}</span></div><div>→</div>
+      <div class="card" style="padding:8px 12px;margin:0"><code>verify_aspects</code><br><span class="muted">kind ∈ taxonomy · span nguyên văn (<code>faq_gate.verify_spans</code>) · bỏ trùng · K đầu</span></div><div>→</div>
+      <div class="card" style="padding:8px 12px;margin:0"><b>Lượt 2</b> (1 lời gọi / khía cạnh)<br><span class="muted">prompt biến thể + <code>ASPECT_FOCUS_RULE</code>, cùng tool + parser, ≤ N FAQ</span></div><div>→</div>
+      <div class="card" style="padding:8px 12px;margin:0"><code>faq_publish.publish_derived</code><br><span class="muted">mọi gate giữ nguyên</span></div>
+    </div>
+    <p class="muted">0 khía cạnh kiểm được ⇒ mục đó quay về lời gọi một lượt (<code>faq_gen._llm_section</code>).</p>
+    <ul>
+      <li><b>Một bộ sinh, không fork:</b> <code>faq_gen._derive_call</code> là lời gọi derive DUY NHẤT cho single, lượt 1 và lượt 2 (gateway <code>call_tool</code>: che PII, bọc chống injection, audit <code>ai_invocations</code>; <code>reasoning_effort</code>/<code>max_tokens</code> theo lời gọi; counter chạm max; kiểm token sót fail-closed). Mode đọc một lần mỗi văn bản trong <code>propose_for_sections</code>; <code>single</code> giữ nguyên từng byte (test ghim payload).</li>
+      <li><b>Settings</b> (nhóm <code>ingest</code>, panel "Nạp tài liệu và FAQ", audit <code>admin.kb_setting.set</code>, không env seed): <code>kb.faq.generation_mode</code> (<code>single</code>|<code>aspect</code>, mặc định <code>single</code>) · <code>kb.faq.aspect_k</code> 8 (1–20) · <code>kb.faq.faqs_per_aspect</code> 2 (1–5) · <code>kb.faq.max_per_section_aspect</code> 16 (1–100).</li>
+      <li><b>Metric:</b> <code>agentos_kb_faq_aspects_total{outcome=kept|over_k|unverified|invalid|duplicate|failed}</code>, histogram <code>agentos_kb_derive_calls_per_section{mode}</code> (khai ở <code>metrics_extra</code>, import lười — TD-1325).</li>
+      <li>AD-asp-1: lượt 2 gọi riêng từng khía cạnh (không gộp) — neo một câu hỏi, ép được N, đầu ra nhỏ dưới cap token. Chi phí đếm bằng metric.</li>
+      <li>AD-asp-2: 0 khía cạnh kiểm được ⇒ lời gọi một lượt cho mục đó (degrade về v2), aspect không bao giờ ra ít hơn single ở mục model không liệt kê được.</li>
+      <li>AD-asp-3: fact lượt 2 bỏ trùng theo <code>(attribute, value, evidence_span)</code>, cap <code>MAX_FACTS_PER_SECTION</code> (5, không đổi).</li>
+      <li>AD-asp-4: taxonomy R-16 là fixture riêng <code>knowledge/faq_aspect_taxonomy.fixture.json</code>, tách khỏi <code>faq_aspects</code> (R-12) để single không đổi.</li>
+      <li>AD-asp-5: cap mới <code>kb.faq.max_per_section_aspect</code> (mặc định K×N = 16); <code>kb.faq.max_per_section</code> (= cap v2, 5) không đổi và vẫn chặn từng danh sách parse.</li>
+      <li>Review pass 3: một khía cạnh lỗi giữ FAQ của khía cạnh khác (outcome <code>failed</code>); mọi khía cạnh lỗi ⇒ raise, mục vào <code>DerivedProposals.errors</code> (không im lặng rỗng); nhãn chỉ tự do cho <code>other</code>, một dòng, ≤ 80 ký tự.</li>
+    </ul>
+    <p><b>Kết quả đo (T-18, 2026-10-23, kind/H100 Gemma 4 26B-A4B, 20 văn bản, prompt A, context bật, cùng scorer):</b></p>
+    <table>
+      <tr><th>Run</th><th>Mode</th><th>K / N / cap</th><th>Thinking</th><th>max_tokens</th><th>Phủ v2 (≥0,90)</th><th>Chạm max (=0)</th><th>FAQ/mục</th><th>Phủ mục</th><th>Held-out</th><th>s/mục</th><th>Lời gọi/mục (đã hiệu chỉnh)</th><th>Kết quả</th></tr>
+      <tr><td>V1-R4b (mặc định)</td><td>single</td><td>—</td><td>none</td><td>4096</td><td>0,589</td><td>1</td><td>1,49</td><td>0,807</td><td>0,943</td><td>2,17</td><td>1</td><td class="bad">FAIL</td></tr>
+      <tr><td>V4f</td><td>single</td><td>—</td><td>low</td><td>12000</td><td>0,644</td><td>2</td><td>1,61</td><td>0,821</td><td>0,943</td><td>10,92</td><td>1</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V7</b> <code>v7</code></td><td>aspect</td><td>8 / 2 / 16</td><td>none</td><td>4096</td><td><b>0,743</b></td><td>0</td><td>2,86</td><td>0,886</td><td>0,972</td><td>5,98</td><td>3,69</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V8c</b> <code>v8c</code></td><td>aspect</td><td>8 / 2 / 16</td><td>low</td><td>16000</td><td>0,753</td><td>0</td><td>3,28</td><td>0,850</td><td>0,981</td><td>38,4</td><td>~3,63</td><td class="bad">FAIL</td></tr>
+      <tr><td><b>V9</b> <code>v9</code></td><td>aspect</td><td>16 / 2 / 32</td><td>none</td><td>4096</td><td>0,730</td><td>0</td><td>3,10</td><td>0,871</td><td>0,967</td><td>6,23</td><td>3,94</td><td class="bad">FAIL</td></tr>
+      <tr><td>V8 <code>v8</code>, <code>v8b</code></td><td colspan="12" class="muted"><b>VÔ HIỆU</b>: <code>v8</code> — host cluster khởi động lại 09:53 (2/20 xong); <code>v8b</code> — workflow Temporal tồn đọng bỏ đói hàng đợi (TD-1348). Thay bằng V8c.</td></tr>
+    </table>
+    <p class="muted">Mọi run V7/V8c/V9: tiêu đề 0,0 · tự đủ nghĩa 1,0 · trùng 0,0 · có căn cứ 1,0 · ca âm ✓; đạt cả ba sàn so v2-Sonnet (FAQ/mục V7 2,738 ≥ 1,914; phủ mục 0,874; held-out 0,960). Lời gọi/mục hiệu chỉnh vì image đo còn ghi histogram hai lần trên đường thành công (sửa ở <code>e99bb225</code>): <code>calls = sum/2 + n_fallback</code>. V8c doc-193 (25 mục, derive ~820 s) vượt zero-wait 900 s của runner nên chạy lại riêng với <code>--zero-wait-s 2700</code> (81 FAQ) — lỗi hạ tầng runner, TD-1346/TD-1347. Trước mỗi lần đo: <code>scripts/kind-drain-temporal.sh</code> (2026-10-23: terminate 18 workflow tồn đọng, tạm dừng rồi mở lại 42 schedule). Run dir <code>/Users/koi/Documents/workspaces/agentos/tmp/kb-faq-golden-runs/{v7,v8c,v9}/</code>, so sánh <code>compare-vs-v1r4b.html</code>, <code>compare-vs-v4f.html</code>.</p>
+    <p><b>Phát hiện:</b></p>
+    <ul>
+      <li><b>Aspect là mức tăng lớn nhất tới nay:</b> V7 so với mặc định +15 điểm phủ v2 (0,589 → 0,743), FAQ/mục 1,49 → 2,86, 0 lần chạm max (cổng <code>max_tokens</code> đạt). Giá: ~2,8× thời gian derive, ~3,7 lời gọi LLM mỗi mục.</li>
+      <li><b>K không phải giới hạn:</b> V9 (K=16) gần như hết <code>over_k</code> (97 → 2) nhưng phủ giảm nhẹ (0,730): khía cạnh thêm sinh câu gần trùng (giữ 24 → 30) và đáp án không nguyên văn (17 → 25). V9 không phải ứng viên CI.</li>
+      <li><b>Thinking low thêm ~1 điểm</b> (0,753) với ~6,4× thời gian của V7 (38 s/mục), <code>answer_not_verbatim</code> tăng ×3 (17 → 52). Không đáng ở giá này.</li>
+      <li><b>Còn ~15 điểm tới 0,90:</b> đáp án không nguyên văn bị gate từ chối; 6–10 mục không có đề xuất nào; câu trùng bị giữ. Chưa đo hiệu chỉnh của chính cổng (biến thiên giữa hai lần chạy Sonnet — cần khoá Anthropic, V5). Quyết định B-4 + B-1.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <h3>DAG</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 960 330" role="img" aria-label="DAG bốn stage: Stage 1 song song T-1 đến T-8 và T-10; Stage 2 T-9, T-11, T-12; Stage 3 T-13, T-14, T-15; Stage 4 T-16 E2E, review, scan">
+        <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+        <text x="110" y="20" text-anchor="middle" font-size="12" font-weight="600" class="m">STAGE 1 (song song)</text>
+        <text x="400" y="20" text-anchor="middle" font-size="12" font-weight="600" class="m">STAGE 2</text>
+        <text x="640" y="20" text-anchor="middle" font-size="12" font-weight="600" class="m">STAGE 3</text>
+        <text x="865" y="20" text-anchor="middle" font-size="12" font-weight="600" class="m">STAGE 4</text>
+        <rect x="10" y="32" width="200" height="26" rx="6" class="new"/><text x="110" y="50" text-anchor="middle" font-size="11">T-1 bộ dữ liệu golden</text>
+        <rect x="10" y="64" width="200" height="26" rx="6" class="new"/><text x="110" y="82" text-anchor="middle" font-size="11">T-2 runner/score/report</text>
+        <rect x="10" y="96" width="200" height="26" rx="6" class="chg"/><text x="110" y="114" text-anchor="middle" font-size="11">T-3 gate + trùng gần</text>
+        <rect x="10" y="128" width="200" height="26" rx="6" class="chg"/><text x="110" y="146" text-anchor="middle" font-size="11">T-4 ETL ocr_review</text>
+        <rect x="10" y="160" width="200" height="26" rx="6" class="chg"/><text x="110" y="178" text-anchor="middle" font-size="11">T-5 menu</text>
+        <rect x="10" y="192" width="200" height="26" rx="6" class="chg"/><text x="110" y="210" text-anchor="middle" font-size="11">T-6 BFF trim</text>
+        <rect x="10" y="224" width="200" height="26" rx="6" class="chg"/><text x="110" y="242" text-anchor="middle" font-size="11">T-7 4 mắt (OQ-1)</text>
+        <rect x="10" y="256" width="200" height="26" rx="6" class="chg"/><text x="110" y="274" text-anchor="middle" font-size="11">T-8 context + biến thể</text>
+        <rect x="10" y="288" width="200" height="26" rx="6" class="chg"/><text x="110" y="306" text-anchor="middle" font-size="11">T-10 URL stub + metric</text>
+        <rect x="300" y="64" width="200" height="26" rx="6" class="new"/><text x="400" y="82" text-anchor="middle" font-size="11">T-12 bước faq-golden</text>
+        <rect x="300" y="128" width="200" height="26" rx="6" class="new"/><text x="400" y="146" text-anchor="middle" font-size="11">T-9 lệnh sinh lại</text>
+        <rect x="300" y="240" width="200" height="26" rx="6" class="new"/><text x="400" y="258" text-anchor="middle" font-size="11">T-11 đo ma trận, chọn</text>
+        <rect x="540" y="64" width="200" height="26" rx="6" class="new"/><text x="640" y="82" text-anchor="middle" font-size="11">T-13 UAT pack + lane</text>
+        <rect x="540" y="160" width="200" height="26" rx="6" class="new"/><text x="640" y="178" text-anchor="middle" font-size="11">T-14 sinh lại trên kind</text>
+        <rect x="540" y="240" width="200" height="26" rx="6" class="new"/><text x="640" y="258" text-anchor="middle" font-size="11">T-15 CI: sửa dữ liệu + cổng UAT</text>
+        <rect x="780" y="140" width="170" height="60" rx="8" class="new"/><text x="865" y="164" text-anchor="middle" font-size="11">T-16 docs · E2E kind</text><text x="865" y="182" text-anchor="middle" font-size="11">review · scan</text>
+        <path d="M210,77 L298,77" class="arr" marker-end="url(#a3)"/>
+        <path d="M210,45 L260,45 L260,250 L298,250" class="arr" marker-end="url(#a3)"/>
+        <path d="M210,109 L240,109 L240,141 L298,141" class="arr" marker-end="url(#a3)"/>
+        <path d="M210,269 L298,256" class="arr" marker-end="url(#a3)"/>
+        <path d="M500,77 L538,77" class="arr" marker-end="url(#a3)"/>
+        <path d="M500,141 L520,141 L520,173 L538,173" class="arr" marker-end="url(#a3)"/>
+        <path d="M500,253 L538,253" class="arr" marker-end="url(#a3)"/>
+        <path d="M740,77 L760,77 L760,160 L778,160" class="arr" marker-end="url(#a3)"/>
+        <path d="M740,173 L778,173" class="arr" marker-end="url(#a3)"/>
+        <path d="M740,253 L760,253 L760,185 L778,185" class="arr" marker-end="url(#a3)"/>
+      </svg>
+    </div>
+    <p class="muted">T-13 cũng phụ thuộc T-4, T-5, T-7 (các hành vi mà UAT kiểm). T-15 phụ thuộc T-4, T-12, T-13 và việc B duyệt OQ-2. Hai task song song không bao giờ sửa chung một file: xem cột "Files" bên dưới, đã đối chiếu từng cặp.</p>
+
+    <table>
+      <tr><th>ID</th><th>Task · Files (tạo/sửa)</th><th>Exit gate (lệnh)</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td><b>Bộ dữ liệu golden</b> (R-1). Trích tham chiếu v2-Sonnet và Gemma v2 từ DB v3 CI bằng SELECT chỉ-đọc. Một sub-agent độc lập, không thấy prompt, viết khía cạnh held-out.<br><code>services/runtime/ai/eval/kb_faq_golden_build.py</code> (mới) · <code>services/tests/fixtures/kb_faq_golden/manifest.json</code> + <code>heldout_aspects.json</code> (mới, sạch PII) · <code>services/tests/test_kb_faq_golden_build.py</code> (mới)</td><td><code>pytest services/tests/test_kb_faq_golden_build.py</code>; <code>scripts/secret-scan.sh services/tests/fixtures/kb_faq_golden</code> sạch; manifest có 20 văn bản, đủ 4 cặp</td><td>OQ-3</td><td><span class="ok">✅</span><br><span class="muted">Stage 1: <code>test_kb_faq_golden_build.py</code> + <code>_score.py</code> 28 passed (handoff golden); orchestrator chạy lại golden/gate 81 passed. Manifest 20 văn bản, đủ 4 cặp RCA; held-out 212 khía cạnh / 140 mục do agent độc lập viết, sạch PII; bucket eval <code>eval/kb-faq-golden/v1/</code> 61 object, pull giống từng byte; secret-scan CLEAN.</span></td></tr>
+      <tr><td>T-2</td><td><b>Runner / score / report</b> (R-1).<br><code>ai/eval/kb_faq_golden_run.py</code>, <code>kb_faq_golden_score.py</code>, <code>kb_faq_golden_report.py</code> (mới) · <code>ai/eval/thresholds.yaml</code> (mục <code>kb_faq_golden</code>) · <code>services/tests/test_kb_faq_golden_score.py</code> (mới)</td><td><code>pytest services/tests/test_kb_faq_golden_score.py</code> (gồm test: trượt ngưỡng ⇒ exit ≠ 0; chấm hai lần giống từng byte)</td><td>—</td><td><span class="ok">✅</span><br><span class="muted">Stage 1: trượt ngưỡng ⇒ exit 1, chấm hai lần giống từng byte, <code>max_tokens</code> không đo được ⇒ NOT_CHECKABLE; smoke 1 văn bản (doc 13) qua ingress kind. Cổng trùng cùng văn bản tên <code>intra_doc_duplicate_rate_max</code> (AD-9). Toàn bộ 20 văn bản = T-11.</span></td></tr>
+      <tr><td>T-3</td><td><b>Gate mới + chặn trùng gần cùng văn bản</b> (R-3, R-4).<br><code>knowledge/faq_gate.py</code> · <code>knowledge/faq_gate_text.py</code> (mới) · <code>knowledge/faq_qualifier.fixture.json</code> (mới) · <code>knowledge/faq_derived.py</code> · <code>services/ui-v2/src/lib/labels.ts</code> (2 nhãn lý do, nếu FE dùng map tĩnh) · <code>services/tests/test_kb_faq_gate_quality.py</code> (mới)</td><td><code>pytest services/tests/test_kb_faq_gate_quality.py services/tests/test_kb_faq*.py -n 4</code>; <code>cd services/ui-v2 &amp;&amp; npm run check:fe</code></td><td>—</td><td><span class="ok">✅</span><br><span class="muted">Stage 1: <code>test_kb_faq_gate_quality.py</code> + <code>_gen_context</code> + <code>_gate_wiring</code> 52 passed; orchestrator <code>test_kb_faq*</code> 441 passed; OQ-8: 16/219 false-block → <b>0/219</b> (3 nhóm nguyên nhân, Reviewer Log Pass 1); nhãn lý do ở <code>lib/kbFaqLabels.ts</code>; <code>check:fe</code> 0.</span></td></tr>
+      <tr><td>T-4</td><td><b>ETL <code>ocr_review</code></b> (R-8, phần code).<br><code>etl_v2/plan_knowledge.py</code> · <code>etl_v2/value_map_check.py</code> (mới) · <code>etl_v2/reconcile.py</code> · <code>etl_v2/repair_ocr_status.py</code> (mới, lệnh sửa có <code>--dry-run</code>) · <code>contracts/naming-map.json</code> · <code>services/tests/test_etl_v2_ocr_status.py</code> (mới)</td><td><code>pytest services/tests/test_etl_v2_ocr_status.py services/tests/test_etl_v2*.py -n 4</code>; <code>make contracts-check</code></td><td>—</td><td><span class="ok">✅</span><br><span class="muted">Stage 1: <code>test_etl_v2_ocr_status.py</code> 8 passed (reconcile phân bố đỏ khi gỡ); orchestrator etl/doc 51, <code>test_etl_v2*</code> 113 passed; <code>make contracts-check</code> OK. Lệnh sửa chạy trên CI: xem T-15.</span></td></tr>
+      <tr><td>T-5</td><td><b>Menu</b> (R-10).<br><code>services/ui-v2/src/lib/nav.ts</code> · <code>src/lib/nav.test.ts</code></td><td><code>cd services/ui-v2 &amp;&amp; npx vitest run src/lib/nav.test.ts &amp;&amp; npm run check:fe</code></td><td>—</td><td><span class="ok">✅</span><br><span class="muted">Stage 1: <code>nav.test.ts</code> 4 passed (thứ tự chính xác, KB admin ở chỉ số 2 = vị trí 3/19); orchestrator vitest 1058 passed, <code>check:fe</code> 0.</span></td></tr>
+      <tr><td>T-6</td><td><b>BFF cắt khoảng trắng</b> (R-13).<br><code>services/bff/src/authRoutes.ts</code> · test cạnh test auth hiện có của BFF</td><td><code>cd services/bff &amp;&amp; npm run check</code></td><td>—</td><td><span class="ok">✅</span><br><span class="muted">Stage 1: BFF <code>npm run check</code> 261 passed (orchestrator chạy lại exit 0); 2 test R-13 đỏ khi gỡ <code>.trim()</code>.</span></td></tr>
+      <tr><td>T-7</td><td><b>"4 mắt" theo OQ-1</b> (R-9). Theo khuyến nghị (b):<br><code>knowledge/approval_chain.py</code> · <code>knowledge/faq_approval.py</code> · migration mới <code>migrations/kb_sod_self_edit.py</code> + đăng ký ở <code>migrations/__init__.py</code> · <code>services/api/routes_kb_approval.py</code> (validate, audit) · <code>services/ui-v2/src/lib/kbApprovalTypes.ts</code> · <code>src/components/kb/ApprovalStagesTab.tsx</code> · <code>services/tests/test_kb_faq_approval.py</code>, <code>test_kb_approval_chain_category.py</code><br>Theo (a): chỉ xoá <code>assert_four_eyes</code> + sửa test. Theo (c): không làm gì, chỉ ghi lệch D-5.</td><td><code>pytest services/tests/test_kb_faq_approval.py services/tests/test_kb_approval_chain_category.py</code>; <code>python -m services.runtime.migrate</code> chạy 2 lần; <code>npm run check:fe &amp;&amp; npx vitest run src/components/kb</code></td><td>OQ-1</td><td><span class="ok">✅</span><br><span class="muted">Stage 1 (OQ-1 b): approval 71 passed + 1 đỏ sẵn trên <code>origin/ci</code> (TD-1313); migrate chạy 2 lần OK; <code>vitest src/components/kb</code> 270 passed; audit qua <code>kb.approval_stage.write</code> có sẵn (test pin); OpenAPI + generated cập nhật, contracts-check OK.</span></td></tr>
+      <tr><td>T-8</td><td><b>Context R-2 + biến thể có thể cấu hình</b> (R-2, R-5 phần code).<br><code>knowledge/faq_gen.py</code> · <code>knowledge/faq_gen_context.py</code> (mới: dựng payload, câu dẫn) · <code>knowledge/faq_gen_prompts.py</code> (mới: prompt A và B, prompt B lấy nguyên văn từ <code>6cf1bc79</code>) · <code>services/runtime/kb_settings_store.py</code> (<code>kb.faq.prompt_variant</code>, <code>kb.faq.reasoning_effort</code>, <code>kb.faq.max_tokens</code>) · <code>ai/gateway.py</code> chỉ khi OQ-4 cần · <code>services/tests/test_kb_faq_gen_context.py</code> (mới)</td><td><code>pytest services/tests/test_kb_faq_gen_context.py services/tests/test_kb_faq_gen*.py services/tests/test_kb_settings*.py</code></td><td>OQ-4</td><td><span class="ok">✅</span><br><span class="muted">Stage 1: <code>test_kb_faq_gen_context.py</code> 17 passed; orchestrator settings 56 passed; prompt A giống từng byte <code>a51e47ba</code>, B nguyên văn <code>6cf1bc79</code>; test đi qua gateway thật: <code>max_tokens</code> + <code>extra_body.reasoning_effort</code> tới endpoint, tier không bị đổi (OQ-4).</span></td></tr>
+      <tr><td>T-10</td><td><b>URL stub + metric chạm max_tokens</b> (R-7).<br><code>knowledge/doc_quality.py</code> · <code>knowledge/metrics_extra.py</code> · <code>activities/kb_derive.py</code> (tăng metric) · <code>services/tests/test_kb_doc_quality_stub.py</code> (mới)</td><td><code>pytest services/tests/test_kb_doc_quality_stub.py services/tests/test_kb_doc_quality*.py</code></td><td>—</td><td><span class="ok">✅</span><br><span class="muted">Stage 1: <code>test_kb_doc_quality_stub.py</code> 17 passed (orchestrator etl/doc 51); <code>error_code=incomplete_empty_text</code> + nhãn FE; metric <code>agentos_kb_derive_max_tokens_hit_total</code> đã nối trong <code>faq_gen</code>; orchestrator release_check 60 passed.</span></td></tr>
+      <tr><td>T-9</td><td><b>Lệnh sinh lại</b> (R-6).<br><code>knowledge/faq_regen.py</code> (mới) · <code>knowledge/faq_regen_cli.py</code> (mới) · <code>services/tests/test_kb_faq_regen.py</code> (mới)</td><td><code>pytest services/tests/test_kb_faq_regen.py</code> (gồm test FAQ người sửa/duyệt giữ nguyên từng byte, chạy lần 2 đổi 0 dòng)</td><td>T-3</td><td>✅ <span class="muted">faq_regen + CLI (dry-run mặc định, chạy lại = 0 dòng); <code>faq_publish</code> dùng <code>is_protected</code> ⇒ FAQ người chạm không bao giờ bị ghi đè kể cả re-ingest (AD-regen-1). pytest regen 7, <code>test_kb_faq*</code> 448, re-ingest/publish 553.</span></td></tr>
+      <tr><td>T-11</td><td><b>Đo ma trận và chọn biến thể</b> (R-5) trên kind → H100, qua ingress. Đặt mặc định platform qua settings. Điền §Design-6. Không sửa code.</td><td><code>python -m services.runtime.ai.eval.kb_faq_golden_run … &amp;&amp; …_score … &amp;&amp; …_report --compare</code> cho V0–V5; biến thể thắng exit 0</td><td>T-1, T-2, T-3, T-8, T-10</td><td><span class="ok">✅</span> <span class="muted">Đã đo; không biến thể nào qua độ phủ R-1 (tốt nhất V4f 0,644, cuối V1-R4b 0,589 vs cổng 0,90); <b>mặc định code giữ nguyên</b> (A, context bật, <code>none</code>, 4096). V0 lộ lỗi R-4 ⇒ sửa (AD-R4, R-4 v2): phủ v2 0,377 → 0,589. V5 Sonnet BLOCKED (khoá Anthropic trống, đo sau merge); V6 Muse Glimmer BLOCKED (llama-server ~14 tok/s, timeout gateway). Bảng + run dir: §Design-6; handoff <code>-stage-3-golden.md</code>.</span></td></tr>
+      <tr><td>T-12</td><td><b>Bước <code>faq-golden</code> trong <code>kb_release_check</code></b>.<br><code>ai/eval/kb_release_check_faq.py</code> (mới) · <code>ai/eval/kb_release_check.py</code> (<code>_steps</code>) · <code>services/tests/test_kb_release_check_faq.py</code> (mới)</td><td><code>pytest services/tests/test_kb_release_check*.py</code></td><td>T-2</td><td>✅ <span class="muted">bước <code>faq-golden</code> (<code>kb_release_check_faq.py</code>) chấm lại theo <code>thresholds.yaml</code>, fail to tiếng khi thiếu/NOT_CHECKABLE. <code>test_kb_release_check*</code> 78.</span></td></tr>
+      <tr><td>T-13</td><td><b>UAT pack + lane <code>kb-uat</code></b> (R-11).<br><code>docs/guides/kb-uat-pack.html</code> (port) · <code>services/ui-v2/e2e/kb-uat.spec.ts</code> (mới) · <code>services/ui-v2/playwright.config.ts</code> · <code>scripts/e2e-local.sh</code> · <code>Makefile</code> (<code>e2e-kb-uat</code>)</td><td><code>./scripts/deploy-fast.sh api worker ui-v2 bff &amp;&amp; bash scripts/e2e-local.sh --only kb_uat,kb_admin</code></td><td>T-4, T-5, T-7</td><td>✅ <span class="muted">UAT pack v3 54 dòng (41 v2 + 13 quản trị); lane <code>kb-uat</code> 15/15 trên kind (OCR R-8 skip "Không kiểm được" do MinIO kind http, TD-1321; R-8 đã kiểm trên CI). <code>kb_admin</code> đỏ có sẵn TD-1322/1323.</span></td></tr>
+      <tr><td>T-14</td><td><b>Sinh lại trên kind</b> với biến thể đã chọn: <code>faq_regen_cli --dry-run</code>, rồi chạy thật; đo lại golden.</td><td>dry-run có số theo lý do; golden exit 0; FAQ có <code>edited_by</code> giữ nguyên (SELECT so hash)</td><td>T-9, T-11</td><td>🔄 <span class="muted"><b>Dry-run xong trên kind</b> (image <code>6c150a3</code>, <code>faq_regen_cli --dry-run --json</code>, rc 0): chọn 43 (trước R-4 v2: 366) — <code>regenerate</code> 25 · <code>flag</code> 2 · <code>hold_duplicate</code> 16 (15 đúng là cặp viết lại/trùng hệt; cặp thứ tự VB#31 đã sửa ở <code>6178829</code>); 97 FAQ báo bỏ qua (<code>section_unverifiable</code> / <code>no_section_binding</code>, TD-1336). <b><code>--apply</code> bị chặn bởi OQ-6</b> tới khi golden FAQ đạt (T-11 chưa đạt R-1).</span></td></tr>
+      <tr><td>T-15</td><td><b>CI</b> (cần B duyệt OQ-2/OQ-6; DevOps chạy theo <code>env.ci</code>): lệnh sửa 14 văn bản (dry-run trước); mirror biến thể đã chọn sang CI; đo lại golden chat qua ingress CI (U-4); <code>scripts/kb-uat-ready.sh</code> (mới).</td><td><code>bash scripts/kb-uat-ready.sh --target ci</code> exit 0</td><td>T-4, T-11, T-12, T-13, B</td><td>🔄<br><span class="muted">
+        <b>OCR ✅</b> (coordinator): OQ-2 đã áp trên CI 2026-10-22: văn bản 236, 280–289, 291, 292, 294 (<code>long_chau</code>) <code>processing→ocr_review</code>, 14 dòng <code>kb_gate_log</code> <code>restored</code>, dry-run lại = 0; UI có bộ lọc "Chờ duyệt OCR" và thao tác <code>/ocr-review</code>.<br>
+        <b>U-4 ✅</b> golden chat CI (coordinator, qua BFF/ingress CI, corpus A seed 11, 200 hội thoại / 275 lượt): strict <b>0,9564</b> · <code>excl_qa</code> <b>0,9888</b> · lenient 0,9564 · key-fact 0,9216 · citation 1,0 · 0 leak; cùng 12 lượt sai như lần chạy sáng. Run dir <code>/Users/koi/Documents/workspaces/agentos/tmp/wt-etl-ci/tmp/kb-golden-ci/r12-warm-s11</code>, so sánh <code>r12-compare-vs-warm-s11.html</code>. <b>Lưu ý:</b> <code>evidence_gate_decision</code> thực tế TẮT ở cả hai lần chạy (không override tenant, env seed không đặt trong bản <code>env.ci</code> 10-21, env pod chưa đọc lại).<br>
+        <b><code>kb-uat-ready.sh</code> ✅ đã viết</b> (8 test) nhưng <b>CHƯA xanh trên CI</b>: bước 1 NOT_CHECKABLE tới khi tag image mang commit (TD-1327).<br>
+        Còn (sau merge, việc của B/DevOps): T-11 giữ mặc định code nên không có biến thể nào cần mirror; <code>LLM_PROVIDER_FAQ</code>/<code>LLM_MODEL_FAQ</code> vào <code>env.ci</code> api + worker chỉ khi B bật tier <code>faq</code>; tag image mang commit (TD-1327) rồi <code>kb-uat-ready.sh --target ci</code> exit 0; sinh lại trên CI chỉ sau khi golden FAQ đạt (OQ-6).</span></td></tr>
+      <tr><td>T-16</td><td><b>Docs + E2E + review + scan.</b><br><code>docs/_handoff/kb-v2-v3-diff-data.md</code> · <code>docs/project/tracker.md</code> · <code>docs/techdebt/TECHDEBT.md</code> · <code>docs/guide/user-guide.html</code> + <code>docs/guide/agentops-user-guide.html</code> · spec này (§Tasks, §Design-6, Reviewer Log). E2E đầy đủ trên kind, senior review (§8), <code>scripts/secret-scan.sh --staged</code>.</td><td><code>make e2e-local</code> xanh (so danh sách đỏ với baseline); review 0 P0–P1; scan CLEAN</td><td>tất cả</td><td><span class="ok">✅</span> <span class="muted"><b>Docs:</b> TECHDEBT TD-1300…TD-1342, user guide VN/EN, tracker, spec, handoff <code>-stage-3-done.md</code>/<code>-stage-4-done.md</code>. <b>E2E kind</b> (image cuối <code>6178829</code>): <code>kb_uat</code> 15/15 (OCR skip "Không kiểm được", TD-1321); <code>kb</code> 13/15 — 2 đỏ ("3 · câu hỏi chung → hỏi lại phạm vi", "4 · câu ngoài kho → từ chối") tái hiện trên image merge-base <code>b326855</code> (TD-1343) ⇒ có sẵn; <code>kb_admin</code> 29/32 có sẵn (TD-1322/1323); golden2 49/49 · parity 20/20 · sso 16/16 · mcp_admin 6/6 · teach_byot 25/25 · device1 48/48 · device_recon 26/26; <code>mcp_onboarding</code> 49/50 + <code>device2</code> lỗi môi trường (TD-1342). <b>Unit/PG sau merge</b> (5434, <code>-n 0</code>): <code>test_kb_faq*</code> 480 · <code>test_etl_v2*</code> 121 · release_check 78 · faq tier 14 · settings 56 · approval 55 (+1 đỏ sẵn TD-1313) · uat_ready 8; vitest 1222; <code>check:fe</code> 0; BFF check 0; contracts-check OK. <b>Review</b> pass 1 + pass 2: 0 P0–P1 mở. <b>Scan</b> CLEAN.</span></td></tr>
+      <tr><td>T-17</td><td><b>Sinh FAQ theo khía cạnh</b> (R-16): lượt 1 liệt kê khía cạnh + span, lượt 2 FAQ theo khía cạnh; settings <code>kb.faq.generation_mode</code>, K, N (UI + audit); test đỏ khi gỡ.</td><td><code>pytest services/tests/test_kb_faq_aspect*.py services/tests/test_kb_faq*.py</code>; <code>npm run check:fe</code></td><td>T-3, T-8</td><td><span class="ok">✅</span> <span class="muted"><code>c8e7cefe</code> + review pass 3 <code>80684388</code> + <code>e99bb225</code> (histogram lời gọi/mục ghi một lần). <code>test_kb_faq_aspect_gen.py</code> 13 passed (gỡ kiểm span ⇒ 3 đỏ; gỡ mode switch ⇒ 3 đỏ; 4 bản sửa pass 3 mỗi cái 1 đỏ khi gỡ); <code>test_kb_faq*</code> + <code>test_kb_settings*</code> 277 + 272 passed (PG 5434, <code>-n 0</code>); <code>check:fe</code> 0; ruff sạch; scan CLEAN. §Design-11.</span></td></tr>
+      <tr><td>T-18</td><td><b>Đo V7/V8</b> trên kind/H100, cùng 20 văn bản, cùng scorer; golden chat không tụt; <code>kb-uat</code> xanh.</td><td><code>kb_faq_golden_run/score/report --compare</code> vs V1-R4b, V4f</td><td>T-17</td><td><span class="ok">✅</span> <span class="muted">Đã đo; không biến thể nào qua phủ v2 ≥ 0,90; tốt nhất H100 = <b>V7 0,743</b> (V8c 0,753 với ~6,4× thời gian, V9 0,730; V8/v8b vô hiệu do hạ tầng). Setting kind trả về mặc định code. Golden chat kind trên mặc định không thoái lui: strict <b>0,9511</b> · <code>excl_qa_sheet</code> <b>0,977</b> · 0 leak. <code>kb-uat</code> 15/15 trên image cuối (HEAD gồm <code>e99bb225</code>). Handoff <code>-stage-5-measure.md</code>; TD-1346…TD-1348.</span></td></tr>
+      <tr><td>T-19</td><td><b>Review + push + cập nhật MR !24</b> (bảng V7/V8 + khuyến nghị giá trị setting cho CI).</td><td>review 0 P0–P1; scan CLEAN</td><td>T-18</td><td>🔄 <span class="muted">Review pass 3 0 P0–P1 mở; mô tả MR cập nhật (bảng V7/V8c/V9, khuyến nghị B-4); chờ push.</span></td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Handoff: <code>docs/_handoff/kb-faq-admin-restore.md</code> + <code>-stage-N-done.md</code>. Không commit giữa stage; commit ở ranh giới stage sau khi exit gate qua (chỉ thị của B 2026-10-22).</p>
+  </section>
+
+  <!-- ═══════════════════════════ VERIFICATION ═══════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Thứ tự cổng</h3>
+    <ol>
+      <li><b>Unit / PG:</b> các lệnh exit gate T-1…T-12 xanh. So danh sách test đỏ với baseline sạch <code>origin/ci</code>, không so số lượng.</li>
+      <li><b>Migration:</b> <code>python -m services.runtime.migrate</code> chạy hai lần không lỗi (T-7).</li>
+      <li><b>E2E thật trên kind qua ingress</b> (<code>https://agentos.test:8443</code>, sau <code>deploy-fast.sh</code>):
+        <ul>
+          <li>Golden sinh FAQ R-1 exit 0 với biến thể đã chọn, model thật H100. <code>--compare</code> với V0 và baseline v2-Sonnet.</li>
+          <li>Lane <code>kb-uat</code> + <code>kb-admin</code> xanh, gồm:
+            <ul>
+              <li>HR bước 1 sửa rồi gửi được (R-9);</li>
+              <li>văn bản OCR đi từ "Chờ duyệt OCR" sang <code>ready</code> (R-8);</li>
+              <li>menu ở vị trí 3 (R-10).</li>
+            </ul>
+          </li>
+          <li><code>kb_release_check</code> PASS đủ các bước, gồm <code>faq-golden</code>.</li>
+        </ul>
+      </li>
+      <li><b>CI smoke</b> (sau merge + deploy, chỉ đọc trừ lệnh sửa đã được B duyệt):
+        <ul>
+          <li><code>scripts/kb-uat-ready.sh --target ci</code> exit 0;</li>
+          <li>bộ lọc "Chờ duyệt OCR" có 14 văn bản, <code>processing</code>+<code>ocr</code> = 0;</li>
+          <li>golden chat qua ingress CI đạt hoặc có báo cáo trượt;</li>
+          <li>lane <code>kb-admin</code> chỉ-đọc qua <code>https://ci-agentos.frt.vn</code>.</li>
+        </ul>
+      </li>
+      <li><b>Nghiệm thu nghiệp vụ:</b> HR chạy <code>kb-uat-pack.html</code>. Kết quả "Không kiểm được" không bao giờ được tính là "Đạt". Phản hồi được ghi vào tracker.</li>
+    </ol>
+
+    <h3>R-1 trước / sau theo từng chỉ số (V0 → V1-R4b cuối)</h3>
+    <p class="muted">Kind/H100, 20 văn bản golden, qua ingress. V0 = image trước sửa, mặc định, context tắt. V1-R4b = <code>6c150a3</code>, mặc định code (A, context bật, <code>none</code>, 4096). Nguồn: <code>docs/_handoff/kb-faq-admin-restore-stage-3-golden.md</code> §1d.</p>
+    <table>
+      <tr><th>Chỉ số R-1</th><th>Cổng</th><th>V0</th><th>V1-R4b (cuối)</th><th>Trạng thái</th></tr>
+      <tr><td>Độ phủ so với v2-Sonnet</td><td>≥ 0,90</td><td>0,377</td><td><b>0,589</b></td><td class="bad">FAIL (+0,21)</td></tr>
+      <tr><td>Đáp án chỉ là tiêu đề</td><td>≤ 0,02</td><td>0,0</td><td>0,0</td><td class="ok">PASS</td></tr>
+      <tr><td>Câu hỏi tự đủ nghĩa</td><td>≥ 0,95</td><td>1,0</td><td>1,0</td><td class="ok">PASS</td></tr>
+      <tr><td>Trùng cùng văn bản (đã phục vụ)</td><td>≤ 0,05</td><td>0,0*</td><td>0,0</td><td class="ok">PASS</td></tr>
+      <tr><td>Có căn cứ</td><td>= 1,0</td><td>1,0</td><td>1,0</td><td class="ok">PASS</td></tr>
+      <tr><td>Chạm <code>max_tokens</code></td><td>= 0</td><td>0</td><td>1 (VB 012)</td><td class="bad">FAIL</td></tr>
+      <tr><td>Ca âm bị từ chối, 0 FAQ</td><td>bắt buộc</td><td>✓</td><td>✓</td><td class="ok">PASS</td></tr>
+      <tr><td>Phủ khía cạnh held-out</td><td>≥ Sonnet − 2 điểm (0,90)</td><td>0,929</td><td>0,943</td><td class="ok">PASS (chỉ báo cáo)</td></tr>
+      <tr><td>Phủ mục</td><td>≥ Sonnet − 2 điểm (0,786)</td><td>0,571</td><td>0,807</td><td class="ok">PASS (chỉ báo cáo)</td></tr>
+      <tr><td>FAQ/mục</td><td>≥ 0,9 × Sonnet (1,914)</td><td>0,98</td><td>1,49</td><td class="bad">FAIL (chỉ báo cáo)</td></tr>
+    </table>
+    <p class="muted">* V0 chấm lại bằng chính luật trùng của gate sau khi sửa scorer. Cổng gác (gated) còn trượt: độ phủ v2 và chạm <code>max_tokens</code> ⇒ golden FAQ <b>chưa đạt</b>; quyết định ở §Open Questions "Quyết định còn chờ B".</p>
+
+    <h3>R-16 sinh FAQ theo khía cạnh (T-18, 2026-10-23)</h3>
+    <p class="muted">Kind/H100, 20 văn bản golden, qua ingress, cùng scorer. Nguồn: <code>docs/_handoff/kb-faq-admin-restore-stage-5-measure.md</code>; bảng đầy đủ §Design-11.</p>
+    <table>
+      <tr><th>Tiêu chí R-16</th><th>Bằng chứng</th><th>Trạng thái</th></tr>
+      <tr><td>Unit: span không có trong mục ⇒ bỏ; K/N tôn trọng; single giữ nguyên (đỏ khi gỡ)</td><td><code>test_kb_faq_aspect_gen.py</code> 13 passed; gỡ kiểm span 3 đỏ, gỡ mode switch 3 đỏ</td><td class="ok">PASS</td></tr>
+      <tr><td>Golden V7 (aspect, thinking tắt) so với V1-R4b 0,589 / V4f 0,644</td><td>phủ v2 <b>0,743</b> (+0,154 / +0,099); FAQ/mục 2,86; chạm max 0; s/mục 5,98; 3,69 lời gọi/mục</td><td class="bad">FAIL cổng 0,90 (mọi cổng khác PASS)</td></tr>
+      <tr><td>Golden V8 (aspect + low, 16000) — chạy vì V7 &lt; 0,90</td><td>V8c phủ v2 0,753; chạm max 0; 38,4 s/mục; <code>v8</code>/<code>v8b</code> vô hiệu (hạ tầng)</td><td class="bad">FAIL cổng 0,90</td></tr>
+      <tr><td>Thêm: V9 (K=16, cap 32)</td><td>phủ v2 0,730; <code>over_k</code> 97 → 2 ⇒ K không phải giới hạn</td><td class="bad">FAIL cổng 0,90</td></tr>
+      <tr><td>Mọi cổng giữ nguyên (không hạ)</td><td>tiêu đề 0,0 · tự đủ nghĩa 1,0 · trùng 0,0 · có căn cứ 1,0 · ca âm ✓ ở V7/V8c/V9; test heading-only bị <code>publish_derived</code> từ chối ở mode aspect</td><td class="ok">PASS</td></tr>
+      <tr><td>Golden chat không thoái lui; <code>kb-uat</code> xanh</td><td>kind, mặc định (single): strict 0,9511 · <code>excl_qa_sheet</code> 0,977 · 0 leak; <code>kb_uat</code> 15/15 trên image cuối</td><td class="ok">PASS</td></tr>
+    </table>
+    <p class="muted">Không giá trị nào giữ trên kind: setting trả về mặc định code (<code>single</code>, <code>none</code>, 4096, K=8, N=2, cap 16, prompt A, context bật, <code>faq_tier_tenants=""</code>). Bật V7 trên CI là quyết định B-4.</p>
+
+    <h3>Golden chat (không thoái lui)</h3>
+    <table>
+      <tr><th>Nơi chạy</th><th>Tham chiếu</th><th>Nhánh</th><th>Ghi chú</th></tr>
+      <tr><td><b>kind</b>, image <code>6178829</code>, mọi tier H100; corpus <code>baseline_v1</code>, <code>--limit 200 --sample-seed 23 --concurrency 3</code>, <code>--dialog-gate</code>, 266 lượt</td><td>trước nhánh (<code>baseline_v1-s23</code>, 2026-10-22): strict 0,8797 · lenient 0,8872 · <code>excl_qa_sheet</code> (n=87) 0,9310 · citation 0,9871 · 0 leak</td><td>strict <b>0,9474</b> · lenient 0,9474 · <code>excl_qa_sheet</code> <b>0,9770</b> · citation 0,9882 · <b>0 leak</b> · infra 0,0 · dialog gate pass</td><td class="ok">Không thoái lui (nhiễu = max(0,01; 0,014)). Chưa quy phần tăng cho thay đổi cụ thể nào. Run dir <code>/Users/koi/Documents/workspaces/agentos/tmp/kb-faq-golden-runs/chat-golden-baseline_v1-s23-6178829-r2/</code>, so sánh <code>compare-vs-baseline_v1-s23.html</code>.</td></tr>
+      <tr><td><b>kind</b>, image HEAD <code>80684388</code>, mặc định (single), cùng tham số như trên, 266 lượt</td><td>r2 (image <code>6178829</code>): strict 0,9474 · <code>excl_qa_sheet</code> 0,9770</td><td>strict <b>0,9511</b> · lenient 0,9511 · <code>excl_qa_sheet</code> <b>0,9770</b> · citation 0,9882 · <b>0 leak</b> · infra 0,0 · dialog gate pass</td><td class="ok">Không thoái lui (T-18). Run dir <code>/Users/koi/Documents/workspaces/agentos/tmp/kb-faq-golden-runs/chat-golden-baseline_v1-s23-80684388/</code>, so sánh <code>compare-vs-r2.html</code>.</td></tr>
+      <tr><td><b>CI</b> (U-4, 2026-10-22, qua BFF/ingress CI), corpus A seed 11, 200 hội thoại / 275 lượt</td><td>lần chạy sáng cùng ngày (<code>warm-s11</code>)</td><td>strict <b>0,9564</b> · <code>excl_qa</code> <b>0,9888</b> · lenient 0,9564 · key-fact 0,9216 · citation 1,0 · 0 leak</td><td class="ok">Đạt sàn R-12; cùng 12 lượt sai. <b>Lưu ý:</b> <code>evidence_gate_decision</code> thực tế TẮT ở cả hai lần chạy (không override tenant, env seed không đặt trong bản <code>env.ci</code> 10-21, env pod chưa đọc lại). Run dir <code>/Users/koi/Documents/workspaces/agentos/tmp/wt-etl-ci/tmp/kb-golden-ci/r12-warm-s11</code>.</td></tr>
+    </table>
+
+    <h3>So với v2 (R-15)</h3>
+    <table>
+      <tr><th>R</th><th>Phép so với v2</th></tr>
+      <tr><td>R-1…R-6</td><td>Golden R-1: độ phủ so với FAQ v2-Sonnet trên cùng văn bản; độ phủ mục và FAQ/mục so với baseline thời kỳ A (87,4%, 1,99). <b>Đã đo (T-11, kind/H100):</b> phủ v2 0,377 → <b>0,589</b> (V4f thinking low 0,644; FAQ Gemma thời v2 chấm 0,683 so với Sonnet); phủ mục 0,571 → 0,807 (v2-Sonnet 0,806, đạt sàn); FAQ/mục 0,98 → 1,49 (v2-Sonnet 2,13, dưới sàn 1,914); held-out 0,929 → 0,943 (v2-Sonnet 0,92). R-4: FAQ bị giữ do trùng 71 (V1) → 1 (V1-R4b). R-6: dry-run sinh lại trên kind chọn 43, giữ nguyên FAQ người chạm (test byte-for-byte). Sonnet trên v3 (V5) chưa đo.</td></tr>
+      <tr><td>R-7</td><td>Đếm số lần chạm <code>max_tokens</code>: v2 thời Gemma có 7 lần, đích là 0. <b>Đã đo:</b> V1-R4b 1 lần (VB 012, vẫn ra 35 FAQ); V4f (12000) 2 lần; V3 (low, 4096) 40 lời gọi cắt cụt. Counter <code>agentos_kb_derive_max_tokens_hit_total</code> chạy trên worker kind.</td></tr>
+      <tr><td>R-8</td><td>Phân bố <code>kb_document.status</code> trên v2 CI so với v3 CI phải bằng nhau. <b>Đã sửa trên CI (OQ-2, 2026-10-22):</b> 14 văn bản <code>long_chau</code> <code>processing→ocr_review</code>, 14 dòng <code>kb_gate_log</code> <code>restored</code>, dry-run lại = 0. So phân bố tự động = bước 2 của <code>kb-uat-ready.sh --target ci</code>, chưa chạy (chờ TD-1327).</td></tr>
+      <tr><td>R-9</td><td>Cùng kịch bản <code>kb_gate_log</code> FAQ 4004/4006: v2 cho qua, v3 sau sửa (mặc định) cho qua.</td></tr>
+      <tr><td>R-10</td><td>Số thao tác cho 6 tác vụ quản trị, v3 ≤ v2. <b>Đã đo (đọc code v2 <code>frt-aix-bo@5daf8ee6</code> vs v3, T-5):</b> tải lên 3/3 · xem FAQ của một văn bản 4/4 · duyệt 3 bước 9/9 · gỡ văn bản 3/3 · đồng bộ QMS 3/3 · duyệt OCR 2/2 ⇒ v3 = v2 cả 6 tác vụ. Khác biệt duy nhất: tìm mục menu (v2 8/11; v3 trước 14/19, phải cuộn; v3 nay 3/19). Đo trên trình duyệt thật ở T-13.</td></tr>
+      <tr><td>R-11</td><td>Các dòng UAT v2 đều có mặt (bảng ánh xạ): 41 dòng v2 giữ số 1.1–9.5, thêm 13 dòng quản trị v3 (10.1–10.13) = 54.</td></tr>
+      <tr><td>R-12</td><td>Golden chat ≥ sàn thời v2 (RCA §7 mục 6: strict ≥ 0,95, <code>excl_qa</code> ≥ 0,9656; cổng <code>thresholds.yaml</code> 0,92 / 0,9656). <b>Đã đo trên CI (U-4, 2026-10-22):</b> strict 0,9564 · <code>excl_qa</code> 0,9888 · lenient 0,9564 · key-fact 0,9216 · citation 1,0 · 0 leak ⇒ đạt sàn; cùng 12 lượt sai như lần chạy trước. Lưu ý: <code>evidence_gate_decision</code> thực tế tắt ở cả hai lần chạy. <code>kb-uat-ready.sh --target ci</code> chưa xanh (TD-1327).</td></tr>
+      <tr><td>R-13</td><td><b>v2 không cắt</b> (<code>frt-aix-bo@5daf8ee6</code>): <code>Login.tsx:77</code> → <code>routes_auth.py</code> <code>LoginRequest</code> → <code>auth.py:188</code> chuyển nguyên văn. v3 BFF cắt hai đầu username (<code>authRoutes.ts</code>) — describe R-13 trong <code>passwordLogin.test.ts</code>, đỏ khi gỡ. Là cải tiến nhỏ so với v2, không phải sửa regression. Chưa kiểm Keycloak có tự cắt username ROPC không.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ OPEN QUESTIONS ═══════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Khuyến nghị</th><th>Decision</th></tr>
+      <tr><td>OQ-1</td><td>Quy tắc "4 mắt" (<code>assert_four_eyes</code>, AD-S5-1, do reviewer thêm ở T-22, v2 không có) đang chặn chuỗi duyệt của HR. Chọn một:
+        <ul>
+          <li>(a) bỏ hẳn, về đúng v2;</li>
+          <li>(b) giữ nhưng biến thành dữ liệu theo từng bước (<code>sod_mode=no_self_edit</code>), sửa được ở tab "Chuỗi duyệt" của Portal và có audit, mặc định tắt;</li>
+          <li>(c) giữ như hiện tại.</li>
+        </ul></td><td><b>(b), mặc định tắt.</b> Policy thuộc về dữ liệu, không thuộc về code. Mặc định tắt khôi phục v2 ngay. Tenant nào cần tách người thì tự bật, không phải deploy. Cơ chế <code>sod_mode</code> dạng dữ liệu đã có sẵn, nên đây không phải đường mới.</td><td>B 2026-10-22: <b>(b)</b> — <code>sod_mode=no_self_edit</code> dạng dữ liệu theo bước, mặc định tắt (= v2), có UI Portal + audit.</td></tr>
+      <tr><td>OQ-2</td><td>Sửa 14 văn bản OCR đang kẹt trên CI: bằng lệnh sửa khoá theo trạng thái nguồn v2 (dry-run, idempotent), bằng migration chung, hay chạy lại ETL? Ai chạy trên CI?</td><td>Dùng lệnh sửa <code>etl_v2/repair_ocr_status.py</code> khoá theo idmap và trạng thái v2: chính xác, không dựa heuristic. B duyệt bản dry-run, DevOps chạy. Không dùng migration chạy ở mọi pod (bài học MR !17).</td><td>B 2026-10-22: <b>duyệt</b> — lệnh sửa khoá theo trạng thái nguồn v2; dry-run trước, gửi kết quả cho phiên chính và chờ "go" trước khi ghi thật lên CI.</td></tr>
+      <tr><td>OQ-3</td><td>Golden FAQ cần văn bản HR thật và FAQ v2 thật. Có commit vào repo không?</td><td>Không commit nội dung. Chỉ commit manifest (hash, metadata) và khía cạnh held-out đã sạch PII. Nội dung để ở bucket eval MinIO có kiểm soát truy cập. Repo hiện chưa được xác nhận là private.</td><td>B 2026-10-22: <b>như khuyến nghị</b> — không commit văn bản HR thật; nội dung golden ở bucket eval; repo chỉ có manifest + khía cạnh held-out sạch PII.</td></tr>
+      <tr><td>OQ-4</td><td>Nếu thinking thắng trên golden, bật nó chỉ cho <code>kb_derive</code> bằng cách nào?</td><td>Dùng setting KB <code>kb.faq.reasoning_effort</code>, được <code>faq_gen</code> truyền qua gateway dưới dạng override <code>extra_body</code> theo lời gọi, không đụng tier dùng chung. Là dữ liệu, có UI admin, đổi không cần deploy. Phương án khác là tier riêng, nhưng phải đổi <code>env.ci</code> và thêm một tier.</td><td>B 2026-10-22: <b>như khuyến nghị</b> — setting <code>kb.faq.reasoning_effort</code> override theo lời gọi qua gateway; không đổi tier dùng chung.</td></tr>
+      <tr><td>OQ-5</td><td>Menu: đặt "Quản trị kho văn bản" ở vị trí 3, ngay sau "Hỏi đáp quy định"? Có thêm lối tắt từ "Phiếu duyệt" sang "Chuỗi duyệt" của KB không?</td><td>Vị trí 3: có. Lối tắt: chưa làm. Đó là UI mới; đo lại sau UAT rồi mới quyết.</td><td>B 2026-10-22: <b>vị trí 3</b>; chưa làm lối tắt.</td></tr>
+      <tr><td>OQ-6</td><td>Sinh lại FAQ trên CI cho các văn bản trượt gate mới: chạy luôn sau khi chọn biến thể, hay chờ HR nghiệm thu bản trên kind?</td><td>Chạy trên CI sau khi golden đạt trên kind, chỉ cho FAQ máy sinh mà chưa ai chạm. Bản sinh lại vào chuỗi duyệt 3 bước như <code>candidate</code>, không tự publish đè.</td><td>B 2026-10-22: <b>như khuyến nghị</b> — chỉ sinh lại FAQ máy sinh chưa ai chạm, chỉ sau khi golden đạt trên kind; bản mới vào chuỗi duyệt dạng candidate; không bao giờ ghi đè FAQ người sửa/đã duyệt.</td></tr>
+      <tr><td>OQ-7</td><td>Đưa R-15 thành luật chung trong <code>rules.md</code> §1 và <code>docs/specs/_template.html</code> (mục "So với v2" + bảng điểm lệch có B ký)? Script so tương đương FE/mã lỗi v2–v3 (RCA §7-8) làm sau?</td><td>Có, B sửa rules (file dùng chung). Script so tương đương đưa vào ledger P2, làm ở spec sau.</td><td>B 2026-10-22: <b>có</b> — thêm luật "mọi hành vi người dùng thấy trong port có phép so đo với v2" vào <code>rules.md</code> §1 và <code>_template.html</code>; script so tương đương → ledger P2.</td></tr>
+      <tr><td>OQ-8</td><td>Gate mới (R-3/R-4) chặt hơn v2 (lệch D-7). Chấp nhận không?</td><td>Có, với điều kiện 0 false-block trên FAQ v2-Sonnet của golden. Nếu có false-block thì sửa bộ phát hiện, không nới ngưỡng.</td><td>B 2026-10-22: <b>chấp nhận</b> gate chặt hơn, với điều kiện 0 false-block trên FAQ v2-Sonnet.</td></tr>
+    </table>
+    <h3>Quyết định còn chờ B (sau T-11, 2026-10-23)</h3>
+    <p class="note">Golden FAQ R-1 <b>chưa đạt</b> trên H100 (§Design-6). Không cổng nào bị hạ, không mặc định nào bị đổi. Các quyết định dưới đây là của B (B-4 thêm sau T-18, số đo ở <code>-stage-5-measure.md</code>); số đo đầy đủ ở <code>docs/_handoff/kb-faq-admin-restore-stage-3-golden.md</code> §3, §5.</p>
+    <table>
+      <tr><th>#</th><th>Câu hỏi</th><th>Số đo</th><th>Khuyến nghị</th></tr>
+      <tr><td>B-1</td><td><b>Cổng độ phủ R-1 ≥ 0,90 còn mở.</b> Bật tier Sonnet (ADR-0084) cho <code>kb_derive</code>, hay hiệu chỉnh lại cổng?</td><td>Tốt nhất trên H100: V4f 0,644; cuối V1-R4b 0,589. FAQ Gemma thời v2 chấm 0,683 so với Sonnet. Chưa đo một lần chạy Sonnet thứ hai gần lần đầu đến mức nào.</td><td>Bật tier Sonnet theo ADR-0084 cho <code>kb_derive</code> — <b>SUY RA</b> từ baseline v2-Sonnet, <b>chưa đo trên v3</b> (V5 là phép đo sau merge, cần khoá Anthropic). Hoặc hiệu chỉnh cổng theo biến thiên giữa hai lần chạy Sonnet (cũng đo bằng V5). Không hạ cổng trước khi có V5.</td></tr>
+      <tr><td>B-2</td><td><b>Thinking cho <code>kb_derive</code>:</b> bật <code>low</code> với <code>max_tokens</code> 12000?</td><td>V4f so với V1-R4: +7 điểm phủ v2 (0,575 → 0,644), FAQ/mục 1,38 → 1,61, nhưng ~5× độ trễ (2,35 → 10,9 s/mục), nhiều <code>answer_not_verbatim</code> hơn (31 vs 13) và vẫn chạm cap 2 lần.</td><td>Giữ <code>none</code> (mặc định) tới khi có V5; nếu B chọn H100 lâu dài thì thinking <code>low</code> là đòn bẩy đo được duy nhất, đổi bằng setting không cần deploy.</td></tr>
+      <tr><td>B-3</td><td><b>Cổng <code>max_tokens</code> = 0</b> so với cắt cụt thỉnh thoảng ở mục lớn nhất.</td><td>Thinking tắt, 4096: 1 lần (VB 012, vẫn 35 FAQ). Low/12000: 2 lần. Low/4096: 40 lần, 5 VB 0 FAQ.</td><td>Một trong ba: nâng ngân sách, tách mục lớn, hoặc chấp nhận và theo dõi bằng counter. Là quyết định thiết kế, chưa đổi ở đây.</td></tr>
+      <tr><td>B-4</td><td><b>Bật sinh FAQ theo khía cạnh trên CI với giá trị V7?</b> <code>kb.faq.generation_mode=aspect</code>, <code>kb.faq.aspect_k=8</code>, <code>kb.faq.faqs_per_aspect=2</code>, <code>kb.faq.max_per_section_aspect=16</code>, <code>kb.faq.reasoning_effort=none</code>, <code>kb.faq.max_tokens=4096</code>.</td><td>Phủ v2 0,589 → <b>0,743</b>, vẫn dưới 0,90; mọi cổng khác đạt, 0 lần chạm max (đóng B-3 cho cấu hình này). Giá: ≈3,7 lời gọi LLM mỗi mục, ~2,8× thời gian sinh mỗi mục (2,17 → 5,98 s). V8c (thinking low) chỉ +1 điểm với ~6,4× thời gian; V9 (K=16) không tốt hơn.</td><td>Ship code với mặc định <code>single</code>; B bật giá trị V7 trên CI qua UI cài đặt quản trị (có audit, không cần triển khai lại). Kết hợp với B-1 (tier Sonnet) là đường tới 0,90. Không hạ cổng.</td></tr>
+    </table>
+    <p class="muted">Cần hỏi lại tester (RCA): ngoài tài khoản HR đã dùng, còn tài khoản nào, lúc mấy giờ? Trong phần quản trị, chỗ nào khó: văn bản "Đang xử lý", nút duyệt báo 403, hay menu?</p>
+  </section>
+
+  <!-- ═══════════════════════════ REFERENCES ═══════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/_handoff/kb-v3-regression-rca.md</code>: RCA, §5–§7 là đầu vào của spec này.</li>
+      <li><code>docs/specs/kb-v2-port.html</code>: nguyên tắc port (hành vi v2, kiến trúc v3), AD-S5-1, T-17/T-21/T-22.</li>
+      <li>ADR-0057 (<code>docs/roadmap/decisions/0057-*</code>): model tự host; <code>0057-platform-measurement.md:49</code> ghi <code>kb_derive</code> "OK" chỉ dựa trên golden chat.</li>
+      <li>ADR-0055 (publish gate), ADR-0064 (Intent Gateway).</li>
+      <li>Code: <code>knowledge/faq_gen.py</code>, <code>faq_gate.py</code>, <code>faq_derived.py</code>, <code>approval_chain.py:414-431</code>, <code>faq_approval.py:294,333</code>, <code>etl_v2/plan_knowledge.py:45-47</code>, <code>migrations/knowledge_policy_kb.py:46</code>, <code>ai/llm_feature_tier.py:34</code>, <code>kb_settings_store.py</code>, <code>services/ui-v2/src/lib/nav.ts</code>.</li>
+      <li>v2: <code>frt-aix-bo@a51e47ba</code>, <code>@6cf1bc79</code> (prompt thời Sonnet), <code>docs/guides/kb-uat-pack.html</code>.</li>
+      <li>TECHDEBT TD-0716 (cổng bằng chứng <code>decision</code>).</li>
+      <li><code>.kiro/steering/rules.md</code> §0, §1, §2, §4.1–4.3, §7, §13.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ REVIEWER LOG ═══════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-22 (tác giả tự rà)</h3>
+    <ul>
+      <li>Đã kiểm mọi file:line trích dẫn trên <code>origin/ci</code> <code>574bac9</code>: <code>approval_chain.py:414-431</code>, <code>faq_approval.py:294,333</code>, <code>plan_knowledge.py:45-47</code>, <code>naming-map.json:159</code> (RCA ghi :156; số dòng đã dịch), <code>knowledge_policy_kb.py:46</code>, <code>faq_gen.py:370-373</code>, <code>llm_feature_tier.py:34</code>, <code>nav.ts</code> (KB admin ở vị trí 14/19), <code>authRoutes.ts:150</code>, <code>sod_mode</code> ∈ {<code>off</code>, <code>no_prev_actor</code>}.</li>
+      <li>Phát hiện khi viết: trên H100 mọi tier text cùng một model, nên trục "tier" trong R-5 thực chất là trục thinking (§Design-6).</li>
+      <li>Phát hiện: bộ UAT v2 có 41 dòng, không phải 65 (AD-4).</li>
+      <li>Ngân sách LOC đã chạm ở 4 file, nên cần tách file (AD-2).</li>
+      <li>Chưa kiểm: <code>env.ci</code> của CI; bản vLLM trên H100; đường audit chuẩn khi đổi <code>kb_approval_stage</code> (hiện chỉ thấy <code>logger.info</code>). T-7 phải xác minh và dùng đường audit chuẩn trước khi code.</li>
+    </ul>
+    <h3>Pass 1 — 2026-10-22 (orchestrator, stage 1 gate)</h3>
+    <ul>
+      <li><b>OQ-8 — golden tìm ra false-block.</b> Lỗi: bộ phát hiện của gate (đúng ngữ cảnh gate) chặn <b>16/219</b> FAQ v2-Sonnet trên golden (14 <code>question_missing_qualifier</code>: văn bản 8 FAQ 160–162, 164–172; văn bản 92 FAQ 1672–1673 · 2 <code>answer_heading_only</code>: FAQ 737, 1047). Gốc, theo 3 nhóm: (A, 14) <code>faq_gen_context.qualifier_context</code> đòi mọi điều kiện phía trên, kể cả đối tượng mà CẢ điều/văn bản nói về; (B, 1) <code>faq_gate_text</code> coi mọi dòng kết thúc bằng <code>:</code> là câu dẫn, kể cả dòng <code>nhãn: nội dung …:</code>; (C, 1) ngưỡng số từ chấm cả giá trị liệt kê dưới câu dẫn. Vì sao trước không bắt: fixture tổng hợp chỉ có khối tương phản (level 2 + level 4), không có mẫu <code>nhãn: giá trị …:</code>, test số từ chỉ dùng token đứng riêng. Sửa một lần mỗi nhóm ở tầng generic (D-9; không đổi ngưỡng, không case riêng) ⇒ <b>0/219</b>; doc 308 v3-Gemma vẫn bị bắt đúng (3998–4000, 4003). Test đỏ khi gỡ cho từng nhóm trong <code>test_kb_faq_gate_quality.py</code>.</li>
+      <li><b>2 test đỏ có sẵn</b> trên <code>origin/ci</code> sạch (worktree riêng, đã gỡ): <code>test_kb_doc_link.py::TestRoutes::test_requires_kb_admin</code>, <code>test_kb_approval_chain_category.py::test_the_stage_admin_surface_is_gated_by_kb_admin</code> (app test thiếu handler <code>AppException</code> ⇒ 500 thay vì 403) → TD-1313. Nhánh không thêm đỏ mới.</li>
+      <li><b>Sự cố lộ thông tin đăng nhập:</b> mật khẩu PG của CI bị in ra output phiên của hai sub-agent (golden, etl) khi đọc bố cục tệp thông tin đăng nhập CI; không ghi vào tệp nào, không commit, không gửi đi đâu. Đã báo coordinator để B quyết việc rotate; brief chung đã siết (cấm đọc tệp đó dưới mọi hình thức, nhu cầu DB CI đi qua orchestrator).</li>
+      <li>Ghi nhận: spec Pass 0 nói đường audit <code>kb_approval_stage</code> chỉ có <code>logger.info</code> — sai; đường audit chuẩn đã có (AD-sod). Golden đổi tên cổng trùng thành <code>intra_doc_duplicate_rate_max</code> và bỏ τ khỏi <code>thresholds.yaml</code> để giữ R-26 (AD-9).</li>
+    </ul>
+    <h3>Pass 2 — 2026-10-22 (senior review pass 1)</h3>
+    <ul>
+      <li>Phạm vi: <code>git diff origin/ci...HEAD</code> (95a11b5, 304ebeb, 7ba1d57) + các tệp ready/T-15 chưa commit. Kết luận: <b>0 P0–P1 còn mở</b>; chưa sẵn sàng ship tới khi T-11, T-14, T-16 xong. Handoff <code>docs/_handoff/kb-faq-admin-restore-review-pass-1.md</code>.</li>
+      <li><b>F-1 (P1, đã sửa):</b> hold R-4 không sống qua lần sinh lại cùng văn bản (re-ingest, duyệt OCR, <code>faq_regen</code>): FAQ giữ lại nằm ngoài lô, bản sinh đôi bị đẩy vào chuỗi duyệt (tenant không có chuỗi ⇒ <code>published</code>). Sửa ở tầng generic: so lô với các FAQ sống khác làm anchor; <code>faq_regen</code> dùng chung <code>select_batch_holds</code>. Test <code>test_a_re_derive_never_releases_a_held_near_duplicate</code> đỏ trước khi sửa.</li>
+      <li><b>F-2 (P2, đã sửa):</b> vòng revise R-12 chỉ chấm bằng <code>verify_spans</code> ⇒ metric "accepted" sai, mất recall. Thêm <code>verify=</code>, gate truyền <code>verify_proposal</code>. Test đỏ khi bỏ <code>verify</code>.</li>
+      <li><b>F-3 (P3, đã sửa):</b> nhãn VN cho <code>etl_ocr_status_repair</code> (vitest pin).</li>
+      <li>F-4…F-7 (P3, không sửa) → ledger TD-1329, TD-1330, TD-1331.</li>
+      <li>Test sau sửa: <code>test_kb_faq*</code> 452 passed; nhóm approval/release/etl/settings/ocr 469 passed + 1 đỏ sẵn (TD-1313); vitest 1061; BFF 261; <code>contracts-check</code> OK; secret-scan CLEAN.</li>
+      <li>Ghi nhận sau review: 2 đỏ sẵn <code>test_config_owner_split_4p.py</code> trên <code>origin/ci</code> d7620b4 → TD-1333; guard chặn nhầm <code>g_direct_000097</code> trên golden chat CI r12 → TD-1332 (bake-off §7.4, không sửa trong MR này).</li>
+    </ul>
+    <h3>Pass 3 — 2026-10-23 (senior review pass 2)</h3>
+    <ul>
+      <li>Phạm vi: <code>aa02bbf..6c150a3</code> (2ca75be R-4 span overlap, 6a0937e ADR-0084 tier <code>faq</code>, e58fcf0 docs, 6c150a3 R-4 v2) + các câu hỏi pass 1 kiểm lại trên <code>git diff origin/ci...HEAD</code>. Kết luận: <b>0 P0–P1 còn mở</b>. Bản sửa ở commit <code>6178829</code>. Handoff <code>docs/_handoff/kb-faq-admin-restore-review-pass-2.md</code>.</li>
+      <li><b>F-8 (P1, đã sửa):</b> tier <code>faq</code> (Anthropic) đi được ngoài ADR-0084. Lỗi: <code>"faq"</code> nằm trong <code>_VALID_TIERS</code> nên mọi lời gọi nêu <code>model_tier="faq"</code> đều tới Sonnet, kể cả op workflow <code>llm_generate</code> (tham số do người dùng đặt) — và <code>llm_generate</code> gọi <code>LLMService.complete</code> thẳng, không qua gateway che PII. Gốc: route chỉ kiểm opt-in theo feature, không kiểm đường đi. Sửa một lần ở cửa model duy nhất: <code>llm_feature_tier.check_opt_in_route</code> (tier opt-in chỉ khi đến từ opt-in theo tenant <b>và</b> metadata có <code>redaction_policy_key</code>, chỉ <code>gateway.call_tool</code> đóng dấu sau khi merge metadata) gọi ở <code>LLMService.complete</code> và <code>llm_streaming</code>. Test đỏ khi gỡ: <code>test_naming_the_faq_tier_never_reaches_a_model</code>, <code>test_the_opt_in_route_needs_the_redacting_gateway</code>.</li>
+      <li><b>F-9 (P2, đã sửa):</b> <code>faq_regen --apply</code> lưu trữ FAQ trước rồi mới re-derive; tenant opt-in mà thiếu env ⇒ FAQ bị lưu trữ không được thay. Sửa: <code>_preflight_derive_route</code> resolve tier derive của mọi tenant trước mọi lần ghi. Test <code>test_apply_refuses_before_archiving_when_the_tenant_derive_route_is_unconfigured</code> đỏ khi gỡ.</li>
+      <li><b>F-10 (P3, đã sửa):</b> R-4 đọc lại <code>kb_document.content</code> không lọc tenant ⇒ dùng <code>doc["content"]</code> của caller hoặc <code>gate.load_document</code> theo tenant. <b>F-11 (P3, đã sửa):</b> <code>SPAN_TOKEN_OVERLAP_MIN</code> và <code>span_token_overlap_min</code> là hai bản của một số ⇒ test ghim <code>test_gate_and_golden_share_one_span_overlap_floor</code>.</li>
+      <li>Không sửa, vào ledger: F-12 scorer bỏ qua <code>settle</code> (TD-1337); F-13 R-4 v2 thả cặp khác một từ nhẹ nghĩa (TD-1338); F-14 từ số mơ hồ trong <code>question_number_words</code> (TD-1339); docstring <code>opt_in_tier</code> (TD-1340); <code>llm_generate</code> bỏ qua gateway che PII cho mọi tier, có từ trước nhánh (TD-1341, P2).</li>
+      <li>Câu hỏi bắt buộc §8.2-5: (a) không vá triệu chứng — F-8 là một luật dữ liệu ở cửa model, khoá theo <code>FEATURE_OPT_IN_TIER</code>; (b) không drift; (c) mọi symbol đã grep; (d) đúng khuôn và canonical path. 4 test đỏ khi gỡ bản sửa, xanh khi trả lại. Test sau sửa (PG 5434, <code>-n 0</code>): 139 + 385 + 95 + 236 + 307 passed; ruff sạch; secret-scan CLEAN.</li>
+      <li>Sau merge <code>origin/ci</code> (<code>54c5b17</code>), orchestrator chạy lại: unit/PG, vitest 1222, <code>check:fe</code>, BFF, contracts-check, và E2E kind trên image <code>6178829</code> (§Tasks T-16). Đỏ <code>kb</code> 2/15 tái hiện trên image merge-base <code>b326855</code> (TD-1343) (host reranker kind ngừng + đường intent knn) ⇒ có sẵn, nhánh không thêm đỏ mới.</li>
+    </ul>
+    <h3>Pass 4 — 2026-10-23 (senior review pass 3, T-17)</h3>
+    <ul>
+      <li>Phạm vi: <code>c8e7cefe</code> (R-16, sinh FAQ theo khía cạnh). Kết luận: <b>0 P0–P1 còn mở</b>. Bản sửa ở commit <code>80684388</code>. Handoff <code>docs/_handoff/kb-faq-admin-restore-review-pass-3.md</code>.</li>
+      <li><b>P1 (đã sửa):</b> một lời gọi lượt 2 lỗi (LLM ngừng, breaker mở, timeout) làm mất cả mục, kể cả FAQ đã có từ khía cạnh khác. Sửa: mỗi khía cạnh bắt cùng tập lỗi như <code>propose_for_sections</code>, đếm <code>outcome="failed"</code>, giữ FAQ khía cạnh khác; mọi khía cạnh lỗi ⇒ raise lỗi cuối (mục vào <code>DerivedProposals.errors</code>, không rỗng im lặng); <code>None</code> fail-closed từ <code>_derive_call</code> cũng tính <code>failed</code>.</li>
+      <li><b>P2 (đã sửa):</b> nhãn của model vào payload lượt 2 chỉ cắt 80 ký tự ⇒ <code>_clean_label</code>: kind đã biết luôn dùng nhãn taxonomy; chỉ <code>other</code> giữ nhãn tự do, một dòng in được, ≤ 80. <b>P2 (đã sửa):</b> <code>(kind, span)</code> trùng bị bỏ không đếm ⇒ outcome <code>duplicate</code>. <b>P3 (đã sửa):</b> <code>FAQ_ASPECT_OUTCOMES</code> thêm <code>duplicate</code>, <code>failed</code>.</li>
+      <li>Không sửa, vào ledger: lượt 2 vẫn chạy sau khi chạm cap mục (TD-1344); <code>ai_invocations</code> không tách lượt 1/lượt 2/single (TD-1345).</li>
+      <li>Kiểm: single không đổi (so từng dòng <code>_llm_section</code>, test ghim payload); <code>_derive_call</code> giữ đủ bốn guard; span lượt 1 dùng matcher của gate; taxonomy là dữ liệu; settings ↔ UI cùng đường <code>kb.faq.prompt_variant</code>; TD-1325 tôn trọng. Bốn bản sửa mỗi cái 1 đỏ khi gỡ. Test: aspect 13 passed; <code>test_kb_faq*</code> + <code>test_kb_settings*</code> 277 + 272 passed; ruff sạch; <code>check:fe</code> 0; scan CLEAN.</li>
+      <li>Sau review, orchestrator: sửa histogram lời gọi/mục ghi hai lần (<code>e99bb225</code>, phát hiện khi đo T-18), thêm preflight <code>scripts/kind-drain-temporal.sh</code> (<code>ae10c106</code>), deploy HEAD lên kind, <code>kb_uat</code> 15/15.</li>
+    </ul>
+  </section>
+
+</div>
+</body>
+</html>

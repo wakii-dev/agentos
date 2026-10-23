@@ -112,3 +112,20 @@ export async function runSummaryGet(runId: string): Promise<unknown> {
 export async function profileDelete(key: string): Promise<void> {
   await invoke<void>("profile_delete", { key });
 }
+
+/**
+ * "Chạy thử" (tùy chọn) trên dữ liệu mẫu — `POST /teach/{id}/trial` Mode A
+ * (`{mode:"sample"}`, host cố định). Không chạy cũng không sao: không chặn kích
+ * hoạt (publish-gate mặc định OFF). Trả envelope `{ok,data}` cho `teachTrialModel`.
+ */
+export async function teachTrial(sessionId: string): Promise<unknown> {
+  return await invoke<unknown>("teach_trial", { sessionId });
+}
+
+/**
+ * Tải một file kết quả: host lấy URL presigned (`GET /artifacts/{id}/download-url`,
+ * bearer live) rồi MỞ bằng trình duyệt hệ thống — URL không lọt vào page script.
+ */
+export async function artifactDownloadUrl(artifactId: number): Promise<void> {
+  await invoke<void>("artifact_download_url", { artifactId });
+}

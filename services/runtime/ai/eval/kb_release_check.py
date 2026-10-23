@@ -1,6 +1,6 @@
 """One-command release verification for deploy day (runbook Phase 9 + 10).
 
-Two modes, one command. **Measure** (no ``--run``) drives the five ordered steps
+Two modes, one command. **Measure** (no ``--run``) drives the six ordered steps
 against a live host; **gate** (``--run <dir>``, R-15) aggregates the score/report
 files already in an evidence dir into ONE PASS/FAIL against ``thresholds.yaml``
 and measures nothing:
@@ -17,8 +17,8 @@ and measures nothing:
     # one PASS/FAIL over that evidence dir, no server needed
     python -m services.runtime.ai.eval.kb_release_check --run tmp/release-2026-10-17
 
-Five ordered steps — ``health`` → ``auth`` → ``kb-smoke`` → ``guard-bakeoff`` →
-``golden`` — each PASS / FAIL / SKIP with a reason, then one ``summary.json`` +
+Six ordered steps — ``health`` → ``auth`` → ``kb-smoke`` → ``guard-bakeoff`` →
+``golden`` → ``faq-golden`` (grades ``--faq-golden-run``, :mod:`.kb_release_check_faq`) — each PASS / FAIL / SKIP with a reason, then one ``summary.json`` +
 ``summary.md`` an operator can attach to the release ticket. Exit ``0`` only when
 every required step passed, ``1`` when one failed, ``2`` when the check could not
 start (bad arguments, no password for a non-local host, unusable gate file).
@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from . import kb_golden_run as runner
+from . import kb_release_check_faq as faq_step
 from . import kb_release_check_parity as parity
 from . import kb_release_check_steps as steps
 from .kb_eval_auth import (  # noqa: F401  (re-export — ONE rule, every runner)
@@ -87,7 +88,7 @@ CEILING_SUFFIX, FLOOR_SUFFIX = "_max", "_min"
 #: silently skipping nothing. ``test_kb_release_check`` pins it against
 #: :func:`_steps`, so the two cannot drift.
 STEP_NAMES: tuple[str, ...] = ("health", "auth", "kb-smoke", "guard-bakeoff",
-                               "golden")
+                               "golden", faq_step.STEP_NAME)
 
 
 def _steps() -> list[tuple[str, Any]]:
@@ -99,7 +100,8 @@ def _steps() -> list[tuple[str, Any]]:
     return [("health", steps.step_health), ("auth", steps.step_auth),
             ("kb-smoke", steps.step_kb_smoke),
             ("guard-bakeoff", steps.step_guard_bakeoff),
-            ("golden", steps.step_golden)]
+            ("golden", steps.step_golden),
+            (faq_step.STEP_NAME, faq_step.step_faq_golden)]  # grades a scored run (T-12)
 
 
 #: Host trust + password resolution live in :mod:`.kb_eval_auth` (one rule, every
@@ -407,6 +409,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--concurrency", type=int, default=2)
     parser.add_argument("--out", default=None,
                         help="evidence dir (default tmp/kb-release-check-<utc>)")
+    parser.add_argument("--faq-golden-run", default=None, metavar="DIR",
+                        help="scored kb_faq_golden run to grade (default <out>/faq-golden)")
     parser.add_argument("--skip", action="append", default=[], choices=STEP_NAMES,
                         metavar="STEP", help=f"skip a step: {', '.join(STEP_NAMES)}")
     gate = parser.add_argument_group(
@@ -439,13 +443,13 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.out or f"tmp/kb-release-check-{stamp}")
     out.mkdir(parents=True, exist_ok=True)
     verify = runner.tls_verify_for(args.base_url)
-    ctx = Context(base_url=args.base_url.rstrip("/"), user=args.user,
+    ctx = faq_step.FaqContext(base_url=args.base_url.rstrip("/"), user=args.user,
                   password=password, verify=verify, out=out,
                   golden_limit=args.golden_limit,
                   multiturn_limit=args.multiturn_limit,
                   concurrency=args.concurrency,
                   guard_base_url=args.guard_base_url.rstrip("/"),
-                  guard_model=args.guard_model)
+                  guard_model=args.guard_model, faq_golden_run=args.faq_golden_run)
 
     print(f"[check] {ctx.base_url} as {ctx.user} "
           f"(TLS verify {'on' if verify else 'OFF — local dev host'})",

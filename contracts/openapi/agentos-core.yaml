@@ -4434,13 +4434,15 @@ paths:
       description: |
         Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`) plus the pending stage's
         `role` (or `platform.admin`). Separation of duties is enforced when the
-        stage's `sod_mode` is `no_prev_actor`. A non-final stage moves the row to
+        stage's `sod_mode` is `no_prev_actor` (403 `FORBIDDEN_SOD`) or
+        `no_self_edit` (403 `FORBIDDEN_SELF_APPROVAL`: the FAQ's author/last editor
+        may not pass it on). A non-final stage moves the row to
         the next stage (`candidate`, journal `stage_approved`); the final stage sets
         `status=published` (journal `published`), stamps `published_by` only when
         empty, re-embeds when the row has no embedding and resolves the linked
         `kb_unanswered` row. Body optional.
-        Errors: 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`, `FORBIDDEN_SOD`;
-        409 `NOT_IN_CHAIN`, `WRONG_GRANULARITY`, `STAGE_AMBIGUOUS`.
+        Errors: 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`, `FORBIDDEN_SOD`,
+        `FORBIDDEN_SELF_APPROVAL`; 409 `NOT_IN_CHAIN`, `WRONG_GRANULARITY`, `STAGE_AMBIGUOUS`.
       tags: [kb-approval]
       requestBody:
         required: false
@@ -9983,7 +9985,7 @@ components:
       description: '`kb_approval_stage.status`; `archived` is the soft delete.'
     KbApprovalSodMode:
       type: string
-      enum: ['off', no_prev_actor]
+      enum: ['off', no_prev_actor, no_self_edit]
       description: Separation of duties for a step (`kb_approval_stage.sod_mode`).
     KbApprovalStage:
       type: object
@@ -10138,7 +10140,7 @@ components:
         granularity: { type: string, maxLength: 20, default: per_question, description: 'per_question | per_document' }
         can_edit: { type: boolean, default: false }
         ord: { type: integer, minimum: 1, maximum: 100000, default: 10 }
-        sod_mode: { type: string, maxLength: 20, default: 'off', description: 'off | no_prev_actor' }
+        sod_mode: { type: string, maxLength: 20, default: 'off', description: 'off | no_prev_actor | no_self_edit' }
         status: { type: string, maxLength: 20, default: active, description: 'active | archived' }
     KbApprovalStagePatch:
       type: object

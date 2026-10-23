@@ -250,6 +250,7 @@ def _stream_completion_impl(
     # streamed call follows the SAME routing as a blocking one (before this, the
     # stream always built an anthropic client regardless of the configured tier).
     _tier, tier_cfg = svc._resolve_tier_config(feature, model_tier, tenant_id)
+    svc._check_opt_in_route(_tier, model_tier, metadata)  # ADR-0084: before anything is sent
     model = tier_cfg["model"]
     provider = tier_cfg["provider"]
     svc._check_breaker(tenant_id)

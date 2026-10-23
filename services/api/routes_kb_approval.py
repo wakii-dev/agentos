@@ -43,6 +43,16 @@ than the person who moved this FAQ through the previous step), 409 ``STAGE_IS_SH
 (a shared row is read-only; override it by posting the same ``stage_key``). Every write
 re-checks the R-12 invariant (D-A2) and answers 422 with ``applied: true`` if it left a
 step nobody can decide — ``_kb_faq_http.stage_written``.
+
+**``sod_mode`` is the step's separation-of-duties POLICY, as data** (spec
+kb-faq-admin-restore R-9, OQ-1 (b)): ``off`` (default = v2) · ``no_prev_actor``
+(403 ``FORBIDDEN_SOD``) · ``no_self_edit`` (403 ``FORBIDDEN_SELF_APPROVAL``: whoever
+wrote or last rewrote the FAQ may not pass it forward at that step). The vocabulary is
+validated against ``approval_chain.SOD_MODES`` (owned by the CHECK in
+``migrations.kb_sod_self_edit``) and shipped as ``sod_modes`` with the list. Every
+create/patch — a ``sod_mode`` change included — is audited in ``audit_events``
+(``kb.approval_stage.write``, actor + tenant + the row's ``sod_mode``) by
+``stage_written``.
 """
 from __future__ import annotations
 

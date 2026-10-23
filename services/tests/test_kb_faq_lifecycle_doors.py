@@ -92,9 +92,16 @@ def _manual_faq(client, document_id: int, question: str) -> int:
     return int(created.json()["id"])
 
 
-def test_the_author_cannot_approve_their_own_faq_whatever_their_role(seeded):  # noqa: F811
+def test_at_a_no_self_edit_step_the_author_cannot_approve_their_own_faq(seeded):  # noqa: F811
     """Red when ``assert_four_eyes`` is dropped from ``faq_approval.approve``: the
-    stage role (or ``platform.admin``) would release its own text unreviewed."""
+    stage role (or ``platform.admin``) would release its own text unreviewed.
+
+    Four-eyes is per-step DATA, default ``off`` (spec kb-faq-admin-restore R-9,
+    OQ-1 (b)), so the chain opts in first — the rule pinned here is the opt-in one."""
+    with kb_connection() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE kb_approval_stage SET sod_mode = 'no_self_edit' "
+                    "WHERE tenant_id IS NULL")
+        conn.commit()
     for roles in ((OPERATOR,), ("platform.admin",)):
         author = _client(*roles)
         faq_id = _manual_faq(author, seeded["document_id"],

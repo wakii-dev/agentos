@@ -118,7 +118,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     }
 
     const body = (request.body ?? {}) as LoginBody;
-    const username = typeof body.username === 'string' ? body.username : '';
+    // R-13 (kb-faq-admin-restore): cắt khoảng trắng hai đầu TRƯỚC khi kiểm rỗng/độ dài — người dùng
+    // dán "hr.manager.lc " từ tài liệu thì vẫn là đúng tài khoản đó (cùng bucket throttle + audit);
+    // chuỗi chỉ có khoảng trắng ⇒ rỗng ⇒ 400. Mật khẩu KHÔNG cắt: khoảng trắng là ký tự hợp lệ.
+    const username = typeof body.username === 'string' ? body.username.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';
     if (username === '' || password === '') {
       return reply.code(400).send({ error: 'invalid_request', reason: 'username_password_required' });

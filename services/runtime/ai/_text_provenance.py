@@ -144,5 +144,15 @@ def instruction_text(text: Any) -> str:
     return text_provenance(text)["instruction"]
 
 
+def clip_on_word_boundary(text: Any, limit: int) -> str:
+    """Gộp khoảng trắng; nếu dài hơn ``limit`` thì cắt theo ranh giới TỪ + '…'
+    (không cắt giữa chữ, giữ nghĩa — cowork-teach-ux-3 R-A4)."""
+    s = " ".join(str(text or "").split())
+    if len(s) <= limit:
+        return s
+    cut = s[:limit]
+    return f"{cut[: cut.rfind(' ')] if ' ' in cut else cut}…"
 
-__all__ = ["file_tokens", "header_cells", "header_line", "instruction_text", "text_provenance"]
+
+__all__ = ["clip_on_word_boundary", "file_tokens", "header_cells", "header_line",
+           "instruction_text", "text_provenance"]

@@ -25,7 +25,8 @@ import logging
 import re
 from typing import Any, Sequence
 
-from . import faq_approval, fact_store, faq_gate as gate, faq_revise, faq_store
+from . import (faq_approval, fact_store, faq_derived, faq_gate as gate, faq_regen,
+               faq_revise, faq_store)
 from .kb_lifecycle_sql import UPSERT_CONFLICT
 
 logger = logging.getLogger(__name__)
@@ -299,8 +300,8 @@ def _gate_one_faq(
     existing = faq_store.find_existing(conn, tenant_id, question=proposal.question,
                                        section_id=int(section["id"]),
                                        document_id=int(doc["id"]))
-    # A manual edit is authoritative: regeneration must not touch it (R-28).
-    if existing is not None and existing["origin"] == "manual":
+    # A manual edit, or a live row a human released/decided, is authoritative (R-28, R-6).
+    if existing is not None and faq_regen.is_protected(conn, tenant_id, existing):
         report.duplicate_faq_ids.append(int(existing["id"]))
         faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
                            decision=gate.DECISION_REJECTED,
@@ -310,14 +311,14 @@ def _gate_one_faq(
                            actor=actor)
         return
 
-    outcome = gate.verify_spans(section["text"], proposal.answer_spans)
+    outcome = gate.verify_proposal(conn, tenant_id, sections, proposal, scope_ids)
     if not outcome.ok:
-        # R-12: a refused SPAN is fixable — re-ask the proposer (≤2 rounds, metered) with the
-        # gate's reason before quarantining. The retry is NOT trusted: the same gate re-runs
-        # below, and an unfixable proposal comes back unchanged, so the reject below is the
-        # pre-R-12 one.
-        proposal = faq_revise.revise_proposal(proposal, outcome, section["text"], tenant_id)
-        outcome = gate.verify_spans(section["text"], proposal.answer_spans)
+        # R-12: re-ask the proposer (≤2 rounds, metered), judged by this SAME check (spans +
+        # R-3); unfixable ⇒ unchanged ⇒ the reject below is the pre-R-12 one.
+        proposal = faq_revise.revise_proposal(
+            proposal, outcome, section["text"], tenant_id,
+            verify=lambda p: gate.verify_proposal(conn, tenant_id, sections, p, scope_ids))
+        outcome = gate.verify_proposal(conn, tenant_id, sections, proposal, scope_ids)
     if not outcome.ok:
         report.rejected_faq_ids.append(_reject_faq(
             conn, tenant_id, doc, proposal, outcome, existing, section_path,
@@ -486,6 +487,7 @@ def publish_derived(
     for proposal in getattr(proposals, "faqs", ()):
         _gate_one_faq(conn, tenant_id, doc, sections, proposal, scope_ids, report,
                       actor=actor, version=version)
+    faq_derived.hold_batch_duplicates(conn, tenant_id, doc, report, actor=actor, version=version)
     for proposal in getattr(proposals, "facts", ()):
         _gate_one_fact(conn, tenant_id, doc, sections, proposal, scope_ids, report,
                        actor=actor, version=version)

@@ -37,4 +37,60 @@ FEATURE_TIER: dict[str, str] = {
     "run.summary": "light",
 }
 
-__all__ = ["FEATURE_TIER"]
+#: Per-tenant OPT-IN to a DEDICATED routing tier (ADR-0084), as data:
+#: ``feature → (tier, KB setting key listing the opted-in tenants)``. A tenant listed in
+#: the setting has that feature routed to ``tier`` (whose provider/model come only from
+#: ``LLM_*_<TIER>`` env, :mod:`services.api.config_llm`); every other tenant and every
+#: other feature keep their normal tier. The setting is DB-backed, audited and edited in
+#: the admin "Kho văn bản" panel (``kb_settings_store``) — no redeploy to switch back.
+#: Only ``kb_derive`` (FAQ generation) may leave the self-hosted tiers, per B 2026-10-22.
+FEATURE_OPT_IN_TIER: dict[str, tuple[str, str]] = {
+    "kb_derive": ("faq", "kb.faq.faq_tier_tenants"),
+}
+
+
+def opt_in_tier(feature: str, tenant_id: str | None) -> str | None:
+    """The dedicated tier ``tenant_id`` opted ``feature`` into, else ``None``.
+
+    Not wrapped in a fail-safe: when the opt-in cannot be read the call must fail
+    loud rather than silently run on a model the tenant did not choose."""
+    entry = FEATURE_OPT_IN_TIER.get(feature)
+    if entry is None or not tenant_id:
+        return None
+    tier, setting_key = entry
+    from services.runtime.kb_settings_store import effective, tenant_list
+
+    return tier if tenant_id in tenant_list(effective(setting_key)) else None
+
+
+#: Tiers reachable ONLY through :func:`opt_in_tier` (never by naming them).
+OPT_IN_TIERS: frozenset[str] = frozenset(tier for tier, _ in FEATURE_OPT_IN_TIER.values())
+
+
+class OptInRouteError(ValueError):
+    """A call resolved to an opt-in tier by a route ADR-0084 does not allow. A
+    ``ValueError`` so a per-section caller (``faq_gen``) records it as that section's
+    error; nothing is sent to any model."""
+
+
+def check_opt_in_route(tier: str, model_tier: str, metadata: dict | None) -> None:
+    """Refuse every way into an opt-in tier except the one ADR-0084 approved.
+
+    The tier must come from the per-tenant opt-in of the feature (``model_tier='auto'``),
+    never from a caller naming it (a workflow ``llm_generate`` op takes ``model_tier``
+    and ``feature`` from user-authored params), and the call must have gone through the
+    redacting gateway (:func:`services.runtime.ai.gateway.call_tool` stamps
+    ``redaction_policy_key`` after the caller's metadata, so it cannot be supplied by
+    hand) — PII is masked before text leaves the self-hosted tiers."""
+    if tier not in OPT_IN_TIERS:
+        return
+    if model_tier != "auto":
+        raise OptInRouteError(
+            f"LLM tier '{tier}' is reachable only by the per-tenant opt-in, not by name")
+    if not (metadata or {}).get("redaction_policy_key"):
+        raise OptInRouteError(
+            f"LLM tier '{tier}' needs a call through the redacting gateway (call_tool)")
+
+
+__all__ = ["FEATURE_OPT_IN_TIER", "FEATURE_TIER", "OPT_IN_TIERS", "OptInRouteError",
+           "check_opt_in_route", "opt_in_tier"]

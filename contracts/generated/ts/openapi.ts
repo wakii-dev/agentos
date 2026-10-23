@@ -1176,13 +1176,15 @@ export interface paths {
          * The FAQ's current stage approves ONE question (per_question stages); the final stage publishes.
          * @description Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`) plus the pending stage's
          *     `role` (or `platform.admin`). Separation of duties is enforced when the
-         *     stage's `sod_mode` is `no_prev_actor`. A non-final stage moves the row to
+         *     stage's `sod_mode` is `no_prev_actor` (403 `FORBIDDEN_SOD`) or
+         *     `no_self_edit` (403 `FORBIDDEN_SELF_APPROVAL`: the FAQ's author/last editor
+         *     may not pass it on). A non-final stage moves the row to
          *     the next stage (`candidate`, journal `stage_approved`); the final stage sets
          *     `status=published` (journal `published`), stamps `published_by` only when
          *     empty, re-embeds when the row has no embedding and resolves the linked
          *     `kb_unanswered` row. Body optional.
-         *     Errors: 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`, `FORBIDDEN_SOD`;
-         *     409 `NOT_IN_CHAIN`, `WRONG_GRANULARITY`, `STAGE_AMBIGUOUS`.
+         *     Errors: 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`, `FORBIDDEN_SOD`,
+         *     `FORBIDDEN_SELF_APPROVAL`; 409 `NOT_IN_CHAIN`, `WRONG_GRANULARITY`, `STAGE_AMBIGUOUS`.
          */
         post: operations["kb_approve_faq"];
         delete?: never;
@@ -5078,7 +5080,7 @@ export interface components {
          * @description Separation of duties for a step (`kb_approval_stage.sod_mode`).
          * @enum {string}
          */
-        KbApprovalSodMode: "off" | "no_prev_actor";
+        KbApprovalSodMode: "off" | "no_prev_actor" | "no_self_edit";
         /**
          * @description One step of a RESOLVED chain (`approval_chain.Stage.as_dict`). `shared` is
          *     true when the winning row is a shared (`tenant_id IS NULL`) row; the tenant
@@ -5126,7 +5128,7 @@ export interface components {
             /** @description Role identity, enforced by the store: `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`. */
             role: string;
             /**
-             * @description off | no_prev_actor
+             * @description off | no_prev_actor | no_self_edit
              * @default off
              */
             sod_mode: string;

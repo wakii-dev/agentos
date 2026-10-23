@@ -70,3 +70,37 @@ export function appendFrame(lines: readonly TeachLine[], frame: TeachFrame): Tea
   }
   return [...lines, { who: "tim", text: frame.text }];
 }
+
+/**
+ * Luật hợp lệ để "Bắt đầu dạy" (spec cowork-teach-draft-samples R-2):
+ * `valid = D || (IN && OUT)` — có mô tả (gõ tay hoặc file mô tả) thì dữ liệu mẫu
+ * tùy chọn; không có mô tả thì bắt buộc đủ CẢ đầu vào lẫn đầu ra mẫu.
+ *
+ * Trả `null` khi hợp lệ, hoặc một câu tiếng Việt nêu còn thiếu gì (hiện cạnh nút).
+ * Thuần — panel chỉ đọc, không tự suy.
+ */
+export function teachStartBlocker(input: {
+  hasDescription: boolean;
+  hasInputSample: boolean;
+  hasOutputSample: boolean;
+}): string | null {
+  if (input.hasDescription) {
+    return null;
+  }
+  if (input.hasInputSample && input.hasOutputSample) {
+    return null;
+  }
+  // Không có mô tả ⇒ cần đủ cả hai; nêu đúng vế còn thiếu.
+  if (!input.hasInputSample && !input.hasOutputSample) {
+    return "Hãy mô tả công việc, hoặc đưa đủ dữ liệu đầu vào mẫu và đầu ra mẫu.";
+  }
+  if (!input.hasOutputSample) {
+    return "Thiếu dữ liệu đầu ra mẫu (hoặc thêm mô tả công việc).";
+  }
+  return "Thiếu dữ liệu đầu vào mẫu (hoặc thêm mô tả công việc).";
+}
+
+/** `true` khi một frame báo bản nháp đổi — tín hiệu để nạp lại bản nháp (R-3). */
+export function isDraftSignalFrame(frame: TeachFrame): boolean {
+  return frame.kind === "draft_updated";
+}
