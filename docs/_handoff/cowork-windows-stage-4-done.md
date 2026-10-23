@@ -259,3 +259,15 @@ Sau khi B xong: chạy L3c (`--steps L3 --extension-dir C:\build\agentos-cowork\
 
 - P2 test/lane: bản ghi lane L5 dùng origin `127.0.0.1:8799` ngoài allowlist tenant ⇒ L5 luôn `allowlist_miss`; lane cần trang tải tệp trên origin có trong `portal_catalog` (hoặc bước seed catalog có duyệt).
 - P2 cowork: `device_unlink` coi 404 là "đã gỡ" mà không báo người dùng rằng máy vẫn `active` trên server dưới chủ khác.
+
+## R-8 apply trên kind + L0/L9 — 2026-10-23 (DỪNG)
+
+| Bước | Kết quả | Bằng chứng |
+|---|---|---|
+| M7 chuẩn bị | ✅ | hosts `agentos.test`, `s3.agentos.test` → 172.30.39.2 (backup `hosts.bak-cowork`); `Test-NetConnection 172.30.39.2 -Port 8443` True; CA `AgentOS local sandbox CA` vào **LocalMachine\Root** (thumbprint `F4C872E65EAB299B586F2148D36C0540A8C770B5`, B duyệt) |
+| Apply lần 1–3 (13:38–13:45) | ❌ | `helm upgrade ingress-nginx` kẹt hostPort (surge pod Pending) → Recreate bị helm 3-way merge từ chối ×2 (TD-1145) |
+| Option A (19:03) | ⚠️ helm exit 1, rollout vẫn xong | `Progress deadline exceeded` cũ ⇒ helm lỗi ngay; Deployment nhận maxSurge 0/maxUnavailable 1, old pod chờ grace 300 s ⇒ **ingress mất ~5 phút (19:03–19:08)**, healthz 200 lại lúc 19:08:07; controller chạy `--default-ssl-certificate=agentos-infra/agentos-local-tls` |
+| Apply lại (19:09) | ❌ dừng | ingress-nginx OK; Postgres/Keycloak/Temporal/MinIO/OTel/Redis không đổi; Keycloak ingress mới áp (chỉ `agentos.test`); **`seed-local-users` verify: realm có 17 user, đòi đúng 10** (TD-1146) ⇒ dừng trước frontendUrl + deploy app |
+| Rollback | ✅ | Keycloak ingress đặt lại bản `origin/ci` (cả `agentos.test` + `agentos.localhost`) vì issuer vẫn `agentos.localhost` (login qua localhost đang 404); controller OOMKilled ×2 khi reload (TD-1147) rồi lên lại; healthz 200, discovery `agentos.localhost` 200 |
+| Trạng thái kind | ✅ phục vụ | issuer `https://agentos.localhost:8443/auth/realms/agentos` (chưa đổi); ingress default cert = leaf CA local; lock đã nhả |
+| L0 / L9 | ⏳ chưa chạy | chặn bởi TD-1146 (R-8 chưa áp) |
