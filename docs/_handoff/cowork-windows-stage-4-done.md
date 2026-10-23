@@ -271,3 +271,15 @@ Sau khi B xong: chạy L3c (`--steps L3 --extension-dir C:\build\agentos-cowork\
 | Rollback | ✅ | Keycloak ingress đặt lại bản `origin/ci` (cả `agentos.test` + `agentos.localhost`) vì issuer vẫn `agentos.localhost` (login qua localhost đang 404); controller OOMKilled ×2 khi reload (TD-1147) rồi lên lại; healthz 200, discovery `agentos.localhost` 200 |
 | Trạng thái kind | ✅ phục vụ | issuer `https://agentos.localhost:8443/auth/realms/agentos` (chưa đổi); ingress default cert = leaf CA local; lock đã nhả |
 | L0 / L9 | ⏳ chưa chạy | chặn bởi TD-1146 (R-8 chưa áp) |
+
+## R-8 áp lên kind — 2026-10-23 19:24–19:46 (XONG, L0/L9 chờ M7)
+
+| Bước | Kết quả | Bằng chứng |
+|---|---|---|
+| `local-issuer-apply.sh apply` | ✅ (bước cuối thừa lỗi SIGPIPE, đã sửa generic TD-1148) | ingress roll limit 512Mi; seed verify superset: "10 seed users match … 7 other account(s) … left untouched"; `frontendUrl` `agentos.localhost` → `https://agentos.test:8443/auth/`; rai-cowork + BFF verify OK; `deploy-fast --helm api worker bff` OK |
+| verify: issuer | ✅ | `https://agentos.test:8443/auth/realms/agentos` |
+| verify: healthz không `-k` (CA local) | ✅ | 2xx |
+| verify: PKCE (`verify-pkce-login.py`) | ✅ | ALL PASS (discovery, endpoints, S256, login, token iss=agentos.test, sub, aud, `/api/auth/me` 200, refresh) |
+| `make e2e-local-quick` | ✅ 9/9 lane | lượt 1: golden2 49/49, device2 60/60, parity 20/20, sso 18/18, mcp_admin 6/6 PASS; teach_byot/device1/device_recon/mcp_onboarding lỗi môi trường (worktree không có `.venv` ⇒ thiếu `psycopg`/`httpx`); chạy lại với `PY=<main>/.venv/bin/python`: teach_byot 25/25, device1 48/48, device_recon 26/26, mcp_onboarding 50/50 PASS |
+| L0 (M7 → kind, có kiểm chứng chỉ) | ⏳ | M7 mất kết nối (SSH 172.30.39.5:22 timeout) từ ~19:30 |
+| L9 (Cowork kênh local trên M7 → kind) | ⏳ | như trên; M7 đã sẵn sàng (CA LocalMachine\Root, hosts) |
