@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import jwt
@@ -129,9 +130,10 @@ class TestCopilotTenantIsolation:
 
         captured: list[str] = []
 
+        @contextmanager
         def _fake_store(tenant_id: str):
             captured.append(tenant_id)
-            return MagicMock(get=MagicMock(return_value=None), put=MagicMock())
+            yield MagicMock(get=MagicMock(return_value=None), put=MagicMock())
 
         # builder.finance is chain=fptshop; builder.tax is also fptshop, so use a
         # cross-tenant pair via the chainless guard above + a positive fptshop case.

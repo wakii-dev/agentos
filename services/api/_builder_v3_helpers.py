@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
+from typing import Any, Iterator
 
 logger = logging.getLogger("agentos.api.builder_v3")
 
@@ -154,14 +156,18 @@ def is_confirm_message(msg: str, locale: str) -> bool:
     return msg.strip().lower() in confirm_words
 
 
-def get_memory_store(tenant_id: str):
+@contextmanager
+def get_memory_store(tenant_id: str) -> Iterator[Any]:
+    """Yield a tenant ``MemoryStore`` on a connection scoped to the ``with`` block.
+
+    TD-0274: the old helper opened a raw connection (no session timeouts) and never
+    closed it; it now uses the canonical pool, like ``retrieve_citations`` below."""
     from .app import get_store
-    store = get_store()
+    from ..runtime.db_pool import pooled_connection
     from ..runtime.memory.store import MemoryStore
-    import psycopg
-    from psycopg.rows import dict_row
-    conn = psycopg.connect(store.dsn, row_factory=dict_row)
-    return MemoryStore(conn, tenant_id)
+
+    with pooled_connection(get_store().dsn) as conn:
+        yield MemoryStore(conn, tenant_id)
 
 
 def retrieve_citations(tenant_id: str, query: str) -> list[dict]:

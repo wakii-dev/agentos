@@ -167,8 +167,8 @@ async def draft_workflow_v3(
     last_dsl: dict | None = None
     review_index: int = 0
     try:
-        mem_store = get_memory_store(tenant_id)
-        existing = mem_store.get(memory_key, skill_id="builder_copilot_v3")
+        with get_memory_store(tenant_id) as mem_store:
+            existing = mem_store.get(memory_key, skill_id="builder_copilot_v3")
         if existing and existing.get("value"):
             val = existing["value"]
             history = val.get("messages", []) if isinstance(val, dict) else []
@@ -267,10 +267,11 @@ async def draft_workflow_v3(
     history.append({"role": "user", "content": body.message})
     history.append({"role": "assistant", "content": reply})
     try:
-        mem_store = get_memory_store(tenant_id)
-        mem_store.put(skill_id="builder_copilot_v3", key=memory_key,
-                      value={"messages": history[-20:], "last_dsl": runtime_dsl, "review_index": review_index},
-                      kind="short_term", ttl_seconds=3600)
+        with get_memory_store(tenant_id) as mem_store:
+            mem_store.put(skill_id="builder_copilot_v3", key=memory_key,
+                          value={"messages": history[-20:], "last_dsl": runtime_dsl,
+                                 "review_index": review_index},
+                          kind="short_term", ttl_seconds=3600)
     except Exception as exc:
         logger.warning("Memory persist failed: %s", exc)
 
