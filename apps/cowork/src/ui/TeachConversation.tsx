@@ -17,12 +17,15 @@ export function TeachConversation({
   lines,
   busy,
   onSend,
+  onDownload,
 }: {
   name: string;
   phase: string;
   lines: readonly TeachLine[];
   busy: boolean;
   onSend: (text: string) => void;
+  /** Tải một file kết quả từ thẻ run_result (theo artifact_id). */
+  onDownload?: (artifactId: number) => void;
 }) {
   const [message, setMessage] = useState("");
   const send = () => {
@@ -46,16 +49,18 @@ export function TeachConversation({
         {lines.map((line) => (
           <li
             key={line.key}
-            data-testid={`teach-line-${line.who}`}
+            data-testid={line.kind === "question" ? "teach-line-question" : `teach-line-${line.who}`}
             data-key={line.key}
             className={
-              line.who === "me"
-                ? "self-end rounded-xl bg-accent/10 px-3 py-2 text-sm leading-6 text-ink"
-                : "rounded-xl bg-card-2 px-3 py-2 text-sm leading-6 text-ink"
+              line.kind === "question"
+                ? "rounded-xl bg-status-warn-bg px-3 py-2 text-sm leading-6 text-ink"
+                : line.who === "me"
+                  ? "self-end rounded-xl bg-accent/10 px-3 py-2 text-sm leading-6 text-ink"
+                  : "rounded-xl bg-card-2 px-3 py-2 text-sm leading-6 text-ink"
             }
           >
             {line.text}
-            {line.card && <div className="mt-2"><RunResultView card={line.card} /></div>}
+            {line.card && <div className="mt-2"><RunResultView card={line.card} onDownload={onDownload} /></div>}
           </li>
         ))}
       </ul>
@@ -66,6 +71,7 @@ export function TeachConversation({
           data-testid="teach-message"
           rows={3}
           value={message}
+          disabled={busy}
           onChange={(event) => setMessage(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -74,10 +80,12 @@ export function TeachConversation({
             }
           }}
           placeholder="Ví dụ: sổ phụ lấy từ ngân hàng MB, đối chiếu theo số tài khoản"
-          className="w-full resize-y rounded-xl border border-line bg-card-2 px-3 py-2 text-sm leading-6 text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
+          className="w-full resize-y rounded-xl border border-line bg-card-2 px-3 py-2 text-sm leading-6 text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
         />
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-muted">Enter để gửi · Shift+Enter xuống dòng</p>
+          <p className="text-xs text-muted">
+            {busy ? "Đang trả lời… chờ một chút rồi nói tiếp." : "Enter để gửi · Shift+Enter xuống dòng"}
+          </p>
           <Button data-testid="teach-send" disabled={busy || !message.trim()} onClick={send}>
             <Send className="h-4 w-4" aria-hidden="true" />Gửi
           </Button>

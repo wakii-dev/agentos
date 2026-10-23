@@ -47,6 +47,8 @@ export type TeachDraftView = {
   readonly understanding: TeachUnderstandingView;
   readonly steps: readonly TeachStepView[];
   readonly samples: readonly TeachSampleView[];
+  /** Số câu hỏi quy tắc CHẶN còn chờ — cổng kích hoạt (422 nếu > 0). */
+  readonly ruleQuestionCount: number;
 };
 
 /** Nhãn tiếng Việt cho loại kỹ năng (không dùng từ kỹ thuật ở bề mặt người dùng). */
@@ -109,15 +111,36 @@ export function draftUnderstanding(envelope: unknown): TeachUnderstandingView {
         .join(" → ");
     })
     .filter((text) => text !== "");
-  const openQuestions = asArray(analysis.clarification_needed)
-    .map((raw) => asString(raw).trim())
-    .filter((text) => text !== "");
+  const openQuestions = [
+    ...asArray(analysis.clarification_needed)
+      .map((raw) => asString(raw).trim())
+      .filter((text) => text !== ""),
+    ...proposalRuleQuestions(envelope),
+  ];
+  // Khử trùng theo nội dung (một câu có thể đến từ cả hai nguồn).
+  const dedupQuestions = [...new Set(openQuestions)];
   return {
     summary: asString(analysis.summary).trim(),
     dataSources,
     rules,
-    openQuestions,
+    openQuestions: dedupQuestions,
   };
+}
+
+/**
+ * Câu hỏi quy tắc CÒN CHỜ người dạy (A3): đọc `team_proposal.rule_questions`,
+ * chỉ lấy câu CHẶN (`blocking !== false`) và KHÔNG phải câu danh sách của bước lặp
+ * (`map_step_id` rỗng). Cùng luật cổng BE `_teams_contract.open_rule_questions` và
+ * Portal `openRuleQuestions` — đây là tập quyết định 422 khi kích hoạt, mà bản
+ * nháp Cowork trước đây KHÔNG đọc (chỉ đọc `analysis.clarification_needed`).
+ */
+export function proposalRuleQuestions(envelope: unknown): string[] {
+  const proposal = asRecord(unwrap(envelope).team_proposal);
+  return asArray(proposal.rule_questions)
+    .map(asRecord)
+    .filter((item) => item.blocking !== false && asString(item.map_step_id) === "")
+    .map((item) => asString(item.question).trim())
+    .filter((text) => text !== "");
 }
 
 /** Các bước của bản nháp, theo đúng thứ tự server trả về. */
@@ -187,6 +210,7 @@ export function teachDraftView(envelope: unknown): TeachDraftView {
     understanding: draftUnderstanding(envelope),
     steps: draftSteps(envelope),
     samples: draftSamples(envelope),
+    ruleQuestionCount: proposalRuleQuestions(envelope).length,
   };
 }
 

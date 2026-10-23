@@ -1,18 +1,10 @@
 /**
- * "Dạy việc" from Cowork (TB O-1) — the same conversation the portal uses, and
- * since spec teach-recorded-workflow-e2e R-1 the SAME SESSION: a session is
- * opened by id (a `rai-cowork://teach?id=…` link from the Portal, or "Phiên dạy
- * của tôi"), hydrated from `GET /teach/{id}` and kept live by its event stream,
- * so a turn typed in the Portal shows here and one typed here shows there.
- *
- * No second teaching path: the session is created with
- * `POST /teach/from-requirement`, every turn goes to `POST /teach/{id}/chat`,
- * files are attached with `POST /uploads`, and activation goes to
- * `POST /teach/{id}/activate` — the route that makes the owning digital worker
- * mandatory (ADR-0058), which is why the owner picker is part of the form.
- *
- * The host holds the bearer and reads the disk; this view never sees a path or
- * a token — it passes ids. Session state lives in `useTeachLive` (one reducer).
+ * "Dạy việc" from Cowork (TB O-1) — the SAME session the Portal uses (spec
+ * teach-recorded-workflow-e2e R-1): opened by id, hydrated from `GET /teach/{id}`,
+ * kept live by its event stream. One teaching path (`/teach/{id}/{chat,propose,
+ * trial,activate}`); activation needs an owning worker (ADR-0058). The host holds
+ * the bearer and reads the disk — this view only passes ids; state is in
+ * `useTeachLive` (one reducer).
  */
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 
@@ -22,6 +14,7 @@ import {
   type OfferedFile,
   type TeachSampleSlot,
   type TeachWorker,
+  artifactDownloadUrl,
   onFilesDropped,
   portalOpen,
   teachActivate,
@@ -30,14 +23,18 @@ import {
   teachPickFiles,
   teachPropose,
   teachStart,
+  teachTrial,
   teachWorkers,
 } from "../ipc";
 import { teachStartBlocker } from "../teach";
+import { teachDraftView } from "../teachDraftModel";
+import { teachTrialView, type TrialResultView as TrialView } from "../teachTrialModel";
 import { DEFAULT_SCHEDULE_CHOICE, type ScheduleChoice, toScheduleSpec } from "./scheduleSpec";
 import { visibleLines } from "../teachLive";
 import { TeachConversation } from "./TeachConversation";
 import { TeachDeviceSteps } from "./TeachDeviceSteps";
 import { TeachDraftCard } from "./TeachDraftCard";
+import { TeachTrialSection } from "./TeachTrialSection";
 import { TeachActivateCard } from "./TeachActivateCard";
 import { type TeachFileKind, TeachStartCard } from "./TeachForms";
 import { TeachSessionList } from "./TeachSessionList";
@@ -67,6 +64,9 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [proposing, setProposing] = useState(false);
+  const [activated, setActivated] = useState(false);
+  const [trialView, setTrialView] = useState<TrialView | null>(null);
+  const [trialing, setTrialing] = useState(false);
   const live = useTeachLive(sessionId);
 
   // The draft (chiếu bởi teachDraftModel) decides the team-building gates — no
@@ -94,6 +94,8 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
     if (openRequest) {
       setSessionId(openRequest.sessionId);
       setNote("");
+      setActivated(false);
+      setTrialView(null);
     }
   }, [openRequest]);
 
@@ -159,10 +161,7 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
 
   const loadWorkers = () => {
     void teachWorkers()
-      .then((rows) => {
-        setWorkers(rows);
-        setWorkerId((current) => current || (rows[0]?.worker_id ?? ""));
-      })
+      .then((rows) => { setWorkers(rows); setWorkerId((current) => current || (rows[0]?.worker_id ?? "")); })
       .catch((e: unknown) => setError(String(e)));
   };
 
@@ -170,30 +169,52 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
     if (!sessionId || proposing) return;
     setProposing(true);
     setError("");
+    setNote("");
+    setActivated(false);
     void teachPropose(sessionId)
       .then(() => live.reload())
-      .then(() => setNote("Đã dựng đội. Xem các bước rồi kích hoạt."))
+      .then((detail) => {
+        const n = teachDraftView(detail).steps.length;
+        setNote(n > 0 ? `Đã dựng ${n} bước. Xem lại rồi kích hoạt.` : "Đã dựng lại công việc.");
+      })
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setProposing(false));
   };
-
   const activate = () => {
     if (!sessionId) return;
     setBusy(true);
     setError("");
+    setNote("");
     const spec = toScheduleSpec(scheduleChoice);
     void teachActivate({
       sessionId,
       workerId,
       workflowName: live.state.name || name,
-      // Lịch có cấu trúc (wizard): manual = chỉ chạy khi bấm; auto = theo scheduleSpec.
-      schedule: "",
+      schedule: "", // lịch có cấu trúc (wizard): manual=bấm mới chạy; auto=theo scheduleSpec
       scheduleMode: scheduleChoice.mode,
       scheduleSpec: spec,
     })
-      .then(() => setNote("Đã kích hoạt. Quy trình đã có nhân viên số phụ trách."))
+      .then(() => { setActivated(true); setNote("Đã kích hoạt. Quy trình đã có nhân viên số phụ trách."); })
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setBusy(false));
+  };
+
+  // Chạy thử (tùy chọn) trên dữ liệu mẫu — không chạy cũng kích hoạt được.
+  const trial = () => {
+    if (!sessionId || trialing) return;
+    setTrialing(true);
+    setError("");
+    setNote("");
+    void teachTrial(sessionId)
+      .then((envelope) => setTrialView(teachTrialView(envelope)))
+      .catch((e: unknown) => setError(String(e)))
+      .finally(() => setTrialing(false));
+  };
+
+  // Tải một file kết quả — host lấy URL presigned (bearer live) rồi tự mở.
+  const download = (artifactId: number) => {
+    setError("");
+    void artifactDownloadUrl(artifactId).catch((e: unknown) => setError(String(e)));
   };
 
   return (
@@ -224,6 +245,7 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
             lines={visibleLines(live.state)}
             busy={live.busy}
             onSend={live.send}
+            onDownload={download}
           />
           <TeachDraftCard
             draft={live.state.draft}
@@ -236,6 +258,9 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
             reloadTick={live.state.reloadTick}
             testReplays={live.state.testReplays}
           />
+          {hasSteps && (
+            <TeachTrialSection trialing={trialing} view={trialView} onRun={trial} />
+          )}
           <TeachActivateCard
             workers={workers}
             workerId={workerId}
@@ -244,6 +269,8 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
             hasSteps={hasSteps}
             canPropose={hasUnderstanding}
             proposing={proposing}
+            ruleQuestionCount={draft.ruleQuestionCount}
+            activated={activated}
             onPropose={propose}
             onLoadWorkers={loadWorkers}
             onWorker={setWorkerId}
@@ -252,6 +279,8 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
             onReset={() => {
               setSessionId(null);
               setNote("");
+              setActivated(false);
+              setTrialView(null);
               setScheduleChoice(DEFAULT_SCHEDULE_CHOICE);
             }}
           />

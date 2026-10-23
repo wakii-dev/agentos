@@ -37,6 +37,8 @@
     "allow-teach-workers",
     "allow-teach-activate",
     "allow-teach-propose",
+    "allow-teach-trial",
+    "allow-artifact-download-url",
     "allow-teach-sessions-mine",
     "allow-teach-session-get",
     "allow-teach-events-subscribe",

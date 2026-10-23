@@ -11,7 +11,7 @@
  * nút "Mở trên portal" mở CÙNG phiên trên portal để sửa sâu — không dựng editor
  * mới ở Cowork.
  */
-import { ClipboardList, ExternalLink, ListChecks, Trash2 } from "lucide-react";
+import { ExternalLink, ListChecks, Trash2 } from "lucide-react";
 
 import { Badge, Button, Card, EmptyState } from "@/components/ui";
 
@@ -82,7 +82,7 @@ export function TeachDraftCard({
   /** Mở phiên hiện tại trên portal. */
   onOpenPortal: () => void;
 }) {
-  const { understanding, steps, samples } = draft;
+  const { steps, samples } = draft;
   const { input: inputSamples, output: outputSamples } = splitSamples(samples);
 
   if (draftIsEmpty(draft)) {
@@ -90,11 +90,11 @@ export function TeachDraftCard({
       <Card>
         <EmptyState
           title="Chưa có bản nháp"
-          hint="Hãy mô tả việc cần làm hoặc đưa file mẫu — hệ thống sẽ hiện ở đây hiểu việc, các bước và file mẫu."
+          hint="Hãy mô tả việc cần làm hoặc đưa file mẫu — hệ thống sẽ hiện ở đây các bước và file mẫu; phần hỏi–đáp nằm trong khung chat."
         />
         <div className="mt-3">
           <Button variant="ghost" data-testid="teach-open-portal" onClick={onOpenPortal}>
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />Mở trên portal
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />Sửa chi tiết trên Portal
           </Button>
         </div>
       </Card>
@@ -103,52 +103,12 @@ export function TeachDraftCard({
 
   return (
     <div className="flex flex-col gap-4" data-testid="teach-draft">
-      {/* Hiểu việc */}
-      <Card>
-        <div className="flex items-center gap-2">
-          <ClipboardList className="h-4 w-4 text-accent" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-ink">Hệ thống hiểu việc của anh chị</h3>
-        </div>
-        {understanding.summary === "" ? (
-          <p className="mt-3 text-sm leading-6 text-muted">Chưa rõ — hãy mô tả thêm bên trái.</p>
-        ) : (
-          <p className="mt-3 text-sm leading-6 text-ink" data-testid="teach-understanding">
-            {understanding.summary}
-          </p>
-        )}
-        {understanding.dataSources.length > 0 && (
-          <dl className="mt-3 flex flex-col gap-1">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Dữ liệu dùng tới</dt>
-            {understanding.dataSources.map((source) => (
-              <dd key={`${source.name}-${source.description}`} className="text-sm leading-6 text-ink">
-                <span className="font-medium">{source.name || "Nguồn chưa đặt tên"}</span>
-                {source.description && <span className="text-muted"> — {source.description}</span>}
-              </dd>
-            ))}
-          </dl>
-        )}
-        {understanding.rules.length > 0 && (
-          <div className="mt-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Quy tắc đã ghi nhận</p>
-            <ul className="mt-1 flex flex-col gap-1">
-              {understanding.rules.map((rule) => (
-                <li key={rule} className="text-sm leading-6 text-ink">• {rule}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {understanding.openQuestions.length > 0 && (
-          <div className="mt-3 rounded-xl bg-status-warn-bg px-3 py-2">
-            <p className="text-xs font-semibold text-status-warn">Còn thiếu thông tin</p>
-            <ul className="mt-1 flex flex-col gap-1">
-              {understanding.openQuestions.map((question) => (
-                <li key={question} className="text-sm leading-6 text-ink">• {question}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </Card>
-
+      {/* Lối sang bản đầy đủ trên Portal — đặt trên đầu để rõ là "sửa sâu", không lẫn nội dung */}
+      <div className="flex justify-end">
+        <Button variant="ghost" data-testid="teach-open-portal" onClick={onOpenPortal}>
+          <ExternalLink className="h-4 w-4" aria-hidden="true" />Sửa chi tiết trên Portal
+        </Button>
+      </div>
       {/* Các bước — ẩn hẳn khi chưa có bước nào (0 bước là vô nghĩa với người dùng) */}
       {steps.length > 0 && (
         <Card>
@@ -179,27 +139,27 @@ export function TeachDraftCard({
         </Card>
       )}
 
-      {/* Dữ liệu mẫu — tách đầu vào / đầu ra */}
-      <SampleList
-        title="Dữ liệu đầu vào mẫu"
-        testid="input"
-        emptyHint="Chưa có dữ liệu đầu vào mẫu."
-        samples={inputSamples}
-        busy={busy}
-        onRemoveSample={onRemoveSample}
-      />
-      <SampleList
-        title="Dữ liệu đầu ra mẫu"
-        testid="output"
-        emptyHint="Chưa có dữ liệu đầu ra mẫu."
-        samples={outputSamples}
-        busy={busy}
-        onRemoveSample={onRemoveSample}
-      />
-
-      <Button variant="ghost" data-testid="teach-open-portal" onClick={onOpenPortal}>
-        <ExternalLink className="h-4 w-4" aria-hidden="true" />Mở trên portal
-      </Button>
+      {/* Dữ liệu mẫu — chỉ hiện khối nào có file (ẩn khối rỗng, cùng luật khối "Các bước") */}
+      {inputSamples.length > 0 && (
+        <SampleList
+          title="Dữ liệu đầu vào mẫu"
+          testid="input"
+          emptyHint=""
+          samples={inputSamples}
+          busy={busy}
+          onRemoveSample={onRemoveSample}
+        />
+      )}
+      {outputSamples.length > 0 && (
+        <SampleList
+          title="Dữ liệu đầu ra mẫu"
+          testid="output"
+          emptyHint=""
+          samples={outputSamples}
+          busy={busy}
+          onRemoveSample={onRemoveSample}
+        />
+      )}
     </div>
   );
 }

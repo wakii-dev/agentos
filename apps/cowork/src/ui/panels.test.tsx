@@ -54,6 +54,8 @@ const ipc = vi.hoisted(() => ({
   teachWorkers: vi.fn(),
   teachActivate: vi.fn(),
   teachPropose: vi.fn(() => Promise.resolve({ ok: true })),
+  teachTrial: vi.fn(() => Promise.resolve({ ok: true, data: {} })),
+  artifactDownloadUrl: vi.fn(() => Promise.resolve()),
   // Spec teach-recorded-workflow-e2e R-1/R-6: the live session's host commands.
   teachSessionsMine: vi.fn(() => Promise.resolve({ ok: true, data: [], page: 1, page_size: 20, total: 0 })),
   teachSessionGet: vi.fn((id: string) =>
@@ -745,5 +747,54 @@ describe("Dạy việc", () => {
     fireEvent.click(open);
     // RED when the portal path drifts from nav.ts TEACH_PATH (/workflows/new).
     await waitFor(() => expect(ipc.portalOpen).toHaveBeenCalledWith("/workflows/new/sess_5"));
+  });
+
+  // Helper: một phiên đã dựng đội (có bước) + 1 nhân viên, bắt đầu + render.
+  const builtData = (id: string, extra: Record<string, unknown> = {}) => ({
+    ok: true,
+    data: {
+      session_id: id, name: "Việc", phase: "propose", status: "draft",
+      draft_version: 1, last_event_seq: 0, chat_history: [],
+      team_proposal: { skills: [{ id: "s1", name: "Lấy dữ liệu", skill_type: "fetch" }], ...extra },
+    },
+  });
+  const startBuilt = (id: string) => {
+    ipc.teachStart.mockResolvedValue({ session_id: id, name: "Việc", analyze_status: "ready" });
+    ipc.teachWorkers.mockResolvedValue([{ worker_id: "wrk_1", display_name: "Thủ quỹ", job_role: "", status: "active" }]);
+    render(<TeachPanel />);
+    fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Việc" } });
+    fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mô tả" } });
+    fireEvent.click(screen.getByTestId("teach-start"));
+  };
+
+  it("còn câu hỏi quy tắc chặn → khoá Kích hoạt + hiện lý do; câu hỏi hiện trong khung chat (A3/A1)", async () => {
+    ipc.teachSessionGet.mockResolvedValue(builtData("sess_rq", { rule_questions: [{ question: "Áp lên cột nào?", blocking: true }] }));
+    startBuilt("sess_rq");
+    await waitFor(() => expect(screen.getByTestId("teach-line-question").textContent).toContain("Áp lên cột nào?"));
+    fireEvent.focus(screen.getByTestId("teach-worker"));
+    fireEvent.change(screen.getByTestId("teach-worker"), { target: { value: "wrk_1" } });
+    expect(screen.getByTestId("teach-rulequestion-gate").textContent).toContain("1 câu hỏi về quy tắc");
+    expect((screen.getByTestId("teach-activate") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("sau khi kích hoạt hiện thẻ 'Đã kích hoạt' cạnh nút (D1)", async () => {
+    ipc.teachSessionGet.mockResolvedValue(builtData("sess_act"));
+    ipc.teachActivate.mockResolvedValue({ ok: true, data: { workflow_id: "wf_1" } });
+    startBuilt("sess_act");
+    await waitFor(() => expect(screen.getByTestId("teach-worker")).toBeTruthy());
+    fireEvent.focus(screen.getByTestId("teach-worker"));
+    fireEvent.change(screen.getByTestId("teach-worker"), { target: { value: "wrk_1" } });
+    await waitFor(() => expect((screen.getByTestId("teach-activate") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId("teach-activate"));
+    await waitFor(() => expect(screen.getByTestId("teach-activated").textContent).toContain("Đã kích hoạt"));
+  });
+
+  it("chạy thử (tùy chọn) Mode A → gọi host teach_trial + hiện kết quả; không chạy vẫn kích hoạt được (F)", async () => {
+    ipc.teachSessionGet.mockResolvedValue(builtData("sess_tr"));
+    ipc.teachTrial.mockResolvedValue({ ok: true, data: { overall_status: "pass", results: [{ skill_id: "s1", skill_name: "Lấy dữ liệu", status: "pass", output_summary: "12 dòng" }] } });
+    startBuilt("sess_tr");
+    fireEvent.click(await screen.findByTestId("teach-trial-run"));
+    await waitFor(() => expect(ipc.teachTrial).toHaveBeenCalledWith("sess_tr"));
+    await waitFor(() => expect(screen.getByTestId("teach-trial-overall").textContent).toContain("các bước đều chạy được"));
   });
 });

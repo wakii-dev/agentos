@@ -12,13 +12,14 @@
 
 use tauri::Manager as _;
 use tauri_plugin_dialog::DialogExt as _;
+use tauri_plugin_opener::OpenerExt as _;
 
 use crate::chat;
 use crate::files::OfferedFile;
 use crate::ipc::{IpcError, StreamHandle, new_stream_id, webview_sink};
 use crate::teach::{
     self, TeachActivateInput, TeachAttachment, TeachSession, TeachWorker, activate_segments,
-    chat_segments, propose_segments, start_segments, undo_segments,
+    chat_segments, propose_segments, start_segments, trial_segments, undo_segments,
 };
 use crate::{HostState, MAIN_WINDOW};
 
@@ -406,4 +407,64 @@ pub async fn teach_propose(
         )?
         .json(&serde_json::json!({}));
     Ok(state.core().json("teach.propose", request).await?)
+}
+
+/// `teach_trial` — chạy thử (tùy chọn) trên dữ liệu mẫu, Mode A.
+///
+/// `POST /teach/{session_id}/trial` body `{"mode":"sample"}`. Mode A kiểm nhanh
+/// op-chain trên mẫu, KHÔNG bị publish-gate (spec cowork-teach-trial-preview R-F1):
+/// người dùng xem trước kết quả trước khi kích hoạt, không chạy cũng không sao.
+/// Trả nguyên envelope `{ok,data}` — webview chiếu qua `teachTrialModel`.
+#[tauri::command]
+pub async fn teach_trial(
+    state: tauri::State<'_, HostState>,
+    session_id: String,
+) -> Result<serde_json::Value, IpcError> {
+    let session_id = crate::http::safe_id("session_id", &session_id)?;
+    let bearer = state.bearer().await?;
+    let segments = trial_segments(&session_id);
+    let request = state
+        .core()
+        .request(
+            reqwest::Method::POST,
+            &segments.iter().map(String::as_str).collect::<Vec<_>>(),
+            &bearer,
+            &teach::with_door(&[]),
+        )?
+        .json(&serde_json::json!({ "mode": "sample" }));
+    Ok(state.core().json("teach.trial", request).await?)
+}
+
+/// `artifact_download_url` — tải một file kết quả (spec cowork-teach-trial-preview R-E1).
+///
+/// `GET /artifacts/{artifact_id}/download-url` trả JSON `{url, filename}` presigned
+/// (bearer LIVE — tránh token stale, bài học `download-error-ux`). Host MỞ URL đó
+/// bằng system opener, nên URL presigned KHÔNG lọt vào page script (giảm bề mặt
+/// tấn công). `artifact_id` là số nguyên dương — chặn giá trị lạ trước khi gọi.
+#[tauri::command]
+pub async fn artifact_download_url(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, HostState>,
+    artifact_id: i64,
+) -> Result<(), IpcError> {
+    if artifact_id <= 0 {
+        return Err(IpcError::Host("invalid_request:artifact_id".into()));
+    }
+    let bearer = state.bearer().await?;
+    let aid = artifact_id.to_string();
+    let request = state.core().request(
+        reqwest::Method::GET,
+        &["artifacts", &aid, "download-url"],
+        &bearer,
+        &[],
+    )?;
+    let body = state.core().json("artifact.download_url", request).await?;
+    let url = body
+        .get("url")
+        .and_then(serde_json::Value::as_str)
+        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+        .ok_or_else(|| IpcError::Host("artifact_download_url:no_url".into()))?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| IpcError::Host(format!("artifact_download_url:open:{e}")))
 }

@@ -120,3 +120,36 @@ describe("teachDraftView / draftIsEmpty", () => {
     expect(view.understanding.summary).toBe("phẳng");
   });
 });
+
+
+describe("rule_questions (cowork-teach-ux-3 A3)", () => {
+  const withRules = (rule_questions: unknown[]) =>
+    teachDraftView(envelope({
+      analysis: { summary: "x", clarification_needed: ["Ngân hàng nào?"] },
+      team_proposal: { rule_questions },
+    }));
+
+  it("gộp câu hỏi quy tắc CHẶN vào openQuestions (cùng clarification_needed, khử trùng)", () => {
+    const view = withRules([{ question: "Áp lên cột nào?", blocking: true }]);
+    expect(view.understanding.openQuestions).toEqual(["Ngân hàng nào?", "Áp lên cột nào?"]);
+  });
+
+  it("khử trùng khi một câu đến từ cả hai nguồn", () => {
+    const view = withRules([{ question: "Ngân hàng nào?", blocking: true }]);
+    expect(view.understanding.openQuestions).toEqual(["Ngân hàng nào?"]);
+  });
+
+  it("ruleQuestionCount chỉ đếm câu CHẶN, bỏ ghi chú (blocking:false) và câu danh sách (map_step_id)", () => {
+    const view = withRules([
+      { question: "Chặn 1", blocking: true },
+      { question: "Chặn 2" },                       // blocking mặc định (không false) ⇒ chặn
+      { question: "Ghi chú", blocking: false },      // không chặn
+      { question: "Danh sách", blocking: true, map_step_id: "s1" }, // câu của bước lặp
+    ]);
+    expect(view.ruleQuestionCount).toBe(2);
+  });
+
+  it("không có rule_questions → ruleQuestionCount = 0", () => {
+    expect(teachDraftView(envelope({})).ruleQuestionCount).toBe(0);
+  });
+});

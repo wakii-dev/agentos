@@ -28,6 +28,8 @@ export function TeachActivateCard({
   hasSteps,
   canPropose,
   proposing,
+  ruleQuestionCount,
+  activated,
   onPropose,
   onLoadWorkers,
   onWorker,
@@ -45,6 +47,10 @@ export function TeachActivateCard({
   canPropose: boolean;
   /** Đang gọi propose — khoá nút, đổi nhãn. */
   proposing: boolean;
+  /** Số câu hỏi quy tắc chặn còn chờ — > 0 ⇒ khoá Kích hoạt (tránh 422). */
+  ruleQuestionCount: number;
+  /** Đã kích hoạt xong trong lượt này — hiện thẻ xác nhận cạnh nút. */
+  activated: boolean;
   onPropose: () => void;
   onLoadWorkers: () => void;
   onWorker: (value: string) => void;
@@ -213,11 +219,16 @@ export function TeachActivateCard({
         </StepRow>
 
         {/* Bước 4 — Kích hoạt */}
-        <StepRow index={4} title="Kích hoạt" done={false} active={step4Open} locked={!step4Open}>
+        <StepRow index={4} title="Kích hoạt" done={activated} active={step4Open && !activated} locked={!step4Open}>
+          {ruleQuestionCount > 0 && (
+            <p className="mb-2 text-xs text-status-warn" data-testid="teach-rulequestion-gate" role="status">
+              Còn {ruleQuestionCount} câu hỏi về quy tắc chưa trả lời — trả lời trong khung chat rồi tạo lại công việc.
+            </p>
+          )}
           <div className="flex gap-2">
             <Button
               data-testid="teach-activate"
-              disabled={busy || !workerId || !hasSteps || !scheduleChosen(scheduleChoice)}
+              disabled={busy || !workerId || !hasSteps || !scheduleChosen(scheduleChoice) || ruleQuestionCount > 0}
               onClick={onActivate}
             >
               Kích hoạt công việc
@@ -226,6 +237,11 @@ export function TeachActivateCard({
               <Undo2 className="h-4 w-4" aria-hidden="true" />Dạy việc khác
             </Button>
           </div>
+          {activated && (
+            <p className="mt-2 text-xs text-status-ok" data-testid="teach-activated" role="status">
+              ✓ Đã kích hoạt — xem chi tiết trên Portal.
+            </p>
+          )}
         </StepRow>
       </ol>
     </Card>

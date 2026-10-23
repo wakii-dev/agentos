@@ -284,6 +284,17 @@ pub fn activate_segments(session_id: &str) -> Vec<String> {
     ]
 }
 
+/// `POST /teach/{id}/trial` — chạy thử (tùy chọn) trên dữ liệu mẫu. Cowork chỉ
+/// dùng Mode A (`{"mode":"sample"}`): kiểm nhanh op-chain, KHÔNG bị publish-gate,
+/// để người dùng xem trước kết quả trước khi kích hoạt (spec cowork-teach-trial-preview).
+pub fn trial_segments(session_id: &str) -> Vec<String> {
+    vec![
+        TEACH_PREFIX.to_string(),
+        session_id.to_string(),
+        "trial".to_string(),
+    ]
+}
+
 /// `schedule_mode` values the route accepts (`ActivateBody.schedule_mode`).
 pub const SCHEDULE_MODES: &[&str] = &["auto", "manual"];
 
@@ -540,6 +551,9 @@ mod tests {
         // (ADR-0058). Activation must share the one teach prefix.
         assert_eq!(activate_segments("sess_1"), ["teach", "sess_1", "activate"]);
         assert_eq!(activate_segments("s")[0], TEACH_PREFIX);
+        // Chạy thử (tùy chọn) dùng chung prefix /teach — không mở đường thứ hai.
+        assert_eq!(trial_segments("sess_1"), ["teach", "sess_1", "trial"]);
+        assert_eq!(trial_segments("s")[0], TEACH_PREFIX);
     }
 
     #[test]

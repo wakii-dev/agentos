@@ -164,6 +164,8 @@ export const IPC_COMMANDS = [
   "teach_workers",
   "teach_activate",
   "teach_propose",
+  "teach_trial",
+  "artifact_download_url",
   "teach_sessions_mine",
   "teach_session_get",
   "teach_events_subscribe",
@@ -377,9 +379,7 @@ export async function onDeviceEvent(
 }
 
 /** "Cần đăng nhập …" — a shift waiting for a person. */
-export async function onDeviceNotice(
-  handler: (notice: DeviceNotice) => void,
-): Promise<UnlistenFn> {
+export async function onDeviceNotice(handler: (notice: DeviceNotice) => void): Promise<UnlistenFn> {
   return await listen<DeviceNotice>(NOTICE_EVENT, (event) => handler(event.payload));
 }
 

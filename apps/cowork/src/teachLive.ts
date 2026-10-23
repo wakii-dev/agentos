@@ -32,6 +32,8 @@ export type TeachLine = {
   readonly text: string;
   /** A `run_result` (or other) card a stored turn carries. */
   readonly card: RunResultCard | null;
+  /** Bóng câu hỏi còn chờ (tô màu cảnh báo); mặc định là bóng thường. */
+  readonly kind?: "question";
 };
 
 export type TeachLiveState = {
@@ -216,20 +218,25 @@ export function teachLiveReducer(state: TeachLiveState, action: TeachLiveAction)
   }
 }
 
-/** What the conversation shows: stored turns, the system's current understanding
- * (a DERIVED bubble — not a stored turn), then this door's not-yet-stored ones. */
+/** What the conversation shows: stored turns, the questions still waiting for the
+ * person (DERIVED bubbles — not stored turns), then this door's not-yet-stored ones. */
 export function visibleLines(state: TeachLiveState): TeachLine[] {
-  // R-2 (cowork-teach-ux): show "what the system understood" as an assistant
-  // bubble in the FLOW, so a person reads request→understanding→reply without
-  // leaving to the draft panel. It is DERIVED from the draft (not a chat_turn):
-  // keyed by the summary text so a reload does not duplicate it, and a changed
-  // summary replaces it. Never written to `lines`/`chat_history` (no undo/resume
-  // drift), never sent to the server.
-  const summary = state.draft.understanding.summary.trim();
-  const understanding: TeachLine[] = summary
-    ? [{ key: `understanding:${summary}`, who: "tim" as const, text: `Em hiểu việc của anh chị là: ${summary}`, card: null }]
-    : [];
+  // A (cowork-teach-ux-3): the hỏi–đáp lives in the chat, not a side panel. Each
+  // open question (analysis clarification + blocking rule-question) shows as a
+  // highlighted assistant bubble IN the flow, so the person reads it and answers
+  // right here. DERIVED from the draft (not a chat_turn): keyed by its text so a
+  // reload does not duplicate it, and an answered question disappears when the
+  // draft no longer carries it. Never written to `lines`/`chat_history`, never
+  // sent to the server. The old "Em hiểu việc…" summary bubble is gone (it lived
+  // in two places and drifted downward on every new turn — #1).
+  const questions: TeachLine[] = state.draft.understanding.openQuestions.map((q) => ({
+    key: `question:${q}`,
+    who: "tim" as const,
+    text: q,
+    card: null,
+    kind: "question" as const,
+  }));
   const pending = state.pendingMine.map((text, i) => ({ key: `pending:${i}`, who: "me" as const, text, card: null }));
   const tim = state.streaming?.text ? [{ key: "pending:tim", who: "tim" as const, text: state.streaming.text, card: null }] : [];
-  return [...state.lines, ...understanding, ...pending, ...tim];
+  return [...state.lines, ...questions, ...pending, ...tim];
 }

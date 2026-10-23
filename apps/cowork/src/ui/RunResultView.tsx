@@ -27,7 +27,14 @@ export function countLabel(key: string): string {
 
 const NUMBER = new Intl.NumberFormat("vi-VN");
 
-export function RunResultView({ card }: { card: RunResultCard }) {
+export function RunResultView({
+  card,
+  onDownload,
+}: {
+  card: RunResultCard;
+  /** Tải một file kết quả theo `artifact_id` (chỉ hiện nút khi có). */
+  onDownload?: (artifactId: number) => void;
+}) {
   const counts = Object.entries(card.numbers.counts);
   return (
     <Card className="p-4">
@@ -68,7 +75,19 @@ export function RunResultView({ card }: { card: RunResultCard }) {
           <ul className="flex flex-col gap-1" data-testid="run-result-artifacts">
             {card.artifacts.map((file) => (
               <li key={file.artifact_id} className="flex items-center gap-1.5 text-sm text-ink">
-                <FileSpreadsheet className="h-4 w-4 text-muted" aria-hidden="true" />{file.name}
+                <FileSpreadsheet className="h-4 w-4 text-muted" aria-hidden="true" />
+                {onDownload ? (
+                  <button
+                    type="button"
+                    data-testid="run-result-download"
+                    onClick={() => onDownload(file.artifact_id)}
+                    className="rounded text-accent underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    Tải {file.name}
+                  </button>
+                ) : (
+                  file.name
+                )}
               </li>
             ))}
           </ul>

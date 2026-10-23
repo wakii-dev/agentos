@@ -33,6 +33,8 @@ fn main() {
             "teach_workers",
             "teach_activate",
             "teach_propose",
+            "teach_trial",
+            "artifact_download_url",
             "teach_sessions_mine",
             "teach_session_get",
             "teach_events_subscribe",

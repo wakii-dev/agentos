@@ -60,7 +60,7 @@ from ._rule_evidence import (  # noqa: F401 — re-exported (one reader, split f
     CREATE_KEYS, OPERATORS, RULE_REQUIREMENTS, RULE_TYPES, UNARY, requirement, rule_evidence,
     strings)
 from ._text_provenance import (  # noqa: F401 — re-exported (one parser, moved R5)
-    header_cells, header_line, instruction_text, text_provenance)
+    clip_on_word_boundary, header_cells, header_line, instruction_text, text_provenance)
 
 #: Analysis op kinds that are RULES on one table (the ones the composer may hold).
 RULE_OP_KINDS: frozenset[str] = frozenset({"transform", "detect", "aggregate"})
@@ -72,7 +72,7 @@ RUN_DATE = "RUN_DATE"
 MIN_QUOTE_WORDS = 2
 #: Check roles (``business_rules[].check.column_role``) resolve to a real column at synthesis.
 _CHECK_ROLES = frozenset({"amount_diff", "amount", "date", "count"})
-_QUOTE_CHARS = 120
+_QUOTE_CHARS = 200
 _VERSION = 1
 
 _SEGMENT_RE = re.compile(r"\.\.\.|…")
@@ -228,7 +228,7 @@ def rule_issues(op: Mapping[str, Any], known: _Known) -> list[dict[str, str]]:
 
 def question_for(op: Mapping[str, Any], issue: Mapping[str, str]) -> str:
     """ONE question for the person (persona copy: em / anh chị), keyed by the issue."""
-    q = " ".join(str(op.get("quote") or op.get("description") or "").split())[:_QUOTE_CHARS]
+    q = clip_on_word_boundary(op.get("quote") or op.get("description") or "", _QUOTE_CHARS)
     code = issue.get("code")
     if code == "column_unknown":
         return (f"Quy tắc “{q}”: em chưa thấy cột “{issue.get('column')}” trong dữ liệu — "

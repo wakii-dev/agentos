@@ -476,6 +476,8 @@ pub fn run() {
             ipc_teach::teach_workers,
             ipc_teach::teach_activate,
             ipc_teach::teach_propose,
+            ipc_teach::teach_trial,
+            ipc_teach::artifact_download_url,
             ipc_teach_live::teach_sessions_mine,
             ipc_teach_live::teach_session_get,
             ipc_teach_live::teach_events_subscribe,

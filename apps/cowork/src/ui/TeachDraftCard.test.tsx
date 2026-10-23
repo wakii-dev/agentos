@@ -1,7 +1,7 @@
 /**
- * TeachDraftCard (spec cowork-teach-draft-samples R-3/R-4): ba khối hiểu việc /
- * các bước / file mẫu, nút gỡ file mẫu (có aria-label), nút mở portal, và trạng
- * thái rỗng không bịa.
+ * TeachDraftCard (cowork-teach-ux-3 A2/B1/B2): khối các bước + dữ liệu mẫu
+ * (hỏi–đáp đã chuyển sang khung chat), nút gỡ file mẫu (aria-label), nút "Sửa
+ * chi tiết trên Portal" ở header, ẩn khối rỗng, trạng thái rỗng không bịa.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -31,11 +31,11 @@ const DRAFT = teachDraftView({
 });
 
 describe("TeachDraftCard", () => {
-  it("hiện ba khối hiểu việc / các bước / dữ liệu mẫu (tách đầu vào & đầu ra)", () => {
+  it("hiện khối các bước + dữ liệu mẫu (tách đầu vào & đầu ra); hỏi–đáp đã về chat nên KHÔNG còn khối hiểu việc", () => {
     render(
       <TeachDraftCard draft={DRAFT} busy={false} onRemoveSample={vi.fn()} onOpenPortal={vi.fn()} />,
     );
-    expect(screen.getByTestId("teach-understanding").textContent).toContain("đối soát sổ phụ MB");
+    expect(screen.queryByTestId("teach-understanding")).toBeNull();
     expect(screen.getByTestId("teach-steps").textContent).toContain("Lấy sổ phụ");
     expect(screen.getByTestId("teach-samples-input").textContent).toContain("sao-ke.xlsx");
     expect(screen.getByTestId("teach-samples-output").textContent).toContain("ket-qua.xlsx");
@@ -89,7 +89,7 @@ describe("TeachDraftCard", () => {
     expect(screen.queryByText("Các bước sẽ làm")).toBeNull();
   });
 
-  it("khối đầu ra rỗng hiện trạng thái 'chưa có' (R-5)", () => {
+  it("khối đầu ra rỗng bị ẩn hẳn (B2), khối đầu vào vẫn hiện", () => {
     const inputOnly = teachDraftView({
       ok: true,
       data: {
