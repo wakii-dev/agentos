@@ -2,8 +2,8 @@
 
 PostgreSQL is the only supported dialect.
 
-Context7-verified: psycopg 3.2.10 — uses psycopg.connect() with
-row_factory=psycopg.rows.dict_row (current stable API, not deprecated).
+Connects through ``db_pool.direct_connect`` (TD-0274) so the connection carries the
+app session timeouts; ``row_factory=psycopg.rows.dict_row`` as before.
 """
 from __future__ import annotations
 
@@ -18,9 +18,10 @@ def connect(url: str) -> Any:
             "AGENTOS_DB_URL must be a postgresql:// URL. "
             f"Got: {url!r}"
         )
-    import psycopg
     from psycopg.rows import dict_row
-    return psycopg.connect(url, row_factory=dict_row)
+
+    from services.runtime.db_pool import direct_connect
+    return direct_connect(url, row_factory=dict_row)
 
 
 def dialect_of(conn: Any) -> str:

@@ -23,14 +23,9 @@ to break DB access. Therefore:
 
 COMMIT SEMANTICS
 ================
-The legacy ``with psycopg.connect(...) as con: ...`` and ``PgConnMixin._conn()``
-both rely on **commit-on-clean-exit** (psycopg's Connection context manager commits
-when the block exits without an exception, rolls back on exception). ``psycopg_pool``
-``pool.connection()`` provides the SAME guarantee (verified via psycopg docs: "Transactions
-are committed or rolled back upon exiting the connection context"). To be defensive we
-also issue an explicit ``conn.commit()`` on clean exit of the pooled path — this is
-idempotent (a no-op if the pool's context already committed) and guarantees a write is
-never silently lost even if a future psycopg_pool version changed that default.
+Both paths commit on clean exit and roll back on exception (psycopg's Connection CM and
+``pool.connection()`` alike). The pooled path also issues an explicit, idempotent
+``conn.commit()`` so a write is never silently lost if a future psycopg_pool changed that.
 """
 from __future__ import annotations
 
@@ -54,8 +49,7 @@ APPLICATION_NAME = "agentos-runtime"
 _pools: dict[str, Any] = {}
 _pools_lock = threading.Lock()
 
-# Warn at most once that pooling is unavailable, to avoid log spam on the hot path.
-_warned_unavailable = False
+_warned_unavailable = False  # warn once that pooling is unavailable (no log spam)
 
 
 def _pool_acquire_errors() -> tuple[type[BaseException], ...]:
@@ -286,23 +280,29 @@ def _dsn_host(dsn: str) -> str:
         return "?"
 
 
-@contextmanager
-def _direct_connection(dsn: str) -> Iterator[Any]:
-    """The legacy direct-connect path — the bulletproof fallback.
-
-    Byte-for-byte the semantics of ``with psycopg.connect(dsn, row_factory=dict_row)``
-    that the runtime + registry stores relied on: commit on clean exit, rollback on
-    exception, always close. No dependency on the pool whatsoever."""
+def direct_connect(dsn: str, **kw: Any) -> Any:
+    """THE unpooled connect (TD-0274): ``_connect_kwargs`` (application_name + session
+    timeouts + PgBouncer fix) on the marker-stripped DSN. ``kw`` overrides defaults
+    (row_factory/autocommit…) so call sites keep their semantics; ``options`` is
+    refused (it would drop the timeouts). Caller owns/closes the connection.
+    ``test_db_pool_routed_sites`` fails on any other raw connect in ``services/``."""
     import psycopg
 
-    # Set application_name on the fallback too (psycopg passes unknown kwargs to libpq):
-    # this direct path is exactly what runs during a PG-instability incident, so its
-    # backends must stay attributable. ``_connect_kwargs`` also carries the session
-    # timeouts + prepare_threshold=None behind PgBouncer (T-3; marker stripped first).
     from .db_scaling import split_pgbouncer_marker
 
-    clean_dsn = split_pgbouncer_marker(dsn)[0]
-    con = psycopg.connect(clean_dsn, **_connect_kwargs(dsn))
+    if "options" in kw:
+        raise ValueError("direct_connect: 'options' would drop the session timeouts")
+    kwargs = _connect_kwargs(dsn)
+    kwargs.update(kw)
+    return psycopg.connect(split_pgbouncer_marker(dsn)[0], **kwargs)
+
+
+@contextmanager
+def _direct_connection(dsn: str) -> Iterator[Any]:
+    """The bulletproof fallback: commit on clean exit, rollback on exception, always
+    close — no pool dependency. Via :func:`direct_connect`, so the path that runs
+    during a PG incident stays attributable and carries the session timeouts."""
+    con = direct_connect(dsn)
     try:
         yield con
         con.commit()
