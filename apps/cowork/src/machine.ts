@@ -155,12 +155,12 @@ export function isRecordingStarted(payload: unknown): boolean {
 export function describeRecordStart(payload: unknown, startUrl: string): string {
   const typed = startUrl.trim();
   if (!typed) {
-    return "Chrome đã mở một tab mới — gõ địa chỉ trang cần làm, rồi làm như thường. Bấm “Dừng ghi” khi xong.";
+    return "Trình duyệt đã mở một tab mới — gõ địa chỉ trang cần làm, rồi làm như thường. Bấm “Dừng ghi” khi xong.";
   }
   const reported = (payload as { url?: unknown } | null)?.url;
   const opened =
     typeof reported === "string" && /^https?:\/\//.test(reported) ? reported : typed;
-  return `Đã mở ${opened} trong tab mới của Chrome. Làm như thường rồi bấm “Dừng ghi”.`;
+  return `Đã mở ${opened} trong tab mới của trình duyệt. Làm như thường rồi bấm “Dừng ghi”.`;
 }
 
 /** The kind of a recorded step, in the person's words; unknown kinds say nothing. */
@@ -197,7 +197,7 @@ export function describeRecordProgress(progress: {
 
 /** Why a recording ended before "Dừng ghi", keyed by the host's stop `notice`. */
 const ENDED_EARLY_TEXT: Record<string, string> = {
-  canceled_by_user: "Anh chị đã huỷ ghi trên Chrome",
+  canceled_by_user: "Anh chị đã huỷ ghi trên trình duyệt",
   tab_closed: "Tab đang ghi đã bị đóng",
 };
 

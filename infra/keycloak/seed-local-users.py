@@ -51,7 +51,7 @@ DEFAULT_PASSWORD = "demo"           # LOCAL dev credential, same roster as v2
 BANNED_TOKEN = "agentops"           # v2 — never touch it from here
 #: Hosts an explicit --url may use. Loopback is deliberately absent: a tunnel we did
 #: not open ourselves is unverifiable, so it is refused.
-ALLOWED_URL_HOSTS = ("agentos.test", "agentos.localhost")
+ALLOWED_URL_HOSTS = ("agentos.test",)
 ALLOWED_URL_SUFFIX = "." + INFRA_NS + ".svc.cluster.local"
 #: Attribute keys a HUMAN seed user may never carry (service-principal identity).
 FORBIDDEN_USER_ATTRS = ("worker_id", "worker-id")
@@ -421,14 +421,13 @@ def verify(kc: KC, realm: str, specs: list) -> None:
         tenant, want = user_chain_paths(kc, realm, uid), ["/chains/" + chain_of(spec, fail)]
         if tenant != want:
             problems.append("%s: chain groups %s, expected exactly %s" % (username, tenant, want))
-    total = len(kc.get("/admin/realms/%s/users?max=500" % realm) or [])
-    if total != len(specs):
-        problems.append("realm has %d users, expected exactly %d (duplicate or stray account?)"
-                        % (total, len(specs)))
+    # SUPERSET (TD-1146): shared kind ⇒ other branches/ETL add users; reported, never failed/deleted.
+    extra = max(len(kc.get("/admin/realms/%s/users?max=500" % realm) or []) - len(specs), 0)
     if problems:
         fail("verify FAILED:\n  - " + "\n  - ".join(problems))
-    log("verify OK — %d users, roles+groups+attributes match the source, no %s attribute"
-        % (total, "/".join(FORBIDDEN_USER_ATTRS)))
+    log("verify OK — %d seed users match the source (roles+groups+attributes, no %s "
+        "attribute); %d other account(s) in the realm left untouched"
+        % (len(specs), "/".join(FORBIDDEN_USER_ATTRS), extra))
 
 
 def main() -> None:

@@ -27,7 +27,7 @@
 | 8 | Ingress · mạng · bảo mật |
 | 9 | Checklist DevOps theo thứ tự |
 | 10 | Việc cần quyết / thiếu thông tin |
-| 11 | Lệnh vận hành hay dùng |
+| 11 | Lệnh vận hành hay dùng · 11.1 sandbox local: issuer, CA local, máy thử Windows |
 | 12 | Nguồn đã kiểm + các điểm ước tính |
 
 ---
@@ -689,6 +689,50 @@ kubectl -n agentos exec deploy/agentos-worker -- sh -c 'echo $LLM_BASE_URL_GUARD
 
 > `scripts/deploy-fast.sh` và `install-all.sh` đều **từ chối chạy** nếu tên cluster/namespace/context/image chứa chữ `agentops` — v2 không bao giờ là mục tiêu.
 > `scripts/deploy/{preflight,deploy-prod,rollback-prod,smoke-prod,render-helm}.sh` dành cho cụm prod thật (ESO, realm/S3 thật); **không chạy local**. Lưu ý các script này còn default namespace theo tên cũ (`ho-agentos`/`ho-agentos-infra`) ⇒ phải truyền `APP_NAMESPACE=agentos INFRA_NAMESPACE=agentos-infra`.
+
+### 11.1 Sandbox local: issuer, CA local, máy thử Windows (spec `cowork-windows` R-8)
+
+**Một issuer duy nhất cho toàn realm local:** `https://agentos.test:8443/auth/realms/agentos`.
+
+| Chỗ đặt | Giá trị |
+|---|---|
+| `infra/helm/bootstrap/install-all.sh` | `KC_PUBLIC_BASE` mặc định `https://agentos.test:8443/auth` ⇒ realm `frontendUrl` ⇒ `iss` của mọi token (Cowork PKCE, ROPC `/api/auth/login`, BFF) |
+| `infra/helm/agentos-{api,worker}/values-local.yaml` | `AGENTOS_KEYCLOAK_ISSUER` |
+| `infra/helm/agentos-bff/values-local.yaml` | `AGENTOS_BFF_OIDC_ISSUER` |
+| `infra/helm/agentos-mcp-gateway/values-local.yaml` | `jwtAuth.issuer` |
+| `infra/k8s/local/keycloak-ingress.yaml` | `/auth/{realms,resources,js}` chỉ trên host `agentos.test` (đã bỏ host `agentos.localhost`) |
+
+Năm chỗ trên phải **giống từng byte** — lệch một chỗ là `401 Invalid issuer` trên mọi endpoint (TD-0426). Trước đây issuer là `agentos.localhost`; đã bỏ vì Windows ép mọi tên `*.localhost` về loopback **của chính máy Windows**, nên trình duyệt trên máy thử bị đưa sang sai máy khi cụm kind chạy trên Mac.
+
+**Hệ quả trên Mac (TD-0469):** trình duyệt hệ thống phải phân giải được `agentos.test` (vốn đã cần cho Portal). Cần dòng `127.0.0.1 agentos.test s3.agentos.test` trong `/etc/hosts` (cần sudo). Máy không có dòng này sẽ không mở được trang đăng nhập Keycloak — **chưa kiểm trên các máy dev hiện có**. `curl`/script vẫn dùng được `--resolve agentos.test:8443:127.0.0.1`.
+
+**CA local — `scripts/local-ca.sh`:**
+
+| Lệnh | Việc làm |
+|---|---|
+| `scripts/local-ca.sh generate` | Chỉ tạo file: CA ở `~/.agentos/local-ca/` (thư mục 0700, khoá 0600, **ngoài repo**; chạy lại thì **dùng lại** CA), leaf 397 ngày cho `agentos.test`, `s3.agentos.test`, `agentos.localhost` (tự cấp lại khi thiếu SAN / sắp hết hạn 30 ngày), xuất `local-ca.cer` (DER, chỉ phần public) + in SHA-256 fingerprint |
+| `scripts/local-ca.sh apply` | `generate` + secret TLS `agentos-infra/agentos-local-tls` trên context `kind-agentos` (từ chối mọi tên chứa `agentops`), rồi kiểm controller ingress-nginx có cờ `--default-ssl-certificate=agentos-infra/agentos-local-tls` |
+| `LOCAL_CA_DIR=<dir>` | Đổi chỗ để CA (từ chối nếu nằm trong repo) — dùng để thử `generate` vào thư mục tạm |
+
+`install-all.sh` (bước 4) gọi `local-ca.sh apply` **trước** khi cài ingress-nginx và truyền `controller.extraArgs.default-ssl-certificate`. Không ingress app nào có khối `tls:`, nên mọi host trên controller dùng chứng chỉ mặc định này. Trên Mac, tin CA hay không là tuỳ (host process của Cowork kênh local vẫn giữ ngoại lệ sandbox); để `curl` kiểm chứng chỉ thật:
+
+```bash
+curl --cacert ~/.agentos/local-ca/ca.crt --resolve agentos.test:8443:127.0.0.1 \
+  https://agentos.test:8443/api/healthz                     # không -k
+curl -sk --resolve agentos.test:8443:127.0.0.1 \
+  https://agentos.test:8443/auth/realms/agentos/.well-known/openid-configuration \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["issuer"])'
+#   → https://agentos.test:8443/auth/realms/agentos
+```
+
+**Máy thử Windows (bước HUMAN — agent không được làm):**
+
+1. Chép `~/.agentos/local-ca/local-ca.cer` sang máy Windows, đối chiếu SHA-256 fingerprint mà `local-ca.sh` in ra, rồi nhập vào kho của **người dùng hiện tại** (Windows hiện hộp xác nhận):
+   `Import-Certificate -FilePath .\local-ca.cer -CertStoreLocation Cert:\CurrentUser\Root`
+2. Thêm vào `C:\Windows\System32\drivers\etc\hosts` (cần admin): `<IP LAN của Mac> agentos.test s3.agentos.test`.
+3. Kiểm: `Invoke-WebRequest https://agentos.test:8443/api/healthz -UseBasicParsing` ⇒ `200`, **không** tắt kiểm chứng chỉ.
+
+**Cổng 8443 từ LAN (chưa kiểm):** `infra/kind/cluster.yaml` không đặt `listenAddress` cho `extraPortMappings`, nên kind publish `0.0.0.0:8443` (theo ghi chú trong `keycloak-ingress.yaml`, đã thấy qua `docker ps`) ⇒ máy khác trong LAN gọi được tới Mac. macOS Application Firewall có thể chặn/hỏi cho kết nối vào Docker Desktop — **chưa kiểm**; nếu Windows không tới được, kiểm System Settings → Network → Firewall trước. Hệ quả bảo mật: ingress local (Portal, API, trang login Keycloak) lộ ra LAN; admin console Keycloak vẫn không được route (allowlist trong `keycloak-ingress.yaml`).
 
 ---
 

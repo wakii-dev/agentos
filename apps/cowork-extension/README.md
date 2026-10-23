@@ -20,6 +20,7 @@ spec `docs/specs/v3-device-execution.html` (O-2, O-3, O-4).
 | `src/replay.ts` | chạy lại: bỏ qua phần đăng nhập, click/nhập/chọn thật, phát hiện `login_required`, chờ tải xong |
 | `src/downloads.ts` | nơi duy nhất dùng `chrome.downloads` — chỉ lấy **tên** file |
 | `src/sw.ts` | service worker: nhận frame host → làm → trả đúng một `*.done` |
+| `scripts/package.mjs` | đóng gói `dev.zip` (có `key`) + `store.zip` (bỏ `key`) — mục *ID cố định* |
 
 ## Lệnh
 
@@ -28,32 +29,93 @@ cd apps/cowork-extension
 npm install
 npm run typecheck && npm run lint && npx vitest run && npm run build
 # → dist/  (Chrome: chrome://extensions → Developer mode → Load unpacked → chọn dist/)
+npm run package   # → build/package/{dev,store}.zip (build/ bị .gitignore toàn repo)
 ```
+
+## ID cố định (R-3, spec `cowork-windows` §Design 4)
+
+- `manifest.json` có `key` = public key RSA (DER, base64 một dòng) ⇒ mọi lần
+  *Load unpacked*, trên mọi máy, ra **cùng một ID**: `ljgmklfooocbibfinifilbonbheiopkh`.
+- Cách Chrome/Edge tính ID: SHA-256(DER của `key`) → lấy 32 ký tự hex đầu → đổi
+  `0-f` thành `a-p`. Tự kiểm:
+  `node -e 'const m=require("./manifest.json");console.log([...require("crypto").createHash("sha256").update(Buffer.from(m.key,"base64")).digest("hex").slice(0,32)].map(c=>String.fromCharCode(97+parseInt(c,16))).join(""))'`
+- `tests/extension-id.test.ts` ghim ID này (đỏ khi gỡ/đổi `key`). Host ghim cùng ID
+  trong `release_channel::EXTENSION_IDS` + `allowed_origins`; đối chiếu ID ↔ kênh ở
+  `build.rs` của host (T-8).
+- **Key hiện tại là khoá DEV** (AD-2). Private key không bao giờ vào repo (`*.pem` bị
+  `.gitignore`). Khoá chính thức do B sinh, giữ ở Vault (D-3, đề xuất
+  `kv/agentos/cowork/extension-key`). Khi khoá chính thức về — **một commit**: thay
+  `key`, sửa `EXPECTED_ID` trong `tests/extension-id.test.ts`, sửa `extension_ids` của
+  mọi kênh `apps/cowork/release-channels/*.json`. Đổi lệch một chỗ ⇒ test/build đỏ.
+- **Key là public ⇒ ID là định danh, không phải xác thực.** Máy bật Developer mode
+  nạp được bản unpacked cùng ID. Tầng chặn thật: host chỉ relay frame đã validate,
+  không cấp token/URL cho tiện ích, job do server ký + policy pack kiểm (ADR-0083).
+
+### Đóng gói cho store — `npm run package`
+
+| File | `key` | Dùng cho |
+|---|---|---|
+| `build/package/dev.zip` | có | phát nội bộ / lane, cùng ID với Load unpacked |
+| `build/package/store.zip` | **không** | lần upload Chrome Web Store / Edge Add-ons |
+
+Hai điểm **unverified** (§Design 4): store có nhận `key` trong manifest không; và giữ
+ID của mình ở lần upload đầu bằng cách đặt `key.pem` ở gốc zip. Chỉ pipeline mới đặt
+`COWORK_EXTENSION_STORE_KEY_PEM_FILE=<file tạm lấy từ Vault>` ⇒ `store.zip` có thêm
+`key.pem` (file 0600, upload xong xoá). Không đặt biến ⇒ `store.zip` không có khoá nào.
+Nếu store không giữ ID: dùng ID store cấp, cập nhật `extension_ids` của kênh
+(`browser:"chrome"|"edge"`, `source:"store"`); ID unpacked (dev) vẫn khác ID store.
+Edge Add-ons tự cấp ID riêng (unverified là có điều khiển được hay không).
+
+## Triển khai cho IT (Windows, R-11)
+
+**Đường chính — force-install theo ID store** (GPO/Intune; người dùng không làm gì):
+
+| Trình duyệt | Policy `ExtensionInstallForcelist` (một dòng) |
+|---|---|
+| Chrome | `<id_chrome>;https://clients2.google.com/service/update2/crx` |
+| Edge | `<id_edge>;https://edge.microsoft.com/extensionwebstorebase/v1/crx` |
+
+> ⚠️ `<id_chrome>` / `<id_edge>` **CHƯA CÓ** — chờ item store (unlisted) được duyệt.
+> Lấy từ `extension_ids` (`source:"store"`) của kênh tương ứng khi đã có; đừng điền ID dev.
+
+**Tắt Developer mode** (một phần mô hình đe doạ — key là public, xem *ID cố định*):
+policy `ExtensionDeveloperModeSettings = 1` (Disallow; Chrome — đã kiểm tài liệu policy
+Chrome Enterprise). Edge: cùng tên policy — unverified, kiểm trong tài liệu Edge trước
+khi áp.
+
+**Dự phòng khi không có IT:** bộ cài Cowork (`--register-native-host`, T-8) ghi khoá
+external-extension `HKCU\Software\Google\Chrome\Extensions\<id_chrome>` và
+`HKCU\Software\Microsoft\Edge\Extensions\<id_edge>` với `update_url` = URL store ở bảng
+trên ⇒ mở trình duyệt, người dùng bấm **"Bật"** một lần. Kênh chưa có ID store ⇒ không
+ghi khoá. Nhánh HKCU unverified (tài liệu chỉ nêu HKLM); không đọc được thì bộ cài dùng
+HKLM qua đường leo quyền. Gỡ Cowork ⇒ khoá bị xoá.
+
+**Dev / lane:** *Load unpacked* `dist/` (Developer mode bật) — ID vẫn là ID cố định ở trên.
 
 ## Cài để chạy E2E trên máy thật (macOS)
 
 1. **Build extension** → `npm run build` (ra `dist/`).
 2. **Nạp unpacked**: `chrome://extensions` → bật *Developer mode* → *Load unpacked* →
-   chọn `apps/cowork-extension/dist`. Copy **ID extension** vừa hiện.
-3. **Cài native host manifest** (Chrome chỉ nói chuyện với host nó tự khởi chạy):
+   chọn `apps/cowork-extension/dist`. ID hiện ra phải là `ljgmklfooocbibfinifilbonbheiopkh`
+   (ID cố định — khác ⇒ `dist/manifest.json` thiếu `key`, build lại).
+3. **Đăng ký native host** (Chrome/Edge chỉ nói chuyện với host chúng tự khởi chạy). Chính binary ghi
+   manifest (UTF-8 không BOM) cho cả Chrome lẫn Edge — không sửa tay template:
 
    ```bash
-   EXT_ID=<id vừa copy>
-   HOST_BIN="$PWD/../cowork/src-tauri/target/debug/cowork"   # hoặc /Applications/RAI Cowork.app/Contents/MacOS/cowork
-   DEST="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-   mkdir -p "$DEST"
-   sed -e "s#REPLACE_WITH_EXTENSION_ID#$EXT_ID#" \
-       -e "s#/Applications/RAI Cowork.app/Contents/MacOS/cowork#$HOST_BIN#" \
-       native-messaging/vn.frt.raicowork.host.json > "$DEST/vn.frt.raicowork.host.json"
+   ../cowork/src-tauri/target/debug/cowork --register-native-host   # hoặc scripts/cowork/install-native-host.sh
    ```
 
-   Edge: đổi `Google/Chrome` → `Microsoft Edge`. Linux: `~/.config/google-chrome/NativeMessagingHosts/`.
-   Windows: file ở đâu cũng được + registry key
-   `HKCU\Software\Google\Chrome\NativeMessagingHosts\vn.frt.raicowork.host` trỏ tới file.
-4. **Ghim extension cho host** (tuỳ chọn, chặt hơn): chạy app với
-   `AGENTOS_COWORK_EXTENSION_ID=$EXT_ID` — host từ chối mọi origin khác.
+   macOS: `~/Library/Application Support/{Google/Chrome,Microsoft Edge}/NativeMessagingHosts/`.
+   Windows: bộ cài NSIS tự gọi lệnh này (HKCU `…\Google\Chrome\…` + `…\Microsoft\Edge\NativeMessagingHosts\vn.frt.raicowork.host`);
+   policy `NativeMessagingUserLevelHosts=0` ⇒ exit 3 `needs_machine_registration`, IT chạy lại
+   `cowork.exe --register-native-host --machine` với quyền admin. `native-messaging/vn.frt.raicowork.host.json` chỉ là mẫu.
+4. **Ghim extension cho host**: host đã ghim ID theo kênh (`release_channel::EXTENSION_IDS`);
+   env `AGENTOS_COWORK_EXTENSION_ID` chỉ còn tác dụng ở bản build sandbox (`cowork_sandbox`).
 5. **Mở RAI Cowork**, đăng nhập, bấm **Liên kết máy này**, rồi thẻ **Máy này** →
    *Bắt đầu ghi*. Thẻ sẽ hiện “đã nối tiện ích trình duyệt” khi bridge thông.
+
+**Gỡ native host:** `cowork --unregister-native-host` xoá manifest host (macOS: khỏi
+`~/Library/Application Support/{Google/Chrome,Microsoft Edge}/NativeMessagingHosts/`; Windows: bộ gỡ cài tự gọi).
 
 > Chrome hiện thanh **“… đang gỡ lỗi trình duyệt này”** khi replay/record — **có chủ đích**:
 > người dùng phải thấy khi có thứ đang điều khiển trình duyệt của mình.

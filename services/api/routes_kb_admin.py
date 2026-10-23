@@ -53,6 +53,7 @@ from . import (
     routes_kb_worklist,
 )
 from ._kb_response import KbJSONResponse
+from ._upload_read import read_bounded
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_admin")
@@ -185,7 +186,7 @@ async def upload_document(
     # sanitized: validate_filename → object_keys.safe_filename (PurePosixPath.name,
     # no traversal/separators/dot-prefix) + extension allowlist, else 422.
     filename = kbup.validate_filename(file.filename)
-    data = await file.read()
+    data = await read_bounded(file, kbup.FALLBACK_MAX_BYTES)
     kbup.validate_size(data, filename, file.content_type)
 
     parsed_scopes = kbdb.parse_json_field(scope_ids, "scope_ids", default=None)

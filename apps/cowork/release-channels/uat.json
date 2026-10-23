@@ -1,0 +1,19 @@
+{
+  "name": "uat",
+  "core_base_url": "https://<uat-host>/api",
+  "oidc_issuer": "https://<uat-keycloak-host>/realms/<uat-realm>",
+  "updater_endpoint": "https://<uat-host>/cowork/updates/{{target}}-{{arch}}/latest.json",
+  "updater_pubkey": null,
+  "updater_pending": "D-3",
+  "extension_ids": [
+    {
+      "id": "ljgmklfooocbibfinifilbonbheiopkh",
+      "browser": "any",
+      "source": "unpacked"
+    }
+  ],
+  "browser_order": [
+    "chrome",
+    "edge"
+  ]
+}

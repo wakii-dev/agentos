@@ -28,7 +28,7 @@ agentgateway-standalone:
         jwtAuth:
           mode: strict
           # MUST equal AGENTOS_KEYCLOAK_ISSUER of the api/worker overlays (TD-0426).
-          issuer: https://agentos.localhost:8443/auth/realms/agentos
+          issuer: https://agentos.test:8443/auth/realms/agentos
           audiences: [agentos-api]
           jwks:
             url: http://keycloak.agentos-infra.svc.cluster.local/realms/agentos/protocol/openid-connect/certs

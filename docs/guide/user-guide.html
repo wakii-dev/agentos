@@ -922,6 +922,16 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <div class="callout role"><b>Quyền.</b> Thấy menu cần <code>workers.read</code>; chia sẻ rộng hơn "chỉ mình tôi" cần <code>workers.publish</code>. Thiếu quyền thì trang nói rõ thay vì hiện danh sách trống.</div></section><section id="devices" class="feature"><h2>Thiết bị — liên kết máy của bạn</h2>
 <p class="meta">Vị trí: menu <b>Thiết bị</b> · Đường dẫn <code>/devices</code> · Vai trò: mọi người đã đăng nhập (<code>devices.link</code>); IT (<code>devices.manage</code>) xem được máy của cả đơn vị.</p>
 <p class="lead">Một số bước của quy trình phải chạy ngay trên máy của bạn (mở cổng web bằng trình duyệt của bạn, đọc/ghi file trong thư mục được cấp). Để nhân viên số làm hộ, bạn liên kết máy đó với nền tảng qua app <b>Cowork</b>. Trang này cho biết máy nào đang kết nối, được phép làm gì và được chạm vào thư mục nào.</p>
+<h3>Cài app RAI Cowork</h3>
+<p>Thẻ <b>Tải RAI Cowork</b> ở đầu trang nhận ra máy bạn đang dùng (Windows hoặc macOS) và đưa đúng bộ cài mới nhất của môi trường đang mở — không cần xin link ở đâu khác.</p>
+<ol>
+  <li>Mở trang <b>Thiết bị</b> <b>trên chính máy cần cài</b>, bấm <b>Tải bản …</b> (nút ghi số phiên bản). Windows nhận file <code>…-setup.exe</code>; macOS nhận file <code>.dmg</code> (bản cho Mac chip Apple — M1 trở lên).</li>
+  <li><b>Kiểm mã SHA-256</b> trước khi cài: thẻ hiện mã của file. Windows mở PowerShell, chạy <code>Get-FileHash ".\&lt;tên file&gt;" -Algorithm SHA256</code>; macOS mở Terminal, chạy <code>shasum -a 256 "&lt;tên file&gt;"</code>. Hai mã phải giống hệt — khác dù một ký tự thì <b>đừng cài</b>, báo quản trị.</li>
+  <li><b>Windows:</b> chạy file <code>-setup.exe</code>. Bộ cài cài cho riêng tài khoản của bạn (vào <code>%LOCALAPPDATA%\RAI Cowork</code>, không cần quyền admin) và tự đăng ký cầu nối với Chrome và Edge. Nếu máy công ty chặn cầu nối cấp người dùng, bộ cài xin quyền admin một lần (UAC). <b>macOS:</b> mở file <code>.dmg</code>, kéo RAI Cowork vào Applications.</li>
+  <li><b>Tiện ích trình duyệt RAI Cowork</b> (để ghi/chạy lại thao tác web): ở máy công ty, IT cài sẵn cho Chrome/Edge theo chính sách — bạn không phải làm gì. Khi chưa có IT và tiện ích đã lên cửa hàng Chrome/Edge, bộ cài báo cho trình duyệt biết; Chrome/Edge hiện thông báo tiện ích mới, bấm <b>Bật</b> một lần. Trong giai đoạn thử nghiệm (pilot), người được hướng dẫn nạp tay: mở <code>chrome://extensions</code> hoặc <code>edge://extensions</code>, bật <b>Chế độ nhà phát triển</b>, chọn <b>Load unpacked</b> và trỏ tới thư mục tiện ích được cấp.</li>
+  <li>Cài xong mới bấm <b>Liên kết máy mới</b> (bên dưới).</li>
+</ol>
+<div class="callout warn"><b>Thẻ báo "Chưa có bản RAI Cowork cho môi trường này — liên hệ quản trị".</b> Môi trường đang mở chưa phát hành bộ cài cho hệ điều hành của bạn (hoặc dịch vụ cập nhật chưa sẵn sàng). Thẻ không đưa link nào để tránh tải nhầm file. Gửi quản trị dòng <b>Chi tiết kỹ thuật</b> bên dưới thông báo. Mở trang trên Linux hoặc điện thoại thì thẻ chỉ nhắc: RAI Cowork chạy trên Windows và macOS.</div>
 <h3>Liên kết máy mới</h3>
 <ol>
   <li>Bấm <b>Liên kết máy mới</b>.</li>

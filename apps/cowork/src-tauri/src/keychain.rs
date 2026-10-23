@@ -74,6 +74,10 @@ pub enum KeychainError {
     Write(String),
     #[error("keychain_read_failed:{0}")]
     Read(String),
+    /// The value is larger than the platform store accepts. Named rather than
+    /// left to the store's own error, so the support bundle says what to fix.
+    #[error("keychain_value_too_large:{bytes}>{limit}")]
+    TooLarge { bytes: usize, limit: usize },
 }
 
 impl KeychainError {
@@ -82,6 +86,7 @@ impl KeychainError {
             Self::Unavailable(_) => "keychain_unavailable",
             Self::Write(_) => "keychain_write_failed",
             Self::Read(_) => "keychain_read_failed",
+            Self::TooLarge { .. } => "keychain_value_too_large",
         }
     }
 }
@@ -133,6 +138,9 @@ impl OsKeychain {
     }
 
     fn write(&self, value: &Secret) -> Result<(), KeychainError> {
+        if cfg!(windows) {
+            fits_credential_manager(value.expose())?;
+        }
         self.entry()?
             .set_password(value.expose())
             .map_err(|e| KeychainError::Write(describe(&e)))
@@ -195,6 +203,26 @@ impl SecretStore for OsKeychain {
 /// variant shapes would couple this host to the crate's internals for no gain.
 fn describe(err: &keyring::Error) -> String {
     err.to_string().chars().take(120).collect()
+}
+
+/// Windows Credential Manager's largest credential blob
+/// (`CRED_MAX_CREDENTIAL_BLOB_SIZE`, wincred.h).
+pub const CREDENTIAL_MANAGER_BLOB_LIMIT: usize = 2560;
+
+/// Checks a value against [`CREDENTIAL_MANAGER_BLOB_LIMIT`] the way `keyring`
+/// stores it on Windows: as UTF-16LE, two bytes per code unit — so the limit is
+/// 1 280 ASCII characters, not 2 560. A long offline token or a link record
+/// that crosses it is refused by name here; it is never truncated (a truncated
+/// token is a credential that silently stops working at the next refresh).
+pub fn fits_credential_manager(value: &str) -> Result<(), KeychainError> {
+    let bytes = value.encode_utf16().count() * 2;
+    if bytes > CREDENTIAL_MANAGER_BLOB_LIMIT {
+        return Err(KeychainError::TooLarge {
+            bytes,
+            limit: CREDENTIAL_MANAGER_BLOB_LIMIT,
+        });
+    }
+    Ok(())
 }
 
 /// In-memory store for tests. Never used by the shipped host.
@@ -350,6 +378,54 @@ pub struct AuthStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_value_over_the_credential_manager_limit_is_refused_by_name() {
+        // RED when the size check goes: Windows would store nothing (or a
+        // caller would be tempted to truncate) and the error would be a generic
+        // `keychain_write_failed`. Counted in UTF-16 bytes, like keyring does.
+        assert_eq!(fits_credential_manager(&"a".repeat(1280)), Ok(()));
+        let err = fits_credential_manager(&"a".repeat(1281)).unwrap_err();
+        assert_eq!(
+            err,
+            KeychainError::TooLarge {
+                bytes: 2562,
+                limit: 2560
+            }
+        );
+        assert_eq!(err.code(), "keychain_value_too_large");
+        assert_eq!(err.to_string(), "keychain_value_too_large:2562>2560");
+        // A non-BMP character is two UTF-16 units (four bytes).
+        assert!(fits_credential_manager(&"\u{1F600}".repeat(640)).is_ok());
+        assert!(fits_credential_manager(&"\u{1F600}".repeat(641)).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn credential_manager_is_never_asked_to_store_an_oversized_value() {
+        // RED when `write` stops calling the check on Windows: the store's own
+        // error would come back as a generic `keychain_write_failed`. Refused
+        // before the store is opened, so this runs without a logon session.
+        let store = OsKeychain::for_account(&format!("t10-blob-limit-{}", std::process::id()));
+        let err = SecretStore::save(&store, &Secret::new("x".repeat(1281))).unwrap_err();
+        assert_eq!(err.code(), "keychain_value_too_large");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "needs an interactive logon session (an SSH key logon has none: \
+                ERROR_NO_SUCH_LOGON_SESSION) — lane L6"]
+    fn credential_manager_round_trips_a_value_at_the_limit() {
+        // Real Credential Manager, on a throwaway account of this app's service
+        // (never the refresh-token / device entries), deleted at the end.
+        let store = OsKeychain::for_account(&format!("t10-blob-limit-{}", std::process::id()));
+        let fits = Secret::new("y".repeat(1280));
+        let saved = SecretStore::save(&store, &fits);
+        let loaded = SecretStore::load(&store);
+        SecretStore::clear(&store).expect("throwaway entry removed");
+        saved.expect("a value at the limit is stored");
+        assert_eq!(loaded.unwrap(), Some(fits), "stored whole, not truncated");
+    }
 
     #[test]
     fn secret_debug_redacts_the_value() {

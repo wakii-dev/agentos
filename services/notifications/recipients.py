@@ -20,9 +20,10 @@ def _get_conn():
     url = get_db_url()
     if not url or not url.startswith(("postgresql://", "postgres://")):
         return None
-    import psycopg
     from psycopg.rows import dict_row
-    return psycopg.connect(url, row_factory=dict_row)
+
+    from services.runtime.db_pool import direct_connect
+    return direct_connect(url, row_factory=dict_row)
 
 
 def _load_template_from_db(event_type: str) -> str | None:

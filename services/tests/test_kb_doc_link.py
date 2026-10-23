@@ -31,7 +31,6 @@ faster, and independent of unrelated app-boot state.
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from types import SimpleNamespace
 
@@ -41,6 +40,7 @@ from services.api._kb_db import kb_connection
 from services.runtime.activities.api_fetch import ApiFetchError
 from services.runtime.tools import http_gateway
 
+from ._isolated_app import isolated_app
 from ._kb_doc_fixtures import ADMIN, READER, TENANT, doc, hdr, scope
 
 QMS_URL = "https://qms.example.invalid/documents/QD-2026-015.pdf"
@@ -50,9 +50,7 @@ PDF_BYTES = b"%PDF-1.4 noi dung quy dinh nghi phep"
 @pytest.fixture()
 def client():
     """The router on its own app — see the WIRING NOTE in the module docstring."""
-    app = FastAPI()
-    app.include_router(routes_kb_doc_link.router)
-    return TestClient(app, raise_server_exceptions=False)
+    return TestClient(isolated_app(routes_kb_doc_link.router), raise_server_exceptions=False)
 
 
 class FakeTemporal:

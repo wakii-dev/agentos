@@ -138,3 +138,60 @@ def get_mcp_transport() -> str:
         raise ValueError(
             f"AGENTOS_MCP_TRANSPORT={value!r} is not one of {MCP_TRANSPORTS}")
     return value
+
+
+# ── Keycloak identity-provider brokers (SSO seed; spec v3-sso-login R-2/R-8) ──
+# Moved VERBATIM from ``config_infra`` (TD-1333) so that owner keeps its 400-LOC
+# headroom for Package 4A; ``config_infra`` re-exports both names.
+
+#: Shape of a Keycloak identity-provider alias. It travels in ``kc_idp_hint`` and in the
+#: ``/broker/<alias>/…`` path, so it is pinned to URL-safe characters (spec v3-sso-login R-8).
+IDP_ALIAS_PATTERN = r"^[a-z0-9][a-z0-9._-]{0,63}$"
+
+_IDP_SEED_REQUIRED = ("alias", "label")
+#: ``key`` is accepted (and dropped) so the v2 value of the same env var still parses.
+_IDP_SEED_ALLOWED = frozenset(_IDP_SEED_REQUIRED + ("key",))
+
+
+def get_keycloak_idp_aliases() -> list[dict[str, str]]:
+    """Seed list of SSO identity providers (``AGENTOS_KEYCLOAK_IDP_ALIASES``,
+    spec v3-sso-login R-2/R-8): a JSON list of ``{"alias", "label"}`` objects, e.g.
+    ``[{"alias": "frt-identity", "label": "FPTShop"},
+    {"alias": "frt-identity-lc", "label": "Long Châu"}]`` (the v2 shape with an extra
+    ``key`` field is accepted; ``key`` is ignored).
+
+    SEED ONLY: the platform store (``runtime.sso_provider_store``) serves this list until
+    an admin saves the first change; after that the DB row is the source of truth.
+
+    Unset/blank ⇒ ``[]``. Invalid JSON, a non-list, an entry that is not an object of
+    non-empty strings ``alias`` + ``label`` (+ optional ``key``), an alias outside
+    :data:`IDP_ALIAS_PATTERN` or a duplicate alias ⇒ ``ValueError`` — fail loud:
+    ``routes_auth`` calls this at import, so the API refuses to boot."""
+    import json
+    import re
+
+    raw = os.environ.get("AGENTOS_KEYCLOAK_IDP_ALIASES", "").strip()
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise ValueError(f"AGENTOS_KEYCLOAK_IDP_ALIASES is not valid JSON: {exc}") from None
+    if not isinstance(data, list):
+        raise ValueError("AGENTOS_KEYCLOAK_IDP_ALIASES must be a JSON list")
+    out: list[dict[str, str]] = []
+    for i, entry in enumerate(data):
+        if (not isinstance(entry, dict) or not set(entry) <= _IDP_SEED_ALLOWED
+                or not all(isinstance(entry.get(f), str) and entry[f].strip()
+                           for f in _IDP_SEED_REQUIRED)):
+            raise ValueError(f"AGENTOS_KEYCLOAK_IDP_ALIASES[{i}] must be an object with "
+                             "non-empty string fields alias, label (optional key)")
+        alias = entry["alias"].strip()
+        if not re.match(IDP_ALIAS_PATTERN, alias):
+            raise ValueError(f"AGENTOS_KEYCLOAK_IDP_ALIASES[{i}].alias {alias!r} does not "
+                             f"match {IDP_ALIAS_PATTERN}")
+        out.append({"alias": alias, "label": entry["label"].strip()})
+    aliases = [p["alias"] for p in out]
+    if len(aliases) != len(set(aliases)):
+        raise ValueError("AGENTOS_KEYCLOAK_IDP_ALIASES has a duplicate alias")
+    return out

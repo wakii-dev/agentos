@@ -123,7 +123,7 @@ describe('loadConfig — fail-loud', () => {
 
   it('OIDC internal issuer http:// mà chưa bật ALLOW_INSECURE ⇒ ném; bật ⇒ đọc được', () => {
     const oidc = {
-      AGENTOS_BFF_OIDC_ISSUER: 'https://agentos.localhost:8443/auth/realms/agentos',
+      AGENTOS_BFF_OIDC_ISSUER: 'https://agentos.test:8443/auth/realms/agentos',
       AGENTOS_BFF_OIDC_CLIENT_ID: 'agentos-web',
       AGENTOS_BFF_OIDC_REDIRECT_URI: 'https://agentos.test:8443/bff/auth/callback',
       AGENTOS_BFF_OIDC_INTERNAL_ISSUER: 'http://keycloak.agentos-infra.svc.cluster.local/realms/agentos/',

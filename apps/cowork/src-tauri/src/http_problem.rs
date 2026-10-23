@@ -102,12 +102,19 @@ pub async fn status_error(response: reqwest::Response, max_bytes: usize) -> crat
 /// or non-problem body falls back rather than being buffered whole or forwarded.
 /// A parse failure / missing fields also fall back.
 async fn error_detail(response: reqwest::Response, fallback: &str, max_bytes: usize) -> String {
-    let is_problem = response
+    let content_type = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|ct| ct.starts_with("application/problem+json"));
-    if !is_problem {
+        .unwrap_or_default()
+        .to_owned();
+    let is_problem = content_type.starts_with("application/problem+json");
+    // Legacy `HTTPException` bodies (`{"detail": …}`, plain JSON — error_handlers'
+    // legacy handler) carry the refusal code the webview needs, e.g.
+    // `device_unavailable` / `download_grant_missing` (TD-1136); only a code-shaped
+    // detail is taken, never prose.
+    let is_legacy = !is_problem && content_type.starts_with("application/json");
+    if !is_problem && !is_legacy {
         return fallback.to_string();
     }
     if let Some(len) = response.content_length()
@@ -122,14 +129,53 @@ async fn error_detail(response: reqwest::Response, fallback: &str, max_bytes: us
         return fallback.to_string();
     }
     match serde_json::from_slice::<serde_json::Value>(&bytes) {
-        Ok(value) => problem_summary(&value).unwrap_or_else(|| fallback.to_string()),
+        Ok(value) if is_problem => problem_summary(&value).unwrap_or_else(|| fallback.to_string()),
+        Ok(value) => legacy_code(&value).unwrap_or_else(|| fallback.to_string()),
         Err(_) => fallback.to_string(),
     }
+}
+
+/// A legacy `{"detail": "<code>"}` body's detail when it is one code-shaped token
+/// (`[A-Za-z0-9_.:-]`, at most 64 chars); prose, lists and anything else ⇒ `None`.
+fn legacy_code(body: &serde_json::Value) -> Option<String> {
+    let detail = body.get("detail")?.as_str()?;
+    let shaped = !detail.is_empty()
+        && detail.len() <= 64
+        && detail
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'));
+    shaped.then(|| detail.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_legacy_detail_passes_only_when_it_is_a_code() {
+        // RED when the legacy branch goes: the webview saw `status_409:Conflict`
+        // for `device_unavailable` (TD-1136).
+        let code = |v: serde_json::Value| legacy_code(&v);
+        assert_eq!(
+            code(serde_json::json!({"detail": "device_unavailable"})).as_deref(),
+            Some("device_unavailable")
+        );
+        assert_eq!(
+            code(serde_json::json!({"detail": "download_grant_missing"})).as_deref(),
+            Some("download_grant_missing")
+        );
+        for prose in [
+            serde_json::json!({"detail": "run not found"}),
+            serde_json::json!({"detail": [{"msg": "x"}]}),
+            serde_json::json!({"code": "X"}),
+        ] {
+            assert_eq!(
+                code(prose.clone()),
+                None,
+                "{prose} must not reach the webview"
+            );
+        }
+    }
 
     #[test]
     fn folds_the_user_safe_fields_in_order() {

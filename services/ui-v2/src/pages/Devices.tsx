@@ -14,8 +14,9 @@
  * route trả 403 thẳng chứ KHÔNG âm thầm thu về "máy của tôi", nên mời người
  * không có quyền bấm vào đó là mời họ vào một lỗi.
  *
- * Cuối trang: khu "Tự duyệt gửi biểu mẫu" (spec mcp-enablement R-13) —
- * `components/devices/StandingApprovalsSection.tsx`.
+ * Đầu trang: thẻ "Tải RAI Cowork" (spec cowork-windows R-13) —
+ * `components/devices/CoworkDownloadCard.tsx`. Cuối trang: khu "Tự duyệt gửi biểu
+ * mẫu" (spec mcp-enablement R-13) — `components/devices/StandingApprovalsSection.tsx`.
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ import { fmtDateTime } from "@/lib/format";
 import { DevicePairDialog } from "@/pages/DevicesPairDialog";
 import { DeviceGrantsDialog, DeviceRevokeDialog } from "@/pages/DevicesDialogs";
 import { StandingApprovalsSection } from "@/components/devices/StandingApprovalsSection";
+import { CoworkDownloadCard } from "@/components/devices/CoworkDownloadCard";
 import {
   type Device, capabilityLabel, deviceErrorMessage, deviceStatusChip, devicesApi, osLabel,
 } from "@/lib/devicesApi";
@@ -173,6 +175,8 @@ export function DevicesPage() {
           </Button>
         }
       />
+
+      <CoworkDownloadCard />
 
       <div className="mb-5 flex flex-wrap items-end gap-4">
         <div className="flex flex-col gap-1.5">

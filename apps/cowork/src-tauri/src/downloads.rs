@@ -57,16 +57,53 @@ pub const MOVE_FAILED: &str = "download_move_failed";
 
 /// The folder a browser download is accepted from.
 ///
-/// Deliberately computed from the environment rather than guessed per browser:
-/// `XDG_DOWNLOAD_DIR` when the desktop exports it (the standard way to relocate
-/// the folder on Linux), else `$HOME`/`%USERPROFILE%` + `Downloads`, which is
-/// Chrome's default on macOS and Windows.
+/// Deliberately computed from the OS rather than guessed per browser:
+///
+/// * **Windows** — the `Downloads` Known Folder (`SHGetKnownFolderPath`), which
+///   is where Chrome and Edge save by default and which follows the folder when
+///   the person (or a OneDrive/redirection policy) moved it. `HOME` is not read:
+///   Git for Windows and other tools set it to something unrelated.
+/// * **elsewhere** — `XDG_DOWNLOAD_DIR` when the desktop exports it (the
+///   standard way to relocate the folder on Linux), else `$HOME/Downloads`,
+///   which is Chrome's default on macOS.
 ///
 /// Being *too narrow* here is safe and being too wide is not: a root that is
 /// narrower than the person's real download folder makes
 /// [`accept_downloaded`] refuse with a named reason someone can act on, while a
 /// root that is too wide would let a reported path escape the one check that
-/// stops this host reading arbitrary files.
+/// stops this host reading arbitrary files. So when the OS cannot say, this is
+/// `None` ([`ROOT_UNKNOWN`]) — never a guess.
+#[cfg(windows)]
+pub fn downloads_root() -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt as _;
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::{
+        FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+    };
+
+    let mut raw: *mut u16 = std::ptr::null_mut();
+    // SAFETY: `raw` receives a CoTaskMem-allocated, NUL-terminated string that
+    // is freed below on every path (the API requires the free even on failure).
+    unsafe {
+        let hr = SHGetKnownFolderPath(
+            &FOLDERID_Downloads,
+            KF_FLAG_DEFAULT as u32,
+            std::ptr::null_mut(),
+            &mut raw,
+        );
+        let path = (hr >= 0 && !raw.is_null()).then(|| {
+            let len = (0..).take_while(|&i| *raw.add(i) != 0).count();
+            PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(
+                raw, len,
+            )))
+        });
+        CoTaskMemFree(raw.cast());
+        path.filter(|p| p.is_absolute())
+    }
+}
+
+/// See the Windows variant above for the rule.
+#[cfg(not(windows))]
 pub fn downloads_root() -> Option<PathBuf> {
     let configured = std::env::var_os("XDG_DOWNLOAD_DIR").filter(|value| !value.is_empty());
     if let Some(dir) = configured {
@@ -75,9 +112,7 @@ pub fn downloads_root() -> Option<PathBuf> {
             return Some(path);
         }
     }
-    let home = std::env::var_os("HOME")
-        .filter(|value| !value.is_empty())
-        .or_else(|| std::env::var_os("USERPROFILE").filter(|value| !value.is_empty()))?;
+    let home = std::env::var_os("HOME").filter(|value| !value.is_empty())?;
     Some(PathBuf::from(home).join("Downloads"))
 }
 
@@ -213,6 +248,31 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_in_the_download_folder_pointing_out_of_it_is_refused() {
+        // The Windows form of the symlink test above: a junction needs no
+        // privilege, so it is the link anything running as the user can plant.
+        // RED when the path stops being canonicalised before the containment
+        // check — `Downloads\x\id_rsa` is textually inside the folder.
+        let root = sandbox("junction-root");
+        let elsewhere = sandbox("junction-secret");
+        let secret = write(&elsewhere, "id_rsa", b"not-a-real-key-just-bytes\n");
+        let link = root.join("x");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&elsewhere)
+            .output()
+            .expect("cmd");
+        assert!(made.status.success(), "mklink /J: {made:?}");
+        let bytes = std::fs::metadata(&secret).unwrap().len();
+        assert_eq!(
+            accept_downloaded(&link.join("id_rsa"), bytes, &root),
+            Err(OUTSIDE_DOWNLOADS)
+        );
+    }
+
     #[test]
     fn a_size_that_does_not_match_the_report_is_refused() {
         // The report and the bytes must describe the same file: a mismatch means
@@ -267,6 +327,41 @@ mod tests {
         let dest = granted.join("run_123").join("bang-ke.csv");
         move_into(&file, &dest).expect("moved");
         assert!(dest.is_file());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_windows_download_root_is_the_known_folder_not_home() {
+        // RED when downloads_root goes back to `%HOME%`/`%USERPROFILE%` +
+        // `Downloads`: a child test process runs with HOME/XDG pointed at a
+        // folder that is not the person's Downloads, and must still answer the
+        // Known Folder (the env is the child's own — no shared state is touched).
+        const PROBE: &str = "COWORK_T10_DOWNLOADS_PROBE";
+        if std::env::var_os(PROBE).is_some() {
+            println!("ROOT={}", downloads_root().expect("known folder").display());
+            return;
+        }
+        let bogus = sandbox("bogus-home");
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "downloads::tests::the_windows_download_root_is_the_known_folder_not_home",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(PROBE, "1")
+            .env("HOME", &bogus)
+            .env("XDG_DOWNLOAD_DIR", &bogus)
+            .output()
+            .expect("child test");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let line = stdout
+            .lines()
+            // The harness prints `test … ... ` on the same line first.
+            .find_map(|l| l.split_once("ROOT=").map(|(_, root)| root.trim_end()))
+            .unwrap_or_else(|| panic!("probe did not run: {out:?}"));
+        assert_eq!(PathBuf::from(line), downloads_root().unwrap());
+        assert!(!Path::new(line).starts_with(&bogus), "{line}");
     }
 
     #[test]

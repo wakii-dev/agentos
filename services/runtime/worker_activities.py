@@ -25,10 +25,11 @@ def _connect_memory(dsn: str):
 
     Isolated so tests can monkeypatch it.
     """
-    import psycopg
     from psycopg.rows import dict_row
 
-    return psycopg.connect(dsn, row_factory=dict_row)
+    from services.runtime.db_pool import direct_connect
+
+    return direct_connect(dsn, row_factory=dict_row)
 
 
 def _resolve_tenant_and_memory(store: Any, run_id: str):
