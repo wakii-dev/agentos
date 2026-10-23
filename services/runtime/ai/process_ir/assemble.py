@@ -128,6 +128,10 @@ _QUESTION_TEXT: dict[str, str] = {
                          "anh/chị kiểm tra lại khoá ghép?",
     "normalizer_unknown": "Ở bước «{name}», cách chuẩn hoá {normalizers} chưa được hỗ trợ — "
                           "anh/chị chọn cách khác hoặc bỏ qua?",
+    # D-34 (T-32 field_grounding): a value leaf no turn of this skill and no sample cell
+    # supports — {values} = the dropped values, already shown as «…».
+    "ir_field_ungrounded": "Ở «{name}», em chưa thấy anh/chị nói {values} — anh/chị giữ giá "
+                           "trị này hay sửa lại? (nhắc lại đúng giá trị giúp em)",
 }
 _REASON_TEXT = "«{name}» cần anh/chị xác nhận thêm trước khi chạy."
 

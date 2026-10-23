@@ -63,6 +63,8 @@ logger = logging.getLogger("agentos.runtime.ai.process_ir.compose")
 
 #: Session-blob key of the v2 state (D-20).
 STATE_KEY = "process_ir"
+#: Key of the lesson state inside it (D-32; owned by :mod:`.lesson_state`, which re-exports it).
+LOOP_KEY = "loop"
 #: Copy (vi) of a question born from the dry run — platform-authored (D-15), never model text.
 _DRYRUN_QUESTION: dict[PendingReason, str] = {
     PendingReason.RULE_NO_EFFECT: "Bước “{name}” chạy trên file mẫu không làm thay đổi dòng "
@@ -337,11 +339,16 @@ def persist(session: Mapping[str, Any], composed: Composed, state: dict[str, Any
     proposal = composed.team_proposal
     bind_recordings_into_proposal(proposal, team_session_id=sid, tenant_id=tenant_id)
 
-    def build_patch(_fresh: dict) -> tuple[dict, list[str]]:
+    def build_patch(fresh: dict) -> tuple[dict, list[str]]:
         assert_membership_coherent(server_subgraph(composed.current_graph),
                                    composed.skill_specs, proposal)
+        prior = fresh.get(STATE_KEY) if isinstance(fresh.get(STATE_KEY), dict) else {}
+        # a started lesson's state survives a rewrite of process_ir (T-33 R2): the writer
+        # that does not carry ``loop`` itself keeps the in-lock one, never drops it
+        out = state if LOOP_KEY in state or LOOP_KEY not in prior \
+            else {**state, LOOP_KEY: prior[LOOP_KEY]}
         return {"team_proposal": proposal, "skill_specs": composed.skill_specs,
-                "current_graph": composed.current_graph, STATE_KEY: state}, \
+                "current_graph": composed.current_graph, STATE_KEY: out}, \
             ["team_proposal", "skill_specs", "current_graph"]
 
     try:
@@ -431,5 +438,5 @@ def run_now() -> datetime | None:
     return None
 
 
-__all__ = ["Composed", "STATE_KEY", "compose_from_ir", "input_hash", "persist",
+__all__ = ["Composed", "LOOP_KEY", "STATE_KEY", "compose_from_ir", "input_hash", "persist",
            "proposal_response", "propose_v2", "request_turns", "run_now", "session_samples"]

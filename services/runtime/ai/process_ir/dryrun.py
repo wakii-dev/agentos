@@ -259,4 +259,38 @@ def dry_run(dag: CompiledDag, ir: Mapping[str, Any], samples: Mapping[str, Mappi
     return _Run(dag, ir, samples, run_clock).run()
 
 
-__all__ = ["FRAME_ROWS", "NODE_STATUS", "DryRun", "NodeCheck", "dry_run"]
+@dataclass
+class FullDryRun:
+    """A dry run with every element's FULL output frame (no :data:`FRAME_ROWS` cut) — for a
+    grader that compares whole tables (the final exam, D-27)."""
+
+    run: DryRun
+    frames: dict[str, pd.DataFrame]   # element id → first output of its exit node
+    node_elements: dict[str, str]     # node id → element id ("" when none)
+
+
+def dry_run_full(dag: CompiledDag, ir: Mapping[str, Any],
+                 samples: Mapping[str, Mapping[str, Any]], *, run_clock: dict) -> FullDryRun:
+    """:func:`dry_run` plus the full element frames: an element's exit node is the node of
+    that element no other node of the same element feeds; its frame is its first output."""
+    runner = _Run(dag, ir, samples, run_clock)
+    result = runner.run()
+    by_el: dict[str, list[str]] = {}
+    for nid, node in runner.nodes.items():
+        if eid := _Run.element(node):
+            by_el.setdefault(eid, []).append(nid)
+    frames: dict[str, pd.DataFrame] = {}
+    for eid, nids in by_el.items():
+        fed = {e["target"] for e in runner.graph["edges"]
+               if e["source"] in nids and e["target"] in nids}
+        for nid in (n for n in nids if n not in fed):
+            names = _output_names(runner.specs.get(nid) or {})
+            frame = (runner.produced.get(nid) or {}).get(names[0]) if names else None
+            if isinstance(frame, pd.DataFrame):
+                frames[eid] = frame
+    return FullDryRun(result, frames,
+                      {nid: _Run.element(node) for nid, node in runner.nodes.items()})
+
+
+__all__ = ["FRAME_ROWS", "NODE_STATUS", "DryRun", "FullDryRun", "NodeCheck", "dry_run",
+           "dry_run_full"]

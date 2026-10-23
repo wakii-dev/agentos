@@ -215,6 +215,30 @@ def test_tc10_composes_dry_runs_and_persists_one_draft(client, auth_headers, llm
     assert _store().get(sid)["draft_version"] == 1
 
 
+def test_re_propose_after_a_lesson_started_keeps_the_lesson_state(client, auth_headers, llm):
+    """T-33 R2: a rewrite of process_ir by propose must not drop process_ir.loop."""
+    from services.runtime.ai.process_ir import lesson_state
+
+    case, script = _tc10()
+    llm(script)
+    sid = _v2_session(case)
+    _propose(client, auth_headers, sid)
+    sess = _store().get(sid)
+    loop = lesson_state.record_turn(lesson_state.load(sess), turn=0, message_id="tcm_m1",
+                                    route="general", skill_ids=[])
+    saved = lesson_state.save(sess, loop, tenant_id=_TENANT, actor="finance.lead",
+                              expect_version=int(sess["draft_version"]))
+    stored = _store().get(sid)
+    _store().update(sid, process_ir={**stored["process_ir"], "input_hash": "stale"})
+    _case, script = _tc10()
+    llm(script)  # a fresh script: the cache misses, the IR is composed again
+    _propose(client, auth_headers, sid)
+    after = _store().get(sid)
+    assert after["process_ir"]["input_hash"] != "stale"
+    assert after["process_ir"]["loop"] == saved
+    assert lesson_state.load(after) == saved
+
+
 def test_tc19_unexpressible_rule_stays_pending_in_place_and_holds_activation(
         client, auth_headers, llm):
     from services.api._teams_contract import open_rule_questions

@@ -16,7 +16,7 @@ from __future__ import annotations
 from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel, constr
 from typing_extensions import TypeAliasType
 
 
@@ -1459,6 +1459,10 @@ class TeachSkillLoopExamGrounding(BaseModel):
     """
 
 
+class MissingColumn(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class TeachSkillLoopExamVerdict(StrEnum):
     """
     Final exam verdict (R-23) and `result` label of agentos_teach_exam_total (D-28). pass = 100 % match, no missing/extra row, no key_error.
@@ -1599,18 +1603,6 @@ class LessonSchema(StrEnum):
     """
 
     field_1 = '1'
-
-
-class TeachSkillLoopLessonWiring(BaseModel):
-    """
-    Wiring bookkeeping (D-32).
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    proposal_digest: ProcessIrDigest | None = None
-    confirmed_digest: ProcessIrDigest | None = None
 
 
 class TeachSkillLoopPendingRoute(BaseModel):
@@ -1849,6 +1841,13 @@ class TeachSkillLoopValueDiffer(BaseModel):
     expected: TeachSkillLoopCell | None
 
 
+class TeachSkillLoopWiringApprovalTarget(RootModel[ProcessIrElementRef]):
+    root: Annotated[ProcessIrElementRef, Field(title='TeachSkillLoopWiringApprovalTarget')]
+    """
+    The element an approval of a wiring proposal gates.
+    """
+
+
 class TeachSkillLoopWiringCheckCode(StrEnum):
     """
     Deterministic wiring checks of R-22: no cycle; upstream output columns ⊇ columns the downstream skill needs; join keys on both inputs; reconcile has exactly two sides with keys/compare columns on both; every skill reaches an output; an approval points at an existing step.
@@ -1860,6 +1859,17 @@ class TeachSkillLoopWiringCheckCode(StrEnum):
     reconcile_sides = 'reconcile_sides'
     reaches_output = 'reaches_output'
     approval_target = 'approval_target'
+
+
+class TeachSkillLoopWiringInputs(RootModel[list[ProcessIrElementRef]]):
+    """
+    The input element ids a wiring proposal gives one target, in order.
+    """
+
+    root: Annotated[list[ProcessIrElementRef], Field(title='TeachSkillLoopWiringInputs')]
+    """
+    The input element ids a wiring proposal gives one target, in order.
+    """
 
 
 class TeachSkillLoopWiringOutcome(StrEnum):
@@ -2362,6 +2372,10 @@ class TeachSkillLoopExamResult(BaseModel):
     """
     extra: list[TeachSkillLoopRowKey]
     value_differs: list[TeachSkillLoopValueDiffer]
+    missing_columns: list[MissingColumn] | None = None
+    """
+    Expected columns the actual result lacks (accent/case folded, keys excluded) — named by the exam so the Portal can show 'thiếu cột X' (AD-X6-1); a non-empty list forces result = fail. Absent on results written before it existed.
+    """
     suspects: list[ProcessIrSkillLetter]
     """
     Last skill writing each differing column, by deterministic column lineage.
@@ -2496,43 +2510,6 @@ class TeachSkillLoopLessonSkillMap(RootModel[dict[str, TeachSkillLoopLessonSkill
     root: dict[str, TeachSkillLoopLessonSkill]
 
 
-class TeachSkillLoopLessonState(BaseModel):
-    """
-    Durable lesson state (D-32, R-28/R-29): team_sessions.data.process_ir.loop, next to ir / patches / turns. Together with the IR it is the SoT of a v3 lesson — the chat transcript is display only and no prompt ever receives it. Written only through mutate_draft with expect_version (lesson_state.save, T-33); a v2 session without it is upgraded deterministically (phase plan, empty index).
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    lesson_schema: LessonSchema
-    """
-    Shape version of this object.
-    """
-    phase: TeachSkillLoopPhase
-    cursor: Annotated[str | None, Field(min_length=1)]
-    """
-    element_id of the skill being taught.
-    """
-    focus_stack: list[ProcessIrElementRef]
-    """
-    Cursors pushed by a temporary topic switch (D-36); popped when the switched-to skill is locked or the teacher goes back.
-    """
-    turn_index: list[TeachSkillLoopTurnIndexEntry]
-    """
-    One entry per teacher turn, in turn order (idempotent by message_id).
-    """
-    skills: TeachSkillLoopLessonSkillMap
-    letter_high_water: ProcessIrSkillLetter | None
-    """
-    Highest skill letter ever assigned in this lesson, so a removed skill's letter is never reused (D-21, AD-T16-2).
-    """
-    pending_route: TeachSkillLoopPendingRoute | None
-    pending_unlock: TeachSkillLoopPendingUnlock | None
-    wiring: TeachSkillLoopLessonWiring
-    exam: TeachSkillLoopLessonExam | None
-    resume: TeachSkillLoopResume
-
-
 class TeachSkillLoopSkillTest(BaseModel):
     """
     Result of running ONE skill's compiled node through the real executor on the sample rows (R-18). test_digest = sha256(element_digest ‖ input_digest ‖ run_clock); a lock must send the current one (R-20).
@@ -2604,6 +2581,26 @@ class TeachSkillLoopWiringCheck(BaseModel):
     """
     Platform copy naming the letters.
     """
+
+
+class TeachSkillLoopWiringPending(BaseModel):
+    """
+    A wiring proposal awaiting the teacher's confirmation (wiring.WiringPlan.state(), D-26/D-35): wiring.confirm_edits re-plans it against the current IR and refuses with WIRING_STALE when proposal_digest no longer matches.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source: TeachSkillLoopWiringSource
+    assign: dict[constr(min_length=1), TeachSkillLoopWiringInputs]
+    """
+    Target element id → its input element ids, in order.
+    """
+    approvals: dict[constr(min_length=1), TeachSkillLoopWiringApprovalTarget]
+    """
+    Approval element id → the element it gates.
+    """
+    proposal_digest: ProcessIrDigest
 
 
 class TeachSkillLoopWiringProposal(BaseModel):
@@ -2948,6 +2945,19 @@ class TeachSkillLoopIrEdit(BaseModel):
     """
 
 
+class TeachSkillLoopLessonWiring(BaseModel):
+    """
+    Wiring bookkeeping (D-32). `pending` holds the last unconfirmed proposal's plan (the LLM reading is not reproducible, so the plan — not the text — is what wiring.confirm applies).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    proposal_digest: ProcessIrDigest | None = None
+    confirmed_digest: ProcessIrDigest | None = None
+    pending: TeachSkillLoopWiringPending | None = None
+
+
 class EdgeFrameHello(BaseModel):
     """
     Server to device, connection accepted: here is your lease, your current policy and the point to resume from.
@@ -3003,6 +3013,43 @@ class EdgeFramePolicyPack(BaseModel):
     t: T8
     seq: EdgeFrameSeq
     policy_pack: PolicyPack
+
+
+class TeachSkillLoopLessonState(BaseModel):
+    """
+    Durable lesson state (D-32, R-28/R-29): team_sessions.data.process_ir.loop, next to ir / patches / turns. Together with the IR it is the SoT of a v3 lesson — the chat transcript is display only and no prompt ever receives it. Written only through mutate_draft with expect_version (lesson_state.save, T-33); a v2 session without it is upgraded deterministically (phase plan, empty index).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    lesson_schema: LessonSchema
+    """
+    Shape version of this object.
+    """
+    phase: TeachSkillLoopPhase
+    cursor: Annotated[str | None, Field(min_length=1)]
+    """
+    element_id of the skill being taught.
+    """
+    focus_stack: list[ProcessIrElementRef]
+    """
+    Cursors pushed by a temporary topic switch (D-36); popped when the switched-to skill is locked or the teacher goes back.
+    """
+    turn_index: list[TeachSkillLoopTurnIndexEntry]
+    """
+    One entry per teacher turn, in turn order (idempotent by message_id).
+    """
+    skills: TeachSkillLoopLessonSkillMap
+    letter_high_water: ProcessIrSkillLetter | None
+    """
+    Highest skill letter ever assigned in this lesson, so a removed skill's letter is never reused (D-21, AD-T16-2).
+    """
+    pending_route: TeachSkillLoopPendingRoute | None
+    pending_unlock: TeachSkillLoopPendingUnlock | None
+    wiring: TeachSkillLoopLessonWiring
+    exam: TeachSkillLoopLessonExam | None
+    resume: TeachSkillLoopResume
 
 
 class EdgeFrame(

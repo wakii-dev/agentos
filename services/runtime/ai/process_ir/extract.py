@@ -45,11 +45,15 @@ from .._text_provenance import header_line, instruction_text
 from ..job_analyzer import RedactionStrictError, _ensure_policy_registered, apply_redaction
 from ..llm_service import LLMService, LLMUnavailableError
 from ..redactor import Redactor
+from . import context as lesson_context
 from . import metrics as ir_metrics
 from . import prompts
 from .coverage import answering, merge_in_order, uncovered_clauses
 from .derive import bind_samples, split_per_input
-from .enums import IR_VERSION, ConsensusResult, ExtractOutcome, IrElement, PendingReason, StepKind
+from .enums import (
+    IR_VERSION, ConsensusResult, ContextCallKind, ExtractOutcome, IrElement, PendingReason,
+    StepKind,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -258,9 +262,14 @@ def _unique_ids(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # ── the extraction ──────────────────────────────────────────────────────────
 
 class ExtractionRun:
-    def __init__(self, llm: LLMService, tenant_id: str, redaction_applied: bool) -> None:
+    """``context_kind`` (v3, D-33): every request is checked on ``context.BUDGETS`` before
+    the gateway — over ⇒ ``ContextBudgetExceeded``, no model call (``None`` = v2)."""
+
+    def __init__(self, llm: LLMService, tenant_id: str, redaction_applied: bool,
+                 context_kind: ContextCallKind | None = None) -> None:
         self.llm, self.tenant_id = llm, tenant_id
         self.redaction_applied = redaction_applied
+        self.context_kind = context_kind
         self.questions: list[dict[str, Any]] = []
         self.split: dict[str, int] = {}
 
@@ -282,6 +291,11 @@ class ExtractionRun:
         """Ask once (or k times + vote); a kind no answer satisfies becomes a question.
         ``whole`` = return the first valid answer object as is (Rule IR call)."""
         k = ask.samples
+        if self.context_kind is not None:  # the whole first request: system + user + schema
+            system, user, _ = injection_defense.defended_prompt(
+                prompts.system_prompt(ask.element), ask.user)
+            lesson_context.check(self.context_kind, lesson_context.estimate_tokens(
+                system, user, json.dumps(ask.schema, ensure_ascii=False)))
         runs = _parallel([lambda i=i: _ask_once(self.llm, ask, self.meta(i if k > 1 else None))
                           for i in range(k)])
         errors = [e for _, e in runs if e is not None]
@@ -374,8 +388,13 @@ def stream_columns(step: dict[str, Any], by_id: dict[str, dict[str, Any]],
 
 
 def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (), *,
-                       tenant_id: str, llm: LLMService | None = None) -> ExtractionResult:
+                       tenant_id: str, llm: LLMService | None = None,
+                       plan_budget: bool = False) -> ExtractionResult:
     """Extract every element kind of a taught process from the chat ``turns``.
+
+    ``plan_budget`` = v3 plan phase (D-33): ``turns`` = ``process_ir.turns`` (never the chat
+    transcript / an assistant message); each element call is checked on the ``plan_element``
+    budget first — over ⇒ :class:`.context.ContextBudgetExceeded` (no model call).
 
     Raises :class:`RedactionStrictError` (redaction cannot guarantee a PII-free payload)
     and :class:`LLMUnavailableError` (every answer of an element failed at the gateway):
@@ -386,7 +405,8 @@ def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (),
     instr = [instruction_text(t) for t in turns]
     model_turns, cands, report, token_map, events = redact_parts(
         instr, sample_candidates(samples), tenant_id)
-    run = ExtractionRun(llm, tenant_id, not report.get("skipped", True))
+    run = ExtractionRun(llm, tenant_id, not report.get("skipped", True),
+                        ContextCallKind.PLAN_ELEMENT if plan_budget else None)
     n = len(model_turns)
 
     def ask(element: IrElement, user: str, **narrow: Any) -> list[dict[str, Any]]:

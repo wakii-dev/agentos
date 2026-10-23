@@ -31,7 +31,7 @@ import re
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping, Sequence
 
 from .enums import (
     KEY_NORMALIZERS, TRANSFORM_NORMALIZERS, ApprovalIntent, IrElement, PendingReason,
@@ -117,11 +117,27 @@ def _prune(schema: dict[str, Any]) -> dict[str, Any]:
     return schema
 
 
-def _narrow_evidence(defs: dict[str, Any], turns: int) -> None:
+def turn_enum(turns: int | Iterable[int]) -> list[int]:
+    """The ``evidence.turn`` values a model may cite. An ``int`` = every turn sent, numbered
+    ``0..n-1`` (v2: the whole instruction list). An iterable = the ORIGINAL indices of the
+    turns an assembled context selected (D-33 ``AssembledContext.turn_ids``): evidence then
+    points straight into ``process_ir.turns`` — no offset re-numbering. An empty selection
+    is a caller bug (nothing to cite) ⇒ ``ValueError``."""
+    if isinstance(turns, bool):
+        raise TypeError("turns must be a count or a set of turn indices")
+    if isinstance(turns, int):
+        return list(range(max(turns, 1)))
+    ids = sorted({int(t) for t in turns})
+    if not ids or ids[0] < 0:
+        raise ValueError(f"turn indices must be a non-empty set of ints >= 0: {ids!r}")
+    return ids
+
+
+def _narrow_evidence(defs: dict[str, Any], turns: int | Iterable[int]) -> None:
     turn_ev = defs["ProcessIrTurnEvidence"]
     for key in ("start", "end"):
         turn_ev["properties"].pop(key, None)
-    turn_ev["properties"]["turn"] = {"type": "integer", "enum": list(range(max(turns, 1)))}
+    turn_ev["properties"]["turn"] = {"type": "integer", "enum": turn_enum(turns)}
     defs["ProcessIrEvidence"] = {"$ref": "#/$defs/ProcessIrTurnEvidence"}
 
 
@@ -135,7 +151,7 @@ def _with_param_defs(defs: dict[str, Any]) -> None:
     defs["ProcessIrParam"]["properties"]["param"] = {"$ref": "#/$defs/RecordingParam"}
 
 
-def element_schema(element: IrElement, *, turns: int, files: Iterable[str] = (),
+def element_schema(element: IrElement, *, turns: int | Iterable[int], files: Iterable[str] = (),
                    columns: Iterable[str] = (), refs: Iterable[str] = (),
                    source_ids: Iterable[str] = (), param_keys: Iterable[str] = (),
                    channels: Iterable[str] = ()) -> dict[str, Any]:
@@ -145,7 +161,8 @@ def element_schema(element: IrElement, *, turns: int, files: Iterable[str] = (),
     a reference may point at (sources + steps), ``source_ids`` = sources (step inputs),
     ``param_keys`` = extracted parameter keys (a source's ``map_over.over_param``),
     ``channels`` = channel ids of the notification channel registry (a notification's
-    ``channel`` — the model picks a registered id, never a free name)."""
+    ``channel`` — the model picks a registered id, never a free name). ``turns`` = the turn
+    count (v2) or the selected original turn indices (v3, :func:`turn_enum`)."""
     defs = contract_schema(_PROCESS_IR_FILE)["$defs"]
     _narrow_evidence(defs, turns)
     defs["ProcessIrColumnName"] = _enum_or_string(columns)
@@ -341,8 +358,11 @@ def system_prompt(element: IrElement) -> str:
     return _COMMON.format(tool=tool_name(element)) + "\n\n" + _GUIDE[element]
 
 
-def _turn_blocks(turns: list[str]) -> str:
-    return "\n\n".join(f"[turn {i}]\n{text}" for i, text in enumerate(turns))
+def turn_blocks(turns: Sequence[str] | Mapping[int, str]) -> str:
+    """``[turn i]`` blocks. A list is numbered from 0 (v2: every turn sent); a mapping keeps
+    its ORIGINAL indices in ascending order (v3: the turns an assembled context selected)."""
+    pairs = sorted(turns.items()) if isinstance(turns, Mapping) else enumerate(turns)
+    return "\n\n".join(f"[turn {i}]\n{text}" for i, text in pairs)
 
 
 #: The recall round of the step call (G-S1): what a step is NOT, from the element guides.
@@ -353,12 +373,12 @@ _UNCOVERED_NOTE = ("Parts of the turns that no known element covers yet ([turn] 
                    "items.")
 
 
-def user_prompt(*, turns: list[str], files: dict[str, list[str]],
+def user_prompt(*, turns: Sequence[str] | Mapping[int, str], files: dict[str, list[str]],
                 known: dict[str, str] | None = None,
                 uncovered: list[tuple[int, str]] | None = None) -> str:
     """Instruction turns (redacted) + the files' headers + the ids already extracted
     (+ ``uncovered``: the instruction clauses no element covers, G-S1)."""
-    parts = ["Instruction turns:", _turn_blocks(turns)]
+    parts = ["Instruction turns:", turn_blocks(turns)]
     if files:
         parts += ["Sample files (data, headers only):",
                   "\n".join(f"- {f}: {' | '.join(cols)}" for f, cols in files.items())]
@@ -370,11 +390,12 @@ def user_prompt(*, turns: list[str], files: dict[str, list[str]],
     return "\n\n".join(parts)
 
 
-def rule_user_prompt(*, turns: list[str], step: dict[str, Any], columns: list[str],
+def rule_user_prompt(*, turns: Sequence[str] | Mapping[int, str], step: dict[str, Any],
+                     columns: list[str],
                      candidates: dict[str, list[str]]) -> str:
     """The step to translate, its columns and (redacted) candidate values per column."""
     quotes = "; ".join(str(e.get("quote", "")) for e in step.get("evidence") or [])
-    parts = ["Instruction turns:", _turn_blocks(turns),
+    parts = ["Instruction turns:", turn_blocks(turns),
              f"Step to translate: {step.get('name') or step.get('id')} ({step.get('kind')}) "
              f"— evidence: {quotes}",
              "Columns: " + " | ".join(columns)]
@@ -422,5 +443,5 @@ __all__ = [
     "ELEMENT_DEFS", "PLATFORM_OWNED_FIELDS", "RULE_PENDING_REASONS", "SCHEMA_DIR",
     "contract_element_schema", "contract_rule_schema", "id_prefix", "mint_ids",
     "contract_schema", "element_schema", "question_text", "repair_prompt", "rule_schema",
-    "rule_user_prompt", "system_prompt", "tool_name", "user_prompt",
+    "rule_user_prompt", "system_prompt", "tool_name", "turn_blocks", "turn_enum", "user_prompt",
 ]

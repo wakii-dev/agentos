@@ -175,6 +175,14 @@
             "$ref": "#/$defs/TeachSkillLoopValueDiffer"
           }
         },
+        "missing_columns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Expected columns the actual result lacks (accent/case folded, keys excluded) — named by the exam so the Portal can show 'thiếu cột X' (AD-X6-1); a non-empty list forces result = fail. Absent on results written before it existed."
+        },
         "suspects": {
           "type": "array",
           "items": {
@@ -744,7 +752,7 @@
     "TeachSkillLoopLessonWiring": {
       "title": "TeachSkillLoopLessonWiring",
       "type": "object",
-      "description": "Wiring bookkeeping (D-32).",
+      "description": "Wiring bookkeeping (D-32). `pending` holds the last unconfirmed proposal's plan (the LLM reading is not reproducible, so the plan — not the text — is what wiring.confirm applies).",
       "required": [],
       "additionalProperties": false,
       "properties": {
@@ -753,8 +761,71 @@
         },
         "confirmed_digest": {
           "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        },
+        "pending": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TeachSkillLoopWiringPending"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
+    },
+    "TeachSkillLoopWiringPending": {
+      "title": "TeachSkillLoopWiringPending",
+      "type": "object",
+      "description": "A wiring proposal awaiting the teacher's confirmation (wiring.WiringPlan.state(), D-26/D-35): wiring.confirm_edits re-plans it against the current IR and refuses with WIRING_STALE when proposal_digest no longer matches.",
+      "required": [
+        "source",
+        "assign",
+        "approvals",
+        "proposal_digest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/TeachSkillLoopWiringSource"
+        },
+        "assign": {
+          "type": "object",
+          "description": "Target element id → its input element ids, in order.",
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/TeachSkillLoopWiringInputs"
+          }
+        },
+        "approvals": {
+          "type": "object",
+          "description": "Approval element id → the element it gates.",
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/TeachSkillLoopWiringApprovalTarget"
+          }
+        },
+        "proposal_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        }
+      }
+    },
+    "TeachSkillLoopWiringInputs": {
+      "title": "TeachSkillLoopWiringInputs",
+      "type": "array",
+      "description": "The input element ids a wiring proposal gives one target, in order.",
+      "items": {
+        "$ref": "process-ir.schema.json#/$defs/ProcessIrElementRef"
+      }
+    },
+    "TeachSkillLoopWiringApprovalTarget": {
+      "title": "TeachSkillLoopWiringApprovalTarget",
+      "description": "The element an approval of a wiring proposal gates.",
+      "$ref": "process-ir.schema.json#/$defs/ProcessIrElementRef"
     },
     "TeachSkillLoopPendingRoute": {
       "title": "TeachSkillLoopPendingRoute",

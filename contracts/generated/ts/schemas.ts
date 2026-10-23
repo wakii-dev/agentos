@@ -650,6 +650,24 @@ export type ProcessIrDigest2 = string;
 export type TeachSkillLoopRouteKind =
   "cursor" | "explicit" | "classifier_confirmed" | "wiring" | "general" | "ambiguous";
 /**
+ * The input element ids a wiring proposal gives one target, in order.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringInputs".
+ */
+export type TeachSkillLoopWiringInputs = ProcessIrElementRef[];
+/**
+ * The element an approval of a wiring proposal gates.
+ */
+export type TeachSkillLoopWiringApprovalTarget = string;
+/**
+ * Id of another element of the same IR (source, step or output).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringApprovalTarget".
+ */
+export type ProcessIrElementRef1 = string;
+/**
  * `outcome` label of agentos_teach_wiring_parse_total (D-28).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -2198,6 +2216,10 @@ export interface TeachSkillLoopExamResult {
   extra: TeachSkillLoopRowKey[];
   value_differs: TeachSkillLoopValueDiffer[];
   /**
+   * Expected columns the actual result lacks (accent/case folded, keys excluded) — named by the exam so the Portal can show 'thiếu cột X' (AD-X6-1); a non-empty list forces result = fail. Absent on results written before it existed.
+   */
+  missing_columns?: string[];
+  /**
    * Last skill writing each differing column, by deterministic column lineage.
    */
   suspects: ProcessIrSkillLetter[];
@@ -2547,7 +2569,7 @@ export interface TeachSkillLoopTurnIndexEntry {
   skill_ids: ProcessIrElementRef[];
 }
 /**
- * Wiring bookkeeping (D-32).
+ * Wiring bookkeeping (D-32). `pending` holds the last unconfirmed proposal's plan (the LLM reading is not reproducible, so the plan — not the text — is what wiring.confirm applies).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "TeachSkillLoopLessonWiring".
@@ -2555,4 +2577,27 @@ export interface TeachSkillLoopTurnIndexEntry {
 export interface TeachSkillLoopLessonWiring {
   proposal_digest?: ProcessIrDigest;
   confirmed_digest?: ProcessIrDigest;
+  pending?: TeachSkillLoopWiringPending | null;
+}
+/**
+ * A wiring proposal awaiting the teacher's confirmation (wiring.WiringPlan.state(), D-26/D-35): wiring.confirm_edits re-plans it against the current IR and refuses with WIRING_STALE when proposal_digest no longer matches.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringPending".
+ */
+export interface TeachSkillLoopWiringPending {
+  source: TeachSkillLoopWiringSource;
+  /**
+   * Target element id → its input element ids, in order.
+   */
+  assign: {
+    [k: string]: TeachSkillLoopWiringInputs;
+  };
+  /**
+   * Approval element id → the element it gates.
+   */
+  approvals: {
+    [k: string]: TeachSkillLoopWiringApprovalTarget;
+  };
+  proposal_digest: ProcessIrDigest;
 }

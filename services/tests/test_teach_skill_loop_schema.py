@@ -38,7 +38,9 @@ LOOP_FILE = "teach-skill-loop.schema.json"
 DIGEST = "0123456789abcdef" * 4
 #: Defs whose ``additionalProperties`` is deliberately a value schema (maps, not records).
 VALUE_MAPS = {"#/$defs/TeachSkillLoopRowKey", "#/$defs/TeachSkillLoopRowReason/properties/values",
-              "#/$defs/TeachSkillLoopLessonSkillMap"}
+              "#/$defs/TeachSkillLoopLessonSkillMap",
+              "#/$defs/TeachSkillLoopWiringPending/properties/assign",
+              "#/$defs/TeachSkillLoopWiringPending/properties/approvals"}
 AT = "2026-10-23T08:00:00Z"
 
 

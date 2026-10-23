@@ -9491,12 +9491,65 @@ pub struct TeachSkillLoopExamResult {
     pub match_pct: ::std::option::Option<f64>,
     #[doc = "Expected rows absent from the actual result (capped, see truncated)."]
     pub missing: ::std::vec::Vec<TeachSkillLoopRowKey>,
+    #[doc = "Expected columns the actual result lacks (accent/case folded, keys excluded) — named by the exam so the Portal can show 'thiếu cột X' (AD-X6-1); a non-empty list forces result = fail. Absent on results written before it existed."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub missing_columns: ::std::vec::Vec<TeachSkillLoopExamResultMissingColumnsItem>,
     pub result: TeachSkillLoopExamVerdict,
     #[doc = "Last skill writing each differing column, by deterministic column lineage."]
     pub suspects: ::std::vec::Vec<ProcessIrSkillLetter>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub truncated: ::std::option::Option<bool>,
     pub value_differs: ::std::vec::Vec<TeachSkillLoopValueDiffer>,
+}
+#[doc = "`TeachSkillLoopExamResultMissingColumnsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopExamResultMissingColumnsItem(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopExamResultMissingColumnsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopExamResultMissingColumnsItem> for ::std::string::String {
+    fn from(value: TeachSkillLoopExamResultMissingColumnsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopExamResultMissingColumnsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopExamResultMissingColumnsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopExamResultMissingColumnsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopExamResultMissingColumnsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 #[doc = "Final exam verdict (R-23) and `result` label of agentos_teach_exam_total (D-28). pass = 100 % match, no missing/extra row, no key_error."]
 #[derive(
@@ -10567,12 +10620,14 @@ impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopLessonStat
         value.parse()
     }
 }
-#[doc = "Wiring bookkeeping (D-32)."]
+#[doc = "Wiring bookkeeping (D-32). `pending` holds the last unconfirmed proposal's plan (the LLM reading is not reproducible, so the plan — not the text — is what wiring.confirm applies)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TeachSkillLoopLessonWiring {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub confirmed_digest: ::std::option::Option<ProcessIrDigest>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<TeachSkillLoopWiringPending>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub proposal_digest: ::std::option::Option<ProcessIrDigest>,
 }
@@ -11338,6 +11393,49 @@ pub struct TeachSkillLoopValueDiffer {
     pub expected: TeachSkillLoopCell,
     pub key: TeachSkillLoopRowKey,
 }
+#[doc = "The element an approval of a wiring proposal gates."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct TeachSkillLoopWiringApprovalTarget(pub ProcessIrElementRef);
+impl ::std::ops::Deref for TeachSkillLoopWiringApprovalTarget {
+    type Target = ProcessIrElementRef;
+    fn deref(&self) -> &ProcessIrElementRef {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopWiringApprovalTarget> for ProcessIrElementRef {
+    fn from(value: TeachSkillLoopWiringApprovalTarget) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<ProcessIrElementRef> for TeachSkillLoopWiringApprovalTarget {
+    fn from(value: ProcessIrElementRef) -> Self {
+        Self(value)
+    }
+}
+impl ::std::fmt::Display for TeachSkillLoopWiringApprovalTarget {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopWiringApprovalTarget {
+    type Err = <ProcessIrElementRef as ::std::str::FromStr>::Err;
+    fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
+        Ok(Self(value.parse()?))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopWiringApprovalTarget {
+    type Error = <ProcessIrElementRef as ::std::str::FromStr>::Err;
+    fn try_from(value: &str) -> ::std::result::Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<String> for TeachSkillLoopWiringApprovalTarget {
+    type Error = <ProcessIrElementRef as ::std::str::FromStr>::Err;
+    fn try_from(value: String) -> ::std::result::Result<Self, Self::Error> {
+        value.parse()
+    }
+}
 #[doc = "Outcome of one deterministic wiring check."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -11416,6 +11514,26 @@ impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringChec
         value.parse()
     }
 }
+#[doc = "The input element ids a wiring proposal gives one target, in order."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct TeachSkillLoopWiringInputs(pub ::std::vec::Vec<ProcessIrElementRef>);
+impl ::std::ops::Deref for TeachSkillLoopWiringInputs {
+    type Target = ::std::vec::Vec<ProcessIrElementRef>;
+    fn deref(&self) -> &::std::vec::Vec<ProcessIrElementRef> {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopWiringInputs> for ::std::vec::Vec<ProcessIrElementRef> {
+    fn from(value: TeachSkillLoopWiringInputs) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::std::vec::Vec<ProcessIrElementRef>> for TeachSkillLoopWiringInputs {
+    fn from(value: ::std::vec::Vec<ProcessIrElementRef>) -> Self {
+        Self(value)
+    }
+}
 #[doc = "`outcome` label of agentos_teach_wiring_parse_total (D-28)."]
 #[derive(
     :: serde :: Deserialize,
@@ -11473,6 +11591,123 @@ impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringOutc
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
+    }
+}
+#[doc = "A wiring proposal awaiting the teacher's confirmation (wiring.WiringPlan.state(), D-26/D-35): wiring.confirm_edits re-plans it against the current IR and refuses with WIRING_STALE when proposal_digest no longer matches."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopWiringPending {
+    #[doc = "Approval element id → the element it gates."]
+    pub approvals: ::std::collections::HashMap<
+        TeachSkillLoopWiringPendingApprovalsKey,
+        TeachSkillLoopWiringApprovalTarget,
+    >,
+    #[doc = "Target element id → its input element ids, in order."]
+    pub assign: ::std::collections::HashMap<
+        TeachSkillLoopWiringPendingAssignKey,
+        TeachSkillLoopWiringInputs,
+    >,
+    pub proposal_digest: ProcessIrDigest,
+    pub source: TeachSkillLoopWiringSource,
+}
+#[doc = "`TeachSkillLoopWiringPendingApprovalsKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopWiringPendingApprovalsKey(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopWiringPendingApprovalsKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopWiringPendingApprovalsKey> for ::std::string::String {
+    fn from(value: TeachSkillLoopWiringPendingApprovalsKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopWiringPendingApprovalsKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopWiringPendingApprovalsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringPendingApprovalsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopWiringPendingApprovalsKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`TeachSkillLoopWiringPendingAssignKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopWiringPendingAssignKey(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopWiringPendingAssignKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopWiringPendingAssignKey> for ::std::string::String {
+    fn from(value: TeachSkillLoopWiringPendingAssignKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopWiringPendingAssignKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopWiringPendingAssignKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringPendingAssignKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopWiringPendingAssignKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 #[doc = "A wiring proposal (D-26) — the `wiring` member of the loop view. Confirmable only when every check is ok."]
