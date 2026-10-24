@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Button, Spinner, ErrorNote } from "@/components/ui";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { Step2ReadData } from "@/components/wizard/steps/Step2ReadData";
+import { showMeEnabled } from "@/components/wizard/steps/ExpectedResultUpload";
 import { Step3BuildTrial } from "@/components/wizard/steps/Step3BuildTrial";
 import { Step4ReviewSchedule } from "@/components/wizard/steps/Step4ReviewSchedule";
 import { Step5Activated } from "@/components/wizard/steps/Step5Activated";
@@ -172,6 +173,7 @@ export function WizardFlow({
         <Step2ReadData
           sessionId={sessionId}
           recordings={NO_PORTAL_RECORDINGS}
+          showMeEnabled={showMeEnabled(draft as { intake_from_example_enabled?: boolean })}
           onBack={onExit}
           onNext={() => goToStep(3)}
         />

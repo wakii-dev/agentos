@@ -1185,6 +1185,15 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout role">
   <b>Quyền.</b> Mọi người dùng đã đăng nhập đều có thể tạo và kích hoạt đội nhóm. Mỗi người chỉ thấy và thao tác trên đội nhóm do <b>chính mình</b> tạo (phân tách theo chủ sở hữu và theo chuỗi) — không cần quyền đặc biệt.
+</div></section><section id="teach-show-me" class="feature"><h2>Dạy việc · Dựng từ dữ liệu mẫu + kết quả mong đợi (thử nghiệm)</h2>
+<p class="meta">Vị trí: <b>Dạy việc</b> → <b>Xem chi tiết</b> → <b>Bước 2 · Đọc dữ liệu</b> · Chỉ hiện khi tenant bật cờ <code>intake.from_example</code> · Vai trò: <b>Người xây dựng</b></p>
+<ol>
+<li>Kéo các file dữ liệu mẫu (đầu vào) vào trang Dạy việc như bình thường.</li>
+<li>Ở bước 2, mục <b>Kết quả mong đợi</b>, bấm <b>Nạp file kết quả mong đợi</b> và chọn file báo cáo bạn muốn quy trình tạo ra <i>trên chính dữ liệu mẫu đó</i> (xlsx/xls/csv/tsv).</li>
+<li>Sang bước 3: hệ thống mô tả từng cột kết quả bằng lời — bạn sửa mô tả nào chưa đúng — rồi dựng quy trình và <b>chạy thử trên dữ liệu mẫu, đối chiếu từng ô với file kết quả mong đợi</b>.</li>
+<li>Chỗ nào chưa khớp hoặc bước nào còn thiếu (ví dụ "Bước lọc chưa có điều kiện"), hệ thống chỉ rõ để bạn chỉnh; khớp rồi mới sang chạy thử và kích hoạt.</li>
+</ol>
+<div class="callout warn"><b>Đang thử nghiệm.</b> Bản nháp đầu thường còn thiếu điều kiện lọc / cột gộp nhóm — đó là hệ thống chặn có chủ ý thay vì đoán sai. Hãy góp ý qua kênh thử nghiệm để đội cải thiện.</div>
 </div></section><section id="teach-device-steps" class="feature"><h2>Dạy việc · Bước làm trên máy &amp; quy tắc xử lý file</h2>
 
 <p class="meta">Vị trí: <b>Dạy việc</b> · Đường dẫn <code>/workflows/new/:sessionId</code> · Vai trò: <b>Người xây dựng</b></p>
