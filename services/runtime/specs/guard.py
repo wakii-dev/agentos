@@ -32,6 +32,9 @@ import logging
 import re
 from typing import Any
 
+from ..refs import walk_path as _walk_path
+from ..refs import lists_indexable as _lists_indexable
+
 logger = logging.getLogger("agentos.runtime.guard")
 
 # Bind the expr evaluator at MODULE LOAD (not lazily at call time). ``guard`` is
@@ -57,6 +60,11 @@ except Exception:  # noqa: BLE001 - expr_engine import must never crash guard im
 _FALLBACK_RE = re.compile(
     r"[A-Za-z_][\w.]*(?:\s*\|\|\s*[A-Za-z_][\w.]*)+"
 )
+
+# A dotted name with a list-index segment (``a.issues.0.key``): resolved WHOLE by
+# ``_lookup`` at run time (``refs.walk_path``) but not Python syntax (``.0``), so the
+# static activate-time check sees one placeholder name instead (same as ``||``).
+_INDEXED_RE = re.compile(r"[A-Za-z_]\w*(?:\.\w+)*\.\d+(?:\.\w+)*")
 
 # ONE combined token pass (left-to-right, non-overlapping, NOT re-scanning its own
 # output): a STRING LITERAL first (kept verbatim — a name token inside a quoted string
@@ -90,15 +98,7 @@ def _lookup(path: str, vars_: dict) -> Any:
             if result is not None:
                 return result
         return None
-    cur: Any = vars_
-    for p in path.split("."):
-        if isinstance(cur, dict):
-            cur = cur.get(p)
-        else:
-            cur = getattr(cur, p, None)
-        if cur is None:
-            return None
-    return cur
+    return _walk_path(vars_, path.split("."), index_lists=_lists_indexable(vars_))
 
 
 def _rewrite(expr: str, vars_: dict) -> str:
@@ -136,8 +136,9 @@ def neutralize_fallbacks(expr: str) -> str:
     valid ``${a || b}``-style guard would otherwise be FALSE-rejected as a syntax
     error. The placeholder preserves the surrounding boolean structure (operators,
     comparisons) so genuine malformations are still caught. The placeholder must be a
-    plain (non-underscore) identifier — ``check_expr`` rejects ``_``-prefixed names."""
-    return _FALLBACK_RE.sub("fallbackvalue", expr)
+    plain (non-underscore) identifier — ``check_expr`` rejects ``_``-prefixed names.
+    An index path (``a.issues.0.key``) is neutralised the same way."""
+    return _INDEXED_RE.sub("indexedvalue", _FALLBACK_RE.sub("fallbackvalue", expr))
 
 
 def eval_guard(expr: str | None, vars_: dict, *, default: bool) -> bool:

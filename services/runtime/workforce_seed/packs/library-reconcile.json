@@ -1,0 +1,125 @@
+{
+  "pack_id": "library-reconcile",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definition (factory S1c-data): keyed comparison of two tables — the platform 'reconcile' skill type.",
+    "Bucket per joined row in column _match: match | mismatch | missing_left | missing_right (deterministic, no model).",
+    "Contract case: packs/trials/library-reconcile.json · test: services/tests/test_s1c_data_reconcile.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "keyed_reconcile",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "keys",
+          "description": "Cột khoá dùng để ghép dòng hai bảng (cùng tên ở hai bên)",
+          "required": true
+        },
+        {
+          "name": "compare_fields",
+          "description": "Cột so sánh giá trị ở hai bên ([] = chỉ so có/không)",
+          "required": true
+        },
+        {
+          "name": "tolerance",
+          "description": "Chênh lệch số cho phép (0 = phải bằng nhau)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "keyed_reconcile",
+        "name": "Đối chiếu hai bảng theo khoá",
+        "skill_type": "reconcile",
+        "mission": "Ghép hai bảng theo khoá, so các cột khai báo trong ngưỡng cho phép và xếp từng dòng vào một nhóm: khớp, lệch, chỉ có ở bên trái, chỉ có ở bên phải — tất định, không dùng mô hình, không bỏ dòng nào.",
+        "inputs": [
+          {
+            "name": "left",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng thứ nhất (vd dữ liệu hệ thống nguồn)"
+          },
+          {
+            "name": "right",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng thứ hai (vd sổ/báo cáo đối chiếu)"
+          },
+          {
+            "name": "keys",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá (do lượt dùng khai)"
+          },
+          {
+            "name": "compare_fields",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột so sánh (do lượt dùng khai)"
+          },
+          {
+            "name": "tolerance",
+            "type": "number",
+            "source": "const",
+            "required": true,
+            "description": "Ngưỡng chênh lệch số"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "reconciled",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "reconcile_by_key",
+            "kind": "reconcile",
+            "description": "Nối ngoài theo khoá; cột _match = match | mismatch | missing_left | missing_right.",
+            "params": {
+              "left_ref": "left",
+              "right_ref": "right",
+              "key": "${keys}",
+              "compare_fields": "${compare_fields}",
+              "tolerance": "${tolerance}",
+              "on_mismatch": "flag",
+              "key_normalize": [
+                "trim"
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_row_lost",
+            "kind": "row_count",
+            "expect": "Mọi dòng của hai bảng có mặt trong kết quả (nối ngoài) với đúng một nhóm _match."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "reconcile:đối chiếu theo khoá",
+          "library_keys": [
+            "reconcile:đối chiếu theo khoá",
+            "reconcile:đối chiếu"
+          ]
+        }
+      }
+    }
+  ]
+}

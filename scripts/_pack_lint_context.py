@@ -9,6 +9,7 @@ sources of truth (never restated):
 * the MCP tool contracts — read through the loader's ``workforce_seed.pack_tools``;
 * the skill library — every library pack (``skills[]``) in ``workforce_seed/packs`` plus
   any ``--library`` file;
+* the worker packs on disk — workflow ids a cross-worker handoff may name;
 * the tenant registry seed (``tenant_registry``) — known tenant slugs;
 * the template use-case ids — keys of ``docs/specs/_tools/dwf-tool-bindings.json``.
 
@@ -78,6 +79,42 @@ def library_index(paths: list[Path]) -> dict[tuple[str, str], dict]:
     return index
 
 
+def _worker_docs(paths: list[Path]):
+    from services.runtime.workforce_seed import pack_v2
+
+    for path in paths:
+        try:
+            doc = load_json(path)
+            if not isinstance(doc, dict) or pack_v2.pack_kind(doc) != pack_v2.KIND_WORKER:
+                continue
+            yield doc, pack_v2.pack_workflows(doc)
+        except (OSError, json.JSONDecodeError, pack_v2.PackShapeError):
+            continue  # a broken pack is reported when it is linted itself
+
+
+def worker_workflows(paths: list[Path]) -> dict[str, frozenset[str]]:
+    """``workflow id`` → tenants it installs into (its ``deployment.workflow_tenants``
+    scope, else its pack's tenants), over every worker pack in ``paths`` — the known
+    handoff targets of a cross-worker handoff (``check_handoffs``)."""
+    from services.runtime.workforce_seed import pack_v2
+
+    index: dict[str, frozenset[str]] = {}
+    for doc, workflows in _worker_docs(paths):
+        for wf in workflows:
+            try:
+                scope = frozenset(pack_v2.workflow_scope(doc, str(wf.get("id"))))
+            except pack_v2.PackShapeError:
+                continue
+            index[str(wf.get("id"))] = index.get(str(wf.get("id")), frozenset()) | scope
+    return index
+
+
+def workflow_inputs(paths: list[Path]) -> dict[str, list[dict]]:
+    """``workflow id`` → its declared ``definition.inputs`` (handoff input contract)."""
+    return {str(wf.get("id")): list((wf.get("definition") or {}).get("inputs") or [])
+            for _doc, workflows in _worker_docs(paths) for wf in workflows}
+
+
 def default_library_paths() -> list[Path]:
     return sorted(PACK_DIR.glob("*.json"))
 
@@ -109,6 +146,10 @@ class LintContext:
     rai_checklist: dict | None = None
     repo_root: Path = ROOT
     human_only_servers: frozenset[str] = field(default_factory=frozenset)
+    #: workflow id → tenants of its worker pack (``worker_workflows``)
+    workflows: dict[str, frozenset[str]] = field(default_factory=dict)
+    #: workflow id → declared inputs (``workflow_inputs``)
+    workflow_inputs: dict[str, list] = field(default_factory=dict)
 
     def catalog_tool(self, server: str, tool: str) -> tuple[str, str] | None:
         """``(effects, level "Lx")`` from the catalog, or ``None`` when unknown."""
@@ -122,11 +163,12 @@ def build_context(*, library_paths: list[Path] | None = None,
                   rai_checklist: dict | None = None) -> LintContext:
     catalog = load_catalog()
     human = frozenset(s[0] for s in catalog.SERVERS if _HUMAN_ONLY_MARK in str(s[3]))
+    paths = default_library_paths() + list(library_paths or [])
     return LintContext(
-        catalog=catalog, validator=schema_validator(),
-        library=library_index(default_library_paths() + list(library_paths or [])),
+        catalog=catalog, validator=schema_validator(), library=library_index(paths),
         tenants=known_tenants(), use_cases=use_case_tokens(catalog),
-        rai_checklist=rai_checklist, human_only_servers=human)
+        rai_checklist=rai_checklist, human_only_servers=human,
+        workflows=worker_workflows(paths), workflow_inputs=workflow_inputs(paths))
 
 
 __all__ = ["LintContext", "PACK_DIR", "ROOT", "build_context", "load_json"]

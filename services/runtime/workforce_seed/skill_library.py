@@ -281,21 +281,76 @@ def apply_params(spec: dict, params: Any, where: str) -> dict:
     the op-chain from a workflow). Values replace ``${<name>}`` inside operation
     ``params`` only; op ids, kinds and order never change.
     """
-    if params is None:
-        return copy.deepcopy(spec)
-    if not isinstance(params, dict):
+    if params is not None and not isinstance(params, dict):
         raise LibraryError(f"{where}: params must be an object")
-    declared = {str(i.get("name")) for i in spec.get("inputs") or [] if isinstance(i, dict)}
-    unknown = sorted(set(params) - declared)
+    params = dict(params or {})
+    decls = {str(i.get("name")): i for i in spec.get("inputs") or [] if isinstance(i, dict)}
+    unknown = sorted(set(params) - set(decls))
     if unknown:
         raise LibraryError(f"{where}: params {unknown} are not inputs declared by the "
                            "definition — a usage may fill parameters, never change the "
                            "op-chain")
+    _check_param_types(params, decls, where)
+    # OPTIONAL parameters (S1c I-1): an absent one takes its declared default, else it
+    # is LEFT OUT of the call (never sent as "" nor as an unresolved ``${name}``).
+    absent = set()
+    for name, decl in decls.items():
+        if name in params or decl.get("required", True) is not False \
+                or decl.get("source") not in (None, "const"):
+            continue
+        if "default" in decl:
+            params[name] = copy.deepcopy(decl["default"])
+        else:
+            absent.add(name)
     out = copy.deepcopy(spec)
     for op in out.get("operations") or []:
         if isinstance(op, dict) and isinstance(op.get("params"), dict):
-            op["params"] = _substitute(op["params"], params)
+            op["params"] = _substitute(_omit(op["params"], absent, where), params)
     return out
+
+
+def _omit(value: Any, absent: set[str], where: str) -> Any:
+    """Drop every slot whose WHOLE value is an absent optional ``${name}``; a token of
+    one embedded in a larger string cannot be dropped and is refused (fail loud)."""
+    if not absent:
+        return value
+    if isinstance(value, dict):
+        return {k: _omit(v, absent, where) for k, v in value.items()
+                if not (isinstance(v, str) and _whole(v) in absent)}
+    if isinstance(value, list):
+        return [_omit(v, absent, where) for v in value
+                if not (isinstance(v, str) and _whole(v) in absent)]
+    if isinstance(value, str):
+        inner = {m.group(1) for m in _TOKEN_RE.finditer(value)} & absent
+        if inner:
+            raise LibraryError(f"{where}: optional parameter(s) {sorted(inner)} are used "
+                               "inside text — give them a default in the definition")
+    return value
+
+
+def _whole(value: str) -> str | None:
+    match = _TOKEN_RE.fullmatch(value)
+    return match.group(1) if match else None
+
+
+def _check_param_types(params: dict, decls: dict, where: str) -> None:
+    """A literal value of an OPTIONAL parameter must fit its declared type (a ``${…}``
+    binding is resolved at run time). A required parameter keeps being judged by the
+    skill-spec validator at the op path it fills (``resolve_step``)."""
+    from .data_flow import family
+
+    kinds = {"array": list, "object": dict, "string": str, "number": (int, float),
+             "boolean": bool}
+    for name, value in params.items():
+        if (decls.get(name) or {}).get("required", True) is not False:
+            continue
+        want = kinds.get(family((decls.get(name) or {}).get("type")))
+        if want is None or (isinstance(value, str) and "${" in value):
+            continue
+        bad = not isinstance(value, want) or (want is not bool and isinstance(value, bool))
+        if bad:
+            raise LibraryError(f"{where}: param {name!r} must be a "
+                               f"{decls[name].get('type')}, got {type(value).__name__}")
 
 
 def resolve_step(store, conn, step: dict, tenant_id: str) -> tuple[dict, dict, str]:
@@ -338,13 +393,40 @@ def resolve_step(store, conn, step: dict, tenant_id: str) -> tuple[dict, dict, s
     if not result.ok:
         raise LibraryError(f"{where}: params make {skill_id}@{version} invalid: " + "; ".join(
             f"{e.path}: {e.message}" for e in result.errors))
+    from .data_flow import usage_problems
+
+    problems = usage_problems(spec, step)
+    if problems:
+        raise LibraryError("; ".join(problems))
     embedded = {k: v for k, v in step.items() if k not in ("skill_ref", "params")}
     embedded["type"] = "ai_generated"
     embedded["config"] = {**(step.get("config") or {}), "skill_spec": spec,
                           "skill_ref": {"skill_id": skill_id, "version": version,
                                         "row_id": row_id}}
+    tables = _bind_step_tables(store, conn, embedded, tenant_id, where)
+    if tables:
+        embedded["config"]["tables"] = tables
     entry = {"skill_id": row_id, "version": version, "ref": f"{skill_id}@{version}"}
     return embedded, entry, str(row["status"])
+
+
+def _bind_step_tables(store, conn, embedded: dict, tenant_id: str, where: str) -> list[dict]:
+    """Bind every ``${table.<name>}`` of the step's ``inputs`` to the tenant's installed
+    rows (``pack_tables``, read BY NAME) — the definition then carries the data it ran
+    on, and ``config.tables`` records ``{name, version, content_hash}`` (provenance)."""
+    from .data_flow import bind_tables, table_refs
+    from .pack_tables import PackTableError, read_table
+
+    names = table_refs(embedded.get("inputs"))
+    if not names:
+        return []
+    try:
+        read = {name: read_table(store, conn, tenant_id, name) for name in names}
+    except PackTableError as exc:
+        raise LibraryError(f"{where}: {exc}") from exc
+    embedded["inputs"] = bind_tables(embedded["inputs"],
+                                     {n: t["rows"] for n, t in read.items()})
+    return [{k: t[k] for k in ("name", "version", "content_hash")} for t in read.values()]
 
 
 __all__ = [

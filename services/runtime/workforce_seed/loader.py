@@ -70,7 +70,7 @@ from ..activities.handoff_compile import compile_handoff_steps
 from ..ai.mcp_step import compile_mcp_steps
 from ..tools.mcp_catalog_levels import is_destructive
 from ..tools.mcp_gate import MCP_ACTIVITY, assert_mcp_gate
-from . import pack_checks, pack_v2
+from . import data_flow, pack_checks, pack_tables, pack_v2
 from .skill_library import LibraryError
 from ..triggers.pack_triggers import DEFINITION_KEY as TRIGGERS_KEY
 from ..triggers.pack_triggers import armable as armable_triggers
@@ -126,9 +126,11 @@ def _validate_document(pack: dict, source: str) -> None:
             return
         workflows = pack_v2.pack_workflows(pack)
         pack_v2.check_intent_labels(pack, [str(w["id"]) for w in workflows])
+        pack_v2.check_tenant_scoping(pack, workflows)  # R-14 trigger tenancy
     except (pack_v2.PackShapeError, LibraryError) as exc:
         raise PackValidationError(f"pack {source}: {exc}") from exc
     _validate_worker_name(pack, source)
+    pack_tables.assert_tables(pack, f"pack {source}", PackValidationError)  # S1c-data
     for workflow in workflows:
         _validate_workflow(pack, workflow)
 
@@ -264,6 +266,7 @@ def _resolve_steps(store, conn, workflow: dict, tenant_id: str) -> tuple[list, l
 def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
                    worker_id: str, tools: dict) -> dict:
     steps, skill_refs, deprecated = _resolve_steps(store, conn, workflow, tenant_id)
+    data_flow.assert_installable(workflow, steps, PackValidationError)  # S1c-data
     _validate_workflow(pack, workflow, steps, tools)
     definition = published_definition(pack, workflow, steps)
     wf_id = str(workflow["id"])
@@ -427,6 +430,7 @@ def _seed_instance(store, document: dict, tenant: str) -> dict:
         worker_id = _seed_worker(store, conn, document, tenant)
         server_count, tool_count = _seed_servers(store, conn, document, tenant, tools)
         manager_count = _seed_manager_overrides(store, conn, document, tenant)
+        pack_tables.install_tables(store, conn, document, tenant, PackValidationError)
         results = [_seed_workflow(store, conn, document, wf, tenant, worker_id, tools)
                    for wf in workflows]
         conn.commit()

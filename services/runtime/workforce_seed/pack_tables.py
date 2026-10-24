@@ -1,0 +1,237 @@
+"""Pack tables — small, named, versioned reference tables a worker pack ships as DATA.
+
+Factory S1c-data. Harness: **Context** (masterdata such as "PL → assignee role",
+"use case → workflow id" grounds a deterministic lookup instead of a model guess) and
+**Security** (a table holds role / group names, never a person: every text cell goes
+through the redactor's person recognisers and the install refuses a hit).
+
+Pack shape (``tables[]`` of a v2 worker pack, contract ``WorkerPackTable``)::
+
+    {"name": "pl_label_by_decision", "version": "1.0.0", "description": "…",
+     "columns": [{"name": "decision", "type": "string"}, …],
+     "rows": [{"decision": "…", …}, …]}
+
+* :func:`table_problems` — offline checks (lint + loader, one rule);
+* :func:`install_tables` — writes ``pack_tables`` rows for ONE tenant instance inside
+  the pack transaction (idempotent by hash; a changed table needs a new version; a
+  name belongs to one pack per tenant);
+* :func:`read_table` — the installed rows BY NAME (latest active version of the
+  pack that owns it) — what ``${table.<name>}`` binds at install
+  (``skill_library.resolve_step``).
+
+No use case is known here (rules §3.2): names and values are the pack author's data.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import Any
+
+#: Name of a table — also the ``${table.<name>}`` segment.
+TABLE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+#: Root of a binding that names a pack table (resolved at install, never at run).
+TABLE_REF_ROOT = "table"
+COLUMN_TYPES = ("string", "number", "integer", "boolean")
+#: "Small" is part of the contract: a reference table, not a dataset.
+MAX_ROWS = 500
+MAX_COLUMNS = 30
+MAX_CELL_CHARS = 500
+
+_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+# Contact data a reference table must never carry (same shapes as scripts/secret-scan.sh
+# Phụ lục A: personal mail, VN mobile, 12-digit citizen id).
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+?84|0)[35789]\d{8}(?!\d)")
+_CITIZEN_ID_RE = re.compile(r"(?<!\d)\d{12}(?!\d)")
+
+
+class PackTableError(ValueError):
+    """A table that must not be installed or bound."""
+
+
+def pack_tables(pack: dict) -> list[dict]:
+    tables = pack.get("tables")
+    return tables if isinstance(tables, list) else []
+
+
+def person_like(text: str) -> list[str]:
+    """Spans of ``text`` that look like a person or their contact data (the redactor's
+    own recognisers: a Title-Case full name starting with a Vietnamese surname, minus
+    its place/religion/brand allowlist), or an e-mail / phone / citizen id."""
+    from ..ai.redactor import _RE_VN_NAME, _is_place_or_religion, _starts_with_vn_surname
+
+    hits = [m.group(0) for m in _RE_VN_NAME.finditer(text)
+            if _starts_with_vn_surname(m.group(0)) and not _is_place_or_religion(m.group(0))]
+    for rx in (_EMAIL_RE, _PHONE_RE, _CITIZEN_ID_RE):
+        hits += rx.findall(text)
+    return hits
+
+
+def _type_ok(kind: str, value: Any) -> bool:
+    if value is None:
+        return True
+    if kind == "boolean":
+        return isinstance(value, bool)
+    if isinstance(value, bool):
+        return False
+    if kind == "integer":
+        return isinstance(value, int)
+    if kind == "number":
+        return isinstance(value, (int, float))
+    return isinstance(value, str)
+
+
+def _one_table(table: Any, i: int) -> list[str]:
+    if not isinstance(table, dict):
+        return [f"tables[{i}] must be an object"]
+    name = str(table.get("name") or "")
+    where = f"table {name or f'#{i}'}"
+    out = []
+    if not TABLE_NAME_RE.match(name):
+        out.append(f"{where}: name must match {TABLE_NAME_RE.pattern}")
+    if not _SEMVER_RE.match(str(table.get("version") or "")):
+        out.append(f"{where}: version must be major.minor.patch")
+    columns = table.get("columns")
+    if not isinstance(columns, list) or not columns or len(columns) > MAX_COLUMNS:
+        return out + [f"{where}: columns must be a non-empty array (≤ {MAX_COLUMNS})"]
+    kinds: dict[str, str] = {}
+    for col in columns:
+        cname = str((col or {}).get("name") or "") if isinstance(col, dict) else ""
+        kind = (col or {}).get("type") if isinstance(col, dict) else None
+        if not TABLE_NAME_RE.match(cname) or kind not in COLUMN_TYPES or cname in kinds:
+            out.append(f"{where}: column {col!r} needs a unique name and a type in "
+                       f"{COLUMN_TYPES}")
+            continue
+        kinds[cname] = str(kind)
+    rows = table.get("rows")
+    if not isinstance(rows, list) or not rows or len(rows) > MAX_ROWS:
+        return out + [f"{where}: rows must be a non-empty array (≤ {MAX_ROWS})"]
+    for r, row in enumerate(rows):
+        if not isinstance(row, dict) or set(row) != set(kinds):
+            out.append(f"{where}: row {r} must have exactly the columns {sorted(kinds)}")
+            continue
+        for cname, value in row.items():
+            if not _type_ok(kinds[cname], value):
+                out.append(f"{where}: row {r}.{cname} = {value!r} is not a {kinds[cname]}")
+            elif isinstance(value, str):
+                if len(value) > MAX_CELL_CHARS:
+                    out.append(f"{where}: row {r}.{cname} is longer than {MAX_CELL_CHARS}")
+                hits = person_like(value)
+                if hits:
+                    out.append(f"{where}: row {r}.{cname} looks like a person or contact "
+                               f"({len(hits)} span(s)) — a table holds roles / groups only")
+    return out
+
+
+def table_problems(pack: dict) -> list[str]:
+    """Every offline problem of ``pack['tables']`` (empty = valid / absent)."""
+    raw = pack.get("tables")
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return ["tables must be an array"]
+    out: list[str] = []
+    seen: set[str] = set()
+    for i, table in enumerate(raw):
+        out += _one_table(table, i)
+        name = str((table or {}).get("name") or "") if isinstance(table, dict) else ""
+        if name in seen:
+            out.append(f"table {name}: listed twice")
+        seen.add(name)
+    return out
+
+
+def content_hash(table: dict) -> str:
+    body = {"columns": table["columns"], "rows": table["rows"]}
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def assert_tables(pack: dict, where: str, error: type[Exception] = PackTableError) -> None:
+    """Raise ``error`` naming every problem of the pack's tables (loader door)."""
+    problems = table_problems(pack)
+    if problems:
+        raise error(f"{where}: " + "; ".join(problems))
+
+
+def install_tables(store, conn, pack: dict, tenant_id: str,
+                   error: type[Exception] = PackTableError) -> list[str]:
+    """Write the pack's tables for ``tenant_id`` (no commit). Returns ``name@version``.
+    A refusal raises ``error`` (the loader passes its own ``PackValidationError``)."""
+    try:
+        return _install(store, conn, pack, tenant_id)
+    except PackTableError as exc:
+        if error is PackTableError:
+            raise
+        raise error(f"pack {pack.get('pack_id')!r}: {exc}") from exc
+
+
+def _install(store, conn, pack: dict, tenant_id: str) -> list[str]:
+    assert_tables(pack, f"pack {pack.get('pack_id')!r}")
+    pack_id = str(pack["pack_id"])
+    done = []
+    for table in pack_tables(pack):
+        name, version, digest = table["name"], table["version"], content_hash(table)
+        owner = store._fetchone(
+            conn, "SELECT pack_id FROM pack_tables WHERE tenant_id = %s AND name = %s "
+                  "AND pack_id <> %s LIMIT 1", (tenant_id, name, pack_id))
+        if owner is not None:
+            raise PackTableError(f"table {name}: already installed in tenant {tenant_id} by "
+                                 f"pack {owner['pack_id']!r} — a name belongs to one pack")
+        versions = [str(r["version"]) for r in store._fetchall(
+            conn, "SELECT version FROM pack_tables WHERE tenant_id = %s AND name = %s",
+            (tenant_id, name))]
+        newest = max(versions, key=_semver_key) if versions else None
+        if newest and _semver_key(version) < _semver_key(newest):
+            # read_table binds the NEWEST version: an older one would never be read.
+            raise PackTableError(f"table {name}@{version}: {newest} is already installed "
+                                 "— a table version only moves forward")
+        row = store._fetchone(
+            conn, "SELECT content_hash FROM pack_tables WHERE tenant_id = %s AND name = %s "
+                  "AND version = %s", (tenant_id, name, version))
+        if row is not None:
+            if row["content_hash"] != digest:
+                raise PackTableError(f"table {name}@{version}: already installed with "
+                                     "DIFFERENT rows — bump the table version")
+        else:
+            store._exec(
+                conn, "INSERT INTO pack_tables (tenant_id, name, version, pack_id, "
+                      "description, columns_json, rows_json, content_hash) "
+                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (tenant_id, name, version, pack_id, str(table.get("description") or ""),
+                 store._json(table["columns"]), store._json(table["rows"]), digest))
+        done.append(f"{name}@{version}")
+    return done
+
+
+def _semver_key(version: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in version.split("."))
+
+
+def read_table(store, conn, tenant_id: str, name: str, version: str | None = None) -> dict:
+    """``{name, version, content_hash, rows}`` of ``name`` in ``tenant_id``: that
+    ``version`` (the one the installing pack ships), else the newest active one.
+    Unknown name / version ⇒ :class:`PackTableError` (fail loud)."""
+    rows = store._fetchall(
+        conn, "SELECT version, content_hash, rows_json FROM pack_tables "
+              "WHERE tenant_id = %s AND name = %s AND status = 'active'", (tenant_id, name))
+    if version is not None:
+        rows = [r for r in rows if str(r["version"]) == version]
+    if not rows:
+        raise PackTableError(f"table {name!r}{'@' + version if version else ''} is not "
+                             f"installed in tenant {tenant_id} — declare it in the pack's "
+                             "tables[]")
+    newest = max(rows, key=lambda r: _semver_key(str(r["version"])))
+    data = newest["rows_json"]
+    if isinstance(data, str):
+        data = json.loads(data)
+    return {"name": name, "version": str(newest["version"]),
+            "content_hash": str(newest["content_hash"]), "rows": data}
+
+
+__all__ = [
+    "COLUMN_TYPES", "MAX_ROWS", "PackTableError", "TABLE_NAME_RE", "TABLE_REF_ROOT",
+    "assert_tables", "content_hash", "install_tables", "pack_tables", "person_like", "read_table",
+    "table_problems",
+]

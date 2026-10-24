@@ -10,7 +10,9 @@ Checks (code → spec Design item):
   schema (1) · loader (2) · approval (3) · mcp_tools / human_only (4, R-11) · guard (5) ·
   intent (6, v2) · golden (7, v2) · secrets (7b) · todo (8) · skill_ref / embedded_skill /
   raw_mcp_call / duplicate_definition (8b, R-19/R-21) · rai (9, v2) · tenants (R-14) ·
-  library_ids (§3.2: no use-case id in a shared definition)
+  library_ids (§3.2: no use-case id in a shared definition) · conditions (a filter
+  condition shape the executor cannot evaluate) · tables / data_flow (S1c: pack tables,
+  step inputs + for_each against the definitions)
 
 Usage:
     python scripts/pack_lint.py services/runtime/workforce_seed/packs/hr-leave-request.json
@@ -33,19 +35,19 @@ for _p in (str(ROOT), str(SCRIPTS)):
         sys.path.insert(0, _p)
 
 from _pack_lint_checks import (  # noqa: E402
-    Finding, check_human_only, check_library_ids, check_loader, check_schema,
+    Finding, check_conditions, check_human_only, check_library_ids, check_loader, check_schema,
     check_secrets, check_step_shapes, check_tenants, check_todo, resolve_usages,
 )
 from _pack_lint_context import LintContext, build_context, load_json  # noqa: E402
 from _pack_lint_workflow import (  # noqa: E402
-    check_approvals, check_golden, check_guards, check_intent, check_rai, check_tool_levels,
-    check_tools, pack_tool_index,
+    check_approvals, check_data_flow, check_golden, check_guards, check_handoffs,
+    check_intent, check_rai, check_tables, check_tool_levels, check_tools, pack_tool_index,
 )
 
 from services.runtime.workforce_seed import loader, pack_v2  # noqa: E402
 
 _DOCUMENT_CHECKS = (check_schema, check_loader, check_tenants, check_secrets, check_todo,
-                    check_library_ids, check_human_only)
+                    check_library_ids, check_human_only, check_conditions)
 
 
 def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
@@ -62,13 +64,14 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
     except pack_v2.PackShapeError as exc:
         return _dedupe(findings + [Finding("loader", "$.workflows", str(exc))])
     tools, found = pack_tool_index(pack)
-    findings += found + check_tool_levels(tools, ctx)
+    findings += found + check_tool_levels(tools, ctx) + check_tables(pack, ctx)
     definitions = []
     for i, workflow in enumerate(workflows):
         where = f"$.workflows[{i}]" if "workflows" in pack else "$.workflow"
         findings += check_step_shapes(pack, workflow, ctx, where)
         steps, found = resolve_usages(workflow, ctx, where)
-        findings += found
+        findings += found + check_handoffs(pack, steps, where, ctx)
+        findings += check_data_flow(pack, workflow, steps, where)
         try:  # the seed's own validation, on the usages as the seed will resolve them
             loader._validate_workflow(pack, workflow, steps)
             definition = loader.published_definition(pack, workflow, steps)

@@ -51,11 +51,13 @@ async def run_handoff_step(executor: Any, step: Any, ctx: Any) -> dict[str, Any]
     """Run one ``handoff`` step of a run on the in-process executor (see module doc)."""
     from .activities.handoff import start_handoff
 
-    resolved = executor._resolve_value(dict(step.inputs or {}), ctx.vars, fail_loud=True)
-    spawned = start_handoff(executor.store, {
-        "parent_run_id": ctx.run_id, "step_id": str(step.id),
-        "target_workflow": resolved.get("target_workflow"),
-        "inputs": resolved.get("inputs") or {}, "item_key": resolved.get("item_key") or ""})
+    from .triggers.workflows import handoff_payload
+
+    raw = dict(step.inputs or {})
+    resolved = executor._resolve_value(raw, ctx.vars, fail_loud=True)
+    # the SAME payload as the Temporal body: allowed_targets + target binding included
+    spawned = start_handoff(executor.store, handoff_payload(
+        {"id": str(step.id), "inputs": raw}, resolved, run_id=ctx.run_id))
     if not spawned.get("dispatched"):
         _start_child(executor, spawned)
     logger.info("handoff %s/%s → %s run %s", ctx.run_id, step.id, spawned["workflow_id"],

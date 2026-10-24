@@ -1,0 +1,154 @@
+"""Factory S1d — finished pack = generated draft + authoring overlay (``--finish``).
+
+* the 4 shipped pilot packs are byte-identical to a fresh ``--finish`` (local xlsx);
+* an overlay carries ONLY authored values: an unknown key / workflow / step, a generated
+  table name, an untyped input, a left author marker → ``FinishError``;
+* ``deploy: false`` drops the workflow, its intent label and the MCP tools only it used,
+  and narrows an ``ho_shared`` deployment to the deployed workflows' tenants;
+* a dispatcher hand-off makes every target declare the targets' union of required inputs.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts"
+sys.path[:0] = [str(SCRIPTS)]
+
+import _pack_from_template_finish as fin  # noqa: E402
+import pack_from_template as cli  # noqa: E402
+from _pack_from_template_build import _level  # noqa: E402
+from _pack_from_template_source import CATALOG  # noqa: E402
+
+PACKS = cli.PACK_DIR
+PILOTS = ("ams-w1-ticket-coordination", "ams-w3-finance-reconciliation",
+          "ams-w6-access-config-admin", "ams-w7-data-export")
+TEMPLATES = next((d for d in (ROOT / "tmp", ROOT.parent) if (d / "ams").is_dir()), ROOT / "tmp")
+AMS_XLSX = TEMPLATES / "ams" / "AMS-Top20-usecase-v02-template.xlsx"
+HR_XLSX = TEMPLATES / "hr" / "HR-Workflow-AI-v02-template.xlsx"
+
+
+def _load(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def library():
+    from _pack_from_template_build import load_library
+
+    return load_library(PACKS)
+
+
+def _level_of(server: str, tool: str) -> str:
+    return _level(CATALOG.TOOL_LEVEL[(server, tool)])
+
+
+def _finish(stem: str, overlay: dict, library) -> dict:
+    return fin.finish(_load(cli.DRAFT_DIR / f"{stem}.json"), overlay, library, _level_of, stem)
+
+
+def test_every_pilot_has_an_overlay_and_the_overlays_are_the_only_ones():
+    assert sorted(p.stem for p in cli.AUTHORING_DIR.glob("*.json")) == sorted(PILOTS)
+
+
+@pytest.mark.skipif(not (AMS_XLSX.is_file() and HR_XLSX.is_file()),
+                    reason="use-case xlsx templates are local-only (gitignored tmp/)")
+def test_the_shipped_finished_packs_are_a_fresh_finish(tmp_path):
+    files = cli.generate({"ams": AMS_XLSX, "hr": HR_XLSX}, finish_packs=True)
+    finished = {p.stem: text for p, text in files.items() if p.parent == PACKS}
+    assert sorted(finished) == sorted(PILOTS)
+    for stem, text in finished.items():
+        assert (PACKS / f"{stem}.json").read_text(encoding="utf-8") == text, stem
+
+
+def test_the_finished_packs_merge_the_overlay_into_the_checked_in_drafts(library):
+    """Offline (no xlsx): checked-in draft + overlay → the shipped pack, all four together
+    (the dispatcher contract spans packs)."""
+    done = {stem: _finish(stem, _load(cli.AUTHORING_DIR / f"{stem}.json"), library)
+            for stem in PILOTS}
+    fin.widen_contracts(done)
+    fin.check_markers(done)
+    for stem, pack in done.items():
+        assert pack == _load(PACKS / f"{stem}.json"), stem
+
+
+@pytest.mark.parametrize("stem", PILOTS)
+def test_a_finished_pack_keeps_the_draft_structure(stem):
+    """Ids, order, types, skill refs and edges of every deployed workflow are the draft's."""
+    def shape(pack):
+        return {w["id"]: [(s["id"], s["type"], s.get("skill_ref"), s.get("depends_on"),
+                           s.get("activity"), s.get("source_ref"))
+                          for s in w["definition"]["steps"]] for w in pack["workflows"]}
+
+    draft, done = shape(_load(cli.DRAFT_DIR / f"{stem}.json")), shape(_load(PACKS / f"{stem}.json"))
+    assert {k: draft[k] for k in done} == done
+
+
+@pytest.mark.parametrize(("mutate", "match"), [
+    (lambda o: o["pack"].update(schema=3), "not an authored value"),
+    (lambda o: o["pack"].update(worker={"worker_id": "x"}), "not an authored value"),
+    (lambda o: o["workflows"]["wf_ams_w1_04"].update(definition={}), "not an authored value"),
+    (lambda o: o["workflows"]["wf_ams_w1_04"]["steps"]["s01_jira_get_issue"].update(
+        skill_ref={"skill_id": "x", "version": "1.0.0"}), "not an authored value"),
+    (lambda o: o["workflows"]["wf_ams_w1_04"]["steps"].update(s99_new={"params": {}}),
+     "not a step of the draft"),
+    (lambda o: o["workflows"].update(wf_nope={}), "not in the draft"),
+    (lambda o: o["pack"]["tables"].append({"name": "ams_use_case_routes"}),
+     "is a generated table"),
+    (lambda o: o["workflows"]["wf_ams_w1_04"]["inputs"].append({"name": "x"}), "no type"),
+])
+def test_an_overlay_may_not_carry_structure(library, mutate, match):
+    overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
+    mutate(overlay)
+    with pytest.raises(fin.FinishError, match=match):
+        _finish(PILOTS[0], overlay, library)
+
+
+def test_a_left_author_marker_is_refused(library):
+    overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
+    del overlay["workflows"]["wf_ams_w1_04"]["steps"]["s02_narrative"]["params"]
+    pack = _finish(PILOTS[0], overlay, library)
+    with pytest.raises(fin.FinishError, match="author marker"):
+        fin.check_markers({PILOTS[0]: pack})
+
+
+def test_deploy_false_drops_the_workflow_its_label_its_tools_and_narrows_tenants(library):
+    overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / "ams-w7-data-export.json"))
+    overlay["workflows"]["wf_ams_sr_06_1"] = {"deploy": False}  # the only fptshop workflow
+    pack = _finish("ams-w7-data-export", overlay, library)
+    assert [w["id"] for w in pack["workflows"]] == ["wf_ams_sr_07_1", "wf_ams_sr_08_1"]
+    assert pack["intent_labels"] == ["workflow:wf_ams_sr_07_1", "workflow:wf_ams_sr_08_1"]
+    assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["long_chau"]}
+    w3 = _finish("ams-w3-finance-reconciliation",
+                 _load(cli.AUTHORING_DIR / "ams-w3-finance-reconciliation.json"), library)
+    draft = _load(cli.DRAFT_DIR / "ams-w3-finance-reconciliation.json")
+    assert {"ar", "pim", "rsa-ecom"} <= {s["server_key"] for s in draft["mcp_servers"]}
+    assert not {"ar", "pim", "rsa-ecom"} & {s["server_key"] for s in w3["mcp_servers"]}
+
+
+def test_a_dispatcher_widens_every_target_to_the_union_of_required_inputs():
+    def wf(wid, *inputs, steps=()):
+        return {"id": wid, "definition": {"inputs": list(inputs), "steps": list(steps)}}
+
+    req = lambda n: {"name": n, "type": "string", "label": n, "required": True}  # noqa: E731
+    dispatcher = {"id": "s1", "params": {"target_workflow": "${route.rows_mapped.0.wf}",
+                                         "allowed_targets": ["wf_a", "wf_b"]}}
+    packs = {"p": {"workflows": [wf("wf_d", steps=[dispatcher]),
+                                 wf("wf_a", req("k"), req("x")),
+                                 wf("wf_b", req("k"), req("y"))]}}
+    fin.widen_contracts(packs)
+    a, b = packs["p"]["workflows"][1:]
+    assert [(i["name"], i["required"]) for i in a["definition"]["inputs"]] == [
+        ("k", True), ("x", True), ("y", False)]
+    assert [(i["name"], i["required"]) for i in b["definition"]["inputs"]] == [
+        ("k", True), ("y", True), ("x", False)]
+    assert b["definition"]["inputs"][-1]["advanced"] is True
+    packs["p"]["workflows"][0]["definition"]["steps"][0]["params"]["allowed_targets"].append(
+        "wf_unknown")
+    with pytest.raises(fin.FinishError, match="wf_unknown"):
+        fin.widen_contracts(packs)

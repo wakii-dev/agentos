@@ -14,17 +14,56 @@ refs, guards and ``depends_on`` keep pointing at it):
 
 Pure; activate/seed-time only. A step that is already ``type: "handoff"`` (pack data)
 is validated the same way.
+
+Dynamic target (OQ-S1a-1): ``target_workflow`` may be ONE ``${<step>.<field>}`` binding
+resolved at run time (e.g. the use-case workflow a detect step chose for the ticket).
+It then MUST come with ``allowed_targets`` — the explicit list of workflow ids this
+step may hand to (the worker's own workflows; lint checks that) — and ``start_handoff_run``
+refuses any resolved value outside it (``HandoffTargetNotAllowed``, no default). A
+literal target may carry ``allowed_targets`` too; it must then be in the list.
 """
 from __future__ import annotations
 
 from typing import Any
 
 from ..skill_types import skill_type_for_op
+from ..workflow_resolve import _REF_RE
 
 OP_KIND = "workflow_call"
 STEP_TYPE = "handoff"
 OUTPUTS = ["run_id", "target_workflow"]
-_KEYS = ("target_workflow", "inputs", "item_key")
+_KEYS = ("target_workflow", "inputs", "item_key", "allowed_targets")
+ALLOWED = "allowed_targets"
+
+
+def is_dynamic_target(target: object) -> bool:
+    """``True`` when ``target`` is ONE ``${ref}`` binding resolved at run time."""
+    return isinstance(target, str) and _REF_RE.fullmatch(target.strip()) is not None
+
+
+def _allowed_targets(params: dict[str, Any], target: str, where: str) -> list[str] | None:
+    """The validated allowlist (``None`` when absent and not needed)."""
+    raw = params.get(ALLOWED)
+    dynamic = is_dynamic_target(target)
+    if raw is None:
+        if dynamic:
+            raise HandoffStepError(
+                f"{where}: a handoff whose target is a binding ({target}) needs "
+                f"'{ALLOWED}' — the workflow ids it may hand to (no default)")
+        return None
+    if not isinstance(raw, list) or not raw:
+        raise HandoffStepError(f"{where}: '{ALLOWED}' must be a non-empty list of workflow ids")
+    out: list[str] = []
+    for item in raw:
+        if not isinstance(item, str) or not item.strip() or is_dynamic_target(item):
+            raise HandoffStepError(f"{where}: '{ALLOWED}' entries are literal workflow ids, "
+                                   f"got {item!r}")
+        if item.strip() in out:
+            raise HandoffStepError(f"{where}: '{ALLOWED}' lists {item!r} twice")
+        out.append(item.strip())
+    if not dynamic and target not in out:
+        raise HandoffStepError(f"{where}: target {target!r} is not in '{ALLOWED}' {out}")
+    return out
 
 
 class HandoffStepError(ValueError):
@@ -44,7 +83,11 @@ def _handoff_inputs(params: dict[str, Any], where: str) -> dict[str, Any]:
     item_key = params.get("item_key") or ""
     if not isinstance(item_key, str):
         raise HandoffStepError(f"{where}: handoff 'item_key' must be a string")
-    return {"target_workflow": target.strip(), "inputs": inputs, "item_key": item_key}
+    out = {"target_workflow": target.strip(), "inputs": inputs, "item_key": item_key}
+    allowed = _allowed_targets(params, target.strip(), where)
+    if allowed is not None:
+        out[ALLOWED] = allowed
+    return out
 
 
 def compile_handoff_step(step: dict) -> dict:
@@ -85,5 +128,5 @@ def compile_handoff_steps(steps: list[dict]) -> list[dict]:
     return [compile_handoff_step(s) if isinstance(s, dict) else s for s in steps]
 
 
-__all__ = ["HandoffStepError", "OP_KIND", "STEP_TYPE", "compile_handoff_step",
-           "compile_handoff_steps"]
+__all__ = ["ALLOWED", "HandoffStepError", "OP_KIND", "STEP_TYPE", "compile_handoff_step",
+           "compile_handoff_steps", "is_dynamic_target"]

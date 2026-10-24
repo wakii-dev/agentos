@@ -250,8 +250,11 @@ def make_jira_handlers(jira: Upstream, origin: Origin, artifacts: Upstream,
         return {"fields": fields}
 
     async def jira_create_issue(args: dict[str, Any], ctx: CallContext) -> dict[str, Any]:
-        fields = {**build_fields(args.get("fields") or {}),
-                  "project": {"key": args["project_key"]},
+        fields = build_fields(args.get("fields") or {})
+        if args.get("labels"):  # top-level labels ∪ fields.labels, order kept, no repeat
+            fields["labels"] = list(dict.fromkeys([*(fields.get("labels") or []),
+                                                   *args["labels"]]))
+        fields = {**fields, "project": {"key": args["project_key"]},
                   "issuetype": {"name": args["issue_type"]}, "summary": args["summary"]}
         data = await call("jira_create_issue", "POST", "/issue", ctx,
                           json_body={"fields": fields}) or {}

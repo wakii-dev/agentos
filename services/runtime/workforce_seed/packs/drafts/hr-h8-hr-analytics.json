@@ -209,22 +209,38 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_ticket",
+            "id": "s01a_search_tickets",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:ssc.search_tickets — tách bước hoặc dùng định nghĩa gộp",
+              "category": "TODO_AUTHOR",
+              "updated_since": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ssc_search_tickets",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-14#1.1",
+            "title": "Lấy ticket nghỉ việc + lý do (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_search_tickets"
+            ],
+            "id": "s01b_get_ticket",
+            "params": {
               "ticket_id": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_ssc_get_ticket",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-14#1",
-            "title": "Lấy ticket nghỉ việc + lý do",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-14#1.2",
+            "title": "Lấy ticket nghỉ việc + lý do (1.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_ticket"
+              "s01b_get_ticket"
             ],
             "id": "s02_detect",
             "params": {

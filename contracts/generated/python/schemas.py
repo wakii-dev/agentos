@@ -1945,12 +1945,37 @@ class Tenant(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
 
+TenantParamsAdditionalProperty = TypeAliasType(
+    "TenantParamsAdditionalProperty", Annotated[str, Field(min_length=1)]
+)
+
+
+class WorkflowTenantsAdditionalPropertyItem(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+WorkflowTenantsAdditionalProperty = TypeAliasType(
+    "WorkflowTenantsAdditionalProperty",
+    Annotated[list[WorkflowTenantsAdditionalPropertyItem], Field(min_length=1)],
+)
+
+
 class WorkerPackDeploymentHoShared(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
     kind: Literal['ho_shared']
     tenants: Annotated[list[Tenant], Field(min_length=1)]
+    tenant_params: (
+        dict[constr(min_length=1), dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), TenantParamsAdditionalProperty]] | None
+    ) = None
+    """
+    Per-tenant install-time parameters (R-14 trigger tenancy): `{tenant: {name: value}}`. A trigger query or step param references one as `${tenant.<name>}`; each instance binds its own tenant's value at install (pack_v2.instance_view). A ticket trigger of an ho_shared pack MUST reference one, and the bound queries must differ per tenant (loader + lint refuse otherwise).
+    """
+    workflow_tenants: dict[constr(min_length=1), WorkflowTenantsAdditionalProperty] | None = None
+    """
+    Per-workflow tenant scope (R-14, factory S1d G-c): `{workflow id: [tenant, …]}` — a workflow listed here installs ONLY into those tenants (a subset of `tenants`); an unlisted workflow installs into every tenant. Generated from the template's tenant of each use case (scripts/pack_from_template.py); pack_v2.instance_view leaves an out-of-scope workflow out of that tenant's instance.
+    """
 
 
 class WorkerPackDeploymentTenant(BaseModel):
@@ -1958,6 +1983,38 @@ class WorkerPackDeploymentTenant(BaseModel):
         extra='forbid',
     )
     kind: Literal['tenant']
+
+
+class OnItemError(StrEnum):
+    """
+    `fail`: run every item, then fail the step when any failed; `continue`: keep a partial result.
+    """
+
+    fail = 'fail'
+    continue_ = 'continue'
+
+
+class WorkerPackForEach(BaseModel):
+    """
+    Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    over: Annotated[str, Field(pattern='^\\$\\{[^}]+\\}$')]
+    """
+    One `${ref}` that resolves to a list (e.g. `${s01_search.issues}`).
+    """
+    as_: Annotated[str | None, Field(alias='as', pattern='^[a-z][a-z0-9_]{0,31}$')] = 'item'
+    """
+    Name the current item is bound to (`${item.key}`).
+    """
+    max_items: Annotated[int | None, Field(ge=1, le=200)] = 50
+    on_item_error: OnItemError | None = 'fail'
+    """
+    `fail`: run every item, then fail the step when any failed; `continue`: keep a partial result.
+    """
 
 
 class WorkerPackId(RootModel[str]):
@@ -2122,6 +2179,11 @@ class WorkerPackSkillUsageStep(BaseModel):
     """
     guard: Annotated[str | None, Field(min_length=1)] = None
     degrade_when_skipped: WorkerPackDegrade | None = None
+    inputs: dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), Any] | None = None
+    """
+    Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).
+    """
+    for_each: WorkerPackForEach | None = None
     source_ref: str | None = None
     """
     Trace back to the template row.
@@ -2137,6 +2199,36 @@ class WorkerPackSlug(RootModel[str]):
 
 class WorkerPackStep(RootModel[WorkerPackSkillUsageStep | WorkerPackOtherStep]):
     root: Annotated[WorkerPackSkillUsageStep | WorkerPackOtherStep, Field(title='WorkerPackStep')]
+
+
+class Type3(StrEnum):
+    string = 'string'
+    number = 'number'
+    integer = 'integer'
+    boolean = 'boolean'
+
+
+class Column(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    type: Type3
+
+
+class WorkerPackTable(BaseModel):
+    """
+    A small named, versioned reference table (masterdata: role/group names, codes — never a person; S1c-data, workforce_seed/pack_tables.py). Installed per tenant into `pack_tables`, bound by `${table.<name>}`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    version: WorkerPackSemver
+    description: str | None = None
+    columns: Annotated[list[Column], Field(max_length=30, min_length=1)]
+    rows: Annotated[list[dict[str, Any]], Field(max_length=500, min_length=1)]
 
 
 class WorkerPackTokenStrategy(StrEnum):
@@ -3520,6 +3612,7 @@ class WorkerPackV2(BaseModel):
     mcp_servers: list[WorkerPackV2McpServer] | None = None
     manager_overrides: list[WorkerPackManagerOverride] | None = None
     workflows: Annotated[list[WorkerPackWorkflow], Field(min_length=1)]
+    tables: list[WorkerPackTable] | None = None
     intent_labels: list[IntentLabel] | None = None
 
 

@@ -31,7 +31,8 @@ CONSERVATIVE BY DESIGN — the risk is a false-block, so every narrowing is deli
   * fires ONLY on the both-``match=any`` over-count case (the De Morgan dual A=all→B=any
     and the disjoint all/all case do NOT over-count, so they are not flagged).
 
-Leaf module: imports ONLY the stdlib (re/logging). It does NOT import
+Leaf module: imports the stdlib plus the stdlib-only executor composer
+``operations/_conditions`` (for the ONE empty-cell rule). It does NOT import
 ``contract_validator`` / ``spec_workflow`` / ``activate_flow`` (which import THIS), so the
 dependency edge is one-way + cycle-free — same shape as ``group_key_reconcile``.
 """
@@ -41,6 +42,8 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Any
+
+from services.runtime.operations._conditions import is_empty_cell_test
 
 logger = logging.getLogger("agentos.runtime.ai.filter_complement_check")
 
@@ -79,6 +82,13 @@ _REF_RE = re.compile(r"\$\{\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\}")
 #: is pairable; a ``drop_rows`` is the logical inverse (different semantics, out of scope)
 #: and its presence makes an op a non-simple filter we do not pair.
 _ROW_FILTER_RULE_TYPES = frozenset({"keep_rows", "drop_rows"})
+
+#: Canonical value of an ``==``/``!=`` condition that tests "cell is empty" under the
+#: executor's ONE empty-cell rule (``operations/_conditions.is_empty_cell_test``): absent /
+#: ``None`` / ``""`` / ``''`` / ``'null'`` are the SAME condition there, so they must be the
+#: same here. Distinct from every literal ``_canon_value`` can return, so a literal text
+#: (e.g. ``'None'``) never pairs with an empty-cell test the executor treats differently.
+_EMPTY_CELL = "\x00empty-cell"
 
 
 def negate_op(op: Any) -> str | None:
@@ -128,7 +138,10 @@ def _canon_condition(cond: Any) -> tuple[str, str, str] | None:
     op = str(cond.get("op") or "").strip().lower()
     if not column or not op:
         return None
-    return (column, op, _canon_value(cond.get("value")))
+    value = cond.get("value")
+    if is_empty_cell_test(op, value):
+        return (column, op, _EMPTY_CELL)
+    return (column, op, _canon_value(value))
 
 
 def _condition_set(conditions: Any) -> frozenset[tuple[str, str, str]] | None:

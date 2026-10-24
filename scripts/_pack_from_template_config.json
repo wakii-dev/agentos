@@ -5,7 +5,13 @@
     "tenants: `fixed` = every workflow of the workbook installs into these tenants (HO-shared); `lookup` = per-workflow tenant from a sheet column of codes mapped by `codes`, else `fallback: worker_cell` (the worker's tenant cell).",
     "trigger (optional): per-workflow trigger text copied into the workflow description; key = workflow id without `workflow_prefix`.",
     "description: which use-case columns describe each workflow — `sheet` + `key` (the use-case id; workflow id without `workflow_prefix`); `summary` columns form the first sentence (it becomes a generated intent example, so it must distinguish the workflow), `details` add `label: text.`. A workflow with no use-case row is described by its name + its steps. Two workflows with the same description fail the build.",
-    "slugs: English kebab slug of each worker code (rules §13.1); pack file = <team>-<code>-<slug>.json."
+    "slugs: English kebab slug of each worker code (rules §13.1); pack file = <team>-<code>-<slug>.json.",
+    "notify_channels: a `notify:<channel>` definition key → the channel of the platform notify_send step (activity, run owner only); a channel the platform notify step does not send on fails the build.",
+    "templates[].inputs (S1d G-b): the use-case column whose ';'-separated phrases are the workflow's needed inputs (mapped by workflow_inputs.phrases); templates[].conditions: the step sheet + column whose condition text can ask for a match (compare rule).",
+    "workflow_inputs: ticket_envelope = the inputs of every ticket-started use-case workflow; phrases (case/space-insensitive) → an input {name,type,label} | {skip: reason} (not a run input: an approval, evidence the AMS reads) | {not_ticket: reason} (the workflow does not start from a ticket ⇒ no envelope). An unmapped phrase becomes a TODO_AUTHOR input.",
+    "notify_systems (G-d): a token in a notify row's system → the notify key it adds. part_order (G-e): [before key, after key] — the discovery tool runs before the write.",
+    "evidence (G-a): attach_keys = attachment parts kept only after a step whose definition outputs a name in producer_outputs (or a new part). compare: the comparison definition after a read phase of >= 2 systems that asks for a match (row_types / condition_words).",
+    "handback (G-f): a row whose text matches marker hands back to that workflow (definition, suffix). dispatch (G-g): a handoff with no named target routes through table <team>_<table> (use-case code → workflow id, generated from the ticket-started use-case workflows) via route_definition."
   ],
   "templates": [
     {
@@ -44,6 +50,19 @@
             "label": "Kết quả"
           }
         ]
+      },
+      "inputs": {
+        "sheet": "Use case",
+        "key": "Mã sub",
+        "column": "Thông tin đầu vào cần có trên ticket",
+        "workflow_prefix": ""
+      },
+      "conditions": {
+        "sheet": "Bước",
+        "key": "Mã sub",
+        "tt": "TT",
+        "column": "Điều kiện",
+        "workflow_prefix": ""
       }
     },
     {
@@ -102,5 +121,135 @@
     "Người (agent chuẩn bị)": "Người thực hiện (hệ thống chuẩn bị dữ liệu)",
     "HR xác nhận": "HR xác nhận trên AgentOS",
     "HR làm": "HR thực hiện"
+  },
+  "notify_channels": {
+    "notify:fpt-chat": "fptchat"
+  },
+  "workflow_inputs": {
+    "separator": ";",
+    "ticket_envelope": [
+      {
+        "name": "issue_key",
+        "type": "string",
+        "label": "Mã ticket Jira"
+      },
+      {
+        "name": "project_key",
+        "type": "string",
+        "label": "Project Jira"
+      },
+      {
+        "name": "issue_type",
+        "type": "string",
+        "label": "Loại ticket"
+      }
+    ],
+    "phrases": {
+      "Mã đơn hàng": {
+        "name": "order_code",
+        "type": "string",
+        "label": "Mã đơn hàng"
+      },
+      "hình thức thanh toán": {
+        "name": "payment_method",
+        "type": "string",
+        "label": "Hình thức thanh toán"
+      },
+      "ảnh/báo cáo Bravo thiếu phiếu thu": {
+        "skip": "bằng chứng trên ticket — AMS đối chiếu khi duyệt, workflow không đọc tệp"
+      },
+      "ảnh báo cáo Bravo": {
+        "name": "attachment_id",
+        "type": "string",
+        "label": "Mã tệp ảnh báo cáo Bravo trên ticket"
+      },
+      "ảnh Bravo": {
+        "skip": "bằng chứng trên ticket — workflow không đọc tệp"
+      },
+      "Mã đơn trả hàng": {
+        "name": "return_order_code",
+        "type": "string",
+        "label": "Mã đơn trả hàng"
+      },
+      "Mail monitor hằng ngày (không phải ticket)": {
+        "not_ticket": "chạy theo lịch từ mail monitor, không từ ticket"
+      },
+      "Mục đích": {
+        "name": "export_purpose",
+        "type": "string",
+        "label": "Mục đích xuất dữ liệu"
+      },
+      "thời gian cần xuất": {
+        "name": "period",
+        "type": "string",
+        "label": "Kỳ cần xuất"
+      },
+      "file template excel": {
+        "name": "attachment_id",
+        "type": "string",
+        "label": "Mã tệp template excel trên ticket"
+      },
+      "confirm TBP/BOD": {
+        "skip": "bước duyệt trên AgentOS"
+      },
+      "User cần phân quyền": {
+        "name": "username",
+        "type": "string",
+        "label": "Tài khoản cần phân quyền"
+      },
+      "quyền/role yêu cầu": {
+        "name": "role",
+        "type": "string",
+        "label": "Vai trò cần cấp"
+      },
+      "confirm trưởng bộ phận/owner hệ thống": {
+        "skip": "bước duyệt trên AgentOS"
+      }
+    }
+  },
+  "notify_systems": {
+    "FPTChat": "notify:fpt-chat"
+  },
+  "part_order": [
+    [
+      "mcp:jira-confluence.jira_list_project_fields",
+      "mcp:jira-confluence.jira_update_issue"
+    ]
+  ],
+  "evidence": {
+    "attach_keys": [
+      "mcp:jira-confluence.add_attachment"
+    ],
+    "producer_outputs": [
+      "evidence_ref"
+    ]
+  },
+  "compare": {
+    "definition": "keyed_reconcile",
+    "suffix": "compare",
+    "read_types": [
+      "fetch",
+      "reconcile"
+    ],
+    "row_types": [
+      "reconcile"
+    ],
+    "condition_words": [
+      "khớp"
+    ]
+  },
+  "handback": {
+    "marker": "→\\s*(WF-[A-Za-z0-9.-]+)",
+    "definition": "workflow_handoff",
+    "suffix": "handoff"
+  },
+  "dispatch": {
+    "definition": "workflow_handoff",
+    "route_definition": "table_lookup",
+    "table": "use_case_routes",
+    "key_column": "use_case",
+    "value_column": "workflow_id",
+    "suffix": "route",
+    "description": "Use case (mã sub của template) → workflow xử lý — sinh từ template, chỉ các workflow bắt đầu từ ticket"
   }
 }

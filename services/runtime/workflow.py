@@ -67,6 +67,11 @@ from .workflow_resolve import (  # noqa: E402,F401
     _resolve_amount,
 )
 from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E402
+from .approval_decision import (  # noqa: E402
+    APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
+from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
+from .step_for_each import run_on_temporal as run_for_each_on_temporal  # noqa: E402
+from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY  # noqa: E402
 # Failure text + fetch routing + retry policy (pure; extracted for §6.2, re-exported).
 from .workflow_step_policy import (  # noqa: E402,F401
     _BI_FETCH_ACTIVITIES,
@@ -1242,6 +1247,12 @@ class RunWorkflow(FrontierSchedulerMixin):
                              governance reject); the caller returns ``outputs``
                              immediately WITHOUT a second ``set_run_status``.
         """
+        # S1c-data: once per item through THIS dispatcher (D-1: un-patched replay = once)
+        if step.get(FOR_EACH_KEY) and workflow.patched(FOR_EACH_PATCH):
+            return await run_for_each_on_temporal(
+                self, step, vars_, outputs, resolve=_resolve, run_id=run_id, inputs=inputs,
+                guard=guard, fail_loud_refs=fail_loud_refs, route_fetch=route_fetch,
+                fetch_task_queue=fetch_task_queue)
         step_id = step["id"]
         step_type = step["type"]
         if step_type == "approval":
@@ -1295,7 +1306,8 @@ class RunWorkflow(FrontierSchedulerMixin):
                         **self._approval_payload.get(appr_id, {}),
                     }
                     decision["status"] = terminal_status
-                if decision.get("status") == "approved" and step.get("on_approve"):
+                branch = approval_branch(decision, has_on_approve=bool(step.get("on_approve")))
+                if branch == APPROVAL_DISPATCH:
                     on = step["on_approve"]
                     resolved = _resolve(on.get("inputs", {}), vars_)
                     resolved.setdefault("_run_id", run_id)
@@ -1363,9 +1375,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                     args=[run_id, step_id, "succeeded", vars_[step_id]],
                     start_to_close_timeout=timedelta(seconds=30),
                 )
-                if decision.get("status") != "approved":
-                    return "break"
-                return "continue"
+                return "break" if branch == APPROVAL_REJECT else "continue"
 
             # ── Legacy path (pre-patch; preserved verbatim for replay) ──
             rec = await workflow.execute_activity(
@@ -1798,6 +1808,10 @@ class RunWorkflow(FrontierSchedulerMixin):
             _guard = _select_guard(workflow.patched, shared=_eval_guard,
                                    legacy=_legacy_eval_guard,
                                    raise_with=ApplicationError)
+            # S1c-fix D-1: ``${a.list.0.x}`` indexes a list only on a patched run (decided
+            # once per run; an in-flight older run replays the legacy ``None``).
+            if not workflow.patched(LIST_INDEX_PATCH):
+                vars_[NO_LIST_INDEX_KEY] = True
 
             # MR-M / P3-3 (fail-loud on a missing required ref). Decided ONCE per run
             # (deterministic) and gated by workflow.patched so an in-flight workflow

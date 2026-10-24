@@ -1,0 +1,94 @@
+{
+  "_comment": [
+    "Contract cases of library-text (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+  ],
+  "cases": [
+    {
+      "skill_id": "document_field_extract",
+      "version": "1.0.0",
+      "params": {
+        "fields": [
+          {
+            "name": "use_case",
+            "type": "string",
+            "instruction": "Mã use case được nhắc trong văn bản"
+          },
+          {
+            "name": "order_code",
+            "type": "string",
+            "instruction": "Mã đơn hàng được nhắc trong văn bản"
+          }
+        ]
+      },
+      "inputs": {
+        "document": "Ticket mẫu: đơn ORD-MOCK-0001 thiếu phiếu thu trên hệ thống kế toán."
+      },
+      "expect": {
+        "extraction": {
+          "data": {
+            "use_case": null,
+            "order_code": null
+          },
+          "evidence": {
+            "use_case": {
+              "source_span": null
+            },
+            "order_code": {
+              "source_span": null
+            }
+          },
+          "validation": {
+            "outcome": "pass"
+          }
+        }
+      },
+      "simulated": [
+        "extract_fields"
+      ],
+      "refuse": [
+        {
+          "params": {},
+          "match": "operations/0/params/fields"
+        },
+        {
+          "params": {
+            "fields": "not-a-list"
+          },
+          "match": "operations/0/params/fields"
+        },
+        {
+          "params": {
+            "fields": [
+              {
+                "name": "x",
+                "type": "money",
+                "instruction": "y"
+              }
+            ]
+          },
+          "match": "operations/0/params/fields/0/type"
+        }
+      ]
+    },
+    {
+      "skill_id": "text_draft",
+      "version": "1.0.0",
+      "params": {
+        "instruction": "Tóm tắt yêu cầu và bằng chứng cho team dự án."
+      },
+      "inputs": {
+        "context": {
+          "issue_key": "AMS-101",
+          "summary": "Đơn mẫu thiếu phiếu thu"
+        }
+      },
+      "expect": {
+        "text": "[MÔ PHỎNG · trial] Tóm tắt yêu cầu và bằng chứng cho team dự án."
+      },
+      "simulated": [
+        "draft_text"
+      ]
+    }
+  ]
+}

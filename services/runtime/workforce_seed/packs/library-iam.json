@@ -1,0 +1,168 @@
+{
+  "pack_id": "library-iam",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Stage 1, AMS pilot).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_dwf_s1_library_mcp.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_iam_get_user_permissions",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "iam",
+      "tools": [
+        "get_user_permissions"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Tên đăng nhập",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_iam_get_user_permissions",
+        "name": "Đọc quyền hiện có của người dùng IAM",
+        "skill_type": "fetch",
+        "mission": "Đọc vai trò và quyền hiện có của một người dùng trên IAM qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Tên đăng nhập"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "roles",
+            "type": "array"
+          },
+          {
+            "name": "permissions",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_user_permissions",
+            "kind": "fetch",
+            "description": "Đọc vai trò và quyền hiện có của một người dùng trên IAM qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "iam",
+              "tool": "get_user_permissions",
+              "idempotency": "none",
+              "arguments": {
+                "username": "${username}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:iam.get_user_permissions"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_iam_grant_permission",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "iam",
+      "tools": [
+        "grant_permission"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Tên đăng nhập",
+          "required": true
+        },
+        {
+          "name": "role",
+          "description": "Vai trò cần cấp",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "description": "Phạm vi cấp quyền",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_iam_grant_permission",
+        "name": "Cấp quyền IAM",
+        "skill_type": "action",
+        "mission": "Cấp một vai trò cho người dùng trong phạm vi chỉ định trên IAM qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Tên đăng nhập"
+          },
+          {
+            "name": "role",
+            "type": "string",
+            "required": true,
+            "description": "Vai trò cần cấp"
+          },
+          {
+            "name": "scope",
+            "type": "string",
+            "required": true,
+            "description": "Phạm vi cấp quyền"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "granted",
+            "type": "boolean"
+          },
+          {
+            "name": "audit_ref",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_grant_permission",
+            "kind": "tool_call",
+            "description": "Cấp một vai trò cho người dùng trong phạm vi chỉ định trên IAM qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "iam",
+              "tool": "grant_permission",
+              "idempotency": "run_step",
+              "arguments": {
+                "username": "${username}",
+                "role": "${role}",
+                "scope": "${scope}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:iam.grant_permission"
+        }
+      }
+    }
+  ]
+}

@@ -823,6 +823,15 @@
             "minLength": 1,
             "maxLength": 255
           },
+          "labels": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "pattern": "^[^\\s]{1,255}$"
+            },
+            "description": "Label gắn lên ticket mới (gộp với fields.labels, không trùng)"
+          },
           "fields": {
             "type": "object",
             "additionalProperties": false,

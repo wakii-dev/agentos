@@ -81,18 +81,14 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_list_rows",
+            "id": "s01a_list_rows",
             "params": {
               "TODO_NEW_SKILL": {
                 "credential": "required",
                 "definition_keys": [
-                  "mcp:sharepoint.list_rows",
-                  "mcp:bapp.export_candidates"
+                  "mcp:sharepoint.list_rows"
                 ],
                 "mcp": {
-                  "bapp": [
-                    "export_candidates"
-                  ],
                   "sharepoint": [
                     "list_rows"
                   ]
@@ -106,13 +102,42 @@
               "skill_id": "todo_new_skill",
               "version": "0.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#1",
-            "title": "Lấy dữ liệu ứng viên từ từng nguồn",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#1.1",
+            "title": "Lấy dữ liệu ứng viên từ từng nguồn (1.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_list_rows"
+              "s01a_list_rows"
+            ],
+            "id": "s01b_export_candidates",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:bapp.export_candidates"
+                ],
+                "mcp": {
+                  "bapp": [
+                    "export_candidates"
+                  ]
+                },
+                "proposed_skill_id": "sk_bapp_export_candidates",
+                "skill_type": "dataset_source",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#1.2",
+            "title": "Lấy dữ liệu ứng viên từ từng nguồn (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_export_candidates"
             ],
             "id": "s02_extractor",
             "params": {

@@ -10,7 +10,21 @@
     "tenants": [
       "fptshop",
       "long_chau"
-    ]
+    ],
+    "workflow_tenants": {
+      "wf_ams_inc_17_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_17_2": [
+        "long_chau"
+      ],
+      "wf_ams_sr_09_1": [
+        "long_chau"
+      ],
+      "wf_ams_sr_12_1": [
+        "fptshop"
+      ]
+    }
   },
   "intent_labels": [
     "workflow:wf_ams_inc_17_1",
@@ -127,6 +141,47 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Phòng ban",
+            "name": "todo_input_ce264e1a",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Phòng ban' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "tên/mã user",
+            "name": "todo_input_368bdc1f",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'tên/mã user' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh lỗi",
+            "name": "todo_input_e001a877",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Epayment – Không tìm thấy Manager phê duyệt",
         "steps": [
           {
@@ -204,9 +259,25 @@
             "depends_on": [
               "s03_create_fim_ticket"
             ],
-            "id": "s04_add_attachment",
+            "id": "s04a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#4.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_jira_add_comment"
+            ],
+            "id": "s04b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -216,8 +287,28 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#4",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#4.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_add_attachment"
+            ],
+            "id": "s04c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#4.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.3)",
             "type": "ai_generated"
           }
         ],
@@ -242,6 +333,40 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Email user",
+            "name": "todo_input_42d62fcd",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Email user' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh lỗi",
+            "name": "todo_input_e001a877",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
         "steps": [
           {
@@ -319,9 +444,25 @@
             "depends_on": [
               "s03_create_fim_ticket"
             ],
-            "id": "s04_add_attachment",
+            "id": "s04a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#4.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_jira_add_comment"
+            ],
+            "id": "s04b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -331,8 +472,28 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#4",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#4.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_add_attachment"
+            ],
+            "id": "s04c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#4.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.3)",
             "type": "ai_generated"
           }
         ],
@@ -357,13 +518,55 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Thông tin shop từ KSNH (pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, Vùng BH, đặc điểm kinh doanh)",
+            "name": "todo_input_5ed355fa",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Thông tin shop từ KSNH (pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, Vùng BH, đặc điểm kinh doanh)' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Tạo kho và shop",
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_jira_get_attachment",
+            "id": "s01a_jira_get_issue",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_get_issue — tách bước hoặc dùng định nghĩa gộp",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.1",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_jira_get_issue"
+            ],
+            "id": "s01b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -371,14 +574,14 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1",
-            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.2",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s01_jira_get_attachment"
+              "s01b_jira_get_attachment"
             ],
             "guard": "True",
             "id": "s02_approval",
@@ -418,18 +621,16 @@
             "depends_on": [
               "s03_action"
             ],
-            "id": "s04_get_shop",
+            "id": "s04a_get_shop",
             "params": {
               "TODO_NEW_SKILL": {
                 "credential": "required",
                 "definition_keys": [
-                  "mcp:dsms.get_shop",
-                  "mcp:dsms.upsert_shop"
+                  "mcp:dsms.get_shop"
                 ],
                 "mcp": {
                   "dsms": [
-                    "get_shop",
-                    "upsert_shop"
+                    "get_shop"
                   ]
                 },
                 "proposed_skill_id": "sk_dsms_get_shop",
@@ -441,26 +642,53 @@
               "skill_id": "todo_new_skill",
               "version": "0.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4",
-            "title": "Thực hiện: Mã shop; các trường cần cập nhật",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.1",
+            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_get_shop"
+              "s04a_get_shop"
             ],
-            "id": "s05_get_shop",
+            "id": "s04b_upsert_shop",
             "params": {
               "TODO_NEW_SKILL": {
                 "credential": "required",
                 "definition_keys": [
-                  "mcp:dsms.get_shop",
                   "mcp:dsms.upsert_shop"
                 ],
                 "mcp": {
                   "dsms": [
-                    "get_shop",
                     "upsert_shop"
+                  ]
+                },
+                "proposed_skill_id": "sk_dsms_upsert_shop",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.2",
+            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_upsert_shop"
+            ],
+            "id": "s05a_get_shop",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:dsms.get_shop"
+                ],
+                "mcp": {
+                  "dsms": [
+                    "get_shop"
                   ]
                 },
                 "proposed_skill_id": "sk_dsms_get_shop",
@@ -472,13 +700,42 @@
               "skill_id": "todo_new_skill",
               "version": "0.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5",
-            "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5.1",
+            "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira (5.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05_get_shop"
+              "s05a_get_shop"
+            ],
+            "id": "s05b_upsert_shop",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:dsms.upsert_shop"
+                ],
+                "mcp": {
+                  "dsms": [
+                    "upsert_shop"
+                  ]
+                },
+                "proposed_skill_id": "sk_dsms_upsert_shop",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5.2",
+            "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_upsert_shop"
             ],
             "id": "s06_create_warehouses",
             "params": {
@@ -533,9 +790,25 @@
             "depends_on": [
               "s07_action"
             ],
-            "id": "s08_add_attachment",
+            "id": "s08a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08a_jira_add_comment"
+            ],
+            "id": "s08b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -545,8 +818,28 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08b_add_attachment"
+            ],
+            "id": "s08c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.3)",
             "type": "ai_generated"
           }
         ],
@@ -571,30 +864,49 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Vai trò cần cấp",
+            "name": "role",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Phân quyền IAM",
         "steps": [
           {
             "depends_on": [],
             "id": "s01_get_user_permissions",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:iam.get_user_permissions"
-                ],
-                "mcp": {
-                  "iam": [
-                    "get_user_permissions"
-                  ]
-                },
-                "proposed_skill_id": "sk_iam_get_user_permissions",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "username": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_iam_get_user_permissions",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
             "title": "Tra IAM: Permission, role hiện tại của user",
@@ -639,24 +951,13 @@
             ],
             "id": "s04_grant_permission",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:iam.grant_permission"
-                ],
-                "mcp": {
-                  "iam": [
-                    "grant_permission"
-                  ]
-                },
-                "proposed_skill_id": "sk_iam_grant_permission",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "role": "TODO_AUTHOR",
+              "scope": "TODO_AUTHOR",
+              "username": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_iam_grant_permission",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#4",
             "title": "Thực hiện: Phân quyền user trên IAM",
@@ -666,20 +967,37 @@
             "depends_on": [
               "s04_grant_permission"
             ],
-            "id": "s05_add_attachment",
+            "id": "s05a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
             "type": "ai_generated"
           }
         ],
@@ -704,6 +1022,40 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "User",
+            "name": "todo_input_12dea96f",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'User' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "link/space/project cần phân quyền",
+            "name": "todo_input_bd23fb72",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'link/space/project cần phân quyền' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Phân quyền Confluence, Jira, tailieu",
         "steps": [
           {
@@ -724,18 +1076,14 @@
             "depends_on": [
               "s01_jira_get_issue"
             ],
-            "id": "s02_get_user_access",
+            "id": "s02a_get_user_access",
             "params": {
               "TODO_NEW_SKILL": {
                 "credential": "required",
                 "definition_keys": [
-                  "mcp:jira-confluence.get_user_access",
-                  "mcp:doc-library.get_user_access"
+                  "mcp:jira-confluence.get_user_access"
                 ],
                 "mcp": {
-                  "doc-library": [
-                    "get_user_access"
-                  ],
                   "jira-confluence": [
                     "get_user_access"
                   ]
@@ -749,14 +1097,43 @@
               "skill_id": "todo_new_skill",
               "version": "0.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2",
-            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.1",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_user_access"
+            ],
+            "id": "s02b_get_user_access",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:doc-library.get_user_access"
+                ],
+                "mcp": {
+                  "doc-library": [
+                    "get_user_access"
+                  ]
+                },
+                "proposed_skill_id": "sk_doc_library_get_user_access",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.2",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s02_get_user_access"
+              "s02b_get_user_access"
             ],
             "guard": "True",
             "id": "s03_approval",
@@ -772,18 +1149,14 @@
             "depends_on": [
               "s03_approval"
             ],
-            "id": "s04_grant_user_access",
+            "id": "s04a_grant_user_access",
             "params": {
               "TODO_NEW_SKILL": {
                 "credential": "required",
                 "definition_keys": [
-                  "mcp:jira-confluence.grant_user_access",
-                  "mcp:doc-library.grant_user_access"
+                  "mcp:jira-confluence.grant_user_access"
                 ],
                 "mcp": {
-                  "doc-library": [
-                    "grant_user_access"
-                  ],
                   "jira-confluence": [
                     "grant_user_access"
                   ]
@@ -797,17 +1170,62 @@
               "skill_id": "todo_new_skill",
               "version": "0.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4",
-            "title": "Thực hiện: Group; Space/Project",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4.1",
+            "title": "Thực hiện: Group; Space/Project (4.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_grant_user_access"
+              "s04a_grant_user_access"
             ],
-            "id": "s05_add_attachment",
+            "id": "s04b_grant_user_access",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:doc-library.grant_user_access"
+                ],
+                "mcp": {
+                  "doc-library": [
+                    "grant_user_access"
+                  ]
+                },
+                "proposed_skill_id": "sk_doc_library_grant_user_access",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4.2",
+            "title": "Thực hiện: Group; Space/Project (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_grant_user_access"
+            ],
+            "id": "s05a_jira_add_comment",
+            "params": {
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -817,8 +1235,28 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_add_attachment"
+            ],
+            "id": "s05c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.3)",
             "type": "ai_generated"
           }
         ],
@@ -843,6 +1281,47 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Account NCC",
+            "name": "todo_input_a15a8edc",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Account NCC' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "mã PO",
+            "name": "todo_input_ca306983",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'mã PO' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "SKU",
+            "name": "todo_input_cf559ae3",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'SKU' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
         "steps": [
           {
@@ -905,9 +1384,25 @@
             "depends_on": [
               "s02_classify_skus"
             ],
-            "id": "s03_add_attachment",
+            "id": "s03a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_jira_add_comment"
+            ],
+            "id": "s03b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -917,8 +1412,28 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_add_attachment"
+            ],
+            "id": "s03c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.3)",
             "type": "ai_generated"
           }
         ],
@@ -943,6 +1458,40 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã shop",
+            "name": "todo_input_0f5d51e7",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Mã shop' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "khu vực mới",
+            "name": "todo_input_e67ab216",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'khu vực mới' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Hỗ trợ thay đổi khu vực",
         "steps": [
           {
@@ -976,9 +1525,25 @@
             "depends_on": [
               "s01_get_region"
             ],
-            "id": "s02_add_attachment",
+            "id": "s02a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment"
+            ],
+            "id": "s02b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -988,8 +1553,28 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_add_attachment"
+            ],
+            "id": "s02c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.3)",
             "type": "ai_generated"
           }
         ],

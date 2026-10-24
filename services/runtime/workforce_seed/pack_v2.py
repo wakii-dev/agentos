@@ -14,6 +14,7 @@ No DB, no I/O. Knows no use case (rules §3.2): it reads keys, never values.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ..intent.labels import is_valid_label
@@ -203,6 +204,152 @@ def is_shared(pack: dict) -> bool:
     return isinstance(deployment, dict) and deployment.get("kind") == DEPLOY_HO_SHARED
 
 
+#: ``${tenant.<name>}`` — an INSTALL-time reference to ``deployment.tenant_params.<tenant>
+#: .<name>``, bound per instance by :func:`instance_view` (never reaches the run DSL).
+TENANT_REF = re.compile(r"\$\{tenant\.([^}]*)\}")
+_PARAM_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+
+
+def tenant_params(pack: dict) -> dict[str, dict[str, str]]:
+    """``deployment.tenant_params`` validated: ``{tenant: {name: non-empty string}}``,
+    only on an ``ho_shared`` pack, only for tenants of its deployment."""
+    deployment = pack.get("deployment")
+    raw = deployment.get("tenant_params") if isinstance(deployment, dict) else None
+    if raw is None:
+        return {}
+    if not is_shared(pack):
+        raise PackShapeError("deployment.tenant_params needs deployment.kind ho_shared")
+    if not isinstance(raw, dict):
+        raise PackShapeError("deployment.tenant_params must be an object {tenant: {name: "
+                             "value}}")
+    unknown = sorted(set(raw) - set(deployment_tenants(pack, None)))
+    if unknown:
+        raise PackShapeError(f"deployment.tenant_params names tenant(s) {unknown} that are "
+                             "not in deployment.tenants")
+    out: dict[str, dict[str, str]] = {}
+    for tenant, params in raw.items():
+        if not isinstance(params, dict):
+            raise PackShapeError(f"deployment.tenant_params.{tenant} must be an object")
+        for name, value in params.items():
+            if not _PARAM_NAME.match(str(name)):
+                raise PackShapeError(f"deployment.tenant_params.{tenant}: {name!r} is not a "
+                                     "parameter name ([a-z][a-z0-9_]*)")
+            if not isinstance(value, str) or not value.strip():
+                raise PackShapeError(f"deployment.tenant_params.{tenant}.{name} must be a "
+                                     "non-empty string")
+        out[str(tenant)] = {str(k): str(v) for k, v in params.items()}
+    return out
+
+
+def workflow_tenants(pack: dict) -> dict[str, list[str]]:
+    """``deployment.workflow_tenants`` validated (R-14 per-workflow scope, factory S1d):
+    ``{workflow id: [tenant, …]}`` — only on an ``ho_shared`` pack, each list a non-empty
+    subset of ``deployment.tenants``, each key a workflow of this pack. An unlisted
+    workflow is in scope for every tenant."""
+    deployment = pack.get("deployment")
+    raw = deployment.get("workflow_tenants") if isinstance(deployment, dict) else None
+    if raw is None:
+        return {}
+    if not is_shared(pack):
+        raise PackShapeError("deployment.workflow_tenants needs deployment.kind ho_shared")
+    if not isinstance(raw, dict):
+        raise PackShapeError("deployment.workflow_tenants must be an object {workflow id: "
+                             "[tenant, …]}")
+    tenants = set(deployment_tenants(pack, None))
+    known = {str(wf.get("id")) for wf in pack_workflows(pack)}
+    out: dict[str, list[str]] = {}
+    for wf_id, scope in raw.items():
+        if wf_id not in known:
+            raise PackShapeError(f"deployment.workflow_tenants names {wf_id!r}, not a "
+                                 "workflow of this pack")
+        if not isinstance(scope, list) or not scope or len(set(scope)) != len(scope):
+            raise PackShapeError(f"deployment.workflow_tenants.{wf_id} must be a non-empty "
+                                 "array of distinct tenants")
+        unknown = sorted(set(scope) - tenants)
+        if unknown:
+            raise PackShapeError(f"deployment.workflow_tenants.{wf_id} names tenant(s) "
+                                 f"{unknown} that are not in deployment.tenants")
+        out[str(wf_id)] = [str(t) for t in scope]
+    return out
+
+
+def workflow_scope(pack: dict, wf_id: str) -> list[str]:
+    """Tenants workflow ``wf_id`` installs into (its ``workflow_tenants`` entry, else
+    every tenant of the deployment)."""
+    return workflow_tenants(pack).get(str(wf_id)) or deployment_tenants(pack, None)
+
+
+def _tenant_refs(value: Any) -> set[str]:
+    if isinstance(value, dict):
+        return set().union(*(_tenant_refs(v) for v in value.values())) if value else set()
+    if isinstance(value, list):
+        return set().union(*(_tenant_refs(v) for v in value)) if value else set()
+    return set(TENANT_REF.findall(value)) if isinstance(value, str) else set()
+
+
+def bind_tenant_params(value: Any, params: dict[str, str], where: str) -> Any:
+    """``value`` with every ``${tenant.<name>}`` replaced by ``params[name]`` (pure). An
+    unknown name fails loud — an unbound reference must never reach a query."""
+    if isinstance(value, dict):
+        return {k: bind_tenant_params(v, params, where) for k, v in value.items()}
+    if isinstance(value, list):
+        return [bind_tenant_params(v, params, where) for v in value]
+    if not isinstance(value, str):
+        return value
+
+    def _sub(match: re.Match) -> str:
+        name = match.group(1)
+        if name not in params:
+            raise PackShapeError(f"{where}: ${{tenant.{name}}} has no value in "
+                                 "deployment.tenant_params")
+        return params[name]
+
+    return TENANT_REF.sub(_sub, value)
+
+
+def _workflow_scope(wf: dict) -> dict:
+    """The parts of a workflow an install-time tenant parameter may appear in."""
+    return {"triggers": wf.get("triggers"), "definition": wf.get("definition")}
+
+
+def check_tenant_scoping(pack: dict, workflows: list[dict]) -> None:
+    """R-14 trigger tenancy (fail loud at load):
+
+    * ``${tenant.<name>}`` only in an ``ho_shared`` pack, and bound for EVERY tenant;
+    * an ``ho_shared`` pack's ticket trigger query references ``${tenant.<name>}`` — one
+      unscoped query would poll every tenant's tickets into each instance — and the bound
+      queries differ per tenant (two instances must never poll the same set)."""
+    params = tenant_params(pack)
+    shared = is_shared(pack)
+    scoped = workflow_tenants(pack) if shared else {}
+    for wf in workflows:
+        wf_id = str(wf.get("id"))
+        tenants = (scoped.get(wf_id) or deployment_tenants(pack, None)) if shared else []
+        refs = _tenant_refs(_workflow_scope(wf))
+        if refs and not shared:
+            raise PackShapeError(f"workflow {wf_id!r}: ${{tenant.*}} is bound per instance "
+                                 "of an ho_shared pack only")
+        for tenant in tenants:
+            bind_tenant_params(_workflow_scope(wf), params.get(tenant, {}),
+                               f"workflow {wf_id!r} (tenant {tenant!r})")
+        if not shared:
+            continue
+        for i, trigger in enumerate(wf.get("triggers") or []):
+            if not (isinstance(trigger, dict) and trigger.get("kind") == "ticket"):
+                continue
+            query = str(trigger.get("query") or "")
+            if not TENANT_REF.search(query):
+                raise PackShapeError(
+                    f"workflow {wf_id!r}: ticket trigger {i} of an ho_shared pack has a "
+                    "query with no ${tenant.<name>} — every instance would poll every "
+                    "tenant's tickets; scope it with deployment.tenant_params")
+            bound = {bind_tenant_params(query, params.get(t, {}), wf_id) for t in tenants}
+            if len(bound) != len(tenants):
+                raise PackShapeError(
+                    f"workflow {wf_id!r}: ticket trigger {i} binds to the same query for "
+                    "two tenants — each instance must poll its own tickets")
+
+
 def instance_id(pack_id: str, tenant_id: str, shared: bool) -> str:
     """Row id of one tenant instance: ``<pack-defined id>.<tenant>`` for a shared pack
     (``workers.worker_id`` / ``workflows.id`` / ``skills.id`` are GLOBAL primary keys),
@@ -213,11 +360,15 @@ def instance_id(pack_id: str, tenant_id: str, shared: bool) -> str:
 #: Keys whose value NAMES a workflow (handoff target / source) — re-pointed at the
 #: tenant instance when the name is a workflow of the same shared pack.
 _WORKFLOW_REF_KEYS = ("target_workflow", "from")
+#: Keys whose value is a LIST of workflow names (a handoff's ``allowed_targets``).
+_WORKFLOW_LIST_KEYS = ("allowed_targets",)
 
 
 def _relabel(value: Any, labels: dict[str, str], ids: dict[str, str] | None = None) -> Any:
     if isinstance(value, dict):
         return {k: (ids.get(v, v) if ids and k in _WORKFLOW_REF_KEYS and isinstance(v, str)
+                    else [ids.get(x, x) if isinstance(x, str) else x for x in v]
+                    if ids and k in _WORKFLOW_LIST_KEYS and isinstance(v, list)
                     else _relabel(v, labels, ids)) for k, v in value.items()}
     if isinstance(value, list):
         return [_relabel(v, labels, ids) for v in value]
@@ -231,15 +382,29 @@ def instance_view(pack: dict, tenant_id: str) -> dict:
     KEPT (persona names are unique per tenant — ``uq_workers_tenant_display_name_ci``,
     OQ-1b — so every tenant's instance is the same "An X"), every ``workflow:<id>`` /
     ``status:<id>`` label — and every handoff ``target_workflow`` / trigger ``from`` —
-    naming a workflow of this pack is re-pointed at the instance, and the canonical identity is kept as metadata: ``_pack_ref`` in each
+    naming a workflow of this pack is re-pointed at the instance, every ``${tenant.<name>}``
+    is bound from ``deployment.tenant_params.<tenant>`` (R-14 trigger tenancy), and the
+    canonical identity is kept as metadata: ``_pack_ref`` in each
     definition (no tenant inside, so every instance carries the same one) and
-    ``pack_ref`` in ``workers.config_json``. A non-shared pack is returned as is.
+    ``pack_ref`` in ``workers.config_json``. A workflow scoped away from this tenant
+    (``deployment.workflow_tenants``) is left out of the instance (with its intent labels).
+    A non-shared pack is returned as is.
     """
     import copy
 
     if not is_shared(pack):
         return pack
     view = copy.deepcopy(pack)
+    scoped = workflow_tenants(pack)
+    if scoped:  # R-14 per-workflow scope: this tenant's instance has only its workflows
+        view["workflows"] = [wf for wf in pack_workflows(view)
+                             if tenant_id in scoped.get(str(wf["id"]), [tenant_id])]
+        if not view["workflows"]:
+            raise PackShapeError(f"tenant {tenant_id!r} has no workflow in scope "
+                                 "(deployment.workflow_tenants)")
+        kept = {str(wf["id"]) for wf in view["workflows"]}
+        view["intent_labels"] = [lb for lb in view.get("intent_labels") or []
+                                 if lb.split(":", 1)[-1] in kept]
     worker = view["worker"]
     canonical_worker = str(worker["worker_id"])
     worker["worker_id"] = instance_id(canonical_worker, tenant_id, True)
@@ -252,12 +417,16 @@ def instance_view(pack: dict, tenant_id: str) -> dict:
         new_id = ids[str(wf["id"])]
         labels.update({f"workflow:{wf['id']}": f"workflow:{new_id}",
                        f"status:{wf['id']}": f"status:{new_id}"})
+    params = tenant_params(pack).get(tenant_id, {})
     for wf in workflows:
         canonical = str(wf["id"])
         wf["id"] = instance_id(canonical, tenant_id, True)
-        definition = _relabel(wf.get("definition") or {}, labels, ids)
+        where = f"workflow {canonical!r} (tenant {tenant_id!r})"
+        definition = _relabel(bind_tenant_params(wf.get("definition") or {}, params, where),
+                              labels, ids)
         if wf.get("triggers"):  # a handoff trigger's ``from`` names a pack workflow too
-            wf["triggers"] = _relabel(wf["triggers"], labels, ids)
+            wf["triggers"] = _relabel(bind_tenant_params(wf["triggers"], params, where),
+                                      labels, ids)
         if definition.get("workflow_id") == canonical:
             definition["workflow_id"] = wf["id"]
         definition["_pack_ref"] = {"pack_id": pack["pack_id"], "workflow_id": canonical}
@@ -268,8 +437,10 @@ def instance_view(pack: dict, tenant_id: str) -> dict:
 
 __all__ = [
     "DECLARED_STATUSES", "DEPLOY_HO_SHARED", "DEPLOY_TENANT", "KIND_LIBRARY",
-    "KIND_WORKER", "PackShapeError", "SCHEMA_V2", "TRIGGER_KINDS",
-    "check_intent_labels", "deployment_tenants", "instance_id", "instance_view",
+    "KIND_WORKER", "PackShapeError", "SCHEMA_V2", "TENANT_REF", "TRIGGER_KINDS",
+    "bind_tenant_params", "check_intent_labels", "check_tenant_scoping",
+    "deployment_tenants", "instance_id", "instance_view",
     "intent_examples", "is_shared", "pack_kind",
-    "pack_workflows", "required_keys",
+    "pack_workflows", "required_keys", "tenant_params", "workflow_scope",
+    "workflow_tenants",
 ]

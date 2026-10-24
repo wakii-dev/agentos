@@ -12,7 +12,7 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from _pack_lint_checks import Finding, is_v2
+from _pack_lint_checks import TODO_MARKERS, Finding, is_v2
 
 from services.runtime.ai.responsible_ai_check import validate_checklist
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY
@@ -94,6 +94,99 @@ def check_tools(pack: dict, workflow: dict, definition: dict, tools: dict, ctx,
                     out.append(Finding("mcp_tools", at, f"argument {name!r}: {exc.message}"))
     out += _ticket_triggers(workflow, where)
     return out
+
+
+def _handoff_params(step: dict) -> dict | None:
+    """The handoff params of a resolved step (stored ``handoff`` or a ``workflow_call`` op)."""
+    from services.runtime.activities.handoff_compile import OP_KIND, STEP_TYPE
+
+    if step.get("type") == STEP_TYPE:
+        return dict(step.get("inputs") or {})
+    spec = (step.get("config") or {}).get("skill_spec")
+    ops = [op for op in (spec or {}).get("operations") or [] if isinstance(op, dict)]
+    return next((dict(op.get("params") or {}) for op in ops if op.get("kind") == OP_KIND), None)
+
+
+def check_handoffs(pack: dict, steps: list, where: str, ctx=None) -> list[Finding]:
+    """(OQ-S1a-1, S1c-route, S1d) a handoff whose target is a run-time binding declares
+    ``allowed_targets`` (no default); every allowed target is a workflow of THIS worker or
+    of another known worker pack (``ctx.workflows``, cross-worker handoff) that shares a
+    tenant with the caller (a per-workflow tenant scope may leave a tenant without that
+    target: the run there is refused at hand-off, never routed elsewhere); and the
+    handoff hands every target its input contract — the passed keys cover the target's
+    REQUIRED inputs (no default) and are all DECLARED by it (``triggers.targets.
+    check_declared_inputs`` refuses an undeclared key at run time). An author marker is
+    left to the ``todo`` check."""
+    from services.runtime.activities.handoff_compile import ALLOWED, is_dynamic_target
+    from services.runtime.workforce_seed import pack_v2
+
+    try:
+        own = {str(wf.get("id")): wf for wf in pack_v2.pack_workflows(pack)}
+        scope = {i: frozenset(pack_v2.workflow_scope(pack, i)) for i in own}
+        tenants = frozenset(pack_v2.deployment_tenants(pack, None))
+    except pack_v2.PackShapeError:
+        return []  # the tenants / loader checks report it
+    known = {**dict(getattr(ctx, "workflows", None) or {}), **scope}
+    contracts = {**dict(getattr(ctx, "workflow_inputs", None) or {}),
+                 **{i: list((wf.get("definition") or {}).get("inputs") or [])
+                    for i, wf in own.items()}}
+    out = []
+    for step in steps or []:
+        params = _handoff_params(step) if isinstance(step, dict) else None
+        if params is None:
+            continue
+        at = f"{where}.step[{step.get('id')}]"
+        target, allowed = params.get("target_workflow"), params.get(ALLOWED)
+        text = json.dumps([target, allowed, params.get("inputs")], ensure_ascii=False)
+        if any(marker in text for marker in TODO_MARKERS):
+            continue  # the author still fills it (the ``todo`` check reports it)
+        if is_dynamic_target(target) and not (isinstance(allowed, list) and allowed):
+            out.append(Finding("handoff", at, f"target {target} is a binding — declare "
+                               f"'{ALLOWED}' (the workflows it may hand to)"))
+            continue
+        targets = [str(a) for a in allowed] if isinstance(allowed, list) else [str(target)]
+        passed = set((params.get("inputs") or {}) if isinstance(params.get("inputs"), dict)
+                     else ())
+        for name in sorted(set(targets)):
+            if name not in known:
+                out.append(Finding("handoff", at, f"allowed target {name!r} is not a "
+                                   "workflow of this worker nor of any known worker pack"))
+                continue
+            if not tenants & known[name]:
+                out.append(Finding("handoff", at, f"allowed target {name!r} is installed in "
+                                   f"no tenant of this pack {sorted(tenants)} — the "
+                                   "hand-off would find no instance"))
+            declared = {str(i.get("name")): i for i in contracts.get(name) or []}
+            required = sorted(n for n, i in declared.items()
+                              if i.get("required") and i.get("default") is None)
+            if missing := [n for n in required if n not in passed]:
+                out.append(Finding("handoff", at, f"hand-off to {name!r} does not pass its "
+                                   f"required input(s) {missing}"))
+            if extra := sorted(passed - set(declared)):
+                out.append(Finding("handoff", at, f"hand-off to {name!r} passes input(s) "
+                                   f"{extra} it does not declare (refused at run time)"))
+    return out
+
+
+def check_tables(pack: dict, ctx) -> list[Finding]:
+    """(S1c-data) the pack's ``tables[]``: shape, types, size and NO person-like value
+    (``workforce_seed.pack_tables``, the loader's own rule)."""
+    from services.runtime.workforce_seed.pack_tables import table_problems
+
+    return [Finding("tables", "$.tables", p) for p in table_problems(pack)]
+
+
+def check_data_flow(pack: dict, workflow: dict, steps: list, where: str) -> list[Finding]:
+    """(S1c-data) every usage's run-time ``inputs`` and ``for_each`` against the
+    definitions (``workforce_seed.data_flow.check_workflow``). Unlike install, a required
+    run-time input left unbound is reported on EVERY step: the run would fail on it."""
+    from services.runtime.workforce_seed.data_flow import check_workflow
+    from services.runtime.workforce_seed.pack_tables import pack_tables
+
+    names = {str(t.get("name")) for t in pack_tables(pack) if isinstance(t, dict)}
+    inputs = (workflow.get("definition") or {}).get("inputs") or []
+    return [Finding("data_flow", where, p)
+            for p in check_workflow(inputs, steps, tables=names, strict_unbound=True)]
 
 
 def check_tool_levels(tools: dict, ctx) -> list[Finding]:
@@ -232,7 +325,9 @@ def check_rai(pack: dict, definitions: list[dict], ctx) -> list[Finding]:
 
 
 __all__ = [
-    "MIN_INTENT_EXAMPLES", "MIN_INTENT_NEGATIVES", "check_approvals", "check_golden",
+    "MIN_INTENT_EXAMPLES", "MIN_INTENT_NEGATIVES", "check_approvals", "check_data_flow",
+    "check_golden", "check_tables",
+    "check_handoffs",
     "check_guards", "check_intent", "check_rai", "check_tool_levels", "check_tools",
     "effective_level", "pack_tool_index",
 ]

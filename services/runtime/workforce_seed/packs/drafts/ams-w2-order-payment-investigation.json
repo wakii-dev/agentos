@@ -10,7 +10,42 @@
     "tenants": [
       "fptshop",
       "long_chau"
-    ]
+    ],
+    "workflow_tenants": {
+      "wf_ams_inc_03_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_03_2": [
+        "long_chau"
+      ],
+      "wf_ams_inc_07_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_08_1": [
+        "fptshop"
+      ],
+      "wf_ams_inc_10_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_11_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_14_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_15_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_15_2": [
+        "long_chau"
+      ],
+      "wf_ams_inc_20_1": [
+        "long_chau"
+      ],
+      "wf_ams_sr_03_1": [
+        "long_chau"
+      ]
+    }
   },
   "intent_labels": [
     "workflow:wf_ams_inc_03_1",
@@ -80,7 +115,6 @@
     },
     {
       "allow_tools": [
-        "get_order",
         "get_voucher_state"
       ],
       "delegation_level": "L0",
@@ -90,8 +124,7 @@
     },
     {
       "allow_tools": [
-        "check_order_payment",
-        "get_order"
+        "check_order_payment"
       ],
       "delegation_level": "L0",
       "display_name": "RSA Thuốc / mRSA Thuốc (Nhà thuốc Long Châu)",
@@ -120,6 +153,39 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh KH thanh toán thành công",
+            "name": "todo_input_925da5ae",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh KH thanh toán thành công' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn",
         "steps": [
           {
@@ -141,9 +207,24 @@
             "depends_on": [
               "s01_jira_add_comment"
             ],
-            "id": "s02_jira_get_attachment",
+            "id": "s02a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order — tách bước hoặc dùng định nghĩa gộp",
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.1",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_order"
+            ],
+            "id": "s02b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -151,13 +232,13 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2",
-            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.2",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_jira_get_attachment"
+              "s02b_jira_get_attachment"
             ],
             "id": "s03_get_order",
             "params": {
@@ -191,16 +272,13 @@
             "depends_on": [
               "s04_get_order"
             ],
-            "id": "s05_add_attachment",
+            "id": "s05_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#5",
@@ -209,9 +287,9 @@
           },
           {
             "depends_on": [
-              "s05_add_attachment"
+              "s05_jira_add_comment"
             ],
-            "id": "s06_detect",
+            "id": "s06a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -219,8 +297,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#6",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#6.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_detect"
+            ],
+            "id": "s06b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#6.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
             "type": "ai_generated"
           }
         ],
@@ -245,6 +343,46 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh KH thanh toán thành công",
+            "name": "todo_input_925da5ae",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh KH thanh toán thành công' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "mã voucher",
+            "name": "todo_input_9643e713",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'mã voucher' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng",
         "steps": [
           {
@@ -266,9 +404,24 @@
             "depends_on": [
               "s01_jira_add_comment"
             ],
-            "id": "s02_jira_get_attachment",
+            "id": "s02a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order — tách bước hoặc dùng định nghĩa gộp",
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.1",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_order"
+            ],
+            "id": "s02b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -276,13 +429,13 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2",
-            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.2",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_jira_get_attachment"
+              "s02b_jira_get_attachment"
             ],
             "id": "s03_get_order",
             "params": {
@@ -300,26 +453,70 @@
             "depends_on": [
               "s03_get_order"
             ],
-            "id": "s04_get_order",
+            "id": "s04a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_voucher_state — tách bước hoặc dùng định nghĩa gộp",
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_order",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4",
-            "title": "Tra RSAECOM: isPayment (true/false); trạng thái voucher (unused/used)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4.1",
+            "title": "Tra RSAECOM: isPayment (true/false); trạng thái voucher (unused/used) (4.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_get_order"
+              "s04a_get_order"
             ],
-            "id": "s05_add_attachment",
+            "id": "s04b_get_voucher_state",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:rsa.get_voucher_state"
+                ],
+                "mcp": {
+                  "rsa-ecom": [
+                    "get_voucher_state"
+                  ]
+                },
+                "proposed_skill_id": "sk_rsa_get_voucher_state",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4.2",
+            "title": "Tra RSAECOM: isPayment (true/false); trạng thái voucher (unused/used) (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_get_voucher_state"
+            ],
+            "id": "s05a_jira_add_comment",
+            "params": {
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5.1",
+            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -329,15 +526,15 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5",
-            "title": "Báo: Ảnh chụp kết quả kiểm tra",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5.2",
+            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05_add_attachment"
+              "s05b_add_attachment"
             ],
-            "id": "s06_detect",
+            "id": "s06a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -345,8 +542,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#6",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#6.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_detect"
+            ],
+            "id": "s06b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#6.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
             "type": "ai_generated"
           }
         ],
@@ -371,13 +588,68 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh lỗi",
+            "name": "todo_input_e001a877",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "mã voucher",
+            "name": "todo_input_9643e713",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'mã voucher' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\"",
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_jira_get_attachment",
+            "id": "s01a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order — tách bước hoặc dùng định nghĩa gộp",
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#1.1",
+            "title": "Đối chiếu: Line thanh toán voucher; số tiền line; tổng tiền các line so với tổng tiền đơn; ảnh của Requester (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_get_order"
+            ],
+            "id": "s01b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -385,15 +657,15 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#1",
-            "title": "Đối chiếu: Line thanh toán voucher; số tiền line; tổng tiền các line so với tổng tiền đơn; ảnh của Requester",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#1.2",
+            "title": "Đối chiếu: Line thanh toán voucher; số tiền line; tổng tiền các line so với tổng tiền đơn; ảnh của Requester (1.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_jira_get_attachment"
+              "s01b_jira_get_attachment"
             ],
-            "id": "s02_get_voucher_status",
+            "id": "s02a_get_voucher_status",
             "params": {
               "voucher_code": "TODO_AUTHOR"
             },
@@ -401,15 +673,33 @@
               "skill_id": "mcp_promotion_get_voucher_status",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#2",
-            "title": "Tra Web Promotion: Trạng thái voucher đổi điểm",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#2.1",
+            "title": "Tra Web Promotion: Trạng thái voucher đổi điểm (2.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_get_voucher_status"
+              "s02a_get_voucher_status"
             ],
-            "id": "s03_detect",
+            "id": "s02b_compare",
+            "params": {
+              "compare_fields": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR",
+              "tolerance": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#2.2",
+            "title": "Tra Web Promotion: Trạng thái voucher đổi điểm (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_compare"
+            ],
+            "id": "s03a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -417,8 +707,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_detect"
+            ],
+            "id": "s03b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
             "type": "ai_generated"
           }
         ],
@@ -443,6 +753,39 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh lỗi",
+            "name": "todo_input_e001a877",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
         "steps": [
           {
@@ -479,7 +822,7 @@
             "depends_on": [
               "s02_get_order"
             ],
-            "id": "s03_detect",
+            "id": "s03a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -487,8 +830,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_detect"
+            ],
+            "id": "s03b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
             "type": "ai_generated"
           }
         ],
@@ -513,6 +876,39 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "SĐT KH",
+            "name": "todo_input_1e135183",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Lỗi khách hàng đủ điều kiện nhưng không nhận được voucher ORCA",
         "steps": [
           {
@@ -578,24 +974,41 @@
             "depends_on": [
               "s03_get_voucher_status"
             ],
-            "id": "s04_get_voucher_status",
+            "id": "s04a_list_messages",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:ptt-notify.list_messages — tách bước hoặc dùng định nghĩa gộp",
+              "date_from": "TODO_AUTHOR",
+              "date_to": "TODO_AUTHOR",
+              "phone": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ptt_notify_list_messages",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#4.1",
+            "title": "Quyết định: Voucher phát sinh trên Promotion; tin nhắn gửi KH trên PTT (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_list_messages"
+            ],
+            "id": "s04b_get_voucher_status",
+            "params": {
               "voucher_code": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_promotion_get_voucher_status",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#4",
-            "title": "Quyết định: Voucher phát sinh trên Promotion; tin nhắn gửi KH trên PTT",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#4.2",
+            "title": "Quyết định: Voucher phát sinh trên Promotion; tin nhắn gửi KH trên PTT (4.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_get_voucher_status"
+              "s04b_get_voucher_status"
             ],
-            "id": "s05_detect",
+            "id": "s05a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -603,8 +1016,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#5",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#5.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_detect"
+            ],
+            "id": "s05b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#5.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
             "type": "ai_generated"
           }
         ],
@@ -629,6 +1062,39 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh lỗi",
+            "name": "todo_input_e001a877",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"",
         "steps": [
           {
@@ -665,7 +1131,7 @@
             "depends_on": [
               "s02_get_order"
             ],
-            "id": "s03_detect",
+            "id": "s03a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -673,8 +1139,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#3.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_detect"
+            ],
+            "id": "s03b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#3.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
             "type": "ai_generated"
           }
         ],
@@ -699,6 +1185,39 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh lỗi",
+            "name": "todo_input_e001a877",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"",
         "steps": [
           {
@@ -763,7 +1282,7 @@
             "depends_on": [
               "s03_check_order_payment"
             ],
-            "id": "s04_detect",
+            "id": "s04a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -771,8 +1290,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_detect"
+            ],
+            "id": "s04b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
             "type": "ai_generated"
           }
         ],
@@ -797,6 +1336,39 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "SĐT KH",
+            "name": "todo_input_1e135183",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
         "steps": [
           {
@@ -862,7 +1434,7 @@
             "depends_on": [
               "s03_list_points_history"
             ],
-            "id": "s04_detect",
+            "id": "s04a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -870,8 +1442,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_detect"
+            ],
+            "id": "s04b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
             "type": "ai_generated"
           }
         ],
@@ -896,6 +1488,39 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "SĐT KH",
+            "name": "todo_input_1e135183",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm bị book",
         "steps": [
           {
@@ -961,7 +1586,7 @@
             "depends_on": [
               "s03_list_points_history"
             ],
-            "id": "s04_detect",
+            "id": "s04a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -969,8 +1594,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#4",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#4.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_detect"
+            ],
+            "id": "s04b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#4.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
             "type": "ai_generated"
           }
         ],
@@ -995,6 +1640,39 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh KH thanh toán thành công",
+            "name": "todo_input_925da5ae",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh KH thanh toán thành công' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Lỗi không map tiền, không đẩy đơn",
         "steps": [
           {
@@ -1016,9 +1694,24 @@
             "depends_on": [
               "s01_jira_add_comment"
             ],
-            "id": "s02_jira_get_attachment",
+            "id": "s02a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order — tách bước hoặc dùng định nghĩa gộp",
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#2.1",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_order"
+            ],
+            "id": "s02b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -1026,13 +1719,13 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#2",
-            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#2.2",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_jira_get_attachment"
+              "s02b_jira_get_attachment"
             ],
             "id": "s03_get_order",
             "params": {
@@ -1066,16 +1759,13 @@
             "depends_on": [
               "s04_get_order"
             ],
-            "id": "s05_add_attachment",
+            "id": "s05_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#5",
@@ -1084,9 +1774,9 @@
           },
           {
             "depends_on": [
-              "s05_add_attachment"
+              "s05_jira_add_comment"
             ],
-            "id": "s06_detect",
+            "id": "s06a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -1094,8 +1784,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#6",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#6.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_detect"
+            ],
+            "id": "s06b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#6.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
             "type": "ai_generated"
           }
         ],
@@ -1120,28 +1830,112 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "mã sản phẩm",
+            "name": "todo_input_73f02273",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'mã sản phẩm' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "thông tin KM/tiền thanh toán",
+            "name": "todo_input_3d62cda3",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'thông tin KM/tiền thanh toán' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Hỗ trợ kiểm tra thông tin đơn hàng",
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_order",
+            "id": "s01a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.list_user_actions, mcp:rsa.get_order_lines — tách bước hoặc dùng định nghĩa gộp",
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_order",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1",
-            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.1",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_order"
+              "s01a_get_order"
             ],
-            "id": "s02_detect",
+            "id": "s01b_list_user_actions",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:rsa.list_user_actions"
+                ],
+                "mcp": {
+                  "rsa-by-project": [
+                    "list_user_actions"
+                  ]
+                },
+                "proposed_skill_id": "sk_rsa_list_user_actions",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.2",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_list_user_actions"
+            ],
+            "id": "s01c_get_order_lines",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order_lines",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.3",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_get_order_lines"
+            ],
+            "id": "s02a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -1149,8 +1943,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_detect"
+            ],
+            "id": "s02b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.2)",
             "type": "ai_generated"
           }
         ],
@@ -1175,6 +1989,39 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "mã nhân viên",
+            "name": "todo_input_8408f1d3",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'mã nhân viên' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Hỗ trợ kiểm tra INC của user",
         "steps": [
           {
@@ -1195,7 +2042,7 @@
             "depends_on": [
               "s01_get_order_lines"
             ],
-            "id": "s02_detect",
+            "id": "s02a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -1203,8 +2050,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_detect"
+            ],
+            "id": "s02b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.2)",
             "type": "ai_generated"
           }
         ],
@@ -1229,6 +2096,54 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "SĐT KH",
+            "name": "todo_input_1e135183",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "thời gian nhận tin",
+            "name": "todo_input_09781df9",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'thời gian nhận tin' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "kênh",
+            "name": "todo_input_3dc45a30",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'kênh' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "nội dung tin",
+            "name": "todo_input_cd2a81e5",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'nội dung tin' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Kiểm tra SMS/ZNS/OTP",
         "steps": [
           {
@@ -1284,7 +2199,7 @@
             "depends_on": [
               "s03_detect"
             ],
-            "id": "s04_detect",
+            "id": "s04a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -1292,8 +2207,28 @@
               "skill_id": "rule_table_decision",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#4",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#4.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_detect"
+            ],
+            "id": "s04b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#4.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
             "type": "ai_generated"
           }
         ],

@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 
+from .approval_decision import APPROVAL_DISPATCH, APPROVAL_PROCEED, approval_branch
 from .bus import bus
 from .workers.runtime import _compute_invocation_id
 from .worker_observability import enrich_governance_span
@@ -341,7 +342,12 @@ async def handle_approval(executor, wf, step, ctx, RunStatus) -> dict:
     # MA-2: insert reviewer contribution for human approval
     executor._insert_approval_contribution(ctx, step, decision)
 
-    if decision.get("status") == "approved" and step.on_approve:
+    # S1c-fix F-1: ONE decision with the Temporal governed path (approval_decision).
+    branch = approval_branch(decision, has_on_approve=step.on_approve is not None)
+    if branch == APPROVAL_PROCEED:
+        return {"approval_id": approval_id, "status": "approved",
+                "decided_by": decision.get("decided_by")}
+    if branch == APPROVAL_DISPATCH:
         fn = get_activity(step.on_approve.activity)
         inputs = executor._resolve_value(step.on_approve.inputs, ctx.vars)
         # W6 / OQ-3 — EMIT the ``worker.pre_action`` audit BEFORE the gated

@@ -1,0 +1,134 @@
+{
+  "_comment": [
+    "Contract cases of library-table (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+  ],
+  "cases": [
+    {
+      "skill_id": "table_lookup",
+      "version": "1.0.0",
+      "params": {
+        "left_on": [
+          "decision"
+        ],
+        "right_on": [
+          "code"
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "decision": "refund"
+          },
+          {
+            "ref": "B",
+            "decision": "other"
+          }
+        ],
+        "reference": [
+          {
+            "code": "refund",
+            "label": "Payment",
+            "assignee": "nv.mau"
+          }
+        ]
+      },
+      "expect": {
+        "rows_mapped": [
+          {
+            "ref": "A",
+            "label": "Payment",
+            "assignee": "nv.mau",
+            "_join_status": "both"
+          },
+          {
+            "ref": "B",
+            "label": null,
+            "assignee": null,
+            "_join_status": "left_only"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "left_on": "decision",
+            "right_on": [
+              "code"
+            ]
+          },
+          "match": "operations/0/params/left_on"
+        },
+        {
+          "params": {
+            "right_on": [
+              "code"
+            ]
+          },
+          "match": "operations/0/params/left_on"
+        }
+      ]
+    },
+    {
+      "skill_id": "column_derive",
+      "version": "1.0.0",
+      "params": {
+        "derivations": [
+          {
+            "as": "sla_hours",
+            "expr": "4 if col['priority'] == 'High' else 24"
+          },
+          {
+            "as": "due",
+            "expr": "dt_add(col['created'], hours=col['sla_hours'])"
+          }
+        ],
+        "column_formats": {
+          "created": "yyyy-MM-dd HH:mm:ss"
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "priority": "High",
+            "created": "2026-10-01 08:00:00"
+          },
+          {
+            "ref": "B",
+            "priority": "Low",
+            "created": "2026-10-01 08:00:00"
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "ref": "A",
+            "sla_hours": 4,
+            "due": "2026-10-01T12:00:00"
+          },
+          {
+            "ref": "B",
+            "sla_hours": 24,
+            "due": "2026-10-02T08:00:00"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "derivations": [
+              {
+                "as": "x"
+              }
+            ],
+            "column_formats": {}
+          },
+          "match": "operations/0/params/derivations/0"
+        }
+      ]
+    }
+  ]
+}

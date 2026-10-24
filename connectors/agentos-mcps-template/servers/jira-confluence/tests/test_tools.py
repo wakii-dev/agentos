@@ -186,6 +186,25 @@ def test_create_issue_payload(serve, fake):
         "summary": "Lệch quỹ mẫu"}
 
 
+def test_create_issue_top_level_labels_merge_with_fields_labels(serve, fake):
+    """``labels`` is a first-class argument (a library usage can fill it): it lands in the
+    Jira ``fields.labels``, united with ``fields.labels`` in order, never repeated."""
+    client = _client(serve, fake)
+    _ok(_call(client, "jira_create_issue", {
+        "project_key": "TADS", "issue_type": "Incident", "summary": "Lệch quỹ mẫu",
+        "labels": ["Payment"]}))
+    assert json.loads(fake.calls[-1].content)["fields"]["labels"] == ["Payment"]
+    _ok(_call(client, "jira_create_issue", {
+        "project_key": "TADS", "issue_type": "Incident", "summary": "Lệch quỹ mẫu",
+        "labels": ["Payment", "BCQ"], "fields": {"labels": ["BCQ", "monitor"]}}))
+    assert json.loads(fake.calls[-1].content)["fields"]["labels"] == ["BCQ", "monitor",
+                                                                      "Payment"]
+    bad = _call(client, "jira_create_issue", {
+        "project_key": "TADS", "issue_type": "Incident", "summary": "x",
+        "labels": ["has space"]})
+    assert _code(bad) == "invalid_arguments"
+
+
 def test_write_is_not_retried_on_503(serve, fake):
     fake.status[("POST", "/rest/api/2/issue/AMS-101/comment")] = 503
     result = _call(_client(serve, fake), "jira_add_comment",

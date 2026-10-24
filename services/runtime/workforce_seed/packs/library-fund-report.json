@@ -1,11 +1,12 @@
 {
   "pack_id": "library-fund-report",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory T-0c).",
     "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
-    "Contract test: services/tests/test_dwf_library_defs.py."
+    "Contract test: services/tests/test_dwf_library_defs.py.",
+    "1.1.0: definitions added by factory Stage 1 (AMS pilot); contract test: services/tests/test_dwf_s1_library_mcp.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -71,6 +72,81 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:fund-report.list_fund_lines"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_fund_report_get_daily_fund_compare",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "fund-report",
+      "tools": [
+        "get_daily_fund_compare"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "date",
+          "description": "Ngày đối chiếu (YYYY-MM-DD)",
+          "required": true
+        },
+        {
+          "name": "chain",
+          "description": "Chuỗi",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_fund_report_get_daily_fund_compare",
+        "name": "Đọc đối chiếu quỹ trong ngày",
+        "skill_type": "fetch",
+        "mission": "Đọc kết quả đối chiếu quỹ trong ngày theo chuỗi (số đơn lệch, chênh lệch từng đơn) qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "date",
+            "type": "string",
+            "required": true,
+            "description": "Ngày đối chiếu (YYYY-MM-DD)"
+          },
+          {
+            "name": "chain",
+            "type": "string",
+            "required": true,
+            "description": "Chuỗi"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "mismatch_count",
+            "type": "integer"
+          },
+          {
+            "name": "mismatches",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_daily_fund_compare",
+            "kind": "fetch",
+            "description": "Đọc kết quả đối chiếu quỹ trong ngày theo chuỗi (số đơn lệch, chênh lệch từng đơn) qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "fund-report",
+              "tool": "get_daily_fund_compare",
+              "idempotency": "none",
+              "arguments": {
+                "date": "${date}",
+                "chain": "${chain}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:fund-report.get_daily_fund_compare"
         }
       }
     }

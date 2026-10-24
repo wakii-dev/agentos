@@ -1,0 +1,710 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/ams-w3-finance-reconciliation.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w3-finance-reconciliation.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 and INC-19.1 are deploy:false (todo_new_skill steps). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's."
+    ],
+    "requested_by": "KhoiPD@fpt.com",
+    "tables": [
+      {
+        "columns": [
+          {
+            "name": "decision",
+            "type": "string"
+          },
+          {
+            "name": "pl",
+            "type": "string"
+          },
+          {
+            "name": "labels",
+            "type": "string"
+          }
+        ],
+        "description": "INC-01.1 kết luận Bước 4.2 → PL / Label (sheet Bước, nguyên văn)",
+        "name": "inc_01_1_pl_label",
+        "rows": [
+          {
+            "decision": "bcq_matches_order",
+            "labels": "Data_Bravo, DataPlatform",
+            "pl": "Data"
+          },
+          {
+            "decision": "bcq_differs_from_order",
+            "labels": "",
+            "pl": "PL1"
+          }
+        ],
+        "version": "1.0.0"
+      },
+      {
+        "columns": [
+          {
+            "name": "match_status",
+            "type": "string"
+          },
+          {
+            "name": "pl",
+            "type": "string"
+          },
+          {
+            "name": "labels",
+            "type": "string"
+          }
+        ],
+        "description": "INC-05.1 kết quả đối chiếu từng line → PL / Label (sheet Bước, nguyên văn)",
+        "name": "inc_05_1_pl_label",
+        "rows": [
+          {
+            "labels": "Data_Bravo, Data_Platform",
+            "match_status": "match",
+            "pl": "Data"
+          },
+          {
+            "labels": "",
+            "match_status": "mismatch",
+            "pl": "PL1"
+          },
+          {
+            "labels": "",
+            "match_status": "missing_left",
+            "pl": "PL1"
+          },
+          {
+            "labels": "",
+            "match_status": "missing_right",
+            "pl": "PL1"
+          }
+        ],
+        "version": "1.0.0"
+      }
+    ],
+    "worker": {
+      "owner_sub": "finance.lead"
+    }
+  },
+  "workflows": {
+    "wf_ams_inc_01_1": {
+      "data_classes": [
+        "order",
+        "payment",
+        "fund_report",
+        "customer_reference"
+      ],
+      "data_purpose": "Đối chiếu phiếu thu của một đơn hàng giữa RSA và Báo cáo quỹ để xác định nền tảng xử lý (PL/Label) cho ticket sự cố thiếu phiếu thu Bravo; chỉ đọc, không ghi hệ thống nào.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_01_1.jsonl",
+      "intent": {
+        "examples": [
+          "đơn hàng bị thiếu phiếu thu trên Bravo",
+          "kiểm tra giúp đơn này chưa đẩy đủ phiếu thu sang Bravo",
+          "Bravo thiếu phiếu thu của đơn thanh toán COD",
+          "đơn chuyển khoản không thấy phiếu thu trên Bravo",
+          "khách trả bằng ví điện tử nhưng Bravo thiếu phiếu thu",
+          "đơn có dùng voucher bị thiếu phiếu thu khi đẩy qua Bravo",
+          "phiếu thu thanh toán bằng thẻ chưa sang Bravo",
+          "đối soát phiếu thu của đơn giữa RSA và báo cáo quỹ"
+        ],
+        "negative_examples": [
+          "đơn hàng bị đẩy double phiếu thu sang Bravo",
+          "đơn trả hàng bị double phiếu chi trên Bravo",
+          "mail compare báo cáo quỹ Long Châu báo có giao dịch lệch",
+          "giao dịch thẻ nạp đã trừ tiền nhưng chưa trả kết quả"
+        ]
+      },
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02a_list_fund_lines": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02b_compare": {
+          "inputs": {
+            "left": "${s01_get_order.payment_lines}",
+            "right": "${s02a_list_fund_lines.lines}"
+          },
+          "params": {
+            "compare_fields": [
+              "amount"
+            ],
+            "keys": [
+              "method"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03_detect": {
+          "inputs": {
+            "facts": "${s02b_compare.reconciled}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "_match",
+                    "op": "!=",
+                    "value": "match"
+                  }
+                ],
+                "id": "bcq_differs_from_order",
+                "reason": "Bước 4.2 NOT OK: line trên Báo cáo quỹ không khớp chi tiết đơn hàng → Bước 5: PL=PL1",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04_mapping": {
+          "inputs": {
+            "reference": "${table.inc_01_1_pl_label}",
+            "rows": [
+              {
+                "decision": "${s03_detect.decisions.0.check_id || 'bcq_matches_order'}"
+              }
+            ]
+          },
+          "params": {
+            "left_on": [
+              "decision"
+            ],
+            "right_on": [
+              "decision"
+            ]
+          }
+        },
+        "s05a_detect": {
+          "inputs": {
+            "facts": "${s04_mapping.rows_mapped}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "pl",
+                    "op": "==",
+                    "value": "Data"
+                  }
+                ],
+                "id": "pl_data",
+                "reason": "Bước 5: PL=Data; Bước 5.1: Label Data_Bravo, DataPlatform → WF-W1-02",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "pl",
+                    "op": "==",
+                    "value": "PL1"
+                  }
+                ],
+                "id": "pl_pl1",
+                "reason": "Bước 5: PL=PL1 → WF-W1-02",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "left_only"
+                  }
+                ],
+                "id": "pl_unmapped",
+                "reason": "Không tra được PL/Label trong masterdata — AMS xác nhận trước khi chuyển WF-W1-02",
+                "severity": "error"
+              }
+            ]
+          }
+        },
+        "s05b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Không tra được PL/Label của kết luận — AMS xác nhận trước khi chuyển WF-W1-02."
+          },
+          "guard": "s04_mapping.rows_mapped.0._join_status == 'both'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${s04_mapping.rows_mapped.0.pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_inc_05_1": {
+      "data_classes": [
+        "order",
+        "payment",
+        "fund_report",
+        "accounting_voucher",
+        "ticket_attachment",
+        "customer_reference"
+      ],
+      "data_purpose": "Đối chiếu số tiền thu/chi của một đơn hàng giữa RSA, Báo cáo quỹ, phiếu Bravo và ảnh báo cáo Bravo người yêu cầu đính kèm để xác định PL/Label cho ticket không đẩy phiếu sang Bravo; chỉ đọc.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_05_1.jsonl",
+      "intent": {
+        "examples": [
+          "số phiếu thu của đơn không được đẩy sang Bravo",
+          "phiếu chi của đơn không đẩy qua Bravo",
+          "đơn vaccine không đẩy phiếu thu chi sang Bravo",
+          "Bravo không nhận được phiếu thu của đơn tiêm chủng",
+          "em gửi kèm báo cáo Bravo, đơn này chưa có phiếu chi",
+          "phiếu thu COD của đơn vaccine không lên Bravo",
+          "đơn chuyển khoản không đẩy số phiếu sang Bravo",
+          "so báo cáo Bravo em gửi với báo cáo quỹ của đơn này"
+        ],
+        "negative_examples": [
+          "Bravo ghi nhận phiếu thu bị trùng hai lần",
+          "lệch quỹ trong mail compare báo cáo quỹ hằng ngày",
+          "đơn hủy cọc nhưng chưa chi tiền cho khách"
+        ]
+      },
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02a_list_fund_lines": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02b_list_receipt_vouchers": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02c_jira_get_attachment": {
+          "params": {
+            "attachment_id": "${attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02d_compare": {
+          "inputs": {
+            "left": "${s01_get_order.payment_lines}",
+            "right": "${s02a_list_fund_lines.lines}"
+          },
+          "params": {
+            "compare_fields": [
+              "amount"
+            ],
+            "keys": [
+              "method"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03_mapping": {
+          "inputs": {
+            "reference": "${table.inc_05_1_pl_label}",
+            "rows": "${s02d_compare.reconciled}"
+          },
+          "params": {
+            "left_on": [
+              "_match"
+            ],
+            "right_on": [
+              "match_status"
+            ]
+          }
+        },
+        "s04a_detect": {
+          "inputs": {
+            "facts": "${s03_mapping.rows_mapped}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "pl",
+                    "op": "==",
+                    "value": "PL1"
+                  }
+                ],
+                "id": "pl_pl1",
+                "reason": "Bước 4.2: line trên Báo cáo quỹ khác chi tiết đơn → Bước 5: PL=PL1 → WF-W1-02",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "left_only"
+                  }
+                ],
+                "id": "pl_unmapped",
+                "reason": "Không tra được PL/Label trong masterdata — AMS xác nhận trước khi chuyển WF-W1-02",
+                "severity": "error"
+              }
+            ]
+          }
+        },
+        "s04b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Bravo chưa có phiếu thu của đơn (báo cáo Bravo thiếu) — không tự kết luận; AMS xác nhận PL (Bước 5: PL1) trước khi chuyển WF-W1-02."
+          },
+          "guard": "s02b_list_receipt_vouchers.vouchers.0.amount",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${s04a_detect.decisions.0.pl || 'Data'}",
+              "project_key": "${project_key}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_inc_12_1": {
+      "deploy": false
+    },
+    "wf_ams_inc_13_1": {
+      "data_classes": [
+        "fund_report",
+        "mail_metadata",
+        "ticket"
+      ],
+      "data_purpose": "Giám sát mail đối chiếu Báo cáo quỹ Long Châu hằng ngày; khi có giao dịch lệch thì báo chủ sở hữu qua FPT Chat và mở ticket Jira gắn Payment; chỉ đọc mail và báo cáo quỹ, ghi duy nhất ticket mới.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_13_1.jsonl",
+      "inputs": [
+        {
+          "label": "Ngày đối chiếu",
+          "name": "report_date",
+          "required": true,
+          "type": "date"
+        },
+        {
+          "label": "Hộp thư nhận mail monitor",
+          "name": "monitor_mailbox",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "kiểm tra mail compare báo cáo quỹ Long Châu hôm nay",
+          "báo cáo quỹ Long Châu có giao dịch lệch",
+          "chạy giám sát lệch quỹ hằng ngày",
+          "mail compare báo cáo quỹ báo số giao dịch lệch lớn hơn 0",
+          "báo group monitor báo cáo quỹ khi có lệch",
+          "đối chiếu quỹ trong ngày của Long Châu",
+          "hôm nay có bao nhiêu giao dịch lệch quỹ",
+          "lệch quỹ Long Châu ngày hôm qua"
+        ],
+        "negative_examples": [
+          "đơn hàng thiếu phiếu thu trên Bravo",
+          "đơn bị double phiếu thu sang Bravo",
+          "xuất dữ liệu báo cáo quỹ của chuỗi nhà thuốc"
+        ]
+      },
+      "steps": {
+        "s01a_search_messages": {
+          "params": {
+            "mailbox": "${monitor_mailbox}",
+            "query": "Compare Báo cáo quỹ Long Châu",
+            "since": "${report_date}T00:00:00+07:00"
+          }
+        },
+        "s01b_get_daily_fund_compare": {
+          "params": {
+            "chain": "long_chau",
+            "date": "${report_date}"
+          }
+        },
+        "s02_notify": {
+          "guard": "s01b_get_daily_fund_compare.mismatch_count > 0"
+        },
+        "s03_jira_create_issue": {
+          "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
+          "params": {
+            "issue_type": "Incident",
+            "labels": [
+              "Payment"
+            ],
+            "project_key": "TADS",
+            "summary": "Lệch quỹ Long Châu ngày ${report_date}: ${s01b_get_daily_fund_compare.mismatch_count} giao dịch lệch"
+          }
+        },
+        "s04a_detect": {
+          "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
+          "inputs": {
+            "facts": "${s01b_get_daily_fund_compare.mismatches}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "diff",
+                    "op": "!=",
+                    "value": 0
+                  }
+                ],
+                "id": "label_payment",
+                "reason": "Bước 5.1: giao dịch lệch quỹ → Label Payment → WF-W1-02",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04b_handoff": {
+          "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${s03_jira_create_issue.issue_key}",
+              "issue_type": "Incident",
+              "labels": [
+                "Payment"
+              ],
+              "pl": "${s04a_detect.decisions.0.check_id}",
+              "project_key": "TADS"
+            }
+          }
+        }
+      },
+      "triggers": [
+        {
+          "kind": "chat"
+        },
+        {
+          "cron": "0 8 * * *",
+          "inputs": {
+            "report_date": {
+              "format": "yyyy-MM-dd",
+              "relative": "D"
+            }
+          },
+          "kind": "schedule",
+          "time_zone": "Asia/Ho_Chi_Minh"
+        }
+      ]
+    },
+    "wf_ams_inc_16_1": {
+      "data_classes": [
+        "order",
+        "payment",
+        "fund_report",
+        "customer_reference"
+      ],
+      "data_purpose": "Đối chiếu line thanh toán của một đơn hàng giữa RSA và Báo cáo quỹ để xác định PL cho ticket double phiếu thu sang Bravo; chỉ đọc.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_16_1.jsonl",
+      "intent": {
+        "examples": [
+          "đơn hàng bị double phiếu thu sang Bravo",
+          "phiếu thu bị đẩy trùng hai lần qua Bravo",
+          "Bravo ghi nhận 2 phiếu thu cho cùng một đơn",
+          "đơn thuốc bị trùng phiếu thu trên Bravo",
+          "line thanh toán bị double khi đẩy sang Bravo",
+          "kiểm tra đơn này có bị nhân đôi phiếu thu không",
+          "báo cáo quỹ có ghi double line thanh toán của đơn không",
+          "phiếu thu sang Bravo bị lặp lại"
+        ],
+        "negative_examples": [
+          "đơn trả hàng bị double phiếu chi",
+          "đơn bị thiếu phiếu thu trên Bravo",
+          "lệch quỹ Long Châu hôm nay"
+        ]
+      },
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02a_list_fund_lines": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02b_compare": {
+          "inputs": {
+            "left": "${s01_get_order.payment_lines}",
+            "right": "${s02a_list_fund_lines.lines}"
+          },
+          "params": {
+            "compare_fields": [
+              "amount"
+            ],
+            "keys": [
+              "method"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03a_detect": {
+          "inputs": {
+            "facts": "${s02b_compare.reconciled}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "_match",
+                    "op": "!=",
+                    "value": "match"
+                  }
+                ],
+                "id": "one_payment",
+                "reason": "Bước 4.2 No: Báo cáo quỹ khác chi tiết đơn → Bước 5: PL='1 Payment' → WF-W1-02",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s03b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${s03a_detect.decisions.0.check_id || 'pl_data'}",
+              "project_key": "${project_key}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_inc_16_2": {
+      "data_classes": [
+        "return_order",
+        "payment",
+        "fund_report"
+      ],
+      "data_purpose": "Đối chiếu đơn trả hàng trên RSA với line chi tiền trên Báo cáo quỹ để xác định PL cho ticket double phiếu chi sang Bravo; chỉ đọc.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_16_2.jsonl",
+      "inputs": [
+        {
+          "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+          "name": "return_order_code"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "đơn trả hàng bị double phiếu chi sang Bravo",
+          "phiếu chi trả hàng bị đẩy trùng qua Bravo",
+          "Bravo có 2 phiếu chi cho một đơn trả",
+          "tiền trả hàng bị ghi chi hai lần",
+          "đơn trả vaccine bị trùng phiếu chi trên Bravo",
+          "line chi tiền của đơn trả hàng bị double",
+          "kiểm tra phiếu chi trả hàng có bị nhân đôi không",
+          "báo cáo quỹ ghi chi tiền trả hàng hai lần"
+        ],
+        "negative_examples": [
+          "đơn hàng bị double phiếu thu sang Bravo",
+          "phiếu chi không được đẩy sang Bravo",
+          "đơn hủy cọc không chi tiền"
+        ]
+      },
+      "steps": {
+        "s01_get_return_order": {
+          "params": {
+            "order_code": "${return_order_code}"
+          }
+        },
+        "s02a_list_fund_lines": {
+          "params": {
+            "order_code": "${return_order_code}"
+          }
+        },
+        "s02b_compare": {
+          "inputs": {
+            "left": "${s01_get_return_order.lines}",
+            "right": "${s02a_list_fund_lines.lines}"
+          },
+          "params": {
+            "compare_fields": [],
+            "keys": [
+              "amount"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03_detect": {
+          "inputs": {
+            "facts": "${s02b_compare.reconciled}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "_match",
+                    "op": "==",
+                    "value": "missing_right"
+                  }
+                ],
+                "id": "bcq_payout_differs",
+                "reason": "Bước 4.2 không khớp: line chi tiền của đơn trả không có trên Báo cáo quỹ",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "first_exception": "${s03_detect.decisions.0.check_id || 'none'}",
+                "order_code": "${return_order_code}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "first_exception",
+                    "op": "==",
+                    "value": "bcq_payout_differs"
+                  }
+                ],
+                "id": "pl1_return",
+                "reason": "Bước 5: 'PL1 : Trả hàng' → WF-W1-02",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "first_exception",
+                    "op": "==",
+                    "value": "none"
+                  }
+                ],
+                "id": "one_payment",
+                "reason": "Bước 5: PL='1 Payment' → WF-W1-02",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${s04a_detect.decisions.0.check_id}",
+              "project_key": "${project_key}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_inc_19_1": {
+      "deploy": false
+    }
+  }
+}

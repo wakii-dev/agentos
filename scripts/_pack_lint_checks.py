@@ -12,6 +12,7 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Any, Iterator
 
+from services.runtime.operations._conditions import condition_problem, match_problem
 from services.runtime.skills.versioning import gate_signature
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY
 from services.runtime.workforce_seed import loader, pack_v2
@@ -168,6 +169,33 @@ def check_human_only(pack: dict, ctx) -> list[Finding]:
     return out
 
 
+def check_conditions(pack: dict, ctx) -> list[Finding]:
+    """Every structured filter condition (``conditions[]`` of a ``keep_rows``/``drop_rows``
+    rule or a ``detect`` check — the only meaning of the key in the op vocabulary) is a
+    shape both engines evaluate: the rule is the executor's own
+    (``operations/_conditions.condition_problem`` / ``match_problem``), never restated. A
+    ``${param}`` placeholder (library spec) is checked where the usage fills it."""
+    out = []
+    for path, _key, node in walk(pack):
+        if not isinstance(node, dict) or "conditions" not in node:
+            continue
+        conditions = node["conditions"]
+        if isinstance(conditions, str):
+            continue
+        if not isinstance(conditions, list) or not conditions:
+            out.append(Finding("conditions", f"{path}.conditions",
+                               "conditions is a non-empty list of {column, op, value}"))
+            continue
+        for i, cond in enumerate(conditions):
+            problem = condition_problem(cond)
+            if problem:
+                out.append(Finding("conditions", f"{path}.conditions[{i}]", problem))
+        problem = match_problem(node.get("match"))
+        if problem:
+            out.append(Finding("conditions", f"{path}.match", problem))
+    return out
+
+
 # ── skill_ref usages (factory R-19/R-21) ─────────────────────────────────────
 
 
@@ -243,7 +271,7 @@ def check_step_shapes(pack: dict, workflow: dict, ctx, where: str) -> list[Findi
 
 
 __all__ = [
-    "Finding", "check_human_only", "check_library_ids", "check_loader", "check_schema",
-    "check_secrets", "check_step_shapes", "check_tenants", "check_todo", "is_v2",
+    "Finding", "check_conditions", "check_human_only", "check_library_ids", "check_loader",
+    "check_schema", "check_secrets", "check_step_shapes", "check_tenants", "check_todo", "is_v2",
     "resolve_usages", "walk", "workflow_steps",
 ]

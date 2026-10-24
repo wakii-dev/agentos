@@ -16,6 +16,23 @@ from __future__ import annotations
 
 from typing import Any
 
+#: ``workflow.patched`` id of the list-index segment in :func:`walk_path` (S1c-fix D-1).
+#: Before it, ``${a.items.0.x}`` on a LIST resolved to ``None`` (``getattr(list, "0")``);
+#: a guard on such a path was False and the step SKIPPED. A Temporal run recorded before
+#: the change must replay that verdict: the body asks the patch ONCE per run and, for an
+#: un-patched run only, marks the blackboard with :data:`NO_LIST_INDEX_KEY`.
+LIST_INDEX_PATCH = "ref-list-index-v1"
+
+#: Private blackboard key (``vars_``) of a pre-:data:`LIST_INDEX_PATCH` run. Carried in
+#: the data both resolvers already receive — the guard is passed through the Temporal
+#: sandbox and the body is not, so module state would not be shared between them.
+NO_LIST_INDEX_KEY = "_ref_no_list_index"
+
+
+def lists_indexable(vars_: Any) -> bool:
+    """``False`` only on a pre-patch Temporal run (:data:`NO_LIST_INDEX_KEY` set)."""
+    return not (isinstance(vars_, dict) and vars_.get(NO_LIST_INDEX_KEY) is True)
+
 
 class UnresolvedReferenceError(Exception):
     """MR-M / P3-3: a REQUIRED full-match ``${ref}`` resolved to ``None``.
@@ -37,6 +54,35 @@ class UnresolvedReferenceError(Exception):
             f"value that is missing/None. Make it optional (${{{ref}?}}) or supply a "
             f"fallback (${{{ref} || 'default'}}) if absence is acceptable."
         )
+
+
+def walk_path(cur: Any, parts: list[str], *, index_lists: bool = True) -> Any:
+    """Follow a dotted path's segments from ``cur`` — the ONE path walk of every
+    ``${ref}`` / guard resolver (Temporal body, dev executor, shared guard).
+
+    A segment is a dict key, then an attribute; on a LIST (or tuple) an all-digit
+    segment is a 0-based index (``${a.issues.0.key}``, factory S1c-data). A frame-like
+    value (``iloc`` + ``columns``, the in-process engine keeps tables as DataFrames
+    where the Temporal engine has ``list[dict]``) indexes to that row as a dict, so
+    both engines resolve the same path to the same value. A missing key, an index out
+    of range or a ``None`` on the way resolves to ``None`` — the callers' fail-loud
+    rules (``UnresolvedReferenceError``) apply unchanged. ``index_lists=False`` (a
+    pre-:data:`LIST_INDEX_PATCH` run) keeps the legacy walk: a digit on a list is ``None``."""
+    for p in parts:
+        if isinstance(cur, dict):
+            cur = cur.get(p)
+        elif isinstance(cur, (list, tuple)) and p.isdigit() and index_lists:
+            i = int(p)
+            cur = cur[i] if i < len(cur) else None
+        elif p.isdigit() and hasattr(cur, "iloc") and hasattr(cur, "columns") \
+                and index_lists:
+            i = int(p)
+            cur = cur.iloc[i].to_dict() if i < len(cur) else None
+        else:
+            cur = getattr(cur, p, None)
+        if cur is None:
+            return None
+    return cur
 
 
 def maybe_literal(token: str) -> tuple[bool, Any]:
