@@ -3170,6 +3170,10 @@ class DeviceTestReplay(BaseModel):
     Why it failed — a TeachRecordedErrorCode, or `step_failed` / `login_required` / `expectation_failed` / `timeout` / `device_offline`.
     """
     failed_step_seq: Annotated[int | None, Field(ge=0)] = None
+    reason_code: Annotated[str | None, Field(pattern='^[a-z0-9_:.-]{1,128}$')] = None
+    """
+    Why the browser stopped (TD-1157) — the extension's failure code as the Cowork host filtered it, e.g. `step_2_element_not_found`, `busy`, `page_exception`; `reason_unparseable` when the host could not vouch for it. A code, never free text, a URL or a value. Null when the replay did not fail in the browser.
+    """
     step_results: list[DeviceTestReplayStep] | None = None
     file: File | None = None
     preview: Preview | None = None

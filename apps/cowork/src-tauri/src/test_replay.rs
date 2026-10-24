@@ -6,11 +6,16 @@
 //! payload.stop_before_seq ─▶ replay.start{test_mode, stop_before_seq?, checks?, screenshot_on_failure?}
 //!   success, stopped where told ─▶ download verified + uploaded ─▶ succeeded
 //!   failed{failed_step_seq}     ─▶ screenshot uploaded          ─▶ failed  step_failed:<seq>:<reason>
+//!   failed (no seq)             ─▶                              ─▶ failed  step_failed:<reason>
 //!   account_mismatch{seq, key}  ─▶ nothing downloaded           ─▶ failed  account_mismatch:<seq>:<key>
 //!   login_required              ─▶                              ─▶ degraded login_required
 //!   check at/after the stop      ─▶ refused before the browser ─▶ failed  account_check_unreachable:<seq>
 //!   every ending                ─▶ replay-report.json → report_upload (before the report frame)
 //! ```
+//!
+//! `<reason>` is never the extension's raw text: [`reason_code`] keeps a
+//! code-shaped string of a known family or says [`REASON_UNPARSEABLE`]
+//! (TD-1157). The same code is the report's `reason_code`.
 //!
 //! "Every ending" is every ending once the enforcer let the job run (this module,
 //! `job_kinds::run_allowed`'s own refusals). An enforcer refusal (`Deny` / `Ask`)
@@ -56,6 +61,35 @@ pub const REPORT_UPLOAD: &str = "report_upload";
 pub const ACCOUNT_MISMATCH: &str = "account_mismatch";
 /// `error` prefix and `fail_reason` of a failed step: `step_failed:<seq>:<reason>`.
 pub const STEP_FAILED: &str = "step_failed";
+/// The code that replaces an extension `reason` this host cannot vouch for.
+pub const REASON_UNPARSEABLE: &str = "reason_unparseable";
+/// Longest reason code passed on (the server checks the same bound).
+pub const MAX_REASON_LEN: usize = 128;
+/// The families of `reason` the extension's replay emits (`apps/cowork-extension/src`
+/// `replay.ts`, `replay-job.ts`, `account-check.ts`, `steps.ts` `StepError`, `cdp.ts`
+/// `CdpError` codes, `sw.ts`). A code outside them is not passed on.
+pub const REASON_PREFIXES: &[&str] = &[
+    "step_",
+    "steps_",
+    "unsupported_action",
+    "download_",
+    "stop_before_seq_",
+    "dynamic_param_missing",
+    "account_check_",
+    "invalid_",
+    "paused_",
+    "not_paused",
+    "busy",
+    "cancelled",
+    "replay_detached",
+    "page_exception",
+    "event_timeout",
+    "tab_",
+    "attach_failed",
+    "session_detached",
+    "no_active_tab",
+    "unknown",
+];
 /// Largest screenshot this host uploads (decoded bytes).
 pub const MAX_SCREENSHOT_BYTES: usize = 700 * 1024;
 
@@ -143,9 +177,8 @@ pub async fn run(
                 Outcome::failed(mismatch_detail(body)),
             )
         }
-        Some("failed") if body.contains_key("failed_step_seq") => {
-            report(EdgeJobStatus::Failed, Outcome::failed(step_failure(body)))
-        }
+        // With or without a seq: the generic path would store the raw reason.
+        Some("failed") => report(EdgeJobStatus::Failed, Outcome::failed(step_failure(body))),
         Some("success") if !reached_stop(body, stop) => {
             crate::edge::observe("test_replay_stop_missed", job.job_id.as_str());
             report(
@@ -178,21 +211,35 @@ fn mismatch_key(body: &Body) -> Option<&str> {
         .filter(|k| is_code(k))
 }
 
-/// `step_failed:<seq>:<reason>`.
-fn step_failure(body: &Body) -> String {
-    let seq = body
-        .get("failed_step_seq")
-        .and_then(|v| v.as_u64())
-        .map_or_else(|| "?".to_string(), |n| n.to_string());
-    format!("{STEP_FAILED}:{seq}:{}", reason_code(body))
+/// `step_failed:<seq>:<reason>`, or `step_failed:<reason>` when no step was named.
+pub fn step_failure(body: &Body) -> String {
+    match body.get("failed_step_seq").and_then(|v| v.as_u64()) {
+        Some(seq) => format!("{STEP_FAILED}:{seq}:{}", reason_code(body)),
+        None => format!("{STEP_FAILED}:{}", reason_code(body)),
+    }
 }
 
-/// The extension's `reason` when it is a code, else `unknown`.
-fn reason_code(body: &Body) -> &str {
-    body.get("reason")
-        .and_then(|v| v.as_str())
-        .filter(|r| is_code(r))
-        .unwrap_or("unknown")
+/// The extension's `reason` as a bounded code (TD-1157): `[a-z0-9_:.-]`, at most
+/// [`MAX_REASON_LEN`], of a family in [`REASON_PREFIXES`]. A `CdpError` carries
+/// free text after `": "` (`cdp.ts`: `"<code>: <detail>"`, e.g. a page's exception
+/// message) — only the code before it is kept. Anything else (missing, not a
+/// string, free text, an unknown family) is [`REASON_UNPARSEABLE`], never the text.
+pub fn reason_code(body: &Body) -> &str {
+    let Some(raw) = body.get("reason").and_then(|v| v.as_str()) else {
+        return REASON_UNPARSEABLE;
+    };
+    let code = raw.split_once(": ").map_or(raw, |(code, _detail)| code);
+    let shaped = !code.is_empty()
+        && code.len() <= MAX_REASON_LEN
+        && code.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b':' | b'.' | b'-')
+        });
+    if shaped && REASON_PREFIXES.iter().any(|p| code.starts_with(p)) {
+        code
+    } else {
+        crate::edge::observe("test_replay_reason", REASON_UNPARSEABLE);
+        REASON_UNPARSEABLE
+    }
 }
 
 /// A short machine code: what the server stores and a person reads.
@@ -232,8 +279,9 @@ pub fn replay_report(
         _ => return refused_report(job, None),
     };
     let ran_to_the_end = status == "success" && end.is_none();
+    let reason = (status == "failed").then(|| reason_code(body));
     let error = match status {
-        "failed" => Some(reason_code(body).to_string()),
+        "failed" => reason.map(str::to_string),
         ACCOUNT_MISMATCH => Some(ACCOUNT_MISMATCH.to_string()),
         _ => None,
     };
@@ -265,6 +313,7 @@ pub fn replay_report(
         "steps": steps,
         "failed_step_seq": failed_at,
         "fail_reason": fail_reason,
+        "reason_code": reason,
         "account_mismatch": mismatch,
         "stopped_before_seq": seq_of("stopped_before_seq"),
     })
@@ -283,7 +332,7 @@ pub fn refused_report(job: &EdgeJob, reason: Option<&str>) -> serde_json::Value 
         .collect();
     serde_json::json!({
         "steps": steps, "failed_step_seq": null, "fail_reason": reason,
-        "account_mismatch": [], "stopped_before_seq": null,
+        "reason_code": null, "account_mismatch": [], "stopped_before_seq": null,
     })
 }
 

@@ -45,7 +45,7 @@ _COLUMNS = (
     "test_replay_id, tenant_id, teach_session_id, step_key, recording_id, "
     "recording_version, params, verdict, fail_reason, step_results, object_key, diff, "
     "job_id, device_id, created_by, created_at, finished_at, param_schema_hash, "
-    "failed_step_seq, file_meta, preview")
+    "failed_step_seq, file_meta, preview, reason_code")
 
 
 class TestReplayError(ValueError):

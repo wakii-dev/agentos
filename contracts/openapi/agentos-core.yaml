@@ -8756,6 +8756,15 @@ components:
           description: Why it failed — a TeachRecordedErrorCode, or `step_failed` / `login_required` / `expectation_failed` / `timeout` / `device_offline`.
           type: [string, 'null']
         failed_step_seq: { type: [integer, 'null'], minimum: 0 }
+        reason_code:
+          description: >-
+            Why the browser stopped (TD-1157) — the extension's failure code as the
+            Cowork host filtered it, e.g. `step_2_element_not_found`, `busy`,
+            `page_exception`; `reason_unparseable` when the host could not vouch for
+            it. A code, never free text, a URL or a value. Null when the replay did
+            not fail in the browser.
+          type: [string, 'null']
+          pattern: '^[a-z0-9_:.-]{1,128}$'
         step_results:
           type: array
           items: { $ref: '#/components/schemas/DeviceTestReplayStep' }
