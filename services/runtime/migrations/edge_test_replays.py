@@ -14,6 +14,8 @@ not take its test history with it (the id stays a readable fact).
 
 * ``verdict`` — ``pending`` until the job ends, then ``pass`` | ``fail`` (the diff
   disagreed; ``fail_reason`` names why) | ``error`` (the replay itself broke).
+* ``reason_code`` — WHY the browser stopped (e.g. ``step_2_element_not_found``),
+  next to ``fail_reason`` (the verdict family) and ``failed_step_seq`` (where).
 * ``object_key`` — the downloaded file on object storage (MinIO), never local FS.
 * ``param_schema_hash`` — sha256 of the recording's parameter schema at test time;
   ``stale`` (computed on read) = version or hash moved since.
@@ -57,6 +59,10 @@ STATEMENTS: tuple[str, ...] = (
     "ALTER TABLE edge_test_replays ADD COLUMN IF NOT EXISTS failed_step_seq INTEGER",
     "ALTER TABLE edge_test_replays ADD COLUMN IF NOT EXISTS file_meta JSONB",
     "ALTER TABLE edge_test_replays ADD COLUMN IF NOT EXISTS preview JSONB",
+    # TD-1157: the extension's failure code as the host filtered it (``[a-z0-9_:.-]``,
+    # ≤ 128, a known family, else ``reason_unparseable``) — never free text. NULL when
+    # the replay did not fail in the browser (pass, login, timeout, an old host).
+    "ALTER TABLE edge_test_replays ADD COLUMN IF NOT EXISTS reason_code TEXT",
     "CREATE INDEX IF NOT EXISTS idx_edge_test_replays_step "
     "ON edge_test_replays (tenant_id, teach_session_id, step_key, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_edge_test_replays_job "

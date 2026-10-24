@@ -48,6 +48,11 @@ export interface DeviceTestReplay {
   finished_at?: string | null;
   fail_reason?: string | null;
   failed_step_seq?: number | null;
+  /**
+   * Mã lỗi trình duyệt đã lọc (TD-1157) — vd `step_2_element_not_found`, `busy`; luôn là MÃ,
+   * không bao giờ chữ tự do. Hiển thị qua `failureCodeLabel`, không render thô.
+   */
+  reason_code?: string | null;
   step_results?: DeviceTestReplayStep[];
   diff?: DeviceTestReplayDiff | null;
   preview?: { columns: string[]; rows: (string | number | boolean | null)[][] } | null;
@@ -116,4 +121,44 @@ const FAIL_REASON_LABELS: Record<string, string> = {
 export function failReasonLabel(reason: string | null | undefined): string {
   if (!reason) return "Chạy thử không đạt.";
   return FAIL_REASON_LABELS[reason] ?? "Chạy thử không đạt.";
+}
+
+const TAB_LOST = "Mất kết nối với tab trình duyệt — giữ tab mở rồi chạy thử lại.";
+
+/**
+ * Câu tiếng Việt cho các HỌ mã lỗi mà tiện ích Cowork thật sự phát ra (`apps/cowork-extension/src`
+ * `replay.ts` · `replay-job.ts` · `account-check.ts` · `steps.ts` · `cdp.ts`; host lọc ở
+ * `test_replay.rs::reason_code`). Khoá = mã đã bỏ tiền tố `step_<n>_` và phần sau `:`.
+ */
+const FAILURE_CODE_LABELS: Record<string, string> = {
+  element_not_found: "Không tìm thấy nút/ô trên trang — trang có thể đã đổi giao diện hoặc chưa tải xong.",
+  no_selector: "Bước này không còn cách nhận ra nút/ô trên trang — ghi lại bước này.",
+  select_failed: "Không chọn được giá trị trong ô chọn.",
+  result_empty: "Ô cần đọc kết quả đang trống.",
+  url_missing: "Bước mở trang thiếu địa chỉ.",
+  download_timeout: "Chờ quá lâu mà không thấy file tải về.",
+  download_watcher_missing: "Không theo dõi được lượt tải file trên trình duyệt.",
+  event_timeout: "Trang tải quá lâu (hết thời gian chờ).",
+  page_exception: "Trang báo lỗi khi chạy bước này.",
+  stop_before_seq_not_reached: "Không tới được điểm dừng trước bước gửi.",
+  dynamic_param_missing: "Thiếu giá trị tham số cho bước này.",
+  account_check_param_missing: "Thiếu giá trị để kiểm tài khoản.",
+  account_check_unbound: "Bước kiểm tài khoản không gắn với bước nào của bản ghi.",
+  unsupported_action: "Bản ghi có thao tác Cowork chưa hỗ trợ.",
+  busy: "Trình duyệt đang chạy một việc khác — đợi xong rồi chạy thử lại.",
+  cancelled: "Lượt chạy thử đã bị huỷ.",
+  no_active_tab: TAB_LOST,
+  tab_busy: TAB_LOST,
+  tab_create_failed: TAB_LOST,
+  attach_failed: TAB_LOST,
+  session_detached: TAB_LOST,
+  replay_detached: TAB_LOST,
+  reason_unparseable: "Máy báo lỗi nhưng mã lỗi không đọc được.",
+};
+
+/** Câu cho `reason_code`; mã lạ ⇒ câu chung kèm mã (để báo hỗ trợ), vắng ⇒ `null`. */
+export function failureCodeLabel(code: string | null | undefined): string | null {
+  if (!code) return null;
+  const family = code.replace(/^step_\d+_/, "").split(":")[0];
+  return FAILURE_CODE_LABELS[family] ?? `Lỗi trên máy khi chạy thử (mã: ${code}).`;
 }

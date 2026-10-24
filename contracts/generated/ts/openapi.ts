@@ -4528,6 +4528,8 @@ export interface components {
                 columns: string[];
                 rows: (string | number | boolean | null)[][];
             } | null;
+            /** @description Why the browser stopped (TD-1157) — the extension's failure code as the Cowork host filtered it, e.g. `step_2_element_not_found`, `busy`, `page_exception`; `reason_unparseable` when the host could not vouch for it. A code, never free text, a URL or a value. Null when the replay did not fail in the browser. */
+            reason_code?: string | null;
             recording_id: string;
             recording_version: number;
             /** @description True once the recording version or its parameter schema changed after this replay; stale evidence does not count for the trial gate. */

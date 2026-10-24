@@ -302,6 +302,33 @@ async fn a_failed_step_is_named_and_its_screenshot_uploaded() {
 }
 
 #[tokio::test]
+async fn a_failure_with_free_text_and_no_step_is_stored_as_a_fixed_code() {
+    // TD-1157: RED when a test failure without `failed_step_seq` falls through to
+    // the generic replay path, which stored the extension's raw text as `error`.
+    let (runtime, _) = machine("test-unparseable");
+    extension(
+        &runtime,
+        isolated(),
+        |_| serde_json::json!({ "status": "failed", "reason": "Không thấy nút Tải về" }),
+    );
+    let report = crate::runtime::execute(
+        &runtime,
+        &core(),
+        &job(
+            "replay_test",
+            test_payload(serde_json::json!({})),
+            row_profile(),
+        ),
+    )
+    .await;
+    assert_eq!(report.job.status, EdgeJobStatus::Failed);
+    assert_eq!(
+        report.job.error.as_deref(),
+        Some("step_failed:reason_unparseable")
+    );
+}
+
+#[tokio::test]
 async fn the_wrong_account_stops_with_the_step_and_key_and_no_file() {
     // S1-D §1a/§1d: a test ends `failed`; a real (map) replay `degraded
     // account_mismatch`, a hard denial server-side. Never a file either way.
