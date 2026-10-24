@@ -28,9 +28,15 @@ pub struct AgentosContracts {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub policy_pack: ::std::option::Option<PolicyPack>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub process_ir: ::std::option::Option<ProcessIr>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub recording_param_schema: ::std::option::Option<RecordingParamSchema>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rule_ir: ::std::option::Option<RuleIr>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub skill_spec: ::std::option::Option<SkillSpec>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub teach_skill_loop: ::std::option::Option<TeachSkillLoop>,
 }
 #[doc = "One server-sent event as it reaches the browser through the BFF. The BFF relays what the core emitted UNCHANGED — same event name, same payload, same timestamp, same trace id — and only re-establishes the stream when it drops, resuming from the last event id. It must not re-wrap, rename, summarise or soften a frame: the browser and the core agree on this one shape, and the BFF is a pipe between them, which is what keeps a failure looking the same to the user as it does in the logs. `event` must equal the SSE `event:` line, because a client filtering on that line would otherwise silently miss payloads it was told it would get. This schema is the single owner of that envelope; the transport rules around it (an `id:` line the client echoes as Last-Event-ID, and a heartbeat sent as an SSE COMMENT rather than a data frame, so it never reaches onmessage and never invalidates a cache) live in the SSE convention and are deliberately not modelled as frames here. The BFF's own HTTP surface — login, callback, logout, session, the CSRF header — is an HTTP contract, not a frame, and is described by the BFF service's own OpenAPI document when that service is built."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -4833,6 +4839,1750 @@ impl<'de> ::serde::Deserialize<'de> for PolicyPackTenantId {
             })
     }
 }
+#[doc = "Process IR v2.1 (spec teach-compose-v2 R-1, D-2; v2.1 = D-29, R-17/R-20) — the typed intermediate representation of a process taught by chat. The LLM only FILLS elements of this closed schema (one small extraction call per element kind); it never writes nodes or edges. The DAG is produced by the deterministic IR compiler (D-5, `compile_ir`), whose node id is the IR element id, so ids stay stable across clarification patches. Every element except Question carries `evidence[]` (minItems 1): an element without evidence is never compiled. Turn evidence is a verbatim `quote` of the teacher's instruction text of one chat turn; `start`/`end` are NOT written by the model — the IR assembler computes them deterministically by substring match on the REDACTED instruction text of that turn (the same text the model saw), which is why they are optional here and absent from the narrowed request-time schema. Column names, normalizer names and channel names are plain strings in this static contract; the request-time schema injects their enums. Persisted (v2 sessions only) at `team_sessions.data.process_ir = {ir: ProcessIr, patches: [...]}` (D-20). v2.1 adds two OPTIONAL, platform-owned fields on the four skill elements (Source, Step, Output, Notification): `letter` (the stable display letter, D-21) and `review` (the skill state of the teaching loop, D-22). Neither is ever written by the model: the request-time extraction schema strips them and the element/IR digests ignore them. A reader accepts `ir_version` 2.0 and 2.1; a 2.0 document is upgraded deterministically (assemble.upgrade_ir: version → 2.1, letters assigned in topological order). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py, which also asserts no `nodes`/`edges` field exists anywhere in the IR."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIr {
+    #[doc = "Only sentences classified as asking for approval (intent `approve`, D-9)."]
+    pub approvals: ::std::vec::Vec<ProcessIrApproval>,
+    #[doc = "Shape version of this contract. Writers emit 2.1; a reader accepts 2.0 and 2.1 (2.0 is upgraded deterministically, never rejected) and refuses any other value."]
+    pub ir_version: ProcessIrIrVersion,
+    pub notifications: ::std::vec::Vec<ProcessIrNotification>,
+    #[doc = "Declared deliverables only. Empty = no report node (R-8b)."]
+    pub outputs: ::std::vec::Vec<ProcessIrOutput>,
+    pub params: ::std::vec::Vec<ProcessIrParam>,
+    #[doc = "Open clarification questions, each tied to one element (R-9)."]
+    pub questions: ::std::vec::Vec<ProcessIrQuestion>,
+    #[doc = "Where the data comes from, each with its columns (the stream headers)."]
+    pub sources: ::std::vec::Vec<ProcessIrSource>,
+    #[doc = "Processing steps in compile order (node order follows this list — D-5)."]
+    pub steps: ::std::vec::Vec<ProcessIrStep>,
+}
+#[doc = "`ProcessIrAcquire`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrAcquire {
+    #[serde(rename = "device_recording")]
+    DeviceRecording,
+    #[serde(rename = "upload")]
+    Upload,
+    #[serde(rename = "mcp")]
+    Mcp,
+    #[serde(rename = "api")]
+    Api,
+}
+impl ::std::fmt::Display for ProcessIrAcquire {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::DeviceRecording => f.write_str("device_recording"),
+            Self::Upload => f.write_str("upload"),
+            Self::Mcp => f.write_str("mcp"),
+            Self::Api => f.write_str("api"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrAcquire {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "device_recording" => Ok(Self::DeviceRecording),
+            "upload" => Ok(Self::Upload),
+            "mcp" => Ok(Self::Mcp),
+            "api" => Ok(Self::Api),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrAcquire {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrAcquire {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrApproval`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrApproval {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub approver: ::std::option::Option<ProcessIrLabel>,
+    pub before_step: ProcessIrElementRef,
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrApprovalId,
+    #[doc = "Only `approve` is kept; notify/output/none sentences are not approvals (D-9)."]
+    pub intent: ::serde_json::Value,
+}
+#[doc = "`ProcessIrApprovalId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrApprovalId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrApprovalId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrApprovalId> for ::std::string::String {
+    fn from(value: ProcessIrApprovalId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrApprovalId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^apr_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^apr_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrApprovalId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrCellEvidence`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrCellEvidence {
+    #[doc = "Header of the cell's column."]
+    pub column: ProcessIrCellEvidenceColumn,
+    #[doc = "Sample file name as attached to the session."]
+    pub file: ProcessIrCellEvidenceFile,
+    #[doc = "0-based data row index (header excluded)."]
+    pub row: u64,
+}
+#[doc = "Header of the cell's column."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrCellEvidenceColumn(::std::string::String);
+impl ::std::ops::Deref for ProcessIrCellEvidenceColumn {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrCellEvidenceColumn> for ::std::string::String {
+    fn from(value: ProcessIrCellEvidenceColumn) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrCellEvidenceColumn {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrCellEvidenceColumn {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrCellEvidenceColumn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrCellEvidenceColumn {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Sample file name as attached to the session."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrCellEvidenceFile(::std::string::String);
+impl ::std::ops::Deref for ProcessIrCellEvidenceFile {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrCellEvidenceFile> for ::std::string::String {
+    fn from(value: ProcessIrCellEvidenceFile) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrCellEvidenceFile {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrCellEvidenceFile {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrCellEvidenceFile {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrCellEvidenceFile {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A column header of a stream (enum injected in the request-time schema)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrColumnName(::std::string::String);
+impl ::std::ops::Deref for ProcessIrColumnName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrColumnName> for ::std::string::String {
+    fn from(value: ProcessIrColumnName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrColumnName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrColumnName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrColumnName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrColumnName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Lower-case hex SHA-256 of canonical JSON (element_digest / input_digest / test_digest / ir_digest, D-22)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrDigest(::std::string::String);
+impl ::std::ops::Deref for ProcessIrDigest {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrDigest> for ::std::string::String {
+    fn from(value: ProcessIrDigest) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrDigest {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[0-9a-f]{64}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-9a-f]{64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrDigest {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrDigest {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrDigest {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Id of another element of the same IR (source, step or output)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrElementRef(::std::string::String);
+impl ::std::ops::Deref for ProcessIrElementRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrElementRef> for ::std::string::String {
+    fn from(value: ProcessIrElementRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrElementRef {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrElementRef {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrElementRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrElementRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Pointer to where an element is grounded: a chat-turn quote, or a cell of a sample file."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ProcessIrEvidence {
+    TurnEvidence(ProcessIrTurnEvidence),
+    CellEvidence(ProcessIrCellEvidence),
+}
+impl ::std::convert::From<ProcessIrTurnEvidence> for ProcessIrEvidence {
+    fn from(value: ProcessIrTurnEvidence) -> Self {
+        Self::TurnEvidence(value)
+    }
+}
+impl ::std::convert::From<ProcessIrCellEvidence> for ProcessIrEvidence {
+    fn from(value: ProcessIrCellEvidence) -> Self {
+        Self::CellEvidence(value)
+    }
+}
+#[doc = "`ProcessIrEvidenceList`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct ProcessIrEvidenceList(pub ::std::vec::Vec<ProcessIrEvidence>);
+impl ::std::ops::Deref for ProcessIrEvidenceList {
+    type Target = ::std::vec::Vec<ProcessIrEvidence>;
+    fn deref(&self) -> &::std::vec::Vec<ProcessIrEvidence> {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrEvidenceList> for ::std::vec::Vec<ProcessIrEvidence> {
+    fn from(value: ProcessIrEvidenceList) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::std::vec::Vec<ProcessIrEvidence>> for ProcessIrEvidenceList {
+    fn from(value: ::std::vec::Vec<ProcessIrEvidence>) -> Self {
+        Self(value)
+    }
+}
+#[doc = "Shape version of this contract. Writers emit 2.1; a reader accepts 2.0 and 2.1 (2.0 is upgraded deterministically, never rejected) and refuses any other value."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrIrVersion {
+    #[serde(rename = "2.0")]
+    X20,
+    #[serde(rename = "2.1")]
+    X21,
+}
+impl ::std::fmt::Display for ProcessIrIrVersion {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+            Self::X21 => f.write_str("2.1"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrIrVersion {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            "2.1" => Ok(Self::X21),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrIrVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrIrVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrJoinHow`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrJoinHow {
+    #[serde(rename = "inner")]
+    Inner,
+    #[serde(rename = "left")]
+    Left,
+    #[serde(rename = "right")]
+    Right,
+    #[serde(rename = "outer")]
+    Outer,
+}
+impl ::std::fmt::Display for ProcessIrJoinHow {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Inner => f.write_str("inner"),
+            Self::Left => f.write_str("left"),
+            Self::Right => f.write_str("right"),
+            Self::Outer => f.write_str("outer"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrJoinHow {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "inner" => Ok(Self::Inner),
+            "left" => Ok(Self::Left),
+            "right" => Ok(Self::Right),
+            "outer" => Ok(Self::Outer),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrJoinHow {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrJoinHow {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrJoinSpec`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrJoinSpec {
+    pub how: ProcessIrJoinHow,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub key_normalize: ::std::vec::Vec<ProcessIrKeyNormalizer>,
+    pub left_on: ::std::vec::Vec<ProcessIrColumnName>,
+    pub right_on: ::std::vec::Vec<ProcessIrColumnName>,
+}
+#[doc = "Executor key-normalizer name (enum injected in the request-time schema)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrKeyNormalizer(::std::string::String);
+impl ::std::ops::Deref for ProcessIrKeyNormalizer {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrKeyNormalizer> for ::std::string::String {
+    fn from(value: ProcessIrKeyNormalizer) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrKeyNormalizer {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrKeyNormalizer {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrKeyNormalizer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrKeyNormalizer {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Free text in the product language (display name, value, recipient, approver)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrLabel(::std::string::String);
+impl ::std::ops::Deref for ProcessIrLabel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrLabel> for ::std::string::String {
+    fn from(value: ProcessIrLabel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrLabel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrLabel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "The source is acquired once per value of a parameter (a map around the device step + a concat merge with `expected_parts`)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrMapSpec {
+    #[doc = "Number of parts the fan-in merge must receive; defaults to len(values) at compile time."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub expected_parts: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "`key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`)."]
+    pub over_param: ProcessIrMapSpecOverParam,
+    #[doc = "Values named by the teacher, when given."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub values: ::std::vec::Vec<ProcessIrLabel>,
+}
+#[doc = "`key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrMapSpecOverParam(::std::string::String);
+impl ::std::ops::Deref for ProcessIrMapSpecOverParam {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrMapSpecOverParam> for ::std::string::String {
+    fn from(value: ProcessIrMapSpecOverParam) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrMapSpecOverParam {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[A-Za-z][A-Za-z0-9_]{0,63}$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z][A-Za-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrMapSpecOverParam {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrMapSpecOverParam {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrMapSpecOverParam {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A notification. `after` omitted = end of the flow. Recipients are resolved through notify_recipient_policy, never taken from sample cells (R-13)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrNotification {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub after: ::std::option::Option<ProcessIrElementRef>,
+    #[doc = "Channel name from the channel registry (data); the evidence must contain a phrase matching it (R-8c)."]
+    pub channel: ProcessIrNotificationChannel,
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrNotificationId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub letter: ::std::option::Option<ProcessIrSkillLetter>,
+    #[doc = "Recipients as named in the instruction; resolved through notify_recipient_policy, never taken from sample cells (R-13)."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub recipients: ::std::vec::Vec<ProcessIrLabel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub review: ::std::option::Option<ProcessIrSkillReview>,
+}
+#[doc = "Channel name from the channel registry (data); the evidence must contain a phrase matching it (R-8c)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrNotificationChannel(::std::string::String);
+impl ::std::ops::Deref for ProcessIrNotificationChannel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrNotificationChannel> for ::std::string::String {
+    fn from(value: ProcessIrNotificationChannel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrNotificationChannel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrNotificationChannel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrNotificationChannel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrNotificationChannel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrNotificationId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrNotificationId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrNotificationId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrNotificationId> for ::std::string::String {
+    fn from(value: ProcessIrNotificationId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrNotificationId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^ntf_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^ntf_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrNotificationId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrNotificationId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrNotificationId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrOutput`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrOutput {
+    #[doc = "Report projection; omitted = every column of the input."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub columns: ::std::vec::Vec<ProcessIrColumnName>,
+    pub evidence: ProcessIrEvidenceList,
+    pub format: ProcessIrOutputFormat,
+    pub id: ProcessIrOutputId,
+    pub input: ProcessIrElementRef,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub letter: ::std::option::Option<ProcessIrSkillLetter>,
+    pub name: ProcessIrLabel,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub review: ::std::option::Option<ProcessIrSkillReview>,
+}
+#[doc = "Formats the report executor writes (operations/report.py)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrOutputFormat {
+    #[serde(rename = "xlsx")]
+    Xlsx,
+    #[serde(rename = "csv")]
+    Csv,
+}
+impl ::std::fmt::Display for ProcessIrOutputFormat {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Xlsx => f.write_str("xlsx"),
+            Self::Csv => f.write_str("csv"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrOutputFormat {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "xlsx" => Ok(Self::Xlsx),
+            "csv" => Ok(Self::Csv),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrOutputFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrOutputFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrOutputId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrOutputId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrOutputId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrOutputId> for ::std::string::String {
+    fn from(value: ProcessIrOutputId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrOutputId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^out_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^out_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrOutputId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrOutputId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrOutputId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A process parameter; `param` is the SAME type as a recording parameter, not redefined (D-2)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrParam {
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrParamId,
+    pub param: RecordingParam,
+}
+#[doc = "`ProcessIrParamId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrParamId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrParamId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrParamId> for ::std::string::String {
+    fn from(value: ProcessIrParamId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrParamId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^prm_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^prm_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrParamId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrParamId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrParamId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it. `executor_error`: the step failed on the sample for a reason no other value names (not a missing column); the question quotes the executor's message."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrPendingReason {
+    #[serde(rename = "rule_not_expressible")]
+    RuleNotExpressible,
+    #[serde(rename = "rule_needs_values")]
+    RuleNeedsValues,
+    #[serde(rename = "schema_invalid")]
+    SchemaInvalid,
+    #[serde(rename = "evidence_missing")]
+    EvidenceMissing,
+    #[serde(rename = "rule_no_effect")]
+    RuleNoEffect,
+    #[serde(rename = "column_missing")]
+    ColumnMissing,
+    #[serde(rename = "business_check_failed")]
+    BusinessCheckFailed,
+    #[serde(rename = "nothing_extracted")]
+    NothingExtracted,
+    #[serde(rename = "sample_unbound")]
+    SampleUnbound,
+    #[serde(rename = "ir_field_ungrounded")]
+    IrFieldUngrounded,
+    #[serde(rename = "executor_error")]
+    ExecutorError,
+}
+impl ::std::fmt::Display for ProcessIrPendingReason {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::RuleNotExpressible => f.write_str("rule_not_expressible"),
+            Self::RuleNeedsValues => f.write_str("rule_needs_values"),
+            Self::SchemaInvalid => f.write_str("schema_invalid"),
+            Self::EvidenceMissing => f.write_str("evidence_missing"),
+            Self::RuleNoEffect => f.write_str("rule_no_effect"),
+            Self::ColumnMissing => f.write_str("column_missing"),
+            Self::BusinessCheckFailed => f.write_str("business_check_failed"),
+            Self::NothingExtracted => f.write_str("nothing_extracted"),
+            Self::SampleUnbound => f.write_str("sample_unbound"),
+            Self::IrFieldUngrounded => f.write_str("ir_field_ungrounded"),
+            Self::ExecutorError => f.write_str("executor_error"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrPendingReason {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "rule_not_expressible" => Ok(Self::RuleNotExpressible),
+            "rule_needs_values" => Ok(Self::RuleNeedsValues),
+            "schema_invalid" => Ok(Self::SchemaInvalid),
+            "evidence_missing" => Ok(Self::EvidenceMissing),
+            "rule_no_effect" => Ok(Self::RuleNoEffect),
+            "column_missing" => Ok(Self::ColumnMissing),
+            "business_check_failed" => Ok(Self::BusinessCheckFailed),
+            "nothing_extracted" => Ok(Self::NothingExtracted),
+            "sample_unbound" => Ok(Self::SampleUnbound),
+            "ir_field_ungrounded" => Ok(Self::IrFieldUngrounded),
+            "executor_error" => Ok(Self::ExecutorError),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrPendingReason {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrPendingReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrQuestion`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrQuestion {
+    pub element_id: ProcessIrElementRef,
+    pub id: ProcessIrQuestionId,
+    pub reason: ProcessIrPendingReason,
+    #[doc = "Question shown to the teacher, product language."]
+    pub text: ProcessIrQuestionText,
+}
+#[doc = "`ProcessIrQuestionId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrQuestionId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrQuestionId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrQuestionId> for ::std::string::String {
+    fn from(value: ProcessIrQuestionId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrQuestionId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^q_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^q_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrQuestionId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrQuestionId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrQuestionId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Question shown to the teacher, product language."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrQuestionText(::std::string::String);
+impl ::std::ops::Deref for ProcessIrQuestionText {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrQuestionText> for ::std::string::String {
+    fn from(value: ProcessIrQuestionText) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrQuestionText {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrQuestionText {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrQuestionText {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrQuestionText {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrReconcileSpec`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrReconcileSpec {
+    pub compare_fields: ::std::vec::Vec<ProcessIrColumnName>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub key_normalize: ::std::vec::Vec<ProcessIrKeyNormalizer>,
+    #[doc = "Reconciliation key columns; must cover every key column in the evidence (R-7a)."]
+    pub keys: ::std::vec::Vec<ProcessIrColumnName>,
+    #[doc = "Absolute tolerance; must equal the quoted amount (R-7b)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tolerance: ::std::option::Option<f64>,
+}
+#[doc = "Stable display letter of a skill (A…Z, AA…), assigned once in proposal (topological) order and never reused after a removal (D-21). The teacher wires skills by letter (D-26)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrSkillLetter(::std::string::String);
+impl ::std::ops::Deref for ProcessIrSkillLetter {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrSkillLetter> for ::std::string::String {
+    fn from(value: ProcessIrSkillLetter) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrSkillLetter {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[A-Z]{1,3}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Z]{1,3}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrSkillLetter {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrSkillLetter {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrSkillLetter {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Teaching-loop review of one skill element (IR 2.1, D-22). Platform-owned: set only through a typed IrEdit (lock / unlock / invalidate, D-25), never by the model. Invariant enforced by the skill loop (not expressible for every generator): state `locked` ⇒ test_digest, locked_at and locked_by present."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrSkillReview {
+    #[doc = "When the teacher locked the skill (UTC ISO 8601)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub locked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+    #[doc = "Actor (user id) who locked the skill."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub locked_by: ::std::option::Option<ProcessIrSkillReviewLockedBy>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub stale_reason: ::std::option::Option<ProcessIrSkillStaleReason>,
+    pub state: ProcessIrSkillState,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub test_digest: ::std::option::Option<ProcessIrDigest>,
+}
+#[doc = "Actor (user id) who locked the skill."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrSkillReviewLockedBy(::std::string::String);
+impl ::std::ops::Deref for ProcessIrSkillReviewLockedBy {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrSkillReviewLockedBy> for ::std::string::String {
+    fn from(value: ProcessIrSkillReviewLockedBy) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrSkillReviewLockedBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrSkillReviewLockedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrSkillReviewLockedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrSkillReviewLockedBy {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Why a skill left `locked` back to `proposed` (D-22): an explicit unlock, a change of its input frame (propagates downstream like INV-1 stale), or a wiring change of its inputs."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrSkillStaleReason {
+    #[serde(rename = "unlocked")]
+    Unlocked,
+    #[serde(rename = "upstream_changed")]
+    UpstreamChanged,
+    #[serde(rename = "wiring_changed")]
+    WiringChanged,
+}
+impl ::std::fmt::Display for ProcessIrSkillStaleReason {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Unlocked => f.write_str("unlocked"),
+            Self::UpstreamChanged => f.write_str("upstream_changed"),
+            Self::WiringChanged => f.write_str("wiring_changed"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrSkillStaleReason {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "unlocked" => Ok(Self::Unlocked),
+            "upstream_changed" => Ok(Self::UpstreamChanged),
+            "wiring_changed" => Ok(Self::WiringChanged),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrSkillStaleReason {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrSkillStaleReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "State of one skill in the teaching loop (D-22): proposed = explained, no test result for the current digest; testing = test table shown, waiting for the teacher; locked = test_digest pinned, immutable to edits aimed at other elements."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrSkillState {
+    #[serde(rename = "proposed")]
+    Proposed,
+    #[serde(rename = "testing")]
+    Testing,
+    #[serde(rename = "locked")]
+    Locked,
+}
+impl ::std::fmt::Display for ProcessIrSkillState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Proposed => f.write_str("proposed"),
+            Self::Testing => f.write_str("testing"),
+            Self::Locked => f.write_str("locked"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrSkillState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "proposed" => Ok(Self::Proposed),
+            "testing" => Ok(Self::Testing),
+            "locked" => Ok(Self::Locked),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrSkillState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrSkillState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrSource`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrSource {
+    pub acquire: ProcessIrAcquire,
+    #[doc = "Stream headers; they become the injected `RuleIrCol.col` enum for steps reading this source."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub columns: ::std::vec::Vec<ProcessIrColumnName>,
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrSourceId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub letter: ::std::option::Option<ProcessIrSkillLetter>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub map_over: ::std::option::Option<ProcessIrMapSpec>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<ProcessIrLabel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub review: ::std::option::Option<ProcessIrSkillReview>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample_file: ::std::option::Option<ProcessIrLabel>,
+}
+#[doc = "`ProcessIrSourceId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrSourceId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrSourceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrSourceId> for ::std::string::String {
+    fn from(value: ProcessIrSourceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrSourceId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^src_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^src_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrSourceId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrSourceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrSourceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "One processing step. `rule` (Rule IR) carries the cleaning logic of kind `clean`; `join` is required for kind `join` and `reconcile` for kind `reconcile` (validator, not expressible here)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrStep {
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrStepId,
+    #[doc = "Ids of the sources / steps this step reads, in order."]
+    pub inputs: ::std::vec::Vec<ProcessIrElementRef>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub join: ::std::option::Option<ProcessIrJoinSpec>,
+    pub kind: ProcessIrStepKind,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub letter: ::std::option::Option<ProcessIrSkillLetter>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<ProcessIrLabel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reconcile: ::std::option::Option<ProcessIrReconcileSpec>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub review: ::std::option::Option<ProcessIrSkillReview>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rule: ::std::option::Option<RuleIr>,
+}
+#[doc = "`ProcessIrStepId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrStepId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrStepId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrStepId> for ::std::string::String {
+    fn from(value: ProcessIrStepId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrStepId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^stp_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^stp_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrStepId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrStepId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrStepId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrStepKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrStepKind {
+    #[serde(rename = "clean")]
+    Clean,
+    #[serde(rename = "merge_concat")]
+    MergeConcat,
+    #[serde(rename = "join")]
+    Join,
+    #[serde(rename = "aggregate")]
+    Aggregate,
+    #[serde(rename = "reconcile")]
+    Reconcile,
+}
+impl ::std::fmt::Display for ProcessIrStepKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Clean => f.write_str("clean"),
+            Self::MergeConcat => f.write_str("merge_concat"),
+            Self::Join => f.write_str("join"),
+            Self::Aggregate => f.write_str("aggregate"),
+            Self::Reconcile => f.write_str("reconcile"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrStepKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "clean" => Ok(Self::Clean),
+            "merge_concat" => Ok(Self::MergeConcat),
+            "join" => Ok(Self::Join),
+            "aggregate" => Ok(Self::Aggregate),
+            "reconcile" => Ok(Self::Reconcile),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrStepKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrStepKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrTurnEvidence`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrTurnEvidence {
+    #[doc = "Exclusive end offset (start + len(quote)). Computed by the IR assembler, never by the model."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub end: ::std::option::Option<u64>,
+    #[doc = "Verbatim substring of that turn's redacted instruction text (never of a pasted data block — `ir_evidence_in_data`)."]
+    pub quote: ProcessIrTurnEvidenceQuote,
+    #[doc = "Character offset of `quote` in the redacted instruction text. Computed by the IR assembler, never by the model."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub start: ::std::option::Option<u64>,
+    #[doc = "Index of the chat turn whose instruction text is quoted."]
+    pub turn: u64,
+}
+#[doc = "Verbatim substring of that turn's redacted instruction text (never of a pasted data block — `ir_evidence_in_data`)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTurnEvidenceQuote(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTurnEvidenceQuote {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTurnEvidenceQuote> for ::std::string::String {
+    fn from(value: ProcessIrTurnEvidenceQuote) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTurnEvidenceQuote {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTurnEvidenceQuote {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTurnEvidenceQuote {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTurnEvidenceQuote {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 #[doc = "`RecordingParam`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -5615,6 +7365,846 @@ impl ::std::convert::TryFrom<&str> for RecordingParamType {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for RecordingParamType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Rule IR (spec teach-compose-v2 R-2, D-3) — a CLOSED, typed AST for one cleaning rule of a teach session: an ordered list of row steps whose conditions and expressions are built only from the node kinds below. The LLM fills this shape; it never writes a predicate string. The deterministic Rule IR compiler (D-4) lowers it onto the EXISTING executor vocabulary (transform rules keep_rows/drop_rows/rename/derive/normalize/dedupe/select, op aggregate; expression engine incl. dt_add_days and the run_date context). Column names and normalizer names are plain strings here: the request-time schema sent to the model narrows `RuleIrCol.col` to the stream's headers and `RuleIrNormalize.normalizer` to the executor's normalizer table (injected enums). `clamp` is `max(min(…))`; there is no separate node. Adding a node kind is a contract change plus a short ADR (D-19). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIr {
+    #[doc = "Row steps applied IN THIS ORDER (transform / aggregate interleave as written — D-4)."]
+    pub steps: ::std::vec::Vec<RuleIrRowStep>,
+}
+#[doc = "Mirrors the executor aggregate `func` vocabulary (operations/aggregate.py)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrAggFn {
+    #[serde(rename = "sum")]
+    Sum,
+    #[serde(rename = "count")]
+    Count,
+    #[serde(rename = "mean")]
+    Mean,
+    #[serde(rename = "min")]
+    Min,
+    #[serde(rename = "max")]
+    Max,
+    #[serde(rename = "nunique")]
+    Nunique,
+    #[serde(rename = "first")]
+    First,
+    #[serde(rename = "last")]
+    Last,
+}
+impl ::std::fmt::Display for RuleIrAggFn {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Sum => f.write_str("sum"),
+            Self::Count => f.write_str("count"),
+            Self::Mean => f.write_str("mean"),
+            Self::Min => f.write_str("min"),
+            Self::Max => f.write_str("max"),
+            Self::Nunique => f.write_str("nunique"),
+            Self::First => f.write_str("first"),
+            Self::Last => f.write_str("last"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrAggFn {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "sum" => Ok(Self::Sum),
+            "count" => Ok(Self::Count),
+            "mean" => Ok(Self::Mean),
+            "min" => Ok(Self::Min),
+            "max" => Ok(Self::Max),
+            "nunique" => Ok(Self::Nunique),
+            "first" => Ok(Self::First),
+            "last" => Ok(Self::Last),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrAggFn {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrAggFn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuleIrAggregate`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrAggregate {
+    pub aggregate: RuleIrAggregateSpec,
+}
+#[doc = "`RuleIrAggregateSpec`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrAggregateSpec {
+    #[doc = "Grouping columns; empty = one global row."]
+    pub group_by: ::std::vec::Vec<RuleIrColumnName>,
+    pub measures: ::std::vec::Vec<RuleIrMeasure>,
+}
+#[doc = "`RuleIrAnd`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrAnd {
+    pub and: ::std::vec::Vec<RuleIrCond>,
+}
+#[doc = "`RuleIrArith`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrArith {
+    #[doc = "Folded left to right: sub(a, b, c) = (a − b) − c."]
+    pub args: ::std::vec::Vec<RuleIrExpr>,
+    pub op: RuleIrArithOp,
+}
+#[doc = "`RuleIrArithOp`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrArithOp {
+    #[serde(rename = "add")]
+    Add,
+    #[serde(rename = "sub")]
+    Sub,
+    #[serde(rename = "mul")]
+    Mul,
+    #[serde(rename = "div")]
+    Div,
+}
+impl ::std::fmt::Display for RuleIrArithOp {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Add => f.write_str("add"),
+            Self::Sub => f.write_str("sub"),
+            Self::Mul => f.write_str("mul"),
+            Self::Div => f.write_str("div"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrArithOp {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "add" => Ok(Self::Add),
+            "sub" => Ok(Self::Sub),
+            "mul" => Ok(Self::Mul),
+            "div" => Ok(Self::Div),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrArithOp {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrArithOp {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Binary comparison. For `in`, `right` is a `lit` holding a list."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrCmp {
+    pub cmp: RuleIrCmpOp,
+    pub left: RuleIrExpr,
+    pub right: RuleIrExpr,
+}
+#[doc = "`RuleIrCmpOp`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrCmpOp {
+    #[serde(rename = "eq")]
+    Eq,
+    #[serde(rename = "ne")]
+    Ne,
+    #[serde(rename = "gt")]
+    Gt,
+    #[serde(rename = "ge")]
+    Ge,
+    #[serde(rename = "lt")]
+    Lt,
+    #[serde(rename = "le")]
+    Le,
+    #[serde(rename = "contains")]
+    Contains,
+    #[serde(rename = "in")]
+    In,
+}
+impl ::std::fmt::Display for RuleIrCmpOp {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Eq => f.write_str("eq"),
+            Self::Ne => f.write_str("ne"),
+            Self::Gt => f.write_str("gt"),
+            Self::Ge => f.write_str("ge"),
+            Self::Lt => f.write_str("lt"),
+            Self::Le => f.write_str("le"),
+            Self::Contains => f.write_str("contains"),
+            Self::In => f.write_str("in"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrCmpOp {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "eq" => Ok(Self::Eq),
+            "ne" => Ok(Self::Ne),
+            "gt" => Ok(Self::Gt),
+            "ge" => Ok(Self::Ge),
+            "lt" => Ok(Self::Lt),
+            "le" => Ok(Self::Le),
+            "contains" => Ok(Self::Contains),
+            "in" => Ok(Self::In),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrCmpOp {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrCmpOp {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuleIrCol`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrCol {
+    pub col: RuleIrColumnName,
+}
+#[doc = "A column header of the stream. Narrowed to an enum of the stream's headers in the request-time schema."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RuleIrColumnName(::std::string::String);
+impl ::std::ops::Deref for RuleIrColumnName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RuleIrColumnName> for ::std::string::String {
+    fn from(value: RuleIrColumnName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RuleIrColumnName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrColumnName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrColumnName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RuleIrColumnName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A boolean condition. Exactly one node kind per object."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrCond {
+    Cmp(::std::boxed::Box<RuleIrCmp>),
+    Test(RuleIrTest),
+    And(RuleIrAnd),
+    Or(RuleIrOr),
+    Not(RuleIrNot),
+}
+impl ::std::convert::From<::std::boxed::Box<RuleIrCmp>> for RuleIrCond {
+    fn from(value: ::std::boxed::Box<RuleIrCmp>) -> Self {
+        Self::Cmp(value)
+    }
+}
+impl ::std::convert::From<RuleIrTest> for RuleIrCond {
+    fn from(value: RuleIrTest) -> Self {
+        Self::Test(value)
+    }
+}
+impl ::std::convert::From<RuleIrAnd> for RuleIrCond {
+    fn from(value: RuleIrAnd) -> Self {
+        Self::And(value)
+    }
+}
+impl ::std::convert::From<RuleIrOr> for RuleIrCond {
+    fn from(value: RuleIrOr) -> Self {
+        Self::Or(value)
+    }
+}
+impl ::std::convert::From<RuleIrNot> for RuleIrCond {
+    fn from(value: RuleIrNot) -> Self {
+        Self::Not(value)
+    }
+}
+#[doc = "`RuleIrDateAdd`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDateAdd {
+    pub date_add: RuleIrDateAddArgs,
+}
+#[doc = "`RuleIrDateAddArgs`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDateAddArgs {
+    #[doc = "Signed day offset (lowered to dt_add_days)."]
+    pub days: i64,
+    pub x: ::std::boxed::Box<RuleIrExpr>,
+}
+#[doc = "`RuleIrDedupe`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDedupe {
+    pub dedupe: RuleIrDedupeSpec,
+}
+#[doc = "`RuleIrDedupeKeep`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrDedupeKeep {
+    #[serde(rename = "first")]
+    First,
+    #[serde(rename = "last")]
+    Last,
+}
+impl ::std::fmt::Display for RuleIrDedupeKeep {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::First => f.write_str("first"),
+            Self::Last => f.write_str("last"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrDedupeKeep {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "first" => Ok(Self::First),
+            "last" => Ok(Self::Last),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrDedupeKeep {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrDedupeKeep {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuleIrDedupeSpec`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDedupeSpec {
+    pub keep: RuleIrDedupeKeep,
+    #[doc = "Key columns; empty = whole row."]
+    pub keys: ::std::vec::Vec<RuleIrColumnName>,
+}
+#[doc = "`RuleIrDerive`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDerive {
+    pub derive: RuleIrDeriveSpec,
+}
+#[doc = "`as` = target column (new or overwritten)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDeriveSpec {
+    #[serde(rename = "as")]
+    pub as_: RuleIrColumnName,
+    pub expr: RuleIrExpr,
+}
+#[doc = "`RuleIrDropRows`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDropRows {
+    pub drop_rows: RuleIrCond,
+}
+#[doc = "A value expression. Exactly one node kind per object."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrExpr {
+    Col(RuleIrCol),
+    Lit(RuleIrLit),
+    RunDate(RuleIrRunDate),
+    DateAdd(RuleIrDateAdd),
+    Arith(RuleIrArith),
+    MinMax(RuleIrMinMax),
+    If(RuleIrIf),
+}
+impl ::std::convert::From<RuleIrCol> for RuleIrExpr {
+    fn from(value: RuleIrCol) -> Self {
+        Self::Col(value)
+    }
+}
+impl ::std::convert::From<RuleIrLit> for RuleIrExpr {
+    fn from(value: RuleIrLit) -> Self {
+        Self::Lit(value)
+    }
+}
+impl ::std::convert::From<RuleIrRunDate> for RuleIrExpr {
+    fn from(value: RuleIrRunDate) -> Self {
+        Self::RunDate(value)
+    }
+}
+impl ::std::convert::From<RuleIrDateAdd> for RuleIrExpr {
+    fn from(value: RuleIrDateAdd) -> Self {
+        Self::DateAdd(value)
+    }
+}
+impl ::std::convert::From<RuleIrArith> for RuleIrExpr {
+    fn from(value: RuleIrArith) -> Self {
+        Self::Arith(value)
+    }
+}
+impl ::std::convert::From<RuleIrMinMax> for RuleIrExpr {
+    fn from(value: RuleIrMinMax) -> Self {
+        Self::MinMax(value)
+    }
+}
+impl ::std::convert::From<RuleIrIf> for RuleIrExpr {
+    fn from(value: RuleIrIf) -> Self {
+        Self::If(value)
+    }
+}
+#[doc = "`RuleIrIf`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrIf {
+    #[serde(rename = "else")]
+    pub else_: ::std::boxed::Box<RuleIrExpr>,
+    #[serde(rename = "if")]
+    pub if_: RuleIrCond,
+    pub then: ::std::boxed::Box<RuleIrExpr>,
+}
+#[doc = "`RuleIrKeepRows`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrKeepRows {
+    pub keep_rows: RuleIrCond,
+}
+#[doc = "`RuleIrLit`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrLit {
+    pub lit: RuleIrLitValue,
+}
+#[doc = "A literal: number, string, boolean, or a list of numbers/strings (the right-hand side of `in`)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrLitValue {
+    Number(f64),
+    String(::std::string::String),
+    Boolean(bool),
+    Array(::std::vec::Vec<RuleIrScalar>),
+}
+impl ::std::convert::From<f64> for RuleIrLitValue {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+impl ::std::convert::From<bool> for RuleIrLitValue {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<::std::vec::Vec<RuleIrScalar>> for RuleIrLitValue {
+    fn from(value: ::std::vec::Vec<RuleIrScalar>) -> Self {
+        Self::Array(value)
+    }
+}
+#[doc = "`RuleIrMeasure`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrMeasure {
+    #[serde(rename = "as")]
+    pub as_: RuleIrColumnName,
+    pub col: RuleIrColumnName,
+    #[serde(rename = "fn")]
+    pub fn_: RuleIrAggFn,
+}
+#[doc = "`RuleIrMinMax`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrMinMax {
+    pub args: ::std::vec::Vec<RuleIrExpr>,
+    #[serde(rename = "fn")]
+    pub fn_: RuleIrMinMaxFn,
+}
+#[doc = "`RuleIrMinMaxFn`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrMinMaxFn {
+    #[serde(rename = "min")]
+    Min,
+    #[serde(rename = "max")]
+    Max,
+}
+impl ::std::fmt::Display for RuleIrMinMaxFn {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Min => f.write_str("min"),
+            Self::Max => f.write_str("max"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrMinMaxFn {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "min" => Ok(Self::Min),
+            "max" => Ok(Self::Max),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrMinMaxFn {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrMinMaxFn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuleIrNormalize`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrNormalize {
+    pub normalize: RuleIrNormalizeSpec,
+}
+#[doc = "Normalize one column with one executor normalizer; `as` omitted = in place."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrNormalizeSpec {
+    #[serde(rename = "as", skip_serializing_if = "::std::option::Option::is_none")]
+    pub as_: ::std::option::Option<RuleIrColumnName>,
+    pub column: RuleIrColumnName,
+    #[doc = "Executor normalizer name. Narrowed to the executor's normalizer table in the request-time schema; a name outside it is a business-check question (D-8), never silently dropped."]
+    pub normalizer: RuleIrNormalizeSpecNormalizer,
+}
+#[doc = "Executor normalizer name. Narrowed to the executor's normalizer table in the request-time schema; a name outside it is a business-check question (D-8), never silently dropped."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RuleIrNormalizeSpecNormalizer(::std::string::String);
+impl ::std::ops::Deref for RuleIrNormalizeSpecNormalizer {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RuleIrNormalizeSpecNormalizer> for ::std::string::String {
+    fn from(value: RuleIrNormalizeSpecNormalizer) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RuleIrNormalizeSpecNormalizer {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrNormalizeSpecNormalizer {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrNormalizeSpecNormalizer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RuleIrNormalizeSpecNormalizer {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`RuleIrNot`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrNot {
+    pub not: ::std::boxed::Box<RuleIrCond>,
+}
+#[doc = "`RuleIrOr`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrOr {
+    pub or: ::std::vec::Vec<RuleIrCond>,
+}
+#[doc = "`RuleIrRename`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrRename {
+    pub rename: ::std::vec::Vec<RuleIrRenamePair>,
+}
+#[doc = "`RuleIrRenamePair`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrRenamePair {
+    pub from: RuleIrColumnName,
+    pub to: RuleIrColumnName,
+}
+#[doc = "One row step. Exactly one step kind per object."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrRowStep {
+    KeepRows(RuleIrKeepRows),
+    DropRows(RuleIrDropRows),
+    SelectColumns(RuleIrSelectColumns),
+    Rename(RuleIrRename),
+    Derive(RuleIrDerive),
+    Normalize(RuleIrNormalize),
+    Dedupe(RuleIrDedupe),
+    Aggregate(RuleIrAggregate),
+}
+impl ::std::convert::From<RuleIrKeepRows> for RuleIrRowStep {
+    fn from(value: RuleIrKeepRows) -> Self {
+        Self::KeepRows(value)
+    }
+}
+impl ::std::convert::From<RuleIrDropRows> for RuleIrRowStep {
+    fn from(value: RuleIrDropRows) -> Self {
+        Self::DropRows(value)
+    }
+}
+impl ::std::convert::From<RuleIrSelectColumns> for RuleIrRowStep {
+    fn from(value: RuleIrSelectColumns) -> Self {
+        Self::SelectColumns(value)
+    }
+}
+impl ::std::convert::From<RuleIrRename> for RuleIrRowStep {
+    fn from(value: RuleIrRename) -> Self {
+        Self::Rename(value)
+    }
+}
+impl ::std::convert::From<RuleIrDerive> for RuleIrRowStep {
+    fn from(value: RuleIrDerive) -> Self {
+        Self::Derive(value)
+    }
+}
+impl ::std::convert::From<RuleIrNormalize> for RuleIrRowStep {
+    fn from(value: RuleIrNormalize) -> Self {
+        Self::Normalize(value)
+    }
+}
+impl ::std::convert::From<RuleIrDedupe> for RuleIrRowStep {
+    fn from(value: RuleIrDedupe) -> Self {
+        Self::Dedupe(value)
+    }
+}
+impl ::std::convert::From<RuleIrAggregate> for RuleIrRowStep {
+    fn from(value: RuleIrAggregate) -> Self {
+        Self::Aggregate(value)
+    }
+}
+#[doc = "`RuleIrRunDate`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrRunDate {
+    #[doc = "The run's business date, bound by the executor in the transform context (never the wall clock at compile time)."]
+    pub run_date: ::serde_json::Value,
+}
+#[doc = "One element of a list literal."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrScalar {
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::fmt::Display for RuleIrScalar {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match self {
+            Self::Number(x) => x.fmt(f),
+            Self::String(x) => x.fmt(f),
+        }
+    }
+}
+impl ::std::convert::From<f64> for RuleIrScalar {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+#[doc = "`RuleIrSelectColumns`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrSelectColumns {
+    #[doc = "Columns kept, in output order."]
+    pub select_columns: ::std::vec::Vec<RuleIrColumnName>,
+}
+#[doc = "`RuleIrTest`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrTest {
+    pub arg: ::std::boxed::Box<RuleIrExpr>,
+    pub test: RuleIrTestOp,
+}
+#[doc = "Unary tests — a separate branch with no `right`."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrTestOp {
+    #[serde(rename = "is_empty")]
+    IsEmpty,
+    #[serde(rename = "not_empty")]
+    NotEmpty,
+}
+impl ::std::fmt::Display for RuleIrTestOp {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::IsEmpty => f.write_str("is_empty"),
+            Self::NotEmpty => f.write_str("not_empty"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrTestOp {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "is_empty" => Ok(Self::IsEmpty),
+            "not_empty" => Ok(Self::NotEmpty),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrTestOp {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrTestOp {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -6763,6 +9353,2486 @@ impl<'de> ::serde::Deserialize<'de> for SkillSpecSkillType {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit, the durable lesson state (TeachSkillLoopLessonState, D-32 — team_sessions.data.process_ir.loop) and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey, LessonState.skills)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoop {
+    #[doc = "element_id of the skill being taught; null outside the skills phase or when every skill is locked."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub cursor: ::std::option::Option<TeachSkillLoopCursor>,
+    #[doc = "team_sessions draft_version — send back as expect_version on lock/unlock/confirm."]
+    pub draft_version: u64,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub exam: ::std::option::Option<TeachSkillLoopExamResult>,
+    pub ir_digest: ProcessIrDigest,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pending_route: ::std::option::Option<TeachSkillLoopPendingRoute>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pending_unlock: ::std::option::Option<TeachSkillLoopPendingUnlock>,
+    pub phase: TeachSkillLoopPhase,
+    pub resume: TeachSkillLoopResume,
+    #[doc = "In proposal (topological) order."]
+    pub skills: ::std::vec::Vec<TeachSkillLoopSkillView>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub wiring: ::std::option::Option<TeachSkillLoopWiringProposal>,
+}
+#[doc = "One cell value as read from the executor frame (JSON-safe: NaN/NaT → null). Shown to the teacher only; never sent to a model (R-27)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum TeachSkillLoopCell {
+    Null,
+    Boolean(bool),
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<bool> for TeachSkillLoopCell {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<f64> for TeachSkillLoopCell {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+#[doc = "element_id of the skill being taught; null outside the skills phase or when every skill is locked."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopCursor(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopCursor {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopCursor> for ::std::string::String {
+    fn from(value: TeachSkillLoopCursor) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopCursor {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopCursor {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopCursor {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopCursor {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "One edge [from, to] by skill letter. Maps onto an existing IR reference field (Step.inputs, Output.input, Notification.after, Approval.before_step) — never a new edge structure."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct TeachSkillLoopEdge(pub [ProcessIrSkillLetter; 2usize]);
+impl ::std::ops::Deref for TeachSkillLoopEdge {
+    type Target = [ProcessIrSkillLetter; 2usize];
+    fn deref(&self) -> &[ProcessIrSkillLetter; 2usize] {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopEdge> for [ProcessIrSkillLetter; 2usize] {
+    fn from(value: TeachSkillLoopEdge) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<[ProcessIrSkillLetter; 2usize]> for TeachSkillLoopEdge {
+    fn from(value: [ProcessIrSkillLetter; 2usize]) -> Self {
+        Self(value)
+    }
+}
+#[doc = "Named refusals of the long-lesson harness (R-30…R-32). CONTEXT_BUDGET_EXCEEDED: the required context part of a call is over its budget — no model call, a split-the-skill question instead (D-33). LOCKED_ELEMENT_TOUCHED: an edit with model provenance changes the element_digest of a locked skill — the whole edit is refused, surfaced as HTTP 409 SKILL_LOCKED (D-35). IR_UNGROUNDED: the exam refuses an IR with value leaves no evidence points at — HTTP 409 (D-34)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopErrorCode {
+    #[serde(rename = "CONTEXT_BUDGET_EXCEEDED")]
+    ContextBudgetExceeded,
+    #[serde(rename = "LOCKED_ELEMENT_TOUCHED")]
+    LockedElementTouched,
+    #[serde(rename = "IR_UNGROUNDED")]
+    IrUngrounded,
+}
+impl ::std::fmt::Display for TeachSkillLoopErrorCode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ContextBudgetExceeded => f.write_str("CONTEXT_BUDGET_EXCEEDED"),
+            Self::LockedElementTouched => f.write_str("LOCKED_ELEMENT_TOUCHED"),
+            Self::IrUngrounded => f.write_str("IR_UNGROUNDED"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopErrorCode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "CONTEXT_BUDGET_EXCEEDED" => Ok(Self::ContextBudgetExceeded),
+            "LOCKED_ELEMENT_TOUCHED" => Ok(Self::LockedElementTouched),
+            "IR_UNGROUNDED" => Ok(Self::IrUngrounded),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopErrorCode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopErrorCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Per-field grounding audit of the IR the exam ran on (D-34, R-34 b). An exam is refused (IR_UNGROUNDED) while ungrounded > 0, so a stored result carries 0; the long-lesson scorer sums it."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopExamGrounding {
+    #[doc = "Value leaves without evidence."]
+    pub ungrounded: u64,
+    #[doc = "Value leaves audited."]
+    pub value_leaves: u64,
+}
+#[doc = "Final exam (R-23): full-DAG dry run vs the expected result, compared by _intake_golden.compute_golden_diff. Activation of a v3 session requires result = pass at the current ir_digest."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopExamResult {
+    pub extra: ::std::vec::Vec<TeachSkillLoopRowKey>,
+    pub grounding: TeachSkillLoopExamGrounding,
+    pub ir_digest: ProcessIrDigest,
+    #[doc = "Why the comparison could not key the two tables (result = key_error)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key_error: ::std::option::Option<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub keys: ::std::vec::Vec<::std::string::String>,
+    #[doc = "null on key_error (never a silent 0/100 %)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub match_pct: ::std::option::Option<f64>,
+    #[doc = "Expected rows absent from the actual result (capped, see truncated)."]
+    pub missing: ::std::vec::Vec<TeachSkillLoopRowKey>,
+    #[doc = "Expected columns the actual result lacks (accent/case folded, keys excluded) — named by the exam so the Portal can show 'thiếu cột X' (AD-X6-1); a non-empty list forces result = fail. Absent on results written before it existed."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub missing_columns: ::std::vec::Vec<TeachSkillLoopExamResultMissingColumnsItem>,
+    pub result: TeachSkillLoopExamVerdict,
+    #[doc = "Last skill writing each differing column, by deterministic column lineage."]
+    pub suspects: ::std::vec::Vec<ProcessIrSkillLetter>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub truncated: ::std::option::Option<bool>,
+    pub value_differs: ::std::vec::Vec<TeachSkillLoopValueDiffer>,
+}
+#[doc = "`TeachSkillLoopExamResultMissingColumnsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopExamResultMissingColumnsItem(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopExamResultMissingColumnsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopExamResultMissingColumnsItem> for ::std::string::String {
+    fn from(value: TeachSkillLoopExamResultMissingColumnsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopExamResultMissingColumnsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopExamResultMissingColumnsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopExamResultMissingColumnsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopExamResultMissingColumnsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Final exam verdict (R-23) and `result` label of agentos_teach_exam_total (D-28). pass = 100 % match, no missing/extra row, no key_error."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopExamVerdict {
+    #[serde(rename = "pass")]
+    Pass,
+    #[serde(rename = "fail")]
+    Fail,
+    #[serde(rename = "key_error")]
+    KeyError,
+}
+impl ::std::fmt::Display for TeachSkillLoopExamVerdict {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pass => f.write_str("pass"),
+            Self::Fail => f.write_str("fail"),
+            Self::KeyError => f.write_str("key_error"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopExamVerdict {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pass" => Ok(Self::Pass),
+            "fail" => Ok(Self::Fail),
+            "key_error" => Ok(Self::KeyError),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopExamVerdict {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopExamVerdict {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Tím's explanation of a skill, generated deterministically from the IR (D-24): it always describes exactly what will run."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopExplanation {
+    pub inputs: ::std::vec::Vec<TeachSkillLoopExplanationInput>,
+    #[doc = "Output columns from the compiled column schema."]
+    pub output: ::std::vec::Vec<::std::string::String>,
+    #[doc = "Deterministic verbalisation of the element's rule (process_ir/verbalize.py) — never LLM text."]
+    pub rule_text: ::std::string::String,
+}
+#[doc = "One input of a skill as the explanation names it (D-24)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopExplanationInput {
+    #[doc = "Columns of that input the skill uses."]
+    pub columns: ::std::vec::Vec<::std::string::String>,
+    pub letter: ProcessIrSkillLetter,
+    pub name: TeachSkillLoopExplanationInputName,
+}
+#[doc = "`TeachSkillLoopExplanationInputName`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopExplanationInputName(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopExplanationInputName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopExplanationInputName> for ::std::string::String {
+    fn from(value: TeachSkillLoopExplanationInputName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopExplanationInputName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopExplanationInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopExplanationInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopExplanationInputName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Evidence for one IR leaf an edit wrote (D-34, IrEdit.grounding). The `by` member discriminates (TeachSkillLoopGroundingBy): turn ⇒ `turn`; cell ⇒ file/row/column; enum | schema ⇒ nothing else. A value leaf with no grounding is never stored: it is reverted (or nulled) and becomes an ir_field_ungrounded question."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum TeachSkillLoopGrounding {
+    Turn(TeachSkillLoopGroundingTurn),
+    Cell(TeachSkillLoopGroundingCell),
+    Vocabulary(TeachSkillLoopGroundingVocabulary),
+}
+impl ::std::convert::From<TeachSkillLoopGroundingTurn> for TeachSkillLoopGrounding {
+    fn from(value: TeachSkillLoopGroundingTurn) -> Self {
+        Self::Turn(value)
+    }
+}
+impl ::std::convert::From<TeachSkillLoopGroundingCell> for TeachSkillLoopGrounding {
+    fn from(value: TeachSkillLoopGroundingCell) -> Self {
+        Self::Cell(value)
+    }
+}
+impl ::std::convert::From<TeachSkillLoopGroundingVocabulary> for TeachSkillLoopGrounding {
+    fn from(value: TeachSkillLoopGroundingVocabulary) -> Self {
+        Self::Vocabulary(value)
+    }
+}
+#[doc = "What grounds one leaf (D-34): a span in the redacted instruction text of a teacher turn routed to this skill (or one of its evidence turns), a real sample cell, a closed enum built from data (headers, existing skills), or the schema's closed vocabulary."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopGroundingBy {
+    #[serde(rename = "turn")]
+    Turn,
+    #[serde(rename = "cell")]
+    Cell,
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "schema")]
+    Schema,
+}
+impl ::std::fmt::Display for TeachSkillLoopGroundingBy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Turn => f.write_str("turn"),
+            Self::Cell => f.write_str("cell"),
+            Self::Enum => f.write_str("enum"),
+            Self::Schema => f.write_str("schema"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "turn" => Ok(Self::Turn),
+            "cell" => Ok(Self::Cell),
+            "enum" => Ok(Self::Enum),
+            "schema" => Ok(Self::Schema),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A leaf grounded on a real sample cell (D-34; same coordinates as ProcessIrCellEvidence)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopGroundingCell {
+    pub by: TeachSkillLoopGroundingCellBy,
+    pub column: TeachSkillLoopGroundingCellColumn,
+    pub file: TeachSkillLoopGroundingCellFile,
+    pub leaf: TeachSkillLoopLeafKind,
+    #[doc = "JSON Pointer (RFC 6901) of the leaf in the IR."]
+    pub path: ::std::string::String,
+    #[doc = "0-based data row index (header excluded)."]
+    pub row: u64,
+}
+#[doc = "`TeachSkillLoopGroundingCellBy`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopGroundingCellBy {
+    #[serde(rename = "cell")]
+    Cell,
+}
+impl ::std::fmt::Display for TeachSkillLoopGroundingCellBy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Cell => f.write_str("cell"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingCellBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "cell" => Ok(Self::Cell),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingCellBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingCellBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`TeachSkillLoopGroundingCellColumn`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopGroundingCellColumn(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopGroundingCellColumn {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopGroundingCellColumn> for ::std::string::String {
+    fn from(value: TeachSkillLoopGroundingCellColumn) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingCellColumn {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingCellColumn {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingCellColumn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopGroundingCellColumn {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`TeachSkillLoopGroundingCellFile`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopGroundingCellFile(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopGroundingCellFile {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopGroundingCellFile> for ::std::string::String {
+    fn from(value: TeachSkillLoopGroundingCellFile) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingCellFile {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingCellFile {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingCellFile {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopGroundingCellFile {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A leaf grounded on a teacher turn (D-34)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopGroundingTurn {
+    pub by: TeachSkillLoopGroundingTurnBy,
+    pub leaf: TeachSkillLoopLeafKind,
+    #[doc = "JSON Pointer (RFC 6901) of the leaf in the IR."]
+    pub path: ::std::string::String,
+    #[doc = "Index into process_ir.turns (original index, never renumbered)."]
+    pub turn: u64,
+}
+#[doc = "`TeachSkillLoopGroundingTurnBy`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopGroundingTurnBy {
+    #[serde(rename = "turn")]
+    Turn,
+}
+impl ::std::fmt::Display for TeachSkillLoopGroundingTurnBy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Turn => f.write_str("turn"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingTurnBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "turn" => Ok(Self::Turn),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingTurnBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingTurnBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A ref / structure leaf grounded on a closed vocabulary: a data enum (headers, existing skills) or the schema (D-34)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopGroundingVocabulary {
+    pub by: TeachSkillLoopGroundingVocabularyBy,
+    pub leaf: TeachSkillLoopLeafKind,
+    #[doc = "JSON Pointer (RFC 6901) of the leaf in the IR."]
+    pub path: ::std::string::String,
+}
+#[doc = "`TeachSkillLoopGroundingVocabularyBy`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopGroundingVocabularyBy {
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "schema")]
+    Schema,
+}
+impl ::std::fmt::Display for TeachSkillLoopGroundingVocabularyBy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Enum => f.write_str("enum"),
+            Self::Schema => f.write_str("schema"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingVocabularyBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "enum" => Ok(Self::Enum),
+            "schema" => Ok(Self::Schema),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingVocabularyBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingVocabularyBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A typed IR edit with provenance (D-25) — the ONLY way the IR changes in a v3 session. Stored in process_ir.patches; one audit event each."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopIrEdit {
+    pub actor: TeachSkillLoopIrEditActor,
+    pub after_digest: ProcessIrDigest,
+    pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+    pub before_digest: ProcessIrDigest,
+    pub element_id: ProcessIrElementRef,
+    #[doc = "Teacher words the edit is grounded on."]
+    pub evidence: ::std::vec::Vec<ProcessIrTurnEvidence>,
+    #[doc = "Per-leaf evidence of every leaf this edit added or changed (D-34); [] for lock / unlock / invalidate."]
+    pub grounding: ::std::vec::Vec<TeachSkillLoopGrounding>,
+    pub op: TeachSkillLoopIrEditOp,
+    pub patch: ::std::vec::Vec<TeachSkillLoopJsonPatchOp>,
+    #[doc = "Increasing within the session."]
+    pub seq: ::std::num::NonZeroU64,
+    pub source: TeachSkillLoopIrEditSource,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub turn: ::std::option::Option<u64>,
+}
+#[doc = "`TeachSkillLoopIrEditActor`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopIrEditActor(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopIrEditActor {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopIrEditActor> for ::std::string::String {
+    fn from(value: TeachSkillLoopIrEditActor) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopIrEditActor {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopIrEditActor {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopIrEditActor {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopIrEditActor {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "IrEdit kind (D-25). lock / unlock / invalidate touch `review` only."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopIrEditOp {
+    #[serde(rename = "replace_element")]
+    ReplaceElement,
+    #[serde(rename = "add_element")]
+    AddElement,
+    #[serde(rename = "remove_element")]
+    RemoveElement,
+    #[serde(rename = "set_inputs")]
+    SetInputs,
+    #[serde(rename = "set_name")]
+    SetName,
+    #[serde(rename = "lock")]
+    Lock,
+    #[serde(rename = "unlock")]
+    Unlock,
+    #[serde(rename = "invalidate")]
+    Invalidate,
+}
+impl ::std::fmt::Display for TeachSkillLoopIrEditOp {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ReplaceElement => f.write_str("replace_element"),
+            Self::AddElement => f.write_str("add_element"),
+            Self::RemoveElement => f.write_str("remove_element"),
+            Self::SetInputs => f.write_str("set_inputs"),
+            Self::SetName => f.write_str("set_name"),
+            Self::Lock => f.write_str("lock"),
+            Self::Unlock => f.write_str("unlock"),
+            Self::Invalidate => f.write_str("invalidate"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopIrEditOp {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "replace_element" => Ok(Self::ReplaceElement),
+            "add_element" => Ok(Self::AddElement),
+            "remove_element" => Ok(Self::RemoveElement),
+            "set_inputs" => Ok(Self::SetInputs),
+            "set_name" => Ok(Self::SetName),
+            "lock" => Ok(Self::Lock),
+            "unlock" => Ok(Self::Unlock),
+            "invalidate" => Ok(Self::Invalidate),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopIrEditOp {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopIrEditOp {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Provenance of an IrEdit (D-25)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopIrEditSource {
+    #[serde(rename = "teacher_turn")]
+    TeacherTurn,
+    #[serde(rename = "wiring_grammar")]
+    WiringGrammar,
+    #[serde(rename = "wiring_llm_confirmed")]
+    WiringLlmConfirmed,
+    #[serde(rename = "tim_proposal")]
+    TimProposal,
+    #[serde(rename = "upstream_change")]
+    UpstreamChange,
+    #[serde(rename = "runtime_adaptation")]
+    RuntimeAdaptation,
+}
+impl ::std::fmt::Display for TeachSkillLoopIrEditSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::TeacherTurn => f.write_str("teacher_turn"),
+            Self::WiringGrammar => f.write_str("wiring_grammar"),
+            Self::WiringLlmConfirmed => f.write_str("wiring_llm_confirmed"),
+            Self::TimProposal => f.write_str("tim_proposal"),
+            Self::UpstreamChange => f.write_str("upstream_change"),
+            Self::RuntimeAdaptation => f.write_str("runtime_adaptation"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopIrEditSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "teacher_turn" => Ok(Self::TeacherTurn),
+            "wiring_grammar" => Ok(Self::WiringGrammar),
+            "wiring_llm_confirmed" => Ok(Self::WiringLlmConfirmed),
+            "tim_proposal" => Ok(Self::TimProposal),
+            "upstream_change" => Ok(Self::UpstreamChange),
+            "runtime_adaptation" => Ok(Self::RuntimeAdaptation),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopIrEditSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopIrEditSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "One RFC 6902 operation (as produced by clarify.ops_between)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopJsonPatchOp {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub from: ::std::option::Option<::std::string::String>,
+    pub op: TeachSkillLoopJsonPatchOpOp,
+    #[doc = "JSON Pointer (RFC 6901)."]
+    pub path: ::std::string::String,
+    #[doc = "Any JSON value."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<::serde_json::Value>,
+}
+#[doc = "`TeachSkillLoopJsonPatchOpOp`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopJsonPatchOpOp {
+    #[serde(rename = "add")]
+    Add,
+    #[serde(rename = "remove")]
+    Remove,
+    #[serde(rename = "replace")]
+    Replace,
+    #[serde(rename = "move")]
+    Move,
+    #[serde(rename = "copy")]
+    Copy,
+    #[serde(rename = "test")]
+    Test,
+}
+impl ::std::fmt::Display for TeachSkillLoopJsonPatchOpOp {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Add => f.write_str("add"),
+            Self::Remove => f.write_str("remove"),
+            Self::Replace => f.write_str("replace"),
+            Self::Move => f.write_str("move"),
+            Self::Copy => f.write_str("copy"),
+            Self::Test => f.write_str("test"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopJsonPatchOpOp {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "add" => Ok(Self::Add),
+            "remove" => Ok(Self::Remove),
+            "replace" => Ok(Self::Replace),
+            "move" => Ok(Self::Move),
+            "copy" => Ok(Self::Copy),
+            "test" => Ok(Self::Test),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopJsonPatchOpOp {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopJsonPatchOpOp {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Cache key of a skill's latest test (D-22)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLastTest {
+    pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+    pub result: TeachSkillLoopTestResult,
+    pub test_digest: ProcessIrDigest,
+}
+#[doc = "Class of an IR leaf for the per-field grounding gate (D-34): value = a literal the model could invent (Rule IR lit, tolerance, amount, date, param default, recipient, channel, output file name); ref = a column name or skill letter/id (closed enum of headers / existing skills); structure = kind, operator, keep, how (closed schema vocabulary)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopLeafKind {
+    #[serde(rename = "value")]
+    Value,
+    #[serde(rename = "ref")]
+    Ref,
+    #[serde(rename = "structure")]
+    Structure,
+}
+impl ::std::fmt::Display for TeachSkillLoopLeafKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Value => f.write_str("value"),
+            Self::Ref => f.write_str("ref"),
+            Self::Structure => f.write_str("structure"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopLeafKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "value" => Ok(Self::Value),
+            "ref" => Ok(Self::Ref),
+            "structure" => Ok(Self::Structure),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopLeafKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopLeafKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Cache of the last exam (D-32)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLessonExam {
+    pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+    pub ir_digest: ProcessIrDigest,
+    pub result: TeachSkillLoopExamVerdict,
+}
+#[doc = "Per-skill lesson bookkeeping (D-32), keyed by element_id."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLessonSkill {
+    #[doc = "Teacher corrections applied (no cap in v3, AD-SPEC4-1)."]
+    pub corrections: u64,
+    #[doc = "sha256 of the canonical element without review/letter (D-22) — at lock time for a locked skill (R-31)."]
+    pub element_digest: ProcessIrDigest,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_test: ::std::option::Option<TeachSkillLoopLastTest>,
+    #[doc = "Ids of the IR questions still open on this skill."]
+    pub open_questions: ::std::vec::Vec<TeachSkillLoopLessonSkillOpenQuestionsItem>,
+}
+#[doc = "element_id → per-skill bookkeeping."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct TeachSkillLoopLessonSkillMap(
+    pub ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>,
+);
+impl ::std::ops::Deref for TeachSkillLoopLessonSkillMap {
+    type Target = ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>;
+    fn deref(
+        &self,
+    ) -> &::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill> {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopLessonSkillMap>
+    for ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>
+{
+    fn from(value: TeachSkillLoopLessonSkillMap) -> Self {
+        value.0
+    }
+}
+impl
+    ::std::convert::From<
+        ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>,
+    > for TeachSkillLoopLessonSkillMap
+{
+    fn from(
+        value: ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>,
+    ) -> Self {
+        Self(value)
+    }
+}
+#[doc = "`TeachSkillLoopLessonSkillOpenQuestionsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopLessonSkillOpenQuestionsItem(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopLessonSkillOpenQuestionsItem> for ::std::string::String {
+    fn from(value: TeachSkillLoopLessonSkillOpenQuestionsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^q_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^q_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Durable lesson state (D-32, R-28/R-29): team_sessions.data.process_ir.loop, next to ir / patches / turns. Together with the IR it is the SoT of a v3 lesson — the chat transcript is display only and no prompt ever receives it. Written only through mutate_draft with expect_version (lesson_state.save, T-33); a v2 session without it is upgraded deterministically (phase plan, empty index)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLessonState {
+    #[doc = "element_id of the skill being taught."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub cursor: ::std::option::Option<TeachSkillLoopLessonStateCursor>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub exam: ::std::option::Option<TeachSkillLoopLessonExam>,
+    #[doc = "Cursors pushed by a temporary topic switch (D-36); popped when the switched-to skill is locked or the teacher goes back."]
+    pub focus_stack: ::std::vec::Vec<ProcessIrElementRef>,
+    #[doc = "Shape version of this object."]
+    pub lesson_schema: TeachSkillLoopLessonStateLessonSchema,
+    #[doc = "Highest skill letter ever assigned in this lesson, so a removed skill's letter is never reused (D-21, AD-T16-2)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub letter_high_water: ::std::option::Option<ProcessIrSkillLetter>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pending_route: ::std::option::Option<TeachSkillLoopPendingRoute>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pending_unlock: ::std::option::Option<TeachSkillLoopPendingUnlock>,
+    pub phase: TeachSkillLoopPhase,
+    pub resume: TeachSkillLoopResume,
+    pub skills: TeachSkillLoopLessonSkillMap,
+    #[doc = "One entry per teacher turn, in turn order (idempotent by message_id)."]
+    pub turn_index: ::std::vec::Vec<TeachSkillLoopTurnIndexEntry>,
+    pub wiring: TeachSkillLoopLessonWiring,
+}
+#[doc = "element_id of the skill being taught."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopLessonStateCursor(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopLessonStateCursor {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopLessonStateCursor> for ::std::string::String {
+    fn from(value: TeachSkillLoopLessonStateCursor) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopLessonStateCursor {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopLessonStateCursor {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopLessonStateCursor {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopLessonStateCursor {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Shape version of this object."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopLessonStateLessonSchema {
+    #[serde(rename = "1")]
+    X1,
+}
+impl ::std::fmt::Display for TeachSkillLoopLessonStateLessonSchema {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X1 => f.write_str("1"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopLessonStateLessonSchema {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "1" => Ok(Self::X1),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopLessonStateLessonSchema {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopLessonStateLessonSchema {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Wiring bookkeeping (D-32). `pending` holds the last unconfirmed proposal's plan (the LLM reading is not reproducible, so the plan — not the text — is what wiring.confirm applies)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLessonWiring {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirmed_digest: ::std::option::Option<ProcessIrDigest>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<TeachSkillLoopWiringPending>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub proposal_digest: ::std::option::Option<ProcessIrDigest>,
+}
+#[doc = "A topic-classifier proposal waiting for the teacher (D-36): nothing is applied until it is confirmed."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopPendingRoute {
+    #[doc = "Skills offered as buttons (the proposal first)."]
+    pub candidates: ::std::vec::Vec<ProcessIrElementRef>,
+    pub proposed: ProcessIrElementRef,
+    #[doc = "The routed turn (index into process_ir.turns)."]
+    pub turn: u64,
+}
+#[doc = "A correction aimed at a locked skill: Tím asks to unlock it (D-35). Only the teacher's confirmation (or a Portal click) produces the unlock edit — never model output."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopPendingUnlock {
+    pub element_id: ProcessIrElementRef,
+    #[doc = "The correction turn to apply after the unlock."]
+    pub turn: u64,
+}
+#[doc = "Session phase of the teaching loop (D-22). plan = whole-IR extraction (propose_v2); skills = one skill at a time; wiring = wiring + deterministic checks; exam = final exam; ready = exam passed at the current ir_digest (activation gate). Any IrEdit that changes ir_digest returns the phase to skills."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopPhase {
+    #[serde(rename = "plan")]
+    Plan,
+    #[serde(rename = "skills")]
+    Skills,
+    #[serde(rename = "wiring")]
+    Wiring,
+    #[serde(rename = "exam")]
+    Exam,
+    #[serde(rename = "ready")]
+    Ready,
+}
+impl ::std::fmt::Display for TeachSkillLoopPhase {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Plan => f.write_str("plan"),
+            Self::Skills => f.write_str("skills"),
+            Self::Wiring => f.write_str("wiring"),
+            Self::Exam => f.write_str("exam"),
+            Self::Ready => f.write_str("ready"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopPhase {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "plan" => Ok(Self::Plan),
+            "skills" => Ok(Self::Skills),
+            "wiring" => Ok(Self::Wiring),
+            "exam" => Ok(Self::Exam),
+            "ready" => Ok(Self::Ready),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopPhase {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopPhase {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "An operand value of a reason: one cell, or a list of cells (e.g. the member sample rows of an aggregate group)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum TeachSkillLoopReasonValue {
+    TeachSkillLoopCell(TeachSkillLoopCell),
+    Array(::std::vec::Vec<TeachSkillLoopCell>),
+}
+impl ::std::convert::From<TeachSkillLoopCell> for TeachSkillLoopReasonValue {
+    fn from(value: TeachSkillLoopCell) -> Self {
+        Self::TeachSkillLoopCell(value)
+    }
+}
+impl ::std::convert::From<::std::vec::Vec<TeachSkillLoopCell>> for TeachSkillLoopReasonValue {
+    fn from(value: ::std::vec::Vec<TeachSkillLoopCell>) -> Self {
+        Self::Array(value)
+    }
+}
+#[doc = "Who last wrote the lesson and at which draft version (D-32) — what a new session / device resumes from (R-28)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopResume {
+    #[doc = "team_sessions draft_version of that write."]
+    pub draft_version: u64,
+    pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+    #[doc = "Actor of the last write; null for a state upgraded from a session that predates the lesson state."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub updated_by: ::std::option::Option<TeachSkillLoopResumeUpdatedBy>,
+}
+#[doc = "Actor of the last write; null for a state upgraded from a session that predates the lesson state."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopResumeUpdatedBy(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopResumeUpdatedBy {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopResumeUpdatedBy> for ::std::string::String {
+    fn from(value: TeachSkillLoopResumeUpdatedBy) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopResumeUpdatedBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopResumeUpdatedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopResumeUpdatedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopResumeUpdatedBy {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "How a teacher turn was routed to a skill (D-36), written to loop.turn_index BEFORE any model call. cursor = no reference, the turn is about the skill under the cursor; explicit = exactly one deterministic reference (letter, name, id — process_ir/refs.py); classifier_confirmed = the topic classifier proposed a skill and the teacher confirmed; wiring = ≥ 2 references that the wiring grammar parsed (D-26); general = a question that changes nothing; ambiguous = unresolved, Tím asks which skill (nothing applied). Turns routed general/ambiguous are never context for any skill (AD-SPEC4-4). Also the `route` label of agentos_teach_route_total."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopRouteKind {
+    #[serde(rename = "cursor")]
+    Cursor,
+    #[serde(rename = "explicit")]
+    Explicit,
+    #[serde(rename = "classifier_confirmed")]
+    ClassifierConfirmed,
+    #[serde(rename = "wiring")]
+    Wiring,
+    #[serde(rename = "general")]
+    General,
+    #[serde(rename = "ambiguous")]
+    Ambiguous,
+}
+impl ::std::fmt::Display for TeachSkillLoopRouteKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Cursor => f.write_str("cursor"),
+            Self::Explicit => f.write_str("explicit"),
+            Self::ClassifierConfirmed => f.write_str("classifier_confirmed"),
+            Self::Wiring => f.write_str("wiring"),
+            Self::General => f.write_str("general"),
+            Self::Ambiguous => f.write_str("ambiguous"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopRouteKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "cursor" => Ok(Self::Cursor),
+            "explicit" => Ok(Self::Explicit),
+            "classifier_confirmed" => Ok(Self::ClassifierConfirmed),
+            "wiring" => Ok(Self::Wiring),
+            "general" => Ok(Self::General),
+            "ambiguous" => Ok(Self::Ambiguous),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopRouteKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopRouteKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Raw key values of a row, by the teacher's key column names (compute_golden_diff `_present_key`)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct TeachSkillLoopRowKey(
+    pub ::std::collections::HashMap<::std::string::String, TeachSkillLoopCell>,
+);
+impl ::std::ops::Deref for TeachSkillLoopRowKey {
+    type Target = ::std::collections::HashMap<::std::string::String, TeachSkillLoopCell>;
+    fn deref(&self) -> &::std::collections::HashMap<::std::string::String, TeachSkillLoopCell> {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopRowKey>
+    for ::std::collections::HashMap<::std::string::String, TeachSkillLoopCell>
+{
+    fn from(value: TeachSkillLoopRowKey) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::std::collections::HashMap<::std::string::String, TeachSkillLoopCell>>
+    for TeachSkillLoopRowKey
+{
+    fn from(value: ::std::collections::HashMap<::std::string::String, TeachSkillLoopCell>) -> Self {
+        Self(value)
+    }
+}
+#[doc = "Per-row outcome of a skill test (R-18): kept / dropped / changed / added for row steps, and the reconcile executor's own `_match` values (operations/reconcile.py) verbatim for reconcile."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopRowOutcome {
+    #[serde(rename = "kept")]
+    Kept,
+    #[serde(rename = "dropped")]
+    Dropped,
+    #[serde(rename = "changed")]
+    Changed,
+    #[serde(rename = "added")]
+    Added,
+    #[serde(rename = "match")]
+    Match,
+    #[serde(rename = "mismatch")]
+    Mismatch,
+    #[serde(rename = "missing_left")]
+    MissingLeft,
+    #[serde(rename = "missing_right")]
+    MissingRight,
+}
+impl ::std::fmt::Display for TeachSkillLoopRowOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Kept => f.write_str("kept"),
+            Self::Dropped => f.write_str("dropped"),
+            Self::Changed => f.write_str("changed"),
+            Self::Added => f.write_str("added"),
+            Self::Match => f.write_str("match"),
+            Self::Mismatch => f.write_str("mismatch"),
+            Self::MissingLeft => f.write_str("missing_left"),
+            Self::MissingRight => f.write_str("missing_right"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopRowOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "kept" => Ok(Self::Kept),
+            "dropped" => Ok(Self::Dropped),
+            "changed" => Ok(Self::Changed),
+            "added" => Ok(Self::Added),
+            "match" => Ok(Self::Match),
+            "mismatch" => Ok(Self::Mismatch),
+            "missing_left" => Ok(Self::MissingLeft),
+            "missing_right" => Ok(Self::MissingRight),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopRowOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopRowOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "One deterministic reason for a row's outcome, produced from the executor's own evaluation (D-23) — never by an LLM and never fed to a prompt (R-19, R-27)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopRowReason {
+    #[doc = "Reason code (D-23); the vocabulary and its copy are owned by process_ir/explain_copy.py."]
+    pub code: TeachSkillLoopRowReasonCode,
+    #[doc = "Platform copy rendered from code + values (vi-VN number format), e.g. 'dòng 3 bị loại vì Chênh lệch = 1.500 > 1.000'. Never model text."]
+    pub text: TeachSkillLoopRowReasonText,
+    #[doc = "Real operand values read from the executor frames, by operand name."]
+    pub values: ::std::collections::HashMap<::std::string::String, TeachSkillLoopReasonValue>,
+}
+#[doc = "Reason code (D-23); the vocabulary and its copy are owned by process_ir/explain_copy.py."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopRowReasonCode(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopRowReasonCode {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopRowReasonCode> for ::std::string::String {
+    fn from(value: TeachSkillLoopRowReasonCode) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopRowReasonCode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]{0,63}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopRowReasonCode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopRowReasonCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopRowReasonCode {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Platform copy rendered from code + values (vi-VN number format), e.g. 'dòng 3 bị loại vì Chênh lệch = 1.500 > 1.000'. Never model text."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopRowReasonText(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopRowReasonText {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopRowReasonText> for ::std::string::String {
+    fn from(value: TeachSkillLoopRowReasonText) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopRowReasonText {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopRowReasonText {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopRowReasonText {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopRowReasonText {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "What a skill is (D-21): a Source, a Step of one ProcessIrStepKind, an Output or a Notification. Param and Approval are not skills. Also the `step_kind` label of agentos_teach_skill_corrections (D-28)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopSkillKind {
+    #[serde(rename = "source")]
+    Source,
+    #[serde(rename = "clean")]
+    Clean,
+    #[serde(rename = "merge_concat")]
+    MergeConcat,
+    #[serde(rename = "join")]
+    Join,
+    #[serde(rename = "aggregate")]
+    Aggregate,
+    #[serde(rename = "reconcile")]
+    Reconcile,
+    #[serde(rename = "output")]
+    Output,
+    #[serde(rename = "notification")]
+    Notification,
+}
+impl ::std::fmt::Display for TeachSkillLoopSkillKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Source => f.write_str("source"),
+            Self::Clean => f.write_str("clean"),
+            Self::MergeConcat => f.write_str("merge_concat"),
+            Self::Join => f.write_str("join"),
+            Self::Aggregate => f.write_str("aggregate"),
+            Self::Reconcile => f.write_str("reconcile"),
+            Self::Output => f.write_str("output"),
+            Self::Notification => f.write_str("notification"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopSkillKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "source" => Ok(Self::Source),
+            "clean" => Ok(Self::Clean),
+            "merge_concat" => Ok(Self::MergeConcat),
+            "join" => Ok(Self::Join),
+            "aggregate" => Ok(Self::Aggregate),
+            "reconcile" => Ok(Self::Reconcile),
+            "output" => Ok(Self::Output),
+            "notification" => Ok(Self::Notification),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopSkillKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopSkillKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Result of running ONE skill's compiled node through the real executor on the sample rows (R-18). test_digest = sha256(element_digest ‖ input_digest ‖ run_clock); a lock must send the current one (R-20)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopSkillTest {
+    pub result: TeachSkillLoopTestResult,
+    pub rows_after: u64,
+    pub rows_before: u64,
+    pub table: TeachSkillLoopTestTable,
+    pub test_digest: ProcessIrDigest,
+    #[doc = "True when the table was cut at EXPLAIN_MAX_ROWS or the test ran on the first SAMPLE_MAX_ROWS rows of a longer sample (rows_before of a Source = rows of the file); stated, never silent."]
+    pub truncated: bool,
+}
+#[doc = "One skill card (D-29): an IR element (Source/Step/Output/Notification) with its stable letter, state, explanation and latest test."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopSkillView {
+    #[doc = "Teacher corrections applied to this skill (report only; no cap in v3, AD-SPEC4-1)."]
+    pub corrections: u64,
+    #[doc = "Opaque digest of the element (D-22). The long-lesson scorer compares it between observations to detect unintended changes to a locked skill (R-34 a)."]
+    pub element_digest: ProcessIrDigest,
+    pub element_id: ProcessIrElementRef,
+    pub explanation: TeachSkillLoopExplanation,
+    pub kind: TeachSkillLoopSkillKind,
+    pub letter: ProcessIrSkillLetter,
+    #[doc = "IR `name`, or the platform default name of the kind when the element has none."]
+    pub name: TeachSkillLoopSkillViewName,
+    #[doc = "Every question still open on this skill (resume shows them, R-28); `question` is the one Tím asks now."]
+    pub open_questions: ::std::vec::Vec<ProcessIrQuestion>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub question: ::std::option::Option<ProcessIrQuestion>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub stale_reason: ::std::option::Option<ProcessIrSkillStaleReason>,
+    pub state: ProcessIrSkillState,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub test: ::std::option::Option<TeachSkillLoopSkillTest>,
+}
+#[doc = "IR `name`, or the platform default name of the kind when the element has none."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopSkillViewName(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopSkillViewName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopSkillViewName> for ::std::string::String {
+    fn from(value: TeachSkillLoopSkillViewName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopSkillViewName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopSkillViewName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopSkillViewName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopSkillViewName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Result of one skill test on the real sample rows (R-18/R-19, D-28). Only `pass` (or `no_effect` confirmed by the teacher) is lockable; `explain_mismatch` = the per-row reasons did not reproduce the executor's own result, so no reason is shown and the skill cannot be locked (fail-loud)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopTestResult {
+    #[serde(rename = "pass")]
+    Pass,
+    #[serde(rename = "fail")]
+    Fail,
+    #[serde(rename = "no_rows")]
+    NoRows,
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "no_effect")]
+    NoEffect,
+    #[serde(rename = "explain_mismatch")]
+    ExplainMismatch,
+}
+impl ::std::fmt::Display for TeachSkillLoopTestResult {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pass => f.write_str("pass"),
+            Self::Fail => f.write_str("fail"),
+            Self::NoRows => f.write_str("no_rows"),
+            Self::Pending => f.write_str("pending"),
+            Self::NoEffect => f.write_str("no_effect"),
+            Self::ExplainMismatch => f.write_str("explain_mismatch"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopTestResult {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pass" => Ok(Self::Pass),
+            "fail" => Ok(Self::Fail),
+            "no_rows" => Ok(Self::NoRows),
+            "pending" => Ok(Self::Pending),
+            "no_effect" => Ok(Self::NoEffect),
+            "explain_mismatch" => Ok(Self::ExplainMismatch),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopTestResult {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopTestResult {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "One row of the before/after table of a skill test."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopTestRow {
+    #[doc = "Values in the order of table.columns."]
+    pub cells: ::std::vec::Vec<TeachSkillLoopCell>,
+    pub outcome: TeachSkillLoopRowOutcome,
+    #[doc = "≥ 1 per row when result ≠ explain_mismatch; empty when the reasons were withheld."]
+    pub reasons: ::std::vec::Vec<TeachSkillLoopRowReason>,
+    #[doc = "1-based sample row number the teacher sees (the hidden __row). For a row the step creates (aggregate group, join/reconcile pair) it is the 1-based position in the step output; its source rows are in the reasons' values."]
+    pub row: ::std::num::NonZeroU64,
+}
+#[doc = "The before/after table of a skill test, at most EXPLAIN_MAX_ROWS rows (see SkillTest.truncated)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopTestTable {
+    pub columns: ::std::vec::Vec<::std::string::String>,
+    pub rows: ::std::vec::Vec<TeachSkillLoopTestRow>,
+}
+#[doc = "Which skill(s) one teacher turn belongs to (D-32/D-36). Points at the chat message by id; never copies chat text."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopTurnIndexEntry {
+    pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+    #[doc = "team_chat_messages id of the turn (null when the turn did not come through chat, e.g. the plan description)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub message_id: ::std::option::Option<TeachSkillLoopTurnIndexEntryMessageId>,
+    pub route: TeachSkillLoopRouteKind,
+    #[doc = "Skills this turn is context for (D-33); one for cursor/explicit/classifier_confirmed, the wired skills for wiring, empty for general/ambiguous."]
+    pub skill_ids: ::std::vec::Vec<ProcessIrElementRef>,
+    #[doc = "Index into process_ir.turns."]
+    pub turn: u64,
+}
+#[doc = "team_chat_messages id of the turn (null when the turn did not come through chat, e.g. the plan description)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopTurnIndexEntryMessageId(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopTurnIndexEntryMessageId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopTurnIndexEntryMessageId> for ::std::string::String {
+    fn from(value: TeachSkillLoopTurnIndexEntryMessageId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopTurnIndexEntryMessageId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^tcm_[0-9a-z]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^tcm_[0-9a-z]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopTurnIndexEntryMessageId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopTurnIndexEntryMessageId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopTurnIndexEntryMessageId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "One differing cell (compute_golden_diff value_differs item)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopValueDiffer {
+    pub actual: TeachSkillLoopCell,
+    pub col: ::std::string::String,
+    pub expected: TeachSkillLoopCell,
+    pub key: TeachSkillLoopRowKey,
+}
+#[doc = "The element an approval of a wiring proposal gates."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct TeachSkillLoopWiringApprovalTarget(pub ProcessIrElementRef);
+impl ::std::ops::Deref for TeachSkillLoopWiringApprovalTarget {
+    type Target = ProcessIrElementRef;
+    fn deref(&self) -> &ProcessIrElementRef {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopWiringApprovalTarget> for ProcessIrElementRef {
+    fn from(value: TeachSkillLoopWiringApprovalTarget) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<ProcessIrElementRef> for TeachSkillLoopWiringApprovalTarget {
+    fn from(value: ProcessIrElementRef) -> Self {
+        Self(value)
+    }
+}
+impl ::std::fmt::Display for TeachSkillLoopWiringApprovalTarget {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopWiringApprovalTarget {
+    type Err = <ProcessIrElementRef as ::std::str::FromStr>::Err;
+    fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
+        Ok(Self(value.parse()?))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopWiringApprovalTarget {
+    type Error = <ProcessIrElementRef as ::std::str::FromStr>::Err;
+    fn try_from(value: &str) -> ::std::result::Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<String> for TeachSkillLoopWiringApprovalTarget {
+    type Error = <ProcessIrElementRef as ::std::str::FromStr>::Err;
+    fn try_from(value: String) -> ::std::result::Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+#[doc = "Outcome of one deterministic wiring check."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopWiringCheck {
+    pub code: TeachSkillLoopWiringCheckCode,
+    #[doc = "Skills the check is about (named in the message on failure)."]
+    pub letters: ::std::vec::Vec<ProcessIrSkillLetter>,
+    pub ok: bool,
+    #[doc = "Platform copy naming the letters."]
+    pub text: ::std::string::String,
+}
+#[doc = "Deterministic wiring checks of R-22: no cycle; upstream output columns ⊇ columns the downstream skill needs; join keys on both inputs; reconcile has exactly two sides with keys/compare columns on both; every skill reaches an output; an approval points at an existing step."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopWiringCheckCode {
+    #[serde(rename = "no_cycle")]
+    NoCycle,
+    #[serde(rename = "columns_available")]
+    ColumnsAvailable,
+    #[serde(rename = "join_keys_present")]
+    JoinKeysPresent,
+    #[serde(rename = "reconcile_sides")]
+    ReconcileSides,
+    #[serde(rename = "reaches_output")]
+    ReachesOutput,
+    #[serde(rename = "approval_target")]
+    ApprovalTarget,
+}
+impl ::std::fmt::Display for TeachSkillLoopWiringCheckCode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::NoCycle => f.write_str("no_cycle"),
+            Self::ColumnsAvailable => f.write_str("columns_available"),
+            Self::JoinKeysPresent => f.write_str("join_keys_present"),
+            Self::ReconcileSides => f.write_str("reconcile_sides"),
+            Self::ReachesOutput => f.write_str("reaches_output"),
+            Self::ApprovalTarget => f.write_str("approval_target"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopWiringCheckCode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "no_cycle" => Ok(Self::NoCycle),
+            "columns_available" => Ok(Self::ColumnsAvailable),
+            "join_keys_present" => Ok(Self::JoinKeysPresent),
+            "reconcile_sides" => Ok(Self::ReconcileSides),
+            "reaches_output" => Ok(Self::ReachesOutput),
+            "approval_target" => Ok(Self::ApprovalTarget),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopWiringCheckCode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringCheckCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "The input element ids a wiring proposal gives one target, in order."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct TeachSkillLoopWiringInputs(pub ::std::vec::Vec<ProcessIrElementRef>);
+impl ::std::ops::Deref for TeachSkillLoopWiringInputs {
+    type Target = ::std::vec::Vec<ProcessIrElementRef>;
+    fn deref(&self) -> &::std::vec::Vec<ProcessIrElementRef> {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopWiringInputs> for ::std::vec::Vec<ProcessIrElementRef> {
+    fn from(value: TeachSkillLoopWiringInputs) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::std::vec::Vec<ProcessIrElementRef>> for TeachSkillLoopWiringInputs {
+    fn from(value: ::std::vec::Vec<ProcessIrElementRef>) -> Self {
+        Self(value)
+    }
+}
+#[doc = "`outcome` label of agentos_teach_wiring_parse_total (D-28)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopWiringOutcome {
+    #[serde(rename = "applied")]
+    Applied,
+    #[serde(rename = "proposed")]
+    Proposed,
+    #[serde(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "unparsed")]
+    Unparsed,
+}
+impl ::std::fmt::Display for TeachSkillLoopWiringOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Applied => f.write_str("applied"),
+            Self::Proposed => f.write_str("proposed"),
+            Self::Rejected => f.write_str("rejected"),
+            Self::Unparsed => f.write_str("unparsed"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopWiringOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "applied" => Ok(Self::Applied),
+            "proposed" => Ok(Self::Proposed),
+            "rejected" => Ok(Self::Rejected),
+            "unparsed" => Ok(Self::Unparsed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopWiringOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A wiring proposal awaiting the teacher's confirmation (wiring.WiringPlan.state(), D-26/D-35): wiring.confirm_edits re-plans it against the current IR and refuses with WIRING_STALE when proposal_digest no longer matches."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopWiringPending {
+    #[doc = "Approval element id → the element it gates."]
+    pub approvals: ::std::collections::HashMap<
+        TeachSkillLoopWiringPendingApprovalsKey,
+        TeachSkillLoopWiringApprovalTarget,
+    >,
+    #[doc = "Target element id → its input element ids, in order."]
+    pub assign: ::std::collections::HashMap<
+        TeachSkillLoopWiringPendingAssignKey,
+        TeachSkillLoopWiringInputs,
+    >,
+    pub proposal_digest: ProcessIrDigest,
+    pub source: TeachSkillLoopWiringSource,
+}
+#[doc = "`TeachSkillLoopWiringPendingApprovalsKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopWiringPendingApprovalsKey(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopWiringPendingApprovalsKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopWiringPendingApprovalsKey> for ::std::string::String {
+    fn from(value: TeachSkillLoopWiringPendingApprovalsKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopWiringPendingApprovalsKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopWiringPendingApprovalsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringPendingApprovalsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopWiringPendingApprovalsKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`TeachSkillLoopWiringPendingAssignKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopWiringPendingAssignKey(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopWiringPendingAssignKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopWiringPendingAssignKey> for ::std::string::String {
+    fn from(value: TeachSkillLoopWiringPendingAssignKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopWiringPendingAssignKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopWiringPendingAssignKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringPendingAssignKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopWiringPendingAssignKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A wiring proposal (D-26) — the `wiring` member of the loop view. Confirmable only when every check is ok."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopWiringProposal {
+    pub checks: ::std::vec::Vec<TeachSkillLoopWiringCheck>,
+    #[doc = "True once the teacher confirmed it (wiring.confirm with proposal_digest); an LLM proposal is never applied unconfirmed."]
+    pub confirmed: bool,
+    pub edges: ::std::vec::Vec<TeachSkillLoopEdge>,
+    pub proposal_digest: ProcessIrDigest,
+    #[doc = "Deterministic read-back, e.g. 'Em hiểu: A → B, …'."]
+    pub readback: ::std::string::String,
+    pub source: TeachSkillLoopWiringSource,
+}
+#[doc = "Who produced a wiring proposal (D-26): the deterministic grammar, the LLM fallback (proposal only, needs confirmation), or Tím from the IR's existing edges. Also the `source` label of agentos_teach_wiring_parse_total."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopWiringSource {
+    #[serde(rename = "grammar")]
+    Grammar,
+    #[serde(rename = "llm")]
+    Llm,
+    #[serde(rename = "tim")]
+    Tim,
+}
+impl ::std::fmt::Display for TeachSkillLoopWiringSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Grammar => f.write_str("grammar"),
+            Self::Llm => f.write_str("llm"),
+            Self::Tim => f.write_str("tim"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopWiringSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "grammar" => Ok(Self::Grammar),
+            "llm" => Ok(Self::Llm),
+            "tim" => Ok(Self::Tim),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopWiringSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 #[doc = " Error types."]

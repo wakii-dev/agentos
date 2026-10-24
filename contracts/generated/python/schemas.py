@@ -16,7 +16,7 @@ from __future__ import annotations
 from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel, constr
 from typing_extensions import TypeAliasType
 
 
@@ -801,6 +801,217 @@ class PolicyPackSignature(BaseModel):
     """
 
 
+class IrVersion(StrEnum):
+    """
+    Shape version of this contract. Writers emit 2.1; a reader accepts 2.0 and 2.1 (2.0 is upgraded deterministically, never rejected) and refuses any other value.
+    """
+
+    field_2_0 = '2.0'
+    field_2_1 = '2.1'
+
+
+class ProcessIrAcquire(StrEnum):
+    device_recording = 'device_recording'
+    upload = 'upload'
+    mcp = 'mcp'
+    api = 'api'
+
+
+class ProcessIrCellEvidence(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    file: Annotated[str, Field(min_length=1)]
+    """
+    Sample file name as attached to the session.
+    """
+    row: Annotated[int, Field(ge=0)]
+    """
+    0-based data row index (header excluded).
+    """
+    column: Annotated[str, Field(min_length=1)]
+    """
+    Header of the cell's column.
+    """
+
+
+class ProcessIrColumnName(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='ProcessIrColumnName')]
+    """
+    A column header of a stream (enum injected in the request-time schema).
+    """
+
+
+class ProcessIrDigest(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[0-9a-f]{64}$', title='ProcessIrDigest')]
+    """
+    Lower-case hex SHA-256 of canonical JSON (element_digest / input_digest / test_digest / ir_digest, D-22).
+    """
+
+
+class ProcessIrElementRef(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='ProcessIrElementRef')]
+    """
+    Id of another element of the same IR (source, step or output).
+    """
+
+
+class ProcessIrJoinHow(StrEnum):
+    inner = 'inner'
+    left = 'left'
+    right = 'right'
+    outer = 'outer'
+
+
+class ProcessIrKeyNormalizer(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='ProcessIrKeyNormalizer')]
+    """
+    Executor key-normalizer name (enum injected in the request-time schema).
+    """
+
+
+class ProcessIrLabel(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='ProcessIrLabel')]
+    """
+    Free text in the product language (display name, value, recipient, approver).
+    """
+
+
+class ProcessIrMapSpec(BaseModel):
+    """
+    The source is acquired once per value of a parameter (a map around the device step + a concat merge with `expected_parts`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    over_param: Annotated[str, Field(pattern='^[A-Za-z][A-Za-z0-9_]{0,63}$')]
+    """
+    `key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`).
+    """
+    values: list[ProcessIrLabel] | None = None
+    """
+    Values named by the teacher, when given.
+    """
+    expected_parts: Annotated[int | None, Field(ge=1)] = None
+    """
+    Number of parts the fan-in merge must receive; defaults to len(values) at compile time.
+    """
+
+
+class ProcessIrOutputFormat(StrEnum):
+    """
+    Formats the report executor writes (operations/report.py).
+    """
+
+    xlsx = 'xlsx'
+    csv = 'csv'
+
+
+class ProcessIrPendingReason(StrEnum):
+    """
+    Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it. `executor_error`: the step failed on the sample for a reason no other value names (not a missing column); the question quotes the executor's message.
+    """
+
+    rule_not_expressible = 'rule_not_expressible'
+    rule_needs_values = 'rule_needs_values'
+    schema_invalid = 'schema_invalid'
+    evidence_missing = 'evidence_missing'
+    rule_no_effect = 'rule_no_effect'
+    column_missing = 'column_missing'
+    business_check_failed = 'business_check_failed'
+    nothing_extracted = 'nothing_extracted'
+    sample_unbound = 'sample_unbound'
+    ir_field_ungrounded = 'ir_field_ungrounded'
+    executor_error = 'executor_error'
+
+
+class ProcessIrQuestion(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^q_[a-z0-9_]+$')]
+    element_id: ProcessIrElementRef
+    reason: ProcessIrPendingReason
+    text: Annotated[str, Field(min_length=1)]
+    """
+    Question shown to the teacher, product language.
+    """
+
+
+class ProcessIrReconcileSpec(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    keys: Annotated[list[ProcessIrColumnName], Field(min_length=1)]
+    """
+    Reconciliation key columns; must cover every key column in the evidence (R-7a).
+    """
+    compare_fields: Annotated[list[ProcessIrColumnName], Field(min_length=1)]
+    key_normalize: list[ProcessIrKeyNormalizer] | None = None
+    tolerance: Annotated[float | None, Field(ge=0.0)] = None
+    """
+    Absolute tolerance; must equal the quoted amount (R-7b).
+    """
+
+
+class ProcessIrSkillLetter(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[A-Z]{1,3}$', title='ProcessIrSkillLetter')]
+    """
+    Stable display letter of a skill (A…Z, AA…), assigned once in proposal (topological) order and never reused after a removal (D-21). The teacher wires skills by letter (D-26).
+    """
+
+
+class ProcessIrSkillStaleReason(StrEnum):
+    """
+    Why a skill left `locked` back to `proposed` (D-22): an explicit unlock, a change of its input frame (propagates downstream like INV-1 stale), or a wiring change of its inputs.
+    """
+
+    unlocked = 'unlocked'
+    upstream_changed = 'upstream_changed'
+    wiring_changed = 'wiring_changed'
+
+
+class ProcessIrSkillState(StrEnum):
+    """
+    State of one skill in the teaching loop (D-22): proposed = explained, no test result for the current digest; testing = test table shown, waiting for the teacher; locked = test_digest pinned, immutable to edits aimed at other elements.
+    """
+
+    proposed = 'proposed'
+    testing = 'testing'
+    locked = 'locked'
+
+
+class ProcessIrStepKind(StrEnum):
+    clean = 'clean'
+    merge_concat = 'merge_concat'
+    join = 'join'
+    aggregate = 'aggregate'
+    reconcile = 'reconcile'
+
+
+class ProcessIrTurnEvidence(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn: Annotated[int, Field(ge=0)]
+    """
+    Index of the chat turn whose instruction text is quoted.
+    """
+    quote: Annotated[str, Field(min_length=1)]
+    """
+    Verbatim substring of that turn's redacted instruction text (never of a pasted data block — `ir_evidence_in_data`).
+    """
+    start: Annotated[int | None, Field(ge=0)] = None
+    """
+    Character offset of `quote` in the redacted instruction text. Computed by the IR assembler, never by the model.
+    """
+    end: Annotated[int | None, Field(ge=0)] = None
+    """
+    Exclusive end offset (start + len(quote)). Computed by the IR assembler, never by the model.
+    """
+
+
 class EnumValue(RootModel[str]):
     root: Annotated[str, Field(max_length=200)]
 
@@ -953,6 +1164,136 @@ class RecordingParamType(StrEnum):
     boolean = 'boolean'
 
 
+class RuleIrAggFn(StrEnum):
+    """
+    Mirrors the executor aggregate `func` vocabulary (operations/aggregate.py).
+    """
+
+    sum = 'sum'
+    count = 'count'
+    mean = 'mean'
+    min = 'min'
+    max = 'max'
+    nunique = 'nunique'
+    first = 'first'
+    last = 'last'
+
+
+class RuleIrArithOp(StrEnum):
+    add = 'add'
+    sub = 'sub'
+    mul = 'mul'
+    div = 'div'
+
+
+class RuleIrCmpOp(StrEnum):
+    eq = 'eq'
+    ne = 'ne'
+    gt = 'gt'
+    ge = 'ge'
+    lt = 'lt'
+    le = 'le'
+    contains = 'contains'
+    in_ = 'in'
+
+
+class RuleIrColumnName(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='RuleIrColumnName')]
+    """
+    A column header of the stream. Narrowed to an enum of the stream's headers in the request-time schema.
+    """
+
+
+class RuleIrDedupeKeep(StrEnum):
+    first = 'first'
+    last = 'last'
+
+
+class RuleIrDedupeSpec(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    keys: list[RuleIrColumnName]
+    """
+    Key columns; empty = whole row.
+    """
+    keep: RuleIrDedupeKeep
+
+
+class RuleIrMeasure(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    col: RuleIrColumnName
+    fn: RuleIrAggFn
+    as_: Annotated[RuleIrColumnName, Field(alias='as')]
+
+
+class RuleIrMinMaxFn(StrEnum):
+    min = 'min'
+    max = 'max'
+
+
+class RuleIrNormalizeSpec(BaseModel):
+    """
+    Normalize one column with one executor normalizer; `as` omitted = in place.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    column: RuleIrColumnName
+    normalizer: Annotated[str, Field(min_length=1)]
+    """
+    Executor normalizer name. Narrowed to the executor's normalizer table in the request-time schema; a name outside it is a business-check question (D-8), never silently dropped.
+    """
+    as_: Annotated[RuleIrColumnName | None, Field(alias='as')] = None
+
+
+class RuleIrRenamePair(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    from_: Annotated[RuleIrColumnName, Field(alias='from')]
+    to: RuleIrColumnName
+
+
+class RuleIrRunDate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_date: Literal[True]
+    """
+    The run's business date, bound by the executor in the transform context (never the wall clock at compile time).
+    """
+
+
+class RuleIrScalar(RootModel[float | str]):
+    root: Annotated[float | str, Field(title='RuleIrScalar')]
+    """
+    One element of a list literal.
+    """
+
+
+class RuleIrSelectColumns(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    select_columns: Annotated[list[RuleIrColumnName], Field(min_length=1)]
+    """
+    Columns kept, in output order.
+    """
+
+
+class RuleIrTestOp(StrEnum):
+    """
+    Unary tests — a separate branch with no `right`.
+    """
+
+    is_empty = 'is_empty'
+    not_empty = 'not_empty'
+
+
 class AllowedTool(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
@@ -1076,6 +1417,488 @@ class SkillSpecProvenance(BaseModel):
     source_br: list[str] | None = None
     generated_by: str | None = None
     confidence: Annotated[float | None, Field(ge=0.0, le=1.0)] = None
+
+
+class TeachSkillLoopCell(RootModel[str | float | bool | None]):
+    root: Annotated[str | float | bool | None, Field(title='TeachSkillLoopCell')]
+    """
+    One cell value as read from the executor frame (JSON-safe: NaN/NaT → null). Shown to the teacher only; never sent to a model (R-27).
+    """
+
+
+class TeachSkillLoopEdge(RootModel[list[ProcessIrSkillLetter]]):
+    """
+    One edge [from, to] by skill letter. Maps onto an existing IR reference field (Step.inputs, Output.input, Notification.after, Approval.before_step) — never a new edge structure.
+    """
+
+    root: Annotated[
+        list[ProcessIrSkillLetter], Field(max_length=2, min_length=2, title='TeachSkillLoopEdge')
+    ]
+    """
+    One edge [from, to] by skill letter. Maps onto an existing IR reference field (Step.inputs, Output.input, Notification.after, Approval.before_step) — never a new edge structure.
+    """
+
+
+class TeachSkillLoopErrorCode(StrEnum):
+    """
+    Named refusals of the long-lesson harness (R-30…R-32). CONTEXT_BUDGET_EXCEEDED: the required context part of a call is over its budget — no model call, a split-the-skill question instead (D-33). LOCKED_ELEMENT_TOUCHED: an edit with model provenance changes the element_digest of a locked skill — the whole edit is refused, surfaced as HTTP 409 SKILL_LOCKED (D-35). IR_UNGROUNDED: the exam refuses an IR with value leaves no evidence points at — HTTP 409 (D-34).
+    """
+
+    CONTEXT_BUDGET_EXCEEDED = 'CONTEXT_BUDGET_EXCEEDED'
+    LOCKED_ELEMENT_TOUCHED = 'LOCKED_ELEMENT_TOUCHED'
+    IR_UNGROUNDED = 'IR_UNGROUNDED'
+
+
+class TeachSkillLoopExamGrounding(BaseModel):
+    """
+    Per-field grounding audit of the IR the exam ran on (D-34, R-34 b). An exam is refused (IR_UNGROUNDED) while ungrounded > 0, so a stored result carries 0; the long-lesson scorer sums it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    value_leaves: Annotated[int, Field(ge=0)]
+    """
+    Value leaves audited.
+    """
+    ungrounded: Annotated[int, Field(ge=0)]
+    """
+    Value leaves without evidence.
+    """
+
+
+class MissingColumn(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class TeachSkillLoopExamVerdict(StrEnum):
+    """
+    Final exam verdict (R-23) and `result` label of agentos_teach_exam_total (D-28). pass = 100 % match, no missing/extra row, no key_error.
+    """
+
+    pass_ = 'pass'
+    fail = 'fail'
+    key_error = 'key_error'
+
+
+class TeachSkillLoopExplanationInput(BaseModel):
+    """
+    One input of a skill as the explanation names it (D-24).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    letter: ProcessIrSkillLetter
+    name: Annotated[str, Field(min_length=1)]
+    columns: list[str]
+    """
+    Columns of that input the skill uses.
+    """
+
+
+class TeachSkillLoopGroundingBy(StrEnum):
+    """
+    What grounds one leaf (D-34): a span in the redacted instruction text of a teacher turn routed to this skill (or one of its evidence turns), a real sample cell, a closed enum built from data (headers, existing skills), or the schema's closed vocabulary.
+    """
+
+    turn = 'turn'
+    cell = 'cell'
+    enum = 'enum'
+    schema = 'schema'
+
+
+class By(StrEnum):
+    cell = 'cell'
+
+
+class By1(StrEnum):
+    turn = 'turn'
+
+
+class By2(StrEnum):
+    enum = 'enum'
+    schema = 'schema'
+
+
+class TeachSkillLoopIrEditOp(StrEnum):
+    """
+    IrEdit kind (D-25). lock / unlock / invalidate touch `review` only.
+    """
+
+    replace_element = 'replace_element'
+    add_element = 'add_element'
+    remove_element = 'remove_element'
+    set_inputs = 'set_inputs'
+    set_name = 'set_name'
+    lock = 'lock'
+    unlock = 'unlock'
+    invalidate = 'invalidate'
+
+
+class TeachSkillLoopIrEditSource(StrEnum):
+    """
+    Provenance of an IrEdit (D-25).
+    """
+
+    teacher_turn = 'teacher_turn'
+    wiring_grammar = 'wiring_grammar'
+    wiring_llm_confirmed = 'wiring_llm_confirmed'
+    tim_proposal = 'tim_proposal'
+    upstream_change = 'upstream_change'
+    runtime_adaptation = 'runtime_adaptation'
+
+
+class Op1(StrEnum):
+    add = 'add'
+    remove = 'remove'
+    replace = 'replace'
+    move = 'move'
+    copy = 'copy'
+    test = 'test'
+
+
+class TeachSkillLoopJsonPatchOp(BaseModel):
+    """
+    One RFC 6902 operation (as produced by clarify.ops_between).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    op: Op1
+    path: str
+    """
+    JSON Pointer (RFC 6901).
+    """
+    from_: Annotated[str | None, Field(alias='from')] = None
+    value: Any | None = None
+    """
+    Any JSON value.
+    """
+
+
+class TeachSkillLoopLeafKind(StrEnum):
+    """
+    Class of an IR leaf for the per-field grounding gate (D-34): value = a literal the model could invent (Rule IR lit, tolerance, amount, date, param default, recipient, channel, output file name); ref = a column name or skill letter/id (closed enum of headers / existing skills); structure = kind, operator, keep, how (closed schema vocabulary).
+    """
+
+    value = 'value'
+    ref = 'ref'
+    structure = 'structure'
+
+
+class TeachSkillLoopLessonExam(BaseModel):
+    """
+    Cache of the last exam (D-32).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    result: TeachSkillLoopExamVerdict
+    ir_digest: ProcessIrDigest
+    at: AwareDatetime
+
+
+class OpenQuestion(RootModel[str]):
+    root: Annotated[str, Field(pattern='^q_[a-z0-9_]+$')]
+
+
+class LessonSchema(StrEnum):
+    """
+    Shape version of this object.
+    """
+
+    field_1 = '1'
+
+
+class TeachSkillLoopPendingRoute(BaseModel):
+    """
+    A topic-classifier proposal waiting for the teacher (D-36): nothing is applied until it is confirmed.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn: Annotated[int, Field(ge=0)]
+    """
+    The routed turn (index into process_ir.turns).
+    """
+    proposed: ProcessIrElementRef
+    candidates: list[ProcessIrElementRef]
+    """
+    Skills offered as buttons (the proposal first).
+    """
+
+
+class TeachSkillLoopPendingUnlock(BaseModel):
+    """
+    A correction aimed at a locked skill: Tím asks to unlock it (D-35). Only the teacher's confirmation (or a Portal click) produces the unlock edit — never model output.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    element_id: ProcessIrElementRef
+    turn: Annotated[int, Field(ge=0)]
+    """
+    The correction turn to apply after the unlock.
+    """
+
+
+class TeachSkillLoopPhase(StrEnum):
+    """
+    Session phase of the teaching loop (D-22). plan = whole-IR extraction (propose_v2); skills = one skill at a time; wiring = wiring + deterministic checks; exam = final exam; ready = exam passed at the current ir_digest (activation gate). Any IrEdit that changes ir_digest returns the phase to skills.
+    """
+
+    plan = 'plan'
+    skills = 'skills'
+    wiring = 'wiring'
+    exam = 'exam'
+    ready = 'ready'
+
+
+class TeachSkillLoopReasonValue(
+    RootModel[TeachSkillLoopCell | list[TeachSkillLoopCell | None] | None]
+):
+    root: Annotated[
+        TeachSkillLoopCell | list[TeachSkillLoopCell | None] | None,
+        Field(title='TeachSkillLoopReasonValue'),
+    ]
+    """
+    An operand value of a reason: one cell, or a list of cells (e.g. the member sample rows of an aggregate group).
+    """
+
+
+class TeachSkillLoopResume(BaseModel):
+    """
+    Who last wrote the lesson and at which draft version (D-32) — what a new session / device resumes from (R-28).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    updated_at: AwareDatetime
+    updated_by: Annotated[str | None, Field(min_length=1)]
+    """
+    Actor of the last write; null for a state upgraded from a session that predates the lesson state.
+    """
+    draft_version: Annotated[int, Field(ge=0)]
+    """
+    team_sessions draft_version of that write.
+    """
+
+
+class TeachSkillLoopRouteKind(StrEnum):
+    """
+    How a teacher turn was routed to a skill (D-36), written to loop.turn_index BEFORE any model call. cursor = no reference, the turn is about the skill under the cursor; explicit = exactly one deterministic reference (letter, name, id — process_ir/refs.py); classifier_confirmed = the topic classifier proposed a skill and the teacher confirmed; wiring = ≥ 2 references that the wiring grammar parsed (D-26); general = a question that changes nothing; ambiguous = unresolved, Tím asks which skill (nothing applied). Turns routed general/ambiguous are never context for any skill (AD-SPEC4-4). Also the `route` label of agentos_teach_route_total.
+    """
+
+    cursor = 'cursor'
+    explicit = 'explicit'
+    classifier_confirmed = 'classifier_confirmed'
+    wiring = 'wiring'
+    general = 'general'
+    ambiguous = 'ambiguous'
+
+
+class TeachSkillLoopRowKey(RootModel[dict[str, TeachSkillLoopCell | None]]):
+    """
+    Raw key values of a row, by the teacher's key column names (compute_golden_diff `_present_key`).
+    """
+
+    root: dict[str, TeachSkillLoopCell | None]
+
+
+class TeachSkillLoopRowOutcome(StrEnum):
+    """
+    Per-row outcome of a skill test (R-18): kept / dropped / changed / added for row steps, and the reconcile executor's own `_match` values (operations/reconcile.py) verbatim for reconcile.
+    """
+
+    kept = 'kept'
+    dropped = 'dropped'
+    changed = 'changed'
+    added = 'added'
+    match = 'match'
+    mismatch = 'mismatch'
+    missing_left = 'missing_left'
+    missing_right = 'missing_right'
+
+
+class TeachSkillLoopRowReason(BaseModel):
+    """
+    One deterministic reason for a row's outcome, produced from the executor's own evaluation (D-23) — never by an LLM and never fed to a prompt (R-19, R-27).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    code: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    """
+    Reason code (D-23); the vocabulary and its copy are owned by process_ir/explain_copy.py.
+    """
+    text: Annotated[str, Field(min_length=1)]
+    """
+    Platform copy rendered from code + values (vi-VN number format), e.g. 'dòng 3 bị loại vì Chênh lệch = 1.500 > 1.000'. Never model text.
+    """
+    values: dict[str, TeachSkillLoopReasonValue]
+    """
+    Real operand values read from the executor frames, by operand name.
+    """
+
+
+class TeachSkillLoopSkillKind(StrEnum):
+    """
+    What a skill is (D-21): a Source, a Step of one ProcessIrStepKind, an Output or a Notification. Param and Approval are not skills. Also the `step_kind` label of agentos_teach_skill_corrections (D-28).
+    """
+
+    source = 'source'
+    clean = 'clean'
+    merge_concat = 'merge_concat'
+    join = 'join'
+    aggregate = 'aggregate'
+    reconcile = 'reconcile'
+    output = 'output'
+    notification = 'notification'
+
+
+class TeachSkillLoopTestResult(StrEnum):
+    """
+    Result of one skill test on the real sample rows (R-18/R-19, D-28). Only `pass` (or `no_effect` confirmed by the teacher) is lockable; `explain_mismatch` = the per-row reasons did not reproduce the executor's own result, so no reason is shown and the skill cannot be locked (fail-loud).
+    """
+
+    pass_ = 'pass'
+    fail = 'fail'
+    no_rows = 'no_rows'
+    pending = 'pending'
+    no_effect = 'no_effect'
+    explain_mismatch = 'explain_mismatch'
+
+
+class TeachSkillLoopTestRow(BaseModel):
+    """
+    One row of the before/after table of a skill test.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    row: Annotated[int, Field(ge=1)]
+    """
+    1-based sample row number the teacher sees (the hidden __row). For a row the step creates (aggregate group, join/reconcile pair) it is the 1-based position in the step output; its source rows are in the reasons' values.
+    """
+    outcome: TeachSkillLoopRowOutcome
+    cells: list[TeachSkillLoopCell | None]
+    """
+    Values in the order of table.columns.
+    """
+    reasons: list[TeachSkillLoopRowReason]
+    """
+    ≥ 1 per row when result ≠ explain_mismatch; empty when the reasons were withheld.
+    """
+
+
+class TeachSkillLoopTestTable(BaseModel):
+    """
+    The before/after table of a skill test, at most EXPLAIN_MAX_ROWS rows (see SkillTest.truncated).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    columns: list[str]
+    rows: list[TeachSkillLoopTestRow]
+
+
+class TeachSkillLoopTurnIndexEntry(BaseModel):
+    """
+    Which skill(s) one teacher turn belongs to (D-32/D-36). Points at the chat message by id; never copies chat text.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn: Annotated[int, Field(ge=0)]
+    """
+    Index into process_ir.turns.
+    """
+    message_id: Annotated[str | None, Field(pattern='^tcm_[0-9a-z]+$')]
+    """
+    team_chat_messages id of the turn (null when the turn did not come through chat, e.g. the plan description).
+    """
+    at: AwareDatetime
+    route: TeachSkillLoopRouteKind
+    skill_ids: list[ProcessIrElementRef]
+    """
+    Skills this turn is context for (D-33); one for cursor/explicit/classifier_confirmed, the wired skills for wiring, empty for general/ambiguous.
+    """
+
+
+class TeachSkillLoopValueDiffer(BaseModel):
+    """
+    One differing cell (compute_golden_diff value_differs item).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: TeachSkillLoopRowKey
+    col: str
+    actual: TeachSkillLoopCell | None
+    expected: TeachSkillLoopCell | None
+
+
+class TeachSkillLoopWiringApprovalTarget(RootModel[ProcessIrElementRef]):
+    root: Annotated[ProcessIrElementRef, Field(title='TeachSkillLoopWiringApprovalTarget')]
+    """
+    The element an approval of a wiring proposal gates.
+    """
+
+
+class TeachSkillLoopWiringCheckCode(StrEnum):
+    """
+    Deterministic wiring checks of R-22: no cycle; upstream output columns ⊇ columns the downstream skill needs; join keys on both inputs; reconcile has exactly two sides with keys/compare columns on both; every skill reaches an output; an approval points at an existing step.
+    """
+
+    no_cycle = 'no_cycle'
+    columns_available = 'columns_available'
+    join_keys_present = 'join_keys_present'
+    reconcile_sides = 'reconcile_sides'
+    reaches_output = 'reaches_output'
+    approval_target = 'approval_target'
+
+
+class TeachSkillLoopWiringInputs(RootModel[list[ProcessIrElementRef]]):
+    """
+    The input element ids a wiring proposal gives one target, in order.
+    """
+
+    root: Annotated[list[ProcessIrElementRef], Field(title='TeachSkillLoopWiringInputs')]
+    """
+    The input element ids a wiring proposal gives one target, in order.
+    """
+
+
+class TeachSkillLoopWiringOutcome(StrEnum):
+    """
+    `outcome` label of agentos_teach_wiring_parse_total (D-28).
+    """
+
+    applied = 'applied'
+    proposed = 'proposed'
+    rejected = 'rejected'
+    unparsed = 'unparsed'
+
+
+class TeachSkillLoopWiringSource(StrEnum):
+    """
+    Who produced a wiring proposal (D-26): the deterministic grammar, the LLM fallback (proposal only, needs confirmation), or Tím from the IR's existing edges. Also the `source` label of agentos_teach_wiring_parse_total.
+    """
+
+    grammar = 'grammar'
+    llm = 'llm'
+    tim = 'tim'
 
 
 class BffFrame(BaseModel):
@@ -1319,6 +2142,66 @@ class PolicyPackGrant(BaseModel):
     """
 
 
+class ProcessIrEvidence(RootModel[ProcessIrTurnEvidence | ProcessIrCellEvidence]):
+    root: Annotated[ProcessIrTurnEvidence | ProcessIrCellEvidence, Field(title='ProcessIrEvidence')]
+    """
+    Pointer to where an element is grounded: a chat-turn quote, or a cell of a sample file.
+    """
+
+
+class ProcessIrEvidenceList(RootModel[list[ProcessIrEvidence]]):
+    root: Annotated[list[ProcessIrEvidence], Field(min_length=1, title='ProcessIrEvidenceList')]
+
+
+class ProcessIrJoinSpec(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    left_on: Annotated[list[ProcessIrColumnName], Field(min_length=1)]
+    right_on: Annotated[list[ProcessIrColumnName], Field(min_length=1)]
+    how: ProcessIrJoinHow
+    key_normalize: list[ProcessIrKeyNormalizer] | None = None
+
+
+class ProcessIrSkillReview(BaseModel):
+    """
+    Teaching-loop review of one skill element (IR 2.1, D-22). Platform-owned: set only through a typed IrEdit (lock / unlock / invalidate, D-25), never by the model. Invariant enforced by the skill loop (not expressible for every generator): state `locked` ⇒ test_digest, locked_at and locked_by present.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    state: ProcessIrSkillState
+    test_digest: ProcessIrDigest | None = None
+    locked_at: AwareDatetime | None = None
+    """
+    When the teacher locked the skill (UTC ISO 8601).
+    """
+    locked_by: Annotated[str | None, Field(min_length=1)] = None
+    """
+    Actor (user id) who locked the skill.
+    """
+    stale_reason: ProcessIrSkillStaleReason | None = None
+
+
+class ProcessIrSource(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^src_[a-z0-9_]+$')]
+    name: ProcessIrLabel | None = None
+    acquire: ProcessIrAcquire
+    map_over: ProcessIrMapSpec | None = None
+    sample_file: ProcessIrLabel | None = None
+    columns: list[ProcessIrColumnName] | None = None
+    """
+    Stream headers; they become the injected `RuleIrCol.col` enum for steps reading this source.
+    """
+    letter: ProcessIrSkillLetter | None = None
+    review: ProcessIrSkillReview | None = None
+    evidence: ProcessIrEvidenceList
+
+
 class RecordingParam(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -1386,6 +2269,59 @@ class RecordingParamSchema(BaseModel):
     """
 
 
+class RuleIrAggregateSpec(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    group_by: list[RuleIrColumnName]
+    """
+    Grouping columns; empty = one global row.
+    """
+    measures: Annotated[list[RuleIrMeasure], Field(min_length=1)]
+
+
+class RuleIrCol(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    col: RuleIrColumnName
+
+
+class RuleIrDedupe(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dedupe: RuleIrDedupeSpec
+
+
+class RuleIrLitValue1(RootModel[list[RuleIrScalar]]):
+    root: Annotated[list[RuleIrScalar], Field(min_length=1, title='RuleIrLitValue')]
+    """
+    A literal: number, string, boolean, or a list of numbers/strings (the right-hand side of `in`).
+    """
+
+
+class RuleIrLitValue(RootModel[float | str | bool | RuleIrLitValue1]):
+    root: Annotated[float | str | bool | RuleIrLitValue1, Field(title='RuleIrLitValue')]
+    """
+    A literal: number, string, boolean, or a list of numbers/strings (the right-hand side of `in`).
+    """
+
+
+class RuleIrNormalize(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    normalize: RuleIrNormalizeSpec
+
+
+class RuleIrRename(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    rename: Annotated[list[RuleIrRenamePair], Field(min_length=1)]
+
+
 class SkillSpecAcceptanceCriterion(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -1422,6 +2358,279 @@ class SkillSpecInput(BaseModel):
     """
     Workbook upload: confirmed period pattern for a sheet that gets renamed every month ('*' matches one run of digits).
     """
+
+
+class TeachSkillLoopExamResult(BaseModel):
+    """
+    Final exam (R-23): full-DAG dry run vs the expected result, compared by _intake_golden.compute_golden_diff. Activation of a v3 session requires result = pass at the current ir_digest.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    result: TeachSkillLoopExamVerdict
+    ir_digest: ProcessIrDigest
+    match_pct: Annotated[float | None, Field(ge=0.0, le=100.0)]
+    """
+    null on key_error (never a silent 0/100 %).
+    """
+    missing: list[TeachSkillLoopRowKey]
+    """
+    Expected rows absent from the actual result (capped, see truncated).
+    """
+    extra: list[TeachSkillLoopRowKey]
+    value_differs: list[TeachSkillLoopValueDiffer]
+    missing_columns: list[MissingColumn] | None = None
+    """
+    Expected columns the actual result lacks (accent/case folded, keys excluded) — named by the exam so the Portal can show 'thiếu cột X' (AD-X6-1); a non-empty list forces result = fail. Absent on results written before it existed.
+    """
+    suspects: list[ProcessIrSkillLetter]
+    """
+    Last skill writing each differing column, by deterministic column lineage.
+    """
+    keys: list[str] | None = None
+    truncated: bool | None = None
+    key_error: str | None = None
+    """
+    Why the comparison could not key the two tables (result = key_error).
+    """
+    grounding: TeachSkillLoopExamGrounding
+
+
+class TeachSkillLoopExplanation(BaseModel):
+    """
+    Tím's explanation of a skill, generated deterministically from the IR (D-24): it always describes exactly what will run.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    inputs: list[TeachSkillLoopExplanationInput]
+    rule_text: str
+    """
+    Deterministic verbalisation of the element's rule (process_ir/verbalize.py) — never LLM text.
+    """
+    output: list[str]
+    """
+    Output columns from the compiled column schema.
+    """
+
+
+class TeachSkillLoopGroundingCell(BaseModel):
+    """
+    A leaf grounded on a real sample cell (D-34; same coordinates as ProcessIrCellEvidence).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    path: str
+    """
+    JSON Pointer (RFC 6901) of the leaf in the IR.
+    """
+    leaf: TeachSkillLoopLeafKind
+    by: By
+    file: Annotated[str, Field(min_length=1)]
+    row: Annotated[int, Field(ge=0)]
+    """
+    0-based data row index (header excluded).
+    """
+    column: Annotated[str, Field(min_length=1)]
+
+
+class TeachSkillLoopGroundingTurn(BaseModel):
+    """
+    A leaf grounded on a teacher turn (D-34).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    path: str
+    """
+    JSON Pointer (RFC 6901) of the leaf in the IR.
+    """
+    leaf: TeachSkillLoopLeafKind
+    by: By1
+    turn: Annotated[int, Field(ge=0)]
+    """
+    Index into process_ir.turns (original index, never renumbered).
+    """
+
+
+class TeachSkillLoopGroundingVocabulary(BaseModel):
+    """
+    A ref / structure leaf grounded on a closed vocabulary: a data enum (headers, existing skills) or the schema (D-34).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    path: str
+    """
+    JSON Pointer (RFC 6901) of the leaf in the IR.
+    """
+    leaf: TeachSkillLoopLeafKind
+    by: By2
+
+
+class TeachSkillLoopLastTest(BaseModel):
+    """
+    Cache key of a skill's latest test (D-22).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    test_digest: ProcessIrDigest
+    result: TeachSkillLoopTestResult
+    at: AwareDatetime
+
+
+class TeachSkillLoopLessonSkill(BaseModel):
+    """
+    Per-skill lesson bookkeeping (D-32), keyed by element_id.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    element_digest: ProcessIrDigest
+    """
+    sha256 of the canonical element without review/letter (D-22) — at lock time for a locked skill (R-31).
+    """
+    open_questions: list[OpenQuestion]
+    """
+    Ids of the IR questions still open on this skill.
+    """
+    corrections: Annotated[int, Field(ge=0)]
+    """
+    Teacher corrections applied (no cap in v3, AD-SPEC4-1).
+    """
+    last_test: TeachSkillLoopLastTest | None
+
+
+class TeachSkillLoopLessonSkillMap(RootModel[dict[str, TeachSkillLoopLessonSkill]]):
+    """
+    element_id → per-skill bookkeeping.
+    """
+
+    root: dict[str, TeachSkillLoopLessonSkill]
+
+
+class TeachSkillLoopSkillTest(BaseModel):
+    """
+    Result of running ONE skill's compiled node through the real executor on the sample rows (R-18). test_digest = sha256(element_digest ‖ input_digest ‖ run_clock); a lock must send the current one (R-20).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    result: TeachSkillLoopTestResult
+    test_digest: ProcessIrDigest
+    rows_before: Annotated[int, Field(ge=0)]
+    rows_after: Annotated[int, Field(ge=0)]
+    truncated: bool
+    """
+    True when the table was cut at EXPLAIN_MAX_ROWS or the test ran on the first SAMPLE_MAX_ROWS rows of a longer sample (rows_before of a Source = rows of the file); stated, never silent.
+    """
+    table: TeachSkillLoopTestTable
+
+
+class TeachSkillLoopSkillView(BaseModel):
+    """
+    One skill card (D-29): an IR element (Source/Step/Output/Notification) with its stable letter, state, explanation and latest test.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    element_id: ProcessIrElementRef
+    letter: ProcessIrSkillLetter
+    name: Annotated[str, Field(min_length=1)]
+    """
+    IR `name`, or the platform default name of the kind when the element has none.
+    """
+    kind: TeachSkillLoopSkillKind
+    state: ProcessIrSkillState
+    stale_reason: ProcessIrSkillStaleReason | None = None
+    corrections: Annotated[int, Field(ge=0)]
+    """
+    Teacher corrections applied to this skill (report only; no cap in v3, AD-SPEC4-1).
+    """
+    explanation: TeachSkillLoopExplanation
+    test: TeachSkillLoopSkillTest | None = None
+    question: ProcessIrQuestion | None = None
+    element_digest: ProcessIrDigest
+    """
+    Opaque digest of the element (D-22). The long-lesson scorer compares it between observations to detect unintended changes to a locked skill (R-34 a).
+    """
+    open_questions: list[ProcessIrQuestion]
+    """
+    Every question still open on this skill (resume shows them, R-28); `question` is the one Tím asks now.
+    """
+
+
+class TeachSkillLoopWiringCheck(BaseModel):
+    """
+    Outcome of one deterministic wiring check.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    code: TeachSkillLoopWiringCheckCode
+    ok: bool
+    letters: list[ProcessIrSkillLetter]
+    """
+    Skills the check is about (named in the message on failure).
+    """
+    text: str
+    """
+    Platform copy naming the letters.
+    """
+
+
+class TeachSkillLoopWiringPending(BaseModel):
+    """
+    A wiring proposal awaiting the teacher's confirmation (wiring.WiringPlan.state(), D-26/D-35): wiring.confirm_edits re-plans it against the current IR and refuses with WIRING_STALE when proposal_digest no longer matches.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source: TeachSkillLoopWiringSource
+    assign: dict[constr(min_length=1), TeachSkillLoopWiringInputs]
+    """
+    Target element id → its input element ids, in order.
+    """
+    approvals: dict[constr(min_length=1), TeachSkillLoopWiringApprovalTarget]
+    """
+    Approval element id → the element it gates.
+    """
+    proposal_digest: ProcessIrDigest
+
+
+class TeachSkillLoopWiringProposal(BaseModel):
+    """
+    A wiring proposal (D-26) — the `wiring` member of the loop view. Confirmable only when every check is ok.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    proposal_digest: ProcessIrDigest
+    edges: list[TeachSkillLoopEdge]
+    source: TeachSkillLoopWiringSource
+    confirmed: bool
+    """
+    True once the teacher confirmed it (wiring.confirm with proposal_digest); an LLM proposal is never applied unconfirmed.
+    """
+    readback: str
+    """
+    Deterministic read-back, e.g. 'Em hiểu: A → B, …'.
+    """
+    checks: list[TeachSkillLoopWiringCheck]
 
 
 class EdgeJob(BaseModel):
@@ -1530,6 +2739,87 @@ class PolicyPack(BaseModel):
     signature: PolicyPackSignature
 
 
+class ProcessIrApproval(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^apr_[a-z0-9_]+$')]
+    intent: Literal['approve']
+    """
+    Only `approve` is kept; notify/output/none sentences are not approvals (D-9).
+    """
+    before_step: ProcessIrElementRef
+    approver: ProcessIrLabel | None = None
+    evidence: ProcessIrEvidenceList
+
+
+class ProcessIrNotification(BaseModel):
+    """
+    A notification. `after` omitted = end of the flow. Recipients are resolved through notify_recipient_policy, never taken from sample cells (R-13).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^ntf_[a-z0-9_]+$')]
+    channel: Annotated[str, Field(min_length=1)]
+    """
+    Channel name from the channel registry (data); the evidence must contain a phrase matching it (R-8c).
+    """
+    recipients: list[ProcessIrLabel] | None = None
+    """
+    Recipients as named in the instruction; resolved through notify_recipient_policy, never taken from sample cells (R-13).
+    """
+    after: ProcessIrElementRef | None = None
+    letter: ProcessIrSkillLetter | None = None
+    review: ProcessIrSkillReview | None = None
+    evidence: ProcessIrEvidenceList
+
+
+class ProcessIrOutput(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^out_[a-z0-9_]+$')]
+    name: ProcessIrLabel
+    format: ProcessIrOutputFormat
+    input: ProcessIrElementRef
+    columns: list[ProcessIrColumnName] | None = None
+    """
+    Report projection; omitted = every column of the input.
+    """
+    letter: ProcessIrSkillLetter | None = None
+    review: ProcessIrSkillReview | None = None
+    evidence: ProcessIrEvidenceList
+
+
+class ProcessIrParam(BaseModel):
+    """
+    A process parameter; `param` is the SAME type as a recording parameter, not redefined (D-2).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^prm_[a-z0-9_]+$')]
+    param: RecordingParam
+    evidence: ProcessIrEvidenceList
+
+
+class RuleIrAggregate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    aggregate: RuleIrAggregateSpec
+
+
+class RuleIrLit(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    lit: RuleIrLitValue
+
+
 class SkillSpec(BaseModel):
     """
     Versioned, schema-validated description of ONE skill's detailed work. It captures requirement logic as PARAMETERS (merging six files becomes expected_parts: 6 plus on_missing_part: 'fail') rather than as prose labels, so the runtime can execute it faithfully and the trial can assert the acceptance criteria instead of a human eyeballing the output. This is the AgentOS successor of the v2 `agent_spec`: a node is a SKILL, not a persona — personas live only on workers.display_name (spec D-4b). Stored in skill_versions.spec_json; a published version is immutable, so a change always produces a new version.
@@ -1585,6 +2875,95 @@ class SkillSpec(BaseModel):
     """
     Hash of the generated implementation, used to tell a real change from a re-save.
     """
+
+
+class TeachSkillLoop(BaseModel):
+    """
+    Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit, the durable lesson state (TeachSkillLoopLessonState, D-32 — team_sessions.data.process_ir.loop) and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey, LessonState.skills).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    phase: TeachSkillLoopPhase
+    cursor: Annotated[str | None, Field(min_length=1)]
+    """
+    element_id of the skill being taught; null outside the skills phase or when every skill is locked.
+    """
+    ir_digest: ProcessIrDigest
+    draft_version: Annotated[int, Field(ge=0)]
+    """
+    team_sessions draft_version — send back as expect_version on lock/unlock/confirm.
+    """
+    skills: list[TeachSkillLoopSkillView]
+    """
+    In proposal (topological) order.
+    """
+    wiring: TeachSkillLoopWiringProposal | None = None
+    exam: TeachSkillLoopExamResult | None = None
+    resume: TeachSkillLoopResume
+    pending_route: TeachSkillLoopPendingRoute | None
+    pending_unlock: TeachSkillLoopPendingUnlock | None
+
+
+class TeachSkillLoopGrounding(
+    RootModel[
+        TeachSkillLoopGroundingTurn
+        | TeachSkillLoopGroundingCell
+        | TeachSkillLoopGroundingVocabulary
+    ]
+):
+    root: Annotated[
+        TeachSkillLoopGroundingTurn | TeachSkillLoopGroundingCell | TeachSkillLoopGroundingVocabulary,
+        Field(title='TeachSkillLoopGrounding'),
+    ]
+    """
+    Evidence for one IR leaf an edit wrote (D-34, IrEdit.grounding). The `by` member discriminates (TeachSkillLoopGroundingBy): turn ⇒ `turn`; cell ⇒ file/row/column; enum | schema ⇒ nothing else. A value leaf with no grounding is never stored: it is reverted (or nulled) and becomes an ir_field_ungrounded question.
+    """
+
+
+class TeachSkillLoopIrEdit(BaseModel):
+    """
+    A typed IR edit with provenance (D-25) — the ONLY way the IR changes in a v3 session. Stored in process_ir.patches; one audit event each.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=1)]
+    """
+    Increasing within the session.
+    """
+    op: TeachSkillLoopIrEditOp
+    element_id: ProcessIrElementRef
+    patch: list[TeachSkillLoopJsonPatchOp]
+    before_digest: ProcessIrDigest
+    after_digest: ProcessIrDigest
+    source: TeachSkillLoopIrEditSource
+    turn: Annotated[int | None, Field(ge=0)]
+    evidence: list[ProcessIrTurnEvidence]
+    """
+    Teacher words the edit is grounded on.
+    """
+    actor: Annotated[str, Field(min_length=1)]
+    at: AwareDatetime
+    grounding: list[TeachSkillLoopGrounding]
+    """
+    Per-leaf evidence of every leaf this edit added or changed (D-34); [] for lock / unlock / invalidate.
+    """
+
+
+class TeachSkillLoopLessonWiring(BaseModel):
+    """
+    Wiring bookkeeping (D-32). `pending` holds the last unconfirmed proposal's plan (the LLM reading is not reproducible, so the plan — not the text — is what wiring.confirm applies).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    proposal_digest: ProcessIrDigest | None = None
+    confirmed_digest: ProcessIrDigest | None = None
+    pending: TeachSkillLoopWiringPending | None = None
 
 
 class EdgeFrameHello(BaseModel):
@@ -1644,6 +3023,43 @@ class EdgeFramePolicyPack(BaseModel):
     policy_pack: PolicyPack
 
 
+class TeachSkillLoopLessonState(BaseModel):
+    """
+    Durable lesson state (D-32, R-28/R-29): team_sessions.data.process_ir.loop, next to ir / patches / turns. Together with the IR it is the SoT of a v3 lesson — the chat transcript is display only and no prompt ever receives it. Written only through mutate_draft with expect_version (lesson_state.save, T-33); a v2 session without it is upgraded deterministically (phase plan, empty index).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    lesson_schema: LessonSchema
+    """
+    Shape version of this object.
+    """
+    phase: TeachSkillLoopPhase
+    cursor: Annotated[str | None, Field(min_length=1)]
+    """
+    element_id of the skill being taught.
+    """
+    focus_stack: list[ProcessIrElementRef]
+    """
+    Cursors pushed by a temporary topic switch (D-36); popped when the switched-to skill is locked or the teacher goes back.
+    """
+    turn_index: list[TeachSkillLoopTurnIndexEntry]
+    """
+    One entry per teacher turn, in turn order (idempotent by message_id).
+    """
+    skills: TeachSkillLoopLessonSkillMap
+    letter_high_water: ProcessIrSkillLetter | None
+    """
+    Highest skill letter ever assigned in this lesson, so a removed skill's letter is never reused (D-21, AD-T16-2).
+    """
+    pending_route: TeachSkillLoopPendingRoute | None
+    pending_unlock: TeachSkillLoopPendingUnlock | None
+    wiring: TeachSkillLoopLessonWiring
+    exam: TeachSkillLoopLessonExam | None
+    resume: TeachSkillLoopResume
+
+
 class EdgeFrame(
     RootModel[
         EdgeFrameChallenge
@@ -1680,5 +3096,272 @@ class AgentosContracts(BaseModel):
     edge_frame: EdgeFrame | None = None
     edge_job: EdgeJob | None = None
     policy_pack: PolicyPack | None = None
+    process_ir: ProcessIr | None = None
     recording_param_schema: RecordingParamSchema | None = None
+    rule_ir: RuleIr | None = None
     skill_spec: SkillSpec | None = None
+    teach_skill_loop: TeachSkillLoop | None = None
+
+
+class ProcessIr(BaseModel):
+    """
+    Process IR v2.1 (spec teach-compose-v2 R-1, D-2; v2.1 = D-29, R-17/R-20) — the typed intermediate representation of a process taught by chat. The LLM only FILLS elements of this closed schema (one small extraction call per element kind); it never writes nodes or edges. The DAG is produced by the deterministic IR compiler (D-5, `compile_ir`), whose node id is the IR element id, so ids stay stable across clarification patches. Every element except Question carries `evidence[]` (minItems 1): an element without evidence is never compiled. Turn evidence is a verbatim `quote` of the teacher's instruction text of one chat turn; `start`/`end` are NOT written by the model — the IR assembler computes them deterministically by substring match on the REDACTED instruction text of that turn (the same text the model saw), which is why they are optional here and absent from the narrowed request-time schema. Column names, normalizer names and channel names are plain strings in this static contract; the request-time schema injects their enums. Persisted (v2 sessions only) at `team_sessions.data.process_ir = {ir: ProcessIr, patches: [...]}` (D-20). v2.1 adds two OPTIONAL, platform-owned fields on the four skill elements (Source, Step, Output, Notification): `letter` (the stable display letter, D-21) and `review` (the skill state of the teaching loop, D-22). Neither is ever written by the model: the request-time extraction schema strips them and the element/IR digests ignore them. A reader accepts `ir_version` 2.0 and 2.1; a 2.0 document is upgraded deterministically (assemble.upgrade_ir: version → 2.1, letters assigned in topological order). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py, which also asserts no `nodes`/`edges` field exists anywhere in the IR.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ir_version: IrVersion
+    """
+    Shape version of this contract. Writers emit 2.1; a reader accepts 2.0 and 2.1 (2.0 is upgraded deterministically, never rejected) and refuses any other value.
+    """
+    sources: list[ProcessIrSource]
+    """
+    Where the data comes from, each with its columns (the stream headers).
+    """
+    steps: list[ProcessIrStep]
+    """
+    Processing steps in compile order (node order follows this list — D-5).
+    """
+    outputs: list[ProcessIrOutput]
+    """
+    Declared deliverables only. Empty = no report node (R-8b).
+    """
+    notifications: list[ProcessIrNotification]
+    approvals: list[ProcessIrApproval]
+    """
+    Only sentences classified as asking for approval (intent `approve`, D-9).
+    """
+    params: list[ProcessIrParam]
+    questions: list[ProcessIrQuestion]
+    """
+    Open clarification questions, each tied to one element (R-9).
+    """
+
+
+class ProcessIrStep(BaseModel):
+    """
+    One processing step. `rule` (Rule IR) carries the cleaning logic of kind `clean`; `join` is required for kind `join` and `reconcile` for kind `reconcile` (validator, not expressible here).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^stp_[a-z0-9_]+$')]
+    name: ProcessIrLabel | None = None
+    kind: ProcessIrStepKind
+    inputs: Annotated[list[ProcessIrElementRef], Field(min_length=1)]
+    """
+    Ids of the sources / steps this step reads, in order.
+    """
+    rule: RuleIr | None = None
+    join: ProcessIrJoinSpec | None = None
+    reconcile: ProcessIrReconcileSpec | None = None
+    letter: ProcessIrSkillLetter | None = None
+    review: ProcessIrSkillReview | None = None
+    evidence: ProcessIrEvidenceList
+
+
+class RuleIr(BaseModel):
+    """
+    Rule IR (spec teach-compose-v2 R-2, D-3) — a CLOSED, typed AST for one cleaning rule of a teach session: an ordered list of row steps whose conditions and expressions are built only from the node kinds below. The LLM fills this shape; it never writes a predicate string. The deterministic Rule IR compiler (D-4) lowers it onto the EXISTING executor vocabulary (transform rules keep_rows/drop_rows/rename/derive/normalize/dedupe/select, op aggregate; expression engine incl. dt_add_days and the run_date context). Column names and normalizer names are plain strings here: the request-time schema sent to the model narrows `RuleIrCol.col` to the stream's headers and `RuleIrNormalize.normalizer` to the executor's normalizer table (injected enums). `clamp` is `max(min(…))`; there is no separate node. Adding a node kind is a contract change plus a short ADR (D-19). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[RuleIrRowStep], Field(min_length=1)]
+    """
+    Row steps applied IN THIS ORDER (transform / aggregate interleave as written — D-4).
+    """
+
+
+class RuleIrAnd(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    and_: Annotated[list[RuleIrCond], Field(alias='and', min_length=2)]
+
+
+class RuleIrArith(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    op: RuleIrArithOp
+    args: Annotated[list[RuleIrExpr], Field(min_length=2)]
+    """
+    Folded left to right: sub(a, b, c) = (a − b) − c.
+    """
+
+
+class RuleIrCmp(BaseModel):
+    """
+    Binary comparison. For `in`, `right` is a `lit` holding a list.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    cmp: RuleIrCmpOp
+    left: RuleIrExpr
+    right: RuleIrExpr
+
+
+class RuleIrDateAdd(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    date_add: RuleIrDateAddArgs
+
+
+class RuleIrDateAddArgs(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    x: RuleIrExpr
+    days: int
+    """
+    Signed day offset (lowered to dt_add_days).
+    """
+
+
+class RuleIrDerive(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    derive: RuleIrDeriveSpec
+
+
+class RuleIrDeriveSpec(BaseModel):
+    """
+    `as` = target column (new or overwritten).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    as_: Annotated[RuleIrColumnName, Field(alias='as')]
+    expr: RuleIrExpr
+
+
+class RuleIrDropRows(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    drop_rows: RuleIrCond
+
+
+class RuleIrIf(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    if_: Annotated[RuleIrCond, Field(alias='if')]
+    then: RuleIrExpr
+    else_: Annotated[RuleIrExpr, Field(alias='else')]
+
+
+class RuleIrKeepRows(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    keep_rows: RuleIrCond
+
+
+class RuleIrMinMax(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    fn: RuleIrMinMaxFn
+    args: Annotated[list[RuleIrExpr], Field(min_length=2)]
+
+
+class RuleIrNot(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    not_: Annotated[RuleIrCond, Field(alias='not')]
+
+
+class RuleIrOr(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    or_: Annotated[list[RuleIrCond], Field(alias='or', min_length=2)]
+
+
+class RuleIrTest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    test: RuleIrTestOp
+    arg: RuleIrExpr
+
+
+class RuleIrRowStep(
+    RootModel[
+        RuleIrKeepRows
+        | RuleIrDropRows
+        | RuleIrSelectColumns
+        | RuleIrRename
+        | RuleIrDerive
+        | RuleIrNormalize
+        | RuleIrDedupe
+        | RuleIrAggregate
+    ]
+):
+    root: Annotated[
+        RuleIrKeepRows | RuleIrDropRows | RuleIrSelectColumns | RuleIrRename | RuleIrDerive | RuleIrNormalize | RuleIrDedupe | RuleIrAggregate,
+        Field(title='RuleIrRowStep'),
+    ]
+    """
+    One row step. Exactly one step kind per object.
+    """
+
+
+class RuleIrExpr(
+    RootModel[
+        RuleIrCol
+        | RuleIrLit
+        | RuleIrRunDate
+        | RuleIrDateAdd
+        | RuleIrArith
+        | RuleIrMinMax
+        | RuleIrIf
+    ]
+):
+    root: Annotated[
+        RuleIrCol | RuleIrLit | RuleIrRunDate | RuleIrDateAdd | RuleIrArith | RuleIrMinMax | RuleIrIf,
+        Field(title='RuleIrExpr'),
+    ]
+    """
+    A value expression. Exactly one node kind per object.
+    """
+
+
+class RuleIrCond(RootModel[RuleIrCmp | RuleIrTest | RuleIrAnd | RuleIrOr | RuleIrNot]):
+    root: Annotated[
+        RuleIrCmp | RuleIrTest | RuleIrAnd | RuleIrOr | RuleIrNot, Field(title='RuleIrCond')
+    ]
+    """
+    A boolean condition. Exactly one node kind per object.
+    """
+
+
+AgentosContracts.model_rebuild()
+ProcessIr.model_rebuild()
+ProcessIrStep.model_rebuild()
+RuleIr.model_rebuild()
+RuleIrAnd.model_rebuild()
+RuleIrArith.model_rebuild()
+RuleIrCmp.model_rebuild()
+RuleIrDateAdd.model_rebuild()
+RuleIrDateAddArgs.model_rebuild()
+RuleIrDerive.model_rebuild()
+RuleIrDeriveSpec.model_rebuild()
+RuleIrDropRows.model_rebuild()
+RuleIrIf.model_rebuild()
+RuleIrKeepRows.model_rebuild()
+RuleIrMinMax.model_rebuild()
+RuleIrNot.model_rebuild()
+RuleIrOr.model_rebuild()
+RuleIrTest.model_rebuild()

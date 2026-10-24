@@ -255,7 +255,8 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
     # R-10 / REV3-7: a rule the composer held back as a question is a step NOT built — a
     # missing node. Always on (like the contract gate): activation waits until the person
     # answers it; notes and a map's list question never block (``open_rule_questions``).
-    held = open_rule_questions(sess.get("team_proposal"))
+    # The graph too (teach-compose-v2 D-6): a pending node holds even without its own card.
+    held = open_rule_questions(sess.get("team_proposal"), current_graph)
     if held:
         raise workflow_problem(
             "WORKFLOW_CONTRACT_INVALID",

@@ -58,6 +58,7 @@ from ._teams_gates import (
 # import path after the P6c-BE split (the symbols now live in sibling modules).
 from .routes_teams_propose import _analysis_input_hash  # noqa: F401 — chat_worker_tools, routes_intake, tests
 from .routes_teams_drafts import _hydrate_recording_bindings  # noqa: F401 — routes_workflows, _teams_trial_binding
+from services.runtime.ai.process_ir.version import stamp_new_session
 
 logger = logging.getLogger("agentos.api.routes_teams")
 
@@ -338,9 +339,8 @@ async def create_from_requirement(
         session_id = reanalyze_session_id
         store.update(session_id, name=team_name)
     else:
-        session_id = store.create_session(
-            tenant_id, owner=p.username, name=team_name,
-        )
+        session_id = store.create_session(tenant_id, owner=p.username, name=team_name)
+        stamp_new_session(store, session_id, tenant_id)  # teach-compose-v2 R-14: once
 
     if file:
         from .teams_storage import TeamsFileStorage

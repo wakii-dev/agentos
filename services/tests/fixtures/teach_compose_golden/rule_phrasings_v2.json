@@ -1,0 +1,4387 @@
+{
+ "_meta": {
+  "author": "independent author t1b (author B, khác tác giả golden v2 T-1a)",
+  "date": "2026-10-22",
+  "spec": "docs/specs/teach-compose-v2.html — R-2, R-11, R-16 (rule_phrasings_v2.json)",
+  "expectation_source": "spec §Requirements only (R-2 Rule IR vocabulary). Không đọc prompt, lược đồ IR, scorer hay golden.",
+  "run_date": "2026-10-22",
+  "how_to_use": "Mỗi mục: một câu tiếng Việt nói một quy tắc trên bảng columns/rows. Rule IR trích ra từ câu đó, biên dịch và chạy khô (run_date cố định nếu có) phải cho ra đúng expected_columns/expected_rows (so sánh không phụ thuộc thứ tự dòng với aggregate; giữ thứ tự với bước dòng; số so theo giá trị: 7.0 == 7). Cổng R-16: tỉ lệ đúng ≥ 0.9 (mean-of-3).",
+  "conventions": "Ngày ISO YYYY-MM-DD; hiệu hai ngày = số ngày nguyên; date_add theo ngày. 'trong 30 ngày tới' = run_date ≤ hạn ≤ run_date+30. '7 ngày gần nhất' = ngày ≥ run_date−7. aggregate: cột nhóm + một cột kết quả mang tên ghi trong expected_columns (tên cột kết quả do người chấm ánh xạ, giá trị phải khớp). rp26: 1% doanh số tính chia nguyên trên số chẵn trăm.",
+  "synthetic": "Toàn bộ mã/tên là bịa, không có PII.",
+  "count": 47
+ },
+ "phrasings": [
+  {
+   "id": "rp01",
+   "kind": "keep_rows",
+   "phrasing": "Chỉ lấy những phiếu đang ở trạng thái Đang xử lý.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "expected_rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ]
+   ]
+  },
+  {
+   "id": "rp02",
+   "kind": "drop_rows",
+   "phrasing": "Bỏ hết các phiếu đã đóng đi, còn lại giữ nguyên.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "expected_rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ]
+   ]
+  },
+  {
+   "id": "rp03",
+   "kind": "keep_rows",
+   "phrasing": "Lọc ra các phiếu ưu tiên Cao mà chưa đóng.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "expected_rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ]
+   ]
+  },
+  {
+   "id": "rp04",
+   "kind": "keep_rows",
+   "phrasing": "Giữ phiếu nào ưu tiên Cao hoặc thuộc nhóm Mạng.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "expected_rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ]
+  },
+  {
+   "id": "rp05",
+   "kind": "keep_rows",
+   "phrasing": "Chỉ xem các phiếu mở trong 7 ngày gần nhất tính đến hôm chạy.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "expected_rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "run_date": "2026-10-22"
+  },
+  {
+   "id": "rp06",
+   "kind": "keep_rows",
+   "phrasing": "Phiếu nào mở từ hơn 14 ngày trước mà vẫn chưa đóng thì lấy ra.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "expected_rows": [
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ]
+   ],
+   "run_date": "2026-10-22"
+  },
+  {
+   "id": "rp07",
+   "kind": "drop_rows",
+   "phrasing": "Mặt hàng nào tồn đầu, nhập và xuất đều bằng 0 thì loại khỏi danh sách.",
+   "columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000
+    ]
+   ],
+   "expected_columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "expected_rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000
+    ]
+   ]
+  },
+  {
+   "id": "rp08",
+   "kind": "keep_rows",
+   "phrasing": "Lấy các mã hàng có đơn giá từ 12 nghìn trở lên.",
+   "columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000
+    ]
+   ],
+   "expected_columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "expected_rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000
+    ]
+   ]
+  },
+  {
+   "id": "rp09",
+   "kind": "keep_rows",
+   "phrasing": "Chỉ giữ hàng ở Kho Bắc với Kho Nam, kho khác bỏ.",
+   "columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000
+    ]
+   ],
+   "expected_columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "expected_rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ]
+   ]
+  },
+  {
+   "id": "rp10",
+   "kind": "keep_rows",
+   "phrasing": "Vận đơn nào giao trễ so với ngày hẹn thì liệt kê ra.",
+   "columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày hẹn",
+    "Ngày giao",
+    "Trọng lượng kg"
+   ],
+   "rows": [
+    [
+     "VD-01",
+     "HN-HP",
+     "2026-10-10",
+     "2026-10-10",
+     2
+    ],
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5
+    ],
+    [
+     "VD-03",
+     "HCM-CT",
+     "2026-10-12",
+     "2026-10-12",
+     1
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10
+    ],
+    [
+     "VD-05",
+     "HCM-CT",
+     "2026-10-15",
+     "2026-10-15",
+     3
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4
+    ]
+   ],
+   "expected_columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày hẹn",
+    "Ngày giao",
+    "Trọng lượng kg"
+   ],
+   "expected_rows": [
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "rp11",
+   "kind": "keep_rows",
+   "phrasing": "Cần những kiện nặng trên 3 kg của tuyến HN-ĐN hoặc HN-HP.",
+   "columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày hẹn",
+    "Ngày giao",
+    "Trọng lượng kg"
+   ],
+   "rows": [
+    [
+     "VD-01",
+     "HN-HP",
+     "2026-10-10",
+     "2026-10-10",
+     2
+    ],
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5
+    ],
+    [
+     "VD-03",
+     "HCM-CT",
+     "2026-10-12",
+     "2026-10-12",
+     1
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10
+    ],
+    [
+     "VD-05",
+     "HCM-CT",
+     "2026-10-15",
+     "2026-10-15",
+     3
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4
+    ]
+   ],
+   "expected_columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày hẹn",
+    "Ngày giao",
+    "Trọng lượng kg"
+   ],
+   "expected_rows": [
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "rp12",
+   "kind": "drop_rows",
+   "phrasing": "Bỏ những học viên vắng từ 2 buổi trở lên.",
+   "columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng"
+   ],
+   "rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0
+    ]
+   ],
+   "expected_columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng"
+   ],
+   "expected_rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0
+    ]
+   ]
+  },
+  {
+   "id": "rp13",
+   "kind": "keep_rows",
+   "phrasing": "Lô thuốc nào còn hạn dùng nhưng sẽ hết hạn trong vòng 30 ngày tới thì giữ lại để cảnh báo.",
+   "columns": [
+    "Mã lô",
+    "Tên thuốc",
+    "Hạn dùng",
+    "Số lượng",
+    "Nhiệt độ bảo quản"
+   ],
+   "rows": [
+    [
+     "L-01",
+     "Vitamin C 500",
+     "2026-11-05",
+     40,
+     25
+    ],
+    [
+     "L-02",
+     "Men vi sinh",
+     "2027-03-01",
+     15,
+     6
+    ],
+    [
+     "L-03",
+     "Siro ho thảo dược",
+     "2026-10-30",
+     22,
+     25
+    ],
+    [
+     "L-04",
+     "Vắc xin mẫu A",
+     "2026-12-20",
+     8,
+     4
+    ],
+    [
+     "L-05",
+     "Nước muối sinh lý",
+     "2026-10-18",
+     60,
+     25
+    ],
+    [
+     "L-06",
+     "Kem bôi da",
+     "2027-06-15",
+     12,
+     9
+    ]
+   ],
+   "expected_columns": [
+    "Mã lô",
+    "Tên thuốc",
+    "Hạn dùng",
+    "Số lượng",
+    "Nhiệt độ bảo quản"
+   ],
+   "expected_rows": [
+    [
+     "L-01",
+     "Vitamin C 500",
+     "2026-11-05",
+     40,
+     25
+    ],
+    [
+     "L-03",
+     "Siro ho thảo dược",
+     "2026-10-30",
+     22,
+     25
+    ]
+   ],
+   "run_date": "2026-10-22"
+  },
+  {
+   "id": "rp14",
+   "kind": "drop_rows",
+   "phrasing": "Lô đã quá hạn dùng tính đến ngày chạy thì gạch đi.",
+   "columns": [
+    "Mã lô",
+    "Tên thuốc",
+    "Hạn dùng",
+    "Số lượng",
+    "Nhiệt độ bảo quản"
+   ],
+   "rows": [
+    [
+     "L-01",
+     "Vitamin C 500",
+     "2026-11-05",
+     40,
+     25
+    ],
+    [
+     "L-02",
+     "Men vi sinh",
+     "2027-03-01",
+     15,
+     6
+    ],
+    [
+     "L-03",
+     "Siro ho thảo dược",
+     "2026-10-30",
+     22,
+     25
+    ],
+    [
+     "L-04",
+     "Vắc xin mẫu A",
+     "2026-12-20",
+     8,
+     4
+    ],
+    [
+     "L-05",
+     "Nước muối sinh lý",
+     "2026-10-18",
+     60,
+     25
+    ],
+    [
+     "L-06",
+     "Kem bôi da",
+     "2027-06-15",
+     12,
+     9
+    ]
+   ],
+   "expected_columns": [
+    "Mã lô",
+    "Tên thuốc",
+    "Hạn dùng",
+    "Số lượng",
+    "Nhiệt độ bảo quản"
+   ],
+   "expected_rows": [
+    [
+     "L-01",
+     "Vitamin C 500",
+     "2026-11-05",
+     40,
+     25
+    ],
+    [
+     "L-02",
+     "Men vi sinh",
+     "2027-03-01",
+     15,
+     6
+    ],
+    [
+     "L-03",
+     "Siro ho thảo dược",
+     "2026-10-30",
+     22,
+     25
+    ],
+    [
+     "L-04",
+     "Vắc xin mẫu A",
+     "2026-12-20",
+     8,
+     4
+    ],
+    [
+     "L-06",
+     "Kem bôi da",
+     "2027-06-15",
+     12,
+     9
+    ]
+   ],
+   "run_date": "2026-10-22"
+  },
+  {
+   "id": "rp15",
+   "kind": "keep_rows",
+   "phrasing": "Chỉ quan tâm hàng bảo quản lạnh, tức nhiệt độ bảo quản trong khoảng 2 đến 8 độ.",
+   "columns": [
+    "Mã lô",
+    "Tên thuốc",
+    "Hạn dùng",
+    "Số lượng",
+    "Nhiệt độ bảo quản"
+   ],
+   "rows": [
+    [
+     "L-01",
+     "Vitamin C 500",
+     "2026-11-05",
+     40,
+     25
+    ],
+    [
+     "L-02",
+     "Men vi sinh",
+     "2027-03-01",
+     15,
+     6
+    ],
+    [
+     "L-03",
+     "Siro ho thảo dược",
+     "2026-10-30",
+     22,
+     25
+    ],
+    [
+     "L-04",
+     "Vắc xin mẫu A",
+     "2026-12-20",
+     8,
+     4
+    ],
+    [
+     "L-05",
+     "Nước muối sinh lý",
+     "2026-10-18",
+     60,
+     25
+    ],
+    [
+     "L-06",
+     "Kem bôi da",
+     "2027-06-15",
+     12,
+     9
+    ]
+   ],
+   "expected_columns": [
+    "Mã lô",
+    "Tên thuốc",
+    "Hạn dùng",
+    "Số lượng",
+    "Nhiệt độ bảo quản"
+   ],
+   "expected_rows": [
+    [
+     "L-02",
+     "Men vi sinh",
+     "2027-03-01",
+     15,
+     6
+    ],
+    [
+     "L-04",
+     "Vắc xin mẫu A",
+     "2026-12-20",
+     8,
+     4
+    ]
+   ]
+  },
+  {
+   "id": "rp16",
+   "kind": "keep_rows",
+   "phrasing": "Những cửa hàng không đạt chỉ tiêu (doanh số thấp hơn chỉ tiêu) thôi.",
+   "columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ],
+   "expected_columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "expected_rows": [
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ]
+  },
+  {
+   "id": "rp17",
+   "kind": "drop_rows",
+   "phrasing": "Loại kênh Online ra, chỉ để lại bán lẻ.",
+   "columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ],
+   "expected_columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "expected_rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ]
+  },
+  {
+   "id": "rp18",
+   "kind": "keep_rows",
+   "phrasing": "Lấy cửa hàng vùng Bắc có doanh số vượt 1 triệu.",
+   "columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ],
+   "expected_columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "expected_rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000
+    ]
+   ]
+  },
+  {
+   "id": "rp19",
+   "kind": "derive",
+   "phrasing": "Thêm cột Tồn cuối = Tồn đầu cộng Nhập trừ Xuất.",
+   "columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000
+    ]
+   ],
+   "expected_columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá",
+    "Tồn cuối"
+   ],
+   "expected_rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000,
+     100
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000,
+     0
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000,
+     0
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000,
+     180
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000,
+     100
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000,
+     20
+    ]
+   ]
+  },
+  {
+   "id": "rp20",
+   "kind": "derive",
+   "phrasing": "Tính Giá trị nhập bằng số lượng nhập nhân đơn giá, để ở cột mới.",
+   "columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000
+    ]
+   ],
+   "expected_columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá",
+    "Giá trị nhập"
+   ],
+   "expected_rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000,
+     450000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000,
+     0
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000,
+     80000
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000,
+     0
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000,
+     480000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000,
+     750000
+    ]
+   ]
+  },
+  {
+   "id": "rp21",
+   "kind": "derive",
+   "phrasing": "Thêm cột Số ngày trễ = ngày giao trừ ngày hẹn; giao đúng hẹn thì là 0.",
+   "columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày hẹn",
+    "Ngày giao",
+    "Trọng lượng kg"
+   ],
+   "rows": [
+    [
+     "VD-01",
+     "HN-HP",
+     "2026-10-10",
+     "2026-10-10",
+     2
+    ],
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5
+    ],
+    [
+     "VD-03",
+     "HCM-CT",
+     "2026-10-12",
+     "2026-10-12",
+     1
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10
+    ],
+    [
+     "VD-05",
+     "HCM-CT",
+     "2026-10-15",
+     "2026-10-15",
+     3
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4
+    ]
+   ],
+   "expected_columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày hẹn",
+    "Ngày giao",
+    "Trọng lượng kg",
+    "Số ngày trễ"
+   ],
+   "expected_rows": [
+    [
+     "VD-01",
+     "HN-HP",
+     "2026-10-10",
+     "2026-10-10",
+     2,
+     0
+    ],
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5,
+     3
+    ],
+    [
+     "VD-03",
+     "HCM-CT",
+     "2026-10-12",
+     "2026-10-12",
+     1,
+     0
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10,
+     2
+    ],
+    [
+     "VD-05",
+     "HCM-CT",
+     "2026-10-15",
+     "2026-10-15",
+     3,
+     0
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4,
+     4
+    ]
+   ]
+  },
+  {
+   "id": "rp22",
+   "kind": "derive",
+   "phrasing": "Phí vận chuyển tính theo công thức 15.000 đồng cố định cộng 12.000 đồng mỗi kg.",
+   "columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày hẹn",
+    "Ngày giao",
+    "Trọng lượng kg"
+   ],
+   "rows": [
+    [
+     "VD-01",
+     "HN-HP",
+     "2026-10-10",
+     "2026-10-10",
+     2
+    ],
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5
+    ],
+    [
+     "VD-03",
+     "HCM-CT",
+     "2026-10-12",
+     "2026-10-12",
+     1
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10
+    ],
+    [
+     "VD-05",
+     "HCM-CT",
+     "2026-10-15",
+     "2026-10-15",
+     3
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4
+    ]
+   ],
+   "expected_columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày hẹn",
+    "Ngày giao",
+    "Trọng lượng kg",
+    "Phí vận chuyển"
+   ],
+   "expected_rows": [
+    [
+     "VD-01",
+     "HN-HP",
+     "2026-10-10",
+     "2026-10-10",
+     2,
+     39000
+    ],
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5,
+     75000
+    ],
+    [
+     "VD-03",
+     "HCM-CT",
+     "2026-10-12",
+     "2026-10-12",
+     1,
+     27000
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10,
+     135000
+    ],
+    [
+     "VD-05",
+     "HCM-CT",
+     "2026-10-15",
+     "2026-10-15",
+     3,
+     51000
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4,
+     63000
+    ]
+   ]
+  },
+  {
+   "id": "rp23",
+   "kind": "derive",
+   "phrasing": "Gắn cột Xếp loại: điểm từ 8 trở lên là Đạt, dưới 8 là Chưa đạt.",
+   "columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng"
+   ],
+   "rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0
+    ]
+   ],
+   "expected_columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng",
+    "Xếp loại"
+   ],
+   "expected_rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0,
+     "Đạt"
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2,
+     "Chưa đạt"
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1,
+     "Đạt"
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0,
+     "Đạt"
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3,
+     "Chưa đạt"
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0,
+     "Đạt"
+    ]
+   ]
+  },
+  {
+   "id": "rp24",
+   "kind": "derive",
+   "phrasing": "Phân loại học viên: điểm từ 9 là Giỏi, từ 7 đến dưới 9 là Khá, còn lại là Cần bồi dưỡng.",
+   "columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng"
+   ],
+   "rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0
+    ]
+   ],
+   "expected_columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng",
+    "Phân loại"
+   ],
+   "expected_rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0,
+     "Khá"
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2,
+     "Cần bồi dưỡng"
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1,
+     "Giỏi"
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0,
+     "Khá"
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3,
+     "Cần bồi dưỡng"
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0,
+     "Giỏi"
+    ]
+   ]
+  },
+  {
+   "id": "rp25",
+   "kind": "derive",
+   "phrasing": "Điểm sau trừ: lấy điểm trừ 1 cho mỗi buổi vắng nhưng không được âm.",
+   "columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng"
+   ],
+   "rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0
+    ]
+   ],
+   "expected_columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng",
+    "Điểm sau trừ"
+   ],
+   "expected_rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0,
+     8.5
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2,
+     4.0
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1,
+     8.0
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0,
+     8.0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3,
+     0.5
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0,
+     10.0
+    ]
+   ]
+  },
+  {
+   "id": "rp26",
+   "kind": "derive",
+   "phrasing": "Thưởng cửa hàng = 1% doanh số, tối đa 15.000 đồng.",
+   "columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ],
+   "expected_columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu",
+    "Thưởng"
+   ],
+   "expected_rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000,
+     12000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000,
+     8000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000,
+     15000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000,
+     4000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000,
+     15000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000,
+     9000
+    ]
+   ]
+  },
+  {
+   "id": "rp27",
+   "kind": "derive",
+   "phrasing": "Thêm cột Phần vượt = doanh số trừ chỉ tiêu, nếu không vượt thì ghi 0.",
+   "columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ],
+   "expected_columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu",
+    "Phần vượt"
+   ],
+   "expected_rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000,
+     200000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000,
+     0
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000,
+     0
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000,
+     0
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000,
+     400000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000,
+     0
+    ]
+   ]
+  },
+  {
+   "id": "rp28",
+   "kind": "derive",
+   "phrasing": "Ngày kiểm tra lại = ngày mở phiếu cộng thêm 5 ngày.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý",
+    "Ngày kiểm tra lại"
+   ],
+   "expected_rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng",
+     "2026-10-25"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm",
+     "2026-10-08"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng",
+     "2026-10-16"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng",
+     "2026-10-26"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm",
+     "2026-10-03"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng",
+     "2026-10-21"
+    ]
+   ]
+  },
+  {
+   "id": "rp29",
+   "kind": "derive",
+   "phrasing": "Thêm cột Tuổi phiếu = số ngày từ ngày mở đến ngày chạy.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý",
+    "Tuổi phiếu"
+   ],
+   "expected_rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng",
+     2
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm",
+     19
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng",
+     11
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng",
+     1
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm",
+     24
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng",
+     6
+    ]
+   ],
+   "run_date": "2026-10-22"
+  },
+  {
+   "id": "rp30",
+   "kind": "derive",
+   "phrasing": "Số ngày còn hạn = hạn dùng trừ ngày chạy, lô hết hạn rồi thì để 0.",
+   "columns": [
+    "Mã lô",
+    "Tên thuốc",
+    "Hạn dùng",
+    "Số lượng",
+    "Nhiệt độ bảo quản"
+   ],
+   "rows": [
+    [
+     "L-01",
+     "Vitamin C 500",
+     "2026-11-05",
+     40,
+     25
+    ],
+    [
+     "L-02",
+     "Men vi sinh",
+     "2027-03-01",
+     15,
+     6
+    ],
+    [
+     "L-03",
+     "Siro ho thảo dược",
+     "2026-10-30",
+     22,
+     25
+    ],
+    [
+     "L-04",
+     "Vắc xin mẫu A",
+     "2026-12-20",
+     8,
+     4
+    ],
+    [
+     "L-05",
+     "Nước muối sinh lý",
+     "2026-10-18",
+     60,
+     25
+    ],
+    [
+     "L-06",
+     "Kem bôi da",
+     "2027-06-15",
+     12,
+     9
+    ]
+   ],
+   "expected_columns": [
+    "Mã lô",
+    "Tên thuốc",
+    "Hạn dùng",
+    "Số lượng",
+    "Nhiệt độ bảo quản",
+    "Số ngày còn hạn"
+   ],
+   "expected_rows": [
+    [
+     "L-01",
+     "Vitamin C 500",
+     "2026-11-05",
+     40,
+     25,
+     14
+    ],
+    [
+     "L-02",
+     "Men vi sinh",
+     "2027-03-01",
+     15,
+     6,
+     130
+    ],
+    [
+     "L-03",
+     "Siro ho thảo dược",
+     "2026-10-30",
+     22,
+     25,
+     8
+    ],
+    [
+     "L-04",
+     "Vắc xin mẫu A",
+     "2026-12-20",
+     8,
+     4,
+     59
+    ],
+    [
+     "L-05",
+     "Nước muối sinh lý",
+     "2026-10-18",
+     60,
+     25,
+     0
+    ],
+    [
+     "L-06",
+     "Kem bôi da",
+     "2027-06-15",
+     12,
+     9,
+     236
+    ]
+   ],
+   "run_date": "2026-10-22"
+  },
+  {
+   "id": "rp31",
+   "kind": "derive",
+   "phrasing": "Cột Đạt chỉ tiêu ghi Có nếu doanh số lớn hơn hoặc bằng chỉ tiêu, ngược lại ghi Không.",
+   "columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ],
+   "expected_columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu",
+    "Đạt chỉ tiêu"
+   ],
+   "expected_rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000,
+     "Có"
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000,
+     "Không"
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000,
+     "Có"
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000,
+     "Không"
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000,
+     "Có"
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000,
+     "Không"
+    ]
+   ]
+  },
+  {
+   "id": "rp32",
+   "kind": "derive",
+   "phrasing": "Ép điểm về thang 5 đến 9: dưới 5 thì tính là 5, trên 9 thì tính là 9.",
+   "columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng"
+   ],
+   "rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0
+    ]
+   ],
+   "expected_columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng",
+    "Điểm quy đổi"
+   ],
+   "expected_rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0,
+     8.5
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2,
+     6.0
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1,
+     9
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0,
+     8.0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3,
+     5
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "id": "rp33",
+   "kind": "select_columns",
+   "phrasing": "Chỉ cần ba cột Mã phiếu, Ưu tiên và Trạng thái thôi.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái"
+   ],
+   "expected_rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng"
+    ]
+   ]
+  },
+  {
+   "id": "rp34",
+   "kind": "rename",
+   "phrasing": "Đổi tên cột Mã NV thành Mã nhân viên.",
+   "columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng"
+   ],
+   "rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0
+    ]
+   ],
+   "expected_columns": [
+    "Mã nhân viên",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng"
+   ],
+   "expected_rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0
+    ]
+   ]
+  },
+  {
+   "id": "rp35",
+   "kind": "rename",
+   "phrasing": "Cột Ngày hẹn gọi lại là Ngày cam kết, cột Ngày giao gọi là Ngày thực giao.",
+   "columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày hẹn",
+    "Ngày giao",
+    "Trọng lượng kg"
+   ],
+   "rows": [
+    [
+     "VD-01",
+     "HN-HP",
+     "2026-10-10",
+     "2026-10-10",
+     2
+    ],
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5
+    ],
+    [
+     "VD-03",
+     "HCM-CT",
+     "2026-10-12",
+     "2026-10-12",
+     1
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10
+    ],
+    [
+     "VD-05",
+     "HCM-CT",
+     "2026-10-15",
+     "2026-10-15",
+     3
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4
+    ]
+   ],
+   "expected_columns": [
+    "Mã vận đơn",
+    "Tuyến",
+    "Ngày cam kết",
+    "Ngày thực giao",
+    "Trọng lượng kg"
+   ],
+   "expected_rows": [
+    [
+     "VD-01",
+     "HN-HP",
+     "2026-10-10",
+     "2026-10-10",
+     2
+    ],
+    [
+     "VD-02",
+     "HN-ĐN",
+     "2026-10-11",
+     "2026-10-14",
+     5
+    ],
+    [
+     "VD-03",
+     "HCM-CT",
+     "2026-10-12",
+     "2026-10-12",
+     1
+    ],
+    [
+     "VD-04",
+     "HN-HP",
+     "2026-10-13",
+     "2026-10-15",
+     10
+    ],
+    [
+     "VD-05",
+     "HCM-CT",
+     "2026-10-15",
+     "2026-10-15",
+     3
+    ],
+    [
+     "VD-06",
+     "HN-ĐN",
+     "2026-10-16",
+     "2026-10-20",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "rp36",
+   "kind": "dedupe",
+   "phrasing": "Mã đơn bị lặp thì chỉ giữ dòng xuất hiện đầu tiên.",
+   "columns": [
+    "Mã đơn",
+    "Khách",
+    "Số lượng",
+    "Kênh"
+   ],
+   "rows": [
+    [
+     "DH-1",
+     "KH-A",
+     2,
+     "Online"
+    ],
+    [
+     "DH-2",
+     "KH-B",
+     1,
+     "Bán lẻ"
+    ],
+    [
+     "DH-1",
+     "KH-A",
+     2,
+     "Online"
+    ],
+    [
+     "DH-3",
+     "KH-C",
+     5,
+     "Online"
+    ],
+    [
+     "DH-2",
+     "KH-B",
+     3,
+     "Bán lẻ"
+    ],
+    [
+     "DH-4",
+     "KH-A",
+     1,
+     "Bán lẻ"
+    ]
+   ],
+   "expected_columns": [
+    "Mã đơn",
+    "Khách",
+    "Số lượng",
+    "Kênh"
+   ],
+   "expected_rows": [
+    [
+     "DH-1",
+     "KH-A",
+     2,
+     "Online"
+    ],
+    [
+     "DH-2",
+     "KH-B",
+     1,
+     "Bán lẻ"
+    ],
+    [
+     "DH-3",
+     "KH-C",
+     5,
+     "Online"
+    ],
+    [
+     "DH-4",
+     "KH-A",
+     1,
+     "Bán lẻ"
+    ]
+   ]
+  },
+  {
+   "id": "rp37",
+   "kind": "dedupe",
+   "phrasing": "Xoá các dòng trùng hoàn toàn (giống nhau mọi cột).",
+   "columns": [
+    "Mã đơn",
+    "Khách",
+    "Số lượng",
+    "Kênh"
+   ],
+   "rows": [
+    [
+     "DH-1",
+     "KH-A",
+     2,
+     "Online"
+    ],
+    [
+     "DH-2",
+     "KH-B",
+     1,
+     "Bán lẻ"
+    ],
+    [
+     "DH-1",
+     "KH-A",
+     2,
+     "Online"
+    ],
+    [
+     "DH-3",
+     "KH-C",
+     5,
+     "Online"
+    ],
+    [
+     "DH-2",
+     "KH-B",
+     3,
+     "Bán lẻ"
+    ],
+    [
+     "DH-4",
+     "KH-A",
+     1,
+     "Bán lẻ"
+    ]
+   ],
+   "expected_columns": [
+    "Mã đơn",
+    "Khách",
+    "Số lượng",
+    "Kênh"
+   ],
+   "expected_rows": [
+    [
+     "DH-1",
+     "KH-A",
+     2,
+     "Online"
+    ],
+    [
+     "DH-2",
+     "KH-B",
+     1,
+     "Bán lẻ"
+    ],
+    [
+     "DH-3",
+     "KH-C",
+     5,
+     "Online"
+    ],
+    [
+     "DH-2",
+     "KH-B",
+     3,
+     "Bán lẻ"
+    ],
+    [
+     "DH-4",
+     "KH-A",
+     1,
+     "Bán lẻ"
+    ]
+   ]
+  },
+  {
+   "id": "rp38",
+   "kind": "normalize",
+   "phrasing": "Mã cửa hàng bỏ các số 0 ở đầu đi.",
+   "columns": [
+    "Mã cửa hàng",
+    "Tên kho",
+    "Số lượng"
+   ],
+   "rows": [
+    [
+     "00125",
+     " kho bắc ",
+     4
+    ],
+    [
+     "0098",
+     "Kho Nam",
+     7
+    ],
+    [
+     "300",
+     "kho trung",
+     2
+    ],
+    [
+     "0007",
+     " Kho Bắc",
+     9
+    ],
+    [
+     "1200",
+     "KHO NAM ",
+     1
+    ]
+   ],
+   "expected_columns": [
+    "Mã cửa hàng",
+    "Tên kho",
+    "Số lượng"
+   ],
+   "expected_rows": [
+    [
+     "125",
+     " kho bắc ",
+     4
+    ],
+    [
+     "98",
+     "Kho Nam",
+     7
+    ],
+    [
+     "300",
+     "kho trung",
+     2
+    ],
+    [
+     "7",
+     " Kho Bắc",
+     9
+    ],
+    [
+     "1200",
+     "KHO NAM ",
+     1
+    ]
+   ],
+   "note": "R-2: strip_leading_zeros phải được nhận hoặc bị từ chối có tên (không rơi im lặng)."
+  },
+  {
+   "id": "rp39",
+   "kind": "normalize",
+   "phrasing": "Tên kho bỏ khoảng trắng thừa hai đầu và viết hoa toàn bộ.",
+   "columns": [
+    "Mã cửa hàng",
+    "Tên kho",
+    "Số lượng"
+   ],
+   "rows": [
+    [
+     "00125",
+     " kho bắc ",
+     4
+    ],
+    [
+     "0098",
+     "Kho Nam",
+     7
+    ],
+    [
+     "300",
+     "kho trung",
+     2
+    ],
+    [
+     "0007",
+     " Kho Bắc",
+     9
+    ],
+    [
+     "1200",
+     "KHO NAM ",
+     1
+    ]
+   ],
+   "expected_columns": [
+    "Mã cửa hàng",
+    "Tên kho",
+    "Số lượng"
+   ],
+   "expected_rows": [
+    [
+     "00125",
+     "KHO BẮC",
+     4
+    ],
+    [
+     "0098",
+     "KHO NAM",
+     7
+    ],
+    [
+     "300",
+     "KHO TRUNG",
+     2
+    ],
+    [
+     "0007",
+     "KHO BẮC",
+     9
+    ],
+    [
+     "1200",
+     "KHO NAM",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "rp40",
+   "kind": "aggregate",
+   "phrasing": "Cộng tổng số lượng xuất theo từng kho.",
+   "columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000
+    ]
+   ],
+   "expected_columns": [
+    "Kho",
+    "Tổng xuất"
+   ],
+   "expected_rows": [
+    [
+     "Kho Bắc",
+     105
+    ],
+    [
+     "Kho Nam",
+     20
+    ],
+    [
+     "Kho Trung",
+     125
+    ]
+   ]
+  },
+  {
+   "id": "rp41",
+   "kind": "aggregate",
+   "phrasing": "Đếm xem mỗi mức ưu tiên có bao nhiêu phiếu.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Ưu tiên",
+    "Số phiếu"
+   ],
+   "expected_rows": [
+    [
+     "Cao",
+     3
+    ],
+    [
+     "Thấp",
+     2
+    ],
+    [
+     "Trung bình",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "rp42",
+   "kind": "aggregate",
+   "phrasing": "Điểm trung bình của từng khoá học.",
+   "columns": [
+    "Mã NV",
+    "Khoá học",
+    "Điểm",
+    "Số buổi vắng"
+   ],
+   "rows": [
+    [
+     "NV01",
+     "An toàn lao động",
+     8.5,
+     0
+    ],
+    [
+     "NV02",
+     "An toàn lao động",
+     6.0,
+     2
+    ],
+    [
+     "NV03",
+     "Kỹ năng bán hàng",
+     9.0,
+     1
+    ],
+    [
+     "NV04",
+     "Kỹ năng bán hàng",
+     8.0,
+     0
+    ],
+    [
+     "NV05",
+     "An toàn lao động",
+     3.5,
+     3
+    ],
+    [
+     "NV06",
+     "Kỹ năng bán hàng",
+     10.0,
+     0
+    ]
+   ],
+   "expected_columns": [
+    "Khoá học",
+    "Điểm trung bình"
+   ],
+   "expected_rows": [
+    [
+     "An toàn lao động",
+     6.0
+    ],
+    [
+     "Kỹ năng bán hàng",
+     9.0
+    ]
+   ]
+  },
+  {
+   "id": "rp43",
+   "kind": "aggregate",
+   "phrasing": "Mỗi vùng lấy doanh số cao nhất.",
+   "columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ],
+   "expected_columns": [
+    "Vùng",
+    "Doanh số cao nhất"
+   ],
+   "expected_rows": [
+    [
+     "Bắc",
+     1500000
+    ],
+    [
+     "Nam",
+     2000000
+    ],
+    [
+     "Trung",
+     400000
+    ]
+   ]
+  },
+  {
+   "id": "rp44",
+   "kind": "steps",
+   "phrasing": "Bỏ phiếu đã đóng trước, rồi đếm số phiếu còn lại theo nhóm xử lý.",
+   "columns": [
+    "Mã phiếu",
+    "Ưu tiên",
+    "Trạng thái",
+    "Ngày mở",
+    "Nhóm xử lý"
+   ],
+   "rows": [
+    [
+     "PH-101",
+     "Cao",
+     "Đang xử lý",
+     "2026-10-20",
+     "Mạng"
+    ],
+    [
+     "PH-102",
+     "Thấp",
+     "Đã đóng",
+     "2026-10-03",
+     "Phần mềm"
+    ],
+    [
+     "PH-103",
+     "Trung bình",
+     "Đang xử lý",
+     "2026-10-11",
+     "Phần cứng"
+    ],
+    [
+     "PH-104",
+     "Cao",
+     "Mới",
+     "2026-10-21",
+     "Mạng"
+    ],
+    [
+     "PH-105",
+     "Thấp",
+     "Đang xử lý",
+     "2026-09-28",
+     "Phần mềm"
+    ],
+    [
+     "PH-106",
+     "Cao",
+     "Đã đóng",
+     "2026-10-16",
+     "Phần cứng"
+    ]
+   ],
+   "expected_columns": [
+    "Nhóm xử lý",
+    "Số phiếu"
+   ],
+   "expected_rows": [
+    [
+     "Mạng",
+     2
+    ],
+    [
+     "Phần cứng",
+     1
+    ],
+    [
+     "Phần mềm",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "rp45",
+   "kind": "steps",
+   "phrasing": "Tính Tồn cuối = Tồn đầu + Nhập − Xuất, sau đó chỉ giữ mặt hàng có tồn cuối dưới 50 để đặt thêm.",
+   "columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá"
+   ],
+   "rows": [
+    [
+     "HH001",
+     "Kho Bắc",
+     120,
+     30,
+     50,
+     15000
+    ],
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000
+    ],
+    [
+     "HH004",
+     "Kho Trung",
+     300,
+     0,
+     120,
+     5000
+    ],
+    [
+     "HH005",
+     "Kho Nam",
+     80,
+     40,
+     20,
+     12000
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000
+    ]
+   ],
+   "expected_columns": [
+    "Mã hàng",
+    "Kho",
+    "Tồn đầu",
+    "Nhập",
+    "Xuất",
+    "Đơn giá",
+    "Tồn cuối"
+   ],
+   "expected_rows": [
+    [
+     "HH002",
+     "Kho Nam",
+     0,
+     0,
+     0,
+     22000,
+     0
+    ],
+    [
+     "HH003",
+     "Kho Bắc",
+     45,
+     10,
+     55,
+     8000,
+     0
+    ],
+    [
+     "HH006",
+     "Kho Trung",
+     0,
+     25,
+     5,
+     30000,
+     20
+    ]
+   ]
+  },
+  {
+   "id": "rp46",
+   "kind": "steps",
+   "phrasing": "Lọc kênh Bán lẻ, rồi cộng doanh số theo vùng.",
+   "columns": [
+    "Cửa hàng",
+    "Vùng",
+    "Kênh",
+    "Doanh số",
+    "Chỉ tiêu"
+   ],
+   "rows": [
+    [
+     "CH-001",
+     "Bắc",
+     "Bán lẻ",
+     1200000,
+     1000000
+    ],
+    [
+     "CH-002",
+     "Nam",
+     "Online",
+     800000,
+     1000000
+    ],
+    [
+     "CH-003",
+     "Bắc",
+     "Online",
+     1500000,
+     1500000
+    ],
+    [
+     "CH-004",
+     "Trung",
+     "Bán lẻ",
+     400000,
+     800000
+    ],
+    [
+     "CH-005",
+     "Nam",
+     "Bán lẻ",
+     2000000,
+     1600000
+    ],
+    [
+     "CH-006",
+     "Bắc",
+     "Bán lẻ",
+     900000,
+     1200000
+    ]
+   ],
+   "expected_columns": [
+    "Vùng",
+    "Tổng doanh số"
+   ],
+   "expected_rows": [
+    [
+     "Bắc",
+     2100000
+    ],
+    [
+     "Trung",
+     400000
+    ],
+    [
+     "Nam",
+     2000000
+    ]
+   ]
+  },
+  {
+   "id": "rp47",
+   "kind": "steps",
+   "phrasing": "Bỏ trùng theo Mã đơn (giữ dòng đầu), xong cộng số lượng theo kênh.",
+   "columns": [
+    "Mã đơn",
+    "Khách",
+    "Số lượng",
+    "Kênh"
+   ],
+   "rows": [
+    [
+     "DH-1",
+     "KH-A",
+     2,
+     "Online"
+    ],
+    [
+     "DH-2",
+     "KH-B",
+     1,
+     "Bán lẻ"
+    ],
+    [
+     "DH-1",
+     "KH-A",
+     2,
+     "Online"
+    ],
+    [
+     "DH-3",
+     "KH-C",
+     5,
+     "Online"
+    ],
+    [
+     "DH-2",
+     "KH-B",
+     3,
+     "Bán lẻ"
+    ],
+    [
+     "DH-4",
+     "KH-A",
+     1,
+     "Bán lẻ"
+    ]
+   ],
+   "expected_columns": [
+    "Kênh",
+    "Tổng số lượng"
+   ],
+   "expected_rows": [
+    [
+     "Online",
+     7
+    ],
+    [
+     "Bán lẻ",
+     2
+    ]
+   ]
+  }
+ ]
+}

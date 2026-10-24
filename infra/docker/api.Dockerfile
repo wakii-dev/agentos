@@ -48,6 +48,8 @@ RUN PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers playwright install chromium --with
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 
 COPY services /app/services
+# Process IR / Rule IR JSON Schemas are read at runtime (spec teach-compose-v2 T-4/T-5).
+COPY contracts/schemas /app/contracts/schemas
 COPY templates /app/templates
 COPY policies /app/policies
 COPY scripts /app/scripts

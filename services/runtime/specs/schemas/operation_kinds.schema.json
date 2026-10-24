@@ -27,7 +27,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize"]
+          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize", "select"]
         }
       },
       "allOf": [
@@ -67,6 +67,30 @@
         {
           "if": { "properties": { "type": { "const": "fill" } } },
           "then": { "required": ["field"], "properties": { "field": { "$ref": "#/$defs/fieldName" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "select" } } },
+          "then": {
+            "description": "Keep ONLY the listed columns, in the listed order (operations/transform.py::_select); an entry is a column name or {field, as} to rename it. Absent column / duplicate output name fail closed at run time.",
+            "required": ["columns"],
+            "properties": {
+              "columns": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/fieldName" },
+                    {
+                      "type": "object",
+                      "required": ["field"],
+                      "properties": { "field": { "$ref": "#/$defs/fieldName" }, "as": { "$ref": "#/$defs/fieldName" } },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
         },
         {
           "if": { "properties": { "type": { "const": "normalize" } } },
@@ -363,7 +387,7 @@
         "columns": { "type": "array", "items": { "$ref": "#/$defs/fieldName" } },
         "column_map": {
           "type": "array",
-          "description": "Output-schema columns built at the report on the final frame: {as, from} copies/renames a real column, {as, value} is a constant, {as, row_number} is a running number from that int (e.g. STT). Applied before `columns` selects/orders.",
+          "description": "Output-schema columns built at the report on the final frame: {as, from} copies/renames a real column, {as, value} is a constant, {as, row_number} is a running number from that int (e.g. STT); {as, from, map} also words the copied values (e.g. a reconcile status match → khớp; an unlisted value stays). Applied before `columns` selects/orders.",
           "items": {
             "type": "object",
             "required": ["as"],
@@ -371,8 +395,14 @@
               "as": { "$ref": "#/$defs/fieldName" },
               "from": { "$ref": "#/$defs/fieldName" },
               "value": { "type": ["string", "number", "boolean"] },
-              "row_number": { "type": "integer" }
+              "row_number": { "type": "integer" },
+              "map": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": { "type": ["string", "number", "boolean"] }
+              }
             },
+            "dependentRequired": { "map": ["from"] },
             "oneOf": [{ "required": ["from"] }, { "required": ["value"] }, { "required": ["row_number"] }],
             "additionalProperties": false
           }

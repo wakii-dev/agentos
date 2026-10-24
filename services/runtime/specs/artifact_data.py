@@ -354,6 +354,7 @@ def load_download_frame(
     step_id: str | None = None,
     sheet: str | None = None,
     sheet_pattern: str | None = None,
+    dtype: "type | str | None" = None,
 ) -> "pd.DataFrame | dict":
     """Read a downloaded object from MinIO and parse it into a DataFrame.
 
@@ -374,6 +375,8 @@ def load_download_frame(
     ``trial_recording._test_run_fetch_data``) passes a bound so a large portal export
     (e.g. a ~600 MB monthly CSV) is sampled, not parsed 16× in full by the robust
     reader's encoding×delimiter detection grid — which would OOM/timeout the trial.
+    ``dtype=str`` is the robust readers' text mode (cells as written; the run default
+    ``None`` keeps native dtypes).
 
     Fail-CLOSED: an unknown/unparseable type raises
     :class:`~services.runtime.operations.base.OperationError`; it never returns an
@@ -401,7 +404,7 @@ def load_download_frame(
     # pandas read), and a run/step scope to spill under. Below the size threshold (or if
     # the large read can't run) it transparently reads the SAME bytes as a full frame
     # (parity). ``.zip`` / json / excel keep the existing bytes path unchanged.
-    if kind in ("csv", "tsv") and max_rows is None and run_id and step_id:
+    if kind in ("csv", "tsv") and max_rows is None and run_id and step_id and dtype is None:
         return _read_csv_run_path(store, key, kind, run_id=run_id, step_id=step_id)
 
     body, obj_content_type = resolve_artifact_bytes(store, key)
@@ -430,7 +433,7 @@ def load_download_frame(
             # ';'-delimited file. ``kind`` already told us it's tabular; ``read_csv_robust``
             # picks the real delimiter (the ``_kind_for`` csv/tsv split is only a dispatch
             # hint, not a hard delimiter contract).
-            return read_csv_robust(body, max_rows=max_rows)
+            return read_csv_robust(body, max_rows=max_rows, dtype=dtype)
         if kind == "excel":
             # calamine + header-row detection, consistent with the api excel readers — on the
             # CONFIGURED sheet (spec excel-multi-sheet-selection R-6/R-7): a missing sheet is
@@ -440,9 +443,11 @@ def load_download_frame(
             sheet_name = resolve_workbook_sheet(
                 body, sheet=sheet, pattern=sheet_pattern, label=PurePosixPath(dispatch_key).name,
             )
-            return read_excel_robust(body, max_rows=max_rows, sheet_name=sheet_name)
+            return read_excel_robust(body, max_rows=max_rows, sheet_name=sheet_name, dtype=dtype)
         if kind == "json":
             frame = _parse_json_bytes(body)
+            if dtype is not None:  # text mode: every present cell as text, gaps stay NaN
+                frame = frame.where(frame.isna(), frame.astype(str))
             return frame.head(max_rows) if max_rows is not None else frame
     except OperationError:
         raise

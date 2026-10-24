@@ -2877,6 +2877,116 @@ class TeachTeamProposal(BaseModel):
     fold_proposals: list[MapFoldProposal] | None = None
 
 
+class TeachLessonEnvelope(BaseModel):
+    """
+    `data` = the LoopView, mirrored as a free-form object: its owner is
+    `contracts/schemas/teach-skill-loop.schema.json` (root type `TeachSkillLoop`,
+    spec teach-compose-v2 D-29), validated there and in the API tests.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: bool
+    data: dict[str, Any]
+
+
+class Error1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    code: str
+    detail: str | None = None
+
+
+class Detail1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    error: str
+    code: str
+    message_vi: str
+    errors: list[Error1]
+    question: dict[str, Any] | None = None
+    letters: list[str] | None = None
+
+
+class TeachLessonError(BaseModel):
+    """
+    A named lesson refusal: `{"detail": {"error": CODE, "code": CODE, "message_vi", "errors":
+    [{"code", "detail"}], "question"?, "letters"?}}` (`question` = the split-the-skill question
+    of `CONTEXT_BUDGET_EXCEEDED`; `letters` = the skills a wiring check names).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    detail: Detail1
+
+
+class TeachLessonVersionBody(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    expect_version: Annotated[int, Field(ge=0)]
+    """
+    The LoopView's `draft_version`; another write first ⇒ `409 DRAFT_VERSION_STALE`.
+    """
+
+
+class TeachLessonLockBody(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    expect_version: Annotated[int, Field(ge=0)]
+    test_digest: Annotated[str, Field(max_length=128, min_length=1)]
+    confirm_no_effect: bool | None = None
+    """
+    The teacher confirms a `no_effect` test (no sample row is affected).
+    """
+
+
+class TeachLessonCorrectBody(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    text: Annotated[str, Field(max_length=4000, min_length=1)]
+
+
+class TeachLessonWiringBody(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    text: Annotated[str | None, Field(max_length=4000)] = None
+    """
+    The teacher's wiring sentence; `null` = Tím proposes it from the IR.
+    """
+
+
+class TeachLessonWiringConfirmBody(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    expect_version: Annotated[int, Field(ge=0)]
+    proposal_digest: Annotated[str, Field(max_length=128, min_length=1)]
+
+
+class TeachLessonExamBody(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    expected_upload_id: Annotated[str, Field(pattern='^up_[0-9a-f]{16}$')]
+    """
+    An `upload_id` of `POST /uploads` made by the caller (not bound to the session).
+    """
+    keys: Annotated[list[str] | None, Field(max_length=20)] = None
+    """
+    The columns that identify one row; empty ⇒ the exam asks "Cột nào xác định một dòng?".
+    """
+
+
 class AcceptMapFold(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
@@ -5938,7 +6048,7 @@ class Counts(BaseModel):
     failed: int | None = None
 
 
-class Error1(BaseModel):
+class Error2(BaseModel):
     message: str | None = None
 
 
@@ -5962,7 +6072,7 @@ class KbSourceSyncRun(BaseModel):
     """
     Per-record outcome counts; empty until the run finishes.
     """
-    errors: list[Error1]
+    errors: list[Error2]
     """
     Up to 50 per-record / dispatch errors.
     """
@@ -6172,6 +6282,33 @@ class KbSetting(BaseModel):
     The unparseable stored text when `source` is `invalid`.
     """
     error: str | None
+
+
+class TeachLessonSettings(BaseModel):
+    """
+    A tenant's lesson budget; each row has the typed-setting shape of `KbSetting`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    settings: list[KbSetting]
+
+
+class TeachLessonSettingWrite(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    key: str
+    """
+    Registry key, e.g. `teach.lesson.token_budget`.
+    """
+    value: int | None
+    """
+    `null` removes the override.
+    """
 
 
 class KbSettingList(BaseModel):

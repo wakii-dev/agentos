@@ -68,6 +68,27 @@ def test_notes_and_map_list_question_never_block(client, auth_headers):
     assert resp.json()["data"]["workflow_id"]
 
 
+def test_pending_node_without_a_card_refuses_activation(client, auth_headers):
+    """teach-compose-v2 D-6: the server gate reads the GRAPH too — a pending node holds
+    activation even when no ``rule_questions`` card names it (Portal parity)."""
+    from services.api._teams_session import get_store
+
+    session_id = _session_with(client, auth_headers, [NOTE])
+    store = get_store()
+    graph = dict(store.get(session_id).get("current_graph") or {})
+    pending = {"id": "stp_wait", "type": "pending", "kind": "pending", "status": "pending",
+               "reason": "rule_needs_values", "question": "Giữ những dòng nào?",
+               "data": {"label": "Lọc dòng", "ir_element": "stp_wait"}}
+    store.update(session_id, current_graph={**graph,
+                                            "nodes": [*(graph.get("nodes") or []), pending]})
+    resp = _activate(client, auth_headers, session_id)
+    assert resp.status_code == 422, resp.text
+    body = resp.json()
+    assert body["reason"] == "open_questions"
+    assert [e["code"] for e in body["errors"]] == ["OPEN_RULE_QUESTION"]
+    assert [q["question"] for q in body["open_questions"]] == ["Giữ những dòng nào?"]
+
+
 def test_open_rule_questions_rule():
     from services.api._teams_contract import open_rule_questions
 

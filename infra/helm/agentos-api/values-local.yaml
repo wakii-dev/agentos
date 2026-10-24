@@ -157,6 +157,14 @@ env:
   LLM_BASE_URL_HEAVY: "http://10.206.137.95:8090/v1"
   LLM_MODEL_HEAVY: "google/gemma-4-26B-A4B-it"
   LLM_EXTRA_BODY_HEAVY: '{"reasoning_effort":"none"}'
+  # Structured-output capability per tier (ADR-0092): this H100 vLLM ENFORCES a schema sent
+  # as response_format json_schema (guided decoding, verified 2026-10-23). Only callers that
+  # opt in use it (today: teach v2 extraction); every other feature keeps the forced-tool path.
+  # Not set for guard/decision (no opt-in caller there). env.ci mirror: same keys (TD in ADR-0092).
+  LLM_STRUCTURED_OUTPUT_LIGHT: "json_schema"
+  LLM_STRUCTURED_OUTPUT_STANDARD: "json_schema"
+  LLM_STRUCTURED_OUTPUT_VISION: "json_schema"
+  LLM_STRUCTURED_OUTPUT_HEAVY: "json_schema"
   # ── faq tier: per-tenant opt-in route of FAQ generation only (ADR-0084) ────────
   # api: only so the admin save can verify the tier is configured (the api never
   # derives; no key here). Used ONLY for tenants listed in the admin KB setting kb.faq.faq_tier_tenants

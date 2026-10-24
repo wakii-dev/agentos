@@ -22,6 +22,7 @@ import { TeachChatPanel } from "@/components/teach/TeachChatPanel";
 import { TeachDeviceStepsPanel } from "@/components/teach/TeachDeviceStepsPanel";
 import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
 import { TeachFileDrop } from "@/components/teach/TeachFileDrop";
+import { TeachLessonPanel } from "@/components/teach/TeachLessonPanel";
 import { TeachRulesPanel } from "@/components/teach/TeachRulesPanel";
 import { activationReadiness } from "@/components/teach/teachDraftModel";
 import { draftNotifyStepIds, draftRelativeDefaults } from "@/components/teach/teachActivationFollowUp";
@@ -122,6 +123,15 @@ export function TeachWorkflowPage() {
         </div>
 
         <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:pr-1">
+          {/* Dạy từng bước (teach-compose-v2): chỉ phiên dạy theo vòng mới có bài dạy — phiên
+              khác server trả 404 ⇒ khung tự ẩn. State nằm trong teachReducer (INV-1). */}
+          <TeachLessonPanel
+            sessionId={currentSession}
+            lesson={state.lesson}
+            dispatch={teach.dispatch}
+            onSay={teach.sendMessage}
+            chatBusy={state.sending}
+          />
           <TeachDraftPanel
             draft={state.draft}
             trial={state.trial}

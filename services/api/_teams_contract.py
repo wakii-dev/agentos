@@ -145,9 +145,10 @@ def _build_definition_for_validation(
         (sess.get("team_proposal") or {}).get("skills")
     )
     from services.runtime.ai.spec_workflow import build_workflow_definition
+    from services.runtime.ai.trial_graph import server_subgraph  # pending nodes: D-6
     try:
         definition = build_workflow_definition(
-            current_graph, skill_specs,
+            server_subgraph(current_graph), skill_specs,
             workflow_id=f"validate_{sess.get('session_id') or 'preview'}",
             name=name, domain=domain, recording_bindings=recording_bindings,
         )
@@ -387,7 +388,7 @@ def _contract_issues_for_session(
     return issues, definition
 
 
-def open_rule_questions(team_proposal: object) -> list[dict]:
+def open_rule_questions(team_proposal: object, graph: object = None) -> list[dict]:
     """The composer's ``rule_questions`` cards still waiting on the person (R-9 / R-10,
     review REV3-7): a rule held back as a question is a step that was NOT built — a missing
     node — so activation waits until the person answers it (chat → re-propose drops it).
@@ -396,11 +397,50 @@ def open_rule_questions(team_proposal: object) -> list[dict]:
     it was read) and a map's list question (the card names ``map_step_id``: the activation
     form carries that list, and ``_teach_activation_extras`` refuses a map without rows —
     ``rows_required``). The Portal readiness (``teachDraftModel.openRuleQuestions``) reads
-    the same rule, so the button and this gate never disagree."""
+    the same rule, so the button and this gate never disagree.
+
+    teach-compose-v2 D-6: a ``pending`` card is ALWAYS open (a step not built; no
+    ``blocking: false`` can waive it), and every pending node of ``graph`` without its own
+    card counts too — the gate never depends on the card list alone."""
+    from services.runtime.ai.trial_graph import pending_nodes
+
     cards = team_proposal.get("rule_questions") if isinstance(team_proposal, dict) else None
-    return [card for card in cards if isinstance(card, dict)
-            and card.get("blocking") is not False and not card.get("map_step_id")] \
+    held = [card for card in cards if isinstance(card, dict) and (
+        card.get("kind") == "pending"
+        or (card.get("blocking") is not False and not card.get("map_step_id")))] \
         if isinstance(cards, list) else []
+    asked = {card.get("element_id") for card in held if card.get("kind") == "pending"}
+    for pid, node in pending_nodes(graph).items():
+        if pid not in asked:
+            held.append({"op_index": None, "kind": "pending", "element_id": pid,
+                         "reason": node.get("reason"), "question": node.get("question")})
+    return held
+
+
+def lesson_exam_required(sess: object) -> dict | None:
+    """teach-compose-v2 R-23 / D-29: a v3 lesson activates only when its final exam passed on
+    the CURRENT ``ir_digest`` (``process_ir.loop.exam``). ``None`` = not a lesson, or passed;
+    else the ``EXAM_REQUIRED`` issue (any edit after the exam moves the digest ⇒ required
+    again). Never raises: a lesson whose state cannot be read is held, not activated."""
+    from services.runtime.ai.process_ir import version
+    from services.runtime.ai.process_ir.exam import ir_digest
+
+    if not isinstance(sess, dict) or not version.is_lesson(sess):
+        return None
+    state = sess.get("process_ir")
+    exam = ((state or {}).get("loop") or {}).get("exam") if isinstance(state, dict) else None
+    try:
+        current = ir_digest(state["ir"]) if isinstance(state, dict) else None
+    except Exception:  # noqa: BLE001 — unreadable IR ⇒ held with the named code, never activated
+        logger.warning("lesson %s: IR unreadable at the exam gate", sess.get("session_id"))
+        current = None
+    passed = isinstance(exam, dict) and exam.get("result") == "pass"
+    if passed and current is not None and exam.get("ir_digest") == current:
+        return None
+    return {"code": "EXAM_REQUIRED", "ir_digest": current,
+            "exam_ir_digest": exam.get("ir_digest") if isinstance(exam, dict) else None,
+            "message": "Quy trình chưa qua bài thi cuối trên bản hiện tại — chạy bài thi rồi "
+                       "kích hoạt lại."}
 
 
 def _summarize_contract_issues(issues: list[dict], definition: dict | None = None) -> dict:

@@ -27,6 +27,21 @@ function validationLines(issues: ValidationIssue[]): string[] {
 }
 
 /**
+ * Một 429 có tên + câu tiếng Việt do backend soạn (vd `LESSON_TOKEN_BUDGET_EXCEEDED`: bài dạy
+ * hết hạn mức token — nói rõ chuyện gì xảy ra và cách dạy tiếp) ⇒ chính câu đó; 429 khác
+ * (giới hạn tần suất chung, chữ kỹ thuật tiếng Anh) ⇒ `null` = câu chung.
+ */
+function quotaMessage(error: ApiError): string | null {
+  try {
+    const body = JSON.parse(error.body) as { detail?: { message_vi?: unknown } };
+    const text = body.detail?.message_vi;
+    return typeof text === "string" && text.trim() ? text.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Chữ tiếng Việt cho một lỗi HTTP. Ưu tiên `detail.detail` do backend soạn (một
  * nguồn chữ — FE không viết lại luật nghiệp vụ).
  */
@@ -36,7 +51,7 @@ export function formatApiError(error: unknown, fallback = "Không thực hiện 
   // 403 khác (CSRF, refusal nghiệp vụ, legacy) giữ câu riêng bên dưới.
   if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
   if (error.status === 403) return "Bạn chưa được cấp quyền cho thao tác này — liên hệ quản trị nền tảng.";
-  if (error.status === 429) return "Bạn vừa gửi quá nhiều yêu cầu — chờ một chút rồi thử lại.";
+  if (error.status === 429) return quotaMessage(error) ?? "Bạn vừa gửi quá nhiều yêu cầu — chờ một chút rồi thử lại.";
   try {
     const body = JSON.parse(error.body) as {
       detail?: { detail?: string } | string | ValidationIssue[];

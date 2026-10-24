@@ -16,6 +16,7 @@ import device_e2e_lib as L
 import device_recon_e2e as R
 import teach_recorded_api as A
 import teach_recorded_steps as STEPS
+import teach_recorded_v2 as V2
 
 WORKER_ID = "wk_device_sample_v1"
 SAMPLE_FROM, SAMPLE_TO = "2026-09-01", "2026-09-30"
@@ -108,15 +109,19 @@ def top_level_nodes(graph: dict) -> tuple[list[dict], dict]:
 
 
 async def compose(ctx: dict, report: L.Report) -> str:
-    """T-1 (R-2): chat → session → analysis double → propose → 8 top-level nodes."""
+    """T-1 (R-2): chat → session → analysis double (v1) / person's words (v2) → propose."""
     http, s = ctx["http"], ctx["token"]
     # D-1 on its OWN session: a real chat turn may start the model's analysis in the
     # background, which would race the analysis double of the graded session.
-    await two_doors(ctx, report, open_session(ctx, report, "D-1"))
-    sid = open_session(ctx, report, "T-1")
-    ctx["sid"] = sid
-    seed_analysis(ctx, sid)
-    cards = must(http.post(f"/teach/{sid}/propose", headers=s.headers), "propose")["data"]["skills"]
+    d1 = open_session(ctx, report, "D-1")
+    ctx["protocol"] = V2.protocol_of(ctx, d1)    # the composer the product stamped (R-14)
+    await two_doors(ctx, report, d1)
+    if ctx["protocol"] in (V2.V2_PROTOCOL, V2.V3_PROTOCOL):  # words + files (+ lesson, v3)
+        sid, cards = await V2.compose_graded(ctx, report)
+    else:
+        sid = ctx["sid"] = open_session(ctx, report, "T-1")
+        seed_analysis(ctx, sid)
+        cards = must(http.post(f"/teach/{sid}/propose", headers=s.headers), "propose")["data"]["skills"]
     graph = session(ctx, sid).get("current_graph") or {}
     top, maps = top_level_nodes(graph)
     device = [c for c in cards if (c.get("config_draft") or {}).get("access_method")
@@ -176,7 +181,7 @@ def clean_steps(ctx: dict, report: L.Report, graph: dict, streams: dict) -> None
                             for prev, op in zip(ops, ops[1:]))
             steps.append([op.get("kind") for op in ops])
         got[name] = steps
-        ok = ok and steps == ([streams[name]] if streams[name] else [])
+        ok = ok and V2.stream_steps_ok(ctx.get("protocol"), steps, streams[name])
     report.record("T-1 mỗi luồng 1 bước làm sạch (D-2): bước đó mang đủ op của luồng theo "
                   "thứ tự phân tích, nối op → op bằng input_ref", ok,
                   f"got={got} want={streams}")
@@ -439,6 +444,7 @@ async def apply_rules(ctx: dict, report: L.Report) -> None:
     """R-9: the rules the person confirmed (T-0 rule table) go into the prep skills and
     the reconcile skill through the spec form — the same door as any edit of a skill."""
     http, s, sid, v = ctx["http"], ctx["token"], ctx["sid"], ctx["variant"]
+    taught = ctx.get("protocol") == V2.V3_PROTOCOL  # v3: rules taught + examined in the lesson
     rules = STEPS.load_rules(ctx["repo"] / v["rules"]["file"])
     graph = session(ctx, sid).get("current_graph") or {}
     starts = stream_starts(ctx, graph)
@@ -462,27 +468,17 @@ async def apply_rules(ctx: dict, report: L.Report) -> None:
         if skill_id in preps:       # R-9 rows of this step are checked against the golden
             ctx["prep_rules"][skill_id] = {"rules": ids, "out": (spec.get("outputs") or [{}])[0]
                                            .get("name")}
-        # Wiring the composer chose stays (input_ref / left_ref / right_ref); the rule's own
-        # params replace the guessed ones; several rules chain op → op by ``input_ref``.
-        wiring = {k: v for k, v in (first.get("params") or {}).items() if k.endswith("_ref")}
-        ops, prev = [], first.get("input_ref")
-        for n, r in enumerate(ids):
-            op_id = first.get("id") if n == 0 else f"{first.get('id')}_{n}"
-            op = {"id": op_id, "kind": rules[r]["kind"],
-                  "params": {**rules[r]["params"], **wiring}, "description": rules[r]["sentence"]}
-            if prev is not None:
-                op["input_ref"] = prev
-            if first.get("source_br"):
-                op["source_br"] = first["source_br"]
-            ops.append(op)
-            prev = op_id
-        spec["operations"] = ops
+        if taught:  # never a spec-form PATCH around the Process IR SoT (graded at R-8 only)
+            continue
+        spec["operations"] = STEPS.rule_ops(first, ids, rules)
         answer = http.patch(f"/teach/{sid}/skills/{skill_id}/spec", headers=s.headers,
                             json={"spec": spec})
         codes.append((skill_id, ids, answer.status_code, answer.text[:160]
                       if answer.status_code != 200 else ""))
     report.record("T-5 quy tắc đã xác nhận (bảng quy tắc T-0) vào bước chuẩn bị + đối soát "
-                  "qua form Đặc tả", all(c[2] == 200 for c in codes),
+                  + ("(v3: dạy trong bài, thi cuối đạt)" if taught else "qua form Đặc tả"),
+                  (ctx.get("lesson") or {}).get("outcome") == "pass" if taught
+                  else all(c[2] == 200 for c in codes),
                   json.dumps(codes, ensure_ascii=False)[:500])
 
 

@@ -18,6 +18,15 @@ checks.
 ``--threshold`` (default 0.9, spec R-2) gates strict: below ⇒ exit 1. A golden case with
 no result in the run counts as failed (``not_run``) — a short run never inflates the score.
 Writes ``<run>/scores.json``.
+
+``--protocol v2`` (spec teach-compose-v2 D-11; ``auto`` reads the run's ``run.json``) scores
+draft-strict + executable-strict + lenient through :mod:`teach_compose_score_v2`; the v1
+definition above is unchanged and still reproduces MEAS5.
+
+``--protocol v3`` (T-24, R-24): a case passes ⇔ its stored loop view shows the exam ``pass``
+at the final ``ir_digest``; ``exam_pass_rate`` is the headline and the only gated number.
+Turns to done, clicks, corrections per skill, first-try skills, first-exam pass and the
+fallback share are reported under ``report_only`` and never gate.
 """
 from __future__ import annotations
 
@@ -165,31 +174,23 @@ def _check_params(expected: list[dict], st: Structure) -> tuple[bool, str]:
     return True, f"{len(expected)} matched"
 
 
-def score_case(case: dict, record: dict | None) -> dict[str, Any]:
-    exp = case["expect"]
+def score_structure(exp: dict, st: Structure) -> tuple[list[tuple[str, bool, str]], dict]:
+    """The structural checks of one expectation on one extracted draft (no run status).
+    Pending nodes (compose v2) are slotted like real nodes but never count as a forbidden
+    role: a question is not an invented op (D-6). ``exp["node_count"]`` = ``{min, max}``
+    overrides the count derived from the slots (held-out v2 shape)."""
     checks: list[tuple[str, bool, str]] = []
-    if record is None:
-        checks.append(("not_run", False, "no result in run"))
-        return _verdict(case, checks, {})
-    status = record.get("status")
-    blocked_ok = bool(exp.get("blocked_is_pass")) and status == "blocked"
-    if blocked_ok:
-        checks.append(("completed", True, "blocked by guard (accepted)"))
-        return _verdict(case, checks, {})
-    checks.append(("completed", status == "ok", f"status={status} {record.get('error') or ''}"))
-    if status != "ok":
-        return _verdict(case, checks, {})
-
-    st = extract(record)
     slots, edges = exp.get("nodes"), exp.get("edges") or []
     assign: dict[str, str] = {}
     if slots is not None:
         assign = align(slots, edges, st)
         need = sum(1 for s in slots if not s.get("optional"))
-        lo, hi = need, len(slots)
+        bounds = exp.get("node_count") if isinstance(exp.get("node_count"), dict) else {}
+        lo, hi = bounds.get("min", need), bounds.get("max", len(slots))
         checks.append(("node_count", lo <= len(st.nodes) <= hi,
                        f"{len(st.nodes)} top-level, expected {lo}..{hi}"))
-        for mode in ("map", "single"):
+        modeless = any(s["role"] == "device" and not s.get("mode") for s in slots)
+        for mode in () if modeless else ("map", "single"):
             want = sum(1 for s in slots if s["role"] == "device" and s.get("mode") == mode)
             got = sum(1 for n in st.nodes.values() if n.device == mode)
             checks.append((f"device_{mode}", want == got, f"{got} vs {want}"))
@@ -214,12 +215,33 @@ def score_case(case: dict, record: dict | None) -> dict[str, Any]:
         checks.append(("clarification", st.clarification is not None,
                        st.clarification or "no question surfaced"))
     for role in exp.get("forbidden_roles") or []:
-        bad = [n.id for n in st.nodes.values() if _fits({"role": role}, n)]
+        bad = [n.id for n in st.nodes.values() if not n.pending and _fits({"role": role}, n)]
         checks.append(("forbidden_role", not bad, f"{role}: {bad}"))
     for text in exp.get("forbidden_strings") or []:
         checks.append(("forbidden_string", text.lower() not in st.raw_text, text))
     summary_nodes = [n.id for n in st.nodes.values() if any("summary" in r for r in n.roles)]
     checks.append(("no_summary_node", not summary_nodes, str(summary_nodes)))
+    return checks, assign
+
+
+def score_case(case: dict, record: dict | None) -> dict[str, Any]:
+    exp = case["expect"]
+    checks: list[tuple[str, bool, str]] = []
+    if record is None:
+        checks.append(("not_run", False, "no result in run"))
+        return _verdict(case, checks, {})
+    status = record.get("status")
+    blocked_ok = bool(exp.get("blocked_is_pass")) and status == "blocked"
+    if blocked_ok:
+        checks.append(("completed", True, "blocked by guard (accepted)"))
+        return _verdict(case, checks, {})
+    checks.append(("completed", status == "ok", f"status={status} {record.get('error') or ''}"))
+    if status != "ok":
+        return _verdict(case, checks, {})
+
+    st = extract(record, case)
+    found, assign = score_structure(exp, st)
+    checks.extend(found)
     return _verdict(case, checks, assign)
 
 
@@ -253,16 +275,132 @@ def score_run(cases: list[dict], results: dict[str, dict]) -> dict[str, Any]:
     }
 
 
+# ── protocol v3 (spec teach-compose-v2 T-24, R-24, D-27) ─────────────────────
+
+
+def _pct(values: list[float], q: float) -> float | None:
+    """Nearest-rank percentile (report only)."""
+    if not values:
+        return None
+    ranked = sorted(values)
+    return ranked[max(0, min(len(ranked) - 1, -(-len(ranked) * q // 100) - 1))]
+
+
+def exam_passed(record: dict) -> tuple[bool, str]:
+    """Pass ⇔ the stored Portal view shows exam ``pass`` at its own final ``ir_digest``
+    (re-checked here; the runner's label is not trusted)."""
+    view = record.get("final_view")
+    if not isinstance(view, dict):
+        return False, f"no final view ({record.get('fail_reason') or record.get('error')})"
+    exam = view.get("exam") or {}
+    if exam.get("result") != "pass":
+        return False, f"exam {exam.get('result') or 'not run'} · {record.get('fail_reason')}"
+    if exam.get("ir_digest") != view.get("ir_digest"):
+        return False, "exam passed on an older ir_digest"
+    return True, "exam pass @ final ir_digest"
+
+
+def score_case_v3(case: dict, record: dict | None) -> dict[str, Any]:
+    row: dict[str, Any] = {"id": case["id"], "category": case.get("category") or case.get(
+        "domain"), "domain": case.get("domain"), "alignment": {}}
+    if record is None:
+        ok, detail, check = False, "no result in run", "not_run"
+    else:
+        ok, detail = exam_passed(record)
+        check = "aborted" if record.get("status") == "aborted" else "exam_pass"
+    row.update({"pass": ok, "partial": float(ok),
+                "checks": [{"check": check, "ok": ok, "detail": detail}],
+                "failed": [] if ok else [{"check": check, "detail": detail}],
+                "fail_reason": None if ok else ((record or {}).get("fail_reason") or check)})
+    rec = record or {}
+    skills = rec.get("skills") or {}
+    row["report"] = {  # report only (R-24): never part of the verdict
+        "content_turns": rec.get("content_turns"), "clicks": rec.get("clicks_total"),
+        "k": rec.get("k"), "first_try": rec.get("first_try"),
+        "corrections": sum(int(c.get("corrections", 0)) for c in skills.values()),
+        "fallbacks": sum(int(c.get("fallback", 0)) for c in skills.values()),
+        "first_exam": ((rec.get("exams") or [{}])[0] or {}).get("result")}
+    return row
+
+
+def score_run_v3(cases: list[dict], results: dict[str, dict]) -> dict[str, Any]:
+    rows = [score_case_v3(c, results.get(c["id"])) for c in cases]
+    n = len(rows) or 1
+    rate = round(sum(r["pass"] for r in rows) / n, 4)
+    by_cat: dict[str, list[dict]] = {}
+    causes: dict[str, list[str]] = {}
+    for r in rows:
+        by_cat.setdefault(str(r["category"] or "-"), []).append(r)
+        if not r["pass"]:
+            causes.setdefault(str(r["fail_reason"]), []).append(r["id"])
+    rep = [r["report"] for r in rows]
+    done = [float(r["report"]["content_turns"]) for r in rows
+            if r["pass"] and r["report"]["content_turns"] is not None]
+    clicks = [float(x["clicks"]) for x in rep if x["clicks"] is not None]
+    k = sum(int(x["k"] or 0) for x in rep)
+    corr = sum(x["corrections"] for x in rep)
+    examined = [x["first_exam"] for x in rep if x["first_exam"]]
+    return {
+        "protocol": "v3", "cases": len(rows), "exam_pass_rate": rate,
+        "strict": rate, "lenient": rate,  # aliases for the shared --run / --compare views
+        "by_category": {c: {"n": len(v), "strict": round(sum(r["pass"] for r in v) / len(v), 4)}
+                        for c, v in sorted(by_cat.items())},
+        "failure_causes": dict(sorted(causes.items(), key=lambda kv: -len(kv[1]))),
+        "aborted": sum(1 for r in rows if r["checks"][0]["check"] == "aborted"),
+        "report_only": {
+            "turns_to_done": {"n": len(done), "median": _pct(done, 50), "p90": _pct(done, 90)},
+            "clicks": {"median": _pct(clicks, 50), "p90": _pct(clicks, 90)},
+            "corrections_per_skill": round(corr / k, 4) if k else None,
+            "first_try_skill_rate": round(sum(int(x["first_try"] or 0) for x in rep) / k, 4)
+            if k else None,
+            "first_exam_pass_rate": round(examined.count("pass") / len(examined), 4)
+            if examined else None,
+            "fallback_share": round(sum(x["fallbacks"] for x in rep) / corr, 4) if corr else None},
+        "rows": rows,
+    }
+
+
+def run_protocol(run_dir: Path) -> str:
+    """The protocol a run was made with (``run.json``); a run without one is v1."""
+    meta = run_dir / "run.json"
+    if meta.is_file():
+        try:
+            return str(json.loads(meta.read_text(encoding="utf-8")).get("protocol") or "v1")
+        except (json.JSONDecodeError, AttributeError):
+            return "v1"
+    return "v1"
+
+
+def score_dir(run_dir: Path, golden: Path, protocol: str = "auto") -> dict[str, Any]:
+    """Scores of one run dir under its protocol (v1 = the MEAS5 definition, unchanged)."""
+    proto = run_protocol(run_dir) if protocol == "auto" else protocol
+    cases, results = load_cases(golden), load_results(run_dir)
+    if proto == "v3":
+        return score_run_v3(cases, results)
+    if proto == "v2":
+        from .teach_compose_score_v2 import score_run_v2
+
+        return score_run_v2(cases, results)
+    from .teach_compose_score_v2 import normalize_case  # held-out v2 shape → v1 keys
+
+    out = score_run([normalize_case(c) for c in cases], results)
+    out["protocol"] = "v1"
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Score a teach-compose golden run")
     parser.add_argument("--golden", default=DEFAULT_GOLDEN)
     parser.add_argument("--run", required=True, help="run dir holding results.jsonl")
     parser.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
+    parser.add_argument("--protocol", choices=("auto", "v1", "v2", "v3"), default="auto",
+                        help="auto = read run.json (absent ⇒ v1)")
     args = parser.parse_args(argv)
     run_dir = Path(args.run)
-    scores = score_run(load_cases(Path(args.golden)), load_results(run_dir))
+    scores = score_dir(run_dir, Path(args.golden), args.protocol)
     scores["threshold"] = args.threshold
-    scores["gate"] = "pass" if scores["strict"] >= args.threshold else "fail"
+    headline = "exam_pass_rate" if scores["protocol"] == "v3" else "strict"
+    scores["gate"] = "pass" if scores[headline] >= args.threshold else "fail"
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "scores.json").write_text(json.dumps(scores, ensure_ascii=False, indent=2),
                                          encoding="utf-8")
@@ -270,8 +408,17 @@ def main(argv: list[str] | None = None) -> int:
         mark = "PASS" if r["pass"] else "FAIL"
         why = "; ".join(f"{f['check']}: {f['detail']}" for f in r["failed"])
         print(f"{mark} {r['partial']:.2f} {r['id']}" + (f" — {why}" if why else ""))
-    print(f"strict={scores['strict']} lenient={scores['lenient']} "
-          f"threshold={args.threshold} gate={scores['gate']}")
+    if scores["protocol"] == "v3":
+        print(f"exam_pass_rate={scores['exam_pass_rate']} aborted={scores['aborted']} "
+              f"threshold={args.threshold} gate={scores['gate']} · report-only "
+              f"{json.dumps(scores['report_only'], ensure_ascii=False)}")
+    elif scores["protocol"] == "v2":
+        print(f"draft_strict={scores['draft_strict']} "
+              f"executable_strict={scores['executable_strict']} lenient={scores['lenient']} "
+              f"threshold={args.threshold} gate={scores['gate']}")
+    else:
+        print(f"strict={scores['strict']} lenient={scores['lenient']} "
+              f"threshold={args.threshold} gate={scores['gate']}")
     return 0 if scores["gate"] == "pass" else 1
 
 

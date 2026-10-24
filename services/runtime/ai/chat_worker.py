@@ -213,7 +213,9 @@ def _agentic_turn(
     # teams-unified-flow (R-11): the persistent chat assistant always exposes
     # build_team (compose + orchestrate) so it can stand up the proposed team live
     # on the canvas after interviewing — no entry-mode gate.
-    tools = list(CHAT_TOOLS) + [REFINE_ANALYSIS_TOOL, BUILD_TEAM_TOOL, *RULE_TOOLS]
+    from .chat_worker_v2 import build_team_tool  # v1 session ⇒ BUILD_TEAM_TOOL unchanged
+    tools = list(CHAT_TOOLS) + [REFINE_ANALYSIS_TOOL, build_team_tool(session_id, tenant_id),
+                                *RULE_TOOLS]
     reply_parts: list[str] = []
     clarifying_questions: list[str] = []
     suggested_replies: list[str] = []
@@ -421,6 +423,14 @@ def run_chat_turn(
         yield guard_frame
         return
     try:
+        # teach-compose-v2 D-29/D-36: a v3 lesson past its plan phase is taught one skill at
+        # a time — its turns go through the topic router + skill loop, never the agentic loop.
+        from .chat_worker_v2 import lesson_turn
+
+        lesson = lesson_turn(session_id, tenant_id, user_message, actor=actor, turn_id=tid)
+        if lesson is not None:
+            yield from lesson
+            return
         yield from _agentic_turn(
             session_id, tenant_id, user_message, history, current_analysis,
             phase, locale, actor, tid, actor_email,

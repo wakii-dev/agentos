@@ -997,6 +997,7 @@
 <tr><td><code>LLM_BASE_URL_{LIGHT,STANDARD,VISION,DECISION,HEAVY}</code></td><td>in-cluster <code>http://agentos-vllm-composer.agentos-infra.svc.cluster.local:8000/v1</code> <b>hoặc</b> (CI hiện tại) <code>http://10.206.137.95:8090/v1</code> — trỏ cái đang chạy thật</td></tr>
 <tr><td><code>LLM_MODEL_{LIGHT,STANDARD,VISION,DECISION,HEAVY}</code></td><td><code>google/gemma-4-26B-A4B-it</code> (= <code>model.servedName</code>)</td></tr>
 <tr><td><code>LLM_EXTRA_BODY_{LIGHT,STANDARD,VISION,DECISION,HEAVY}</code></td><td>JSON object tắt thinking: <code>{"reasoning_effort":"none"}</code></td></tr>
+<tr><td><code>LLM_STRUCTURED_OUTPUT_{LIGHT,STANDARD,VISION,HEAVY}</code></td><td><code>json_schema</code> (endpoint H100 vLLM ép JSON schema qua <code>response_format</code>, ADR-0092) · mặc định <code>none</code>; giá trị khác ⇒ <b>raise</b></td></tr>
 <tr><td><code>LLM_DECISION_ENABLED</code></td><td>bật khi đã stage endpoint (mặc định tắt, 8.4)</td></tr>
 <tr><td><code>LLM_IMAGE_MODE_VISION</code></td><td><code>url</code> (vLLM tự fetch được URL công khai)</td></tr>
 <tr><td><code>LLM_PROVIDER_GUARD</code> · <code>LLM_BASE_URL_GUARD</code> · <code>LLM_MODEL_GUARD</code> · <code>LLM_EXTRA_BODY_GUARD</code></td><td><code>openai_compat</code> · <code>…agentos-vllm-guard…:8000/v1</code> (hoặc CI hiện tại <code>http://10.206.137.95:8090/v1</code>) · <code>google/gemma-4-E4B-it</code> · <code>{"reasoning_effort":"none"}</code></td></tr>
@@ -1012,6 +1013,7 @@
   <li>Verify <b>3 tầng</b>: ConfigMap <code>.data</code> → <code>env:</code> literal trên Deployment → env thật trong pod.</li>
 </ol>
 <p><code>LLM_EXTRA_BODY_&lt;TIER&gt;</code> phải là <b>JSON object hợp lệ</b>; sai cú pháp ⇒ <b>raise</b> (một "tắt thinking" bị nuốt im lặng làm mỗi lượt chậm gấp nhiều lần). Khoá do gateway sở hữu (<code>model</code>, <code>messages</code>, <code>stream</code>, <code>stream_options</code>, <code>max_tokens</code>, <code>tools</code>, <code>tool_choice</code>, <code>response_format</code>) bị <b>từ chối</b>, không merge.</p>
+<p><code>LLM_STRUCTURED_OUTPUT_&lt;TIER&gt;</code> (ADR-0092) khai <b>năng lực</b> của endpoint: <code>json_schema</code> = endpoint ép schema gửi qua <code>response_format: {"type":"json_schema",…}</code> (vLLM guided decoding); <code>none</code> (mặc định, vd ollama trả 501) = gateway bỏ <code>response_format</code>, dùng forced tool + phục hồi TD-0310. Chỉ caller tự opt-in mới dùng (hiện: trích xuất Dạy việc v2); KB và tính năng khác không đổi. <code>response_format</code> vẫn là khoá gateway, không đặt qua <code>LLM_EXTRA_BODY_*</code>.</p>
 
 <h3>8.7 Cổng nghiệm thu trước khi cắt traffic sang vLLM</h3>
 <p class="small">Nguồn: runbook §6 / ADR-0057 Rollout §3.</p>
@@ -1158,7 +1160,7 @@ cd services/ui-v2        &amp;&amp; npm run e2e:kb       # KB golden E2E (Playwr
 <tr><td>Danh tính</td><td><code>AGENTOS_KEYCLOAK_ISSUER</code> · <code>_JWKS_URL</code> · <code>_INTERNAL_URL</code> · <code>_AUDIENCE</code> · <code>AGENTOS_DEV_AUTH</code> (<b>phải 0</b>)</td></tr>
 <tr><td>Object store</td><td><code>AGENTOS_S3_ENDPOINT</code> · <code>AGENTOS_S3_EXTERNAL_URL</code> · <code>AGENTOS_S3_BUCKET</code></td></tr>
 <tr><td>Web / CORS</td><td><code>AGENTOS_CORS_ALLOWED_ORIGINS</code> (tường minh, <b>không</b> <code>*</code>) · <code>AGENTOS_DATA_DIR</code></td></tr>
-<tr><td>LLM</td><td><code>LLM_PROVIDER_&lt;TIER&gt;</code> · <code>LLM_BASE_URL_&lt;TIER&gt;</code> · <code>LLM_MODEL_&lt;TIER&gt;</code> · <code>LLM_EXTRA_BODY_&lt;TIER&gt;</code> · <code>LLM_IMAGE_MODE_&lt;TIER&gt;</code> · <code>LLM_DECISION_ENABLED</code> · <code>LLM_DECISION_TOP_LOGPROBS</code> · <code>LLM_MOCK</code></td></tr>
+<tr><td>LLM</td><td><code>LLM_PROVIDER_&lt;TIER&gt;</code> · <code>LLM_BASE_URL_&lt;TIER&gt;</code> · <code>LLM_MODEL_&lt;TIER&gt;</code> · <code>LLM_EXTRA_BODY_&lt;TIER&gt;</code> · <code>LLM_STRUCTURED_OUTPUT_&lt;TIER&gt;</code> · <code>LLM_IMAGE_MODE_&lt;TIER&gt;</code> · <code>LLM_DECISION_ENABLED</code> · <code>LLM_DECISION_TOP_LOGPROBS</code> · <code>LLM_MOCK</code></td></tr>
 <tr><td>Embedding / retrieval</td><td><code>AGENTOS_EMBEDDING_BACKEND</code> · <code>AGENTOS_EMBEDDING_MODEL</code> · <code>AGENTOS_EMBEDDING_MODEL_REVISION</code> · <code>AGENTOS_EMBEDDING_DIM</code> · <code>AGENTOS_RETRIEVAL_MIN_RECALL</code> · <code>AGENTOS_RETRIEVAL_EVAL_K</code></td></tr>
 <tr><td>Hiệu năng</td><td><code>GRANIAN_WORKERS</code> · <code>OMP_NUM_THREADS</code> · <code>MKL_NUM_THREADS</code> · <code>AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES</code> · <code>AGENTOS_WORKER_METRICS_PORT</code></td></tr>
 <tr><td>Trích xuất</td><td><code>AGENTOS_EXTRACT_MAX_INPUT_TOKENS</code> · <code>_MAX_OUTPUT_TOKENS</code> · <code>_MAX_FIELDS</code> · <code>_MAX_FIELD_NAME_CHARS</code> · <code>_MAX_INSTRUCTION_CHARS</code></td></tr>

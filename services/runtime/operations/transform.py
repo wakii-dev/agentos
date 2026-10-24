@@ -7,17 +7,29 @@ map), ``cast`` (typed coercion incl. dated parsing), ``derive`` (new column from
 an expr), ``fill`` (null fill), ``dedupe``, ``normalize`` (no-expression column
 cleanup — the messy-Excel-export fixes: strip the Excel TEXT-guard apostrophe,
 reformat a date to ``dd/MM/yyyy``, trim, upper/lower, strip leading zeros, keep
-alnum). Rules apply in declared order.
+alnum), ``select`` (keep / rename / order a column subset — spec teach-compose-v2
+R-2). Rules apply in declared order.
+
+``run_date`` (spec teach-compose-v2 R-2): a ``predicate`` / ``derive`` expression may name
+the run's calendar date. It is taken ONLY from the run's frozen parameter clock
+(``run_inputs[_param_clock]`` = ``{at, tz}``, ``run_param_check.clock_of``) — the local
+date of ``at`` in ``tz``, as a naive midnight ``datetime`` (the ``coerce_scalar`` moment
+convention) — so every row, chunk, retry and re-run of one run sees the same date. No
+clock ⇒ fail-loud (never the wall clock); a frame column literally named ``run_date``
+keeps the bare name (pre-R-2 meaning; v2 risk ledgered).
 """
 
 from __future__ import annotations
 
+import ast
+import dataclasses
 import datetime as _dt
 import re
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from services.runtime.specs.expr_engine import ExprError
+from services.runtime.specs.expr_engine import RUN_DATE, ExprError
 from .base import OpContext, OperationError, register
 from ._conditions_vectorised import ConditionError, conditions_mask
 from ._numeric import to_numeric_locale
@@ -144,8 +156,89 @@ def _cast_series(s: pd.Series, to_type: str, fmt: str | None) -> pd.Series:
     raise OperationError(f"unsupported cast to_type {to_type!r}", kind="transform")
 
 
+def _rule_expr(rule: dict) -> str:
+    """The expression body a rule evaluates (``predicate`` / ``derive`` value), else ''."""
+    if rule.get("type") in ("drop_rows", "keep_rows") and not rule.get("conditions"):
+        raw = rule.get("predicate")
+    elif rule.get("type") == "derive":
+        raw = rule.get("value")
+    else:
+        return ""
+    return strip_expr_prefix(raw) if isinstance(raw, str) else ""
+
+
+def _uses_run_date(body: str) -> bool:
+    """True when ``body`` names :data:`RUN_DATE` as a bare name. Unparseable ⇒ False: the
+    evaluator itself reports the syntax error, named."""
+    try:
+        tree = ast.parse(body, mode="eval")
+    except SyntaxError:
+        return False
+    return any(isinstance(n, ast.Name) and n.id == RUN_DATE for n in ast.walk(tree))
+
+
+def _bind_run_date(rule: dict, df: pd.DataFrame, ctx: OpContext) -> OpContext:
+    """``ctx`` whose engine binds :data:`RUN_DATE` from the run's frozen clock — only when
+    ``rule`` names it as a bare name AND the frame has no column of that name; a missing /
+    malformed clock then fails the rule, named. A frame column ``run_date`` keeps its
+    pre-R-2 meaning (a bare name is the row's column — MR !25 default-safety: a rule that
+    ran before ``run_date`` existed runs the same)."""
+    if RUN_DATE in df.columns or not _uses_run_date(_rule_expr(rule)):
+        return ctx
+    from services.runtime.run_param_check import PARAM_CLOCK_KEY, ParamClockInvalid, clock_of
+
+    try:
+        at, zone = clock_of(ctx.extra.get("run_inputs"))
+    except ParamClockInvalid as exc:
+        raise OperationError(f"run_date: {exc}", kind="transform") from exc
+    if at is None:
+        raise OperationError(
+            f"run_date needs the run's frozen clock ({PARAM_CLOCK_KEY}) and this run has "
+            "none — start the run through a run door that stamps it", kind="transform",
+        )
+    local = at.astimezone(ZoneInfo(zone))
+    day = _dt.datetime(local.year, local.month, local.day)
+    return dataclasses.replace(ctx, expr=ctx.expr.with_names({RUN_DATE: day}))
+
+
+def _select(df: pd.DataFrame, rule: dict) -> pd.DataFrame:
+    """``select``: keep ONLY the listed columns, in the listed order, each optionally
+    renamed (``{"field": <source>, "as": <new name>}``). Fail-closed on an absent source
+    column (named) and on a duplicate output name — never a silent drop or collision."""
+    entries = rule.get("columns")
+    if not isinstance(entries, list) or not entries:
+        raise OperationError("select rule needs a non-empty columns list", kind="transform")
+    sources: list = []
+    names: list = []
+    for entry in entries:
+        if isinstance(entry, str) and entry:
+            src, name = entry, entry
+        elif isinstance(entry, dict) and isinstance(entry.get("field"), str) and entry["field"]:
+            src = entry["field"]
+            name = entry.get("as") or src
+        else:
+            raise OperationError(
+                f"select column entry {entry!r} must be a column name or {{field, as}}",
+                kind="transform",
+            )
+        sources.append(src)
+        names.append(str(name))
+    missing = [c for c in sources if c not in df.columns]
+    if missing:
+        raise OperationError(
+            f"select columns absent: {missing}; available: {list(df.columns)}", kind="transform"
+        )
+    dupes = sorted({n for n in names if names.count(n) > 1})
+    if dupes:
+        raise OperationError(f"select produces duplicate column name(s) {dupes}", kind="transform")
+    out = df.loc[:, sources].copy()
+    out.columns = names
+    return derive_lineage(df, out)
+
+
 def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
     rtype = rule.get("type")
+    ctx = _bind_run_date(rule, df, ctx)
     if rtype in ("drop_rows", "keep_rows"):
         # Depth-2 (Q3): a row-filter rule carries EITHER structured ``conditions`` (the
         # canonical stored representation the executor evaluates directly) OR a legacy
@@ -216,10 +309,15 @@ def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
         out = df.copy()
         columns = list(out.columns)
         try:
-            values = [
-                ctx.expr.evaluate(body, dict(zip(columns, row)))
-                for row in out.itertuples(index=False, name=None)
-            ]
+            values = []
+            for row in out.itertuples(index=False, name=None):
+                # Bare names bound to the raw cells, as before R-2 (MR !25 default-safety:
+                # a derive that ran before keeps its exact values). ``col`` is ADDED — a
+                # ``col`` dict so a header with spaces/diacritics is addressable
+                # (``_conditions.col_ref``) — unless the frame has a column named ``col``.
+                row_map = dict(zip(columns, row))
+                values.append(ctx.expr.evaluate(
+                    body, row_map if "col" in row_map else {**row_map, "col": row_map}))
         except ExprError as exc:
             raise OperationError(f"derive expr failed: {exc}", kind="transform") from exc
         out[field] = values
@@ -260,6 +358,9 @@ def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
         keep = "first" if rule.get("strategy", "keep_first") != "keep_last" else "last"
         selected = select_lineage(df, df.drop_duplicates(subset=subset, keep=keep))
         return selected.reset_index(drop=True)
+
+    if rtype == "select":
+        return _select(df, rule)
 
     raise OperationError(f"unknown transform rule type {rtype!r}", kind="transform")
 

@@ -335,9 +335,11 @@ Chỗ đặt generic/shared chưa rõ → **HỎI human** (rẻ hơn một lần
 - **Fail-loud:** JSON hỏng / không phải object ⇒ raise (một "thinking off" bị nuốt im lặng làm mỗi lượt chậm gấp mấy lần).
 - **BLOCK:** đặt khoá do gateway sở hữu trong extra_body — `_EXTRA_BODY_RESERVED = {model, messages, stream, stream_options, max_tokens, tools, tool_choice, response_format}`. Clash ⇒ raise, không merge. (`config_llm.get_llm_extra_body`)
 
-### 4.3 Structured output trên openai_compat (TD-0310)
+### 4.3 Structured output trên openai_compat (TD-0310, ADR-0092)
 
-- **KHÔNG gửi `response_format` cho provider openai_compat** (ollama trả HTTP 501). Gateway bỏ field; parse bằng parser khoan dung dùng chung `llm_structured_fallback.extract_json_object` (cũng dùng bởi `scoring/evaluate._parse_judgement` — một parser, DRY).
+- **Chỉ bỏ `response_format` với endpoint KHÔNG có năng lực; năng lực là config per-tier.** `LLM_STRUCTURED_OUTPUT_<TIER>` = `none` (mặc định — vd ollama trả HTTP 501: gateway bỏ field) | `json_schema` (endpoint ÉP schema gửi qua `response_format: {"type":"json_schema",…}`, vd vLLM guided decoding H100). Sai giá trị ⇒ raise (`config_llm._llm_structured_output`). `response_format` vẫn là khoá gateway (không đặt qua `extra_body`); gateway chỉ gửi dạng `json_schema` và chỉ tới tier có năng lực (`llm_structured_fallback.wire_response_format`).
+- **Caller tự opt-in** (`complete_with_tool(json_schema_output=True)`; hiện chỉ trích xuất Dạy việc v2 `process_ir/extract.py`) — tier có năng lực mà caller không opt-in ⇒ đường forced-tool như cũ (KB và tính năng khác KHÔNG đổi). Ở chế độ `json_schema` (`llm_structured_fallback.complete_json_schema`): grammar gửi là bản bỏ keyword không biên dịch được (`llm_openai_compat._grammar_schema`: schema **đệ quy** giữ nguyên `$defs` để nút lồng vẫn bị ràng buộc — inline sẽ cắt đệ quy thành placeholder tự do; schema không đệ quy được inline; đường forced-tool chỉ inline `$ref` cho caller opt-in — `llm_openai_compat.inline_tool_refs`, caller khác gửi `$defs` nguyên như cũ), `strict`, **kèm schema (bản inline, không `$ref`) trong prompt** (grammar chỉ ràng buộc, không cho model biết shape — thiếu nó model chạy whitespace tới `max_tokens`); câu trả lời parse bằng parser khoan dung rồi **validate với schema đã gửi** — lệch ⇒ bỏ (`None`), đếm + log, KHÔNG fallback âm thầm sang tool. Đếm `agentos_llm_structured_output_total{feature,mode=json_schema|tool,outcome}`.
+- Parser khoan dung dùng chung `llm_structured_fallback.extract_json_object` (cũng dùng bởi `scoring/evaluate._parse_judgement` — một parser, DRY).
 - Forced tool-call với schema lớn/lồng thường trả **lượt rỗng** → recover 2 bước ở **gateway** (`llm_structured_fallback.recover_tool_input`): (1) parse JSON từ `message.content`; (2) retry **1 lần KHÔNG tools**, inline JSON schema. Đếm `agentops_llm_structured_output_fallback_total{feature,stage}` (`stage=content_json|retry|failed`). Miss cuối ⇒ giữ `None`.
 - **BLOCK:** vá structured-output bằng cách route sang Anthropic — fix ở **tầng gateway** (một chỗ cho mọi feature), giữ self-host.
 
@@ -369,7 +371,7 @@ Chỗ đặt generic/shared chưa rõ → **HỎI human** (rẻ hơn một lần
 ### Conformance gate §4 (YES tất cả; bất kỳ NO → STOP)
 1. Tính năng LLM đi qua tier self-host (`openai_compat`)? Anthropic chỉ khi config tường minh? Không auto-failover ra ngoài?
 2. Chart không ship default LLM (overlay/`env.ci` chọn)?
-3. `extra_body` không đụng khoá reserved? KHÔNG gửi `response_format` cho openai_compat?
+3. `extra_body` không đụng khoá reserved? `response_format` chỉ tới tier có `LLM_STRUCTURED_OUTPUT_<TIER>=json_schema` + caller opt-in (ADR-0092)?
 4. Bề mặt hội thoại đã gọi `check_input` + `check_output`, fail-closed, block nêu nhóm policy? Policy là data?
 5. Redact trước LLM? Giữ chữ end-user tới khi verifier + `check_output` qua?
 6. Copy giọng chỉ ở `kb_persona`? tone lint sạch hard issue?

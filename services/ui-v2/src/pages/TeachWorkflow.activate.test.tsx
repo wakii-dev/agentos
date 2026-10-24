@@ -11,9 +11,11 @@ import { TeachWorkflowPage } from "@/pages/TeachWorkflow";
 import { initialTeachState } from "@/components/teach/teachReducer";
 import { useTeachSession } from "@/components/teach/useTeachSession";
 import type { TeachActivatePanelProps } from "@/components/teach/TeachActivatePanel";
+import type { TeachLessonPanelProps } from "@/components/teach/TeachLessonPanel";
 import type { TeachDraft } from "@/lib/teachApi";
 
 const panelProps: TeachActivatePanelProps[] = [];
+const lessonProps: TeachLessonPanelProps[] = [];
 
 vi.mock("@/components/teach/useTeachSession", () => ({ useTeachSession: vi.fn() }));
 vi.mock("@/components/teach/useTeachDeviceSteps", () => ({ useTeachDeviceSteps: vi.fn(() => ({})) }));
@@ -22,6 +24,12 @@ vi.mock("@/components/teach/TeachFileDrop", () => ({ TeachFileDrop: () => null }
 vi.mock("@/components/teach/TeachDraftPanel", () => ({ TeachDraftPanel: () => null }));
 vi.mock("@/components/teach/TeachDeviceStepsPanel", () => ({ TeachDeviceStepsPanel: () => null }));
 vi.mock("@/components/teach/TeachRulesPanel", () => ({ TeachRulesPanel: () => null }));
+vi.mock("@/components/teach/TeachLessonPanel", () => ({
+  TeachLessonPanel: (props: TeachLessonPanelProps) => {
+    lessonProps.push(props);
+    return null;
+  },
+}));
 vi.mock("@/components/teach/TeachActivatePanel", () => ({
   TeachActivatePanel: (props: TeachActivatePanelProps) => {
     panelProps.push(props);
@@ -46,7 +54,7 @@ function mountWith(draft: TeachDraft, formSaveError: string | null = null) {
 }
 
 describe("TeachWorkflowPage → TeachActivatePanel", () => {
-  beforeEach(() => { panelProps.length = 0; });
+  beforeEach(() => { panelProps.length = 0; lessonProps.length = 0; });
 
   it("bản nháp có bước notify ⇒ hasNotifyStep = true; lỗi lưu bản nháp tới bảng", () => {
     const props = mountWith({
@@ -63,5 +71,14 @@ describe("TeachWorkflowPage → TeachActivatePanel", () => {
       team_proposal: { skills: [{ id: "report_0", name: "Báo cáo", skill_type: "report" }] },
     });
     expect(props.hasNotifyStep).toBe(false);
+  });
+
+  it("khung Dạy từng bước được gắn vào trang với phiên, state bài dạy của reducer và ô chat", () => {
+    mountWith({ session_id: "ts_1", team_proposal: { skills: [] } });
+    const props = lessonProps[lessonProps.length - 1];
+    expect(props.sessionId).toBe("ts_1");
+    expect(props.lesson).toBe(initialTeachState.lesson); // INV-1: không có state song song
+    expect(props.chatBusy).toBe(false);
+    expect(typeof props.onSay).toBe("function");
   });
 });

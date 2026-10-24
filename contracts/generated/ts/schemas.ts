@@ -271,6 +271,182 @@ export type EdgeFrameEffect = "read" | "write" | "delete" | "send_external";
  */
 export type EdgeJobLevel = number;
 /**
+ * Free text in the product language (display name, value, recipient, approver).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrLabel".
+ */
+export type ProcessIrLabel = string;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrAcquire".
+ */
+export type ProcessIrAcquire = "device_recording" | "upload" | "mcp" | "api";
+/**
+ * A column header of a stream (enum injected in the request-time schema).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrColumnName".
+ */
+export type ProcessIrColumnName = string;
+/**
+ * Stable display letter of a skill (A…Z, AA…), assigned once in proposal (topological) order and never reused after a removal (D-21). The teacher wires skills by letter (D-26).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrSkillLetter".
+ */
+export type ProcessIrSkillLetter = string;
+/**
+ * State of one skill in the teaching loop (D-22): proposed = explained, no test result for the current digest; testing = test table shown, waiting for the teacher; locked = test_digest pinned, immutable to edits aimed at other elements.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrSkillState".
+ */
+export type ProcessIrSkillState = "proposed" | "testing" | "locked";
+/**
+ * Lower-case hex SHA-256 of canonical JSON (element_digest / input_digest / test_digest / ir_digest, D-22).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrDigest".
+ */
+export type ProcessIrDigest = string;
+/**
+ * Why a skill left `locked` back to `proposed` (D-22): an explicit unlock, a change of its input frame (propagates downstream like INV-1 stale), or a wiring change of its inputs.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrSkillStaleReason".
+ */
+export type ProcessIrSkillStaleReason = "unlocked" | "upstream_changed" | "wiring_changed";
+/**
+ * @minItems 1
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrEvidenceList".
+ */
+export type ProcessIrEvidenceList = [ProcessIrEvidence, ...ProcessIrEvidence[]];
+/**
+ * Pointer to where an element is grounded: a chat-turn quote, or a cell of a sample file.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrEvidence".
+ */
+export type ProcessIrEvidence = ProcessIrTurnEvidence | ProcessIrCellEvidence;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrStepKind".
+ */
+export type ProcessIrStepKind = "clean" | "merge_concat" | "join" | "aggregate" | "reconcile";
+/**
+ * Id of another element of the same IR (source, step or output).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrElementRef".
+ */
+export type ProcessIrElementRef = string;
+/**
+ * One row step. Exactly one step kind per object.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrRowStep".
+ */
+export type RuleIrRowStep =
+  | RuleIrKeepRows
+  | RuleIrDropRows
+  | RuleIrSelectColumns
+  | RuleIrRename
+  | RuleIrDerive
+  | RuleIrNormalize
+  | RuleIrDedupe
+  | RuleIrAggregate;
+/**
+ * A boolean condition. Exactly one node kind per object.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrCond".
+ */
+export type RuleIrCond = RuleIrCmp | RuleIrTest | RuleIrAnd | RuleIrOr | RuleIrNot;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrCmpOp".
+ */
+export type RuleIrCmpOp = "eq" | "ne" | "gt" | "ge" | "lt" | "le" | "contains" | "in";
+/**
+ * A value expression. Exactly one node kind per object.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrExpr".
+ */
+export type RuleIrExpr = RuleIrCol | RuleIrLit | RuleIrRunDate | RuleIrDateAdd | RuleIrArith | RuleIrMinMax | RuleIrIf;
+/**
+ * A column header of the stream. Narrowed to an enum of the stream's headers in the request-time schema.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrColumnName".
+ */
+export type RuleIrColumnName = string;
+/**
+ * A literal: number, string, boolean, or a list of numbers/strings (the right-hand side of `in`).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrLitValue".
+ */
+export type RuleIrLitValue = number | string | boolean | [RuleIrScalar, ...RuleIrScalar[]];
+/**
+ * One element of a list literal.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrScalar".
+ */
+export type RuleIrScalar = number | string;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrArithOp".
+ */
+export type RuleIrArithOp = "add" | "sub" | "mul" | "div";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrMinMaxFn".
+ */
+export type RuleIrMinMaxFn = "min" | "max";
+/**
+ * Unary tests — a separate branch with no `right`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrTestOp".
+ */
+export type RuleIrTestOp = "is_empty" | "not_empty";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDedupeKeep".
+ */
+export type RuleIrDedupeKeep = "first" | "last";
+/**
+ * Mirrors the executor aggregate `func` vocabulary (operations/aggregate.py).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrAggFn".
+ */
+export type RuleIrAggFn = "sum" | "count" | "mean" | "min" | "max" | "nunique" | "first" | "last";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrJoinHow".
+ */
+export type ProcessIrJoinHow = "inner" | "left" | "right" | "outer";
+/**
+ * Executor key-normalizer name (enum injected in the request-time schema).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrKeyNormalizer".
+ */
+export type ProcessIrKeyNormalizer = string;
+/**
+ * Formats the report executor writes (operations/report.py).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrOutputFormat".
+ */
+export type ProcessIrOutputFormat = "xlsx" | "csv";
+/**
  * Server checks (one place): text ≤ 512 chars, no control characters · number/integer with optional min/max · date/datetime ISO 8601 in, `format` out · enum ∈ enum_values · boolean true/false. `number` and `datetime` are also added to the chat card FIELD_TYPES (T-2).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -285,6 +461,24 @@ export type RecordingParamType = "text" | "number" | "integer" | "date" | "datet
  */
 export type RecordingParamMode = "fixed" | "runtime" | "relative" | "iterate";
 /**
+ * Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it. `executor_error`: the step failed on the sample for a reason no other value names (not a missing column); the question quotes the executor's message.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrPendingReason".
+ */
+export type ProcessIrPendingReason =
+  | "rule_not_expressible"
+  | "rule_needs_values"
+  | "schema_invalid"
+  | "evidence_missing"
+  | "rule_no_effect"
+  | "column_missing"
+  | "business_check_failed"
+  | "nothing_extracted"
+  | "sample_unbound"
+  | "ir_field_ungrounded"
+  | "executor_error";
+/**
  * Where the value comes from. `skill` means another skill's output in the same workflow — this replaces the v2 value `agent`, since a node is a skill now.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -297,6 +491,86 @@ export type SkillSpecInputSource = "user" | "skill" | "fetch" | "upload" | "cons
  */
 export type SkillSpecAcceptanceKind =
   "output_schema" | "no_nulls" | "invariant" | "row_count" | "value_range" | "custom";
+/**
+ * Session phase of the teaching loop (D-22). plan = whole-IR extraction (propose_v2); skills = one skill at a time; wiring = wiring + deterministic checks; exam = final exam; ready = exam passed at the current ir_digest (activation gate). Any IrEdit that changes ir_digest returns the phase to skills.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopPhase".
+ */
+export type TeachSkillLoopPhase = "plan" | "skills" | "wiring" | "exam" | "ready";
+/**
+ * What a skill is (D-21): a Source, a Step of one ProcessIrStepKind, an Output or a Notification. Param and Approval are not skills. Also the `step_kind` label of agentos_teach_skill_corrections (D-28).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopSkillKind".
+ */
+export type TeachSkillLoopSkillKind =
+  "source" | "clean" | "merge_concat" | "join" | "aggregate" | "reconcile" | "output" | "notification";
+/**
+ * Result of one skill test on the real sample rows (R-18/R-19, D-28). Only `pass` (or `no_effect` confirmed by the teacher) is lockable; `explain_mismatch` = the per-row reasons did not reproduce the executor's own result, so no reason is shown and the skill cannot be locked (fail-loud).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopTestResult".
+ */
+export type TeachSkillLoopTestResult = "pass" | "fail" | "no_rows" | "pending" | "no_effect" | "explain_mismatch";
+/**
+ * Per-row outcome of a skill test (R-18): kept / dropped / changed / added for row steps, and the reconcile executor's own `_match` values (operations/reconcile.py) verbatim for reconcile.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopRowOutcome".
+ */
+export type TeachSkillLoopRowOutcome =
+  "kept" | "dropped" | "changed" | "added" | "match" | "mismatch" | "missing_left" | "missing_right";
+/**
+ * One cell value as read from the executor frame (JSON-safe: NaN/NaT → null). Shown to the teacher only; never sent to a model (R-27).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopCell".
+ */
+export type TeachSkillLoopCell = string | number | boolean | null;
+/**
+ * An operand value of a reason: one cell, or a list of cells (e.g. the member sample rows of an aggregate group).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopReasonValue".
+ */
+export type TeachSkillLoopReasonValue = TeachSkillLoopCell | TeachSkillLoopCell[];
+/**
+ * Lower-case hex SHA-256 of canonical JSON (element_digest / input_digest / test_digest / ir_digest, D-22).
+ */
+export type ProcessIrDigest1 = string;
+/**
+ * One edge [from, to] by skill letter. Maps onto an existing IR reference field (Step.inputs, Output.input, Notification.after, Approval.before_step) — never a new edge structure.
+ *
+ * @minItems 2
+ * @maxItems 2
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopEdge".
+ */
+export type TeachSkillLoopEdge = [ProcessIrSkillLetter, ProcessIrSkillLetter];
+/**
+ * Who produced a wiring proposal (D-26): the deterministic grammar, the LLM fallback (proposal only, needs confirmation), or Tím from the IR's existing edges. Also the `source` label of agentos_teach_wiring_parse_total.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringSource".
+ */
+export type TeachSkillLoopWiringSource = "grammar" | "llm" | "tim";
+/**
+ * Deterministic wiring checks of R-22: no cycle; upstream output columns ⊇ columns the downstream skill needs; join keys on both inputs; reconcile has exactly two sides with keys/compare columns on both; every skill reaches an output; an approval points at an existing step.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringCheckCode".
+ */
+export type TeachSkillLoopWiringCheckCode =
+  "no_cycle" | "columns_available" | "join_keys_present" | "reconcile_sides" | "reaches_output" | "approval_target";
+/**
+ * Final exam verdict (R-23) and `result` label of agentos_teach_exam_total (D-28). pass = 100 % match, no missing/extra row, no key_error.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopExamVerdict".
+ */
+export type TeachSkillLoopExamVerdict = "pass" | "fail" | "key_error";
 /**
  * The closed set of frame types. A new kind of work does NOT get a new frame type — the personal notebook, for instance, rides on file_read / file_write jobs with a purpose marker in the payload.
  *
@@ -321,6 +595,93 @@ export type EdgeFrameType =
  * via the `definition` "EdgeJobDownloadDir".
  */
 export type EdgeJobDownloadDir = string;
+/**
+ * Named refusals of the long-lesson harness (R-30…R-32). CONTEXT_BUDGET_EXCEEDED: the required context part of a call is over its budget — no model call, a split-the-skill question instead (D-33). LOCKED_ELEMENT_TOUCHED: an edit with model provenance changes the element_digest of a locked skill — the whole edit is refused, surfaced as HTTP 409 SKILL_LOCKED (D-35). IR_UNGROUNDED: the exam refuses an IR with value leaves no evidence points at — HTTP 409 (D-34).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopErrorCode".
+ */
+export type TeachSkillLoopErrorCode = "CONTEXT_BUDGET_EXCEEDED" | "LOCKED_ELEMENT_TOUCHED" | "IR_UNGROUNDED";
+/**
+ * Evidence for one IR leaf an edit wrote (D-34, IrEdit.grounding). The `by` member discriminates (TeachSkillLoopGroundingBy): turn ⇒ `turn`; cell ⇒ file/row/column; enum | schema ⇒ nothing else. A value leaf with no grounding is never stored: it is reverted (or nulled) and becomes an ir_field_ungrounded question.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopGrounding".
+ */
+export type TeachSkillLoopGrounding =
+  TeachSkillLoopGroundingTurn | TeachSkillLoopGroundingCell | TeachSkillLoopGroundingVocabulary;
+/**
+ * Class of an IR leaf for the per-field grounding gate (D-34): value = a literal the model could invent (Rule IR lit, tolerance, amount, date, param default, recipient, channel, output file name); ref = a column name or skill letter/id (closed enum of headers / existing skills); structure = kind, operator, keep, how (closed schema vocabulary).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopLeafKind".
+ */
+export type TeachSkillLoopLeafKind = "value" | "ref" | "structure";
+/**
+ * What grounds one leaf (D-34): a span in the redacted instruction text of a teacher turn routed to this skill (or one of its evidence turns), a real sample cell, a closed enum built from data (headers, existing skills), or the schema's closed vocabulary.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopGroundingBy".
+ */
+export type TeachSkillLoopGroundingBy = "turn" | "cell" | "enum" | "schema";
+/**
+ * IrEdit kind (D-25). lock / unlock / invalidate touch `review` only.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopIrEditOp".
+ */
+export type TeachSkillLoopIrEditOp =
+  "replace_element" | "add_element" | "remove_element" | "set_inputs" | "set_name" | "lock" | "unlock" | "invalidate";
+/**
+ * Provenance of an IrEdit (D-25).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopIrEditSource".
+ */
+export type TeachSkillLoopIrEditSource =
+  | "teacher_turn"
+  | "wiring_grammar"
+  | "wiring_llm_confirmed"
+  | "tim_proposal"
+  | "upstream_change"
+  | "runtime_adaptation";
+/**
+ * Lower-case hex SHA-256 of canonical JSON (element_digest / input_digest / test_digest / ir_digest, D-22).
+ */
+export type ProcessIrDigest2 = string;
+/**
+ * How a teacher turn was routed to a skill (D-36), written to loop.turn_index BEFORE any model call. cursor = no reference, the turn is about the skill under the cursor; explicit = exactly one deterministic reference (letter, name, id — process_ir/refs.py); classifier_confirmed = the topic classifier proposed a skill and the teacher confirmed; wiring = ≥ 2 references that the wiring grammar parsed (D-26); general = a question that changes nothing; ambiguous = unresolved, Tím asks which skill (nothing applied). Turns routed general/ambiguous are never context for any skill (AD-SPEC4-4). Also the `route` label of agentos_teach_route_total.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopRouteKind".
+ */
+export type TeachSkillLoopRouteKind =
+  "cursor" | "explicit" | "classifier_confirmed" | "wiring" | "general" | "ambiguous";
+/**
+ * The input element ids a wiring proposal gives one target, in order.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringInputs".
+ */
+export type TeachSkillLoopWiringInputs = ProcessIrElementRef[];
+/**
+ * The element an approval of a wiring proposal gates.
+ */
+export type TeachSkillLoopWiringApprovalTarget = string;
+/**
+ * Id of another element of the same IR (source, step or output).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringApprovalTarget".
+ */
+export type ProcessIrElementRef1 = string;
+/**
+ * `outcome` label of agentos_teach_wiring_parse_total (D-28).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringOutcome".
+ */
+export type TeachSkillLoopWiringOutcome = "applied" | "proposed" | "rejected" | "unparsed";
 
 /**
  * Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary.
@@ -331,8 +692,11 @@ export interface AgentosContracts {
   edge_frame?: EdgeFrame;
   edge_job?: EdgeJob;
   policy_pack?: PolicyPack;
+  process_ir?: ProcessIr;
   recording_param_schema?: RecordingParamSchema;
+  rule_ir?: RuleIr;
   skill_spec?: SkillSpec;
+  teach_skill_loop?: TeachSkillLoop;
 }
 /**
  * One server-sent event as it reaches the browser through the BFF. The BFF relays what the core emitted UNCHANGED — same event name, same payload, same timestamp, same trace id — and only re-establishes the stream when it drops, resuming from the last event id. It must not re-wrap, rename, summarise or soften a frame: the browser and the core agree on this one shape, and the BFF is a pipe between them, which is what keeps a failure looking the same to the user as it does in the logs. `event` must equal the SSE `event:` line, because a client filtering on that line would otherwise silently miss payloads it was told it would get. This schema is the single owner of that envelope; the transport rules around it (an `id:` line the client echoes as Last-Event-ID, and a heartbeat sent as an SSE COMMENT rather than a data frame, so it never reaches onmessage and never invalidates a cache) live in the SSE convention and are deliberately not modelled as frames here. The BFF's own HTTP surface — login, callback, logout, session, the CSRF header — is an HTTP contract, not a frame, and is described by the BFF service's own OpenAPI document when that service is built.
@@ -813,26 +1177,523 @@ export interface EdgeFrameRevoke {
   reason?: string | null;
 }
 /**
- * Typed dynamic-parameter schema of ONE recording (spec teach-recorded-workflow-e2e D-5, R-5) — stored in `skill_recordings.dynamic_param_config` (JSONB, no new column) and served by `GET/PUT /recordings/{recording_id}/params`. ONE validator owns it (`services/runtime/recording_params.py`); the run form, the schedule, the chat form card and the map step all read this same object, so a parameter is typed once and checked in one place. `schema_version` 2 is this shape; the validator still READS the legacy v1 shape (`params[] = {key, mode: fixed|runtime|relative, value?, relative?}` or a bare list of names) and upgrades it on the next write. Values are business data (dates, branch codes, expected account labels) — never a password, OTP or captcha: sign-in is done by the person in their own browser (R-8) and a recording never stores the value of a password field.
+ * Process IR v2.1 (spec teach-compose-v2 R-1, D-2; v2.1 = D-29, R-17/R-20) — the typed intermediate representation of a process taught by chat. The LLM only FILLS elements of this closed schema (one small extraction call per element kind); it never writes nodes or edges. The DAG is produced by the deterministic IR compiler (D-5, `compile_ir`), whose node id is the IR element id, so ids stay stable across clarification patches. Every element except Question carries `evidence[]` (minItems 1): an element without evidence is never compiled. Turn evidence is a verbatim `quote` of the teacher's instruction text of one chat turn; `start`/`end` are NOT written by the model — the IR assembler computes them deterministically by substring match on the REDACTED instruction text of that turn (the same text the model saw), which is why they are optional here and absent from the narrowed request-time schema. Column names, normalizer names and channel names are plain strings in this static contract; the request-time schema injects their enums. Persisted (v2 sessions only) at `team_sessions.data.process_ir = {ir: ProcessIr, patches: [...]}` (D-20). v2.1 adds two OPTIONAL, platform-owned fields on the four skill elements (Source, Step, Output, Notification): `letter` (the stable display letter, D-21) and `review` (the skill state of the teaching loop, D-22). Neither is ever written by the model: the request-time extraction schema strips them and the element/IR digests ignore them. A reader accepts `ir_version` 2.0 and 2.1; a 2.0 document is upgraded deterministically (assemble.upgrade_ir: version → 2.1, letters assigned in topological order). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py, which also asserts no `nodes`/`edges` field exists anywhere in the IR.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
- * via the `definition` "RecordingParamSchema".
+ * via the `definition` "ProcessIr".
  */
-export interface RecordingParamSchema {
+export interface ProcessIr {
   /**
-   * Shape version. 2 = typed (this file).
+   * Shape version of this contract. Writers emit 2.1; a reader accepts 2.0 and 2.1 (2.0 is upgraded deterministically, never rejected) and refuses any other value.
    */
-  schema_version: 2;
+  ir_version: "2.0" | "2.1";
   /**
-   * Declared parameters, in display order. `key` is unique within the array (validator, not expressible here).
+   * Where the data comes from, each with its columns (the stream headers).
+   */
+  sources: ProcessIrSource[];
+  /**
+   * Processing steps in compile order (node order follows this list — D-5).
+   */
+  steps: ProcessIrStep[];
+  /**
+   * Declared deliverables only. Empty = no report node (R-8b).
+   */
+  outputs: ProcessIrOutput[];
+  notifications: ProcessIrNotification[];
+  /**
+   * Only sentences classified as asking for approval (intent `approve`, D-9).
+   */
+  approvals: ProcessIrApproval[];
+  params: ProcessIrParam[];
+  /**
+   * Open clarification questions, each tied to one element (R-9).
+   */
+  questions: ProcessIrQuestion[];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrSource".
+ */
+export interface ProcessIrSource {
+  id: string;
+  name?: ProcessIrLabel;
+  acquire: ProcessIrAcquire;
+  map_over?: ProcessIrMapSpec;
+  sample_file?: ProcessIrLabel;
+  /**
+   * Stream headers; they become the injected `RuleIrCol.col` enum for steps reading this source.
+   */
+  columns?: ProcessIrColumnName[];
+  letter?: ProcessIrSkillLetter;
+  review?: ProcessIrSkillReview;
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * The source is acquired once per value of a parameter (a map around the device step + a concat merge with `expected_parts`).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrMapSpec".
+ */
+export interface ProcessIrMapSpec {
+  /**
+   * `key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`).
+   */
+  over_param: string;
+  /**
+   * Values named by the teacher, when given.
+   */
+  values?: ProcessIrLabel[];
+  /**
+   * Number of parts the fan-in merge must receive; defaults to len(values) at compile time.
+   */
+  expected_parts?: number;
+}
+/**
+ * Teaching-loop review of one skill element (IR 2.1, D-22). Platform-owned: set only through a typed IrEdit (lock / unlock / invalidate, D-25), never by the model. Invariant enforced by the skill loop (not expressible for every generator): state `locked` ⇒ test_digest, locked_at and locked_by present.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrSkillReview".
+ */
+export interface ProcessIrSkillReview {
+  state: ProcessIrSkillState;
+  test_digest?: ProcessIrDigest;
+  /**
+   * When the teacher locked the skill (UTC ISO 8601).
+   */
+  locked_at?: string;
+  /**
+   * Actor (user id) who locked the skill.
+   */
+  locked_by?: string;
+  stale_reason?: ProcessIrSkillStaleReason;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrTurnEvidence".
+ */
+export interface ProcessIrTurnEvidence {
+  /**
+   * Index of the chat turn whose instruction text is quoted.
+   */
+  turn: number;
+  /**
+   * Verbatim substring of that turn's redacted instruction text (never of a pasted data block — `ir_evidence_in_data`).
+   */
+  quote: string;
+  /**
+   * Character offset of `quote` in the redacted instruction text. Computed by the IR assembler, never by the model.
+   */
+  start?: number;
+  /**
+   * Exclusive end offset (start + len(quote)). Computed by the IR assembler, never by the model.
+   */
+  end?: number;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrCellEvidence".
+ */
+export interface ProcessIrCellEvidence {
+  /**
+   * Sample file name as attached to the session.
+   */
+  file: string;
+  /**
+   * 0-based data row index (header excluded).
+   */
+  row: number;
+  /**
+   * Header of the cell's column.
+   */
+  column: string;
+}
+/**
+ * One processing step. `rule` (Rule IR) carries the cleaning logic of kind `clean`; `join` is required for kind `join` and `reconcile` for kind `reconcile` (validator, not expressible here).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrStep".
+ */
+export interface ProcessIrStep {
+  id: string;
+  name?: ProcessIrLabel;
+  kind: ProcessIrStepKind;
+  /**
+   * Ids of the sources / steps this step reads, in order.
    *
-   * @maxItems 50
+   * @minItems 1
    */
-  params: RecordingParam[];
+  inputs: [ProcessIrElementRef, ...ProcessIrElementRef[]];
+  rule?: RuleIr;
+  join?: ProcessIrJoinSpec;
+  reconcile?: ProcessIrReconcileSpec;
+  letter?: ProcessIrSkillLetter;
+  review?: ProcessIrSkillReview;
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * Rule IR (spec teach-compose-v2 R-2, D-3) — a CLOSED, typed AST for one cleaning rule of a teach session: an ordered list of row steps whose conditions and expressions are built only from the node kinds below. The LLM fills this shape; it never writes a predicate string. The deterministic Rule IR compiler (D-4) lowers it onto the EXISTING executor vocabulary (transform rules keep_rows/drop_rows/rename/derive/normalize/dedupe/select, op aggregate; expression engine incl. dt_add_days and the run_date context). Column names and normalizer names are plain strings here: the request-time schema sent to the model narrows `RuleIrCol.col` to the stream's headers and `RuleIrNormalize.normalizer` to the executor's normalizer table (injected enums). `clamp` is `max(min(…))`; there is no separate node. Adding a node kind is a contract change plus a short ADR (D-19). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIr".
+ */
+export interface RuleIr {
   /**
-   * What a correct test replay (R-6) produces. The deterministic diff expected ↔ actual is computed from this; null = only 'every step ran' is checked.
+   * Row steps applied IN THIS ORDER (transform / aggregate interleave as written — D-4).
+   *
+   * @minItems 1
    */
-  expectations?: RecordingParamExpectations | null;
+  steps: [RuleIrRowStep, ...RuleIrRowStep[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrKeepRows".
+ */
+export interface RuleIrKeepRows {
+  keep_rows: RuleIrCond;
+}
+/**
+ * Binary comparison. For `in`, `right` is a `lit` holding a list.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrCmp".
+ */
+export interface RuleIrCmp {
+  cmp: RuleIrCmpOp;
+  left: RuleIrExpr;
+  right: RuleIrExpr;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrCol".
+ */
+export interface RuleIrCol {
+  col: RuleIrColumnName;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrLit".
+ */
+export interface RuleIrLit {
+  lit: RuleIrLitValue;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrRunDate".
+ */
+export interface RuleIrRunDate {
+  /**
+   * The run's business date, bound by the executor in the transform context (never the wall clock at compile time).
+   */
+  run_date: true;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDateAdd".
+ */
+export interface RuleIrDateAdd {
+  date_add: RuleIrDateAddArgs;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDateAddArgs".
+ */
+export interface RuleIrDateAddArgs {
+  x: RuleIrExpr;
+  /**
+   * Signed day offset (lowered to dt_add_days).
+   */
+  days: number;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrArith".
+ */
+export interface RuleIrArith {
+  op: RuleIrArithOp;
+  /**
+   * Folded left to right: sub(a, b, c) = (a − b) − c.
+   *
+   * @minItems 2
+   */
+  args: [RuleIrExpr, RuleIrExpr, ...RuleIrExpr[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrMinMax".
+ */
+export interface RuleIrMinMax {
+  fn: RuleIrMinMaxFn;
+  /**
+   * @minItems 2
+   */
+  args: [RuleIrExpr, RuleIrExpr, ...RuleIrExpr[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrIf".
+ */
+export interface RuleIrIf {
+  if: RuleIrCond;
+  then: RuleIrExpr;
+  else: RuleIrExpr;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrTest".
+ */
+export interface RuleIrTest {
+  test: RuleIrTestOp;
+  arg: RuleIrExpr;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrAnd".
+ */
+export interface RuleIrAnd {
+  /**
+   * @minItems 2
+   */
+  and: [RuleIrCond, RuleIrCond, ...RuleIrCond[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrOr".
+ */
+export interface RuleIrOr {
+  /**
+   * @minItems 2
+   */
+  or: [RuleIrCond, RuleIrCond, ...RuleIrCond[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrNot".
+ */
+export interface RuleIrNot {
+  not: RuleIrCond;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDropRows".
+ */
+export interface RuleIrDropRows {
+  drop_rows: RuleIrCond;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrSelectColumns".
+ */
+export interface RuleIrSelectColumns {
+  /**
+   * Columns kept, in output order.
+   *
+   * @minItems 1
+   */
+  select_columns: [RuleIrColumnName, ...RuleIrColumnName[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrRename".
+ */
+export interface RuleIrRename {
+  /**
+   * @minItems 1
+   */
+  rename: [RuleIrRenamePair, ...RuleIrRenamePair[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrRenamePair".
+ */
+export interface RuleIrRenamePair {
+  from: RuleIrColumnName;
+  to: RuleIrColumnName;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDerive".
+ */
+export interface RuleIrDerive {
+  derive: RuleIrDeriveSpec;
+}
+/**
+ * `as` = target column (new or overwritten).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDeriveSpec".
+ */
+export interface RuleIrDeriveSpec {
+  as: RuleIrColumnName;
+  expr: RuleIrExpr;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrNormalize".
+ */
+export interface RuleIrNormalize {
+  normalize: RuleIrNormalizeSpec;
+}
+/**
+ * Normalize one column with one executor normalizer; `as` omitted = in place.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrNormalizeSpec".
+ */
+export interface RuleIrNormalizeSpec {
+  column: RuleIrColumnName;
+  /**
+   * Executor normalizer name. Narrowed to the executor's normalizer table in the request-time schema; a name outside it is a business-check question (D-8), never silently dropped.
+   */
+  normalizer: string;
+  as?: RuleIrColumnName;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDedupe".
+ */
+export interface RuleIrDedupe {
+  dedupe: RuleIrDedupeSpec;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDedupeSpec".
+ */
+export interface RuleIrDedupeSpec {
+  /**
+   * Key columns; empty = whole row.
+   */
+  keys: RuleIrColumnName[];
+  keep: RuleIrDedupeKeep;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrAggregate".
+ */
+export interface RuleIrAggregate {
+  aggregate: RuleIrAggregateSpec;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrAggregateSpec".
+ */
+export interface RuleIrAggregateSpec {
+  /**
+   * Grouping columns; empty = one global row.
+   */
+  group_by: RuleIrColumnName[];
+  /**
+   * @minItems 1
+   */
+  measures: [RuleIrMeasure, ...RuleIrMeasure[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrMeasure".
+ */
+export interface RuleIrMeasure {
+  col: RuleIrColumnName;
+  fn: RuleIrAggFn;
+  as: RuleIrColumnName;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrJoinSpec".
+ */
+export interface ProcessIrJoinSpec {
+  /**
+   * @minItems 1
+   */
+  left_on: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  /**
+   * @minItems 1
+   */
+  right_on: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  how: ProcessIrJoinHow;
+  key_normalize?: ProcessIrKeyNormalizer[];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrReconcileSpec".
+ */
+export interface ProcessIrReconcileSpec {
+  /**
+   * Reconciliation key columns; must cover every key column in the evidence (R-7a).
+   *
+   * @minItems 1
+   */
+  keys: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  /**
+   * @minItems 1
+   */
+  compare_fields: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  key_normalize?: ProcessIrKeyNormalizer[];
+  /**
+   * Absolute tolerance; must equal the quoted amount (R-7b).
+   */
+  tolerance?: number;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrOutput".
+ */
+export interface ProcessIrOutput {
+  id: string;
+  name: ProcessIrLabel;
+  format: ProcessIrOutputFormat;
+  input: ProcessIrElementRef;
+  /**
+   * Report projection; omitted = every column of the input.
+   */
+  columns?: ProcessIrColumnName[];
+  letter?: ProcessIrSkillLetter;
+  review?: ProcessIrSkillReview;
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * A notification. `after` omitted = end of the flow. Recipients are resolved through notify_recipient_policy, never taken from sample cells (R-13).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrNotification".
+ */
+export interface ProcessIrNotification {
+  id: string;
+  /**
+   * Channel name from the channel registry (data); the evidence must contain a phrase matching it (R-8c).
+   */
+  channel: string;
+  /**
+   * Recipients as named in the instruction; resolved through notify_recipient_policy, never taken from sample cells (R-13).
+   */
+  recipients?: ProcessIrLabel[];
+  after?: ProcessIrElementRef;
+  letter?: ProcessIrSkillLetter;
+  review?: ProcessIrSkillReview;
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrApproval".
+ */
+export interface ProcessIrApproval {
+  id: string;
+  /**
+   * Only `approve` is kept; notify/output/none sentences are not approvals (D-9).
+   */
+  intent: "approve";
+  before_step: ProcessIrElementRef;
+  approver?: ProcessIrLabel;
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * A process parameter; `param` is the SAME type as a recording parameter, not redefined (D-2).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrParam".
+ */
+export interface ProcessIrParam {
+  id: string;
+  param: RecordingParam;
+  evidence: ProcessIrEvidenceList;
 }
 /**
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -918,6 +1779,41 @@ export interface RecordingParamCheck {
    * Comparison after trimming and Unicode NFC normalisation; case-sensitive.
    */
   op: "equals" | "contains";
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrQuestion".
+ */
+export interface ProcessIrQuestion {
+  id: string;
+  element_id: ProcessIrElementRef;
+  reason: ProcessIrPendingReason;
+  /**
+   * Question shown to the teacher, product language.
+   */
+  text: string;
+}
+/**
+ * Typed dynamic-parameter schema of ONE recording (spec teach-recorded-workflow-e2e D-5, R-5) — stored in `skill_recordings.dynamic_param_config` (JSONB, no new column) and served by `GET/PUT /recordings/{recording_id}/params`. ONE validator owns it (`services/runtime/recording_params.py`); the run form, the schedule, the chat form card and the map step all read this same object, so a parameter is typed once and checked in one place. `schema_version` 2 is this shape; the validator still READS the legacy v1 shape (`params[] = {key, mode: fixed|runtime|relative, value?, relative?}` or a bare list of names) and upgrades it on the next write. Values are business data (dates, branch codes, expected account labels) — never a password, OTP or captcha: sign-in is done by the person in their own browser (R-8) and a recording never stores the value of a password field.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParamSchema".
+ */
+export interface RecordingParamSchema {
+  /**
+   * Shape version. 2 = typed (this file).
+   */
+  schema_version: 2;
+  /**
+   * Declared parameters, in display order. `key` is unique within the array (validator, not expressible here).
+   *
+   * @maxItems 50
+   */
+  params: RecordingParam[];
+  /**
+   * What a correct test replay (R-6) produces. The deterministic diff expected ↔ actual is computed from this; null = only 'every step ran' is checked.
+   */
+  expectations?: RecordingParamExpectations | null;
 }
 /**
  * Declared at teach time (proposed from the sample file the person attached, editable). The diff is deterministic (spec D-6).
@@ -1114,6 +2010,320 @@ export interface SkillSpecProvenance {
   [k: string]: unknown;
 }
 /**
+ * Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit, the durable lesson state (TeachSkillLoopLessonState, D-32 — team_sessions.data.process_ir.loop) and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey, LessonState.skills).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoop".
+ */
+export interface TeachSkillLoop {
+  phase: TeachSkillLoopPhase;
+  /**
+   * element_id of the skill being taught; null outside the skills phase or when every skill is locked.
+   */
+  cursor: string | null;
+  ir_digest: ProcessIrDigest;
+  /**
+   * team_sessions draft_version — send back as expect_version on lock/unlock/confirm.
+   */
+  draft_version: number;
+  /**
+   * In proposal (topological) order.
+   */
+  skills: TeachSkillLoopSkillView[];
+  wiring?: TeachSkillLoopWiringProposal;
+  exam?: TeachSkillLoopExamResult;
+  resume: TeachSkillLoopResume;
+  pending_route: TeachSkillLoopPendingRoute | null;
+  pending_unlock: TeachSkillLoopPendingUnlock | null;
+}
+/**
+ * One skill card (D-29): an IR element (Source/Step/Output/Notification) with its stable letter, state, explanation and latest test.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopSkillView".
+ */
+export interface TeachSkillLoopSkillView {
+  element_id: ProcessIrElementRef;
+  letter: ProcessIrSkillLetter;
+  /**
+   * IR `name`, or the platform default name of the kind when the element has none.
+   */
+  name: string;
+  kind: TeachSkillLoopSkillKind;
+  state: ProcessIrSkillState;
+  stale_reason?: ProcessIrSkillStaleReason;
+  /**
+   * Teacher corrections applied to this skill (report only; no cap in v3, AD-SPEC4-1).
+   */
+  corrections: number;
+  explanation: TeachSkillLoopExplanation;
+  test?: TeachSkillLoopSkillTest;
+  question?: ProcessIrQuestion;
+  element_digest: ProcessIrDigest1;
+  /**
+   * Every question still open on this skill (resume shows them, R-28); `question` is the one Tím asks now.
+   */
+  open_questions: ProcessIrQuestion[];
+}
+/**
+ * Tím's explanation of a skill, generated deterministically from the IR (D-24): it always describes exactly what will run.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopExplanation".
+ */
+export interface TeachSkillLoopExplanation {
+  inputs: TeachSkillLoopExplanationInput[];
+  /**
+   * Deterministic verbalisation of the element's rule (process_ir/verbalize.py) — never LLM text.
+   */
+  rule_text: string;
+  /**
+   * Output columns from the compiled column schema.
+   */
+  output: string[];
+}
+/**
+ * One input of a skill as the explanation names it (D-24).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopExplanationInput".
+ */
+export interface TeachSkillLoopExplanationInput {
+  letter: ProcessIrSkillLetter;
+  name: string;
+  /**
+   * Columns of that input the skill uses.
+   */
+  columns: string[];
+}
+/**
+ * Result of running ONE skill's compiled node through the real executor on the sample rows (R-18). test_digest = sha256(element_digest ‖ input_digest ‖ run_clock); a lock must send the current one (R-20).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopSkillTest".
+ */
+export interface TeachSkillLoopSkillTest {
+  result: TeachSkillLoopTestResult;
+  test_digest: ProcessIrDigest;
+  rows_before: number;
+  rows_after: number;
+  /**
+   * True when the table was cut at EXPLAIN_MAX_ROWS or the test ran on the first SAMPLE_MAX_ROWS rows of a longer sample (rows_before of a Source = rows of the file); stated, never silent.
+   */
+  truncated: boolean;
+  table: TeachSkillLoopTestTable;
+}
+/**
+ * The before/after table of a skill test, at most EXPLAIN_MAX_ROWS rows (see SkillTest.truncated).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopTestTable".
+ */
+export interface TeachSkillLoopTestTable {
+  columns: string[];
+  rows: TeachSkillLoopTestRow[];
+}
+/**
+ * One row of the before/after table of a skill test.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopTestRow".
+ */
+export interface TeachSkillLoopTestRow {
+  /**
+   * 1-based sample row number the teacher sees (the hidden __row). For a row the step creates (aggregate group, join/reconcile pair) it is the 1-based position in the step output; its source rows are in the reasons' values.
+   */
+  row: number;
+  outcome: TeachSkillLoopRowOutcome;
+  /**
+   * Values in the order of table.columns.
+   */
+  cells: TeachSkillLoopCell[];
+  /**
+   * ≥ 1 per row when result ≠ explain_mismatch; empty when the reasons were withheld.
+   */
+  reasons: TeachSkillLoopRowReason[];
+}
+/**
+ * One deterministic reason for a row's outcome, produced from the executor's own evaluation (D-23) — never by an LLM and never fed to a prompt (R-19, R-27).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopRowReason".
+ */
+export interface TeachSkillLoopRowReason {
+  /**
+   * Reason code (D-23); the vocabulary and its copy are owned by process_ir/explain_copy.py.
+   */
+  code: string;
+  /**
+   * Platform copy rendered from code + values (vi-VN number format), e.g. 'dòng 3 bị loại vì Chênh lệch = 1.500 > 1.000'. Never model text.
+   */
+  text: string;
+  /**
+   * Real operand values read from the executor frames, by operand name.
+   */
+  values: {
+    [k: string]: TeachSkillLoopReasonValue;
+  };
+}
+/**
+ * A wiring proposal (D-26) — the `wiring` member of the loop view. Confirmable only when every check is ok.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringProposal".
+ */
+export interface TeachSkillLoopWiringProposal {
+  proposal_digest: ProcessIrDigest;
+  edges: TeachSkillLoopEdge[];
+  source: TeachSkillLoopWiringSource;
+  /**
+   * True once the teacher confirmed it (wiring.confirm with proposal_digest); an LLM proposal is never applied unconfirmed.
+   */
+  confirmed: boolean;
+  /**
+   * Deterministic read-back, e.g. 'Em hiểu: A → B, …'.
+   */
+  readback: string;
+  checks: TeachSkillLoopWiringCheck[];
+}
+/**
+ * Outcome of one deterministic wiring check.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringCheck".
+ */
+export interface TeachSkillLoopWiringCheck {
+  code: TeachSkillLoopWiringCheckCode;
+  ok: boolean;
+  /**
+   * Skills the check is about (named in the message on failure).
+   */
+  letters: ProcessIrSkillLetter[];
+  /**
+   * Platform copy naming the letters.
+   */
+  text: string;
+}
+/**
+ * Final exam (R-23): full-DAG dry run vs the expected result, compared by _intake_golden.compute_golden_diff. Activation of a v3 session requires result = pass at the current ir_digest.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopExamResult".
+ */
+export interface TeachSkillLoopExamResult {
+  result: TeachSkillLoopExamVerdict;
+  ir_digest: ProcessIrDigest;
+  /**
+   * null on key_error (never a silent 0/100 %).
+   */
+  match_pct: number | null;
+  /**
+   * Expected rows absent from the actual result (capped, see truncated).
+   */
+  missing: TeachSkillLoopRowKey[];
+  extra: TeachSkillLoopRowKey[];
+  value_differs: TeachSkillLoopValueDiffer[];
+  /**
+   * Expected columns the actual result lacks (accent/case folded, keys excluded) — named by the exam so the Portal can show 'thiếu cột X' (AD-X6-1); a non-empty list forces result = fail. Absent on results written before it existed.
+   */
+  missing_columns?: string[];
+  /**
+   * Last skill writing each differing column, by deterministic column lineage.
+   */
+  suspects: ProcessIrSkillLetter[];
+  keys?: string[];
+  truncated?: boolean;
+  /**
+   * Why the comparison could not key the two tables (result = key_error).
+   */
+  key_error?: string;
+  grounding: TeachSkillLoopExamGrounding;
+}
+/**
+ * Raw key values of a row, by the teacher's key column names (compute_golden_diff `_present_key`).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopRowKey".
+ */
+export interface TeachSkillLoopRowKey {
+  [k: string]: TeachSkillLoopCell;
+}
+/**
+ * One differing cell (compute_golden_diff value_differs item).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopValueDiffer".
+ */
+export interface TeachSkillLoopValueDiffer {
+  key: TeachSkillLoopRowKey;
+  col: string;
+  actual: TeachSkillLoopCell;
+  expected: TeachSkillLoopCell;
+}
+/**
+ * Per-field grounding audit of the IR the exam ran on (D-34, R-34 b). An exam is refused (IR_UNGROUNDED) while ungrounded > 0, so a stored result carries 0; the long-lesson scorer sums it.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopExamGrounding".
+ */
+export interface TeachSkillLoopExamGrounding {
+  /**
+   * Value leaves audited.
+   */
+  value_leaves: number;
+  /**
+   * Value leaves without evidence.
+   */
+  ungrounded: number;
+}
+/**
+ * Who last wrote the lesson and at which draft version (D-32) — what a new session / device resumes from (R-28).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopResume".
+ */
+export interface TeachSkillLoopResume {
+  updated_at: string;
+  /**
+   * Actor of the last write; null for a state upgraded from a session that predates the lesson state.
+   */
+  updated_by: string | null;
+  /**
+   * team_sessions draft_version of that write.
+   */
+  draft_version: number;
+}
+/**
+ * A topic-classifier proposal waiting for the teacher (D-36): nothing is applied until it is confirmed.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopPendingRoute".
+ */
+export interface TeachSkillLoopPendingRoute {
+  /**
+   * The routed turn (index into process_ir.turns).
+   */
+  turn: number;
+  proposed: ProcessIrElementRef;
+  /**
+   * Skills offered as buttons (the proposal first).
+   */
+  candidates: ProcessIrElementRef[];
+}
+/**
+ * A correction aimed at a locked skill: Tím asks to unlock it (D-35). Only the teacher's confirmation (or a Portal click) produces the unlock edit — never model output.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopPendingUnlock".
+ */
+export interface TeachSkillLoopPendingUnlock {
+  element_id: ProcessIrElementRef;
+  /**
+   * The correction turn to apply after the unlock.
+   */
+  turn: number;
+}
+/**
  * What the person is asked to confirm: which workflow and step, which site, and every field with the value the machine filled in. The same object is stored with the confirmation (`edge_write_confirmations.summary`) for audit, for manual and standing approvals alike.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -1158,4 +2368,244 @@ export interface EdgeJobWriteConfirm {
    * How long the paused machine waits for a decision before it cancels the submit (`write_confirm_timeout`). Never longer than the job's own `timeout_at`.
    */
   timeout_s: number;
+}
+/**
+ * A leaf grounded on a teacher turn (D-34).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopGroundingTurn".
+ */
+export interface TeachSkillLoopGroundingTurn {
+  /**
+   * JSON Pointer (RFC 6901) of the leaf in the IR.
+   */
+  path: string;
+  leaf: TeachSkillLoopLeafKind;
+  by: "turn";
+  /**
+   * Index into process_ir.turns (original index, never renumbered).
+   */
+  turn: number;
+}
+/**
+ * A leaf grounded on a real sample cell (D-34; same coordinates as ProcessIrCellEvidence).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopGroundingCell".
+ */
+export interface TeachSkillLoopGroundingCell {
+  /**
+   * JSON Pointer (RFC 6901) of the leaf in the IR.
+   */
+  path: string;
+  leaf: TeachSkillLoopLeafKind;
+  by: "cell";
+  file: string;
+  /**
+   * 0-based data row index (header excluded).
+   */
+  row: number;
+  column: string;
+}
+/**
+ * A ref / structure leaf grounded on a closed vocabulary: a data enum (headers, existing skills) or the schema (D-34).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopGroundingVocabulary".
+ */
+export interface TeachSkillLoopGroundingVocabulary {
+  /**
+   * JSON Pointer (RFC 6901) of the leaf in the IR.
+   */
+  path: string;
+  leaf: TeachSkillLoopLeafKind;
+  by: "enum" | "schema";
+}
+/**
+ * A typed IR edit with provenance (D-25) — the ONLY way the IR changes in a v3 session. Stored in process_ir.patches; one audit event each.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopIrEdit".
+ */
+export interface TeachSkillLoopIrEdit {
+  /**
+   * Increasing within the session.
+   */
+  seq: number;
+  op: TeachSkillLoopIrEditOp;
+  element_id: ProcessIrElementRef;
+  patch: TeachSkillLoopJsonPatchOp[];
+  before_digest: ProcessIrDigest;
+  after_digest: ProcessIrDigest;
+  source: TeachSkillLoopIrEditSource;
+  turn: number | null;
+  /**
+   * Teacher words the edit is grounded on.
+   */
+  evidence: ProcessIrTurnEvidence[];
+  actor: string;
+  at: string;
+  /**
+   * Per-leaf evidence of every leaf this edit added or changed (D-34); [] for lock / unlock / invalidate.
+   */
+  grounding: TeachSkillLoopGrounding[];
+}
+/**
+ * One RFC 6902 operation (as produced by clarify.ops_between).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopJsonPatchOp".
+ */
+export interface TeachSkillLoopJsonPatchOp {
+  op: "add" | "remove" | "replace" | "move" | "copy" | "test";
+  /**
+   * JSON Pointer (RFC 6901).
+   */
+  path: string;
+  from?: string;
+  /**
+   * Any JSON value.
+   */
+  value?: {
+    [k: string]: unknown;
+  };
+}
+/**
+ * Cache key of a skill's latest test (D-22).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopLastTest".
+ */
+export interface TeachSkillLoopLastTest {
+  test_digest: ProcessIrDigest;
+  result: TeachSkillLoopTestResult;
+  at: string;
+}
+/**
+ * Cache of the last exam (D-32).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopLessonExam".
+ */
+export interface TeachSkillLoopLessonExam {
+  result: TeachSkillLoopExamVerdict;
+  ir_digest: ProcessIrDigest;
+  at: string;
+}
+/**
+ * Per-skill lesson bookkeeping (D-32), keyed by element_id.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopLessonSkill".
+ */
+export interface TeachSkillLoopLessonSkill {
+  element_digest: ProcessIrDigest2;
+  /**
+   * Ids of the IR questions still open on this skill.
+   */
+  open_questions: string[];
+  /**
+   * Teacher corrections applied (no cap in v3, AD-SPEC4-1).
+   */
+  corrections: number;
+  last_test: TeachSkillLoopLastTest | null;
+}
+/**
+ * element_id → per-skill bookkeeping.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopLessonSkillMap".
+ */
+export interface TeachSkillLoopLessonSkillMap {
+  [k: string]: TeachSkillLoopLessonSkill;
+}
+/**
+ * Durable lesson state (D-32, R-28/R-29): team_sessions.data.process_ir.loop, next to ir / patches / turns. Together with the IR it is the SoT of a v3 lesson — the chat transcript is display only and no prompt ever receives it. Written only through mutate_draft with expect_version (lesson_state.save, T-33); a v2 session without it is upgraded deterministically (phase plan, empty index).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopLessonState".
+ */
+export interface TeachSkillLoopLessonState {
+  /**
+   * Shape version of this object.
+   */
+  lesson_schema: "1";
+  phase: TeachSkillLoopPhase;
+  /**
+   * element_id of the skill being taught.
+   */
+  cursor: string | null;
+  /**
+   * Cursors pushed by a temporary topic switch (D-36); popped when the switched-to skill is locked or the teacher goes back.
+   */
+  focus_stack: ProcessIrElementRef[];
+  /**
+   * One entry per teacher turn, in turn order (idempotent by message_id).
+   */
+  turn_index: TeachSkillLoopTurnIndexEntry[];
+  skills: TeachSkillLoopLessonSkillMap;
+  /**
+   * Highest skill letter ever assigned in this lesson, so a removed skill's letter is never reused (D-21, AD-T16-2).
+   */
+  letter_high_water: ProcessIrSkillLetter | null;
+  pending_route: TeachSkillLoopPendingRoute | null;
+  pending_unlock: TeachSkillLoopPendingUnlock | null;
+  wiring: TeachSkillLoopLessonWiring;
+  exam: TeachSkillLoopLessonExam | null;
+  resume: TeachSkillLoopResume;
+}
+/**
+ * Which skill(s) one teacher turn belongs to (D-32/D-36). Points at the chat message by id; never copies chat text.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopTurnIndexEntry".
+ */
+export interface TeachSkillLoopTurnIndexEntry {
+  /**
+   * Index into process_ir.turns.
+   */
+  turn: number;
+  /**
+   * team_chat_messages id of the turn (null when the turn did not come through chat, e.g. the plan description).
+   */
+  message_id: string | null;
+  at: string;
+  route: TeachSkillLoopRouteKind;
+  /**
+   * Skills this turn is context for (D-33); one for cursor/explicit/classifier_confirmed, the wired skills for wiring, empty for general/ambiguous.
+   */
+  skill_ids: ProcessIrElementRef[];
+}
+/**
+ * Wiring bookkeeping (D-32). `pending` holds the last unconfirmed proposal's plan (the LLM reading is not reproducible, so the plan — not the text — is what wiring.confirm applies).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopLessonWiring".
+ */
+export interface TeachSkillLoopLessonWiring {
+  proposal_digest?: ProcessIrDigest;
+  confirmed_digest?: ProcessIrDigest;
+  pending?: TeachSkillLoopWiringPending | null;
+}
+/**
+ * A wiring proposal awaiting the teacher's confirmation (wiring.WiringPlan.state(), D-26/D-35): wiring.confirm_edits re-plans it against the current IR and refuses with WIRING_STALE when proposal_digest no longer matches.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "TeachSkillLoopWiringPending".
+ */
+export interface TeachSkillLoopWiringPending {
+  source: TeachSkillLoopWiringSource;
+  /**
+   * Target element id → its input element ids, in order.
+   */
+  assign: {
+    [k: string]: TeachSkillLoopWiringInputs;
+  };
+  /**
+   * Approval element id → the element it gates.
+   */
+  approvals: {
+    [k: string]: TeachSkillLoopWiringApprovalTarget;
+  };
+  proposal_digest: ProcessIrDigest;
 }

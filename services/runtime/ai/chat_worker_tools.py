@@ -313,12 +313,15 @@ def _exec_build_team(
     its order instead of crashing the turn. Locale defaults to vi (the chat reply
     language); composition failures degrade to an error tool_result, not a 500."""
     from .orchestration_designer import design_orchestration, relabel_nodes_with_personas
+    from .chat_worker_v2 import exec_build_team_v2, is_v1
     from .team_composer import propose_team
 
     store, sess = _get_session(session_id, tenant_id)
     if sess is None:
         return ({"error": "SESSION_NOT_FOUND",
                  "message_vi": "Không tìm thấy phiên tạo đội."}, True)
+    if not is_v1(sess):  # teach-compose-v2 R-9/R-14: the v2 door owns v2/unknown sessions
+        return exec_build_team_v2(tool_input, sess, store=store, state=state)
     analysis = sess.get("analysis")
     if not isinstance(analysis, dict) or not analysis:
         return ({"error": "NO_ANALYSIS",

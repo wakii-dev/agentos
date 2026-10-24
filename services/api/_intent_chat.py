@@ -70,6 +70,8 @@ def teach_opener(principal: Principal, tenant_id: str) -> Callable[[str], str]:
         from services.runtime.intent.chat_kinds import TeachUnavailable
 
         from ._teams_rate_limit import check_tenant_limit
+        from services.runtime.ai.process_ir.version import stamp_new_session
+
         from .config import settings
         from .teams_session_store import get_teams_session_store
 
@@ -84,6 +86,7 @@ def teach_opener(principal: Principal, tenant_id: str) -> Callable[[str], str]:
             tenant_id, owner=principal.username,
             name=description[:_TEACH_NAME_CHARS] or "Dạy việc từ trò chuyện")
         store.update(session_id, typed_description=description)
+        stamp_new_session(store, session_id, tenant_id)  # teach-compose-v2 R-14: once
         return session_id
 
     return _open
