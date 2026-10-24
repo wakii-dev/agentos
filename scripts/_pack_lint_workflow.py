@@ -12,7 +12,7 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from _pack_lint_checks import Finding, is_v2
+from _pack_lint_checks import TODO_MARKERS, Finding, is_v2
 
 from services.runtime.ai.responsible_ai_check import validate_checklist
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY
@@ -93,6 +93,47 @@ def check_tools(pack: dict, workflow: dict, definition: dict, tools: dict, ctx,
                 except jsonschema.ValidationError as exc:
                     out.append(Finding("mcp_tools", at, f"argument {name!r}: {exc.message}"))
     out += _ticket_triggers(workflow, where)
+    return out
+
+
+def _handoff_params(step: dict) -> dict | None:
+    """The handoff params of a resolved step (stored ``handoff`` or a ``workflow_call`` op)."""
+    from services.runtime.activities.handoff_compile import OP_KIND, STEP_TYPE
+
+    if step.get("type") == STEP_TYPE:
+        return dict(step.get("inputs") or {})
+    spec = (step.get("config") or {}).get("skill_spec")
+    ops = [op for op in (spec or {}).get("operations") or [] if isinstance(op, dict)]
+    return next((dict(op.get("params") or {}) for op in ops if op.get("kind") == OP_KIND), None)
+
+
+def check_handoffs(pack: dict, steps: list, where: str) -> list[Finding]:
+    """(OQ-S1a-1) a handoff whose target is a run-time binding declares
+    ``allowed_targets`` (no default), and every allowed target is one of THIS worker's
+    workflows (the pack's own) — an author marker is left to the ``todo`` check."""
+    from services.runtime.activities.handoff_compile import ALLOWED, is_dynamic_target
+    from services.runtime.workforce_seed import pack_v2
+
+    own = {str(wf.get("id")) for wf in pack_v2.pack_workflows(pack)}
+    out = []
+    for step in steps or []:
+        params = _handoff_params(step) if isinstance(step, dict) else None
+        if params is None:
+            continue
+        at = f"{where}.step[{step.get('id')}]"
+        allowed = params.get(ALLOWED)
+        text = json.dumps([params.get("target_workflow"), allowed], ensure_ascii=False)
+        if any(marker in text for marker in TODO_MARKERS):
+            continue  # the author still fills it (the ``todo`` check reports it)
+        if is_dynamic_target(params.get("target_workflow")) and not (
+                isinstance(allowed, list) and allowed):
+            out.append(Finding("handoff", at, f"target {params.get('target_workflow')} is a "
+                               f"binding — declare '{ALLOWED}' (the worker's own workflows "
+                               "it may hand to)"))
+        elif isinstance(allowed, list):
+            for name in sorted({str(a) for a in allowed} - own):
+                out.append(Finding("handoff", at, f"allowed target {name!r} is not a workflow "
+                                   f"of this worker ({sorted(own)})"))
     return out
 
 
@@ -233,6 +274,7 @@ def check_rai(pack: dict, definitions: list[dict], ctx) -> list[Finding]:
 
 __all__ = [
     "MIN_INTENT_EXAMPLES", "MIN_INTENT_NEGATIVES", "check_approvals", "check_golden",
+    "check_handoffs",
     "check_guards", "check_intent", "check_rai", "check_tool_levels", "check_tools",
     "effective_level", "pack_tool_index",
 ]

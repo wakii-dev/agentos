@@ -213,11 +213,15 @@ def instance_id(pack_id: str, tenant_id: str, shared: bool) -> str:
 #: Keys whose value NAMES a workflow (handoff target / source) — re-pointed at the
 #: tenant instance when the name is a workflow of the same shared pack.
 _WORKFLOW_REF_KEYS = ("target_workflow", "from")
+#: Keys whose value is a LIST of workflow names (a handoff's ``allowed_targets``).
+_WORKFLOW_LIST_KEYS = ("allowed_targets",)
 
 
 def _relabel(value: Any, labels: dict[str, str], ids: dict[str, str] | None = None) -> Any:
     if isinstance(value, dict):
         return {k: (ids.get(v, v) if ids and k in _WORKFLOW_REF_KEYS and isinstance(v, str)
+                    else [ids.get(x, x) if isinstance(x, str) else x for x in v]
+                    if ids and k in _WORKFLOW_LIST_KEYS and isinstance(v, list)
                     else _relabel(v, labels, ids)) for k, v in value.items()}
     if isinstance(value, list):
         return [_relabel(v, labels, ids) for v in value]

@@ -2,8 +2,8 @@
 
 Pins:
 
-* the 15 checked-in drafts (``packs/drafts/``) — one per template worker, one step per
-  template skill row (AMS 220 + HR 85), every draft valid against
+* the 15 checked-in drafts (``packs/drafts/``) — one per template worker, a step (or
+  consecutive parts) per template skill row (AMS 220 + HR 85), every draft valid against
   ``worker-pack.schema.json`` AND the loader's offline validation;
 * drafts are NOT seeded: the loader's discovery (``available_packs`` / ``pack_path``)
   never sees them;
@@ -76,15 +76,18 @@ def validator() -> Draft202012Validator:
 # ── checked-in drafts ────────────────────────────────────────────────────────
 
 
-def test_fifteen_drafts_one_step_per_template_row():
+def test_fifteen_drafts_cover_every_template_row():
+    """Every template row is a step, or consecutive parts ``#<TT>.<n>`` (S1b split)."""
     slugs = _load(CONFIG)["slugs"]
     assert len(DRAFTS) == 15 == len(slugs)
-    per_team = {"ams": 0, "hr": 0}
+    per_team = {"ams": set(), "hr": set()}
     for path in DRAFTS:
         pack = _load(path)
         assert pack["pack_id"] == path.stem
-        per_team[path.stem.split("-", 1)[0]] += sum(len(s) for _, s in _steps(pack))
-    assert per_team == {"ams": 220, "hr": 85}
+        for wf, steps in _steps(pack):
+            per_team[path.stem.split("-", 1)[0]].update(
+                (wf["id"], s["source_ref"].rsplit("#", 1)[1].split(".")[0]) for s in steps)
+    assert {k: len(v) for k, v in per_team.items()} == {"ams": 220, "hr": 85}
 
 
 @pytest.mark.parametrize("path", DRAFTS, ids=lambda p: p.stem)
@@ -246,26 +249,34 @@ def test_builder_is_deterministic_and_matches_snapshot():
     assert build.dump(first) == build.dump(_build()[0])
     shape = [(wf["id"], s["id"], s["type"], s.get("skill_ref"), s["depends_on"])
              for wf, steps in _steps(first) for s in steps]
+    # WF-W1-01#1 needs three tools (one MCP op per skill) → three consecutive parts
     assert shape == [
-        ("wf_ams_w1_01", "s01_jira_get_issue", "ai_generated",
+        ("wf_ams_w1_01", "s01a_jira_get_issue", "ai_generated",
          {"skill_id": "sk_get_issue", "version": "1.1.0"}, []),
-        ("wf_ams_w1_01", "s04_approval", "approval", None, ["s01_jira_get_issue"]),
+        ("wf_ams_w1_01", "s01b_jira_get_attachment", "ai_generated", build.PLACEHOLDER_REF,
+         ["s01a_jira_get_issue"]),
+        ("wf_ams_w1_01", "s01c_jira_search", "ai_generated", build.PLACEHOLDER_REF,
+         ["s01b_jira_get_attachment"]),
+        ("wf_ams_w1_01", "s04_approval", "approval", None, ["s01c_jira_search"]),
         ("wf_ams_w1_01", "s05_jira_add_comment", "ai_generated",
          {"skill_id": "sk_add_comment", "version": "1.0.0"}, ["s04_approval"]),
         ("wf_ams_inc_99_1", "s01_human_task", "approval", None, []),
         ("wf_ams_inc_99_1", "s02_detect", "ai_generated", build.PLACEHOLDER_REF,
          ["s01_human_task"]),
     ]
-    assert [r["status"] for r in recs] == [build.PARTIAL, build.APPROVAL, build.MAPPED,
-                                           build.HUMAN, build.NEW]
+    assert [r["status"] for r in recs] == [build.MAPPED, build.NEW, build.NEW, build.APPROVAL,
+                                           build.MAPPED, build.HUMAN, build.NEW]
     assert first["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert first["mcp_servers"] == [{
         "server_key": "jira-confluence", "display_name": CATALOG.SERVER_INDEX["jira-confluence"][1],
         "token_strategy": "skill_owner_secret", "delegation_level": "L2",
         "allow_tools": ["jira_add_comment", "jira_get_attachment", "jira_get_issue",
                         "jira_search"]}]
-    partial = first["workflows"][0]["definition"]["steps"][0]["params"]
-    assert partial["issue_key"] == build.TODO_AUTHOR and build.TODO_AUTHOR in partial
+    parts = first["workflows"][0]["definition"]["steps"][:3]
+    assert parts[0]["params"] == {"issue_key": build.TODO_AUTHOR}
+    assert [p["source_ref"].rsplit("#", 1)[1] for p in parts] == ["1.1", "1.2", "1.3"]
+    assert parts[1]["params"][build.TODO_NEW_SKILL]["mcp"] == {
+        "jira-confluence": ["jira_get_attachment"]}
     human = first["workflows"][1]["definition"]["steps"][0]
     assert human["degrade_when_skipped"]["reason"] and human["guard"] == build.TODO_AUTHOR
 
@@ -313,7 +324,7 @@ def test_generator_code_names_no_use_case():
     hits = [f"{f.name}:{n}" for f in files
             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
             if pattern.search(line)]
-    assert len(files) == 4 and hits == []
+    assert len(files) == 5 and hits == []
 
 
 def test_an_unmapped_who_value_fails_loud_instead_of_being_copied():

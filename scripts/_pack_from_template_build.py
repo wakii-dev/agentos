@@ -1,24 +1,30 @@
 """Pure build side of ``scripts/pack_from_template.py``: template rows -> pack v2 drafts.
 
 No I/O except reading library packs, no DB, no LLM (factory spec T-2, R-21). Same
-input ⇒ byte-identical output: workflows keep template order, steps follow TT, every
-JSON object is written with sorted keys.
+input ⇒ byte-identical output: workflows keep template order, steps follow TT (and the
+parts of a row their key order), every JSON object is written with sorted keys.
 
 Mapping rule (R-21 — reuse first)
 =================================
 A template row has one or more definition keys (``gen-dwf-inventory.definition_keys``:
 MCP family + tool, or skill type + verb phrase). A library definition answers EACH key it
 declares in ``spec.provenance.library_key(s)`` (alternatives); an MCP definition without
-that declaration answers the composite ``mcp:<family>.<tool>`` of the tools it calls. Then, per row:
+that declaration answers the composite ``mcp:<family>.<tool>`` of the tools it calls. A
+row becomes one step, or — when no single definition answers all its keys — consecutive
+PARTS (``_pack_from_template_steps.cover``: one MCP op per skill), each:
 
-* **mapped** — one published definition whose keys == the row's keys;
-* **partial** — the definition with the most keys that are all in the row (never one
-  calling a tool the reviewed binding did not approve); the uncovered keys go into a
-  ``TODO_AUTHOR`` note (split the step or add a composite definition);
-* **new** — nothing matches: ``skill_ref`` is the placeholder ``todo_new_skill@0.0.0``
-  and ``params.TODO_NEW_SKILL`` describes the definition to build ("cần skill mới");
+* **mapped** — a published definition answering exactly the part's keys;
+* **new** — nothing matches the key: ``skill_ref`` is the placeholder
+  ``todo_new_skill@0.0.0`` and ``params.TODO_NEW_SKILL`` describes the definition to
+  build ("cần skill mới");
+* **notify** — a ``notify:<channel>`` key (config ``notify_channels``): the platform
+  ``notify_send`` activity step, never a definition;
 * **approval** / **human** — a platform ``approval`` step; a human-done row ("Người
   (agent chuẩn bị)…") is an approval with ``degrade_when_skipped`` (spec Design §T-2).
+
+Parts keep ``source_ref …#<TT>.<n>`` and ids ``s<TT>a…``, chained by ``depends_on`` in
+order (the row's place in the chain — and so every approval ancestor — is unchanged).
+``partial`` (the old one-step-with-a-note status) is no longer produced.
 
 Markers ``TODO_AUTHOR`` / ``TODO_NEW_SKILL`` are what the author fills and what lint
 (T-3, check 8) refuses — a draft is never seedable as is (and ``drafts/`` is not
@@ -32,6 +38,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+import _pack_from_template_steps as STEPS
 from _pack_from_template_source import CATALOG, INVENTORY
 
 from services.runtime.tools.mcp_gate import ENFORCED_APPROVAL_GUARD
@@ -169,17 +176,19 @@ def _approver_hint(who: str, hints: dict) -> str:
     return hints[who]
 
 
-def _step(row: dict, prev: str | None, library: list[LibDef], src: str,
-          hints: dict) -> tuple[dict, dict]:
-    """``(step, mapping record)`` for one template row."""
+def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: dict,
+           channels: dict) -> list[tuple[dict, dict]]:
+    """``[(step, mapping record)]`` for one template row: one step, or consecutive parts
+    when the row needs several capabilities (``_pack_from_template_steps.cover``)."""
     kind = _row_kind(row)
     keys = [k for k, _ in INVENTORY.definition_keys(row)]
     binding = CATALOG.bind(row)
     tt = int(row["tt"])
-    base = {"title": row["skill"], "depends_on": [prev] if prev else [], "source_ref": src}
-    rec = {"wf": row["wf"], "tt": tt, "worker": row["worker"], "keys": keys,
-           "mcp": sorted(binding), "type": row["type"]}
+    rec0 = {"wf": row["wf"], "tt": tt, "worker": row["worker"], "row_keys": keys,
+            "mcp": sorted(binding), "type": row["type"]}
     if kind in (APPROVAL, HUMAN):
+        base = {"title": row["skill"], "depends_on": [prev] if prev else [],
+                "source_ref": f"{src}#{tt}"}
         step = {**base, "id": f"s{tt:02d}_{'approval' if kind == APPROVAL else 'human_task'}",
                 "type": "approval", "approver_role": TODO_AUTHOR,
                 "payload": {"summary": row["skill"],
@@ -192,41 +201,61 @@ def _step(row: dict, prev: str | None, library: list[LibDef], src: str,
             step["guard"] = TODO_AUTHOR
             step["degrade_when_skipped"] = {
                 "reason": f"{TODO_AUTHOR}: một câu cho người dùng khi bước người làm bị bỏ qua"}
-        rec.update(status=kind, ref=None, uncovered=[], servers={})
-        return step, rec
-    status, d, uncovered = match(keys, library)
-    # the step is named after what it calls first: the referenced definition's key
-    first = next((k for k in keys if d is not None and k in d.keys), keys[0])
+        return [(step, {**rec0, "keys": keys, "part": None, "status": kind, "ref": None,
+                        "uncovered": [], "servers": {}})]
+    parts = STEPS.cover(keys, library, match, (MAPPED, PARTIAL, NEW), channels, BuildError)
+    out: list[tuple[dict, dict]] = []
+    for (status, d, part), (prefix, ref_tt) in zip(parts, STEPS.part_ids(tt, len(parts)),
+                                                    strict=True):
+        title = row["skill"] if len(parts) == 1 else f"{row['skill']} ({ref_tt})"
+        base = {"title": title, "depends_on": [prev] if prev else [],
+                "source_ref": f"{src}#{ref_tt}"}
+        rec = {**rec0, "keys": part, "part": None if len(parts) == 1 else ref_tt,
+               "status": status, "ref": None, "uncovered": [], "servers": {}}
+        if status == STEPS.NOTIFY:
+            step = STEPS.notify_step(base, f"{prefix}_notify",
+                                     STEPS.notify_channel(part[0], channels, BuildError))
+        else:
+            step, servers = _skill_step(base, prefix, row, part, d, binding)
+            rec.update(ref=None if d is None else f"{d.skill_id}@{d.version}", servers=servers)
+        out.append((step, rec))
+        prev = step["id"]
+    return out
+
+
+def _skill_step(base: dict, prefix: str, row: dict, keys: list[str], d: LibDef | None,
+                binding: dict) -> tuple[dict, dict]:
+    """``(step, servers it calls)`` for one part: a usage of ``d``, or the "cần skill
+    mới" placeholder describing the definition to build for ``keys``."""
+    first = keys[0]
     suffix = first[4:].split(".", 1)[1] if first.startswith("mcp:") else _snake(row["type"])
-    step = {**base, "id": f"s{tt:02d}_{suffix}", "type": "ai_generated"}
+    step = {**base, "id": f"{prefix}_{suffix}", "type": "ai_generated"}
+    # the reviewed binding, narrowed to the tools of THIS part's keys
+    calls = {srv: sorted(t for t in tls if mcp_key(srv, t) in keys)
+             for srv, tls in sorted(binding.items())}
+    calls = {srv: tls for srv, tls in calls.items() if tls}
     if d is None:
         step["skill_ref"] = dict(PLACEHOLDER_REF)
         step["params"] = {TODO_NEW_SKILL: {
             "definition_keys": keys, "proposed_skill_id": _proposed_id(first),
-            "skill_type": row["type"],
-            "mcp": {srv: sorted(tls) for srv, tls in sorted(binding.items())},
-            "credential": "required" if binding else "none",
-            **({"token_strategy": TOKEN_STRATEGY} if binding else {})}}
+            "skill_type": row["type"], "mcp": calls,
+            "credential": "required" if calls else "none",
+            **({"token_strategy": TOKEN_STRATEGY} if calls else {})}}
     else:
-        if binding and d.credential != "required":
-            raise BuildError(f"{row['wf']}#{tt}: library {d.skill_id}@{d.version} calls MCP "
-                             "but does not declare credential: required")
+        if (calls or d.mcp_server) and d.credential != "required":
+            raise BuildError(f"{row['wf']}#{row['tt']}: library {d.skill_id}@{d.version} "
+                             "calls MCP but does not declare credential: required")
         step["skill_ref"] = {"skill_id": d.skill_id, "version": d.version}
-        params = {p: TODO_AUTHOR for p in d.required_params}
-        if uncovered:
-            params[TODO_AUTHOR] = ("bước còn dùng " + ", ".join(uncovered)
-                                   + " — tách bước hoặc dùng định nghĩa gộp")
-        step["params"] = params
+        step["params"] = {p: TODO_AUTHOR for p in d.required_params}
     # Servers the step will really call: the definition's own (an RSA family definition
-    # may sit on the alias server), plus the reviewed binding for keys it does not cover.
+    # may sit on the alias server), else the reviewed binding of a new part.
     servers: dict[str, set] = collections.defaultdict(set)
     if d is not None and d.mcp_server:
         servers[d.mcp_server].update(d.tools)
-    for srv, tls in binding.items():
-        servers[srv].update(t for t in tls if mcp_key(srv, t) in uncovered)
-    rec.update(status=status, ref=None if d is None else f"{d.skill_id}@{d.version}",
-               uncovered=uncovered, servers={k: sorted(v) for k, v in servers.items() if v})
-    return step, rec
+    elif d is None:
+        for srv, tls in calls.items():
+            servers[srv].update(tls)
+    return step, {k: sorted(v) for k, v in servers.items() if v}
 
 
 def _servers(records: list[dict]) -> list[dict]:
@@ -294,7 +323,8 @@ def describe_workflow(wf_name: str, rows: list[dict], text: dict | None,
 
 def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dict,
                library: list[LibDef], slug: str, label: str,
-               hints: dict, wf_text: dict | None = None) -> tuple[str, dict, list[dict]]:
+               hints: dict, wf_text: dict | None = None,
+               notify_channels: dict | None = None) -> tuple[str, dict, list[dict]]:
     """``(file stem, pack, mapping records)`` for one worker."""
     from services.runtime.workers.persona_name import normalise_persona_name
 
@@ -312,10 +342,10 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
         steps, prev = [], None
         src = f"{label}!Worker-Workflow-Skill:{wf}"
         for r in wf_rows:
-            step, rec = _step(r, prev, library, f"{src}#{r['tt']}", hints)
-            steps.append(step)
-            records.append(rec)
-            prev = step["id"]
+            for step, rec in _steps(r, prev, library, src, hints, notify_channels or {}):
+                steps.append(step)
+                records.append(rec)
+                prev = step["id"]
         tenants.update(wf_tenants[wf])
         desc = describe_workflow(wf_rows[0]["wf_name"], wf_rows, (wf_text or {}).get(wf),
                                  wf_trigger.get(wf, ""))
@@ -372,7 +402,8 @@ def build_all(data: dict, library: list[LibDef], cfg: dict) -> tuple[dict, list[
         stem, pack, recs = build_pack(w, by_worker[w["code"]], data["wf_tenants"],
                                       data["wf_trigger"], library, slugs[w["code"]],
                                       labels[w["team"]], cfg["approver_hints"],
-                                      data.get("wf_text") or {})
+                                      data.get("wf_text") or {},
+                                      cfg.get("notify_channels") or {})
         packs[stem] = pack
         for r in recs:
             r["pack"] = stem

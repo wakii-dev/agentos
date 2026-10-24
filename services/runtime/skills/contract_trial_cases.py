@@ -1,0 +1,170 @@
+"""Contract cases — the deterministic trial of a library definition that calls no MCP tool.
+
+Factory Stage 1 (spec R-20: "test hợp đồng" before ``mark_tested``). Harness: **Validation**
+(a definition is run on a synthetic case through the SAME binder and interpreter a workflow
+uses; any mismatch is :class:`~.contract_trial.ContractTrialError`, fail-loud).
+
+ONE trial for every interpreter-run or compile-only definition (no per-definition code,
+rules §3.2). The case is DATA, shipped beside the library pack in
+``workforce_seed/packs/trials/<pack_id>.json``::
+
+    {"cases": [{"skill_id": "...", "version": "1.0.0",
+                "params":   {<usage parameter>: <value>},        # bound by bind_usage
+                "inputs":   {<declared input>: rows | text | object},
+                "expect":   {<declared output>: rows | value},    # subset match
+                "simulated": ["<op id>"],                        # LLM ops that ran on the mock
+                "compile":  {"type": "handoff", "inputs": {...}}, # compile-only ops
+                "refuse":   [{"params": {...}, "match": "<validator path>"}]}]}
+
+* ``params`` are bound exactly like a usage (``skill_library.apply_params`` + the ONE
+  skill-spec validator); every ``refuse`` entry must be refused there (malformed usage
+  values fail at bind, never at run);
+* the interpreter runs with ``trial=True``: an ``llm_generate`` / ``extract`` op NEVER calls
+  a model (it returns its fail-closed mock and records itself in ``_llm_simulated``) — the
+  case pins the prompt/field wiring and the grounding validation, not model quality;
+* an op the interpreter never runs (``workflow_call``) is compiled through its ONE build
+  seam (``activities.handoff_compile.compile_handoff_step``) and compared with ``compile``.
+
+Synthetic, PII-free data only (rules §9).
+"""
+from __future__ import annotations
+
+import json
+import math
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from .versioning import gate_signature
+
+#: Where the cases live: one file per library pack (not ``*.json`` of ``packs/``, so the
+#: loader and the template generator never read it as a pack).
+CASES_DIR = Path(__file__).resolve().parents[1] / "workforce_seed" / "packs" / "trials"
+#: Ops no interpreter runs: their trial is the compiled step.
+COMPILED_OPS = frozenset({"workflow_call"})
+_CASE_KEYS = frozenset({"skill_id", "version", "params", "inputs", "expect", "simulated",
+                        "compile", "refuse"})
+
+
+def _error(where: str, message: str) -> Exception:
+    from .contract_trial import ContractTrialError
+
+    return ContractTrialError(f"{where}: {message}")
+
+
+@lru_cache(maxsize=1)
+def _index() -> dict[tuple[str, str], dict]:
+    out: dict[tuple[str, str], dict] = {}
+    for path in sorted(CASES_DIR.glob("*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        for case in doc.get("cases") or []:
+            key = (str(case.get("skill_id")), str(case.get("version")))
+            unknown = set(case) - _CASE_KEYS
+            if unknown or key in out:
+                raise _error(f"{path.name} {key[0]}@{key[1]}",
+                             f"unknown keys {sorted(unknown)}" if unknown else "listed twice")
+            out[key] = case
+    return out
+
+
+def case_for(entry: dict) -> dict | None:
+    """The contract case of ``entry`` (``skill_id`` + ``version``), or ``None``."""
+    return _index().get((str(entry.get("skill_id")), str(entry.get("version"))))
+
+
+def _normal(value: Any) -> Any:
+    if isinstance(value, float) and math.isnan(value):
+        return None
+    if hasattr(value, "isoformat") and not isinstance(value, str):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {k: _normal(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_normal(v) for v in value]
+    return value
+
+
+def _matches(want: Any, got: Any) -> bool:
+    """``want`` ⊆ ``got``: dict keys recursively, lists element-wise (same length)."""
+    if isinstance(want, dict):
+        return isinstance(got, dict) and all(k in got and _matches(v, got[k])
+                                             for k, v in want.items())
+    if isinstance(want, list):
+        return (isinstance(got, list) and len(want) == len(got)
+                and all(_matches(w, g) for w, g in zip(want, got, strict=True)))
+    return want == got
+
+
+def _frame_inputs(inputs: dict) -> dict:
+    import pandas as pd
+
+    return {name: pd.DataFrame(v) if isinstance(v, list) and all(isinstance(r, dict) for r in v)
+            else v for name, v in (inputs or {}).items()}
+
+
+def _as_data(value: Any) -> Any:
+    import pandas as pd
+
+    if isinstance(value, pd.DataFrame):
+        return _normal(value.to_dict("records"))
+    return _normal(value)
+
+
+def _run(spec: dict, case: dict, where: str) -> None:
+    import asyncio
+
+    from ..specs.interpreter import Interpreter
+
+    extra: dict[str, Any] = {"run_id": "trial", "step_id": "trial", "trial": True,
+                             "_llm_simulated": []}
+    result = asyncio.run(Interpreter().run_skill_spec(
+        spec, _frame_inputs(case.get("inputs") or {}), extra=extra))
+    for name, want in (case.get("expect") or {}).items():
+        if name not in result.outputs:
+            raise _error(where, f"no output {name!r} (got {sorted(result.outputs)})")
+        got = _as_data(result.outputs[name])
+        if not _matches(want, got):
+            raise _error(where, f"output {name!r} = {got!r}, expected {want!r}")
+    simulated = sorted(extra.get("_llm_simulated") or [])
+    if simulated != sorted(case.get("simulated") or []):
+        raise _error(where, f"simulated LLM ops {simulated} ≠ {sorted(case.get('simulated') or [])}"
+                     " (a trial must never call a model)")
+
+
+def _compile(spec: dict, case: dict, where: str) -> None:
+    from ..activities.handoff_compile import compile_handoff_step
+
+    step = compile_handoff_step({"id": "trial", "type": "ai_generated",
+                                 "config": {"skill_spec": spec}})
+    want = case.get("compile") or {}
+    if not want or not _matches(want, step):
+        raise _error(where, f"compiled step {step!r} does not match {want!r}")
+
+
+def case_trial(entry: dict, case: dict) -> str:
+    """Trial ``entry`` on its contract ``case``; return the gate signature it unlocks."""
+    from ..workforce_seed.skill_library import LibraryError
+    from .contract_trial import bind_usage
+
+    where = f"{entry['skill_id']}@{entry['version']}"
+    for bad in case.get("refuse") or []:
+        try:
+            bind_usage(entry, bad.get("params") or {})
+        except LibraryError as exc:
+            if str(bad.get("match") or "") not in str(exc):
+                raise _error(where, f"refused for another reason: {exc}") from exc
+        else:
+            raise _error(where, f"malformed usage {bad.get('params')!r} was accepted")
+    spec = bind_usage(entry, case.get("params") or {})
+    kinds = {str(op.get("kind")) for op in spec.get("operations") or []}
+    if kinds & COMPILED_OPS:
+        _compile(spec, case, where)
+    else:
+        _run(spec, case, where)
+    signature = gate_signature(entry["spec"])
+    if not signature:
+        raise _error(where, "no op-chain to sign")
+    return str(signature)
+
+
+__all__ = ["CASES_DIR", "COMPILED_OPS", "case_for", "case_trial"]

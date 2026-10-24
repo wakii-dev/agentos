@@ -74,9 +74,24 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_jira_get_attachment",
+            "id": "s01a_jira_get_issue",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_get_issue — tách bước hoặc dùng định nghĩa gộp",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#1.1",
+            "title": "Tra: Mục đích; thời gian cần xuất; file template excel (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_jira_get_issue"
+            ],
+            "id": "s01b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -84,14 +99,14 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#1",
-            "title": "Tra: Mục đích; thời gian cần xuất; file template excel",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#1.2",
+            "title": "Tra: Mục đích; thời gian cần xuất; file template excel (1.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s01_jira_get_attachment"
+              "s01b_jira_get_attachment"
             ],
             "guard": "True",
             "id": "s02_approval",
@@ -122,9 +137,8 @@
             "depends_on": [
               "s03_approval"
             ],
-            "id": "s04_export_by_template",
+            "id": "s04a_export_by_template",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:mail.send_mail — tách bước hoặc dùng định nghĩa gộp",
               "approval_ref": "TODO_AUTHOR",
               "chain": "TODO_AUTHOR",
               "period": "TODO_AUTHOR",
@@ -134,17 +148,51 @@
               "skill_id": "mcp_data_warehouse_export_by_template",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#4",
-            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#4.1",
+            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester (4.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_export_by_template"
+              "s04a_export_by_template"
             ],
-            "id": "s05_add_attachment",
+            "id": "s04b_send_mail",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "body_ref": "TODO_AUTHOR",
+              "subject": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_mail_send_mail",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#4.2",
+            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_send_mail"
+            ],
+            "id": "s05a_jira_add_comment",
+            "params": {
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -154,8 +202,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
             "type": "ai_generated"
           }
         ],
@@ -184,9 +232,24 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_jira_get_attachment",
+            "id": "s01a_jira_get_issue",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_get_issue — tách bước hoặc dùng định nghĩa gộp",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#1.1",
+            "title": "Tra: Mục đích; thời gian cần xuất; file template excel (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_jira_get_issue"
+            ],
+            "id": "s01b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -194,14 +257,14 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#1",
-            "title": "Tra: Mục đích; thời gian cần xuất; file template excel",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#1.2",
+            "title": "Tra: Mục đích; thời gian cần xuất; file template excel (1.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s01_jira_get_attachment"
+              "s01b_jira_get_attachment"
             ],
             "guard": "True",
             "id": "s02_approval",
@@ -232,9 +295,8 @@
             "depends_on": [
               "s03_approval"
             ],
-            "id": "s04_export_by_template",
+            "id": "s04a_export_by_template",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:mail.send_mail — tách bước hoặc dùng định nghĩa gộp",
               "approval_ref": "TODO_AUTHOR",
               "chain": "TODO_AUTHOR",
               "period": "TODO_AUTHOR",
@@ -244,17 +306,51 @@
               "skill_id": "mcp_data_warehouse_export_by_template",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#4",
-            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#4.1",
+            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester (4.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_export_by_template"
+              "s04a_export_by_template"
             ],
-            "id": "s05_add_attachment",
+            "id": "s04b_send_mail",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "body_ref": "TODO_AUTHOR",
+              "subject": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_mail_send_mail",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#4.2",
+            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_send_mail"
+            ],
+            "id": "s05a_jira_add_comment",
+            "params": {
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -264,8 +360,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
             "type": "ai_generated"
           }
         ],
@@ -294,9 +390,24 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_jira_get_attachment",
+            "id": "s01a_jira_get_issue",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_get_issue — tách bước hoặc dùng định nghĩa gộp",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#1.1",
+            "title": "Tra: Mục đích; thời gian cần xuất; file template excel (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_jira_get_issue"
+            ],
+            "id": "s01b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -304,14 +415,14 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#1",
-            "title": "Tra: Mục đích; thời gian cần xuất; file template excel",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#1.2",
+            "title": "Tra: Mục đích; thời gian cần xuất; file template excel (1.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s01_jira_get_attachment"
+              "s01b_jira_get_attachment"
             ],
             "guard": "True",
             "id": "s02_approval",
@@ -342,9 +453,8 @@
             "depends_on": [
               "s03_approval"
             ],
-            "id": "s04_export_by_template",
+            "id": "s04a_export_by_template",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:mail.send_mail — tách bước hoặc dùng định nghĩa gộp",
               "approval_ref": "TODO_AUTHOR",
               "chain": "TODO_AUTHOR",
               "period": "TODO_AUTHOR",
@@ -354,17 +464,51 @@
               "skill_id": "mcp_data_warehouse_export_by_template",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#4",
-            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#4.1",
+            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester (4.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_export_by_template"
+              "s04a_export_by_template"
             ],
-            "id": "s05_add_attachment",
+            "id": "s04b_send_mail",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "body_ref": "TODO_AUTHOR",
+              "subject": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_mail_send_mail",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#4.2",
+            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_send_mail"
+            ],
+            "id": "s05a_jira_add_comment",
+            "params": {
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -374,8 +518,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
             "type": "ai_generated"
           }
         ],

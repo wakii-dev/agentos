@@ -474,28 +474,21 @@
             "type": "ai_generated"
           },
           {
+            "activity": "notify_send",
+            "config": {
+              "channel": "fptchat",
+              "recipients": [
+                "owner"
+              ]
+            },
             "depends_on": [
               "s06_submit_contract_signing"
             ],
             "id": "s07_notify",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "notify:fpt-chat"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_notify_c75c33b8",
-                "skill_type": "notify"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
-            },
+            "inputs": {},
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#7",
             "title": "Nhắn CBNV kí HĐ",
-            "type": "ai_generated"
+            "type": "activity"
           },
           {
             "depends_on": [
@@ -574,20 +567,16 @@
             "depends_on": [
               "s10_approval"
             ],
-            "id": "s11_get_signed_file",
+            "id": "s11a_get_signed_file",
             "params": {
               "TODO_NEW_SKILL": {
                 "credential": "required",
                 "definition_keys": [
-                  "mcp:econtract.get_signed_file",
-                  "mcp:inside.attach_contract"
+                  "mcp:econtract.get_signed_file"
                 ],
                 "mcp": {
                   "econtract": [
                     "get_signed_file"
-                  ],
-                  "inside": [
-                    "attach_contract"
                   ]
                 },
                 "proposed_skill_id": "sk_econtract_get_signed_file",
@@ -599,33 +588,55 @@
               "skill_id": "todo_new_skill",
               "version": "0.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#11",
-            "title": "Lưu HĐ đã kí lên hồ sơ Inside",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#11.1",
+            "title": "Lưu HĐ đã kí lên hồ sơ Inside (11.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s11_get_signed_file"
+              "s11a_get_signed_file"
             ],
-            "id": "s12_notify",
+            "id": "s11b_attach_contract",
             "params": {
               "TODO_NEW_SKILL": {
-                "credential": "none",
+                "credential": "required",
                 "definition_keys": [
-                  "notify:fpt-chat"
+                  "mcp:inside.attach_contract"
                 ],
-                "mcp": {},
-                "proposed_skill_id": "sk_notify_c75c33b8",
-                "skill_type": "notify"
+                "mcp": {
+                  "inside": [
+                    "attach_contract"
+                  ]
+                },
+                "proposed_skill_id": "sk_inside_attach_contract",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
               }
             },
             "skill_ref": {
               "skill_id": "todo_new_skill",
               "version": "0.0.0"
             },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#11.2",
+            "title": "Lưu HĐ đã kí lên hồ sơ Inside (11.2)",
+            "type": "ai_generated"
+          },
+          {
+            "activity": "notify_send",
+            "config": {
+              "channel": "fptchat",
+              "recipients": [
+                "owner"
+              ]
+            },
+            "depends_on": [
+              "s11b_attach_contract"
+            ],
+            "id": "s12_notify",
+            "inputs": {},
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#12",
             "title": "Nhắn CBNV lấy HĐ trên Inside",
-            "type": "ai_generated"
+            "type": "activity"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",

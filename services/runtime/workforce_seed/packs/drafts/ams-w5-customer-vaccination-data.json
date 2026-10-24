@@ -53,7 +53,6 @@
     },
     {
       "allow_tools": [
-        "get_customer",
         "get_shop",
         "get_vaccination_history",
         "list_calls",
@@ -107,9 +106,24 @@
             "depends_on": [
               "s01_get_customer"
             ],
-            "id": "s02_jira_get_attachment",
+            "id": "s02a_get_customer",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_customer — tách bước hoặc dùng định nghĩa gộp",
+              "customer_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_customer",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#2.1",
+            "title": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_customer"
+            ],
+            "id": "s02b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -117,14 +131,14 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#2",
-            "title": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#2.2",
+            "title": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống (2.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s02_jira_get_attachment"
+              "s02b_jira_get_attachment"
             ],
             "guard": "True",
             "id": "s03_approval",
@@ -193,9 +207,25 @@
             "depends_on": [
               "s05_action"
             ],
-            "id": "s06_add_attachment",
+            "id": "s06a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#6.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_jira_add_comment"
+            ],
+            "id": "s06b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -205,8 +235,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#6",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#6.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.2)",
             "type": "ai_generated"
           }
         ],
@@ -251,9 +281,24 @@
             "depends_on": [
               "s01_get_customer"
             ],
-            "id": "s02_jira_get_attachment",
+            "id": "s02a_get_customer",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_customer — tách bước hoặc dùng định nghĩa gộp",
+              "customer_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_customer",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2.1",
+            "title": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_customer"
+            ],
+            "id": "s02b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -261,14 +306,14 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
-            "title": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2.2",
+            "title": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống (2.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s02_jira_get_attachment"
+              "s02b_jira_get_attachment"
             ],
             "guard": "True",
             "id": "s03_approval",
@@ -337,9 +382,25 @@
             "depends_on": [
               "s05_action"
             ],
-            "id": "s06_add_attachment",
+            "id": "s06a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#6.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_jira_add_comment"
+            ],
+            "id": "s06b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -349,8 +410,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#6",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#6.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.2)",
             "type": "ai_generated"
           }
         ],
@@ -429,9 +490,25 @@
             "depends_on": [
               "s03_human_task"
             ],
-            "id": "s04_add_attachment",
+            "id": "s04a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.1#4.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_jira_add_comment"
+            ],
+            "id": "s04b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -441,8 +518,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.1#4",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.1#4.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
             "type": "ai_generated"
           }
         ],
@@ -521,9 +598,25 @@
             "depends_on": [
               "s03_human_task"
             ],
-            "id": "s04_add_attachment",
+            "id": "s04a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#4.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_jira_add_comment"
+            ],
+            "id": "s04b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -533,8 +626,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#4",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#4.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
             "type": "ai_generated"
           }
         ],
@@ -579,9 +672,25 @@
             "depends_on": [
               "s01_get_customer"
             ],
-            "id": "s02_add_attachment",
+            "id": "s02a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#2.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment"
+            ],
+            "id": "s02b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -591,8 +700,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#2.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
             "type": "ai_generated"
           }
         ],
@@ -621,17 +730,32 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_customer",
+            "id": "s01a_get_customer",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_vaccination_history — tách bước hoặc dùng định nghĩa gộp",
               "customer_code": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#1",
-            "title": "Tra RSA Vaccine: Mã KH, Mã LCV, Mã TCQG, lịch sử tiêm, lịch hẹn tiêm",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#1.1",
+            "title": "Tra RSA Vaccine: Mã KH, Mã LCV, Mã TCQG, lịch sử tiêm, lịch hẹn tiêm (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_get_customer"
+            ],
+            "id": "s01b_get_vaccination_history",
+            "params": {
+              "customer_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_vaccination_history",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#1.2",
+            "title": "Tra RSA Vaccine: Mã KH, Mã LCV, Mã TCQG, lịch sử tiêm, lịch hẹn tiêm (1.2)",
             "type": "ai_generated"
           },
           {
@@ -640,7 +764,7 @@
               "reason": "TODO_AUTHOR: một câu cho người dùng khi bước người làm bị bỏ qua"
             },
             "depends_on": [
-              "s01_get_customer"
+              "s01b_get_vaccination_history"
             ],
             "guard": "TODO_AUTHOR",
             "id": "s02_human_task",
@@ -656,9 +780,25 @@
             "depends_on": [
               "s02_human_task"
             ],
-            "id": "s03_add_attachment",
+            "id": "s03a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#3.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_jira_add_comment"
+            ],
+            "id": "s03b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -668,8 +808,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#3",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#3.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.2)",
             "type": "ai_generated"
           }
         ],
@@ -715,9 +855,8 @@
             "depends_on": [
               "s01_jira_add_comment"
             ],
-            "id": "s02_list_messages",
+            "id": "s02a_list_messages",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.list_calls — tách bước hoặc dùng định nghĩa gộp",
               "date_from": "TODO_AUTHOR",
               "date_to": "TODO_AUTHOR",
               "phone": "TODO_AUTHOR"
@@ -726,8 +865,37 @@
               "skill_id": "mcp_ptt_notify_list_messages",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#2",
-            "title": "Tra SMS: PTT Cuộc gọi: RSA Vaccine: Log gửi SMS (PTT) / cuộc gọi (RSA Vaccine)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#2.1",
+            "title": "Tra SMS: PTT Cuộc gọi: RSA Vaccine: Log gửi SMS (PTT) / cuộc gọi (RSA Vaccine) (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_list_messages"
+            ],
+            "id": "s02b_list_calls",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:rsa.list_calls"
+                ],
+                "mcp": {
+                  "rsa-vaccine": [
+                    "list_calls"
+                  ]
+                },
+                "proposed_skill_id": "sk_rsa_list_calls",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#2.2",
+            "title": "Tra SMS: PTT Cuộc gọi: RSA Vaccine: Log gửi SMS (PTT) / cuộc gọi (RSA Vaccine) (2.2)",
             "type": "ai_generated"
           },
           {
@@ -736,7 +904,7 @@
               "reason": "TODO_AUTHOR: một câu cho người dùng khi bước người làm bị bỏ qua"
             },
             "depends_on": [
-              "s02_list_messages"
+              "s02b_list_calls"
             ],
             "guard": "TODO_AUTHOR",
             "id": "s03_human_task",
@@ -752,9 +920,25 @@
             "depends_on": [
               "s03_human_task"
             ],
-            "id": "s04_add_attachment",
+            "id": "s04a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#4.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_jira_add_comment"
+            ],
+            "id": "s04b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -764,8 +948,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#4",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#4.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
             "type": "ai_generated"
           }
         ],
@@ -823,9 +1007,25 @@
             "depends_on": [
               "s01_get_shop"
             ],
-            "id": "s02_add_attachment",
+            "id": "s02a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment"
+            ],
+            "id": "s02b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -835,8 +1035,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
             "type": "ai_generated"
           }
         ],
@@ -881,9 +1081,25 @@
             "depends_on": [
               "s01_get_customer"
             ],
-            "id": "s02_add_attachment",
+            "id": "s02a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#2.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment"
+            ],
+            "id": "s02b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -893,8 +1109,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#2.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
             "type": "ai_generated"
           }
         ],
@@ -939,9 +1155,25 @@
             "depends_on": [
               "s01_get_vaccination_history"
             ],
-            "id": "s02_add_attachment",
+            "id": "s02a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.2#2.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment"
+            ],
+            "id": "s02b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -951,8 +1183,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.2#2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.2#2.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
             "type": "ai_generated"
           }
         ],
@@ -981,17 +1213,32 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_customer",
+            "id": "s01a_get_customer",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_vaccination_history — tách bước hoặc dùng định nghĩa gộp",
               "customer_code": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-19.1#1",
-            "title": "Tra RSA Vaccine: Mã LC Vaccine; Mã TCQG; thông tin KH",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-19.1#1.1",
+            "title": "Tra RSA Vaccine: Mã LC Vaccine; Mã TCQG; thông tin KH (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_get_customer"
+            ],
+            "id": "s01b_get_vaccination_history",
+            "params": {
+              "customer_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_vaccination_history",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-19.1#1.2",
+            "title": "Tra RSA Vaccine: Mã LC Vaccine; Mã TCQG; thông tin KH (1.2)",
             "type": "ai_generated"
           },
           {
@@ -1000,7 +1247,7 @@
               "reason": "TODO_AUTHOR: một câu cho người dùng khi bước người làm bị bỏ qua"
             },
             "depends_on": [
-              "s01_get_customer"
+              "s01b_get_vaccination_history"
             ],
             "guard": "TODO_AUTHOR",
             "id": "s02_human_task",
@@ -1016,9 +1263,25 @@
             "depends_on": [
               "s02_human_task"
             ],
-            "id": "s03_add_attachment",
+            "id": "s03a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-19.1#3.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_jira_add_comment"
+            ],
+            "id": "s03b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -1028,8 +1291,8 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-19.1#3",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-19.1#3.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.2)",
             "type": "ai_generated"
           }
         ],

@@ -1,0 +1,77 @@
+{
+  "_comment": [
+    "Contract cases of library-rules (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+  ],
+  "cases": [
+    {
+      "skill_id": "rule_check_summary",
+      "version": "1.0.0",
+      "params": {
+        "checks": [
+          {
+            "id": "missing_order_code",
+            "reason": "thiếu mã đơn",
+            "severity": "error",
+            "predicate": "expr: col['order_code'] == ''"
+          },
+          {
+            "id": "large_amount",
+            "conditions": [
+              {
+                "column": "amount",
+                "op": ">",
+                "value": 1000000
+              }
+            ],
+            "reason": "số tiền lớn",
+            "severity": "warn"
+          }
+        ]
+      },
+      "inputs": {
+        "facts": [
+          {
+            "ref": "A",
+            "order_code": "",
+            "amount": 10
+          },
+          {
+            "ref": "B",
+            "order_code": "ORD-MOCK-1",
+            "amount": 2000000
+          },
+          {
+            "ref": "C",
+            "order_code": "ORD-MOCK-2",
+            "amount": 5
+          }
+        ]
+      },
+      "expect": {
+        "verdict": {
+          "total": 3,
+          "valid": 2,
+          "exceptions": 2,
+          "blocked": 1,
+          "by_check": {
+            "missing_order_code": 1,
+            "large_amount": 1
+          }
+        }
+      },
+      "refuse": [
+        {
+          "params": {},
+          "match": "operations/0/params/checks"
+        },
+        {
+          "params": {
+            "checks": []
+          },
+          "match": "operations/0/params/checks"
+        }
+      ]
+    }
+  ]
+}

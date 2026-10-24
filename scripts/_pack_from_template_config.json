@@ -5,7 +5,8 @@
     "tenants: `fixed` = every workflow of the workbook installs into these tenants (HO-shared); `lookup` = per-workflow tenant from a sheet column of codes mapped by `codes`, else `fallback: worker_cell` (the worker's tenant cell).",
     "trigger (optional): per-workflow trigger text copied into the workflow description; key = workflow id without `workflow_prefix`.",
     "description: which use-case columns describe each workflow — `sheet` + `key` (the use-case id; workflow id without `workflow_prefix`); `summary` columns form the first sentence (it becomes a generated intent example, so it must distinguish the workflow), `details` add `label: text.`. A workflow with no use-case row is described by its name + its steps. Two workflows with the same description fail the build.",
-    "slugs: English kebab slug of each worker code (rules §13.1); pack file = <team>-<code>-<slug>.json."
+    "slugs: English kebab slug of each worker code (rules §13.1); pack file = <team>-<code>-<slug>.json.",
+    "notify_channels: a `notify:<channel>` definition key → the channel of the platform notify_send step (activity, run owner only); a channel the platform notify step does not send on fails the build."
   ],
   "templates": [
     {
@@ -102,5 +103,8 @@
     "Người (agent chuẩn bị)": "Người thực hiện (hệ thống chuẩn bị dữ liệu)",
     "HR xác nhận": "HR xác nhận trên AgentOS",
     "HR làm": "HR thực hiện"
+  },
+  "notify_channels": {
+    "notify:fpt-chat": "fptchat"
   }
 }

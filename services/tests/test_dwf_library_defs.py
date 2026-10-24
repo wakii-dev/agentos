@@ -110,7 +110,8 @@ def test_the_top25_table_is_complete_and_ranked():
 def test_every_library_key_has_exactly_one_shipped_definition():
     shipped = [entry["skill_id"] for _, entry in library_entries()]
     assert len(shipped) == len(set(shipped))
-    assert sorted(shipped) == sorted(LIB_IDS)
+    # the library grows after T-0c (factory Stage 1+); the 18 stay shipped
+    assert set(LIB_IDS) <= set(shipped)
     for _, key, _, kind, skill_id in TOP25:
         if kind == MCP:
             assert _key_to_id(key) == skill_id  # the deterministic naming rule (T-2)
@@ -124,6 +125,8 @@ def test_every_definition_declares_its_inventory_keys():
         if kind in (MCP, RULES):
             want.setdefault(skill_id, []).append(key)
     for _, entry in library_entries():
+        if entry["skill_id"] not in want:  # a later stage's definition (own test)
+            continue
         prov = entry["spec"]["provenance"]
         keys = prov.get("library_keys") or [prov["library_key"]]
         assert prov["library_key"] == keys[0]
@@ -131,7 +134,8 @@ def test_every_definition_declares_its_inventory_keys():
 
 
 def test_the_library_directory_holds_only_the_t0c_packs():
-    assert sorted(p.stem for p in PACK_DIR.glob("library-*.json")) == sorted(LIBRARY_PACKS)
+    # later stages add packs (pinned by their own tests); the T-0c packs stay
+    assert set(LIBRARY_PACKS) <= {p.stem for p in PACK_DIR.glob("library-*.json")}
 
 
 @pytest.fixture(scope="module")
@@ -275,10 +279,12 @@ def test_an_untested_definition_is_never_published(pg_store):
 
 def test_trial_then_maintainer_review_publishes_the_18_definitions(pg_store, mock):
     _install_all(pg_store)
-    assert mark_tested_everywhere(pg_store, mock) == N_ROWS
+    shipped_rows = len(library_entries()) * len(TENANTS)  # T-0c packs, incl. later entries
+    assert mark_tested_everywhere(pg_store, mock) == shipped_rows
     assert {r["status"] for r in _rows(pg_store)} == {"tested"}
     summaries = _install_all(pg_store, maintainer=MAINTAINER)
-    published = [p for s in summaries for i in s["instances"] for p in i["published"]]
+    published = [p for s in summaries for i in s["instances"] for p in i["published"]
+                 if p.split("@")[0].rsplit(".", 1)[0] in LIB_IDS]
     assert len(published) == N_ROWS
     rows = _rows(pg_store)
     assert {(r["status"], r["visibility"], r["current"], r["owner_sub"]) for r in rows} == \

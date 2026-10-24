@@ -62,6 +62,7 @@
     {
       "allow_tools": [
         "get_order",
+        "get_order_lines",
         "get_return_order"
       ],
       "delegation_level": "L0",
@@ -71,8 +72,7 @@
     },
     {
       "allow_tools": [
-        "check_return",
-        "get_order_lines"
+        "check_return"
       ],
       "delegation_level": "L0",
       "display_name": "RSA ICT / mRSA ICT (FPTShop)",
@@ -560,19 +560,12 @@
             ],
             "id": "s04_mapping",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "mapping:gắn"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_mapping_e0f18909",
-                "skill_type": "mapping"
-              }
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#4",
             "title": "Gắn: Label: Omni_ICT",
@@ -691,19 +684,12 @@
             ],
             "id": "s04_mapping",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "mapping:gắn"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_mapping_e0f18909",
-                "skill_type": "mapping"
-              }
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#4",
             "title": "Gắn: Label: Omni_ICT",
@@ -845,22 +831,37 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_order",
+            "id": "s01a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order_lines — tách bước hoặc dùng định nghĩa gộp",
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_order",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1",
-            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.1",
+            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech (1.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_order"
+              "s01a_get_order"
+            ],
+            "id": "s01b_get_order_lines",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order_lines",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.2",
+            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_get_order_lines"
             ],
             "id": "s02_get_return_order",
             "params": {

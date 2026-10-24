@@ -38,8 +38,8 @@ from _pack_lint_checks import (  # noqa: E402
 )
 from _pack_lint_context import LintContext, build_context, load_json  # noqa: E402
 from _pack_lint_workflow import (  # noqa: E402
-    check_approvals, check_golden, check_guards, check_intent, check_rai, check_tool_levels,
-    check_tools, pack_tool_index,
+    check_approvals, check_golden, check_guards, check_handoffs, check_intent, check_rai,
+    check_tool_levels, check_tools, pack_tool_index,
 )
 
 from services.runtime.workforce_seed import loader, pack_v2  # noqa: E402
@@ -68,7 +68,7 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
         where = f"$.workflows[{i}]" if "workflows" in pack else "$.workflow"
         findings += check_step_shapes(pack, workflow, ctx, where)
         steps, found = resolve_usages(workflow, ctx, where)
-        findings += found
+        findings += found + check_handoffs(pack, steps, where)
         try:  # the seed's own validation, on the usages as the seed will resolve them
             loader._validate_workflow(pack, workflow, steps)
             definition = loader.published_definition(pack, workflow, steps)

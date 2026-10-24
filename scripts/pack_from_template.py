@@ -11,9 +11,11 @@ of each worker (rules §3.2: nothing template-specific in this code). Every conf
 team must be given.
 
 Factory spec T-2 / R-21. The xlsx stay read-only and local (gitignored); this script
-writes only what a pack needs. One template row = one step; each row is mapped to an
-EXISTING library definition first (``packs/library-*.json``), the rest is reported as
-"cần skill mới". No LLM, no DB, deterministic (re-run ⇒ byte-identical files).
+writes only what a pack needs. One template row = one step, or consecutive steps when it
+needs several capabilities (one MCP op per skill); each is mapped to an EXISTING library
+definition first (``packs/library-*.json``), a ``notify`` row becomes the platform
+``notify_send`` step, the rest is reported as "cần skill mới". No LLM, no DB,
+deterministic (re-run ⇒ byte-identical files).
 
 Output: ``services/runtime/workforce_seed/packs/drafts/<team>-<code>-<slug>.json`` (NOT
 seeded: the loader discovers ``packs/*.json`` only) + the mapping report

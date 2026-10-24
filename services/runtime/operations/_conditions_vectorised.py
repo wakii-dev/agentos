@@ -30,7 +30,7 @@ from typing import Any
 
 import pandas as pd
 
-from ._conditions import MULTI_COND_OPS
+from ._conditions import EMPTINESS_OPS, MULTI_COND_OPS, is_empty_value
 
 #: A bare-number value (mirrors ``_conditions.quote_filter_value`` leaving numbers bare →
 #: the per-row engine does a NUMERIC compare). Anything else is a string/literal compare.
@@ -112,17 +112,16 @@ def _one_mask(df: pd.DataFrame, cond: dict[str, Any]) -> pd.Series:
         return text.isin(items).fillna(False).astype(bool)
 
     # ── comparison ops (== != > >= < <=) ──────────────────────────────────────
+    if op in EMPTINESS_OPS and is_empty_value(raw_val):
+        # Empty-cell rule (``_conditions`` docstring): null OR text blank after strip.
+        empty = (s.isna() | text.str.strip().eq("").fillna(False)).astype(bool)
+        return empty if op == "==" else ~empty
     if value.lower() == "null":
-        # Only ==/!= are meaningful against null; ordering vs null matches nothing
-        # (the per-row engine would raise — but null-ordering never appears in practice).
-        isna = s.isna()
-        if op == "==":
-            return isna
-        if op == "!=":
-            return ~isna
+        # Ordering vs null matches nothing (the per-row engine would raise — but
+        # null-ordering never appears in practice).
         return pd.Series(False, index=s.index)
 
-    # missing value defaults to 0 (mirrors compose_one's ``cmp_val = value or "0"``).
+    # ordering with no value defaults to 0 (mirrors compose_one's ``cmp_val``).
     cmp_val = value if value != "" else "0"
     if _NUM_RE.match(cmp_val):
         num: Any = float(cmp_val) if "." in cmp_val else int(cmp_val)

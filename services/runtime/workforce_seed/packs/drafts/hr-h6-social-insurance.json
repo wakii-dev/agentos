@@ -63,22 +63,38 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_ticket",
+            "id": "s01a_search_tickets",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:ssc.search_tickets — tách bước hoặc dùng định nghĩa gộp",
+              "category": "TODO_AUTHOR",
+              "updated_since": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ssc_search_tickets",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#1.1",
+            "title": "Lấy ticket chế độ BHXH + chứng từ (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_search_tickets"
+            ],
+            "id": "s01b_get_ticket",
+            "params": {
               "ticket_id": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_ssc_get_ticket",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#1",
-            "title": "Lấy ticket chế độ BHXH + chứng từ",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#1.2",
+            "title": "Lấy ticket chế độ BHXH + chứng từ (1.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_ticket"
+              "s01b_get_ticket"
             ],
             "id": "s02_extractor",
             "params": {
@@ -169,28 +185,21 @@
             "type": "approval"
           },
           {
+            "activity": "notify_send",
+            "config": {
+              "channel": "fptchat",
+              "recipients": [
+                "owner"
+              ]
+            },
             "depends_on": [
               "s05_approval"
             ],
             "id": "s06_notify",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "notify:fpt-chat"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_notify_c75c33b8",
-                "skill_type": "notify"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
-            },
+            "inputs": {},
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#6",
             "title": "Nhắn CBNV tình trạng ticket",
-            "type": "ai_generated"
+            "type": "activity"
           },
           {
             "depends_on": [

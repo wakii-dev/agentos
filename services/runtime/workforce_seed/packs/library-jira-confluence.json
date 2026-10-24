@@ -1,11 +1,12 @@
 {
   "pack_id": "library-jira-confluence",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory T-0c).",
     "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
-    "Contract test: services/tests/test_dwf_library_defs.py."
+    "Contract test: services/tests/test_dwf_library_defs.py.",
+    "1.1.0: definitions added by factory Stage 1 (AMS pilot); contract test: services/tests/test_dwf_s1_library_mcp.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -338,6 +339,370 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira-confluence.add_attachment"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_jira_search",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_search"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "jql",
+          "description": "Câu JQL (mẫu do lượt dùng khai)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_jira_search",
+        "name": "Tìm ticket Jira theo JQL",
+        "skill_type": "fetch",
+        "mission": "Tìm danh sách ticket Jira theo câu JQL qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "jql",
+            "type": "string",
+            "required": true,
+            "description": "Câu JQL (mẫu do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "issues",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_search",
+            "kind": "fetch",
+            "description": "Tìm danh sách ticket Jira theo câu JQL qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "jira-confluence",
+              "tool": "jira_search",
+              "idempotency": "none",
+              "arguments": {
+                "jql": "${jql}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.jira_search"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_jira_list_project_fields",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_list_project_fields"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "project_key",
+          "description": "Mã dự án Jira",
+          "required": true
+        },
+        {
+          "name": "issue_type",
+          "description": "Loại ticket",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_jira_list_project_fields",
+        "name": "Đọc danh mục trường của dự án Jira",
+        "skill_type": "fetch",
+        "mission": "Liệt kê các trường (id, tên, bắt buộc, giá trị cho phép) của một loại ticket trong dự án Jira qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "project_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã dự án Jira"
+          },
+          {
+            "name": "issue_type",
+            "type": "string",
+            "required": true,
+            "description": "Loại ticket"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "fields",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_list_project_fields",
+            "kind": "fetch",
+            "description": "Liệt kê các trường (id, tên, bắt buộc, giá trị cho phép) của một loại ticket trong dự án Jira qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "jira-confluence",
+              "tool": "jira_list_project_fields",
+              "idempotency": "none",
+              "arguments": {
+                "project_key": "${project_key}",
+                "issue_type": "${issue_type}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.jira_list_project_fields"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_jira_update_issue",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_update_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã ticket Jira",
+          "required": true
+        },
+        {
+          "name": "fields",
+          "description": "Các trường cần cập nhật",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_jira_update_issue",
+        "name": "Cập nhật trường ticket Jira",
+        "skill_type": "action",
+        "mission": "Cập nhật trường của ticket Jira (tiêu đề, mô tả, người xử lý, hạn, nhãn, trường tuỳ biến) qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã ticket Jira"
+          },
+          {
+            "name": "fields",
+            "type": "object",
+            "required": true,
+            "description": "Các trường cần cập nhật"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "issue_key",
+            "type": "string"
+          },
+          {
+            "name": "updated",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_update_issue",
+            "kind": "tool_call",
+            "description": "Cập nhật trường của ticket Jira (tiêu đề, mô tả, người xử lý, hạn, nhãn, trường tuỳ biến) qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-confluence",
+              "tool": "jira_update_issue",
+              "idempotency": "run_step",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "fields": "${fields}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.jira_update_issue"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_jira_transition",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_transition"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã ticket Jira",
+          "required": true
+        },
+        {
+          "name": "transition_name",
+          "description": "Tên bước chuyển",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_jira_transition",
+        "name": "Chuyển trạng thái ticket Jira",
+        "skill_type": "action",
+        "mission": "Chuyển trạng thái ticket Jira theo tên bước chuyển qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã ticket Jira"
+          },
+          {
+            "name": "transition_name",
+            "type": "string",
+            "required": true,
+            "description": "Tên bước chuyển"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "issue_key",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_transition",
+            "kind": "tool_call",
+            "description": "Chuyển trạng thái ticket Jira theo tên bước chuyển qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-confluence",
+              "tool": "jira_transition",
+              "idempotency": "run_step",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "transition_name": "${transition_name}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.jira_transition"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_jira_create_issue",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_create_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L2",
+      "parameters": [
+        {
+          "name": "project_key",
+          "description": "Mã dự án Jira",
+          "required": true
+        },
+        {
+          "name": "issue_type",
+          "description": "Loại ticket",
+          "required": true
+        },
+        {
+          "name": "summary",
+          "description": "Tiêu đề ticket",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_jira_create_issue",
+        "name": "Tạo ticket Jira",
+        "skill_type": "action",
+        "mission": "Tạo một ticket Jira mới qua MCP (không sửa ticket có sẵn) — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "project_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã dự án Jira"
+          },
+          {
+            "name": "issue_type",
+            "type": "string",
+            "required": true,
+            "description": "Loại ticket"
+          },
+          {
+            "name": "summary",
+            "type": "string",
+            "required": true,
+            "description": "Tiêu đề ticket"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "issue_key",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_create_issue",
+            "kind": "tool_call",
+            "description": "Tạo một ticket Jira mới qua MCP (không sửa ticket có sẵn) — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-confluence",
+              "tool": "jira_create_issue",
+              "idempotency": "run_step",
+              "arguments": {
+                "project_key": "${project_key}",
+                "issue_type": "${issue_type}",
+                "summary": "${summary}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.jira_create_issue"
         }
       }
     }

@@ -30,8 +30,8 @@ TASK_QUEUE = "agentos-default"
 NON_RETRYABLE = [
     "TargetNotFound", "TargetForbidden", "TargetNotReady",
     "CredentialNotReady", "HandoffInputInvalid", "HandoffLoop", "HandoffDepthExceeded",
-    "HandoffParentNotFound", "TicketToolUnsupported", "TicketOutputUnsupported",
-    "TicketPollNoUsage", "TicketPollForbidden", "TicketPollRefused",
+    "HandoffParentNotFound", "HandoffTargetNotAllowed", "TicketToolUnsupported",
+    "TicketOutputUnsupported", "TicketPollNoUsage", "TicketPollForbidden", "TicketPollRefused",
 ]
 
 
@@ -85,11 +85,18 @@ async def run_handoff_step(step: dict[str, Any], resolved: dict[str, Any], *,
     ``resolved`` is ``step["inputs"]`` after ``${ref}`` substitution: ``{target_workflow,
     inputs, item_key?}``. The result binds as ``${<step>.run_id}``.
     """
+    payload = {"parent_run_id": run_id, "step_id": str(step["id"]),
+               "target_workflow": resolved.get("target_workflow"),
+               "inputs": resolved.get("inputs") or {}, "item_key": resolved.get("item_key") or ""}
+    # Dynamic target (handoff_compile): the allowlist + the binding it came from travel
+    # with the call; the activity refuses a value outside the list.
+    raw_target = str((step.get("inputs") or {}).get("target_workflow") or "").strip()
+    if raw_target.startswith("${"):
+        payload["target_binding"] = raw_target
+    if "allowed_targets" in resolved:
+        payload["allowed_targets"] = resolved["allowed_targets"]
     spawned = await workflow.execute_activity(
-        HANDOFF_ACTIVITY,
-        {"parent_run_id": run_id, "step_id": str(step["id"]),
-         "target_workflow": resolved.get("target_workflow"),
-         "inputs": resolved.get("inputs") or {}, "item_key": resolved.get("item_key") or ""},
+        HANDOFF_ACTIVITY, payload,
         start_to_close_timeout=timedelta(seconds=60), retry_policy=_retry())
     if not spawned.get("dispatched"):
         await dispatch_spawned([spawned], initiator="handoff")

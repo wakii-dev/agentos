@@ -15,6 +15,12 @@ order, every refusal non-retryable (``targets.SpawnRefused`` → ``ApplicationEr
    acting person, credential readiness (``assert_bindings_ready``);
 5. **input contract** — ``inputs`` against the target's ``definition.inputs``, fail-loud.
 
+Before 3: a step that declares ``allowed_targets`` (required when its target is a run-time
+binding, ``handoff_compile``) hands only to a listed workflow — the resolved id, or its
+tenant instance (``pack_v2.instance_id``: an HO-shared pack's allowlist is re-pointed at
+``<id>.<tenant>`` while a lookup table yields the canonical id). Anything else →
+``HandoffTargetNotAllowed``; a binding without a list → ``HandoffInputInvalid``.
+
 Registered explicitly in ``worker.py`` (a plain ``@activity.defn``, like
 ``create_scheduled_run``), not through the ``register()`` ctx bridge.
 """
@@ -81,6 +87,27 @@ def acting_subject(parent: dict[str, Any]) -> str:
     return ""
 
 
+def allowed_target(payload: dict[str, Any], target_id: str, tenant_id: str) -> str:
+    """The target the step may hand to, against its ``allowed_targets`` (docstring)."""
+    from ..triggers.targets import SpawnRefused
+    from ..workforce_seed.pack_v2 import instance_id
+
+    allowed = payload.get("allowed_targets")
+    if allowed is None:
+        if payload.get("target_binding"):
+            raise SpawnRefused(f"đích chuyển giao lấy từ {payload['target_binding']} nhưng "
+                               "bước không khai allowed_targets", code="HandoffInputInvalid")
+        return target_id
+    if not isinstance(allowed, list) or not all(isinstance(a, str) for a in allowed):
+        raise SpawnRefused("allowed_targets của bước chuyển giao phải là danh sách id",
+                           code="HandoffInputInvalid")
+    for candidate in (target_id, instance_id(target_id, tenant_id, True)):
+        if candidate in allowed:
+            return candidate
+    raise SpawnRefused(f"quy trình đích {target_id!r} không nằm trong allowed_targets "
+                       f"{sorted(allowed)} của bước", code="HandoffTargetNotAllowed")
+
+
 def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     """The activity body (store-injectable). Raises ``targets.SpawnRefused``."""
     from ..factory_metrics import record_run
@@ -91,7 +118,11 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
 
     parent_run_id = str(payload.get("parent_run_id") or "")
     step_id = str(payload.get("step_id") or "")
-    target_id = str(payload.get("target_workflow") or "").strip()
+    raw_target = payload.get("target_workflow")
+    if raw_target is not None and not isinstance(raw_target, str):
+        raise SpawnRefused(f"quy trình đích phải là một id, nhận {type(raw_target).__name__}",
+                           code="HandoffInputInvalid")
+    target_id = str(raw_target or "").strip()
     item_key = str(payload.get("item_key") or "")
     inputs = payload.get("inputs") or {}
     if not parent_run_id or not step_id or not target_id:
@@ -104,6 +135,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     if parent is None:
         raise SpawnRefused(f"không có run cha {parent_run_id!r}", code="HandoffParentNotFound")
     tenant_id = parent["tenant_id"]
+    target_id = allowed_target(payload, target_id, tenant_id)
     chain = ancestor_workflows(store, parent)
     if target_id in chain:
         raise SpawnRefused(f"chuyển giao lặp: {target_id!r} đã có trong chuỗi {chain}",
@@ -152,5 +184,5 @@ async def start_handoff_run(payload: dict) -> dict:
         raise application_error(exc) from exc
 
 
-__all__ = ["MAX_DEPTH", "acting_subject", "ancestor_workflows", "start_handoff",
+__all__ = ["MAX_DEPTH", "acting_subject", "allowed_target", "ancestor_workflows", "start_handoff",
            "start_handoff_run"]

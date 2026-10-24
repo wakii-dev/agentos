@@ -22,6 +22,8 @@ ONE trial per definition kind (no use-case code, rules §3.2):
 
 * **rule-table definition** (:func:`rule_trial`) — given a synthetic rule table + facts,
   the interpreter decides exactly the expected decisions.
+* **any other definition without MCP** — its shipped contract case
+  (:mod:`.contract_trial_cases`, data in ``workforce_seed/packs/trials/``).
 
 Any mismatch raises :class:`ContractTrialError` naming the definition (fail-loud, never
 an ``assert`` that ``-O`` would strip). :func:`trial_library_pack` runs the trial over
@@ -200,8 +202,14 @@ def rule_trial(entry: dict) -> str:
 
 
 def trial(mock: Any, entry: dict) -> str:
-    """The contract trial that fits the definition (MCP tool on the mock, or rule table)."""
-    return contract_trial(mock, entry) if entry.get("mcp_server") else rule_trial(entry)
+    """The contract trial that fits the definition: MCP tool on the mock, else its shipped
+    contract case (``contract_trial_cases``), else the rule-table trial."""
+    if entry.get("mcp_server"):
+        return contract_trial(mock, entry)
+    from .contract_trial_cases import case_for, case_trial
+
+    case = case_for(entry)
+    return case_trial(entry, case) if case is not None else rule_trial(entry)
 
 
 def trial_library_pack(store: Any, pack: dict, *, tenants: list[str], maintainer_sub: str,

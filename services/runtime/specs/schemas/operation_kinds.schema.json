@@ -115,7 +115,7 @@
     },
     "filterCondition": {
       "type": "object",
-      "description": "ONE structured filter condition (Q3 Depth-2 — teams-wizard-coherence). A column-anchored comparison the executor evaluates directly, with no derived predicate string. `value` is OPTIONAL (a symbolic comparator with no value defaults to 0 at run time); `ci` (case-insensitive) applies to the text tests (contains/not_contains/startswith) and defaults to true at run time.",
+      "description": "ONE structured filter condition (Q3 Depth-2 — teams-wizard-coherence). A column-anchored comparison the executor evaluates directly, with no derived predicate string. `value` is OPTIONAL: on `==`/`!=` an EMPTY value (absent, null, blank or 'null') tests whether the cell is empty (null/NaN or blank text — `operations/_conditions.py`); an ordering comparator with no value defaults to 0 at run time; `ci` (case-insensitive) applies to the text tests (contains/not_contains/startswith) and defaults to true at run time.",
       "required": ["column", "op"],
       "properties": {
         "column": { "$ref": "#/$defs/fieldName" },
@@ -516,10 +516,13 @@
       "type": "object",
       "required": ["target_workflow"],
       "properties": {
-        "target_workflow": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" },
+        "target_workflow": { "type": "string", "pattern": "^([A-Za-z0-9][A-Za-z0-9_.:-]{0,127}|\\$\\{[^}]+\\})$", "description": "A workflow id, or ONE `${<step>.<field>}` binding resolved at run time (then `allowed_targets` is required)." },
+        "allowed_targets": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" }, "description": "Workflow ids this step may hand to (the worker's own workflows). Required when `target_workflow` is a binding; a resolved target outside it is refused (`HandoffTargetNotAllowed`)." },
         "inputs": { "type": "object", "description": "Target run inputs; `${ref}` values bind upstream outputs / run inputs. Keys must be declared in the target's `definition.inputs`." },
         "item_key": { "type": "string", "description": "Distinguishes several handoffs of ONE step in one run (e.g. `${ticket.key}`); default ''." }
       },
+      "if": { "properties": { "target_workflow": { "pattern": "^\\$\\{" } }, "required": ["target_workflow"] },
+      "then": { "required": ["allowed_targets"] },
       "additionalProperties": false
     },
     "params_llm_generate": {

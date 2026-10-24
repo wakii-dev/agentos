@@ -80,7 +80,6 @@
     },
     {
       "allow_tools": [
-        "get_order",
         "get_voucher_state"
       ],
       "delegation_level": "L0",
@@ -90,8 +89,7 @@
     },
     {
       "allow_tools": [
-        "check_order_payment",
-        "get_order"
+        "check_order_payment"
       ],
       "delegation_level": "L0",
       "display_name": "RSA Thuốc / mRSA Thuốc (Nhà thuốc Long Châu)",
@@ -141,9 +139,24 @@
             "depends_on": [
               "s01_jira_add_comment"
             ],
-            "id": "s02_jira_get_attachment",
+            "id": "s02a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order — tách bước hoặc dùng định nghĩa gộp",
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.1",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_order"
+            ],
+            "id": "s02b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -151,13 +164,13 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2",
-            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.2",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_jira_get_attachment"
+              "s02b_jira_get_attachment"
             ],
             "id": "s03_get_order",
             "params": {
@@ -191,9 +204,25 @@
             "depends_on": [
               "s04_get_order"
             ],
-            "id": "s05_add_attachment",
+            "id": "s05a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#5.1",
+            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -203,13 +232,13 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#5",
-            "title": "Báo: Ảnh chụp kết quả kiểm tra",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#5.2",
+            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05_add_attachment"
+              "s05b_add_attachment"
             ],
             "id": "s06_detect",
             "params": {
@@ -266,9 +295,24 @@
             "depends_on": [
               "s01_jira_add_comment"
             ],
-            "id": "s02_jira_get_attachment",
+            "id": "s02a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order — tách bước hoặc dùng định nghĩa gộp",
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.1",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_order"
+            ],
+            "id": "s02b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -276,13 +320,13 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2",
-            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.2",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_jira_get_attachment"
+              "s02b_jira_get_attachment"
             ],
             "id": "s03_get_order",
             "params": {
@@ -300,26 +344,70 @@
             "depends_on": [
               "s03_get_order"
             ],
-            "id": "s04_get_order",
+            "id": "s04a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_voucher_state — tách bước hoặc dùng định nghĩa gộp",
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_order",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4",
-            "title": "Tra RSAECOM: isPayment (true/false); trạng thái voucher (unused/used)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4.1",
+            "title": "Tra RSAECOM: isPayment (true/false); trạng thái voucher (unused/used) (4.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_get_order"
+              "s04a_get_order"
             ],
-            "id": "s05_add_attachment",
+            "id": "s04b_get_voucher_state",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:rsa.get_voucher_state"
+                ],
+                "mcp": {
+                  "rsa-ecom": [
+                    "get_voucher_state"
+                  ]
+                },
+                "proposed_skill_id": "sk_rsa_get_voucher_state",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4.2",
+            "title": "Tra RSAECOM: isPayment (true/false); trạng thái voucher (unused/used) (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_get_voucher_state"
+            ],
+            "id": "s05a_jira_add_comment",
+            "params": {
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5.1",
+            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -329,13 +417,13 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5",
-            "title": "Báo: Ảnh chụp kết quả kiểm tra",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5.2",
+            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05_add_attachment"
+              "s05b_add_attachment"
             ],
             "id": "s06_detect",
             "params": {
@@ -375,9 +463,24 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_jira_get_attachment",
+            "id": "s01a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order — tách bước hoặc dùng định nghĩa gộp",
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#1.1",
+            "title": "Đối chiếu: Line thanh toán voucher; số tiền line; tổng tiền các line so với tổng tiền đơn; ảnh của Requester (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_get_order"
+            ],
+            "id": "s01b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -385,13 +488,13 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#1",
-            "title": "Đối chiếu: Line thanh toán voucher; số tiền line; tổng tiền các line so với tổng tiền đơn; ảnh của Requester",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#1.2",
+            "title": "Đối chiếu: Line thanh toán voucher; số tiền line; tổng tiền các line so với tổng tiền đơn; ảnh của Requester (1.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_jira_get_attachment"
+              "s01b_jira_get_attachment"
             ],
             "id": "s02_get_voucher_status",
             "params": {
@@ -578,22 +681,39 @@
             "depends_on": [
               "s03_get_voucher_status"
             ],
-            "id": "s04_get_voucher_status",
+            "id": "s04a_list_messages",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:ptt-notify.list_messages — tách bước hoặc dùng định nghĩa gộp",
+              "date_from": "TODO_AUTHOR",
+              "date_to": "TODO_AUTHOR",
+              "phone": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ptt_notify_list_messages",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#4.1",
+            "title": "Quyết định: Voucher phát sinh trên Promotion; tin nhắn gửi KH trên PTT (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_list_messages"
+            ],
+            "id": "s04b_get_voucher_status",
+            "params": {
               "voucher_code": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_promotion_get_voucher_status",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#4",
-            "title": "Quyết định: Voucher phát sinh trên Promotion; tin nhắn gửi KH trên PTT",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#4.2",
+            "title": "Quyết định: Voucher phát sinh trên Promotion; tin nhắn gửi KH trên PTT (4.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_get_voucher_status"
+              "s04b_get_voucher_status"
             ],
             "id": "s05_detect",
             "params": {
@@ -1016,9 +1136,24 @@
             "depends_on": [
               "s01_jira_add_comment"
             ],
-            "id": "s02_jira_get_attachment",
+            "id": "s02a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order — tách bước hoặc dùng định nghĩa gộp",
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#2.1",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_order"
+            ],
+            "id": "s02b_jira_get_attachment",
+            "params": {
               "attachment_id": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
@@ -1026,13 +1161,13 @@
               "skill_id": "mcp_jira_confluence_jira_get_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#2",
-            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#2.2",
+            "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_jira_get_attachment"
+              "s02b_jira_get_attachment"
             ],
             "id": "s03_get_order",
             "params": {
@@ -1066,9 +1201,25 @@
             "depends_on": [
               "s04_get_order"
             ],
-            "id": "s05_add_attachment",
+            "id": "s05a_jira_add_comment",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#5.1",
+            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_add_attachment",
+            "params": {
               "artifact_ref": "TODO_AUTHOR",
               "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR",
@@ -1078,13 +1229,13 @@
               "skill_id": "mcp_jira_confluence_add_attachment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#5",
-            "title": "Báo: Ảnh chụp kết quả kiểm tra",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#5.2",
+            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05_add_attachment"
+              "s05b_add_attachment"
             ],
             "id": "s06_detect",
             "params": {
@@ -1124,22 +1275,66 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_order",
+            "id": "s01a_get_order",
             "params": {
-              "TODO_AUTHOR": "bước còn dùng mcp:rsa.list_user_actions, mcp:rsa.get_order_lines — tách bước hoặc dùng định nghĩa gộp",
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_order",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1",
-            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.1",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_order"
+              "s01a_get_order"
+            ],
+            "id": "s01b_list_user_actions",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:rsa.list_user_actions"
+                ],
+                "mcp": {
+                  "rsa-by-project": [
+                    "list_user_actions"
+                  ]
+                },
+                "proposed_skill_id": "sk_rsa_list_user_actions",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.2",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_list_user_actions"
+            ],
+            "id": "s01c_get_order_lines",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order_lines",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.3",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_get_order_lines"
             ],
             "id": "s02_detect",
             "params": {

@@ -20,6 +20,15 @@ eval time and NEVER persisted (no lossy compose-then-store predicate artifact). 
 op enum here is the executor's accepted set and MUST equal
 ``operation_kinds.schema.json $defs/filterCondition.op``.
 
+Empty-cell rule (ONE definition, shared with ``_conditions_vectorised``): an ``==`` /
+``!=`` condition whose value is EMPTY — the key absent, ``None``, ``""`` (blank after
+strip) or the literal ``'null'`` — tests whether the CELL is empty, and a cell is empty
+when it is null (``None`` / NaN / NaT, i.e. a missing value) or text that is blank after
+strip. So ``{"op": "==", "value": ""}`` matches "", "  ", None and NaN alike (a "missing
+field" rule), and ``!=`` keeps exactly the non-empty cells. Before this rule an empty
+value compared against the đối-soát ``0`` and never matched an empty cell (silent-wrong).
+Ordering comparators (``> >= < <=``) keep the documented default: no value ⇒ ``0``.
+
 Deterministic, pure string composition.
 """
 from __future__ import annotations
@@ -46,6 +55,19 @@ def col_ref(name: str) -> str:
 MULTI_COND_OPS = frozenset({
     "==", "!=", ">", ">=", "<", "<=", "contains", "not_contains", "startswith", "in",
 })
+
+
+#: Comparators for which an EMPTY value means "the cell is empty" (module docstring).
+EMPTINESS_OPS = frozenset({"==", "!="})
+
+
+def is_empty_value(raw: Any) -> bool:
+    """True when a condition's ``value`` is EMPTY: absent/``None``, blank text or the
+    literal ``'null'`` (the extractor's spelling of a missing value)."""
+    if raw is None:
+        return True
+    text = str(raw).strip()
+    return text == "" or text.lower() == "null"
 
 
 def quote_filter_value(raw: str, *, force: bool = False) -> str:
@@ -111,7 +133,13 @@ def compose_one(cond: dict[str, Any]) -> str | None:
         quoted = ", ".join(quote_filter_value(v, force=True) for v in items)
         return f"{col} in [{quoted}]"
 
-    # Symbolic comparator (== != > >= < <=); a missing value defaults to the đối-soát 0.
+    if op in EMPTINESS_OPS and is_empty_value(raw_val):
+        # Empty-cell rule (module docstring): null OR blank text — ``cell_text`` maps
+        # None (NaN/NaT upstream) to "", so one test covers both.
+        blank = f"cell_text({col}).strip() == ''"
+        return blank if op == "==" else f"not ({blank})"
+
+    # Ordering comparator (> >= < <=); a missing value defaults to the đối-soát 0.
     cmp_val = value if value != "" else "0"
     return f"{col} {op} {quote_filter_value(cmp_val)}"
 
@@ -134,8 +162,10 @@ def compose_conditions(conditions: list[Any], match: str) -> str | None:
 
 
 __all__ = [
+    "EMPTINESS_OPS",
     "MULTI_COND_OPS",
     "col_ref",
+    "is_empty_value",
     "quote_filter_value",
     "compose_one",
     "compose_conditions",
