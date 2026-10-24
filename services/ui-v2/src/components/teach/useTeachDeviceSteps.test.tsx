@@ -130,4 +130,22 @@ describe("useTeachDeviceSteps", () => {
       type: "DEVICE_TEST_FAILED", stepKey: "a", message: "device_offline",
     }));
   });
+
+  it("L5: máy thiếu file.write ⇒ câu tiếng Việt nói lý do + việc cần cấp, không phải mã", async () => {
+    vi.spyOn(deviceStepApi, "listSessionRecordings").mockResolvedValue([]);
+    vi.spyOn(deviceTestReplayApi, "create").mockRejectedValue(
+      new ApiError(409, "Conflict", JSON.stringify({ detail: "download_write_capability_missing" })));
+    const dispatch = vi.fn();
+    const { result } = renderHook(() => useTeachDeviceSteps({
+      sessionId: "ts_1", state: initialTeachState, dispatch, refreshDraft: vi.fn(),
+    }), { wrapper });
+    const step = {
+      stepKey: "a", skillId: "sk", opId: "op", name: "", fixedParams: {}, targetUrl: "", submitsForm: false,
+      mapStepId: null, proposedEffect: null, recording: { step_key: "a", recording_id: "rec_1", recorded_here: true, step_count: 3 },
+    };
+    act(() => result.current.runTest(step, {}));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: "DEVICE_TEST_FAILED", stepKey: "a", message: expect.stringContaining("file.write"),
+    })));
+  });
 });

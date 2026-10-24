@@ -53,6 +53,12 @@ DOWNLOAD_ACTION = "download"
 #: into a ``read`` grant is ``grant_miss``).
 WRITE_GRANT_MODE = "read_write"
 #: Output names ``edge_dispatch`` already returns; a read-back field may not shadow one.
+#: :func:`download_target` refusals that describe the person's MACHINE (its grants and
+#: capabilities), not the recording: fixed on the Devices page, answered 409 by the test
+#: replay API (``replay_test.create``).
+MACHINE_STATE_REASONS: frozenset[str] = frozenset({
+    "download_grant_missing", "download_write_capability_missing",
+})
 RESERVED_RESULT_FIELDS: frozenset[str] = frozenset({
     "ok", "job_id", "device_id", "kind", "status", "object_key", "sha256", "bytes",
     "result_ref", "result",
@@ -247,14 +253,25 @@ def download_target(store: Any, connection: Any, *, tenant_id: str, user_sub: st
 
     Candidates: the named machine, else every active machine of the person that may run
     ``job_kind``, freshest heartbeat first; the first one holding a ``read_write`` grant
-    wins (its first such grant, in the order the person set). The caller PINS the job to
-    that ``device_id``: grants are per machine, so another laptop leasing it would
-    refuse the folder. None ⇒ ``download_grant_missing``, before anything is queued —
-    never a payload the host can only fail with ``download_dir_missing``."""
+    AND the ``file.write`` capability wins (its first such grant, in the order the person
+    set). The caller PINS the job to that ``device_id``: grants are per machine, so
+    another laptop leasing it would refuse the folder.
+
+    ``file.write`` is the capability ``policy_pack.build_pack`` turns into
+    ``approval.write_effects="grant"`` (same constant, ``capabilities.CAPABILITY_FILE_WRITE``):
+    a machine without it is signed ``deny`` and its host refuses the job with
+    ``write_denied`` before any step runs, whatever folder it was granted (L5,
+    2026-10-24). Failures, before anything is queued — never a payload the host can only
+    refuse:
+
+    * no candidate with a ``read_write`` grant ⇒ ``download_grant_missing``;
+    * a ``read_write`` grant only on machines without ``file.write`` ⇒
+      ``download_write_capability_missing`` (``detail`` names the capability)."""
     from . import active_devices_for, capabilities as caps_module, policy_pack
 
     linked = active_devices_for(store, connection, tenant_id=tenant_id, user_sub=user_sub,
                                 online_only=False)
+    write_denied = False
     for device in linked:
         if device_id and device.get("device_id") != device_id:
             continue
@@ -265,8 +282,21 @@ def download_target(store: Any, connection: Any, *, tenant_id: str, user_sub: st
         root = next((g["root"] for g in (pack or {}).get("grants") or []
                      if isinstance(g, dict) and g.get("mode") == WRITE_GRANT_MODE
                      and isinstance(g.get("root"), str) and g["root"].strip()), None)
-        if root:
-            return {"device_id": device["device_id"], "download_dir": root}
+        if not root:
+            continue
+        held = device.get("capabilities")
+        if not isinstance(held, (list, tuple)) or caps_module.CAPABILITY_FILE_WRITE not in held:
+            write_denied = True
+            continue
+        return {"device_id": device["device_id"], "download_dir": root}
+    if write_denied:
+        raise ReplayPayloadError(
+            "download_write_capability_missing",
+            "Bản ghi có bước tải file nhưng máy có thư mục \"Đọc và ghi\" chưa được cấp "
+            f"quyền ghi tệp ({caps_module.CAPABILITY_FILE_WRITE}) — chủ máy cần cấp cho máy "
+            "quyền \"Ghi tệp trong thư mục được cấp\" (trang Thiết bị) và một thư mục "
+            "\"Đọc và ghi\", rồi chạy lại.",
+            detail=caps_module.CAPABILITY_FILE_WRITE)
     raise ReplayPayloadError(
         "download_grant_missing",
         "Bản ghi có bước tải file nhưng chưa có máy nào của bạn được cấp một thư mục "
@@ -391,6 +421,7 @@ def refusal(exc: ReplayPayloadError) -> Exception:
         non_retryable=True)
 
 
-__all__ = ["DOWNLOAD_ACTION", "READ_TEXT_ACTION", "RESERVED_RESULT_FIELDS",
+__all__ = ["DOWNLOAD_ACTION", "MACHINE_STATE_REASONS", "READ_TEXT_ACTION",
+           "RESERVED_RESULT_FIELDS",
            "ReplayPayloadError", "WRITE_GRANT_MODE", "download_target", "refusal",
            "replay_web_material", "result_fields_of"]
