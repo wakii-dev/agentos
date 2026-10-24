@@ -35,7 +35,7 @@ import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from ._vn_lexicon import VN_SURNAMES, looks_vietnamese
+from ._vn_lexicon import VN_SURNAMES, is_vn_syllable, looks_vietnamese
 
 if TYPE_CHECKING:  # runtime helpers are imported lazily: ``redactor`` re-exports this
     from .redactor import RedactionPolicy, TokenMap  # module, so either may load first
@@ -111,6 +111,23 @@ def _starts_with_vn_surname(name: str) -> bool:
     from .redactor import _fold_ascii
 
     return _fold_ascii(words[0]) in _VN_SURNAMES
+
+
+def _is_foreign_full_name(name: str) -> bool:
+    """A Title-Case span with a word that cannot be a Vietnamese syllable ("John
+    Smith", "Mary Nguyen") — a non-Vietnamese name written inside Vietnamese text.
+
+    The name signal is orthographic (every word capitalised) AND structural (a
+    non-Vietnamese syllable), so lowercase prose ("bravo dang ghi") and Vietnamese
+    policy terms ("Tặng thưởng") never qualify."""
+    words = [w for w in (name or "").split() if any(c.isalpha() for c in w)]
+    # A FULL name (≥2 words, like ``_starts_with_vn_surname``), each word Title Case
+    # proper — not an acronym ("Quỹ FRT", "Zalo ZNS") and not a one-word brand
+    # ("Bravo", "Myfpt", "Python").
+    if len(words) < 2 or not all(w[:1].isupper() and w[1:] == w[1:].lower()
+                                 for w in words):
+        return False
+    return any(not is_vn_syllable(w) for w in words)
 
 
 def reset_state() -> None:
@@ -209,11 +226,13 @@ def run_ner(
                 # unit, not a person — keep the lookup key in the clear.
                 continue
             if (r.entity_type == "PERSON" and vietnamese
-                    and not _starts_with_vn_surname(original)):
-                # The NER model is ENGLISH (en_core_web_sm): on Vietnamese text it
-                # tags capitalised policy terms ("Tặng thưởng", "Công đoàn") as
-                # PERSON. Vietnamese names are covered by the regex layer above; here
-                # a PERSON hit must at least start with a Vietnamese family name.
+                    and not _starts_with_vn_surname(original)
+                    and not _is_foreign_full_name(original)):
+                # The NER model is ENGLISH (en_core_web_sm): on Vietnamese text —
+                # accented or not — it tags policy terms ("Tặng thưởng") and plain
+                # unaccented prose ("keo du lieu ve") as PERSON. Such a hit needs a
+                # real name signal: a Title-Case Vietnamese full name led by a family
+                # name, or a Title-Case non-Vietnamese name ("John Smith").
                 continue
             cat = "NAME" if r.entity_type == "PERSON" else r.entity_type
             token = token_map.get_or_create(cat, original)

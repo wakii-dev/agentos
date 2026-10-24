@@ -16,6 +16,41 @@
  */
 
 export interface paths {
+    "/admin/intent-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tenant's intent-routing settings with effective values and sources.
+         * @description Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+         *     names the TARGET tenant). Rows of `runtime.intent_admin_settings`:
+         *     `intent.card_language_mode` (enum `vi|en|bilingual` — which reviewed text of
+         *     a capability card the decision tier reads) and `intent.effectful_margin`
+         *     (float 0–0.5 — how far a run-starting label must beat the best
+         *     non-effectful candidate before the router runs it instead of asking).
+         *     TD-1964 / capability-registry R2b.
+         */
+        get: operations["list_intent_settings"];
+        /**
+         * Set (or remove) one intent-routing override of a tenant.
+         * @description Requires `admin_flags.manage`. `value` is a strict string (enum settings) or
+         *     number (bounded settings); `null` removes the override (the code default
+         *     applies again). `400 UNKNOWN_FLAG` for a key not in the registry; `422
+         *     VALIDATION_ERROR` for a wrong type, an out-of-range number or a value that is
+         *     not a listed choice — nothing is saved. Audited as `admin.intent_setting.set`
+         *     with before/after and their sources.
+         */
+        put: operations["set_intent_setting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/kb-settings": {
         parameters: {
             query?: never;
@@ -5251,6 +5286,18 @@ export interface components {
             /** @description Omit on a first turn; the server mints one and returns it. */
             turn_id?: string | null;
         };
+        /** @description A tenant's intent-routing settings; each row has the typed-setting shape of `KbSetting`. */
+        IntentSettings: {
+            settings: components["schemas"]["KbSetting"][];
+            tenant_id: string;
+        };
+        IntentSettingWrite: {
+            /** @description Registry key, e.g. `intent.card_language_mode`. */
+            key: string;
+            tenant_id: string;
+            /** @description `null` removes the override. */
+            value: string | number | null;
+        };
         Issue: {
             assignee_sub?: string | null;
             /** Format: date-time */
@@ -9024,6 +9071,8 @@ export type SchemaIntentConfirmAck = components['schemas']['IntentConfirmAck'];
 export type SchemaIntentConfirmRequest = components['schemas']['IntentConfirmRequest'];
 export type SchemaIntentOutcome = components['schemas']['IntentOutcome'];
 export type SchemaIntentRouteRequest = components['schemas']['IntentRouteRequest'];
+export type SchemaIntentSettings = components['schemas']['IntentSettings'];
+export type SchemaIntentSettingWrite = components['schemas']['IntentSettingWrite'];
 export type SchemaIssue = components['schemas']['Issue'];
 export type SchemaIssueCreate = components['schemas']['IssueCreate'];
 export type SchemaIssueId = components['schemas']['IssueId'];
@@ -9372,6 +9421,59 @@ export type ParameterWorkerId = components['parameters']['WorkerId'];
 export type ParameterWorkflowId = components['parameters']['WorkflowId'];
 export type $defs = Record<string, never>;
 export interface operations {
+    list_intent_settings: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntentSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_intent_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntentSettingWrite"];
+            };
+        };
+        responses: {
+            /** @description The tenant's settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntentSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     kb_list_kb_settings: {
         parameters: {
             query?: never;

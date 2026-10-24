@@ -142,24 +142,48 @@ def score_labels(stats: Iterable[LabelStats]) -> tuple[Scored, ...]:
     return tuple(out)
 
 
+def family_top(scored: Sequence[Scored], family: str, n: int) -> tuple[Scored, ...]:
+    """The ``n`` labels a per-family cap keeps for ``family``, in ``scored`` order.
+
+    The top ``n`` by balanced score — except that the family's STRONGEST DIRECT
+    EVIDENCE (the label owning the nearest example, ``best``) always keeps a slot: it
+    replaces the n-th pick when the balanced score ranked it lower. The two numbers
+    measure different things (``score``: how the label's examples agree as a whole;
+    ``best``: one example that says nearly the same thing as the turn), so a cap that
+    keeps only the first would drop the label with the closest paraphrase whenever its
+    centroid is diffuse (R2 heldout: ``skill:fetch`` best 0.94, 4th by score ⇒ never
+    offered). Pure; ties on ``best`` keep score order.
+    """
+    fam = [c for c in scored if c.family == family]
+    if n <= 0 or not fam:
+        return ()
+    top = fam[:n]
+    nearest = max(fam, key=lambda c: c.best)  # first maximum = best-scored on a tie
+    if nearest not in top:
+        top = top[:n - 1] + [nearest]
+    return tuple(top)
+
+
 def shortlist(scored: Sequence[Scored], *, k: int = SHORTLIST_K,
               per_family: int = PER_FAMILY_CAP,
               always: Sequence[str] = (FALLBACK_LABEL,)) -> tuple[Scored, ...]:
     """Top-``k`` labels with at most ``per_family`` per family, score order kept.
 
+    Which labels of a family survive the cap is :func:`family_top` (the family's
+    nearest-evidence label is never capped away).
+
     ``always`` labels (the KB fallback) are kept in even when their family is full or
     they rank below ``k`` — the decision tier and the clarify card must always be able
     to say "answer it from the documents" (spec tax-reconciliation-onboarding R-2).
     """
+    kept = {c.label for fam in dict.fromkeys(c.family for c in scored)
+            for c in family_top(scored, fam, per_family)}
     picked: list[Scored] = []
-    counts: dict[str, int] = {}
     for cand in scored:
         if len(picked) >= k:
             break
-        if counts.get(cand.family, 0) >= per_family:
-            continue
-        picked.append(cand)
-        counts[cand.family] = counts.get(cand.family, 0) + 1
+        if cand.label in kept:
+            picked.append(cand)
     labels = {c.label for c in picked}
     for label in always:
         if label in labels:
@@ -228,6 +252,6 @@ def as_mapping(scored: Sequence[Scored]) -> list[Mapping[str, Any]]:
 __all__ = [
     "FAMILIES", "FAMILY_QUESTION", "FAMILY_STATUS", "FAMILY_TASK", "FAMILY_TEACH",
     "LabelStats", "PER_FAMILY_CAP", "SHORTLIST_K", "Scored", "TOP_M", "W_CENTROID",
-    "W_MEAN", "as_mapping", "balanced_score", "candidates", "family_of", "fetch_stats",
+    "W_MEAN", "as_mapping", "balanced_score", "candidates", "family_of", "family_top", "fetch_stats",
     "score_labels", "shortlist",
 ]

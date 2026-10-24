@@ -248,9 +248,53 @@ def workflow_id(team: str, wf: str) -> str:
     return f"wf_{body}" if body.startswith(team.lower()) else f"wf_{team.lower()}_{body}"
 
 
+#: A list bullet inside a (whitespace-collapsed) template cell: " - x", " -x", " • x".
+_BULLET = re.compile(r"\s[-•*]\s?(?=\S)")
+
+
+def _clean_cell(text: str) -> str:
+    """One template cell as one line: list bullets → ", " (none right after a ":" or at
+    the start), spaces collapsed, an empty cell ("None") → ""."""
+    out = " ".join(str(text or "").split())
+    if out == "None":
+        return ""
+    out = re.sub(r"^[-•*]\s*", "", out)
+    out = _BULLET.sub(", ", out).replace(" :", ":").replace(":,", ":")
+    return out.strip(" ,")
+
+
+def describe_workflow(wf_name: str, rows: list[dict], text: dict | None,
+                      trigger: str = "") -> str:
+    """The workflow description, from TEMPLATE data only (the config says which columns).
+
+    First sentence = what distinguishes this workflow — the use-case row's ``summary``
+    columns (it becomes a generated intent example, ``intent.examples``), else — no
+    use-case row, or one that only repeats the name — the workflow name and its own
+    steps. Then the
+    ``details`` columns (``label: text.``) and the trigger text. Never a constant: two
+    workflows sharing a description is a :class:`BuildError` (``build_all``)."""
+    # ";" inside a summary cell is a list separator, not a sentence end
+    summary = " – ".join(p for p in (_clean_cell(x).replace(";", ",").rstrip(".;:, ")
+                                     for x in (text or {}).get("summary") or []) if p)
+    name = _clean_cell(wf_name).rstrip(".;:, ")
+    if not summary or summary.casefold() == name.casefold():
+        # nothing beyond the name ⇒ the name + its own steps (the name alone would add
+        # no example beyond the name templates)
+        steps = ", ".join(_clean_cell(r["skill"]) for r in rows if _clean_cell(r["skill"]))
+        summary = f"{name}: {steps}" if steps else name
+    parts = [summary.rstrip(".;:, ") + "."]
+    for label, value in (text or {}).get("details") or []:
+        value = _clean_cell(value)
+        if value:
+            parts.append(f"{label}: {value.rstrip('.;:, ')}.")
+    if _clean_cell(trigger):
+        parts.append(f"Kích hoạt: {_clean_cell(trigger).rstrip('.;:, ')}.")
+    return " ".join(parts)
+
+
 def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dict,
                library: list[LibDef], slug: str, label: str,
-               hints: dict) -> tuple[str, dict, list[dict]]:
+               hints: dict, wf_text: dict | None = None) -> tuple[str, dict, list[dict]]:
     """``(file stem, pack, mapping records)`` for one worker."""
     from services.runtime.workers.persona_name import normalise_persona_name
 
@@ -273,9 +317,8 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
             records.append(rec)
             prev = step["id"]
         tenants.update(wf_tenants[wf])
-        desc = f"Tenant theo template: {', '.join(wf_tenants[wf])}."
-        if wf_trigger.get(wf):
-            desc += f" Kích hoạt (template): {wf_trigger[wf]}"
+        desc = describe_workflow(wf_rows[0]["wf_name"], wf_rows, (wf_text or {}).get(wf),
+                                 wf_trigger.get(wf, ""))
         workflows.append({
             "id": workflow_id(team, wf), "name": wf_rows[0]["wf_name"], "description": desc,
             "domain": team.lower(), "version": "1.0.0", "status": "tested",
@@ -328,12 +371,27 @@ def build_all(data: dict, library: list[LibDef], cfg: dict) -> tuple[dict, list[
             raise BuildError(f"worker {w['code']} has no skill rows")
         stem, pack, recs = build_pack(w, by_worker[w["code"]], data["wf_tenants"],
                                       data["wf_trigger"], library, slugs[w["code"]],
-                                      labels[w["team"]], cfg["approver_hints"])
+                                      labels[w["team"]], cfg["approver_hints"],
+                                      data.get("wf_text") or {})
         packs[stem] = pack
         for r in recs:
             r["pack"] = stem
         records += recs
+    _check_distinct_descriptions(packs)
     return packs, records
+
+
+def _check_distinct_descriptions(packs: dict) -> None:
+    """Every generated workflow is described differently (its first sentence is an
+    intent example — identical text routes nowhere). Fail loud, naming both."""
+    seen: dict[str, str] = {}
+    for stem, pack in sorted(packs.items()):
+        for wf in pack["workflows"]:
+            other = seen.setdefault(wf["description"], wf["id"])
+            if other != wf["id"]:
+                raise BuildError(f"workflows {other} and {wf['id']} ({stem}) share the "
+                                 f"description {wf['description']!r} — add a distinguishing "
+                                 "column to the template config 'description'")
 
 
 def dump(pack: dict) -> str:
@@ -342,4 +400,5 @@ def dump(pack: dict) -> str:
 
 __all__ = ["APPROVAL", "BuildError", "HUMAN", "LibDef", "MAPPED", "NEW", "PARTIAL",
            "PLACEHOLDER_REF", "TODO_AUTHOR", "TODO_NEW_SKILL", "build_all", "build_pack",
-           "dump", "entry_keys", "load_library", "match", "workflow_id"]
+           "describe_workflow", "dump", "entry_keys", "load_library", "match",
+           "workflow_id"]

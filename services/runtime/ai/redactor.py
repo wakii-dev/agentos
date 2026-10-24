@@ -256,9 +256,16 @@ _PLACE_RELIGION_ALLOW = frozenset({
 
 
 def _is_place_or_religion(value: str) -> bool:
-    """True when ``value`` (a recognised NAME/PERSON span) is an allowlisted place
-    or religion rather than a person — so it must NOT be masked."""
-    return _fold_ascii(value) in _PLACE_RELIGION_ALLOW
+    """True when ``value`` (a recognised NAME/PERSON span) is an allowlisted place,
+    religion, brand, program or tenant name rather than a person — so it must NOT be
+    masked. The in-code set above stays tight; the data-driven non-PII gazetteer
+    (``redactor_entities``: data file + tenant registry, whole-span only) is consulted
+    here so the regex AND the NER layer share one rule."""
+    if _fold_ascii(value) in _PLACE_RELIGION_ALLOW:
+        return True
+    from .redactor_entities import is_non_pii_entity
+
+    return is_non_pii_entity(value)
 
 
 def _gazetteer_for(tenant_id: str) -> Any:

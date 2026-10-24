@@ -97,7 +97,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_05"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): CBNV gửi yêu cầu reset mật khẩu mail / reset Authen",
+      "description": "Xử lý account email, Reset Pass / Authen – Chuyển sang nhân viên tạo yêu cầu trực tiếp đến hệ thống và hệ thống phản hồi lại cho nhân viên. Kết quả: HR không còn phụ trách phần xử lý account email, Reset Pass / Authen của nhân viên. Kích hoạt: CBNV gửi yêu cầu reset mật khẩu mail / reset Authen.",
       "domain": "hr",
       "id": "wf_hr_05",
       "name": "Xử lý account email - Reset Pass / Authen",
@@ -274,7 +274,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_10"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): CBNV upload giấy khai sinh trên Long Chill (trước đợt chi Trung thu, Quốc tế thiếu nhi – D12)",
+      "description": "Thông tin Fsmall – CBNV được tự cập nhật thông tin con trực tiếp trên hệ thống => Giảm thiểu được rủi ro CBNV điền sai thông tin của chính mình (user, họ tên), Ứng dụng AI tự đọc được dữ liệu Giấy khai sinh (OCR) mà CBNV upload => Trả được export cho HR những CBNV nào upload thông tin hợp lệ, không hợp lệ => Tự động trả kết quả cho CBNV, HR import lên hệ thống inside những trường hợp hợp lệ. Kết quả: CBNV vào app Long Chill và cập nhật được thông tin tức thời mà không cần chờ đến thời điểm triển khai; Giảm workload cho HR phải xử lý thao tác thủ công, cần nhiều thời gian. Kích hoạt: CBNV upload giấy khai sinh trên Long Chill (trước đợt chi Trung thu, Quốc tế thiếu nhi – D12).",
       "domain": "hr",
       "id": "wf_hr_10",
       "name": "Thông tin Fsmall",
@@ -388,7 +388,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_11"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): HR có nội dung cần triển khai cá nhân hoá cho CBNV khối Shop",
+      "description": "Noti EHO (mRSA/ FPT Chat) – Noti EHO gửi được nội dung theo template chung có thể điều chỉnh chi tiết theo từng CBNV (tương tự công cụ mail merge). Kết quả: HR gửi được noti đến từng CBNV theo từng nội dung cá nhân hóa => Giúp giảm workload HR, tăng trải nghiệm cho CBNV. Kích hoạt: HR có nội dung cần triển khai cá nhân hoá cho CBNV khối Shop.",
       "domain": "hr",
       "id": "wf_hr_11",
       "name": "Noti EHO (mRSA/ FPT Chat)",

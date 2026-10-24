@@ -224,7 +224,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_17_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Không tìm thấy Manager phê duyệt – ePayment, không tìm thấy Manager phê duyệt, phân quyền, FIM. Đầu vào: Phòng ban; tên/mã user; ảnh lỗi. Kết quả: Bước 8: báo user liên hệ KTHO; log ticket về FIM (Uservices).",
       "domain": "ams",
       "id": "wf_ams_inc_17_1",
       "name": "Epayment – Không tìm thấy Manager phê duyệt",
@@ -339,7 +339,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_17_2"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Không tìm thấy đơn vị phê duyệt – ePayment, không tìm thấy đơn vị phê duyệt, group mail FLC@. Đầu vào: Email user; ảnh lỗi. Kết quả: Bước 8: báo user liên hệ HR add group mail; log ticket về FIM (Uservices).",
       "domain": "ams",
       "id": "wf_ams_inc_17_2",
       "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
@@ -553,7 +553,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_05_1"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "tạo shop, tạo kho, DSMS, mã shop, KSNH. Đầu vào: Thông tin shop từ KSNH (pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, Vùng BH, đặc điểm kinh doanh). Kết quả: Shop + kho (9 kho con) được tạo/cập nhật trên DSMS, ảnh đính kèm Jira.",
       "domain": "ams",
       "id": "wf_ams_sr_05_1",
       "name": "Tạo kho và shop",
@@ -686,7 +686,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_09_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "phân quyền IAM, role, permission. Đầu vào: User cần phân quyền; quyền/role yêu cầu; confirm trưởng bộ phận/owner hệ thống. Kết quả: Tài liệu phân quyền được cập nhật + quyền IAM được cấp.",
       "domain": "ams",
       "id": "wf_ams_sr_09_1",
       "name": "Phân quyền IAM",
@@ -825,7 +825,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_10_1"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "phân quyền Confluence, Jira, tailieu, space, project. Đầu vào: User; link/space/project cần phân quyền. Kết quả: User được add group vào Space/Project.",
       "domain": "ams",
       "id": "wf_ams_sr_10_1",
       "name": "Phân quyền Confluence, Jira, tailieu",
@@ -925,7 +925,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_12_1"
       },
-      "description": "Tenant theo template: fptshop.",
+      "description": "NCC, PO, phân quyền nhãn, Outside, MRP. Đầu vào: Account NCC; mã PO; SKU. Kết quả: Chưa nêu trong v01.",
       "domain": "ams",
       "id": "wf_ams_sr_12_1",
       "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -996,7 +996,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_17_1"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "thay đổi khu vực, tỉnh thành, shop, DSMS. Đầu vào: Mã shop; khu vực mới. Kết quả: Chưa nêu trong v01.",
       "domain": "ams",
       "id": "wf_ams_sr_17_1",
       "name": "Hỗ trợ thay đổi khu vực",

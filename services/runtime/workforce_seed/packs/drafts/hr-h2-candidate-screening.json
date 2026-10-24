@@ -152,7 +152,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_04"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Có CV mới cho một vị trí/JD đang tuyển",
+      "description": "Tuyển dụng, xử lý hình ảnh và Sàng lọc CV – AI phân loại & chấm điểm CV theo JD, gợi ý shortlist. Kết quả: Rút ngắn 60% thời gian sàng lọc, shortlist tự động. Kích hoạt: Có CV mới cho một vị trí/JD đang tuyển.",
       "domain": "hr",
       "id": "wf_hr_04",
       "name": "Tuyển dụng - xử lý hình ảnh và Sàng lọc CV",

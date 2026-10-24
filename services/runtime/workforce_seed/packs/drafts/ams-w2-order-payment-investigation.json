@@ -227,7 +227,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_03_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưng ghi nhận tiền đẩy đơn – TTOL, thanh toán online, chuyển khoản, không đẩy đơn, ghi nhận tiền, isPayment. Đầu vào: Mã đơn hàng; ảnh KH thanh toán thành công. Kết quả: Bước 8: phản hồi Requester (đơn không khớp); đính kèm kết quả isPayment (bước tiếp theo chưa nêu).",
       "domain": "ams",
       "id": "wf_ams_inc_03_1",
       "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn",
@@ -353,7 +353,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_03_2"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng không ghi nhận đẩy đơn – TTOL, chuyển khoản + voucher, không đẩy đơn, isPayment, voucher used/unused. Đầu vào: Mã đơn hàng; ảnh KH thanh toán thành công; mã voucher. Kết quả: Bước 8: phản hồi Requester (đơn không khớp); đính kèm kết quả isPayment + voucher (bước tiếp theo chưa nêu).",
       "domain": "ams",
       "id": "wf_ams_inc_03_2",
       "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng",
@@ -425,7 +425,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_07_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Đơn hàng của bạn có đính kèm danh sách voucher, hoàn tất đơn, voucher đổi điểm. Đầu vào: Mã đơn hàng; ảnh lỗi; mã voucher. Kết quả: Bước 8: phản hồi Requester (không khớp); Bước 5: PL=PL1 (voucher đã sử dụng); Bước 5: PL=PL2.2 (đang book/chưa sử dụng).",
       "domain": "ams",
       "id": "wf_ams_inc_07_1",
       "name": "Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\"",
@@ -495,7 +495,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_08_1"
       },
-      "description": "Tenant theo template: fptshop.",
+      "description": "đã được ghi nhận thanh toán bằng Phương thức đã chọn, hoàn tất đơn, isPayment. Đầu vào: Mã đơn hàng; ảnh lỗi. Kết quả: Đính kèm ảnh isPayment lên ticket (bước tiếp theo chưa nêu).",
       "domain": "ams",
       "id": "wf_ams_inc_08_1",
       "name": "Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
@@ -611,7 +611,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_10_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "voucher ORCA, không nhận voucher, đủ điều kiện, PTT, tin nhắn. Đầu vào: Mã đơn hàng; SĐT KH. Kết quả: Bước 5: gán PL (không phát sinh voucher); kiểm tra PTT gửi tin (kết quả sau đó chưa nêu).",
       "domain": "ams",
       "id": "wf_ams_inc_10_1",
       "name": "Lỗi khách hàng đủ điều kiện nhưng không nhận được voucher ORCA",
@@ -681,7 +681,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_11_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Pay_Core.0090x, hoàn tất đơn, isPayment. Đầu vào: Mã đơn hàng; ảnh lỗi. Kết quả: Đính kèm ảnh isPayment (bước tiếp theo chưa nêu).",
       "domain": "ams",
       "id": "wf_ams_inc_11_1",
       "name": "Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"",
@@ -779,7 +779,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_14_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Thanh toán không thành công! Vui lòng thử lại, hoàn tất đơn. Đầu vào: Mã đơn hàng; ảnh lỗi. Kết quả: Bước 5: gán PL (tái hiện được lỗi); Bước 8 + tạo ticket SR đổi sang user shop cập nhật hoàn tất.",
       "domain": "ams",
       "id": "wf_ams_inc_14_1",
       "name": "Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"",
@@ -878,7 +878,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_15_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Đơn hàng đã hủy nhưng điểm không hoàn – Fsell, hoàn điểm, đơn huỷ, voucher đổi điểm, Outbound. Đầu vào: Mã đơn hàng; SĐT KH. Kết quả: Bước 8: phản hồi Requester (voucher đã Huỷ); Bước 5: gán PL (trạng thái khác).",
       "domain": "ams",
       "id": "wf_ams_inc_15_1",
       "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
@@ -977,7 +977,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_15_2"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Đơn hàng đã hủy nhưng điểm bị book – Fsell, điểm bị book, đơn huỷ, voucher đổi điểm. Đầu vào: Mã đơn hàng; SĐT KH. Kết quả: Bước 8: phản hồi Requester (Huỷ); Bước 5: gán PL (Đang book); trạng thái khác chưa nêu.",
       "domain": "ams",
       "id": "wf_ams_inc_15_2",
       "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm bị book",
@@ -1102,7 +1102,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_20_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "không map tiền, không đẩy đơn, isPayment, RSA Ecom. Đầu vào: Mã đơn hàng; ảnh KH thanh toán thành công. Kết quả: Bước 8: phản hồi Requester (đơn không khớp); đính kèm kết quả isPayment (bước tiếp theo chưa nêu).",
       "domain": "ams",
       "id": "wf_ams_inc_20_1",
       "name": "Lỗi không map tiền, không đẩy đơn",
@@ -1157,7 +1157,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_02_1"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "Check log thao tác của user trên đơn hàng Check log thời gian tạo, hoàn tất đơn hàng Check thông tin khuyến mãi Check log cấp phát hóa đơn điện tử – kiểm tra đơn hàng, log thao tác, thời gian tạo/hoàn tất, khuyến mãi, hoá đơn điện tử. Đầu vào: Mã đơn hàng; mã sản phẩm; thông tin KM/tiền thanh toán. Kết quả: Bước 8: phản hồi Requester kết quả kiểm tra.",
       "domain": "ams",
       "id": "wf_ams_sr_02_1",
       "name": "Hỗ trợ kiểm tra thông tin đơn hàng",
@@ -1211,7 +1211,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_03_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Check INC của Nhân viên, INC đơn hàng – INC, điểm thưởng, incentive nhân viên. Đầu vào: Mã đơn hàng; mã nhân viên. Kết quả: Bước 8: phản hồi điểm thưởng tại thời điểm bán.",
       "domain": "ams",
       "id": "wf_ams_sr_03_1",
       "name": "Hỗ trợ kiểm tra INC của user",
@@ -1300,7 +1300,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_13_1"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "SMS, ZNS, OTP, không nhận tin nhắn. Đầu vào: SĐT KH; thời gian nhận tin; kênh; nội dung tin. Kết quả: Bước 8: báo user tin đến từ thao tác nào; Bước 5: chuyển dự án kiểm tra.",
       "domain": "ams",
       "id": "wf_ams_sr_13_1",
       "name": "Kiểm tra SMS/ZNS/OTP",

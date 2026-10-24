@@ -438,6 +438,18 @@ def get_kb_check_password() -> str:
     return (os.environ.get(KB_CHECK_PASSWORD_ENV) or "").strip()
 
 
+#: The env var the eval CLIs' login rule (``ai/eval/kb_eval_auth.resolve_password``,
+#: R-11) reads — kept as-is (``KB_CHECK_PASSWORD``) for the runbooks. Read HERE, the
+#: config home, so a runner injects :func:`get_kb_eval_auth_env` instead of passing
+#: ``os.environ`` (single-config-home guard). A SECRET: never defaulted, never logged.
+KB_EVAL_PASSWORD_ENV = "KB_CHECK_PASSWORD"
+
+
+def get_kb_eval_auth_env() -> dict[str, str]:
+    """The env slice ``resolve_password(..., env)`` consults; ``''`` = unset."""
+    return {KB_EVAL_PASSWORD_ENV: os.environ.get(KB_EVAL_PASSWORD_ENV) or ""}
+
+
 # ── Teach lesson budget seeds (spec teach-compose-v2 OQ-RF1-1, B 2026-10-23) ─
 # A v3 lesson is NOT under the chat quota (R-28: no turn ceiling). Its abuse/cost guard
 # is a token budget per SITTING; a sitting ends after ``idle timeout`` minutes without a

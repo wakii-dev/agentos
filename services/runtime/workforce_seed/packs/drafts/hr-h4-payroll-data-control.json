@@ -191,7 +191,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_02"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Phòng Tiền lương nhận file tay điều chỉnh từ các bộ phận (hằng tháng – E4)",
+      "description": "Nghiệp vụ đối chiếu tay các file excel: ví dụ C&B_Đối chiếu data file tay với hệ thống – Phát hiện lỗi sai các thông tin cơ bản, Cảnh báo dữ liệu trùng lặp trong cùng 1 file đầu vào, Cảnh báo thông tin trùng với hệ thống. Kết quả: AI phân tích và trả ra file data, chỉ rõ các các dữ liệu trùng, dữ liệu sai. Đảm bảo 80%. Kích hoạt: Phòng Tiền lương nhận file tay điều chỉnh từ các bộ phận (hằng tháng – E4).",
       "domain": "hr",
       "id": "wf_hr_02",
       "name": "Nghiệp vụ đối chiếu tay các file excel: ví dụ C&B_Đối chiếu data file tay với hệ thống",

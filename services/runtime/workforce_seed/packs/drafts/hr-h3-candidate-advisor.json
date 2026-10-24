@@ -156,7 +156,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_09"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Ứng viên nhắn tin hỏi (kênh chưa nêu – hiện qua email/điện thoại)",
+      "description": "Tuyển dụng, Chatbot hỏi đáp ứng viên – Chatbot AI trả lời tự động 24/7, chuyển HR khi cần. Kết quả: Giảm 70% câu hỏi lặp, phản hồi tức thời. Kích hoạt: Ứng viên nhắn tin hỏi (kênh chưa nêu – hiện qua email/điện thoại).",
       "domain": "hr",
       "id": "wf_hr_09",
       "name": "Tuyển dụng - Chatbot hỏi đáp ứng viên",

@@ -85,8 +85,8 @@ def backfill_tenant(conn: Any, *, tenant_id: str, apply: bool, only_missing: boo
     if apply:
         for workflow_id in targets:
             try:
-                examples.refresh_workflow_examples(conn, tenant_id=tenant_id,
-                                                   workflow_id=workflow_id, embed=embed)
+                examples.write_workflow_examples(conn, tenant_id=tenant_id,
+                                                 workflow_id=workflow_id, embed=embed)
                 refreshed.append(workflow_id)
             except Exception as exc:  # noqa: BLE001 — recorded per row, exit code ≠ 0
                 conn.rollback()
@@ -94,6 +94,16 @@ def backfill_tenant(conn: Any, *, tenant_id: str, apply: bool, only_missing: boo
                 errors[workflow_id] = f"{type(exc).__name__}: {exc}"
                 logger.error("backfill of %s (tenant %s) failed: %s",
                              workflow_id, tenant_id, exc)
+        if refreshed:
+            # TD-1962: the tenant half (platform pack + KB mirror) ONCE per tenant, not
+            # once per workflow.
+            try:
+                examples.refresh_tenant_examples(conn, tenant_id=tenant_id, embed=embed)
+            except Exception as exc:  # noqa: BLE001 — recorded, exit code ≠ 0
+                conn.rollback()
+                examples.INTENT_EXAMPLES_ERRORS.labels(stage="backfill").inc()
+                errors["<tenant>"] = f"{type(exc).__name__}: {exc}"
+                logger.error("backfill tenant sync (tenant %s) failed: %s", tenant_id, exc)
     after = missing_examples(conn, tenant_id=tenant_id)
     return {"tenant": tenant_id, "applied": apply, "targets": len(targets),
             "missing_before": before, "refreshed": refreshed, "errors": errors,

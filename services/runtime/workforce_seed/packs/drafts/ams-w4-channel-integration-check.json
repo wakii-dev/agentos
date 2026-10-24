@@ -285,7 +285,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_02_1"
       },
-      "description": "Tenant theo template: fptshop.",
+      "description": "Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add được KM, lỗi thanh toán) – giỏ hàng, thanh toán, sai số tiền, không add được KM, khuyến mãi, lỗi thanh toán, Web/App FPTShop. Đầu vào: Link/mã sản phẩm; luồng thao tác tái hiện; tên/mã cơ cấu KM; ảnh chụp lỗi. Kết quả: Bước 8: phản hồi Requester (KM đúng cấu hình); Bước 5: gán PL (KM sai cấu hình, PL chưa nêu); Bước 7 (theo v01, KM không load như báo).",
       "domain": "ams",
       "id": "wf_ams_inc_02_1",
       "name": "Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
@@ -376,7 +376,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_02_2"
       },
-      "description": "Tenant theo template: fptshop.",
+      "description": "Detail sản phẩm (Thiếu thông tin sản phẩm) – thiếu thông tin sản phẩm, chi tiết sản phẩm, CMS. Đầu vào: Tên/mã sản phẩm; ảnh chụp trang sản phẩm. Kết quả: Bước 8: phản hồi Requester (CMS khớp UI); Bước 5: gán PL (khác) – PL chưa nêu.",
       "domain": "ams",
       "id": "wf_ams_inc_02_2",
       "name": "Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
@@ -467,7 +467,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_02_3"
       },
-      "description": "Tenant theo template: fptshop.",
+      "description": "Lỗi UI thuần (padding, title, layout) – lỗi UI, padding, title, layout, hình ảnh sản phẩm. Đầu vào: Tên/mã sản phẩm; ảnh chụp lỗi UI. Kết quả: Bước 8: phản hồi Requester (CMS khớp UI); Bước 5: gán PL (khác) – PL chưa nêu.",
       "domain": "ams",
       "id": "wf_ams_inc_02_3",
       "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
@@ -598,7 +598,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_04_1"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "Comment trên Facebook không về Omni – Omni, OmniSupport, comment Facebook, không đồng bộ, Pancake. Đầu vào: Link Omni; link bài viết Facebook; nội dung/thời gian comment. Kết quả: Bước 5: gán PL + Label Omni_ICT; Bước 8: đề nghị Requester kiểm tra Pancake.",
       "domain": "ams",
       "id": "wf_ams_inc_04_1",
       "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni",
@@ -729,7 +729,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_04_2"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "Comment kéo về Omni trễ – Omni, comment trễ, Facebook. Đầu vào: Link Omni; link bài viết Facebook; nội dung/thời gian comment. Kết quả: Bước 8: phản hồi Requester (comment cũ – policy Meta); Bước 5: gán PL + Label Omni_ICT.",
       "domain": "ams",
       "id": "wf_ams_inc_04_2",
       "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
@@ -823,7 +823,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_06_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "lệch trạng thái giao hàng, nhà vận chuyển, NVC, vận đơn. Đầu vào: Mã đơn hàng; mã vận đơn; tên NVC. Kết quả: Bước 8: phản hồi Requester (khớp); Bước 5: gán PL (lệch) – PL chưa nêu.",
       "domain": "ams",
       "id": "wf_ams_inc_06_1",
       "name": "Lỗi lệch trạng thái giao hàng giữa ĐH và NVC",
@@ -954,7 +954,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_09_1"
       },
-      "description": "Tenant theo template: fptshop.",
+      "description": "boltech, bảo hành, trả hàng, Hủy hợp đồng boltech thất bại. Đầu vào: Mã đơn hàng; ảnh lỗi. Kết quả: Chưa nêu trong v01.",
       "domain": "ams",
       "id": "wf_ams_inc_09_1",
       "name": "Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
@@ -1037,7 +1037,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_18_1"
       },
-      "description": "Tenant theo template: fptshop.",
+      "description": "lệch trạng thái đơn, RSA, POS. Đầu vào: Mã đơn hàng. Kết quả: Bước 8: phản hồi Requester (khớp); Bước 5: gán PL (không khớp) – PL chưa nêu.",
       "domain": "ams",
       "id": "wf_ams_inc_18_1",
       "name": "Lỗi lệch trạng thái đơn hàng RSA và POS",

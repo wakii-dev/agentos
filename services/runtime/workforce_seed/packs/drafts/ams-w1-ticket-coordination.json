@@ -211,7 +211,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_w1_01"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "Tiếp nhận & phân loại ticket (bước 1–3): Đọc ticket mới (tiêu đề, mô tả, đính kèm), Nhận diện use case + từ khoá, Kiểm đủ thông tin đầu vào theo use case, AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất), Hỏi lại requester khi thiếu thông tin, Chuẩn hoá tiêu đề, mô tả ticket, Chuyển sang workflow use case tương ứng.",
       "domain": "ams",
       "id": "wf_ams_w1_01",
       "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
@@ -391,7 +391,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_w1_02"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "Gắn trường monitor & chuyển team dự án (bước 5): Ánh xạ PL / Epic / Assignee theo Masterdata, Tính Due date theo Priority, Gắn Monitor, Chuỗi, Label, Tóm tắt yêu cầu + bằng chứng cho team dự án, AMS xác nhận đề xuất phân loại (chế độ đề xuất), Cập nhật 7 trường + comment lên ticket, Chuyển trạng thái ticket sang team dự án.",
       "domain": "ams",
       "id": "wf_ams_w1_02",
       "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -459,7 +459,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_w1_03"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "Theo dõi SLA & nhắc assignee (bước 7): Quét ticket sắp/quá Due date, Nhắc assignee (comment + FPTChat).",
       "domain": "ams",
       "id": "wf_ams_w1_03",
       "name": "Theo dõi SLA & nhắc assignee (bước 7)",
@@ -553,7 +553,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_w1_04"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "Phản hồi kết quả cho requester (bước 8): Đọc kết quả xử lý của team dự án, Soạn phản hồi cho requester, AMS xác nhận phản hồi trước khi gửi requester, Comment kết quả lên ticket.",
       "domain": "ams",
       "id": "wf_ams_w1_04",
       "name": "Phản hồi kết quả cho requester (bước 8)",

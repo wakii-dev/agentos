@@ -211,7 +211,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_01_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Các loại thiếu phiếu thu của các hình thức thanh toán: COD, Chuyển khoản / Thẻ, Ví điện tử, Voucher – thiếu phiếu thu, Bravo, báo cáo quỹ, COD, chuyển khoản, thẻ, ví điện tử, voucher. Đầu vào: Mã đơn hàng; hình thức thanh toán; ảnh/báo cáo Bravo thiếu phiếu thu. Kết quả: Bước 5: PL=Data, Label=Data_Bravo, DataPlatform; Bước 5: PL=PL1.",
       "domain": "ams",
       "id": "wf_ams_inc_01_1",
       "name": "Đẩy thiếu phiếu thu qua Bravo",
@@ -306,7 +306,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_05_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Các hình thức thanh toán: COD, Chuyển khoản, Ví điện tử, Voucher – phiếu thu, phiếu chi, Bravo, không đẩy, báo cáo quỹ, Vaccine. Đầu vào: Mã đơn hàng; ảnh báo cáo Bravo. Kết quả: Bước 5: PL=Data, Label=Data_Bravo, Data_Platform; Bước 5: PL=PL1.",
       "domain": "ams",
       "id": "wf_ams_inc_05_1",
       "name": "Không đẩy số phiếu thu/chi sang Bravo",
@@ -419,7 +419,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_12_1"
       },
-      "description": "Tenant theo template: fptshop.",
+      "description": "Phiếu nộp tiền ngân hàng treo \"Đang xử lý\", Thẻ nạp (topup) pending / không đồng bộ hoàn tất, Giao dịch thu hộ đã có tiền nhưng chưa cập nhật trạng thái cuối, Nộp tiền ngân hàng: đã trừ tiền công ty nhưng chưa hoàn tất / chưa lên BCQ, SIM/eSIM du lịch & dịch vụ: đã thanh toán nhưng chưa gửi QR/mã cho KH – thu hộ, thẻ nạp, topup, nộp tiền ngân hàng, Đang xử lý, SIM/eSIM du lịch, chưa trả kết quả. Đầu vào: SĐT KH; mã giao dịch/đơn hàng; ảnh trạng thái trên portal NCC. Kết quả: Bước 5: gán PL (trạng thái PIM khác portal NCC); trường hợp khớp chưa nêu.",
       "domain": "ams",
       "id": "wf_ams_inc_12_1",
       "name": "Lỗi giao dịch thu hộ/ thẻ nạp đã thanh toán nhưng chưa trả kết quả cuối cùng",
@@ -529,7 +529,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_13_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Compare Báo cáo quỹ Long Châu, lệch quỹ, giao dịch lệch. Đầu vào: Mail monitor hằng ngày (không phải ticket). Kết quả: Báo group monitor BCQ + tag DEV trực Payment; Bước 5: Label Payment.",
       "domain": "ams",
       "id": "wf_ams_inc_13_1",
       "name": "Lệch quỹ (Monitor)",
@@ -599,7 +599,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_16_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Double phiếu thu sang Bravo – double phiếu thu, Bravo, báo cáo quỹ. Đầu vào: Mã đơn hàng; ảnh Bravo. Kết quả: Bước 5: 'PL1: Payment'; Bước 5: PL=Data; Bước 5: '1 Payment'.",
       "domain": "ams",
       "id": "wf_ams_inc_16_1",
       "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
@@ -685,7 +685,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_16_2"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Double phiếu chi sang Bravo – double phiếu chi, trả hàng, Bravo, báo cáo quỹ. Đầu vào: Mã đơn trả hàng; ảnh Bravo. Kết quả: Bước 5: 'PL1: Trả hàng'; Bước 5: '1 Payment'; Bước 5: PL=Data (chỉ double ở Bravo).",
       "domain": "ams",
       "id": "wf_ams_inc_16_2",
       "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
@@ -769,7 +769,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_19_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "huỷ cọc, không chi tiền, AR. Đầu vào: Mã đơn hàng. Kết quả: Chưa nêu trong v01.",
       "domain": "ams",
       "id": "wf_ams_inc_19_1",
       "name": "Đơn hàng hủy cọc không chi tiền",

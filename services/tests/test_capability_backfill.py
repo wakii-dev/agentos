@@ -77,17 +77,37 @@ def test_only_missing_skips_covered_workflows(seeded):
 
 
 def test_a_failing_row_is_recorded_and_the_rest_still_run(seeded, monkeypatch):
-    real = examples.refresh_workflow_examples
+    real = examples.write_workflow_examples
 
     def flaky(conn, *, tenant_id, workflow_id, embed=None):
         if workflow_id == WF_WORKER:
             raise RuntimeError("boom")
         return real(conn, tenant_id=tenant_id, workflow_id=workflow_id, embed=embed)
 
-    monkeypatch.setattr(examples, "refresh_workflow_examples", flaky)
+    monkeypatch.setattr(examples, "write_workflow_examples", flaky)
     report = backfill.backfill_tenant(seeded, tenant_id=TENANT, apply=True, embed=fake_embed)
     assert set(report["errors"]) == {WF_WORKER}
     assert report["missing_after"] == [WF_WORKER]
+
+
+def test_the_tenant_sync_runs_once_per_tenant_not_once_per_workflow(seeded, monkeypatch):
+    """TD-1962 — RED when the backfill goes back to the per-workflow refresh (which
+    re-synced the ≤ 2 000-row KB mirror for each of the N workflows)."""
+    syncs: list[str] = []
+    real = examples.sync_kb_examples
+    monkeypatch.setattr(examples, "sync_kb_examples",
+                        lambda conn, *, tenant_id: syncs.append(tenant_id)
+                        or real(conn, tenant_id=tenant_id))
+    report = backfill.backfill_tenant(seeded, tenant_id=TENANT, apply=True, embed=fake_embed)
+    assert len(report["refreshed"]) == 3 and syncs == [TENANT]
+    assert _gate(seeded) == 0
+
+
+def test_one_publish_still_writes_its_rows_and_the_tenant_half(seeded):
+    counts = examples.refresh_workflow_examples(seeded, tenant_id=TENANT,
+                                                workflow_id=WF_SHARED, embed=fake_embed)
+    assert counts["workflow"] > 0 and counts["status"] > 0
+    assert {"pack", "kb", "removed"} <= set(counts)
 
 
 def test_the_command_exit_code_is_the_gate(seeded, monkeypatch, capsys):

@@ -225,7 +225,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_01"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Lịch định kỳ gom dữ liệu (tần suất chưa nêu – HR xác nhận) hoặc khi nguồn có ứng viên mới",
+      "description": "Tuyển dụng – Thực hiện thu dữ liệu từ các nguồn về 1 nơi lưu trữ chung, AI chuẩn hóa lại email và SĐT đúng định dạng. AI đọc CV đối với các CV dạng ảnh & chuyển thành text. Kết quả: Giảm thời gian HR phải vào từng nguồn để lấy dữ liệu ứng viên. Kích hoạt: Lịch định kỳ gom dữ liệu (tần suất chưa nêu – HR xác nhận) hoặc khi nguồn có ứng viên mới.",
       "domain": "hr",
       "id": "wf_hr_01",
       "name": "Tuyển dụng",
@@ -334,7 +334,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_03"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Lịch hằng tuần (E5 'Hàng tuần nộp các báo cáo nguồn')",
+      "description": "TA Nguồn_Báo cáo nguồn dữ liệu và phân tích – Xây dựng pool đủ lớn cho các nguồn, phân tích được nguồn (cảnh báo trùng, blacklist), tình trạng khai thác data. Kết quả: AI phân tích được nguồn, cảnh báo, hiện tình trạng khai thác data real time. Kích hoạt: Lịch hằng tuần (E5 'Hàng tuần nộp các báo cáo nguồn').",
       "domain": "hr",
       "id": "wf_hr_03",
       "name": "TA Nguồn_Báo cáo nguồn dữ liệu và phân tích",
@@ -435,7 +435,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_15"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Liên tục ('realtime' – H17): ticket SSC tuyển dụng/nghỉ việc mới",
+      "description": "TA_Báo Cáo Headcount BO và cảnh báo SLA tuyển dụng – AI có thể rà soát ticket nghỉ việc và tuyển dụng để có những báo cáo headcount theo dõi realtime AI có thể phân loại và đánh giá ticket tuyển dụng (thay thế, tuyển mới) và đánh giá SLA. Kết quả: AI có thể giúp xem headcount realtime (dựa trên số lượng thực tế, ticket nghỉ việc, ticket tuyển dụng) AI phân loại và đánh giá ticket tuyển dụng , có SLA theo dõi để đánh giá chất lượng tuyển dụng. Kích hoạt: Liên tục ('realtime' – H17): ticket SSC tuyển dụng/nghỉ việc mới.",
       "domain": "hr",
       "id": "wf_hr_15",
       "name": "TA_Báo Cáo Headcount BO và cảnh báo SLA tuyển dụng",

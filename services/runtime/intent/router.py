@@ -93,6 +93,24 @@ def embed(text: str) -> list[float]:
     return embed_question(text)
 
 
+#: The instruction prefix of EVERY vector in ``intent_example`` and of every turn the
+#: router scores (e5 ``query:``). Corpus writers (publish door, confirmed turns, the
+#: eval seeding) must embed with this mode, or cosine compares two prefixes.
+EMBED_KIND = "query"
+
+
+def embed_many(texts: Sequence[str]) -> list[list[float]]:
+    """Batch twin of :func:`embed` — same provider, same :data:`EMBED_KIND`.
+
+    The one function a bulk corpus writer (the golden runner's seeding) calls, so the
+    corpus is embedded exactly as the gateway embeds the query (R2 debt: the runner
+    used ``kind='passage'``, which made golden/heldout numbers prefix noise).
+    """
+    from services.runtime.knowledge.ingest import _embed_batch
+
+    return _embed_batch([str(t) for t in texts], kind=EMBED_KIND)
+
+
 def knn(
     conn: Any, *, tenant_id: str, query_vector: Sequence[float],
     labels: Sequence[str], owner_sub: str, top_k: int,

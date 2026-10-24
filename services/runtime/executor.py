@@ -28,6 +28,7 @@ from .executor_governance import (
     maybe_attach_narrative,
 )
 from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal
+from .executor_handoff import run_handoff_step
 
 logger = logging.getLogger(__name__)
 
@@ -309,12 +310,11 @@ class Executor:
                 return {"skipped": True}
             elif step.type == "ai_generated":
                 outputs = await self._run_ai_generated_step(step, ctx)
+            elif step.type == "handoff":  # ADR-0093 / T-6 parity (TD-1959): detached child
+                outputs = await run_handoff_step(self, step, ctx)
             elif step.type == "noop":
-                # P1-4 (parity with the Temporal engine): a graph node with no
-                # executable spec compiles to a ``noop`` step carrying no
-                # ``activity`` key. Without this branch it would fall through to the
-                # generic ``get_activity(step.id)`` below and raise KeyError on the
-                # bare node id. Mirror the guard-false skip: mark skipped, no work.
+                # P1-4 (Temporal parity): a node with no executable spec = ``noop`` with no
+                # ``activity``; the generic branch would KeyError on it. Skip, no work.
                 logger.info("Step %s skipped (noop — node has no executable spec)", step.id)
                 self.store.step_finished(sid, "skipped", outputs={"skipped": True})
                 return {"skipped": True}

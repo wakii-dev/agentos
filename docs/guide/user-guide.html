@@ -2699,6 +2699,17 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Nhập số mới, bấm <b>Lưu</b> trên dòng đó. Số ngoài khoảng cho phép bị chặn ngay dưới ô nhập, chưa lưu gì.</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Thay đổi có hiệu lực ở câu chat kế tiếp, không cần triển khai lại, và được ghi kiểm toán (<code>admin.teach_lesson_setting.set</code>). Hội thoại thường (không phải bài dạy) vẫn giữ giới hạn số lượt chat mỗi giờ.</div>
+<h3 id="admin-settings-intent">Định tuyến ý định</h3>
+<p>Panel <b>Định tuyến ý định</b> (cùng trang <code>/admin/settings</code>, quyền <code>admin_flags.manage</code>) đặt, cho từng chuỗi, cách hệ thống hiểu một câu chat rồi quyết định chạy quy trình, trả lời hay hỏi lại người dùng:</p>
+<ul>
+  <li><b>Ngôn ngữ thẻ năng lực cho mô hình quyết định</b> (mặc định <code>vi</code>): <code>vi</code> chỉ tiếng Việt · <code>en</code> chỉ tiếng Anh (thẻ chưa duyệt bản EN dùng tên mặc định) · <code>bilingual</code> cả hai.</li>
+  <li><b>Khoảng cách tối thiểu để tự chạy quy trình thay vì hỏi lại</b> (mặc định 0,02, từ 0 tới 0,5): một quy trình có tác động (ví dụ chạy đối soát) phải hơn lựa chọn an toàn (hỏi đáp, xem trạng thái…) ít nhất bấy nhiêu điểm thì hệ thống mới tự chạy; sát hơn thì hệ thống hiện thẻ hỏi lại. Số càng lớn càng thận trọng.</li>
+</ul>
+<ol>
+  <li>Chọn <b>Chuỗi (tenant)</b>. Cột <b>Nguồn</b> cho biết giá trị đang dùng là <b>Mặc định</b> hay <b>Đã lưu trên Portal</b>.</li>
+  <li>Chọn chế độ ngôn ngữ trong danh sách, hoặc nhập số khoảng cách, rồi bấm <b>Lưu</b> trên dòng đó. Số ngoài khoảng cho phép bị chặn ngay dưới ô nhập, chưa lưu gì.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Thay đổi có hiệu lực ở câu chat kế tiếp, không cần triển khai lại, và được ghi kiểm toán (<code>admin.intent_setting.set</code>, kèm giá trị trước/sau). Hai cấu hình này không có biến môi trường: chưa đặt thì dùng mặc định của hệ thống.</div>
 <h3 id="admin-settings-sso">Đăng nhập SSO</h3>
 <p>Panel <b>Đăng nhập SSO</b> nằm dưới phần cờ tính năng trên cùng trang (<code>/admin/settings</code>, quyền <code>admin_flags.manage</code>). Nó quyết định những nút “Đăng nhập …” hiện trên trang đăng nhập.</p>
 <ol class="steps">

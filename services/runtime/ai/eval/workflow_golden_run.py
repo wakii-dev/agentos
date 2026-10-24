@@ -37,7 +37,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import subprocess
 import sys
 import time
@@ -46,6 +45,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
+
+from services.api.config_tunables import get_kb_eval_auth_env
 
 from .kb_eval_auth import PASSWORD_ENV, login_with_retry, resolve_password, tls_verify_for
 from .workflow_golden_data import GoldenSet, load_golden, resolve_inputs
@@ -333,7 +334,7 @@ def main(argv: list[str] | None = None, *, mocks: MockControl | None = None,
          http: httpx.AsyncClient | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:  # BEFORE any side effect: no invented password against a shared host
-        password = resolve_password(args.base_url, args.password, os.environ)
+        password = resolve_password(args.base_url, args.password, get_kb_eval_auth_env())
         golden = load_golden(Path(args.golden))
     except (ValueError, OSError) as exc:  # GoldenError is a ValueError
         print(f"ERROR: {exc}", file=sys.stderr)

@@ -162,7 +162,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_06_1"
       },
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "xuất data, export, chuỗi ICT, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
       "domain": "ams",
       "id": "wf_ams_sr_06_1",
       "name": "Hỗ trợ xuất data của chuỗi ICT",
@@ -272,7 +272,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_07_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "xuất data, export, chuỗi Vaccine, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
       "domain": "ams",
       "id": "wf_ams_sr_07_1",
       "name": "Hỗ trợ xuất data của chuỗi VACCINE",
@@ -382,7 +382,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_08_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "xuất data, export, chuỗi Nhà thuốc, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
       "domain": "ams",
       "id": "wf_ams_sr_08_1",
       "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",

@@ -71,6 +71,18 @@ def test_the_factory_set_is_pii_clean_and_disjoint_from_the_other_sets():
     assert {r["text"].lower() for r in rows} & others == set()
 
 
+def test_the_factory_scenario_is_the_packs_text():
+    """Registry-derived, never hand-edited: RED when a pack's name/description changes
+    and the scenario is not regenerated (``intent_golden_run --refresh-factory-scenario``).
+    The stale copy carried the placeholder "Tenant theo template…" for 15 of 16 rows."""
+    from services.runtime.ai.eval.intent_golden_run import factory_scenario_from_packs
+
+    _, scenario = _factory()
+    assert scenario == factory_scenario_from_packs(scenario)
+    texts = [w["description"] for w in scenario["workflows"]]
+    assert len(set(texts)) == len(texts)
+
+
 # ── 2. the scorer's R-12 gates ───────────────────────────────────────────────
 
 def _row(expected, predicted, outcome="plan", options=(), decision="route"):
