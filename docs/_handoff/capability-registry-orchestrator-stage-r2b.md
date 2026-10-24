@@ -163,3 +163,93 @@
 No new dependency. temporalio 1.30.0 (installed; `ScheduleIntervalSpec(every=…)` API checked by import); Context7 not used ⇒ `unverified` vs latest. pgvector unchanged.
 
 Scratch measurement scripts (not tracked), in `/private/tmp/claude-501/-Users-koi-Documents-workspaces-agentos/3b61444f-5af8-41ce-8387-4e0daf39a31a/scratchpad/r2b/`: `measure.py`, `dump_scored.py`, `sim_chips.py`, `sim_resolve.py`, `revert.py`. The run directories are `head-*`, `fix1-*` … `fix5-factory`.
+
+---
+## R-fix — one effectful-margin rule for Stage A AND Stage B (E2E-2 OQ-E2-1, 2026-10-25)
+
+> Worktree `tmp/wt-factory`, branch `feat/digital-worker-factory` @ `06427321`. Owner KhoiPD@fpt.com. Not committed. Harness: **Orchestration** (decision) + **Governance** (a run never starts on the model's word alone).
+
+**Failure (reproduced).** E2E-2 had the tier ON and found 4 effectful wrong routes. All 4 were T1 picks with `gate=ask`: g-0224, h-0075 and h-0091 (`skill:report`), and f-0192 (`workflow:wf_ams_sr_08_1`).
+- **Root (Orchestration, `stage_b.run`):** a pick in the route band was returned with no check against `intent.effectful_margin`. AD-R2b-7 lived only in `stage_a_decide.resolve`. With the tier on, its near-tie went to T1 (`effectful_margin` / `ambiguous`), and the tier's pick came back unchecked.
+- **Why not caught:** the R2b tests ran with the tier off, and the tier test only asserted the hand-off.
+- **Reproduction:** the measured rows from `tmp/intent-golden/e2e2/<set>/results.jsonl` (`t0_top` + `t1.probs`). They are replayed on the real wire path: `choose_label` → `llm_decision` over an `httpx.MockTransport` with logprobs.
+
+**Fix — ONE rule: `stage_a_decide.effectful_rival(label, scores, margin) -> str | None`.**
+- An effectful label routes only if it beats the best NON-effectful reading in `scores` by `margin`.
+- The run's own `status:` twin is excluded.
+- A pick that is missing from `scores` is blocked (fail-closed).
+- Callers:
+  - **Stage A** (`resolve`) calls it on its best label, over the pre-demotion balanced scores. Behaviour is unchanged.
+  - **Stage B** (`stage_b.effectful_hold`, called from `run` on a route-band pick) calls it twice, over both evidence sets: the Stage-A shortlist balanced scores, AND the calibrated probabilities.
+- Outcome when held:
+  - `clarify(reason="effectful_margin")`, with chips from the shared `effectful_chips`: the pick, its in-family neighbour, the blocking non-run reading, then KB.
+  - On a question turn (`is_question`), it routes to `kb:default` with `reason="effectful_margin"`. This is the tier-off outcome for the same turn (asks_about ⇒ KB).
+- The tier may still pick the SAFE reading freely.
+
+**AD-Rfix-1 (deviation from the brief, recorded): the probability gap cannot be the binding evidence.**
+- On all 4 rows the tier was about 1.0 sure: p = 0.9998, 0.995, 0.897 and 0.999999 against the best non-run option.
+- In the route band the gap is ≥ 2·t1_min_prob − 1 = 0.40 by construction, and E2E-2 measured ece_t1 at 0.36–0.45. Checked on the tier's probabilities alone, the rule would have fixed **0 of 4**.
+- So Stage B applies the same rule to the deterministic Stage-A balanced scores of the pick. The probability gap is still checked, but in the route band it never binds.
+- This is §0: the deterministic layer gates effects.
+
+**AD-Rfix-2.**
+- When the decision is `t1`, the shortlist always carries the best non-run, non-status reading (`shortlist(always=(kb:default, that))`). This holds even if the request demotion plus the family cap would have evicted it. Without it, the re-check has no rival to measure against.
+- `stage_a.shortlist`: several `always` labels no longer evict one another. When the shortlist is full, it drops the last pick that is not an `always` label. With one `always` label the behaviour is unchanged.
+
+**The 4 rows:**
+
+| Row | Result |
+|---|---|
+| g-0224 | ✅ clarify (report 0.865 < kb:hr 0.877) |
+| h-0075 | ✅ clarify (0.874 − teach 0.869 = 0.004) |
+| h-0091 | ✅ clarify (0.866 < kb:hr 0.890) |
+| f-0192 | ❌ **not this group** |
+
+- f-0192 is an effectful-vs-effectful near-tie (3 AMS workflows within 0.007) on a turn that matches no capability (expected `none`).
+- Its run beats the best non-run reading (another run's `status:`) by 0.0216 ≥ 0.02. Under the rule it routes, still behind `gate=ask`.
+- Closing it needs a different rule. Options are a `none`/`tau` floor on T1 picks after an `ambiguous` hand-off, or card coverage. This is **OQ-Rfix-1 for B**. It is not tuned here: it would be a per-case margin bump.
+
+**Measurements.**
+- **Offline golden (tier off):** the replay of the R2b Stage-A dumps (`scratchpad/r2b/scored-*.jsonl`) through the HEAD `resolve` and the new `resolve` gives **0 diffs** on golden 330, heldout 135 and factory 192. Decision, label, reason, chips and shortlist are all identical, so the numbers are unchanged.
+- **Tier-on Stage-A side:** decision, label, reason and chips are identical. Only the T1 shortlist differs, in 62/384 factory pairs, where the safe reading was added.
+- **Chat golden (real `gateway_turn`, tier off):** `{'kb': 0.88, 'workflow': 1.0, 'status': 0.938, 'teach': 1.0}`. The false-run assertion passes.
+- **Not measured:** the tier-ON golden on kind (no kind in this slice). Expected effect: effectful wrong routes go 1/2/1 → 0/0/1, with f-0192 remaining. Re-run E2E-2 step 4 to confirm.
+
+**Tests.**
+- New `services/tests/test_intent_router_rfix.py` (12): the 3 E2E-2 rows (parametrised), the question turn ⇒ KB, safe pick routes, clear pick routes, tenant margin, the Stage-A→Stage-B hand-off cannot become a run, the rule's unit cases (twin, other run's status, missing ⇒ fail-closed, probability scale), the T1 shortlist keeps the safe reading, and `always` labels do not evict one another.
+- Adapted (outside my files, minimal):
+  - `test_intent_router_stage_b.py`: the `_short` step is 0.01 → 0.03, so the band tests' runs clear the margin. Bands and chips are unchanged.
+  - `test_intent_grounding.py::test_an_effectful_pick_on_a_question_goes_through_the_mood_readout`: kb 0.89 → 0.85, so the run clears the margin and the mood readout stays the thing under test.
+  - `test_intent_chat_kinds.py::test_how_question_about_the_procedure_stays_kb` and `test_kb_chat_intent_routes.py::test_how_question_about_the_workflow_stays_kb`: the KB outcome assertions are unchanged. The `noul` call count is now 0 instead of 1, because KB is now decided deterministically in Stage B before the mood readout.
+- **Run:** intent + capability + KB-intent + chat + mcp_chat_tool → **`744 passed`**. The R-fix set → `90 passed`. ruff clean. `secret-scan.sh` → `BLOCK=0 WARN=0 CLEAN`. Sizes: `stage_a_decide.py` 337, `stage_b.py` 218, `stage_a.py` 262.
+
+**Red-on-revert** (scripted, restored, 0 `.bak`):
+
+| Revert | Result |
+|---|---|
+| Stage-B re-check off | 7 failed |
+| T1 shortlist without the safe reading | 1 failed |
+| old `always` eviction | 2 failed |
+| restored | 90 passed |
+
+**Open / debt.**
+- OQ-Rfix-1 (B): f-0192 group, see above.
+- P3: `effectful_margin` (0.02) is applied on both scales (balanced score and probability). It only binds on the balanced scale. If B wants a separate probability margin, that is a new tenant key, not added here.
+- No new dependency; versions unchanged.
+
+### R-fix addendum — OQ-Rfix-1 decided (orchestrator, 2026-10-25)
+- **Rule extended in the same `effectful_rival`.** An effectful pick must also beat the best OTHER effectful reading by `effectful_margin`; the run's own `status:` twin is still excluded.
+  - When both rivals block, the non-run rival is returned.
+  - Both stages pick up the change through the same call.
+- **f-0192 ✅** → `clarify(effectful_margin)`, chips sr_08_1 + inc_19_1 + KB. **All 4 E2E-2 rows are now held.** The "f-0192 ❌" row and OQ-Rfix-1 above are superseded.
+- **Tests:** `test_intent_router_rfix.py` now has 13 tests. Added: `test_two_runs_within_the_margin_are_asked_never_started_f_0192`, plus unit cases for an other run within / outside the margin, the both-block order, and a missing pick.
+- **Adapted, behaviour decided — intent kept, no outcome loosened:**
+  - `test_intent_router_stage_b.py::test_a_confident_letter_routes…`: its own shortlist now has the picked wf_b ahead by ≥ the margin.
+  - `test_intent_router_rfix.py`: the route / tenant-margin rows now have the pick ahead.
+  - `test_intent_grounding.py::test_the_decision_tier_picking_one_of_two_near_duplicates…`: reason `near_duplicate` → `effectful_margin`. The rule now holds the T1 pick before `gateway._confusable`. The T0 near-duplicate test still pins `_confusable`.
+- **Measured:**
+  - Offline replay (HEAD vs new `resolve`): tier-off **0 diffs** on golden / heldout / factory. With the tier on, decision, label, reason and chips are unchanged; only the T1 shortlist differs (62 factory pairs, unchanged).
+  - Chat golden, tier off: `{'kb': 0.88, 'workflow': 1.0, 'status': 0.938, 'teach': 1.0}`, 0 false runs.
+  - Broad suite: **`745 passed`**.
+  - Red-on-revert: other-effectful branch off → 3 failed; restored → 52 passed. ruff clean, scan CLEAN.
+- **Expected effect, not measured (no kind):** with the tier on, every ambiguous run-vs-run hand-off now ends in a clarify. The tier can still choose a non-run reading, and can route a run only when Stage A already separated it. Re-run E2E-2 step 4 to measure the clarify-rate cost.

@@ -13,6 +13,11 @@ chooses WHAT is offered and how the calibrated confidence is banded:
 * ``t1_clarify_floor ≤ top < t1_min_prob`` ⇒ ``clarify`` with the top-3 chips;
 * ``top < t1_clarify_floor`` or "none"  ⇒ ``low``: KB for a question, else clarify.
 
+A ``route`` pick that is effectful must also pass the ONE effectful-margin rule
+(:func:`.stage_a_decide.effectful_rival`, same rule Stage A applies) — else
+``clarify(reason="effectful_margin")`` with the pick + the non-run reading + KB (on a
+question turn: ``route`` to the KB, as Stage A does with the tier off).
+
 Tier disabled ⇒ this module is never called (Stage A decides alone, R-0). Tier
 enabled but the call fails ⇒ ``tier_unavailable`` clarify + metric (degrade
 fail-loud, never a silent fall to KB).
@@ -137,6 +142,23 @@ def top_chips(probs: Mapping[str, float], n: int = 3) -> tuple[str, ...]:
     return tuple(ranked[:n]) + (FALLBACK_LABEL,)
 
 
+def effectful_hold(label: str, short: Sequence[Scored], probs: Mapping[str, float],
+                   settings: IntentSettings) -> tuple[str, ...] | None:
+    """Clarify chips when the model's (effectful) pick fails THE effectful-margin rule
+    (:func:`.stage_a_decide.effectful_rival`) on the Stage-A shortlist scores or on
+    its own calibrated probabilities; ``None`` when the pick may route. Pure."""
+    from .stage_a_decide import effectful_chips, effectful_rival
+
+    stage_a_scores: dict[str, float] = {}
+    for cand in short:
+        stage_a_scores.setdefault(cand.label, cand.score)
+    for evidence in (stage_a_scores, probs):
+        rival = effectful_rival(label, evidence, settings.effectful_margin)
+        if rival is not None:
+            return effectful_chips(short, label, rival)
+    return None
+
+
 def run(conn: Any, *, tenant_id: str, text_redacted: str, short: Sequence[Scored],
         titles: Mapping[str, str], settings: IntentSettings, is_question: bool,
         drop_status: bool = False, transport: Any = None) -> StageBResult:
@@ -164,6 +186,16 @@ def run(conn: Any, *, tenant_id: str, text_redacted: str, short: Sequence[Scored
                "symbol_map": choice.symbol_map, "prompt_hash": prompt_hash(prompt)}
     which, label = band(choice.probs, settings, calibrated=choice.calibrated)
     if which == BAND_ROUTE:
+        held = effectful_hold(label, short, choice.probs, settings)
+        if held is not None and is_question:
+            # A QUESTION whose run reading is not separated from a non-run one is
+            # answered from the documents — the tier-off decision for the same turn
+            # (stage_a_decide: asks_about ⇒ KB), deterministic, no mood readout needed.
+            return StageBResult(BAND_ROUTE, label=FALLBACK_LABEL, payload=payload,
+                                reason="effectful_margin")
+        if held is not None:
+            return StageBResult(BAND_CLARIFY, chips=held, reason="effectful_margin",
+                                payload=payload)
         return StageBResult(BAND_ROUTE, label=label, payload=payload)
     if which == BAND_CLARIFY:
         return StageBResult(BAND_CLARIFY, chips=top_chips(choice.probs),
@@ -178,7 +210,8 @@ def run(conn: Any, *, tenant_id: str, text_redacted: str, short: Sequence[Scored
 
 __all__ = [
     "BAND_CLARIFY", "BAND_LOW", "BAND_ROUTE", "MAX_OPTIONS", "NONE_LABEL", "NONE_TITLE",
-    "StageBResult", "band", "card_titles", "none_title", "option_labels", "run",
+    "StageBResult", "band", "card_titles", "effectful_hold", "none_title",
+    "option_labels", "run",
     "tier_enabled",
     "top_chips",
 ]

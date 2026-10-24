@@ -192,7 +192,12 @@ def shortlist(scored: Sequence[Scored], *, k: int = SHORTLIST_K,
         if extra is None:
             continue
         if len(picked) >= k:
-            picked = picked[:k - 1]
+            # make room by dropping the LAST pick (scored order) that is not an ``always``
+            # label (several ``always`` labels must not evict one another)
+            drop = max((i for i, c in enumerate(picked) if c.label not in always),
+                       default=None)
+            if drop is not None:
+                picked = picked[:drop] + picked[drop + 1:]
         picked.append(extra)
     picked.sort(key=lambda c: (-c.score, c.label))
     return tuple(picked)

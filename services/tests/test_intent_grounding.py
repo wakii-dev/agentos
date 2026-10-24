@@ -222,15 +222,16 @@ def _turn(conn, text, monkeypatch, *, choose):
 
 def test_the_decision_tier_picking_one_of_two_near_duplicates_becomes_a_clarify(
         intent_db, monkeypatch):
-    """RED when ``gateway._confusable`` is removed: T1 picked the copy with p≈0.99
-    (intent golden over the ingress, 2026-10-20, cr-033 → the lane's leftover)."""
+    """T1 picked the copy with p≈0.99 (intent golden over the ingress, 2026-10-20,
+    cr-033). Since R-fix (OQ-Rfix-1) the tier's pick is held by the effectful-margin
+    rule itself — two runs within the margin are asked — before ``gateway._confusable``
+    (which the T0 test below still pins). RED when Stage B's re-check is removed."""
     text = "chạy quy trình đối soát sao kê"
     _example(intent_db, f"workflow:{WF_A}", text)
     _example(intent_db, f"workflow:{WF_B}", text)
     outcome = _turn(intent_db, text, monkeypatch, choose=f"workflow:{WF_B}")
-    assert outcome.outcome == "clarify" and outcome.reason == "near_duplicate"
-    assert {o["label"] for o in outcome.options} == {f"workflow:{WF_A}",
-                                                      f"workflow:{WF_B}"}
+    assert outcome.outcome == "clarify" and outcome.reason == "effectful_margin"
+    assert {f"workflow:{WF_A}", f"workflow:{WF_B}"} <= {o["label"] for o in outcome.options}
     assert outcome.plan is None
 
 
@@ -290,7 +291,9 @@ def test_an_effectful_pick_on_a_question_goes_through_the_mood_readout(monkeypat
     from services.runtime.intent import stage_a, stage_a_decide
 
     short = (stage_a.Scored(label, 0.9, "task", 0.9, 0.9),
-             stage_a.Scored("kb:default", 0.89, "question", 0.89, 0.89))
+             # the run clears intent.effectful_margin, so the mood readout is what
+             # must catch the question (a near-tie is held earlier: test_intent_router_rfix)
+             stage_a.Scored("kb:default", 0.85, "question", 0.85, 0.85))
     resolution = stage_a_decide.Resolution(stage_a_decide.DECISION_T1, label, 0.9, 0.0,
                                            short, "ambiguous", "task")
     chosen, _src, _payload, clarify, _chips = intent_gateway._run_t1(

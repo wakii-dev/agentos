@@ -187,7 +187,9 @@ def test_how_question_about_the_workflow_stays_kb(
                               text=question, embedding=router.embed(question))
     decision_tier["choose"], decision_tier["noul"] = f"workflow:{WF}", 0.1
     done = _ask(client, question)
-    assert decision_tier["noul_calls"] == 1
+    # the run is not separated from the KB reading (intent.effectful_margin), so the
+    # KB answer is decided deterministically in Stage B — no mood readout is needed
+    assert decision_tier["noul_calls"] == 0
     assert done["tier"] == "T2" and done["cards"] == []
     assert kb_stub == ["quy trình đối soát sao kê ngân hàng làm thế nào"]
 

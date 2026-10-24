@@ -25,7 +25,7 @@ from typing import Mapping, Sequence
 from .config import IntentSettings
 from .labels import END_TURN_LABELS, FALLBACK_LABEL, is_effectful_prefix
 from .stage_a import (
-    FAMILY_QUESTION, FAMILY_STATUS, FAMILY_TASK, Scored, family_top, shortlist,
+    FAMILY_QUESTION, FAMILY_STATUS, FAMILY_TASK, Scored, family_of, family_top, shortlist,
 )
 
 DECISION_ROUTE = "route"
@@ -153,6 +153,59 @@ def _rival(scored: Sequence[Scored]) -> Scored | None:
     return None
 
 
+def effectful_rival(label: str, scores: Mapping[str, float], margin: float) -> str | None:
+    """THE effectful-margin rule (AD-R2b-7; R-fix 2026-10-25) — one rule for every path.
+
+    An effectful ``label`` (``workflow:``/``skill:``/``action:``) may be ROUTED only if
+    it beats BOTH the best NON-effectful reading and the best OTHER effectful reading
+    in ``scores`` by ``margin`` (``IntentSettings.effectful_margin``; orchestrator
+    decision on OQ-Rfix-1: two runs within the margin are asked, never one started).
+    Returns the blocking label — the non-run one first when both block — so the turn
+    is asked showing both readings, or ``None`` when the run may go.
+
+    * The run's own ``status:`` twin is not a rival (same capability, same name).
+    * A label that is missing from ``scores`` has no evidence there ⇒ blocked by the
+      best non-effectful reading (fail-closed).
+    * A non-effectful ``label``, or no other reading in ``scores`` ⇒ ``None``.
+
+    Callers (both MUST call this; no second copy of the rule):
+
+    * Stage A (:func:`resolve`) — ``scores`` = the balanced Stage-A scores, before the
+      request-mood demotion;
+    * Stage B (:func:`.stage_b.run`) on the decision model's pick — called on BOTH
+      evidence sets: the Stage-A shortlist balanced scores (the deterministic
+      evidence, which is what binds: the calibrated readout is ≥ 2·t1_min_prob − 1
+      apart from every other option in the route band and was measured over-confident,
+      E2E-2 ece_t1 0.36) AND the calibrated probabilities. The model may pick the SAFE
+      reading freely; it may not start a run that Stage A could not separate from one.
+    """
+    if not is_effectful_prefix(label):
+        return None
+    ref = twin_ref(label)
+    best: dict[bool, tuple[str, float]] = {}  # effectful? -> strongest other reading
+    for lab, score in scores.items():
+        if lab == label or (ref is not None and twin_ref(lab) == ref):
+            continue
+        kind = is_effectful_prefix(lab)
+        if kind not in best or float(score) > best[kind][1]:
+            best[kind] = (lab, float(score))
+    own = scores.get(label)
+    for kind in (False, True):  # the non-run reading is reported first
+        other = best.get(kind)
+        if other is not None and (own is None or float(own) - other[1] < margin):
+            return other[0]
+    return None
+
+
+def effectful_chips(scored: Sequence[Scored], label: str, rival: str) -> tuple[str, ...]:
+    """Chips of an ``effectful_margin`` clarify: the run first, its best in-family
+    neighbour, the blocking non-run reading, then the KB chip."""
+    base = chips_for(scored, family_of(label), n=CLARIFY_CHIPS - 1)[:-1]
+    lead = (label,) + tuple(x for x in base if x != label)[:CLARIFY_CHIPS - 2]
+    extra = () if rival == FALLBACK_LABEL or rival in lead else (rival,)
+    return lead + extra + (FALLBACK_LABEL,)
+
+
 def _as_candidates(short: Sequence[Scored]):
     router = _router()
     return tuple(router.Candidate(label=c.label, sim=c.score, source_ref=c.source_ref,
@@ -191,6 +244,9 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
                           shortlist(scored), "topic_free", FAMILY_QUESTION,
                           chips_for(scored, FAMILY_QUESTION))
     ranked = tuple(scored)  # before any mood reordering: the effectful-margin rival
+    evidence: dict[str, float] = {}
+    for cand in ranked:  # pre-demotion balanced scores: the effectful-margin evidence
+        evidence.setdefault(cand.label, cand.score)
     if question and asks_for_work(question):
         # A REQUEST ("… giúp em", "xin nghỉ …"): the family is decided by mood, the
         # label within it by Stage A. Question-family labels stop competing (they
@@ -208,7 +264,18 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
 
     def out(decision: str, label: str, reason: str, family: str | None = None,
             chips: tuple[str, ...] = ()) -> Resolution:
-        return Resolution(decision, label, best.score, margin, short, reason,
+        offered = short
+        if decision == DECISION_T1:
+            # The tier must SEE the best non-run reading (it may pick it), and Stage B
+            # re-checks a run pick against it (effectful_rival) — so it is never capped
+            # away by the request demotion + the per-family cap.
+            # (``status:`` twins keep their own family slots; this is the best
+            # KB / teach / end-turn reading, which the request demotion pushes down)
+            safe_any = next((c for c in ranked if not is_effectful_prefix(c.label)
+                             and twin_ref(c.label) is None), None)
+            if safe_any is not None:
+                offered = shortlist(scored, always=(FALLBACK_LABEL, safe_any.label))
+        return Resolution(decision, label, best.score, margin, offered, reason,
                           family or best.family, chips)
 
     def clarify(reason: str, family: str | None = None) -> Resolution:
@@ -255,24 +322,21 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
             return clarify("mood_teach")
         if router.imperative_over_topic(question) and tier_enabled:
             return out(DECISION_T1, best.label, "mood_imperative")
-    if is_effectful_prefix(best.label):
-        ref = twin_ref(best.label)  # the run's own status twin is the same capability
-        safe = next((c for c in ranked if not is_effectful_prefix(c.label)
-                     and (ref is None or twin_ref(c.label) != ref)), None)
-        if safe is not None and best.score - safe.score < settings.effectful_margin:
-            # A run must win against the best non-run reading by a margin; the request
-            # mood demotion alone must not manufacture one (g-0221: kb:hr 0.891 vs a
-            # workflow 0.892). Ask, showing both readings.
-            if tier_enabled:
-                return out(DECISION_T1, best.label, "effectful_margin")
-            chips = chips_for(scored, best.family, n=CLARIFY_CHIPS - 1)[:-1]
-            extra = () if safe.label == FALLBACK_LABEL else (safe.label,)
-            return out(DECISION_CLARIFY, best.label, "effectful_margin", best.family,
-                       chips + extra + (FALLBACK_LABEL,))
+    # A run must win against the best non-run reading by a margin; the request mood
+    # demotion alone must not manufacture one (g-0221: kb:hr 0.891 vs a workflow
+    # 0.892). Ask, showing both readings — or let the tier arbitrate; its pick is
+    # re-checked by the SAME rule in Stage B (:func:`effectful_rival`).
+    safe = effectful_rival(best.label, evidence, settings.effectful_margin)
+    if safe is not None:
+        if tier_enabled:
+            return out(DECISION_T1, best.label, "effectful_margin")
+        return out(DECISION_CLARIFY, best.label, "effectful_margin", best.family,
+                   effectful_chips(scored, best.label, safe))
     return out(DECISION_ROUTE, best.label, "")
 
 
 __all__ = [
     "CLARIFY_CHIPS", "DECISION_CLARIFY", "DECISION_FALLBACK", "DECISION_ROUTE",
-    "DECISION_T1", "Resolution", "chips_for", "resolve",
+    "DECISION_T1", "Resolution", "chips_for", "effectful_chips", "effectful_rival",
+    "resolve",
 ]

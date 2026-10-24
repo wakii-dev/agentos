@@ -269,7 +269,9 @@ def test_how_question_about_the_procedure_stays_kb(intent_db, monkeypatch):
     outcome, calls = _route(intent_db, question, monkeypatch,
                             choose=f"workflow:{WF}", noul=0.1)
     assert outcome.plan.kind == "kb_answer"
-    assert calls["noul"] == 1
+    # not separated from the KB reading (intent.effectful_margin) ⇒ KB decided in
+    # Stage B deterministically, before (instead of) the mood readout
+    assert calls["noul"] == 0
 
 
 def test_teach_phrase_routes_to_teach(intent_db, monkeypatch):

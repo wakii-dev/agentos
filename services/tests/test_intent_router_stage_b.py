@@ -49,7 +49,10 @@ def _transport(weights: dict[str, float], calls: list | None = None):
 
 
 def _short(*labels):
-    return tuple(stage_a.Scored(lab, 0.9 - i * 0.01, stage_a.family_of(lab), 0.9, 0.9)
+    # 0.03 apart: each run clears ``effectful_margin`` (0.02) over the non-run readings
+    # below it, so these tests read the bands; the margin re-check has its own tests
+    # (test_intent_router_rfix.py).
+    return tuple(stage_a.Scored(lab, 0.9 - i * 0.03, stage_a.family_of(lab), 0.9, 0.9)
                  for i, lab in enumerate(labels))
 
 
@@ -66,7 +69,12 @@ def _run(weights, *, short=SHORT, is_question=False, calls=None, drop_status=Fal
 
 def test_a_confident_letter_routes_to_the_label_the_code_holds():
     calls: list = []
-    res = _run({"B": 0.9, "A": 0.05, "E": 0.03}, calls=calls)
+    # wf_b is the picked letter B and also clears intent.effectful_margin over every
+    # other reading (since R-fix the margin applies to a tier pick too)
+    short = tuple(stage_a.Scored(lab, sc, stage_a.family_of(lab), sc, sc) for lab, sc in (
+        ("workflow:wf_a", 0.85), ("workflow:wf_b", 0.90), ("status:wf_a", 0.84),
+        ("kb:default", 0.81)))
+    res = _run({"B": 0.9, "A": 0.05, "E": 0.03}, calls=calls, short=short)
     assert (res.band, res.label) == ("route", "workflow:wf_b")
     prompt = calls[0]["messages"][-1]["content"]
     assert "workflow:" not in prompt                  # descriptions, never raw labels
