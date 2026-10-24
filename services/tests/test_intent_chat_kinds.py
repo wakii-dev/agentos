@@ -207,7 +207,9 @@ def test_the_teach_activation_route_calls_the_example_refresh():
               if isinstance(node, ast.Call)}
     names = {getattr(arg, "id", "") for node in ast.walk(tree)
              if isinstance(node, ast.Call) for arg in node.args}
-    assert "refresh_workflow_examples_safely" in called | names
+    # Registry R-2: activation publishes through ``set_published``; the route runs its
+    # post-commit half (``refresh_published_examples`` → ``…_safely``).
+    assert {"refresh_workflow_examples_safely", "refresh_published_examples"} & (called | names)
 
 
 # ── the gateway end to end (mock embedder + T1 double) ───────────────────────

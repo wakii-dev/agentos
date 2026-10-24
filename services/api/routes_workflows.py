@@ -406,7 +406,8 @@ async def publish_workflow(
     task can MINT a signature: a present signature is always verified, an absent
     one is not yet mandatory.
     """
-    from services.runtime.workflow_versions import PublishRefused, publish_version
+    from services.runtime.workflow_versions import (
+        PublishRefused, publish_version, refresh_published_examples, set_published)
     from services.runtime.migrations.workflow_owner_backfill import missing_owner_reason  # O-7
     from .errors import workflow_problem
     store = _get_store()
@@ -435,15 +436,15 @@ async def publish_workflow(
                 out = publish_version(
                     cur, wf_id, definition, published_by=p.username,
                     tenant_id=wf.get("tenant_id") or tenant_of(p))
-            store._exec(c, "UPDATE workflows SET status='published', definition_json=%s, "
-                         "version=%s, current_version_id=%s, published_at=%s, updated_at=%s "
-                         "WHERE id=%s",
-                         (store._json(definition), out["version"], out["version_id"],
-                          now, now, wf_id))
+                published = set_published(  # registry R-2: the ONE door to 'published'
+                    cur, wf_id, tenant_id=wf.get("tenant_id"), version_id=out["version_id"],
+                    version=out["version"], definition=definition, actor=p.username,
+                    source="route_publish", published_at=now)
     except PublishRefused as exc:
         raise workflow_problem(
             "RESOURCE_CONFLICT", scope="workflow", resource_id=wf_id,
             detail=f"Publish bị từ chối: {exc.reason}") from exc
+    refresh_published_examples(published, store._conn)
     store.audit(event_type="workflow.published", actor=p.username,
                 tenant_id=wf.get("tenant_id") or "",
                 payload={"workflow_id": wf_id, "version_id": out["version_id"],

@@ -35,6 +35,12 @@ logger = logging.getLogger("agentos.runtime.skills.lifecycle")
 #: Scopes whose publish needs an approver (SDD §1.4: personal is self-service).
 WIDE_SCOPES = ("department", "tenant", "ho")
 
+#: Scope of a shared LIBRARY definition (factory R-20): publishing at it needs the
+#: review of a skill-library maintainer (``skill.library.publish`` → role
+#: ``skill.library.maintainer``), on top of the approver rule — a workflow builder
+#: never publishes a definition other teams will bind to.
+LIBRARY_SCOPE = "ho"
+
 #: Default grace window between deprecate and archive (SDD §1.4 "policy, mặc định
 #: 30 ngày"). A policy row may override it later; the constant lives here, in the
 #: module that owns the rule, not scattered at call sites.
@@ -72,7 +78,7 @@ def needs_approver(store, *, skill_type: str, target_visibility: str) -> dict:
 
 def publish_skill(store, tenant_id: str, skill_id: str, *, version: str, actor_sub: str,
                   visibility: str | None = None, is_admin: bool = False,
-                  is_approver: bool = False) -> dict:
+                  is_approver: bool = False, is_library_maintainer: bool = False) -> dict:
     """Publish ``version`` at ``visibility`` (default: the skill's current scope).
 
     Order of checks is deliberate: archived → gate → approver → transition. A person
@@ -93,6 +99,10 @@ def publish_skill(store, tenant_id: str, skill_id: str, *, version: str, actor_s
             f"version {version} has no passed trial — run the trial and record its "
             "gate signature (POST /skills/{skill_id}/tested) before publishing")
 
+    if target_visibility == LIBRARY_SCOPE and not is_library_maintainer:
+        raise SkillConflict(
+            "a shared library definition is published only after a skill-library "
+            "maintainer review (skill.library.publish)")
     approval = needs_approver(store, skill_type=row["skill_type"],
                               target_visibility=target_visibility)
     if approval["required"] and not (is_approver or is_admin):
@@ -114,7 +124,8 @@ def publish_skill(store, tenant_id: str, skill_id: str, *, version: str, actor_s
                          "version_id": version_row["id"],
                          "visibility": target_visibility,
                          "previous_version": previous,
-                         "approval": approval})
+                         "approval": approval,
+                         "library_review": target_visibility == LIBRARY_SCOPE})
     proposals: list[dict] = []
     if previous and previous != version:
         proposals = propose_skill_upgrade(
@@ -166,9 +177,40 @@ def deprecate_skill(store, tenant_id: str, skill_id: str, *, reason: str, actor_
                 payload={"skill_id": skill_id, "reason": clean_reason,
                          "replaced_by": replaced_by,
                          "grace_days": GRACE_DAYS})
+    proposals = _propose_replacement(store, tenant_id, skill_id, replaced_by,
+                                     actor_sub) if replaced_by else []
     return {"status": "deprecated", "skill_id": skill_id,
             "version": row.get("current_version"), "replaced_by": replaced_by,
-            "grace_until": _grace_until(store, tenant_id, skill_id)}
+            "grace_until": _grace_until(store, tenant_id, skill_id),
+            "upgrade_proposals": proposals}
+
+
+def _propose_replacement(store, tenant_id: str, skill_id: str, replaced_by: str,
+                         actor_sub: str) -> list[dict]:
+    """Deprecate ⇒ one upgrade proposal per workflow that uses the skill (R-20).
+
+    Old usages keep running (pins are immutable); the owner is OFFERED the move to
+    ``<replaced_by>@<its current version>``. Grouped by the pinned version so each
+    proposal states the truthful ``from_version``.
+    """
+    from .dependents import propose_upgrades
+
+    with store._conn() as c:
+        cur = store._fetchone(
+            c, "SELECT v.version FROM skills s JOIN skill_versions v "
+               "ON v.id = s.current_version_id WHERE s.id=%s AND s.tenant_id=%s",
+            (replaced_by, tenant_id))
+    to_version = f"{replaced_by}@{cur['version'] if cur else 'unpublished'}"
+    by_pin: dict[str, set[str]] = {}
+    for dep in skill_dependents(store, tenant_id, skill_id):
+        by_pin.setdefault(str(dep.get("pinned_version") or ""), set()).add(dep["workflow_id"])
+    proposals: list[dict] = []
+    for pinned, workflows in sorted(by_pin.items()):
+        proposals += propose_upgrades(
+            store, tenant_id, dep_kind="skill", dep_id=skill_id, from_version=pinned,
+            to_version=to_version, targets=[("workflow", w) for w in sorted(workflows)],
+            actor_sub=actor_sub)
+    return proposals
 
 
 def deprecated_at(store, tenant_id: str, skill_id: str) -> Any:
@@ -315,6 +357,7 @@ def clone_skill(store, tenant_id: str, skill_id: str, *, actor_sub: str,
 
 __all__ = [
     "GRACE_DAYS",
+    "LIBRARY_SCOPE",
     "WIDE_SCOPES",
     "archive_skill",
     "clone_skill",

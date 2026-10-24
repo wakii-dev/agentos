@@ -9,3 +9,4 @@
 
 [systems]
 /servers/example-hr/   @agentos/connector-example-hr
+/servers/jira-confluence/   @agentos/connector-jira-confluence

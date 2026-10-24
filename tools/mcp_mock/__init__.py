@@ -1,4 +1,8 @@
-"""Mock MCP servers (Inside / SSC) — the PURE half: catalog, fixtures, state.
+"""Generic mock MCP servers — the PURE half: catalog, fixtures, state, call logic.
+
+ONE framework serves every internal company system from ``fixtures/<server_key>.json``
+(spec mcp-enabler R-3): adding a system is one fixture file + one gateway target, zero
+Python. Started as the Inside / SSC mock of Golden 2; the fixture shape is unchanged.
 
 Why this half imports nothing
 =============================
@@ -11,28 +15,32 @@ container (``requirements.txt`` next to this file, mirroring how
 So the module is split:
 
 * **this file** — pure Python + stdlib: reads the tracked fixture JSON, renders the
-  tool descriptors, and holds the per-process call counters / fixture mode /
-  idempotency map. Importable from ``services/tests`` with no SDK present, which
-  is what lets ``test_mcp_mock_contract.py`` deep-equal the descriptors the mock
-  SERVES against the schemas the seed WRITES into ``mcp_server_tools``.
-* **``server.py``** — imports the SDK and wraps these descriptors into
-  ``Tool`` / ``ListToolsResult`` / ``CallToolResult``, plus the plain-HTTP routes.
-
-Both read the SAME fixture file, so there is no second copy of a schema to drift.
+  tool descriptors, holds the per-server call counters / fixture mode / idempotency
+  map / write ledger, and runs one call (``run_call``). Importable from
+  ``services/tests`` with no SDK present, so the contract tests exercise the SAME code
+  the server runs.
+* **``contract.py``** — the fixture contract check + MCP wire projection (pure too).
+* **``server.py``** — imports the SDK and wraps all of this into ``Tool`` /
+  ``ListToolsResult`` / ``CallToolResult``, plus the plain-HTTP routes; ``--server all``
+  serves every fixture from one process.
 
 The fixture JSON is the contract
 ================================
-``fixtures/{inside,ssc}.json`` carries, per tool: the JSON Schemas, ``effects``,
+``fixtures/*.json`` carries, per tool: the JSON Schemas, ``effects``,
 ``delegation_level``, the idempotency class, and the canned outputs. All of it is
-SYNTHETIC (no real HR text, no real names, no PII) — these are stand-ins until the
-company SSO/MCP metadata lands (OQ-41 / decision B-b).
+SYNTHETIC (no real names, phones, order codes or HR text) — stand-ins until the
+company systems' real metadata lands (mcp-enabler OQ-1). A real type-2 server copies
+the same file as its ``catalog.json`` (R-2).
 """
 from __future__ import annotations
 
 import json
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from .contract import declares_audit_ref, validate_fixture, wire_tool
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 
@@ -137,17 +145,22 @@ def seed_rows(server_key: str) -> list[dict[str, Any]]:
 
 
 class MockState:
-    """Per-process call counters, fixture modes and the idempotency map.
+    """Call counters, fixture modes, the idempotency map and the write ledger of ONE server.
 
     In-memory on purpose: the manifest runs ONE replica, and a mock that forgot
     its counters across a restart is easier to debug than one with a datastore.
-    ``/__stats`` and ``/__fixture`` read and drive this.
+    ``/__stats`` and ``/__fixture`` read and drive this. ``--server all`` keeps one
+    instance per server, so ``/<server>/__reset`` never clears another server's
+    counters. ``server_key`` (optional) makes ``set_mode`` refuse another server's tool.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, server_key: str | None = None) -> None:
+        self.server_key = server_key
         self._calls: dict[str, int] = {}
         self._modes: dict[str, str] = {}
-        self._idempotent: dict[str, dict[str, Any]] = {}
+        self._idempotent: dict[tuple[str | None, str], dict[str, Any]] = {}
+        self._audit: dict[tuple[str | None, str], str] = {}
+        self._writes: list[dict[str, Any]] = []
 
     # ── counters ─────────────────────────────────────────────────────────────
     def record_call(self, server_key: str, tool_name: str) -> int:
@@ -164,7 +177,8 @@ class MockState:
             return {
                 "calls": dict(self._calls),
                 "modes": dict(self._modes),
-                "idempotency_keys": sorted(self._idempotent),
+                "idempotency_keys": sorted({k for _, k in self._idempotent}),
+                "writes": [dict(w) for w in self._writes],
             }
 
     def reset(self) -> None:
@@ -172,6 +186,22 @@ class MockState:
             self._calls.clear()
             self._modes.clear()
             self._idempotent.clear()
+            self._audit.clear()
+            self._writes.clear()
+
+    # ── write ledger ─────────────────────────────────────────────────────────
+    def record_write(self, qualified_tool: str, *, keyed: bool) -> str:
+        """Append one mutation and return its ``audit_ref`` (deterministic per process).
+
+        Only a WRITE tool that really ran reaches this: a replay and every read —
+        including a ``check_*`` dry run — never does, so ``stats()["writes"]`` is
+        exactly the list of side effects the mock would have caused upstream.
+        """
+        with _lock:
+            ref = f"AUD-MOCK-{qualified_tool.replace('.', '-')}-{len(self._writes) + 1:06d}"
+            self._writes.append({"tool": qualified_tool, "audit_ref": ref,
+                                 "idempotency_key": keyed})
+            return ref
 
     # ── fixture mode ─────────────────────────────────────────────────────────
     def set_mode(self, qualified_tool: str, mode: str) -> None:
@@ -182,6 +212,9 @@ class MockState:
         testing nothing.
         """
         server_key, _, tool_name = qualified_tool.partition(".")
+        if self.server_key is not None and server_key != self.server_key:
+            raise MockFixtureError(
+                f"{qualified_tool!r} is not a tool of server {self.server_key!r}")
         entry = _tool_entry(server_key, tool_name)
         if mode not in (entry.get("fixtures") or {}):
             raise MockFixtureError(
@@ -195,19 +228,90 @@ class MockState:
             return self._modes.get(qualified_tool, DEFAULT_MODE)
 
     # ── idempotency ──────────────────────────────────────────────────────────
-    def replay(self, idempotency_key: str | None) -> dict[str, Any] | None:
-        """The output previously returned for this key, if any."""
+    def replay(self, idempotency_key: str | None,
+               tool: str | None = None) -> dict[str, Any] | None:
+        """The output previously returned for this key (of this tool), if any.
+
+        Scoped by tool: a key a client reuses for ANOTHER tool must not return the
+        first tool's answer (it would have the wrong shape)."""
         if not idempotency_key:
             return None
         with _lock:
-            stored = self._idempotent.get(idempotency_key)
+            stored = self._idempotent.get((tool, idempotency_key))
             return dict(stored) if stored is not None else None
 
-    def remember(self, idempotency_key: str | None, output: dict[str, Any]) -> None:
+    def remember(self, idempotency_key: str | None, output: dict[str, Any],
+                 tool: str | None = None, audit_ref: str | None = None) -> None:
         if not idempotency_key:
             return
         with _lock:
-            self._idempotent.setdefault(idempotency_key, dict(output))
+            self._idempotent.setdefault((tool, idempotency_key), dict(output))
+            if audit_ref is not None:
+                self._audit.setdefault((tool, idempotency_key), audit_ref)
+
+    def audit_ref_of(self, idempotency_key: str | None, tool: str) -> str | None:
+        if not idempotency_key:
+            return None
+        with _lock:
+            return self._audit.get((tool, idempotency_key))
+
+
+@dataclass(frozen=True)
+class CallOutcome:
+    """What one tool call produced. ``audit_ref`` is set for every WRITE (also on a replay,
+    where it is the ORIGINAL write's ref) and is ``None`` for a read."""
+
+    output: dict[str, Any]
+    replayed: bool
+    audit_ref: str | None
+
+
+def run_call(
+    state: MockState, server_key: str, tool_name: str, arguments: dict[str, Any], *,
+    idempotency_key: str | None,
+) -> CallOutcome:
+    """Validate → (write: maybe replay) → canned output → (write: ledger + audit_ref).
+
+    The ONE call path of every transport (``/mcp`` and ``/tools/{tool}``), so they can
+    never answer differently.
+
+    * Reads (incl. ``check_*`` dry runs) never touch the idempotency map or the write
+      ledger — they mutate nothing; only the call counter moves.
+    * A write with an ``Idempotency-Key`` already answered FOR THIS TOOL replays the
+      first answer: the counter is NOT bumped and no second ledger entry is written
+      (golden step b14: "same ticket_id, counter +0").
+    * Every write that runs gets an ``audit_ref``. When the tool's own output contract
+      declares ``audit_ref``, it is written into the output; it is always returned on
+      the outcome so the transport can expose it (``_meta`` / header).
+    """
+    validate_arguments(server_key, tool_name, arguments)
+    entry = _tool_entry(server_key, tool_name)
+    qualified = f"{server_key}.{tool_name}"
+    write = entry.get("effects") == "write"
+    if write:
+        replayed = state.replay(idempotency_key, tool=qualified)
+        if replayed is not None:
+            return CallOutcome(replayed, True, state.audit_ref_of(idempotency_key, qualified))
+    output = resolve_output(server_key, tool_name, arguments, mode=state.mode_of(qualified))
+    state.record_call(server_key, tool_name)
+    if not write:
+        return CallOutcome(output, False, None)
+    audit_ref = state.record_write(qualified, keyed=bool(idempotency_key))
+    if declares_audit_ref(entry):
+        output["audit_ref"] = audit_ref
+    state.remember(idempotency_key, output, tool=qualified, audit_ref=audit_ref)
+    return CallOutcome(output, False, audit_ref)
+
+
+def wire_tools(server_key: str) -> list[dict[str, Any]]:
+    """The tools exactly as ``tools/list`` serves them on the MCP wire (camelCase +
+    explicit annotations) — what the conformance checker judges."""
+    return [wire_tool(t) for t in load_fixture(server_key)["tools"]]
+
+
+def validate_server(server_key: str) -> None:
+    """Fail loud (``contract.FixtureContractError``) on any contract break of one fixture."""
+    validate_fixture(load_fixture(server_key), expected_key=server_key)
 
 
 def resolve_output(
@@ -263,12 +367,16 @@ def validate_arguments(server_key: str, tool_name: str, arguments: dict[str, Any
 __all__ = [
     "DEFAULT_MODE",
     "FIXTURE_DIR",
+    "CallOutcome",
     "MockFixtureError",
     "MockState",
     "load_fixture",
     "resolve_output",
+    "run_call",
     "seed_rows",
     "server_keys",
     "tool_descriptors",
     "validate_arguments",
+    "validate_server",
+    "wire_tools",
 ]

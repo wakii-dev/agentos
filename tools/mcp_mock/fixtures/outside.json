@@ -1,0 +1,67 @@
+{
+  "server_key": "outside",
+  "display_name": "Outside (cổng nhà cung cấp) (mock)",
+  "_comment": "SYNTHETIC. Contract of the outside MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/outside/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "get_supplier_account",
+      "description": "Tài khoản nhà cung cấp trên Outside: nhóm quyền và hãng được gán.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "supplier_code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "supplier_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "account",
+          "permission_groups",
+          "brands"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "permission_groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "brands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "account": "ncc.mau01",
+          "permission_groups": [
+            "xem_don_hang"
+          ],
+          "brands": [
+            "Hãng Mẫu"
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

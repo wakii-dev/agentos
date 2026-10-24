@@ -113,6 +113,7 @@ from .cross_tenant_policies import apply_postgres as _apply_cross_tenant_policie
 from .etl_bookkeeping import apply_postgres as _apply_etl_bookkeeping_postgres
 from .worker_members import apply_postgres as _apply_worker_members_postgres
 from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
+from .mcp_credentials import apply_postgres as _apply_mcp_credentials_postgres
 from .unattributed_worker import apply_postgres as _apply_unattributed_worker_postgres
 from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
 from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
@@ -416,6 +417,8 @@ def _apply_all(conn) -> None:
     _apply_worker_members_postgres(conn)
     # BYOT O-6: per-tool service-identity grants + identity audit columns.
     _apply_worker_service_grants_postgres(conn)
+    # mcp-enabler T-4/T-5: owner PAT per skill usage + ledger audit columns.
+    _apply_mcp_credentials_postgres(conn)
     _apply_unattributed_worker_postgres(conn)  # TD-0373: owner-less invocations' FK target
     # Device layer (v3-device-execution O-1, tax-reconciliation-onboarding R-4).
     _apply_device_layer_postgres(conn)

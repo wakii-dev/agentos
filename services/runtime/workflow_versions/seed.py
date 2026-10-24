@@ -42,7 +42,8 @@ from pathlib import Path
 from typing import Any
 
 from ._common import as_jsonb, coerce_definition, definition_hash, rowval
-from .publish import next_version_for, publish_version
+from .publish import PublishRefused, next_version_for, publish_version
+from .published import refresh_published_examples, set_published
 
 logger = logging.getLogger("agentos.runtime.workflow_versions.seed")
 
@@ -126,19 +127,27 @@ def seed_one_template(cur, data: dict, *, template_name: str = "",
         cur.execute(
             "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
             "definition_json, status, created_by, tenant_id) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,'published',%s,%s) "
+            # 'tested' first: the ONE door to 'published' is set_published (registry
+            # R-2) — it runs the pre-publish gates and is the hook for the corpus.
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,'tested',%s,%s) "
             "ON CONFLICT (id) DO NOTHING",
             (wf_id, data.get("name", ""), data.get("description", ""), base_version,
              data.get("domain", ""), data.get("owner_role", ""), as_jsonb(definition),
              SEED_CREATED_BY, tenant_id),
         )
-        publish_version(
+        out = publish_version(
             cur, wf_id, definition,
             published_by=published_by,
             changelog="Bản mẫu hệ thống (seed)",
             tenant_id=tenant_id,
             version=_free_version(cur, wf_id, base_version),
         )
+        try:
+            set_published(cur, wf_id, tenant_id=tenant_id, version_id=out["version_id"],
+                          actor=published_by, source="template_seed")
+        except PublishRefused as exc:
+            logger.warning("seed %s để ở tested: %s", wf_id, exc)
+            return "created_unpublished"
         return "created"
 
     created_by = (rowval(row, "created_by", 1) or "").strip()
@@ -193,6 +202,20 @@ def seed_one_template(cur, data: dict, *, template_name: str = "",
     return "skipped_user_edited"
 
 
+def _refresh_created(store: Any, workflow_ids: list[str]) -> None:
+    """Post-commit half of :func:`set_published` for the templates just created."""
+    from .published import Published
+
+    with store._conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, tenant_id FROM workflows WHERE id = ANY(%s)",
+                        (workflow_ids,))
+            rows = [(rowval(r, "id", 0), rowval(r, "tenant_id", 1)) for r in cur.fetchall()]
+    refresh_published_examples(
+        [Published(workflow_id=w, tenant_id=t, version_id=None) for w, t in rows],
+        store._conn)
+
+
 def _free_version(cur, wf_id: str, wanted: str) -> str:
     """``wanted`` if no version of ``wf_id`` uses that label yet, else the next one —
     a seed never collides with (or replaces) a version that already exists."""
@@ -218,6 +241,7 @@ def seed_workflow_templates(store: Any) -> dict[str, int]:
     "0 ghi đè" là số đo được, không phải lời hứa.
     """
     counts: dict[str, int] = {}
+    created: list[str] = []
     tpl_dir = template_dir()
     if tpl_dir is None:
         return counts
@@ -234,6 +258,10 @@ def seed_workflow_templates(store: Any) -> dict[str, int]:
                     continue
                 action = seed_one_template(cur, data, template_name=path.stem)
                 counts[action] = counts.get(action, 0) + 1
+                if action == "created":
+                    created.append(data.get("id") or path.stem)
         conn.commit()
+    if created:
+        _refresh_created(store, created)
     logger.info("seed bản mẫu quy trình: %s", counts)
     return counts

@@ -1,0 +1,8 @@
+# jira-confluence MCP server — runtime closure (connector image only; NEVER services/).
+# Versions verified 2026-10-21 (Context7 + `pip index versions`): mcp 2.3.0 (supports
+# protocol 2026-07-28; brings starlette 1.9 / httpx2 2.15 / sse-starlette 3.5),
+# jsonschema 4.26.0, uvicorn 0.54.0, prometheus-client 0.26.0.
+mcp==2.3.0
+jsonschema==4.26.0
+uvicorn[standard]==0.54.0
+prometheus-client==0.26.0

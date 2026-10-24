@@ -1,0 +1,252 @@
+{
+  "server_key": "econtract",
+  "display_name": "eContract (mock)",
+  "_comment": "SYNTHETIC. Contract of the econtract MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/econtract/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "get_signed_file",
+      "description": "Lấy file hợp đồng đã ký trên eContract (trả tham chiếu MinIO).",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "contract_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "contract_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "file_ref"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "file_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "file_ref": "minio://mock/econtract/HD-MOCK-0001.pdf"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "create_contract",
+      "description": "Tạo hợp đồng (thử việc / lao động / phụ lục) từ mẫu trên eContract (ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "template",
+          "employee_id",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "template": {
+            "enum": [
+              "hdtv",
+              "hdld",
+              "plhd"
+            ]
+          },
+          "employee_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "maxProperties": 50
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "contract_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "contract_id": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "contract_id": "HD-MOCK-0001"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "submit_contract_signing",
+      "description": "Gửi hợp đồng đi ký cho danh sách người ký trên eContract (ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "contract_id",
+          "signers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "contract_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "signers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "minItems": 1,
+            "maxItems": 10
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "envelope_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "envelope_id": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "envelope_id": "ENV-MOCK-0001"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "list_signing_status",
+      "description": "Trạng thái ký của một hợp đồng hoặc các hợp đồng trong kỳ.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "period": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "contract_id"
+            ]
+          },
+          {
+            "required": [
+              "period"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "contract_id",
+                "status"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "contract_id": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "draft",
+                    "sent",
+                    "signed",
+                    "rejected",
+                    "expired"
+                  ]
+                },
+                "signed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "items": [
+            {
+              "contract_id": "HD-MOCK-0001",
+              "status": "sent",
+              "signed_at": null
+            }
+          ]
+        },
+        "__signed__": {
+          "items": [
+            {
+              "contract_id": "HD-MOCK-0001",
+              "status": "signed",
+              "signed_at": "2026-10-21T10:00:00+07:00"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

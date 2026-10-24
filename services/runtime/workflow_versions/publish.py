@@ -103,6 +103,35 @@ def _assert_mcp_gate(cur, definition: Any, tenant_id: str | None,
         raise PublishRefused(reason, str(exc)) from exc
 
 
+def derive_skill_refs(definition: Any) -> list[dict]:
+    """``skill_refs`` of a definition: one entry per step that USES a library skill.
+
+    A resolved usage carries ``config.skill_ref`` = ``{skill_id, version, row_id}``
+    (``workforce_seed.skill_library.resolve_step``); the entry names the tenant's
+    skill ROW (what ``skills/dependents.py`` joins on) plus the logical ``ref``.
+    Derived here so EVERY publish (route, restore, seed) records usages — before
+    this, only restore wrote ``skill_refs`` (by copying), so impact analysis was
+    always empty (factory R-19). A malformed ``skill_ref`` refuses the publish
+    (never a usage silently missing from impact analysis).
+    """
+    if not isinstance(definition, dict):
+        return []
+    refs: list[dict] = []
+    for step in definition.get("steps") or []:
+        config = step.get("config") if isinstance(step, dict) else None
+        ref = config.get("skill_ref") if isinstance(config, dict) else None
+        if ref is None:
+            continue
+        if not (isinstance(ref, dict) and ref.get("row_id") and ref.get("skill_id")
+                and ref.get("version")):
+            raise PublishRefused("skill_ref_malformed",
+                                 f"step {step.get('id')!r}: config.skill_ref needs "
+                                 "skill_id, version and row_id")
+        refs.append({"skill_id": str(ref["row_id"]), "version": str(ref["version"]),
+                     "ref": f"{ref['skill_id']}@{ref['version']}"})
+    return refs
+
+
 def publish_version(
     cur,
     workflow_id: str,
@@ -130,6 +159,8 @@ def publish_version(
     """
     defn = definition if isinstance(definition, (dict, list)) else {}
     _assert_mcp_gate(cur, defn, tenant_id, workflow_id)
+    if skill_refs is None:
+        skill_refs = derive_skill_refs(defn)
     dhash = definition_hash(defn)
     verdict = assert_gate(workflow_id, dhash, gate_signature, require_gate=require_gate)
     ver = version or next_version_for(cur, workflow_id)
@@ -142,7 +173,7 @@ def publish_version(
         # TD-1207: explicit tenant → the workflow's → head office; never ''.
         (version_id, workflow_id, *inherited_tenant_params(tenant_id, workflow_id),
          ver, as_jsonb(defn), dhash,
-         gate_signature, changelog, as_jsonb(skill_refs if skill_refs is not None else []),
+         gate_signature, changelog, as_jsonb(skill_refs),
          published_by),
     )
     logger.info("published workflow version wf=%s version=%s id=%s gate=%s",

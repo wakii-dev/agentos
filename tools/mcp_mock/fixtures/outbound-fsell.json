@@ -1,0 +1,96 @@
+{
+  "server_key": "outbound-fsell",
+  "display_name": "Outbound / Fsell (điểm thưởng) (mock)",
+  "_comment": "SYNTHETIC. Contract of the outbound-fsell MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/outbound-fsell/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "list_points_history",
+      "description": "Lịch sử cộng/trừ điểm thưởng theo SĐT hoặc mã đơn.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "phone": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 20
+          },
+          "order_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "phone"
+            ]
+          },
+          {
+            "required": [
+              "order_code"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "at",
+                "type",
+                "points",
+                "order_code"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "type": {
+                  "enum": [
+                    "earn",
+                    "burn"
+                  ]
+                },
+                "points": {
+                  "type": "integer"
+                },
+                "order_code": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "lines": [
+            {
+              "at": "2026-10-20T09:21:00+07:00",
+              "type": "earn",
+              "points": 115,
+              "order_code": "ORD-MOCK-0001"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+# Register jira-confluence with agentgateway — a values OVERLAY for the agentos chart
+# infra/helm/agentos-mcp-gateway (kind: values-local.yaml · CI: env.ci, rules §5.10).
+#
+# ⚠ Helm REPLACES lists: merge `targets` and `mcpAuthorization.rules` into the
+#   environment's full lists, not as a separate -f file.
+# ⚠ token_strategy skill_owner_secret (spec mcp-enabler R-6): the platform client hub adds
+#   the skill owner's PAT as X-Jira-Token / X-Confluence-Token (credentials.py). The
+#   gateway must forward exactly these two headers to this target and no other
+#   credential header. How agentgateway v1.6.0 forwards a custom request header is NOT
+#   yet verified — open question in docs/_handoff/digital-worker-factory-stage-0a-port.md.
+#   Until verified, the platform may call the server Service directly (mock first).
+#
+# Contract: docs/conventions/tool-mcp-protocol.md §"MCP server contract" (agentos).
+agentgateway-standalone:
+  config:
+    mcp:
+      policies:
+        mcpAuthorization:
+          rules:
+            # Reads and writes are both gated again in AgentOS (mcp_gate + approval);
+            # the gateway only checks the caller is an authenticated AgentOS user.
+            - 'mcp.tool.target == "jira-confluence" && jwt.sub != ""'
+      targets:
+        - name: jira-confluence
+          mcp:
+            # Mock first (python server.py --mock); the real Deployment adds
+            # --jira-url/--confluence-url/--artifact-url/--allowed-hosts in args:.
+            host: http://agentos-mcp-jira-confluence.agentos.svc.cluster.local:8000/mcp
+          policies:
+            backendAuth:
+              # The AgentOS JWT only proves the caller to this server (the SDK requires a
+              # bearer); Jira/Confluence never see it — they get the owner PAT header.
+              passthrough: {}

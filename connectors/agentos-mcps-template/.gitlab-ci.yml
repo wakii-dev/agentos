@@ -26,3 +26,22 @@ build:example-hr:
     - docker build -f servers/$SYSTEM/Dockerfile -t $CI_REGISTRY_IMAGE/$SYSTEM:$CI_COMMIT_SHORT_SHA .
   rules:
     - changes: [servers/example-hr/**/*, sdk/**/*]
+
+test:jira-confluence:
+  extends: .python
+  stage: test
+  variables: { SYSTEM: jira-confluence }
+  script:
+    - python -m pytest servers/$SYSTEM
+  rules:
+    - changes: [servers/jira-confluence/**/*, sdk/**/*, conformance/**/*]
+
+build:jira-confluence:
+  stage: build
+  image: docker:27
+  services: [docker:27-dind]
+  variables: { SYSTEM: jira-confluence }
+  script:
+    - docker build -f servers/$SYSTEM/Dockerfile -t $CI_REGISTRY_IMAGE/$SYSTEM:$CI_COMMIT_SHORT_SHA .
+  rules:
+    - changes: [servers/jira-confluence/**/*, sdk/**/*]

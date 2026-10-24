@@ -40,6 +40,228 @@
       },
       "fixture_by_argument": null,
       "fixture_overrides": {}
+    },
+    {
+      "name": "search_tickets",
+      "description": "Tìm ticket HR trên SSC theo loại (BHXH, nghỉ việc, tuyển dụng), trạng thái, cập nhật từ.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "category",
+          "updated_since"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "bhxh",
+              "resignation",
+              "recruitment"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "updated_since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "tickets"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "category",
+                "status",
+                "requester",
+                "created_at",
+                "sla_due"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "category": {
+                  "enum": [
+                    "bhxh",
+                    "resignation",
+                    "recruitment"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "requester": {
+                  "type": "string"
+                },
+                "employee_id": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "sla_due": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "tickets": [
+            {
+              "id": "SSC-MOCK-0001",
+              "category": "resignation",
+              "status": "open",
+              "requester": "nv.mau01",
+              "employee_id": "NV-MOCK-0001",
+              "created_at": "2026-10-20T08:00:00+07:00",
+              "sla_due": "2026-10-23T17:00:00+07:00"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "get_ticket",
+      "description": "Chi tiết một ticket SSC: các trường và file đính kèm.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "ticket_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "fields",
+          "attachments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ref",
+                "mime"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ref": {
+                  "type": "string"
+                },
+                "mime": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "fields": {
+            "loai": "Nghỉ việc",
+            "ngay_nghi": "2026-11-15",
+            "ly_do": "Cá nhân"
+          },
+          "attachments": [
+            {
+              "ref": "minio://mock/ssc/SSC-MOCK-0001/don.pdf",
+              "mime": "application/pdf"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "add_ticket_comment",
+      "description": "Thêm bình luận vào một ticket SSC (ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "body"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "comment_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "comment_id": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "comment_id": "SSC-CMT-MOCK-0001"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
     }
   ]
 }

@@ -1,0 +1,117 @@
+{
+  "server_key": "epayment",
+  "display_name": "ePayment (mock)",
+  "_comment": "SYNTHETIC. Contract of the epayment MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/epayment/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "get_approver",
+      "description": "Người duyệt của một nhân viên hoặc phòng ban trên ePayment.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "department": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "username"
+            ]
+          },
+          {
+            "required": [
+              "department"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "department",
+          "manager_username",
+          "department_manager"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "department": {
+            "type": "string"
+          },
+          "manager_username": {
+            "type": "string"
+          },
+          "department_manager": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "department": "Phòng Kế toán Mẫu",
+          "manager_username": "ql.ketoan01",
+          "department_manager": "tp.ketoan01"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "list_user_groups",
+      "description": "Các nhóm mail mà một nhân viên thuộc về trên ePayment.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "group_mails"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "group_mails": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "group_mails": [
+            "nhom-ketoan@mock.example",
+            "nhom-thanhtoan@mock.example"
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

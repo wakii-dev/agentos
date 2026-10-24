@@ -398,12 +398,8 @@ async def archive_workflow_guarded(store, tenant_id: str, wf_id: str, *,
 
 def unarchive_workflow(store, tenant_id: str, wf_id: str, *, actor_sub: str,
                        reason: str, is_admin: bool = False) -> dict:
-    """``archived → published | draft`` (platform admin + a reason — SDD §1.4).
-
-    It returns to ``published`` only when a published version still exists, else to
-    ``draft``: a workflow with nothing published must not re-enter the catalog as
-    if it had been proven.
-    """
+    """``archived → published | draft`` (platform admin + a reason — SDD §1.4). Back to
+    ``published`` only when a published version still exists (else ``draft``)."""
     if not is_admin:
         raise PermissionError("phục hồi quy trình đã lưu trữ là hành động của quản trị viên")
     clean_reason = (reason or "").strip()
@@ -414,11 +410,14 @@ def unarchive_workflow(store, tenant_id: str, wf_id: str, *, actor_sub: str,
         raise WorkflowConflict(f"quy trình đang ở trạng thái {row['status']}, không phải archived")
     versions = version_rows(store, wf_id, row["tenant_id"], is_admin=True)
     target = "published" if versions else "draft"
-    now = store._now()
-    with store._conn() as c:
-        store._exec(c, "UPDATE workflows SET status=%s, updated_at=%s "
-                       "WHERE id=%s AND tenant_id=%s",
-                    (target, now, wf_id, row["tenant_id"]))
+    from services.runtime.workflow_versions import refresh_published_examples, set_published
+    with store._conn() as c:  # 'published' only via the ONE door (registry R-2)
+        pub = set_published(c.cursor(), wf_id, tenant_id=row["tenant_id"], actor=actor_sub,
+                            source="unarchive") if target == "published" else store._exec(
+            c, "UPDATE workflows SET status='draft', updated_at=NOW() "
+               "WHERE id=%s AND tenant_id=%s", (wf_id, row["tenant_id"]))
+    if target == "published":
+        refresh_published_examples(pub, store._conn)
     store.audit(event_type="workflow.unarchived", actor=actor_sub,
                 tenant_id=row["tenant_id"],
                 payload={"workflow_id": wf_id, "reason": clean_reason,

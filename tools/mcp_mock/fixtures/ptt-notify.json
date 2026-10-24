@@ -1,0 +1,104 @@
+{
+  "server_key": "ptt-notify",
+  "display_name": "PTT / Notify (SMS, ZNS, OTP) (mock)",
+  "_comment": "SYNTHETIC. Contract of the ptt-notify MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/ptt-notify/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "list_messages",
+      "description": "Tin SMS / ZNS / OTP đã gửi tới một SĐT trong khoảng ngày.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phone",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phone": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 20
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "channel": {
+            "enum": [
+              "sms",
+              "zns",
+              "otp"
+            ]
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "at",
+                "channel",
+                "template",
+                "status"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "channel": {
+                  "enum": [
+                    "sms",
+                    "zns",
+                    "otp"
+                  ]
+                },
+                "template": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "sent",
+                    "delivered",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "messages": [
+            {
+              "at": "2026-10-19T08:00:00+07:00",
+              "channel": "zns",
+              "template": "nhac_lich_tiem",
+              "status": "delivered"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

@@ -187,6 +187,8 @@ _EXPECTED_DEFAULTS = {
     "skill.deprecate": _ALL_VALID_ROLES,
     "skill.delete": _ALL_VALID_ROLES,
     "skill.unarchive": _ADMIN_ONLY,
+    # digital-worker-factory R-20: library-maintainer review (admin floor for now).
+    "skill.library.publish": _ADMIN_ONLY,
     # workflow.* / issue.* (T-28 · T-29) — process lifecycle + report-an-error.
     "workflow.read": _ALL_VALID_ROLES,
     "workflow.create": _ALL_VALID_ROLES,
@@ -230,6 +232,8 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 # v3 wave 1: restoring an archived skill/workflow and re-homing
                 # SOMEONE ELSE's process are admin-class (handoffs IR-S3 / IR-L1).
                 "skill.unarchive", "workflow.transfer_any", "workflow.unarchive",
+                # digital-worker-factory R-20: publishing a shared library definition.
+                "skill.library.publish",
                 # v3-device-execution O-1: retiring a lost laptop that belongs to
                 # someone else must stay reachable for IT, so platform.admin can
                 # never be matrix-removed from it (_device_permissions.py).

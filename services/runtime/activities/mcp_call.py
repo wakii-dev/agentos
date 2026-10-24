@@ -179,12 +179,15 @@ def _finish(
         "UPDATE tool_invocations SET status = ?, response_redacted = ?, "
         "error_reason = ?, latency_ms = ?, finished_at = NOW(), "
         "identity_kind = COALESCE(?, identity_kind), "
-        "identity_sub = COALESCE(?, identity_sub) "
+        "identity_sub = COALESCE(?, identity_sub), "
+        "credential_id = COALESCE(?, credential_id), skill_id = COALESCE(?, skill_id) "
         "WHERE idempotency_key = ?",
         (status,
          store._json(response_redacted) if response_redacted is not None else None,
          error_reason, latency_ms,
-         getattr(identity, "kind", None), getattr(identity, "sub", None), key),
+         getattr(identity, "kind", None), getattr(identity, "sub", None),
+         getattr(identity, "credential_id", None), getattr(identity, "skill_id", None),
+         key),
     )
 
 
@@ -308,6 +311,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 principal_token=principal_token, vault=vault,
                 worker_id=worker_id, principal_sub=principal_sub,
                 compiled_effects=inputs.get("compiled_effects"),
+                # skill_owner_secret: the SKILL USAGE whose owner credential is used.
+                run_id=run_id, usage_id=step_id,
             )
         except McpCallError as exc:
             _finish(store, connection, key=key, status="failed",
@@ -346,6 +351,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                      "identity_kind": getattr(outcome.identity, "kind", None),
                      "identity_sub": getattr(outcome.identity, "sub", None),
                      "service_grant_id": getattr(outcome.identity, "grant_id", None),
+                     # mcp-enabler T-5: who asked vs whose credential acted.
+                     "requester": principal_sub,
+                     "acting_as": getattr(outcome.identity, "sub", None),
+                     "credential_id": getattr(outcome.identity, "credential_id", None),
+                     "skill_id": getattr(outcome.identity, "skill_id", None),
+                     "token_strategy": outcome.policy.token_strategy,
                      "worker_id": worker_id,
                      "response": response_redacted},
         )

@@ -217,7 +217,8 @@ async def restore_workflow_version(
     Goes through ``workflow_versions.publish_version`` (the ONE insert path, which
     also computes the next semver) rather than a second INSERT here.
     """
-    from services.runtime.workflow_versions import PublishRefused, publish_version
+    from services.runtime.workflow_versions import (
+        PublishRefused, publish_version, refresh_published_examples, set_published)
     tenant_id, actor_sub, is_admin = _actor(p)
     store = _store()
     with _errors():
@@ -235,18 +236,16 @@ async def restore_workflow_version(
                     cur, wf_id, definition, published_by=actor_sub,
                     changelog=changelog, tenant_id=row["tenant_id"],
                     skill_refs=source.get("skill_refs"))
-            # The live row follows the restored definition, so the next run (and the
-            # editor) sees what was restored — otherwise the restore would be
-            # invisible outside the version list.
-            store._exec(
-                c,
-                "UPDATE workflows SET definition_json=%s, version=%s, "
-                "current_version_id=%s, status='published', published_at=%s, "
-                "updated_at=%s WHERE id=%s AND tenant_id=%s",
-                (store._json(definition if isinstance(definition, dict) else {}),
-                 out["version"], out["version_id"], now, now, wf_id, row["tenant_id"]))
+                # The live row follows the restored definition, so the next run (and
+                # the editor) sees what was restored. Registry R-2: the ONE door.
+                published = set_published(
+                    cur, wf_id, tenant_id=row["tenant_id"], version_id=out["version_id"],
+                    version=out["version"],
+                    definition=definition if isinstance(definition, dict) else {},
+                    actor=actor_sub, source="restore", published_at=now)
     except PublishRefused as exc:
         raise HTTPException(409, f"restore refused: {exc.reason}") from exc
+    refresh_published_examples(published, store._conn)
     store.audit(event_type="workflow.version_restored", actor=actor_sub,
                 tenant_id=row["tenant_id"],
                 payload={"workflow_id": wf_id,

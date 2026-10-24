@@ -62,7 +62,14 @@ def _check_url(url: str) -> str:
             or parts.username or parts.password or len(url) > _MAX_URL):
         raise CatalogError("invalid_base_url",
                            "Địa chỉ phải là URL http(s) đầy đủ, không kèm tài khoản/mật khẩu.")
-    return url
+    # R-12 (mcp-enabler): no private/loopback/link-local/metadata/IPv4-mapped target,
+    # https outside the cluster.
+    from .mcp_credentials_url import UnsafeMcpUrl, assert_safe_mcp_base_url
+
+    try:
+        return assert_safe_mcp_base_url(url)
+    except UnsafeMcpUrl as exc:
+        raise CatalogError(exc.code, str(exc)) from exc
 
 
 def _check(field: str, value: Any) -> Any:

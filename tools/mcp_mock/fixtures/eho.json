@@ -1,0 +1,53 @@
+{
+  "server_key": "eho",
+  "display_name": "EHO (mock)",
+  "_comment": "SYNTHETIC. Contract of the eho MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/eho/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "upload_content",
+      "description": "Nạp nội dung và tệp người nhận lên EHO (EHO tự gửi ở bước sau; ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "audience_ref",
+          "content_ref"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "audience_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "content_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "batch_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "batch_id": "EHO-MOCK-0001"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

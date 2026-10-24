@@ -1,9 +1,10 @@
-# mcp-mock — mock MCP servers (Inside / SSC) for Golden 2. In-cluster only.
+# mcp-mock — generic mock MCP servers (every tools/mcp_mock/fixtures/*.json). In-cluster only.
 # Build locally:  docker build -f tools/mcp_mock/Dockerfile -t mcp-mock:dev .
 # (build context = repo root, so the tools/ package is copied in.)
 #
-# ONE image serves BOTH mocks; which one is chosen by `--server <key>` at start
-# (see infra/kind/mcp-mocks.yaml). No env-var config, so there is nothing to drift.
+# ONE image serves every mock: `--server <key>` (one fixture) or `--server all` (every
+# fixture under /<key>/…), chosen at start (see infra/kind/mcp-mocks.yaml). No env-var
+# config, so there is nothing to drift.
 FROM harbor.frt.vn/frt/python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -24,8 +25,8 @@ RUN pip install --upgrade pip \
 COPY tools/__init__.py /app/tools/__init__.py
 COPY tools/mcp_mock /app/tools/mcp_mock
 
-# Build-time gate: every fixture must round-trip through mcp.types.Tool and both
-# JSON Schemas must be valid. An image that cannot construct its own tools fails
+# Build-time gate: every fixture must pass the contract check (tools/mcp_mock/contract.py)
+# and round-trip through mcp.types.Tool. An image that cannot construct its own tools fails
 # HERE rather than at the first golden step — and this is the only place the
 # Tool(**d) wrapping is exercised, since the SDK is absent from the main venv.
 RUN python -m tools.mcp_mock.server --selftest

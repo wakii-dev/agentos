@@ -1,0 +1,90 @@
+{
+  "server_key": "sharepoint",
+  "display_name": "SharePoint (M365 công ty) (mock)",
+  "_comment": "SYNTHETIC. Contract of the sharepoint MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/sharepoint/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "list_rows",
+      "description": "Đọc các dòng của một list hoặc file trên SharePoint từ một thời điểm (trả MinIO ref).",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "site",
+          "since"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "site": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "list": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "file_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "list"
+            ]
+          },
+          {
+            "required": [
+              "file_path"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "rows_ref",
+          "count",
+          "cv_file_refs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rows_ref": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cv_file_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "rows_ref": "minio://mock/sharepoint/rows-mock.csv",
+          "count": 3,
+          "cv_file_refs": [
+            "minio://mock/sharepoint/cv-mock-01.pdf"
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+"""Fixture contract checks + MCP wire projection — the pure half, no SDK (spec mcp-enabler R-2/R-3).
+
+One generic mock serves every ``fixtures/<server_key>.json``; adding a system is adding one
+file, never Python. So the file has to be checked as hard as code would be. ``validate_fixture``
+is that check. It runs in the Docker build (``server.py --selftest``) and in
+``services/tests/test_mcp_mock_fixtures.py``, and fails loudly on any break. A broken fixture
+must never reach a golden run as a "working" upstream.
+
+The rules are the agentos-mcps template contract
+(``connectors/agentos-mcps-template/sdk/agentos_mcp_sdk/contract.py``), because a real type-2
+server copies this file as its ``catalog.json`` (R-2). They are restated here, not imported:
+the template is its own repo and the services venv cannot import its SDK. The test pins the
+two together.
+
+``tool_annotations`` derives the MCP hints exactly as the template SDK does
+(``ToolSpec.annotations``), so ``conformance --strict`` judges mock and real server the same way.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+#: Same alphabets as the template contract + the conformance checker.
+TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+SERVER_KEY_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
+EFFECTS = ("read", "write")
+IDEMPOTENCY = ("none", "key", "run_step")
+DELEGATION_LEVELS = ("L0", "L1", "L2", "L3", "L4", "L5")
+#: A tool whose name starts with this is a DRY RUN ("chạy thử, KHÔNG ghi"). It must be a
+#: read: the mock then never records it as a mutation, and the platform gates it as a read.
+DRY_RUN_PREFIX = "check_"
+
+
+class FixtureContractError(ValueError):
+    """A fixture breaks the contract. The message names the server, the tool and the rule."""
+
+
+def _check_schema(schema: Any, where: str) -> None:
+    import jsonschema
+
+    if not isinstance(schema, dict) or schema.get("type") != "object":
+        raise FixtureContractError(f'{where}: must be a JSON Schema with "type": "object"')
+    try:
+        jsonschema.Draft202012Validator.check_schema(schema)
+    except jsonschema.SchemaError as exc:
+        raise FixtureContractError(f"{where}: invalid JSON Schema: {exc.message}") from exc
+
+
+#: Per-tool list of fixture MODES that deliberately violate ``output_schema`` (to drive the
+#: platform's "upstream answered garbage" branch). Declared, never inferred: an undeclared
+#: off-contract answer is a broken fixture. ``default`` can never be listed.
+OFF_CONTRACT_KEY = "off_contract_modes"
+
+
+def _canned_outputs(tool: dict[str, Any]) -> list[tuple[str, Any]]:
+    off = set(tool.get(OFF_CONTRACT_KEY) or [])
+    named = [(f"fixtures.{k}", v) for k, v in (tool.get("fixtures") or {}).items()
+             if k not in off]
+    over = [(f"fixture_overrides.{k}", v)
+            for k, v in (tool.get("fixture_overrides") or {}).items()]
+    return named + over
+
+
+def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -> None:
+    """Raise :class:`FixtureContractError` on the first contract break in one fixture."""
+    import jsonschema
+
+    key = data.get("server_key")
+    if not isinstance(key, str) or not SERVER_KEY_RE.match(key):
+        raise FixtureContractError(f"server_key {key!r} must match {SERVER_KEY_RE.pattern}")
+    if expected_key is not None and key != expected_key:
+        raise FixtureContractError(f"file {expected_key}.json declares server_key {key!r}")
+    tools = data.get("tools")
+    if not isinstance(tools, list) or not tools:
+        raise FixtureContractError(f"{key}: fixture has no tools")
+    seen: set[str] = set()
+    for tool in tools:
+        name = tool.get("name")
+        where = f"{key}.{name}"
+        if not isinstance(name, str) or not TOOL_NAME_RE.match(name):
+            raise FixtureContractError(f"{where}: name must match {TOOL_NAME_RE.pattern}")
+        if name in seen:
+            raise FixtureContractError(f"{where}: duplicate tool")
+        seen.add(name)
+        if len(str(tool.get("description") or "").strip()) < 10:
+            raise FixtureContractError(f"{where}: description must be ≥10 chars")
+        if tool.get("effects") not in EFFECTS:
+            raise FixtureContractError(f"{where}: effects must be one of {EFFECTS}")
+        if tool.get("idempotency") not in IDEMPOTENCY:
+            raise FixtureContractError(f"{where}: idempotency must be one of {IDEMPOTENCY}")
+        if tool.get("delegation_level") not in DELEGATION_LEVELS:
+            raise FixtureContractError(f"{where}: delegation_level must be one of "
+                                       f"{DELEGATION_LEVELS}")
+        if name.startswith(DRY_RUN_PREFIX) and tool["effects"] != "read":
+            raise FixtureContractError(f"{where}: a {DRY_RUN_PREFIX}* dry-run tool must be "
+                                       "effects=read (it never mutates)")
+        _check_schema(tool.get("input_schema"), f"{where}.input_schema")
+        if tool["input_schema"].get("additionalProperties") is not False:
+            raise FixtureContractError(f'{where}.input_schema: set "additionalProperties": false')
+        _check_schema(tool.get("output_schema"), f"{where}.output_schema")
+        by = tool.get("fixture_by_argument")
+        if by is not None and by not in (tool["input_schema"].get("properties") or {}):
+            raise FixtureContractError(f"{where}: fixture_by_argument {by!r} is not an input")
+        if "default" not in (tool.get("fixtures") or {}):
+            raise FixtureContractError(f"{where}: fixtures.default is required")
+        off = tool.get(OFF_CONTRACT_KEY) or []
+        if "default" in off or not set(off) <= set(tool["fixtures"]):
+            raise FixtureContractError(
+                f"{where}: {OFF_CONTRACT_KEY} must name existing non-default modes")
+        for label, output in _canned_outputs(tool):
+            try:
+                jsonschema.validate(output, tool["output_schema"])
+            except jsonschema.ValidationError as exc:
+                raise FixtureContractError(
+                    f"{where}: {label} violates output_schema: {exc.message}") from exc
+
+
+def tool_annotations(tool: dict[str, Any]) -> dict[str, bool]:
+    """MCP ``ToolAnnotations`` (camelCase wire form), every hint explicit — the template SDK rule."""
+    read = tool.get("effects") == "read"
+    return {
+        "readOnlyHint": read,
+        "destructiveHint": not read,
+        "idempotentHint": read or tool.get("idempotency") == "key",
+        "openWorldHint": True,
+    }
+
+
+def wire_tool(tool: dict[str, Any]) -> dict[str, Any]:
+    """One fixture tool as ``tools/list`` serves it on the MCP wire."""
+    return {"name": tool["name"], "description": tool["description"],
+            "inputSchema": tool["input_schema"], "outputSchema": tool["output_schema"],
+            "annotations": tool_annotations(tool)}
+
+
+def declares_audit_ref(tool: dict[str, Any]) -> bool:
+    """True when the tool's own output contract carries an ``audit_ref`` field."""
+    return "audit_ref" in ((tool.get("output_schema") or {}).get("properties") or {})
+
+
+__all__ = [
+    "DRY_RUN_PREFIX", "FixtureContractError", "declares_audit_ref", "tool_annotations",
+    "validate_fixture", "wire_tool",
+]

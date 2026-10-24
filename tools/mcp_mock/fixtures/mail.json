@@ -1,0 +1,156 @@
+{
+  "server_key": "mail",
+  "display_name": "Outlook / Mail công ty (mock)",
+  "_comment": "SYNTHETIC. Contract of the mail MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/mail/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "search_messages",
+      "description": "Tìm thư trong một hộp thư công ty theo truy vấn, từ một thời điểm.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "mailbox",
+          "query",
+          "since"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mailbox": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "subject",
+                "received_at",
+                "body_ref"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "received_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "body_ref": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "messages": [
+            {
+              "id": "MAIL-MOCK-0001",
+              "subject": "[Mẫu] Yêu cầu hỗ trợ đơn ORD-MOCK-0001",
+              "received_at": "2026-10-20T08:00:00+07:00",
+              "body_ref": "minio://mock/mail/MAIL-MOCK-0001.eml"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "send_mail",
+      "description": "Gửi thư theo mẫu từ hộp thư công ty (file có PII gửi bằng link có kiểm quyền).",
+      "effects": "write",
+      "delegation_level": "L2",
+      "idempotency": "run_step",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "to",
+          "subject",
+          "body_ref"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "maxLength": 254
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "body_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "maxItems": 10
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "message_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "message_id": "MSG-MOCK-0001"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

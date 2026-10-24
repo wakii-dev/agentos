@@ -21,7 +21,7 @@ those, the REAL control is ownership plus tenant isolation, enforced per row in
 ever reads what is shared with them and only ever writes what they own. Narrowing
 any of these to a role subset is a matrix edit (no redeploy), not a code change.
 
-Two entries are deliberately NOT open:
+Three entries are deliberately NOT open:
 
 ``skill.publish_wide``
     the approver half of SDD §1.4 — publishing at ``department`` scope and wider, or
@@ -29,6 +29,8 @@ Two entries are deliberately NOT open:
     approver tuple at the call site, which is the drift the registry exists to stop.
 ``skill.unarchive``
     admin-class with the un-removable admin floor ("archived → published | admin").
+``skill.library.publish``
+    the skill-library maintainer review of a shared definition (factory R-20).
 """
 from __future__ import annotations
 
@@ -66,6 +68,12 @@ SKILL_PERMISSION_SPECS: tuple[SkillPermissionSpec, ...] = (
     SkillPermissionSpec("skill.publish_wide",
                         "Duyệt publish kỹ năng ở phạm vi bộ phận/tenant hoặc L≥3",
                         roles=APPROVER_ROLES),
+    # Factory R-20: review of a shared LIBRARY definition (visibility 'ho'). Admin
+    # floor; the realm role ``skill.library.maintainer`` joins this default once it
+    # exists in VALID_ROLES + both realm files (handoff IR, A-lib stage 0A).
+    SkillPermissionSpec("skill.library.publish",
+                        "Duyệt publish định nghĩa kỹ năng thư viện dùng chung",
+                        roles=ADMIN_ONLY, admin_floor=True),
     SkillPermissionSpec("skill.deprecate", "Thu hồi / lưu trữ kỹ năng mình sở hữu",
                         open_to_all=True),
     SkillPermissionSpec("skill.delete", "Xoá bản nháp kỹ năng mình sở hữu",

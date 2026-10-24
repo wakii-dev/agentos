@@ -1,0 +1,116 @@
+{
+  "server_key": "doc-library",
+  "display_name": "Tailieu (thư viện tài liệu nội bộ) (mock)",
+  "_comment": "SYNTHETIC. Contract of the doc-library MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/doc-library/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "get_user_access",
+      "description": "Trạng thái tài khoản và nhóm quyền của người dùng trên thư viện tài liệu.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "account_status",
+          "groups"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "account_status": {
+            "enum": [
+              "active",
+              "inactive",
+              "not_found"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "account_status": "active",
+          "groups": [
+            "doc-readers"
+          ]
+        },
+        "__not_found__": {
+          "account_status": "not_found",
+          "groups": []
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "grant_user_access",
+      "description": "Thêm người dùng vào một nhóm quyền trên thư viện tài liệu (ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "username",
+          "group"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "granted",
+          "audit_ref"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "granted": {
+            "type": "boolean"
+          },
+          "audit_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "granted": true,
+          "audit_ref": "AUD-MOCK-PLACEHOLDER"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

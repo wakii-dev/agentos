@@ -1,0 +1,71 @@
+{
+  "server_key": "pim",
+  "display_name": "PIM (thu hộ / thẻ nạp) (mock)",
+  "_comment": "SYNTHETIC. Contract of the pim MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/pim/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "get_transaction",
+      "description": "Giao dịch thu hộ / thẻ nạp của một đơn trên PIM.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "order_code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "order_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "type",
+          "amount",
+          "status",
+          "partner_ref"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "bill_collection",
+              "topup_card"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "enum": [
+              "success",
+              "failed",
+              "pending",
+              "refunded"
+            ]
+          },
+          "partner_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "type": "bill_collection",
+          "amount": 350000,
+          "status": "success",
+          "partner_ref": "DT-MOCK-0001"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

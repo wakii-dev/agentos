@@ -1,8 +1,9 @@
-"""Mock MCP server (Inside / SSC) — the SDK half.
+"""Generic mock MCP server — the SDK half (spec mcp-enabler R-3, T-1).
 
-Runs ONE mock server per process, chosen by ``--server <key>`` (a fixture name in
-``fixtures/``). Two Deployments of the same image therefore give us ``inside`` and
-``ssc`` without a second image or any env-var config.
+``--server <key>`` serves ONE fixture from ``fixtures/`` (the Golden-2 Inside / SSC
+Deployments). ``--server all`` serves EVERY fixture from one process, each under its own
+prefix: ``/<key>/mcp``, ``/<key>/tools/{tool}``, ``/<key>/__stats`` … with state kept
+per server (one Deployment on kind instead of 30+ pods). Same image, no env-var config.
 
 Everything it serves comes from the tracked fixture via the pure sibling module
 (``tools/mcp_mock/__init__.py``), so the descriptors here, the schemas the seed
@@ -21,11 +22,23 @@ ROUTES
 ``ANY  /mcp``                the REAL MCP streamable-HTTP app, built with the SDK's
                              lowlevel ``Server`` (``on_list_tools`` / ``on_call_tool``).
 
+In ``--server all`` every route above sits under ``/<key>``; ``GET /healthz`` and
+``GET /__stats`` at the root cover all servers.
+
+Writes: a write tool honours ``Idempotency-Key`` (header on ``/tools``, ``_meta`` key on
+``/mcp``) and every write that runs gets an ``audit_ref`` — in the output when the tool's
+contract declares it, always in ``_meta["io.agentos/audit-ref"]`` / ``X-Mock-Audit-Ref``.
+Reads, incl. ``check_*`` dry runs, never mutate (``run_call`` in ``__init__.py``).
+
+Errors follow the agentos-mcps contract so ``conformance --strict`` passes on the mock:
+unknown tool → JSON-RPC -32602; bad arguments → ``isError`` + ``_meta["io.agentos/error"]``
+``invalid_arguments``; no bearer on ``/mcp`` → 401 + ``WWW-Authenticate: Bearer``.
+
 Why both ``/tools/{tool}`` and ``/mcp``: AD-1 scopes the MCP *transport* biên to a
 later slice of T-16, so the platform speaks plain HTTP for now — but G-06 requires
 the mock to be a real MCP server, and standing it up now means the transport slice
 has a genuine peer to talk to instead of a newly-written one. Both paths share
-``_run_tool``, so the two can never answer differently.
+``run_call``, so the two can never answer differently.
 
 SDK facts, verified against mcp 2.3.0 on 2026-10-16 (not copied from the SDD,
 which describes a v1 API that no longer exists):
@@ -47,14 +60,17 @@ and must never be reachable from outside the cluster.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import sys
 
 import jsonschema
+from mcp import MCPError
 from mcp.server import Server, ServerRequestContext
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import (
+    INVALID_PARAMS,
     CallToolRequestParams,
     CallToolResult,
     ListToolsResult,
@@ -63,6 +79,7 @@ from mcp.types import (
     Tool,
     ToolAnnotations,
 )
+from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -71,24 +88,36 @@ from . import (
     MockFixtureError,
     MockState,
     load_fixture,
-    resolve_output,
+    run_call,
     seed_rows,
     server_keys,
     tool_descriptors,
-    validate_arguments,
+    validate_server,
 )
+from .contract import FixtureContractError
+from .contract import tool_annotations as _wire_annotations
 
 logger = logging.getLogger("mcp_mock.server")
 
-STATE = MockState()
+#: One state per server, so ``--server all`` never mixes two servers' counters.
+STATES: dict[str, MockState] = {}
 #: Same value as ``services/runtime/tools/mcp_wire.IDEMPOTENCY_META_KEY`` (test-pinned).
 IDEMPOTENCY_META_KEY = "io.agentos/idempotency-key"
+#: Where a write's audit reference travels on the MCP wire (and ``X-Mock-Audit-Ref`` on HTTP).
+AUDIT_META_KEY = "io.agentos/audit-ref"
+#: Same as the agentos-mcps contract (``agentos_mcp_sdk.contract.ERROR_META_KEY``).
+ERROR_META_KEY = "io.agentos/error"
+
+
+def state_of(server_key: str) -> MockState:
+    return STATES.setdefault(server_key, MockState(server_key))
 
 
 def _problem(status: int, detail: str, *, code: str) -> JSONResponse:
     """A machine-readable error. ``code`` is the stable field a test asserts on;
     ``detail`` is for a human reading the pod log."""
-    return JSONResponse({"error": code, "detail": detail}, status_code=status)
+    headers = {"WWW-Authenticate": 'Bearer realm="mcp"'} if status == 401 else None
+    return JSONResponse({"error": code, "detail": detail}, status_code=status, headers=headers)
 
 
 def _require_bearer(request: Request) -> str | None:
@@ -98,8 +127,7 @@ def _require_bearer(request: Request) -> str | None:
     platform's user-token passthrough observable: ``/tools/*`` refuses a call with
     no ``Authorization`` header, so a regression that silently dropped the user's
     identity (and fell back to a service identity) fails the golden run instead of
-    passing it. The assumption that the real Inside/SSC accept a user token
-    remains UNVERIFIED pending the company SSO metadata (OQ-8).
+    passing it. Whether each real system accepts that token stays an open swap item.
     """
     header = request.headers.get("authorization") or ""
     scheme, _, token = header.partition(" ")
@@ -108,36 +136,13 @@ def _require_bearer(request: Request) -> str | None:
     return token.strip()
 
 
-def _run_tool(
-    server_key: str, tool_name: str, arguments: dict, *, idempotency_key: str | None,
-) -> tuple[dict, bool]:
-    """Validate → (maybe replay) → produce the canned output.
-
-    Returns ``(output, replayed)``. ``replayed`` is True when an
-    ``Idempotency-Key`` we have already answered short-circuited the call — in
-    which case the counter is NOT bumped, which is precisely what golden step b14
-    asserts ("same ticket_id, counter +0").
-
-    Shared by the plain-HTTP route and the MCP ``on_call_tool`` handler so the two
-    transports can never diverge.
-    """
-    validate_arguments(server_key, tool_name, arguments)
-    replayed = STATE.replay(idempotency_key)
-    if replayed is not None:
-        logger.info(
-            "replay %s.%s via Idempotency-Key (no new side effect)",
-            server_key, tool_name)
-        return replayed, True
-    output = resolve_output(
-        server_key, tool_name, arguments,
-        mode=STATE.mode_of(f"{server_key}.{tool_name}"))
-    STATE.record_call(server_key, tool_name)
-    STATE.remember(idempotency_key, output)
-    return output, False
+def _tool_error(code: str, message: str) -> CallToolResult:
+    return CallToolResult(content=[TextContent(type="text", text=message)], is_error=True,
+                          _meta={ERROR_META_KEY: {"code": code, "retryable": False}})
 
 
 def _build_routes(server_key: str) -> list[Route]:
-    """The plain-HTTP routes, closed over the server this process serves."""
+    """The plain-HTTP routes, closed over the server they serve."""
 
     async def healthz(_request: Request) -> JSONResponse:
         return JSONResponse({"status": "ok", "server": server_key})
@@ -155,18 +160,19 @@ def _build_routes(server_key: str) -> list[Route]:
         if not isinstance(payload, dict):
             return _problem(400, "body must be a JSON object", code="bad_json")
         try:
-            output, replayed = _run_tool(
-                server_key, tool_name, payload,
-                idempotency_key=request.headers.get("idempotency-key"))
+            outcome = run_call(state_of(server_key), server_key, tool_name, payload,
+                               idempotency_key=request.headers.get("idempotency-key"))
         except MockFixtureError as exc:
             return _problem(404, str(exc), code="unknown_tool")
         except jsonschema.ValidationError as exc:
             return _problem(422, exc.message, code="schema_violation")
-        headers = {"X-Mock-Replayed": "1"} if replayed else {}
-        return JSONResponse(output, headers=headers)
+        headers = {"X-Mock-Replayed": "1"} if outcome.replayed else {}
+        if outcome.audit_ref:
+            headers["X-Mock-Audit-Ref"] = outcome.audit_ref
+        return JSONResponse(outcome.output, headers=headers)
 
     async def stats(_request: Request) -> JSONResponse:
-        return JSONResponse({"server": server_key, **STATE.stats()})
+        return JSONResponse({"server": server_key, **state_of(server_key).stats()})
 
     async def set_fixture(request: Request) -> JSONResponse:
         try:
@@ -176,17 +182,18 @@ def _build_routes(server_key: str) -> list[Route]:
         if not isinstance(payload, dict) or not payload:
             return _problem(
                 400, 'expected {"<server>.<tool>": "<mode>"}', code="bad_request")
+        state = state_of(server_key)
         try:
             for qualified, mode in payload.items():
-                STATE.set_mode(str(qualified), str(mode))
+                state.set_mode(str(qualified), str(mode))
         except MockFixtureError as exc:
             # Fail LOUD on an unknown mode: silently keeping the happy-path
             # fixture would make a negative-branch assertion pass vacuously.
             return _problem(422, str(exc), code="unknown_fixture_mode")
-        return JSONResponse({"ok": True, "modes": STATE.stats()["modes"]})
+        return JSONResponse({"ok": True, "modes": state.stats()["modes"]})
 
     async def reset(_request: Request) -> JSONResponse:
-        STATE.reset()
+        state_of(server_key).reset()
         return JSONResponse({"ok": True})
 
     return [
@@ -199,22 +206,20 @@ def _build_routes(server_key: str) -> list[Route]:
 
 
 def tool_annotations(server_key: str) -> dict[str, ToolAnnotations]:
-    """MCP ``ToolAnnotations`` per tool, derived from the fixture's ``effects``.
-
-    A ``read`` tool is published ``readOnlyHint=true, destructiveHint=false``; a
-    ``write`` tool ``readOnlyHint=false, destructiveHint=true``. This is what lets the
-    platform's catalog refresh (spec mcp-enablement R-2) label a tool from what the
-    server says instead of from a hand-copied pack — the label still stays untrusted
-    and admin-overridable on the platform side.
-    """
+    """MCP ``ToolAnnotations`` per tool, every hint explicit, derived from the fixture's
+    ``effects`` + ``idempotency`` by the SAME rule as the agentos-mcps SDK
+    (``contract.tool_annotations``). This lets the catalog refresh (mcp-enablement R-2)
+    label a tool from what the server says; the label stays admin-overridable."""
     out: dict[str, ToolAnnotations] = {}
     for tool in load_fixture(server_key)["tools"]:
-        read = tool.get("effects") == "read"
-        out[tool["name"]] = ToolAnnotations(read_only_hint=read, destructive_hint=not read)
+        ann = _wire_annotations(tool)
+        out[tool["name"]] = ToolAnnotations(
+            read_only_hint=ann["readOnlyHint"], destructive_hint=ann["destructiveHint"],
+            idempotent_hint=ann["idempotentHint"], open_world_hint=ann["openWorldHint"])
     return out
 
 
-def require_bearer_on_mcp(app):
+def require_bearer_on_mcp(app, path_prefix: str = "/mcp"):
     """ASGI wrapper: ``/mcp`` refuses a request without ``Authorization: Bearer``.
 
     Same contract as ``/tools/*`` (``_require_bearer``): the mock never VERIFIES the
@@ -224,7 +229,7 @@ def require_bearer_on_mcp(app):
     """
 
     async def wrapped(scope, receive, send):
-        if scope.get("type") == "http" and scope.get("path", "").startswith("/mcp"):
+        if scope.get("type") == "http" and scope.get("path", "").startswith(path_prefix):
             headers = dict(scope.get("headers") or [])
             scheme, _, token = headers.get(b"authorization", b"").decode(
                 "latin-1").partition(" ")
@@ -239,11 +244,12 @@ def require_bearer_on_mcp(app):
     return wrapped
 
 
-def build_app(server_key: str):
-    """The Starlette ASGI app: the SDK's streamable-HTTP MCP app at ``/mcp`` plus
-    the plain-HTTP routes mounted alongside it."""
+def build_app(server_key: str) -> Starlette:
+    """One server's Starlette ASGI app: the SDK's streamable-HTTP MCP app at ``/mcp``
+    plus the plain-HTTP routes mounted alongside it (NOT bearer-wrapped; see ``serve``)."""
     descriptors = tool_descriptors(server_key)
     annotations = tool_annotations(server_key)
+    known = {d["name"] for d in descriptors}
 
     async def handle_list_tools(
         _ctx: ServerRequestContext, _params: PaginatedRequestParams | None,
@@ -256,21 +262,25 @@ def build_app(server_key: str):
     async def handle_call_tool(
         _ctx: ServerRequestContext, params: CallToolRequestParams,
     ) -> CallToolResult:
+        if params.name not in known:
+            raise MCPError(INVALID_PARAMS, f"Unknown tool: {params.name}")
         try:
             # The gateway path carries the key in ``_meta`` (no HTTP header reaches
             # the target): ``mcp_wire.IDEMPOTENCY_META_KEY``, pinned by the contract test.
-            output, _replayed = _run_tool(
-                server_key, params.name, dict(params.arguments or {}),
+            outcome = run_call(
+                state_of(server_key), server_key, params.name, dict(params.arguments or {}),
                 idempotency_key=(params.meta or {}).get(IDEMPOTENCY_META_KEY))
-        except (MockFixtureError, jsonschema.ValidationError) as exc:
-            message = getattr(exc, "message", str(exc))
-            return CallToolResult(
-                content=[TextContent(type="text", text=message)], is_error=True)
+        except jsonschema.ValidationError as exc:
+            return _tool_error("invalid_arguments", f"Tham số không hợp lệ: {exc.message}")
+        except MockFixtureError as exc:
+            logger.error("fixture error %s.%s: %s", server_key, params.name, exc)
+            return _tool_error("internal", "Lỗi nội bộ của máy chủ mock.")
         return CallToolResult(
             content=[TextContent(
-                type="text", text=json.dumps(output, ensure_ascii=False))],
-            structured_content=output,
+                type="text", text=json.dumps(outcome.output, ensure_ascii=False))],
+            structured_content=outcome.output,
             is_error=False,
+            _meta={AUDIT_META_KEY: outcome.audit_ref} if outcome.audit_ref else None,
         )
 
     server = Server(
@@ -278,7 +288,7 @@ def build_app(server_key: str):
         on_list_tools=handle_list_tools,
         on_call_tool=handle_call_tool,
     )
-    app = server.streamable_http_app(
+    return server.streamable_http_app(
         streamable_http_path="/mcp",
         json_response=True,
         stateless_http=True,
@@ -290,19 +300,67 @@ def build_app(server_key: str):
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=False),
     )
-    return app
+
+
+def build_all_app(keys: tuple[str, ...] | None = None):
+    """``--server all``: every fixture behind ``/<key>/…`` in ONE process.
+
+    Each server keeps its own SDK app (own ``tools/list``) and its own ``MockState``.
+    A small dispatcher strips the ``/<key>`` prefix, so each sub-app sees the same
+    paths as in single-server mode (``/mcp``, ``/__stats`` …) and the bearer wrapper
+    applies unchanged. The sub-apps' lifespans (the SDK session manager's task group,
+    required even when stateless) all run inside the root app's lifespan.
+    """
+    keys = keys or server_keys()
+    apps = {key: build_app(key) for key in keys}
+    wrapped = {key: require_bearer_on_mcp(app) for key, app in apps.items()}
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_root):
+        async with contextlib.AsyncExitStack() as stack:
+            for app in apps.values():
+                await stack.enter_async_context(app.router.lifespan_context(app))
+            yield
+
+    async def healthz(_request: Request) -> JSONResponse:
+        return JSONResponse({"status": "ok", "servers": list(keys)})
+
+    async def stats(_request: Request) -> JSONResponse:
+        return JSONResponse({key: state_of(key).stats() for key in keys})
+
+    root = Starlette(routes=[Route("/healthz", healthz, methods=["GET"]),
+                             Route("/__stats", stats, methods=["GET"])],
+                     lifespan=lifespan)
+
+    async def dispatch(scope, receive, send):
+        if scope.get("type") in ("http", "websocket"):
+            path = scope.get("path", "")
+            key, sep, rest = path.lstrip("/").partition("/")
+            if key in wrapped:
+                rest_path = "/" + rest if sep else "/"
+                sub = dict(scope, path=rest_path, raw_path=rest_path.encode("latin-1"))
+                await wrapped[key](sub, receive, send)
+                return
+        await root(scope, receive, send)
+
+    return dispatch
 
 
 def selftest() -> int:
-    """Prove the fixture → SDK wrapping round-trips, for EVERY mock server.
+    """Prove every fixture meets the contract and round-trips through the SDK.
 
-    Run inside the Docker build (``RUN python -m mcp_mock.server --selftest``), so
+    Run inside the Docker build (``RUN python -m tools.mcp_mock.server --selftest``), so
     an image that cannot construct its own tools fails at build time rather than
     at the first golden step. This is also the only place the ``Tool(**d)``
     wrapping is exercised, because the SDK is deliberately absent from the main
     virtualenv (see the package docstring).
     """
     for key in server_keys():
+        try:
+            validate_server(key)
+        except FixtureContractError as exc:
+            print(f"FAIL {key}: {exc}", file=sys.stderr)
+            return 1
         descriptors = tool_descriptors(key)
         rows = seed_rows(key)
         tools = [Tool(**d) for d in descriptors]
@@ -316,10 +374,10 @@ def selftest() -> int:
                         f"FAIL {key}.{tool.name}: field {field!r} did not round-trip "
                         f"through mcp.types.Tool", file=sys.stderr)
                     return 1
-            jsonschema.Draft202012Validator.check_schema(descriptor["input_schema"])
-            jsonschema.Draft202012Validator.check_schema(descriptor["output_schema"])
         build_app(key)
         print(f"selftest OK: {key} — {len(tools)} tools, {len(rows)} seed rows")
+    build_all_app()
+    print(f"selftest OK: all — {len(server_keys())} servers in one process")
     return 0
 
 
@@ -328,7 +386,7 @@ def main(argv: list[str] | None = None) -> int:
     # CLI rather than env on purpose: an explicit `args:` in the manifest is
     # easier to read than an env var, and it keeps this file clear of the
     # os.environ reads the code-health guardrail blocks outside config modules.
-    parser.add_argument("--server", help="fixture key to serve (e.g. inside, ssc)")
+    parser.add_argument("--server", help="fixture key to serve (e.g. inside, ssc), or 'all'")
     parser.add_argument("--host", default="0.0.0.0")  # noqa: S104 - in-cluster mock
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--selftest", action="store_true",
@@ -340,17 +398,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.selftest:
         return selftest()
     if not args.server:
-        parser.error("--server is required (one of: " + ", ".join(server_keys()) + ")")
-    if args.server not in server_keys():
+        parser.error("--server is required (all, or one of: " + ", ".join(server_keys()) + ")")
+    if args.server != "all" and args.server not in server_keys():
         parser.error(
-            f"unknown server {args.server!r}; have: {', '.join(server_keys())}")
+            f"unknown server {args.server!r}; have: all, {', '.join(server_keys())}")
 
     import uvicorn
 
-    logger.info("mock MCP server %r listening on %s:%d",
-                args.server, args.host, args.port)
-    uvicorn.run(require_bearer_on_mcp(build_app(args.server)), host=args.host, port=args.port,
-                log_level="info")
+    app = (build_all_app() if args.server == "all"
+           else require_bearer_on_mcp(build_app(args.server)))
+    logger.info("mock MCP server %r listening on %s:%d", args.server, args.host, args.port)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
 
 

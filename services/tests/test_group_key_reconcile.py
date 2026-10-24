@@ -237,11 +237,29 @@ class TestContractGateGroupingGuard:
 
 
 class _FakeConn:
+    def __init__(self, store=None):
+        self._store = store
+
     def __enter__(self):
         return self
 
     def __exit__(self, *a):
         return False
+
+    def cursor(self):
+        """``workflow_versions.set_published`` (registry R-2) writes via a cursor."""
+        return _FakeCursor(self._store)
+
+
+class _FakeCursor:
+    rowcount = 1
+
+    def __init__(self, store):
+        self._store = store
+
+    def execute(self, sql, params=()):
+        if self._store is not None:
+            self._store.calls.append((sql, params))
 
 
 class _RecordingStore:
@@ -251,7 +269,7 @@ class _RecordingStore:
         self.calls: list[tuple[str, tuple]] = []
 
     def _conn(self):
-        return _FakeConn()
+        return _FakeConn(self)
 
     def _exec(self, conn, sql, params=()):
         self.calls.append((sql, params))

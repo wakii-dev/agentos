@@ -436,3 +436,20 @@ def test_a_pack_whose_worker_breaks_the_naming_rule_is_refused(store):
     pack["worker"]["display_name"] = "Trợ lý lấy dữ liệu trên máy"
     with pytest.raises(PackValidationError, match="persona naming rule"):
         seed_worker_pack(store, pack, tenant_id=TENANT)
+
+
+# ── pack v2 (digital-worker-factory T-1): same loader, seed twice ─────────────
+
+
+def test_a_v2_pack_with_library_usages_seeds_twice_idempotently(store):
+    """``workflows[]`` + ``skill_ref`` usages: the second install is a no-op (same
+    summary, no new version rows), exactly like a v1 pack."""
+    from services.tests._dwf_lib_support import install_library, worker_pack_v2
+
+    install_library(store)
+    first = seed_worker_pack(store, worker_pack_v2(), tenant_id=TENANT)
+    second = seed_worker_pack(store, worker_pack_v2(), tenant_id=TENANT)
+    assert first == second
+    assert first["workflow_ids"] == ["wf_dwf_lib_main", "wf_dwf_lib_second"]
+    assert _count(store, "workflow_versions", "WHERE workflow_id LIKE ?",
+                  ("wf_dwf_lib_%",)) == 2

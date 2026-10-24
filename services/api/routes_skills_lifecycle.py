@@ -139,7 +139,8 @@ async def publish_skill(
     with skill_errors():
         result = lifecycle.publish_skill(
             store, tenant_id, skill_id, version=body.version, actor_sub=actor_sub,
-            visibility=body.visibility, is_admin=is_admin, is_approver=is_approver)
+            visibility=body.visibility, is_admin=is_admin, is_approver=is_approver,
+            is_library_maintainer=has_skill_permission(p, "skill.library.publish"))
     return _ack(result)
 
 

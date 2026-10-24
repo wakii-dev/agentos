@@ -80,6 +80,12 @@ MCP_CALL_ERRORS = Counter(
     "MCP tool call failures",
     ["server", "tool", "reason"],
 )
+#: mcp-enabler T-5. Bounded labels only (never a subject, credential id or value).
+MCP_CALLS_BY_STRATEGY = Counter(
+    "agentos_mcp_calls_total",
+    "MCP tool calls by token strategy and outcome",
+    ["server", "token_strategy", "outcome"],
+)
 
 
 class McpCallError(Exception):
@@ -107,6 +113,8 @@ class CallIdentity:
     ``kind='service'`` — the platform's service identity, unlocked by ONE live
     ``worker_service_grants`` row; ``sub`` is then the human ACCOUNTABLE for that
     licence, which is the only answer that makes an unattended call attributable.
+    ``kind='owner'`` — ``skill_owner_secret`` (``mcp_credentials_call``): the owner's
+    credential bound to THIS skill usage, in ``headers``; ``sub`` = acting_as.
 
     ``token`` is a LIVE credential and is excluded from ``repr`` on purpose: this
     object is attached to the returned :class:`McpCallOutcome`, so a dataclass repr
@@ -120,6 +128,9 @@ class CallIdentity:
     sub: str | None = None
     grant_id: str | None = None
     token: str = field(default="", repr=False)
+    credential_id: str | None = None
+    skill_id: str | None = None
+    headers: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True)
@@ -178,6 +189,7 @@ def _validate(payload: Any, schema: dict, *, what: str) -> None:
 async def _resolve_token(
     policy: McpToolPolicy, *, principal_token: str | None, vault: Any,
     worker_id: str | None, conn: Any = None, principal_sub: str | None = None,
+    usage: dict[str, Any] | None = None,
 ) -> CallIdentity:
     """The credential to present, per the server's ``token_strategy``.
 
@@ -242,6 +254,11 @@ async def _resolve_token(
                 reason="auth")
         return CallIdentity(kind="service", sub=grant.accountable_sub,
                             grant_id=grant.id, token=secret)
+    if policy.token_strategy == "skill_owner_secret":
+        from .mcp_credentials_call import resolve_owner_identity
+        return resolve_owner_identity(
+            policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
+            conn=conn, usage=usage or {})
     raise McpCallError(
         f"Chiến lược xác thực không hỗ trợ: {policy.token_strategy!r}", reason="policy")
 
@@ -270,7 +287,7 @@ def _map_fetch_error(exc: Exception) -> McpCallError:
 
 async def _post_tool_call(
     url: str, *, payload: dict, token: str, timeout_s: int,
-    idempotency_key: str | None,
+    idempotency_key: str | None, extra_headers: dict[str, str] | None = None,
 ) -> tuple[int, bytes]:
     """ONE bounded, SSRF-pinned POST through the shared gateway. The only outbound
     network call in this module — swap this body to speak MCP ``tools/call`` when
@@ -281,10 +298,12 @@ async def _post_tool_call(
 
     host = _host_of(url)
     headers = {
-        "Authorization": f"Bearer {token}",
+        **(extra_headers or {}),  # allow-listed names; transport keys below win
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     if idempotency_key:
         headers["Idempotency-Key"] = idempotency_key
     policy = HttpFetchPolicy(
@@ -324,7 +343,7 @@ def _parse_output(body: bytes, policy: McpToolPolicy) -> dict[str, Any]:
 
 async def _dial(
     policy: McpToolPolicy, arguments: dict[str, Any], *, token: str,
-    idempotency_key: str | None,
+    idempotency_key: str | None, extra_headers: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], int]:
     """The ONE network step of a call, on the configured wire path. Returns
     ``(output, status_code)``. Fail-LOUD: ``gateway`` with no gateway URL is a
@@ -352,7 +371,8 @@ async def _dial(
                 output = await mcp_wire.call_tool(
                     endpoint, mcp_wire.gateway_tool_name(policy.server_key, policy.tool_name),
                     arguments, token=token, timeout_s=policy.timeout_s,
-                    repeatable=repeatable, idempotency_key=idempotency_key)
+                    repeatable=repeatable, idempotency_key=idempotency_key,
+                    extra_headers=extra_headers)
                 return output, 200
             except McpCallError as exc:
                 if not (exc.retryable and repeatable) or attempt == attempts - 1:
@@ -361,7 +381,7 @@ async def _dial(
     url = tool_url(policy.base_url, policy.tool_name)
     status, body = await _post_tool_call(
         url, payload=arguments, token=token, timeout_s=policy.timeout_s,
-        idempotency_key=idempotency_key,
+        idempotency_key=idempotency_key, extra_headers=extra_headers,
     )
     if status >= 400:
         raise McpCallError(
@@ -382,6 +402,9 @@ async def call_tool(
     worker_id: str | None = None,
     principal_sub: str | None = None,
     compiled_effects: str | None = None,
+    run_id: str | None = None,
+    usage_id: str | None = None,
+    workflow_id: str | None = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output.
 
@@ -389,6 +412,9 @@ async def call_tool(
     runnable (``mcp_step`` stamps it; the R-5 gate ran on it). A step compiled as a READ
     whose tool the catalog NOW says writes is refused here (``not_permitted``) — the
     approval-ancestor proof was made for a read, so it does not cover this write.
+
+    ``run_id`` / ``usage_id`` (step id) / ``workflow_id`` name the SKILL USAGE whose
+    owner credential a ``skill_owner_secret`` server needs (ignored otherwise).
 
     Ordering is the contract (ADR-0053): policy BEFORE schema BEFORE credential
     BEFORE network. A refusal therefore never performs a side effect, and a
@@ -424,12 +450,23 @@ async def call_tool(
         _validate(arguments, policy.input_schema, what="Tham số đầu vào")
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
-            conn=conn, principal_sub=principal_sub)
-        output, status = await _dial(
-            policy, arguments, token=identity.token, idempotency_key=idempotency_key)
+            conn=conn, principal_sub=principal_sub,
+            usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id})
+        try:
+            output, status = await _dial(
+                policy, arguments, token=identity.token, idempotency_key=idempotency_key,
+                extra_headers=identity.headers or None)
+        except McpCallError as exc:  # R-12: an echoed credential is masked
+            from .mcp_credentials_call import scrub_secrets
+            masked = scrub_secrets(exc, identity)
+            if masked is exc:
+                raise
+            raise masked from None
         if policy.output_schema:
             _validate(output, policy.output_schema, what="Kết quả trả về")
     except McpCallError as exc:
+        MCP_CALLS_BY_STRATEGY.labels(policy.server_key, policy.token_strategy,
+                                     exc.reason).inc()
         MCP_CALL_ERRORS.labels(*labels, exc.reason).inc()
         MCP_CALL_SECONDS.labels(*labels).observe(time.monotonic() - started)
         logger.warning(
@@ -442,6 +479,7 @@ async def call_tool(
     # CUMULATIVE sum for the label pair, not this call's latency.)
     elapsed = time.monotonic() - started
     MCP_CALL_SECONDS.labels(*labels).observe(elapsed)
+    MCP_CALLS_BY_STRATEGY.labels(policy.server_key, policy.token_strategy, "ok").inc()
     return McpCallOutcome(
         output=output, status_code=status, latency_ms=int(elapsed * 1000),
         policy=policy, identity=identity)
@@ -451,6 +489,7 @@ __all__ = [
     "CALL_REASONS",
     "MCP_CALL_ERRORS",
     "MCP_CALL_SECONDS",
+    "MCP_CALLS_BY_STRATEGY",
     "MCP_RESPONSE_MAX_BYTES",
     "MCP_TIMEOUT_DEFAULT_S",
     "CallIdentity",

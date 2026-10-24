@@ -476,7 +476,7 @@ def activate_workflow(
                 domain,
                 supervisor,
                 store._json(definition),
-                "published",  # enum_values.workflows.status
+                "tested",  # → 'published' only via set_published below (registry R-2)
 
                 # created_by = the actual creator, from the caller's JWT (``p.username``).
                 # ``supervisor`` is the hand-entered "người giám sát" (may be blank or a
@@ -496,6 +496,9 @@ def activate_workflow(
             f"tenant_id) VALUES (?, ?, ?, ?, ?, ?, {inherited_tenant_sql('workflows', 'id')})",
             (ver_id, workflow_id, "1.0.0", store._json(definition), supervisor, ts, *inherited_tenant_params(tenant_id, workflow_id)),
         )
+        from services.runtime.workflow_versions import set_published
+        set_published(conn.cursor(), workflow_id, tenant_id=tenant_id or None, published_at=ts,
+                      actor=created_by or supervisor, source="teach_activation")
         # enabled is a real Python bool (True only for auto) — never bind an int
         # into the BOOLEAN column (psycopg has no implicit int→bool cast).
         # schedule_tz was already resolved above (single source of truth shared

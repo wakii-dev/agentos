@@ -35,8 +35,34 @@ EVENT_DECISIONS: tuple[str, ...] = (
 )
 
 #: ``intent_example.origin`` vocabulary. ``confirmed`` = learned from a turn the
-#: user confirmed; always owner-scoped (SDD 3.6, B-P1-30).
-EXAMPLE_ORIGINS: tuple[str, ...] = ("seed", "generated", "confirmed")
+#: user confirmed; always owner-scoped (SDD 3.6, B-P1-30). ``curated`` = reviewed on
+#: the Portal curate screen; ``card`` = from an approved capability card
+#: (capability-registry-orchestrator R-3 — opened 2026-10-24, factory slice A-lib).
+EXAMPLE_ORIGINS: tuple[str, ...] = ("seed", "generated", "confirmed", "curated", "card")
+
+
+def _origin_check_upgrade(origins: str) -> str:
+    """Re-create ``chk_intent_example_origin`` when it misses an origin.
+
+    ``CREATE TABLE IF NOT EXISTS`` never changes the CHECK of an existing table, so a
+    widened :data:`EXAMPLE_ORIGINS` needs this catalog-guarded step: it only DROPs +
+    ADDs when the live definition lacks one of the values (two passes ⇒ the second
+    is a no-op, and a fresh table already has the full set).
+    """
+    has_all = " AND ".join(
+        f"pg_get_constraintdef(c.oid) LIKE '%''{o}''%'" for o in EXAMPLE_ORIGINS)
+    return f"""
+        DO $$ BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint c
+                 WHERE c.conname = 'chk_intent_example_origin'
+                   AND c.conrelid = '{TABLE_EXAMPLE}'::regclass AND {has_all}) THEN
+                ALTER TABLE {TABLE_EXAMPLE} DROP CONSTRAINT IF EXISTS chk_intent_example_origin;
+                ALTER TABLE {TABLE_EXAMPLE} ADD CONSTRAINT chk_intent_example_origin
+                    CHECK (origin IN ({origins}));
+            END IF;
+        END $$
+        """
 
 
 def statements(dim: int) -> tuple[str, ...]:
@@ -75,6 +101,7 @@ def statements(dim: int) -> tuple[str, ...]:
         # COALESCE in the key so two rows with the same text differ by OWNER:
         # a plain UNIQUE(tenant,label,text) would treat NULL owners as distinct
         # and let the same tenant-wide example be inserted twice.
+        _origin_check_upgrade(origins),
         f"CREATE UNIQUE INDEX IF NOT EXISTS uq_intent_example ON {TABLE_EXAMPLE} "
         "(tenant_id, COALESCE(owner_sub, ''), label, text)",
         f"CREATE INDEX IF NOT EXISTS idx_intent_example_embedding ON "

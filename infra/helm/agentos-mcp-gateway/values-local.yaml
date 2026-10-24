@@ -8,7 +8,12 @@
 #     -f infra/helm/agentos-mcp-gateway/values-local.yaml
 #
 # AgentOS reaches it at http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp
-# (AGENTOS_MCP_GATEWAY_URL). Targets are the in-cluster mocks (infra/kind/mcp-mocks.yaml).
+# (AGENTOS_MCP_GATEWAY_URL). Targets are the in-cluster mocks (infra/kind/mcp-mocks.yaml):
+# inside/ssc → their Golden-2 Deployments; every other system → the shared `mcp-mock`
+# (`--server all`) at /<server_key>/mcp (spec mcp-enabler T-2). Target list pinned by
+# services/tests/test_mcp_mock_catalog.py (one target per tools/mcp_mock/fixtures/*.json).
+# RBAC: only platform.admin sees the shared-mock targets until per-system role rules
+# are decided (see the rules block) — reads/writes of those systems are NOT opened here.
 agentgateway-standalone:
   config:
     frontendPolicies:
@@ -59,6 +64,199 @@ agentgateway-standalone:
         - name: ssc
           mcp:
             host: http://mcp-mock-ssc.agentos.svc.cluster.local:8000/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        # ── shared mock (`--server all`), one target per fixture (mcp-enabler T-2) ──
+        - name: ar
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/ar/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: bapp
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/bapp/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: bravo
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/bravo/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: cms
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/cms/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: data-warehouse
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/data-warehouse/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: doc-library
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/doc-library/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: dsms
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/dsms/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: econtract
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/econtract/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: eho
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/eho/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: epayment
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/epayment/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: fund-report
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/fund-report/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: iam
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/iam/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: jira-confluence
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/jira-confluence/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: long-chill
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/long-chill/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: mail
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/mail/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: mrp
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/mrp/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: omni
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/omni/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: outbound-fsell
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/outbound-fsell/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: outside
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/outside/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: payroll
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/payroll/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: pim
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/pim/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: pos
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/pos/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: promotion
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/promotion/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: ptt-notify
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/ptt-notify/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: rsa-by-project
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-by-project/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: rsa-ecom
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-ecom/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: rsa-ict
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-ict/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: rsa-pharmacy
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-pharmacy/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: rsa-vaccine
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-vaccine/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: sharepoint
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/sharepoint/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: tool-87333
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/tool-87333/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: uservices
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/uservices/mcp
           policies:
             backendAuth:
               passthrough: {}

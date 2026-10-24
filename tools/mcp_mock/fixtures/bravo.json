@@ -1,0 +1,86 @@
+{
+  "server_key": "bravo",
+  "display_name": "Bravo (kế toán) (mock)",
+  "_comment": "SYNTHETIC. Contract of the bravo MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/bravo/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "list_receipt_vouchers",
+      "description": "Phiếu thu/chi kế toán Bravo đã đẩy cho một đơn hàng.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "order_code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "order_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "vouchers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "vouchers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "no",
+                "type",
+                "amount",
+                "pushed_at"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "no": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "thu",
+                    "chi"
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "pushed_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "vouchers": [
+            {
+              "no": "BRV-MOCK-0001",
+              "type": "thu",
+              "amount": 1250000,
+              "pushed_at": "2026-10-20T23:00:00+07:00"
+            }
+          ]
+        },
+        "__missing__": {
+          "vouchers": []
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}
