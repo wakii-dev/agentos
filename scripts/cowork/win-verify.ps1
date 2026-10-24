@@ -35,6 +35,8 @@ param(
   [Parameter(Mandatory = $true)][string]$ExtensionIds,  # comma list, channel extension_ids[].id
   [string]$StoreIds = '',                                # comma list, ids with source=store
   [string]$ExtensionDir = '',                            # unpacked extension (dist) for L3c
+  [string]$ExtensionSource = '',                         # pushed apps\cowork-extension at HEAD: built into <LaneDir>\extension-dist when -ExtensionDir is empty
+  [string]$ExpectedBuildId = '',                         # HEAD short sha: the dist's build-id.txt must equal it (TD-1161)
   [Parameter(Mandatory = $true)][string]$CoreBaseUrl,   # channel core_base_url (L6)
   [Parameter(Mandatory = $true)][string]$LocalBaseUrl,  # local channel core_base_url (L0)
   [string]$SourceDir = '',                               # pushed tree for the L9 build
@@ -54,7 +56,7 @@ trap { Write-Output "CRASH line $($_.InvocationInfo.ScriptLineNumber): $($_.Exce
 $pathApi = $ExecutionContext.SessionState.Path
 if ($MutagenRoot) { $mutagenRe = '^' + [regex]::Escape($pathApi.GetUnresolvedProviderPathFromPSPath($MutagenRoot).TrimEnd('\')) + '\\' }
 else { $mutagenRe = '^' + [regex]::Escape($env:USERPROFILE.TrimEnd('\')) + '\\OneDrive[^\\]*\\Documents\\workspaces\\' }
-foreach ($check in @(@('script', $PSScriptRoot), @('-LaneDir', $LaneDir), @('-SourceDir', $SourceDir))) {
+foreach ($check in @(@('script', $PSScriptRoot), @('-LaneDir', $LaneDir), @('-SourceDir', $SourceDir), @('-ExtensionSource', $ExtensionSource))) {
   if (-not $check[1]) { continue }
   if (($pathApi.GetUnresolvedProviderPathFromPSPath($check[1]).TrimEnd('\') + '\') -match $mutagenRe) {
     Write-Output "win-verify: mutagen_tree_refused: $($check[0]) '$($check[1])' is inside the Mutagen-synced tree; use C:\build\agentos-cowork\{wt,lane}"
@@ -297,6 +299,31 @@ if (Want 'L2c') {
   else { Step 'L2c' 'HUMAN' 'keys present; B opens Chrome/Edge and clicks Enable once (HKCU read unverified)' }
 }
 
+# --- L3c precondition: the extension under test is HEAD's (TD-1161) --------------
+$script:ExtProblem = ''
+if ((Want 'L3') -and -not $ExtensionDir -and $ExtensionSource) {
+  $dist = Join-Path $LaneDir 'extension-dist'
+  $saved = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # npm progress goes to stderr
+  try {
+    Push-Location -LiteralPath $ExtensionSource
+    & cmd.exe /c 'npm.cmd ci --no-audit --no-fund 2>&1' | Out-Host; $ciExit = $LASTEXITCODE
+    $buildExit = -1
+    if ($ciExit -eq 0) { & cmd.exe /c "npm.cmd run build -- --build-id $ExpectedBuildId 2>&1" | Out-Host; $buildExit = $LASTEXITCODE }
+  } finally { Pop-Location; $ErrorActionPreference = $saved }
+  Evid 'L3' "extension build from ${ExtensionSource}: npm ci exit=$ciExit build exit=$buildExit"
+  if ($buildExit -ne 0) { $script:ExtProblem = "extension_build_failed: npm ci exit=$ciExit build exit=$buildExit" }
+  else {
+    if (Test-Path -LiteralPath $dist) { Remove-Item -Recurse -Force -LiteralPath $dist }
+    Copy-Item -Recurse -Force -LiteralPath (Join-Path $ExtensionSource 'dist') -Destination $dist; $ExtensionDir = $dist
+  }
+}
+if (-not $script:ExtProblem -and $ExtensionDir -and $ExpectedBuildId) {
+  $idFile = Join-Path $ExtensionDir 'build-id.txt'
+  $gotId = if (Test-Path -LiteralPath $idFile) { (Get-Content -LiteralPath $idFile -Raw).Trim() } else { '<no build-id.txt>' }
+  Evid 'L3' "extension $ExtensionDir build-id=$gotId expected=$ExpectedBuildId"
+  if ($gotId -ne $ExpectedBuildId) { $script:ExtProblem = "extension_version_mismatch: $ExtensionDir build-id=$gotId, lane expects HEAD $ExpectedBuildId" }
+}
+
 # --- L3 / L4 / R6: bridge, pipe, single instance --------------------------------
 if (Want 'L3' -or Want 'L4' -or Want 'R6') {
   if (-not $script:Install) { foreach ($s in 'L3', 'L4', 'R6') { if (Want $s) { Step $s 'BLOCKED' 'Cowork not installed (L1)' } } } else {
@@ -321,6 +348,7 @@ if (Want 'L3' -or Want 'L4' -or Want 'R6') {
       $apps | ForEach-Object { Evid 'L4' "app pid=$($_.Id) cmd=$($_.Cmd)" }
       if (Want 'L3') {
         if (-not $pipe) { Step 'L3c' 'FAIL' 'app started via scheduled task but its pipe never appeared' }
+        elseif ($script:ExtProblem) { Step 'L3c' 'FAIL' $script:ExtProblem }
         elseif (-not $ExtensionDir -or -not (Test-Path -LiteralPath (Join-Path $ExtensionDir 'manifest.json'))) { Step 'L3c' 'BLOCKED' "unpacked extension not found: '$ExtensionDir'" }
         else {
           $results = @{}
