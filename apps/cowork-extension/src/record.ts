@@ -149,7 +149,14 @@ ${PAGE_FIELD_SOURCE}
     }
   };
 
+  // Only what the PERSON did is a step (TD-1156): a click or key the page
+  // dispatches itself (\`a.click()\` to start a download, isTrusted=false) is a
+  // consequence of a recorded step, and replaying it would act twice or wait
+  // for an element only that consequence creates. \`change\` is kept on
+  // purpose: a date picker writes its input and fires a synthetic change after
+  // the person's clicks, and that value is the replayable step.
   document.addEventListener("click", (event) => {
+    if (event.isTrusted === false) { return; }
     const node = event.target;
     if (!node || node.nodeType !== 1) { return; }
     if (event.altKey) {
@@ -176,6 +183,7 @@ ${PAGE_FIELD_SOURCE}
   // (HTML implicit submission) — recorded as exactly that click, marked, so the
   // replay does what the page did and the machine pauses before it.
   document.addEventListener("keydown", (event) => {
+    if (event.isTrusted === false) { return; }
     const node = event.target;
     if (event.key !== "Enter" || !node || node.nodeType !== 1 || !node.form) { return; }
     if (node.tagName.toLowerCase() === "textarea") { return; }

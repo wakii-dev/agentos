@@ -29,6 +29,7 @@ cd apps/cowork-extension
 npm install
 npm run typecheck && npm run lint && npx vitest run && npm run build
 # → dist/  (Chrome: chrome://extensions → Developer mode → Load unpacked → chọn dist/)
+# dist/build-id.txt = git short sha của nguồn (hoặc `npm run build -- --build-id <id>`); lane Windows kiểm nó = HEAD (TD-1161)
 npm run package   # → build/package/{dev,store}.zip (build/ bị .gitignore toàn repo)
 ```
 
