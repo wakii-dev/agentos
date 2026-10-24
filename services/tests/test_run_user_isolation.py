@@ -52,3 +52,16 @@ class TestRunOwnerAccess:
         legacy = {"initiator": "alice", "inputs_json": {}}
         assert _run_owner_access(legacy, _p("alice", "fptshop")) is True
         assert _run_owner_access(legacy, _p("bob", "fptshop")) is False
+
+
+def test_factory_trigger_runs_belong_to_the_workflow_owner():
+    """E2E-1 (kind): a ticket poll / handoff starts the run for the workflow owner, so
+    the owner — not a person called 'ticket_poll' — owns it (detail, list, notify)."""
+    from services.runtime.activities import handoff
+    from services.runtime.run_owner import is_person_initiator, run_owner
+    from services.runtime.triggers import ticket_poll
+
+    for initiator in (ticket_poll.INITIATOR, handoff.INITIATOR):
+        run = {"initiator": initiator, "workflow_id": "wf_x"}
+        assert not is_person_initiator(run)
+        assert run_owner(run, {"owner_sub": "finance.lead"}) == "finance.lead"

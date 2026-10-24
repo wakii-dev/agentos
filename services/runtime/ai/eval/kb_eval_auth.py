@@ -111,3 +111,37 @@ async def login_with_retry(post, url: str, payload: Mapping[str, str], *,
         log.warning("kb eval login: %s — retry %d/%d", fault, attempt, attempts - 1)
         await sleep(base_delay_s * 2 ** (attempt - 1) * (1 + random.random()))
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+#: Local ingress hosts that are NOT loopback names themselves. ``agentos.test`` has
+#: deliberately NO hosts entry (the kind bootstrap needs no ``sudo``), so a runner
+#: pointed at it must dial loopback itself — the ``curl --resolve
+#: agentos.test:8443:127.0.0.1`` equivalent (same as ``scripts/e2e/device_e2e_lib``).
+_LOOPBACK_DIAL_HOSTS = _SELF_SIGNED_HOSTS - {"localhost", "127.0.0.1"}
+
+
+def local_ingress_transport():
+    """An ``httpx`` async transport that connects a local self-signed ingress host to
+    ``127.0.0.1`` while the URL keeps its name — so the ``Host`` header and TLS SNI
+    still say ``agentos.test`` and the ingress routes exactly as for a browser. Any
+    other host passes through untouched (a shared environment is never re-pointed)."""
+    import httpx
+
+    class _LoopbackDial(httpx.AsyncBaseTransport):
+        def __init__(self) -> None:
+            self._inner = httpx.AsyncHTTPTransport(verify=False)
+            self._plain = httpx.AsyncHTTPTransport()
+
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            host = (request.url.host or "").lower()
+            if host not in _LOOPBACK_DIAL_HOSTS:
+                return await self._plain.handle_async_request(request)
+            request.extensions = {**request.extensions, "sni_hostname": host}
+            request.url = request.url.copy_with(host="127.0.0.1")
+            return await self._inner.handle_async_request(request)
+
+        async def aclose(self) -> None:
+            await self._inner.aclose()
+            await self._plain.aclose()
+
+    return _LoopbackDial()

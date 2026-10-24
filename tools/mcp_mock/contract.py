@@ -157,11 +157,23 @@ def tool_annotations(tool: dict[str, Any]) -> dict[str, bool]:
     return dict(tool.get("annotations") or expected_annotations(tool))
 
 
+#: Where a server declares a tool's delegation level on the MCP wire (``Tool._meta``) —
+#: the key AgentOS reads (``services/runtime/tools/mcp_catalog_levels.DELEGATION_META_KEY``).
+DELEGATION_META_KEY = "io.agentos/delegation-level"
+
+
+def tool_meta(tool: dict[str, Any]) -> dict[str, str]:
+    """``Tool._meta`` the mock serves: the fixture's declared delegation level. Without
+    it the catalog refresh treats every write as undeclared (L3), so a templated L2
+    notify (``destructiveHint: false``) could never keep its level."""
+    return {DELEGATION_META_KEY: str(tool["delegation_level"])}
+
+
 def wire_tool(tool: dict[str, Any]) -> dict[str, Any]:
     """One fixture tool as ``tools/list`` serves it on the MCP wire."""
     return {"name": tool["name"], "description": tool["description"],
             "inputSchema": tool["input_schema"], "outputSchema": tool["output_schema"],
-            "annotations": tool_annotations(tool)}
+            "annotations": tool_annotations(tool), "_meta": tool_meta(tool)}
 
 
 def declares_audit_ref(tool: dict[str, Any]) -> bool:
@@ -170,7 +182,7 @@ def declares_audit_ref(tool: dict[str, Any]) -> bool:
 
 
 __all__ = [
-    "DRY_RUN_PREFIX", "FixtureContractError", "declares_audit_ref", "expected_annotations",
-    "tool_annotations",
+    "DELEGATION_META_KEY", "DRY_RUN_PREFIX", "FixtureContractError", "declares_audit_ref",
+    "expected_annotations", "tool_annotations", "tool_meta",
     "validate_fixture", "wire_tool",
 ]

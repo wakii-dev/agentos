@@ -159,6 +159,17 @@ def test_unscripted_approval_is_an_error(tmp_path):
     assert record["mock"]["before_approval"] is not None
 
 
+def test_a_decision_the_engine_has_not_applied_yet_is_waited_for(tmp_path):
+    """Found on kind (E2E-1): the decide call returns before the Temporal signal lands, so
+    the next poll still reads ``awaiting_approval`` with the approval already answered."""
+    mocks = FakeMocks()
+    platform = FakePlatform(mocks, decide_lag_polls=3)
+    assert _main(tmp_path, platform, mocks, "--limit", "1") == 0
+    happy = _records(tmp_path)["leave_annual_1d"]
+    assert happy["error"] is None
+    assert happy["status_trace"] == ["awaiting_approval", "succeeded"]
+
+
 def test_unauthorized_relogs_in_once(tmp_path):
     mocks = FakeMocks()
     platform = FakePlatform(mocks)

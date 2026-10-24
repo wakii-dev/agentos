@@ -144,5 +144,10 @@ export default defineConfig({
       testMatch: /mcp-write-confirm\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
     },
+    // "Kết nối của tôi" → gắn từng bước → phát hành (spec mcp-enabler T-7). Lane
+    // `mcp_credentials` in `scripts/e2e-local.sh` seeds the unpublished workflow first.
+    { name: "mcp-credentials", testMatch: /mcp-credentials\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    // Capability registry review screen (capability-registry T-4b). Lane `capability_review`.
+    { name: "capability-review", testMatch: /capability-review\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
   ],
 });

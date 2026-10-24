@@ -58,7 +58,8 @@ class FakePlatform:
     """The engine's observable behaviour for the leave pack, through fake HTTP."""
 
     def __init__(self, mocks: FakeMocks, *, write_before_approval: bool = False,
-                 fail_5xx_on_get: int = 0, running_polls: int = 0):
+                 fail_5xx_on_get: int = 0, running_polls: int = 0,
+                 decide_lag_polls: int = 0):
         self.mocks = mocks
         self.runs: dict[str, dict[str, Any]] = {}
         self.logins: list[str] = []
@@ -67,6 +68,10 @@ class FakePlatform:
         self.fail_5xx_on_get = fail_5xx_on_get
         self.running_polls = running_polls
         self._polls: dict[str, int] = {}
+        #: polls during which a decided run still reads ``awaiting_approval`` — the
+        #: engine applies a decision asynchronously (Temporal signal), as on kind.
+        self.decide_lag_polls = decide_lag_polls
+        self._lag: dict[str, int] = {}
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -95,6 +100,10 @@ class FakePlatform:
             self._polls[run_id] = seen + 1
             if seen < self.running_polls:
                 return httpx.Response(200, json={**self.runs[run_id], "status": "running"})
+            if self._lag.get(run_id, 0) > 0:
+                self._lag[run_id] -= 1
+                return httpx.Response(200, json={**self.runs[run_id],
+                                                 "status": "awaiting_approval"})
             return httpx.Response(200, json=self.runs[run_id])
         if request.method == "POST" and path.startswith("/approvals/"):
             return self._decide(path.split("/")[2], body, self._user(request))
@@ -132,6 +141,7 @@ class FakePlatform:
         if user == run["initiator"]:
             return httpx.Response(403, json={"detail": "initiator may not decide"})
         run["approvals"][0].update(status=body["status"], decided_by=user)
+        self._lag[run["run_id"]] = self.decide_lag_polls
         if body["status"] == "approved":
             self.mocks.tool("ssc", "ssc.ticket_create", write=True)
             run["outputs"]["create_ticket"] = {"ticket_id": "SSC-0001", "url": "https://x.test/1"}

@@ -63,7 +63,8 @@ def test_label_and_key_match_the_catalog_sync(server_key):
         row, why = sync.parse_gateway_tool(
             {**tool, "name": mcp_wire.gateway_tool_name(server_key, tool["name"])})
         assert why is None
-        assert checker.label_of(tool["annotations"]) == (row["effects"], row["delegation_level"])
+        assert checker.label_of(tool["annotations"], tool.get("_meta")) == (
+            row["effects"], row["delegation_level"])
         desc = checker.project_descriptor(server_key, tool)
         assert desc["name"] == sync.catalog_name(server_key, tool["name"])
 

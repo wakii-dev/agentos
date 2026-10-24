@@ -96,6 +96,7 @@ from . import (
 )
 from .contract import FixtureContractError
 from .contract import tool_annotations as _wire_annotations
+from .contract import tool_meta as _wire_meta
 
 logger = logging.getLogger("mcp_mock.server")
 
@@ -249,6 +250,7 @@ def build_app(server_key: str) -> Starlette:
     plus the plain-HTTP routes mounted alongside it (NOT bearer-wrapped; see ``serve``)."""
     descriptors = tool_descriptors(server_key)
     annotations = tool_annotations(server_key)
+    metas = {t["name"]: _wire_meta(t) for t in load_fixture(server_key)["tools"]}
     known = {d["name"] for d in descriptors}
 
     async def handle_list_tools(
@@ -257,7 +259,8 @@ def build_app(server_key: str) -> Starlette:
         # ``Tool(**d)`` over the SAME dicts the contract test deep-equals, so what
         # MCP publishes and what the registry stores cannot drift.
         return ListToolsResult(tools=[
-            Tool(**d, annotations=annotations.get(d["name"])) for d in descriptors])
+            Tool(**d, annotations=annotations.get(d["name"]), meta=metas.get(d["name"]))
+            for d in descriptors])
 
     async def handle_call_tool(
         _ctx: ServerRequestContext, params: CallToolRequestParams,

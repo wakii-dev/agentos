@@ -443,7 +443,8 @@ async def publish_workflow(
     except PublishRefused as exc:
         raise workflow_problem(
             "RESOURCE_CONFLICT", scope="workflow", resource_id=wf_id,
-            detail=f"Publish bị từ chối: {exc.reason}") from exc
+            # the reason code AND the sentence that names the skill + system (B-gate IR-3)
+            detail=f"Publish bị từ chối ({exc.reason}): {exc}") from exc
     refresh_published_examples(published, store._conn)
     store.audit(event_type="workflow.published", actor=p.username,
                 tenant_id=wf.get("tenant_id") or "",

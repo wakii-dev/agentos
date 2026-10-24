@@ -26,6 +26,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from services.runtime.tools.mcp_catalog_levels import (
+    declared_level,
+    derived_level,
+    is_destructive,
+)
 from tools import mcp_mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -119,6 +124,11 @@ def test_every_catalog_tool_is_served_with_the_catalog_governance(server_key):
         assert tool["annotations"] == want, f"{server_key}.{name}: annotations"
         wire = next(w for w in mcp_mock.wire_tools(server_key) if w["name"] == name)
         assert wire["annotations"] == want, f"{server_key}.{name}: served annotations"
+        # What the gateway refresh will store for it (E2E-1: without the declared level
+        # on the wire every write was refreshed to L3, so an L2 notify needed approval).
+        refreshed = derived_level(effects, declared=declared_level(wire),
+                                  destructive=is_destructive(wire["annotations"]))
+        assert refreshed == f"L{_level(level)}", f"{server_key}.{name}: refresh → {refreshed}"
 
 
 def test_every_fixture_tool_is_in_the_catalog():

@@ -69,17 +69,30 @@ class Report:
 # ── pure checks over one tools/list entry (unit-tested) ───────────────────────
 
 
-def label_of(annotations: Any) -> tuple[str, str]:
-    """``(effects, delegation_level)`` exactly as the platform derives it: an explicit
-    ``readOnlyHint: true`` is read/L0; anything else (incl. no annotation) is write/L3."""
-    if isinstance(annotations, dict) and annotations.get("readOnlyHint") is True:
-        return "read", READ_LEVEL
-    return "write", WRITE_LEVEL
+#: Where a server declares a tool's delegation level (``Tool._meta``), as AgentOS reads it.
+DELEGATION_META_KEY = "io.agentos/delegation-level"
+_LEVELS = ("L0", "L1", "L2", "L3", "L4", "L5")
+
+
+def label_of(annotations: Any, meta: Any = None) -> tuple[str, str]:
+    """``(effects, delegation_level)`` exactly as the platform derives it
+    (``mcp_catalog_levels.derived_level``): read = explicit ``readOnlyHint: true`` and not
+    destructive; the level is the one declared in ``_meta`` (else read L0 / write L3),
+    except a write that is not explicitly ``destructiveHint: false`` never goes below L3."""
+    ann = annotations if isinstance(annotations, dict) else {}
+    read = ann.get("readOnlyHint") is True and ann.get("destructiveHint") is not True
+    effects = "read" if read else "write"
+    declared = meta.get(DELEGATION_META_KEY) if isinstance(meta, dict) else None
+    if declared not in _LEVELS:
+        return effects, READ_LEVEL if read else WRITE_LEVEL
+    if read or ann.get("destructiveHint") is False:
+        return effects, declared
+    return effects, max(declared, WRITE_LEVEL, key=_LEVELS.index)
 
 
 def project_descriptor(server_key: str, tool: dict[str, Any]) -> dict[str, Any]:
     """The AgentOS catalog descriptor this tool becomes (``mcp:<server>.<tool>``)."""
-    effects, level = label_of(tool.get("annotations"))
+    effects, level = label_of(tool.get("annotations"), tool.get("_meta"))
     name = tool.get("name")
     return {
         "name": f"mcp:{server_key}.{name}",

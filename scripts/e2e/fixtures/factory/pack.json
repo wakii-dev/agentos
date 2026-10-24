@@ -1,0 +1,131 @@
+{
+  "pack_id": "e2e-factory-ticket",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "SYNTHETIC pack of the `factory` E2E lane (scripts/e2e/factory_e2e.py, factory T-8).",
+    "Ticket trigger on the MOCK Jira (jira-confluence, skill_owner_secret) → one MCP read →",
+    "one approval → one L2 notify (comment). Data is the mock's synthetic AMS-101 only."
+  ],
+  "deployment": {
+    "kind": "tenant"
+  },
+  "requested_by": "e2e.lane",
+  "built_by": "e2e.lane",
+  "worker": {
+    "worker_id": "wk_e2e_factory_ticket",
+    "display_name": "An Nhà Máy",
+    "owner_sub": "finance.lead",
+    "delegation_level": 2,
+    "version": "1.0.0"
+  },
+  "mcp_servers": [
+    {
+      "server_key": "jira-confluence",
+      "token_strategy": "skill_owner_secret",
+      "allow_tools": [
+        "jira_search",
+        "jira_get_issue",
+        "jira_add_comment"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "wf_e2e_factory_ticket",
+      "name": "E2E nhà máy: ghi nhận ticket mới",
+      "version": "1.0.0",
+      "status": "published",
+      "source_ref": "e2e:factory-lane",
+      "data_purpose": "Kiểm thử E2E luồng ticket mẫu",
+      "data_classes": [
+        "ticket"
+      ],
+      "intent": {
+        "examples": [
+          "ghi nhận ticket mẫu kiểm thử",
+          "kiểm thử nhà máy với ticket mẫu",
+          "chạy luồng ticket e2e",
+          "xác nhận ticket mẫu đã nhận",
+          "bình luận xác nhận vào ticket mẫu",
+          "đọc ticket mẫu rồi bình luận",
+          "luồng kiểm thử ticket jira mẫu",
+          "e2e nhà máy ticket"
+        ],
+        "negative_examples": [
+          "đóng ticket",
+          "xoá ticket",
+          "gán người xử lý"
+        ]
+      },
+      "triggers": [
+        {
+          "kind": "ticket",
+          "server": "jira-confluence",
+          "tool": "jira_search",
+          "query": "project = AMS",
+          "interval_s": 120
+        }
+      ],
+      "definition": {
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "inputs": [
+          {
+            "name": "ticket",
+            "type": "object",
+            "label": "Ticket mới"
+          }
+        ],
+        "steps": [
+          {
+            "id": "read_ticket",
+            "type": "ai_generated",
+            "title": "Đọc ticket",
+            "depends_on": [],
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "params": {
+              "issue_key": "${ticket.key}"
+            }
+          },
+          {
+            "id": "lead_approval",
+            "type": "approval",
+            "title": "Trưởng nhóm duyệt",
+            "depends_on": [
+              "read_ticket"
+            ],
+            "approver_role": "finance.approver",
+            "payload": {
+              "summary": "Xác nhận đã nhận ticket ${ticket.key}"
+            },
+            "guard": "True"
+          },
+          {
+            "id": "notify_ticket",
+            "type": "ai_generated",
+            "title": "Bình luận xác nhận",
+            "depends_on": [
+              "lead_approval"
+            ],
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "params": {
+              "issue_key": "${ticket.key}",
+              "comment_body": "Đã ghi nhận ticket (E2E nhà máy)."
+            }
+          }
+        ]
+      },
+      "golden": "scripts/e2e/fixtures/factory/golden.jsonl"
+    }
+  ],
+  "intent_labels": [
+    "workflow:wf_e2e_factory_ticket"
+  ],
+  "tenant_id": "fptshop"
+}

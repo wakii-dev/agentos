@@ -155,3 +155,18 @@ def test_restore_refused_names_skill_and_system(api):
     assert "tracker-search" in resp.json()["detail"]
     with store._conn() as c:
         assert status_of(c, wf_id) == "published"   # the live row did not move
+
+
+def test_publish_refused_names_skill_and_system(api):
+    """E2E-1 (kind, Playwright mcp-credentials): the publish route kept only the reason
+    code, so the owner never saw WHICH skill lacks WHICH connection."""
+    client, headers, store = api
+    wf_id = make_workflow(api)
+    with store._conn() as c:
+        owner_secret_server(c)
+    set_definition(store, wf_id, DEFINITION)
+    resp = client.post(f"/{wf_id}/publish", headers=headers())
+    assert resp.status_code == 409, resp.text
+    detail = resp.json()["detail"]
+    assert "mcp_credential" in detail and "tracker-search" in detail and "Tracker" in detail
+

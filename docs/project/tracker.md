@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-24** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
+> Cập nhật lần cuối: **2026-10-25** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -169,6 +169,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-25 | **Xưởng digital worker — E2E-1 trên kind xanh 5/6**: deploy + seed + credential qua API mới; golden `wf_leave_request` qua ingress strict 1.0 (bản hỏng exit 1); lane `factory` 13/13 (poll 2 lần ⇒ 1 run/ticket, ghi chờ duyệt, acting_as owner) + golden2 49/49; Playwright Kết nối 6/6 + Năng lực 6/6; intent golden model thật: chat 0.957 (đạt), factory 0.771 (chưa đạt); 9 lỗi tích hợp đã sửa | `digital-worker-factory-e2e-1.md` |
 | 2026-10-24 | **Xưởng digital worker — Stage 0B/0C + registry R1/R2**: 18 định nghĩa thư viện, sinh 15 pack nháp từ template (305 bước), `pack_lint`, cổng credential ở publish/activate/run/lịch/handoff (một hàm readiness có phạm vi), run không người qua gateway (token dịch vụ + PAT theo lượt dùng + acting-as owner), trigger ticket exactly-once, handoff (ADR-0093 Proposed), màn "Kết nối" + "Năng lực & thẻ mô tả", registry `/capabilities/registry`, router 2 tầng (KB chat 0.20→0.88, việc giữ 1.00; cổng tier-tắt chưa đạt — R3 bake-off) | `digital-worker-factory-stage-0bc-done.md` · `capability-registry-orchestrator-stage-r2-done.md` · 1399+748 test · FE 1401 · TD-1956…1967 |
 | 2026-10-24 | **Xưởng digital worker — Stage 0A xong** (nhánh `feat/digital-worker-factory`): thư viện skill `skill_id@version` + `skill_refs`, loader pack v2 (nhiều workflow, cài HO-shared vào mọi tenant), `set_published` là cửa publish duy nhất (hook, từ chối ⇒ giữ `tested`), schema `worker-pack`, mock MCP chung 34 server, server `jira-confluence` (port từ AI Context Engine), credential theo lượt dùng skill (`skill_owner_secret`, SSRF guard) | `digital-worker-factory-stage-0a-done.md` · 578 test xanh · TD-1950…1955 · chỗ cắm migration/router cho 0B/0C/R1 (+ persona theo tenant) đăng ký trước |
 | 2026-10-24 | **Xưởng digital worker — 3 spec được B duyệt** (`digital-worker-factory`, `mcp-enabler`, `capability-registry-orchestrator`) sau senior review Pass 1 + 2 vòng soát binding skill→tool độc lập (vòng 1: 60/209 dòng sai; vòng 2: 55 điểm). Binding thành dữ liệu đã duyệt `docs/specs/_tools/dwf-tool-bindings.json`; generator fail-loud (thiếu/mồ côi binding, chữ skill đổi, ghi L3+ không có bước duyệt trước). Danh sách endpoint cho team MCP: 85 tool cần làm (65 đọc / 20 ghi) trên 33 hệ thống | MR docs spec · generator chạy 2 lần byte-identical |

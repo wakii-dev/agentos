@@ -70,12 +70,13 @@ def ancestor_workflows(store: Any, parent: dict[str, Any]) -> list[str]:
 
 def acting_subject(parent: dict[str, Any]) -> str:
     """The person the parent run acts for (explicit stamp, else its initiator)."""
-    from ..session_runner_gate import RUN_ACTOR_INPUT_KEY, SCHEDULER_INITIATOR
+    from ..run_owner import NON_PERSON_INITIATORS
+    from ..session_runner_gate import RUN_ACTOR_INPUT_KEY
 
     inputs = _inputs_of(parent.get("inputs_json"))
     for value in (inputs.get(RUN_ACTOR_INPUT_KEY), parent.get("initiator")):
         text = str(value or "").strip()
-        if text and text not in (SCHEDULER_INITIATOR, INITIATOR, "ticket_poll"):
+        if text and text not in NON_PERSON_INITIATORS:
             return text
     return ""
 

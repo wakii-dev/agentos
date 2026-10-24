@@ -47,7 +47,14 @@ from typing import Any, Protocol
 
 import httpx
 
-from .kb_eval_auth import PASSWORD_ENV, login_with_retry, resolve_password, tls_verify_for
+from .kb_eval_auth import (
+    PASSWORD_ENV,
+    is_local_dev_host,
+    local_ingress_transport,
+    login_with_retry,
+    resolve_password,
+    tls_verify_for,
+)
 from .workflow_golden_data import GoldenSet, load_golden, resolve_inputs
 
 DEFAULT_BASE = "https://agentos.test:8443/api"
@@ -155,6 +162,11 @@ def _trim_run(run: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _new_pending(run: dict[str, Any], decided: frozenset[str]) -> bool:
+    return any(a.get("status") == "pending" and a.get("approval_id") not in decided
+               for a in run.get("approvals") or [])
+
+
 class CaseRunner:
     def __init__(self, golden: GoldenSet, client: PlatformClient, mocks: MockControl, *,
                  users: dict[str, str], case_timeout_s: float, poll_s: float,
@@ -177,7 +189,11 @@ class CaseRunner:
             await self._mock("POST", key, "/__reset")
 
     async def _poll(self, run_id: str, user: str, deadline: float,
-                    trace: list[str]) -> dict[str, Any]:
+                    trace: list[str], decided: frozenset[str] = frozenset()) -> dict[str, Any]:
+        """Poll until the run ends or parks. ``decided`` = approval ids already
+        answered: the engine applies a decision asynchronously (Temporal signal), so a
+        run still ``awaiting_approval`` with NO pending approval outside ``decided`` is
+        the old park, not a new one — keep polling instead of reading it as unscripted."""
         while True:
             response = await self.client.request("GET", f"/runs/{run_id}", user)
             response.raise_for_status()
@@ -185,6 +201,8 @@ class CaseRunner:
             status = run.get("status")
             if not trace or trace[-1] != status:
                 trace.append(status)
+            if status in PARKED and decided and not _new_pending(run, decided):
+                status = None  # the decision has not landed yet
             if status in TERMINAL or status in PARKED or status in STUCK:
                 return run
             if time.monotonic() >= deadline:
@@ -217,13 +235,15 @@ class CaseRunner:
             record["run_id"] = run_id
             pending = list(case.get("approvals") or [])
             run = await self._poll(run_id, requester, deadline, record["status_trace"])
+            decided: set[str] = set()
             while run.get("status") in PARKED:
                 if record["mock"]["before_approval"] is None:
                     record["mock"]["before_approval"] = await self._snapshot()
                 if not pending:
                     raise RuntimeError("run parked for an approval the case does not script")
-                await self._decide(run, pending.pop(0), record)
-                run = await self._poll(run_id, requester, deadline, record["status_trace"])
+                decided.add(await self._decide(run, pending.pop(0), record))
+                run = await self._poll(run_id, requester, deadline, record["status_trace"],
+                                       frozenset(decided))
             if run.get("status") in STUCK:
                 raise RuntimeError(f"run parked on {run.get('status')!r}")
             record["run"] = _trim_run(run)
@@ -239,7 +259,7 @@ class CaseRunner:
         return record
 
     async def _decide(self, run: dict[str, Any], step: dict[str, Any],
-                      record: dict[str, Any]) -> None:
+                      record: dict[str, Any]) -> str:
         target = next((a for a in run.get("approvals") or []
                        if a.get("step_id") == step["step_id"] and a.get("status") == "pending"),
                       None)
@@ -253,6 +273,7 @@ class CaseRunner:
             raise RuntimeError(f"decide {step['step_id']} → {response.status_code}: "
                                f"{response.text[:300]}")
         record["decided"].append({"step_id": step["step_id"], "decision": step["decision"]})
+        return str(target["approval_id"])
 
 
 def done_ids(results_path: Path) -> set[str]:
@@ -276,7 +297,10 @@ async def execute(golden: GoldenSet, cases: list[dict[str, Any]], *, base_url: s
     started = clock()
     budget_s = max_minutes * 60 if max_minutes > 0 else 0
     owned = http is None
-    http = http or httpx.AsyncClient(verify=tls_verify_for(base_url), timeout=60.0)
+    if http is None:  # a local self-signed ingress is dialled on loopback (no hosts entry)
+        transport = local_ingress_transport() if is_local_dev_host(base_url) else None
+        http = httpx.AsyncClient(verify=tls_verify_for(base_url), timeout=60.0,
+                                 transport=transport)
     completed, stopped = 0, False
     try:
         runner = CaseRunner(golden, PlatformClient(http, base_url, password), mocks,

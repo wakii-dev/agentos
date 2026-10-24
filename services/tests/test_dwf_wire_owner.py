@@ -78,6 +78,9 @@ def test_without_an_owner_nothing_is_armed_and_a_fire_refuses(store, temporal,  
     with store._conn() as conn:
         store._exec(conn, "UPDATE workers SET owner_sub = '' WHERE worker_id = %s",
                     ("wk_dwf_wire",))
+        # the pack install copies the worker owner onto its workflows (E2E-1); an
+        # ownerless WORKFLOW is what the OWNER_SQL fallback (worker → workflow) refuses
+        store._exec(conn, "UPDATE workflows SET owner_sub = '' WHERE id = %s", (WF,))
     out = asyncio.run(sync_workflow_triggers(temporal, store, WF))
     assert out["refused"] == "owner_missing" and out["armed"] == []
     assert temporal.schedules == {}  # disarmed, never re-armed without an owner
@@ -94,3 +97,21 @@ def test_an_ownerless_pack_install_is_never_armed(store, temporal):  # noqa: F81
     seed_worker_pack(store, pack)
     assert temporal.schedules == {}
     assert rows(store, "SELECT 1 FROM trigger_cursor WHERE workflow_id = %s", (WF,)) == []
+
+
+def test_pack_workflows_are_owned_by_the_worker_owner(store):  # noqa: F811
+    """E2E-1 (kind): a pack workflow carried ``owner_sub`` NULL / ``created_by='seed'``, so
+    the run and lifecycle owner rules named 'seed' — the worker owner could not open the
+    run a ticket poll started for them, nor retire the workflow. A person re-assigned
+    later keeps the workflow on a re-seed."""
+    from services.runtime.run_owner import run_owner
+
+    seed_worker_pack(store, wire_pack(triggers=[SCHEDULE]))
+    row = rows(store, "SELECT owner_sub, created_by FROM workflows WHERE id = %s", (WF,))[0]
+    assert row["owner_sub"] == OWNER
+    assert run_owner({"initiator": "ticket_poll"}, row) == OWNER
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE workflows SET owner_sub = 'person.new' WHERE id = %s", (WF,))
+    seed_worker_pack(store, wire_pack(triggers=[SCHEDULE]))
+    assert rows(store, "SELECT owner_sub FROM workflows WHERE id = %s",
+                (WF,))[0]["owner_sub"] == "person.new"

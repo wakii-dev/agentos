@@ -57,7 +57,7 @@ def test_pack_is_published_tenant_wide_at_a_pinned_version():
     workflow = load_pack(PACK_ID)["workflow"]
     assert workflow["status"] == "published"
     assert workflow["visibility"] == "tenant"
-    assert workflow["version"] == "1.1.0"
+    assert workflow["version"] == "1.2.0"
 
 
 def test_pack_declares_next_steps_as_data(load_once=None):
@@ -174,7 +174,7 @@ def test_editing_a_published_version_is_refused(store):
 def test_a_bumped_version_installs_alongside_the_old_one(store):
     seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
     bumped = copy.deepcopy(load_pack(PACK_ID))
-    bumped["workflow"]["version"] = "1.2.0"
+    bumped["workflow"]["version"] = "9.0.0"  # any version above the shipped one
     bumped["workflow"]["definition"]["steps"][0]["title"] = "Changed"
     seed_worker_pack(store, bumped, tenant_id=TENANT)
     assert _count(store, "workflow_versions",

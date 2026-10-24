@@ -71,6 +71,9 @@ COPY services /app/services
 COPY contracts/schemas /app/contracts/schemas
 COPY templates /app/templates
 COPY policies /app/policies
+# The MCP tool contracts (one JSON per server) — the pack loader validates a v2 pack's
+# allow_tools against them offline (workforce_seed/pack_tools.CONTRACT_DIR).
+COPY tools/mcp_mock/fixtures /app/tools/mcp_mock/fixtures
 
 # Ensure all app files are readable by the non-root runtime user (uid 1000).
 RUN chmod -R a+rX /app

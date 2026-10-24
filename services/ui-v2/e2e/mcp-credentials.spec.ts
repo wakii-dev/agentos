@@ -57,7 +57,7 @@ test.describe.serial("đăng ký → gắn → phát hành", () => {
     await page.getByRole("link", { name: "Kết nối của tôi" }).click();
     await expect(page).toHaveURL(/\/my-connections$/);
     const form = page.getByRole("form", { name: "Đăng ký kết nối" });
-    await form.getByLabel("Hệ thống").selectOption(SERVER);
+    await form.getByLabel("Hệ thống", { exact: true }).selectOption(SERVER);
     await form.getByLabel("Tên gợi nhớ").fill(LABEL);
     await form.getByLabel("Mã truy cập cá nhân (PAT)").fill(SYNTHETIC_PAT);
     await form.getByRole("checkbox").check();
@@ -69,7 +69,7 @@ test.describe.serial("đăng ký → gắn → phát hành", () => {
     expect(await resp.text()).not.toContain(SYNTHETIC_PAT);
     credentialId = (await resp.json()).id;
     await expect(page.getByText(/Mã truy cập không hiển thị lại/)).toBeVisible();
-    await expect(page.getByRole("cell", { name: new RegExp(LABEL) })).toBeVisible();
+    await expect(page.getByRole("cell", { name: new RegExp(`^${LABEL}`) }).first()).toBeVisible();
     expect(await page.content()).not.toContain(SYNTHETIC_PAT);
   });
 
