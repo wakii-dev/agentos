@@ -337,7 +337,8 @@ def test_notification_channel_is_a_registered_channel_id(llm):
     res = _run()
     call = next(c for c in double.calls if c["tool"] == "submit_notification")
     schema = call["tools"][0]["input_schema"]
-    assert schema["$defs"]["ProcessIrNotification"]["properties"]["channel"]["enum"] == \
+    # Opt-in caller (ADR-0092): its tool reaches the transport with ``$ref`` inlined.
+    assert schema["properties"]["items"]["items"]["properties"]["channel"]["enum"] == \
         list(CHANNEL_PHRASES)
     assert res.elements["notifications"] == []
     assert ("notification", "schema_invalid") in {(q["element_id"], q["reason"])

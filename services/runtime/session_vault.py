@@ -153,9 +153,10 @@ class SessionVault(
         self._cipher = Fernet(self.key) if _HAS_CRYPTO else None
 
     def _conn(self):
-        import psycopg
         from psycopg.rows import dict_row
-        return psycopg.connect(self._dsn, row_factory=dict_row)
+
+        from services.runtime.db_pool import direct_connect
+        return direct_connect(self._dsn, row_factory=dict_row)
 
     def _enc(self, blob: bytes) -> bytes:
         if self._cipher is None:

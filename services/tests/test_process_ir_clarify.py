@@ -214,7 +214,8 @@ def test_item_answer_is_narrowed_to_that_one_element(v2_session, llm):
     assert double.tools() == ["submit_source"] * ex.CONSENSUS_SAMPLES   # k=3 on sources
     schema = double.calls[0]["tools"][0]["input_schema"]
     assert schema["properties"]["items"]["maxItems"] == 1
-    assert schema["$defs"]["ProcessIrSource"]["properties"]["id"]["enum"] == ["src_sales"]
+    # Opt-in caller (ADR-0092): its tool reaches the transport with ``$ref`` inlined.
+    assert schema["properties"]["items"]["items"]["properties"]["id"]["enum"] == ["src_sales"]
     after = _ir(store, sid)
     assert not _qs(after, "src_sales")
     ev = after["sources"][0]["evidence"][0]
@@ -409,11 +410,12 @@ def test_model_can_name_the_question_it_answers(v2_session):
     """REQ-4: the chat contract lets the model address an open question — ``build_team``
     takes ``element_id`` and ``get_current_draft`` lists the v2 open questions (minus
     gaps); a v1 draft carries no such list."""
-    from services.runtime.ai.chat_worker_contract import BUILD_TEAM_TOOL
+    from services.runtime.ai.chat_worker_contract import BUILD_TEAM_TOOL_V2
     from services.runtime.ai.platform_draft_tools import exec_get_current_draft
 
-    assert BUILD_TEAM_TOOL["input_schema"]["properties"]["element_id"]["type"] == "string"
-    assert "element_id" in BUILD_TEAM_TOOL["description"]
+    # v2 sessions only (the v1 chat keeps BUILD_TEAM_TOOL unchanged — MR !25 default-safety).
+    assert BUILD_TEAM_TOOL_V2["input_schema"]["properties"]["element_id"]["type"] == "string"
+    assert "element_id" in BUILD_TEAM_TOOL_V2["description"]
     store, sid = v2_session
     state = store.get(sid)["process_ir"]
     expected = [{k: q[k] for k in ("id", "element_id", "reason", "text")}

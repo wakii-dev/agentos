@@ -358,7 +358,7 @@ describe('openid-client thật: kc_idp_hint + end-session', () => {
 });
 
 describe('kênh server→Keycloak qua issuer trong cụm (AGENTOS_BFF_OIDC_INTERNAL_ISSUER)', () => {
-  const issuer = 'https://agentos.localhost:8443/auth/realms/agentos';
+  const issuer = 'https://agentos.test:8443/auth/realms/agentos';
   const internal = 'http://keycloak.agentos-infra.svc.cluster.local/realms/agentos';
   const base: BffOidcConfig = {
     issuer,

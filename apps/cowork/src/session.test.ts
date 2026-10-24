@@ -37,13 +37,24 @@ describe("describeAuthError", () => {
     const message = describeAuthError("browser_dns:agentos.test:add_hosts_entry:127.0.0.1 agentos.test");
     expect(message).toContain("agentos.test");
     expect(message).toContain("127.0.0.1 agentos.test");
-    expect(message).toContain("/etc/hosts");
+    expect(message).toContain("file hosts");
   });
 
-  it("falls back to the sandbox host rather than printing a blank", () => {
+  it("uses the hosts line the host sent, e.g. a LAN ingress (R-8)", () => {
+    const message = describeAuthError("browser_dns:agentos.test:add_hosts_entry:10.97.57.5 agentos.test");
+    expect(message).toContain('"10.97.57.5 agentos.test"');
+  });
+
+  it("never offers a hosts line for a real host", () => {
+    const message = describeAuthError("browser_dns:sso.example.com:unresolvable");
+    expect(message).toContain("sso.example.com");
+    expect(message).not.toContain("hosts");
+  });
+
+  it("shows the raw code instead of inventing a host", () => {
     const message = describeAuthError("browser_dns:");
-    expect(message).toContain("agentos.test");
-    expect(message).not.toMatch(/được \./);
+    expect(message).toContain("browser_dns:");
+    expect(message).not.toContain("agentos");
   });
 
   it("points a mis-configured realm at operations, not at the user", () => {

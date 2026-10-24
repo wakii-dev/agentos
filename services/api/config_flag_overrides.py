@@ -71,3 +71,17 @@ def _tenant_flag_override(key: str, tenant_id: str) -> bool | None:
     if raw is None:
         return None
     return parse_bool(raw)
+
+
+def _legacy_flag_override(legacy_key: str, key: str, tenant_id: str) -> bool | None:
+    """The override stored under a RENAMED flag's old ``legacy_key``, read only when the
+    registry ``key`` has none. Logged, so a tenant still relying on the old row is
+    visible until it is re-saved under ``key`` from the admin page (TD-0619)."""
+    value = _tenant_flag_override(legacy_key, tenant_id)
+    if value is not None:
+        import logging
+
+        logging.getLogger("agentos.config").warning(
+            "flag override read from legacy key %s (registry key %s) tenant=%s",
+            legacy_key, key, tenant_id)
+    return value

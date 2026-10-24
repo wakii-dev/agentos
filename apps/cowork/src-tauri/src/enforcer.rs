@@ -1158,4 +1158,122 @@ mod tests {
         wider.writes.push(PathBuf::from("/tmp/other.csv"));
         assert_ne!(a, decision_hash(&wider, 3));
     }
+
+    /// A directory junction at `link` → `target`. The Windows link anything
+    /// running as the user can plant (a symlink needs a privilege, a junction
+    /// does not), so it is the form the symlink tests above take on Windows.
+    #[cfg(windows)]
+    fn junction(link: &Path, target: &Path) {
+        let _ = std::fs::remove_dir(link);
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .expect("cmd");
+        assert!(made.status.success(), "mklink /J: {made:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_relative_name_whose_folder_is_a_junction_out_of_the_grant_misses() {
+        // Windows twin of a_relative_name_whose_file_is_a_symlink_out_of_the_grant_misses.
+        // RED when the join stops being re-resolved + re-checked with is_within.
+        let base = temp_dir("bare-junction");
+        let root = base.join("granted");
+        let elsewhere = base.join("elsewhere");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        junction(&root.join("link"), &elsewhere);
+        let pack = pack_with(|p| {
+            p["grants"] = serde_json::json!([
+                { "id": "g1", "root": root.to_string_lossy(), "mode": "read" }
+            ]);
+        });
+        assert_eq!(
+            resolve_in_grant(Path::new("link"), &pack.grants, PolicyPackGrantMode::Read).err(),
+            Some(GRANT_MISS)
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_that_escapes_the_grant_is_refused() {
+        // Windows twin of a_symlink_that_escapes_the_grant_is_refused: the file
+        // is textually under the grant, but the junction it sits behind is not.
+        let base = temp_dir("junction");
+        let root = base.join("granted");
+        let secret_dir = base.join("secrets");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&secret_dir).unwrap();
+        std::fs::write(secret_dir.join("salary.xlsx"), b"x").unwrap();
+        junction(&root.join("link"), &secret_dir);
+        let grants = vec![
+            serde_json::from_value::<PolicyPackGrant>(serde_json::json!({
+                "id": "g1", "root": root.to_string_lossy(), "mode": "read"
+            }))
+            .unwrap(),
+        ];
+        assert_eq!(
+            resolve_in_grant(
+                &root.join("link").join("salary.xlsx"),
+                &grants,
+                PolicyPackGrantMode::Read
+            )
+            .err(),
+            Some(GRANT_MISS),
+            "a file behind a junction pointing outside the grant must not be readable"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_out_of_a_granted_folder_is_still_refused_under_grant() {
+        // Windows twin of a_symlink_out_of_a_granted_folder_is_still_refused_under_grant.
+        let base = temp_dir("grant-junction");
+        let root = base.join("granted");
+        let elsewhere = base.join("elsewhere");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        junction(&root.join("out"), &elsewhere);
+        let pack = granting_pack(&root);
+        let mut request = JobRequest::new(EdgeJobKind::FileWrite, 0);
+        request.writes.push(root.join("out").join("stolen.csv"));
+        assert_eq!(
+            decide(Some(&pack), &request),
+            Decision::Deny { reason: GRANT_MISS }
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_verbatim_and_a_plain_spelling_of_one_path_resolve_alike() {
+        // Pins the audit row "canonicalize answers \\?\C:\…": a grant written
+        // `C:\…` (what a person types) and a request in the verbatim form (what
+        // canonicalize produces), or the other way round, in any case, are the
+        // same place — because BOTH sides go through resolve_for_comparison.
+        // RED if either side ever skips it: is_within compares components, and
+        // the prefixes `\\?\C:` and `C:` are different components.
+        let root = temp_dir("verbatim");
+        std::fs::write(root.join("a.csv"), b"x").unwrap();
+        let verbatim = root.clone();
+        let rendered = verbatim.to_string_lossy().to_string();
+        assert!(rendered.starts_with(r"\\?\"), "{rendered}");
+        let plain = PathBuf::from(rendered.trim_start_matches(r"\\?\"));
+        let upper = PathBuf::from(plain.to_string_lossy().to_uppercase());
+        for grant in [&verbatim, &plain, &upper] {
+            let grant = resolve_for_comparison(grant).expect("grant resolves");
+            assert_eq!(grant, verbatim);
+            for request in [&verbatim, &plain, &upper] {
+                let file = resolve_for_comparison(&request.join("a.csv")).unwrap();
+                assert!(is_within(&file, &grant), "{file:?} in {grant:?}");
+                // A not-yet-existing write target keeps the verbatim prefix too.
+                let new = resolve_for_comparison(&request.join("out").join("b.csv")).unwrap();
+                assert!(is_within(&new, &grant), "{new:?} in {grant:?}");
+            }
+        }
+        // Unresolved, the two spellings are NOT comparable — which is why the
+        // rule is "both sides through one function", not "compare strings".
+        assert!(!is_within(&plain.join("a.csv"), &verbatim));
+    }
 }

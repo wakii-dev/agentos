@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Card, Spinner, ErrorNote, Badge } from "@/components/ui";
 import { WizardNav } from "@/components/wizard/WizardShell";
 import { PortalSourceCard } from "@/components/wizard/steps/PortalSourceCard";
+import { EXPECTED_SLOT, ExpectedResultUpload } from "@/components/wizard/steps/ExpectedResultUpload";
 import type { SampleColumnsData } from "@/lib/types";
 import type { TaughtRecording } from "@/components/wizard/wizardTypes";
 
@@ -23,12 +24,15 @@ interface SampleSlot {
 export function Step2ReadData({
   sessionId,
   recordings,
+  showMeEnabled = false,
   onReteach,
   onBack,
   onNext,
 }: {
   sessionId: string;
   recordings: TaughtRecording[];
+  /** Cờ `intake.from_example` của tenant (bản nháp v2) — bật thì cho nạp file kết quả mong đợi. */
+  showMeEnabled?: boolean;
   /** Mở studio dạy lại một nguồn portal. Vắng ⇒ thẻ portal không hiện nút dạy lại. */
   onReteach?: (sourceKey: string) => void;
   onBack: () => void;
@@ -44,11 +48,15 @@ export function Step2ReadData({
   const sampleColumns = (((data?.data as Record<string, unknown>) ?? {}).sample_columns ??
     {}) as Record<string, SampleSlot>;
 
+  // Đầu vào = mọi slot trừ `expected` và trừ nguồn portal — CÙNG luật bước 3 dùng để gọi
+  // describe/build (`sampleSlotSelection`). Trước đây chỉ lấy slot `upload_*`, nên file
+  // nạp ở trang Dạy việc (slot = tên file) không hiện dù bước 3 vẫn dùng nó.
+  const portalKeys = new Set(recordings.map((r) => r.sourceKey));
   const inputFiles = Object.entries(sampleColumns)
-    .filter(([key, slot]) => key.startsWith("upload_") && Array.isArray(slot.files))
+    .filter(([key, slot]) => key !== EXPECTED_SLOT && !portalKeys.has(key) && Array.isArray(slot.files))
     .flatMap(([, slot]) => slot.files ?? []);
   const expectedFiles = Object.entries(sampleColumns)
-    .filter(([key, slot]) => key === "expected" && Array.isArray(slot.files))
+    .filter(([key, slot]) => key === EXPECTED_SLOT && Array.isArray(slot.files))
     .flatMap(([, slot]) => slot.files ?? []);
 
   const portalsReady = recordings.every((r) => ready[r.sourceKey] === true);
@@ -122,6 +130,7 @@ export function Step2ReadData({
             <p className="mt-1 text-sm text-muted">Dùng để kiểm tra kết quả quy trình tạo ra, không phải file đầu vào.</p>
           </div>
         </div>
+        {showMeEnabled && <ExpectedResultUpload sessionId={sessionId} hasFile={expectedFiles.length > 0} />}
         {isLoading && <Spinner label="Đang đọc kết quả mẫu…" />}
         {!isLoading && !error && expectedFiles.length === 0 && <EmptySource text="Chưa cung cấp file kết quả mong đợi." />}
         <div className="flex flex-col gap-4">

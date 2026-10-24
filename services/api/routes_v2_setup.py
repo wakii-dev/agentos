@@ -68,6 +68,11 @@ async def v2_get_draft(session_id: str, p: Principal = Depends(current_principal
         data["v2_setup"] = setup
         from services.runtime.ai.workflow_presentation import from_setup
         data["presentation"] = from_setup(setup)
+        # Show-me door (spec portal-v2-setup-from-data R-8): the form mounts the expected-
+        # result upload only when the SAME resolver the engine gates on is ON (fail-safe OFF).
+        from .config_flags import intake_from_example_enabled
+        data["intake_from_example_enabled"] = intake_from_example_enabled(
+            tenant_id=_get_tenant_id(p))
         if isinstance(setup, dict):
             schedule_fields = {k: setup[k] for k in ("scheduleFreq", "scheduleTime") if k in setup}
             if schedule_fields:

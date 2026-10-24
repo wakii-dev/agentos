@@ -2535,7 +2535,7 @@ pub struct EdgeJob {
     pub finished_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
     pub job_id: EdgeJobId,
     pub kind: EdgeJobKind,
-    #[doc = "Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed). A recorded form submit (spec mcp-enablement R-13) also carries `confirm` — see $defs/EdgeJobWriteConfirm: the only way such a job runs past the ceiling is a server-signed EdgeWriteApprovalRef (edge-frame.schema.json) for exactly this summary."]
+    #[doc = "Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed). A recorded form submit (spec mcp-enablement R-13) also carries `confirm` — see $defs/EdgeJobWriteConfirm: the only way such a job runs past the ceiling is a server-signed EdgeWriteApprovalRef (edge-frame.schema.json) for exactly this summary. A `replay_web` / `replay_test` job whose recording has a `download` step also carries `download_dir` — see $defs/EdgeJobDownloadDir."]
     pub payload: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     #[doc = "Version of the policy pack the machine enforced for this job. Pinned into evidence so a decision can be replayed against the rules that were actually in force."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -2608,6 +2608,59 @@ impl ::std::convert::TryFrom<::std::string::String> for EdgeJobDeviceId {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for EdgeJobDeviceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`payload.download_dir` (TD-1135, B 2026-10-23) — the folder a downloaded file is moved into on the machine: the `root` of a `read_write` PolicyPackGrant in the pack in force for the machine the job is pinned to (`job.device_id`), verbatim — the absolute device path the person picked (`routes_device_grants.py`). Set by the server (`services/runtime/devices/replay_payload.py::download_target`) on every `replay_web` / `replay_test` job whose recording has a `download` step, and on no other; with no `read_write` grant on any eligible machine the server refuses with `download_grant_missing` and queues nothing. The host puts it in the job's write set before the browser is told anything and moves the file from the person's download folder into it through the WRITE grant check (`browser_job.rs::upload_download`; missing ⇒ `payload:download_dir_missing`). Never forwarded to the browser extension. Kept out of `payload.required` for the same reason as EdgeJobLevel."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobDownloadDir(::std::string::String);
+impl ::std::ops::Deref for EdgeJobDownloadDir {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobDownloadDir> for ::std::string::String {
+    fn from(value: EdgeJobDownloadDir) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobDownloadDir {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobDownloadDir {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobDownloadDir {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobDownloadDir {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

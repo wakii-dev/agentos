@@ -45,7 +45,7 @@ _COLUMNS = (
     "test_replay_id, tenant_id, teach_session_id, step_key, recording_id, "
     "recording_version, params, verdict, fail_reason, step_results, object_key, diff, "
     "job_id, device_id, created_by, created_at, finished_at, param_schema_hash, "
-    "failed_step_seq, file_meta, preview")
+    "failed_step_seq, file_meta, preview, reason_code")
 
 
 class TestReplayError(ValueError):
@@ -194,14 +194,19 @@ def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
     try:
         material = replay_payload.replay_web_material(
             store, connection, tenant_id=tenant_id, recording_id=recording_id,
+            user_sub=user_sub, device_id=pinned, job_kind=KIND,
             fixed_params=values, expect_result=any(  # a read-back is validated, never run
                 isinstance(s, dict) and s.get("action") == replay_payload.READ_TEXT_ACTION
                 for s in facts["steps"]))
         is_write = material.pop("effect") == recording_effect.EFFECT_WRITE
+        # A download is pinned to the machine whose write grant `download_dir` is.
+        pinned = material.pop("device_id", pinned)
         stop_before = (write_approvals.commit_point(
             write_approvals.replayed_steps(facts["steps"]), recording_id=recording_id)
             if is_write else None)
     except replay_payload.ReplayPayloadError as exc:
+        if exc.reason in replay_payload.MACHINE_STATE_REASONS:  # the machine, not the recording
+            raise TestReplayError(exc.reason, str(exc), status=409) from exc
         reason = exc.reason if exc.reason.startswith("param_") else "recording_invalid"
         raise TestReplayError(reason, str(exc), key=exc.key, detail=exc.detail) from exc
     # Review CW-4 (server half; the host refuses too): an account check at or after the

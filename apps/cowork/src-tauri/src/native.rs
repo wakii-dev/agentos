@@ -27,8 +27,6 @@
 //! The two sides are pinned against each other by
 //! `tests/native_bridge.rs::the_two_sides_agree_on_the_envelope`.
 
-use std::path::PathBuf;
-
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 /// Envelope version. Must equal `ENVELOPE_VERSION` in `native.ts`.
@@ -62,11 +60,17 @@ pub const EXTENSION_MESSAGE_TYPES: &[&str] = &[
 /// result of a job travels as a file reference, never as bytes.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
-/// Environment variable pinning the extension that may connect. Host-process
-/// configuration, read once; when unset, any `chrome-extension://` origin is
-/// accepted because Chrome already gates the connection by the
-/// `allowed_origins` list in the installed host manifest.
+/// Environment variable that overrides the pinned extension — **sandbox builds
+/// only** (`cfg(cowork_sandbox)`, the `local` release channel). Every other
+/// build pins the ids of its release channel
+/// ([`crate::release_channel::EXTENSION_IDS`]) and ignores the environment: a
+/// shipped host whose pin a process environment can move is not pinned.
 pub const EXTENSION_ORIGIN_ENV: &str = "AGENTOS_COWORK_EXTENSION_ID";
+
+/// The internal frame a bridge sends the app first, on the bridge → app hop
+/// only (spec `cowork-windows` §Design 2, R-12). It never reaches the extension
+/// and does not change the Chrome ⇄ extension envelope.
+pub const BRIDGE_HELLO: &str = "bridge.hello";
 
 /// Failures of this channel. Never carries page content or a file path.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -82,9 +86,6 @@ pub enum NativeError {
     /// The app is not running, so there is nothing to bridge to.
     #[error("native_app_not_running")]
     AppNotRunning,
-    /// The platform has no bridge implementation yet (see the module docs).
-    #[error("native_unsupported_platform:{0}")]
-    Unsupported(&'static str),
 }
 
 impl NativeError {
@@ -95,7 +96,6 @@ impl NativeError {
             Self::Origin(_) => "native_origin_rejected",
             Self::Transport(_) => "native_transport",
             Self::AppNotRunning => "native_app_not_running",
-            Self::Unsupported(_) => "native_unsupported_platform",
         }
     }
 }
@@ -268,7 +268,7 @@ pub fn native_host_invocation(args: &[String]) -> Option<String> {
         .cloned()
 }
 
-/// Checks the origin against [`EXTENSION_ORIGIN_ENV`] when it is set.
+/// Checks the origin against one pinned extension id.
 ///
 /// The pinned value may be written either way — a bare id
 /// (`abcdefghijklmnopabcdefghijklmnop`) or the whole origin
@@ -311,107 +311,94 @@ fn extension_id(origin: &str) -> Result<&str, NativeError> {
     Ok(id)
 }
 
-/// Reads the pinned extension id from the environment, once per call site.
+/// The extension id of `origin`, if this build lets that extension connect.
+///
+/// The pin is the release channel's id list
+/// ([`crate::release_channel::is_allowed_extension`]) — the same ids the host
+/// manifest's `allowed_origins` is written from, so the bridge refuses even
+/// when the binary is started by hand with an origin of the caller's choosing.
+/// A sandbox build may override it with [`EXTENSION_ORIGIN_ENV`].
+pub fn admit_origin(origin: &str) -> Result<&str, NativeError> {
+    #[cfg(cowork_sandbox)]
+    if let Some(pinned) = pinned_origin() {
+        check_origin(origin, Some(&pinned))?;
+        return extension_id(origin);
+    }
+    let id = extension_id(origin)?;
+    if crate::release_channel::is_allowed_extension(id) {
+        Ok(id)
+    } else {
+        Err(NativeError::Origin("not_pinned".into()))
+    }
+}
+
+/// The `bridge.hello` frame — ONE frame for both things the app must know
+/// before it serves a relay (spec `cowork-windows` AD-20):
+///
+/// * `browser` / `extension_id` — which browser launched the bridge
+///   (`unknown` when it could not tell) and which extension it relays for (R-12);
+/// * `launcher_read` / `user_data_dir` — the launching browser's
+///   `--user-data-dir` ([`crate::profiles::launcher_user_data_dir`]): `Ok(None)`
+///   is the person's own profile, `Err` means the command line could not be
+///   read (teach-recorded-workflow-e2e R-20, [`crate::profiles::hello_slot`]).
+///
+/// A directory that is not UTF-8 cannot be named in JSON, so it is reported as
+/// unread rather than as `null` — which would mean the default profile.
+pub fn bridge_hello(
+    browser: Option<crate::release_channel::Browser>,
+    extension_id: &str,
+    launcher: Result<Option<&std::path::Path>, &str>,
+) -> serde_json::Value {
+    let user_data_dir = match launcher {
+        Ok(None) => Ok(None),
+        Ok(Some(dir)) => dir.to_str().map(Some).ok_or(()),
+        Err(_) => Err(()),
+    };
+    serde_json::json!({
+        "v": ENVELOPE_VERSION,
+        "id": "hello",
+        "type": BRIDGE_HELLO,
+        "browser": browser.map_or("unknown", |b| b.as_str()),
+        "extension_id": extension_id,
+        "launcher_read": user_data_dir.is_ok(),
+        "user_data_dir": user_data_dir.ok().flatten(),
+    })
+}
+
+/// Reads the first frame of a bridge connection, which must be `bridge.hello`.
+/// Returns the browser it names (`None` for `unknown`).
+///
+/// Anything else is an error, and the app closes the connection: a bridge
+/// that does not introduce itself is not one this host built.
+pub fn parse_bridge_hello(
+    raw: &serde_json::Value,
+) -> Result<Option<crate::release_channel::Browser>, NativeError> {
+    use crate::release_channel::Browser;
+    let invalid = |why: &str| NativeError::Invalid(format!("bridge_hello:{why}"));
+    let object = raw.as_object().ok_or_else(|| invalid("not_object"))?;
+    if object.get("type").and_then(|v| v.as_str()) != Some(BRIDGE_HELLO) {
+        return Err(invalid("missing"));
+    }
+    let id = object
+        .get("extension_id")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| invalid("extension_id"))?;
+    extension_id(&format!("chrome-extension://{id}/")).map_err(|_| invalid("extension_id"))?;
+    match object.get("browser").and_then(|v| v.as_str()) {
+        Some("chrome") => Ok(Some(Browser::Chrome)),
+        Some("edge") => Ok(Some(Browser::Edge)),
+        Some("unknown") => Ok(None),
+        _ => Err(invalid("browser")),
+    }
+}
+
+/// Reads the pinned extension id from the environment (sandbox builds only).
+#[cfg(cowork_sandbox)]
 pub fn pinned_origin() -> Option<String> {
     std::env::var(EXTENSION_ORIGIN_ENV)
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-}
-
-/// Where the app listens for bridge processes.
-///
-/// In the per-user runtime directory: `$XDG_RUNTIME_DIR` when the session has
-/// one (Linux: `/run/user/<uid>`, owner-only and wiped at logout), else the
-/// per-user temporary directory (`$TMPDIR`, private on macOS: `/var/folders/…`),
-/// else `/tmp`. The `cowork-<user>` directory is created `0700` and its owner is
-/// checked before binding (`prepare_socket_dir`), because under a shared `/tmp`
-/// another local user could pre-create it. Deliberately not a TCP port: a
-/// loopback port is reachable by every process *and* every page in a browser,
-/// while a socket in a `0700` directory is reachable by this user.
-#[cfg(unix)]
-pub fn bridge_socket_path() -> PathBuf {
-    let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
-    socket_path_in(
-        &socket_base(
-            std::env::var("XDG_RUNTIME_DIR").ok(),
-            std::env::var("TMPDIR").ok(),
-        ),
-        &user,
-    )
-}
-
-/// The runtime base directory: `XDG_RUNTIME_DIR`, then `TMPDIR`, then `/tmp`.
-///
-/// Only an absolute value counts; a relative or empty variable would put the
-/// socket wherever the process happens to be started.
-#[cfg(unix)]
-fn socket_base(xdg_runtime_dir: Option<String>, tmpdir: Option<String>) -> PathBuf {
-    [xdg_runtime_dir, tmpdir]
-        .into_iter()
-        .flatten()
-        .map(|v| PathBuf::from(v.trim()))
-        .find(|p| p.is_absolute())
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-}
-
-#[cfg(unix)]
-fn socket_path_in(base: &std::path::Path, user: &str) -> PathBuf {
-    let safe_user: String = user
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-        .take(32)
-        .collect();
-    base.join(format!("cowork-{safe_user}")).join("native.sock")
-}
-
-#[cfg(not(unix))]
-pub fn bridge_socket_path() -> PathBuf {
-    // Windows uses a named pipe rather than a filesystem socket; the path is
-    // returned for diagnostics only and `connect_bridge` fails loudly.
-    PathBuf::from(r"\\.\pipe\cowork-native")
-}
-
-/// Creates the socket's parent directory with owner-only permissions, and
-/// refuses one this user does not own.
-///
-/// The directory may already exist — under a shared `/tmp` another local user
-/// can create `cowork-<user>` first and then read every frame. So it must be a
-/// real directory (not a symlink) owned by the uid this process writes files
-/// as. That uid is read from a probe file created inside the directory, which
-/// needs no `libc`; creating the probe fails outright in a directory someone
-/// else made private.
-#[cfg(unix)]
-pub fn prepare_socket_dir(path: &std::path::Path) -> Result<(), NativeError> {
-    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-    let Some(dir) = path.parent() else {
-        return Err(NativeError::Transport("socket_path".into()));
-    };
-    let io = |e: std::io::Error| NativeError::Transport(e.kind().to_string());
-    std::fs::create_dir_all(dir).map_err(io)?;
-    let meta = std::fs::symlink_metadata(dir).map_err(io)?;
-    if !meta.file_type().is_dir() {
-        return Err(NativeError::Transport("socket_dir_not_a_directory".into()));
-    }
-    let probe = dir.join(format!(".owner-probe-{}", std::process::id()));
-    let _ = std::fs::remove_file(&probe);
-    let probe_uid = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe)
-        .and_then(|f| f.metadata())
-        .map(|m| m.uid());
-    let _ = std::fs::remove_file(&probe);
-    if probe_uid.map_err(io)? != meta.uid() {
-        return Err(NativeError::Transport("socket_dir_foreign_owner".into()));
-    }
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(io)?;
-    Ok(())
-}
-
-#[cfg(not(unix))]
-pub fn prepare_socket_dir(_path: &std::path::Path) -> Result<(), NativeError> {
-    Err(NativeError::Unsupported("bridge_socket"))
 }
 
 #[cfg(test)]
@@ -624,66 +611,139 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
-    fn the_bridge_socket_lives_in_a_private_per_user_directory() {
-        let path = bridge_socket_path();
-        assert_eq!(path.file_name().unwrap(), "native.sock");
-        let dir = path.parent().unwrap();
-        assert!(
-            dir.to_string_lossy().contains("cowork-"),
-            "{}",
-            dir.display()
-        );
-        prepare_socket_dir(&path).expect("create the socket directory");
-        use std::os::unix::fs::PermissionsExt as _;
-        let mode = std::fs::metadata(dir).unwrap().permissions().mode() & 0o777;
-        // RED when the directory is created with default permissions: another
-        // local user could then connect to the bridge.
-        assert_eq!(mode, 0o700, "socket dir must be owner-only");
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn the_runtime_dir_wins_over_tmp_and_only_absolute_values_count() {
-        // RED when the base ignores XDG_RUNTIME_DIR (TD-0517).
+    fn chromes_windows_argv_is_recognised_wherever_the_origin_sits() {
+        // On Windows Chrome adds `--parent-window=<hwnd>`; the order of the two
+        // arguments is not a contract, so the origin is found anywhere after
+        // argv[0] (spec cowork-windows §Design 8).
+        let argv = |args: &[&str]| args.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let origin = "chrome-extension://ljgmklfooocbibfinifilbonbheiopkh/";
+        let exe = r"C:\Users\an\AppData\Local\RAI Cowork\cowork.exe";
+        for args in [
+            argv(&[exe, origin, "--parent-window=6620"]),
+            argv(&[exe, "--parent-window=6620", origin]),
+        ] {
+            assert_eq!(native_host_invocation(&args), Some(origin.to_string()));
+        }
         assert_eq!(
-            socket_base(Some("/run/user/501".into()), Some("/var/tmp".into())),
-            PathBuf::from("/run/user/501")
-        );
-        assert_eq!(
-            socket_base(None, Some("/var/folders/x/T/".into())),
-            PathBuf::from("/var/folders/x/T/")
-        );
-        assert_eq!(
-            socket_base(Some("relative".into()), Some("".into())),
-            PathBuf::from("/tmp")
-        );
-        assert_eq!(
-            socket_path_in(std::path::Path::new("/run/user/501"), "an/../na"),
-            PathBuf::from("/run/user/501/cowork-anna/native.sock")
+            native_host_invocation(&argv(&[exe, "--parent-window=6620"])),
+            None
         );
     }
 
     #[test]
-    #[cfg(unix)]
-    fn a_socket_dir_that_is_a_symlink_is_refused() {
-        // Someone else's `cowork-<user>` would be a symlink or a foreign-owned
-        // directory; RED when `prepare_socket_dir` follows it blindly.
-        let base = std::env::temp_dir().join(format!("cowork-td0517-{}", std::process::id()));
-        let target = base.join("real");
-        let link = base.join("cowork-someone");
-        std::fs::create_dir_all(&target).unwrap();
-        let _ = std::fs::remove_file(&link);
-        std::os::unix::fs::symlink(&target, &link).unwrap();
-        let err = prepare_socket_dir(&link.join("native.sock")).unwrap_err();
-        assert_eq!(err.code(), "native_transport");
-        assert!(
-            err.to_string().contains("socket_dir_not_a_directory"),
-            "{err}"
+    fn only_the_release_channels_extensions_are_admitted() {
+        // RED when the pin goes back to "any chrome-extension:// origin".
+        let pinned = crate::release_channel::EXTENSION_IDS[0].id;
+        #[cfg(not(cowork_sandbox))]
+        assert_eq!(
+            admit_origin(&format!("chrome-extension://{pinned}/")).unwrap(),
+            pinned
         );
-        // A directory this process owns passes, and leaves no probe behind.
-        prepare_socket_dir(&target.join("native.sock")).unwrap();
-        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
-        std::fs::remove_dir_all(&base).unwrap();
+        #[cfg(cowork_sandbox)]
+        if pinned_origin().is_none() {
+            assert_eq!(
+                admit_origin(&format!("chrome-extension://{pinned}/")).unwrap(),
+                pinned
+            );
+        }
+        let stranger = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
+        assert!(!crate::release_channel::is_allowed_extension(
+            "abcdefghijklmnopabcdefghijklmnop"
+        ));
+        assert_eq!(
+            admit_origin(stranger).unwrap_err().to_string(),
+            "native_origin_rejected:not_pinned"
+        );
+        assert_eq!(
+            admit_origin("https://evil.example/").unwrap_err().code(),
+            "native_origin_rejected"
+        );
+    }
+
+    #[test]
+    fn the_bridge_hello_round_trips_and_anything_else_is_refused() {
+        use crate::release_channel::Browser;
+        let id = "ljgmklfooocbibfinifilbonbheiopkh";
+        for browser in [Some(Browser::Chrome), Some(Browser::Edge), None] {
+            assert_eq!(
+                parse_bridge_hello(&bridge_hello(browser, id, Ok(None))),
+                Ok(browser)
+            );
+        }
+        assert_eq!(
+            bridge_hello(None, id, Ok(None)),
+            serde_json::json!({
+                "v": 1, "id": "hello", "type": "bridge.hello", "browser": "unknown",
+                "extension_id": id, "launcher_read": true, "user_data_dir": null,
+            })
+        );
+        for (raw, why) in [
+            (
+                // An extension frame arriving first: the bridge did not say hello.
+                serde_json::json!({ "v": 1, "id": "nm_1", "type": "record.done" }),
+                "missing",
+            ),
+            (
+                serde_json::json!({ "type": "bridge.hello", "browser": "firefox", "extension_id": id }),
+                "browser",
+            ),
+            (
+                serde_json::json!({ "type": "bridge.hello", "browser": "chrome" }),
+                "extension_id",
+            ),
+            (
+                serde_json::json!({ "type": "bridge.hello", "browser": "chrome", "extension_id": "../x" }),
+                "extension_id",
+            ),
+            (serde_json::json!([]), "not_object"),
+        ] {
+            assert_eq!(
+                parse_bridge_hello(&raw).unwrap_err().to_string(),
+                format!("native_frame_invalid:bridge_hello:{why}")
+            );
+        }
+    }
+
+    #[test]
+    fn one_hello_carries_both_the_browser_and_the_profile() {
+        // AD-20: ONE frame for R-12 (browser) and R-20 (profile). RED when either
+        // half is dropped from the builder or no longer read by the app side.
+        use crate::profiles::{ProfileSlot, ProfileStore, hello_slot};
+        use crate::release_channel::Browser;
+        let id = "ljgmklfooocbibfinifilbonbheiopkh";
+        let key = "3b1f8d2c4e5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e";
+        let root = std::env::temp_dir().join(format!("cowork-hello-{}", std::process::id()));
+        let store = ProfileStore::new(root.clone());
+        store.ensure(key).expect("profile dir");
+        let dir = root.join(key);
+
+        let hello = bridge_hello(Some(Browser::Edge), id, Ok(Some(dir.as_path())));
+        assert_eq!(
+            hello["user_data_dir"],
+            serde_json::json!(dir.to_str().unwrap())
+        );
+        assert_eq!(parse_bridge_hello(&hello), Ok(Some(Browser::Edge)));
+        assert_eq!(
+            hello_slot(Some(&store), &hello),
+            ProfileSlot::Isolated(key.into())
+        );
+        // The person's own profile; and a command line that could not be read is
+        // never mistaken for it.
+        let own = bridge_hello(Some(Browser::Chrome), id, Ok(None));
+        assert_eq!(hello_slot(Some(&store), &own), ProfileSlot::Default);
+        let unread = bridge_hello(Some(Browser::Chrome), id, Err("unreadable"));
+        assert_eq!(unread["launcher_read"], serde_json::json!(false));
+        assert_eq!(hello_slot(Some(&store), &unread), ProfileSlot::Unidentified);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_profile_directory_json_cannot_name_is_reported_unread_not_default() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let dir = std::path::Path::new(std::ffi::OsStr::from_bytes(b"/tmp/\xff-profile"));
+        let hello = bridge_hello(None, "ljgmklfooocbibfinifilbonbheiopkh", Ok(Some(dir)));
+        assert_eq!(hello["launcher_read"], serde_json::json!(false));
+        assert_eq!(hello["user_data_dir"], serde_json::Value::Null);
     }
 }

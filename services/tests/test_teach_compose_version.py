@@ -346,3 +346,20 @@ def test_reground_door_still_runs_for_a_v1_draft(v1_trap):
               "skill_specs": [{"skill_id": "op_0_fetch", "operations": []}]}
     reground_analysis_change(before, {"analysis": {"summary": "mới"}}, ["analysis"])
     assert v1_trap.calls >= 1
+
+
+def test_v1_chat_offers_the_unchanged_build_team_tool_v2_gets_element_id(monkeypatch):
+    """MR !25 default-safety: the chat of a v1 (or unstamped) session offers ``build_team``
+    exactly as before the v2 composer existed; only a v2/v3 session adds ``element_id``."""
+    from services.runtime.ai import chat_worker_tools
+    from services.runtime.ai.chat_worker_contract import BUILD_TEAM_TOOL, BUILD_TEAM_TOOL_V2
+    from services.runtime.ai.chat_worker_v2 import build_team_tool
+
+    assert set(BUILD_TEAM_TOOL["input_schema"]["properties"]) == {"reply"}
+    assert "open_questions" not in BUILD_TEAM_TOOL["description"]
+    assert "element_id" in BUILD_TEAM_TOOL_V2["input_schema"]["properties"]
+    sessions: dict[str, Any] = {"a": {}, "b": {"compose_version": "v1"},
+                                "c": {"compose_version": "v3"}, "d": None}
+    monkeypatch.setattr(chat_worker_tools, "_get_session", lambda sid, _t: (None, sessions[sid]))
+    assert [build_team_tool(s, _TENANT) is BUILD_TEAM_TOOL for s in "abcd"] == [
+        True, True, False, True]

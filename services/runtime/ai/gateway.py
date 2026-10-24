@@ -200,6 +200,92 @@ def call_tool(
     )
 
 
+class UnknownFeatureError(ValueError):
+    """A completion named a ``feature`` absent from the configured feature→tier map.
+
+    The feature drives model routing, cost attribution and the audit row; a free-form
+    value (e.g. one typed into a workflow op's params) would silently route to the
+    fallback tier and mis-attribute spend, so the gateway refuses it before any call."""
+
+
+def require_known_feature(feature: str) -> str:
+    """Return ``feature`` when it is a key of ``FEATURE_TIER``, else raise
+    :class:`UnknownFeatureError`. The map is the single routing SoT
+    (:mod:`services.runtime.ai.llm_feature_tier`)."""
+    from .llm_feature_tier import FEATURE_TIER
+
+    if feature not in FEATURE_TIER:
+        raise UnknownFeatureError(
+            f"unknown LLM feature {feature!r}; expected one of {sorted(FEATURE_TIER)}")
+    return feature
+
+
+@dataclass
+class TextCallOutcome:
+    """Result of a gateway text completion: ``text`` is ALREADY unredacted."""
+
+    text: str
+    model: str = ""
+    usage: dict = field(default_factory=dict)
+    latency_ms: float = 0.0
+    cost_usd: float = 0.0
+
+
+def complete_text(
+    llm,
+    *,
+    feature: str,
+    system_prompt: str,
+    user_prompt: str,
+    policy: RedactionPolicy,
+    tenant_id: str = "",
+    model_tier: str = "auto",
+    max_tokens: int = 1024,
+    metadata: dict | None = None,
+) -> TextCallOutcome:
+    """Redact → free-text completion → unredact, in one place (TD-1341).
+
+    The text twin of :func:`call_tool` for callers that need prose, not a forced tool.
+    Fail-closed at every step: an unknown ``feature`` raises
+    :class:`UnknownFeatureError` before anything is sent; a redaction error (e.g. a
+    required NER layer unavailable) propagates, so un-masked text never reaches the
+    model; a sentinel the model paraphrased so it cannot be restored raises
+    :class:`LeftoverSentinelError` instead of returning masked text. Cost/token/latency
+    are measured and audited by ``LLMService`` (the single door); the gateway stamps
+    the redaction facts into the audit metadata, as :func:`call_tool` does."""
+    require_known_feature(feature)
+    redactor = Redactor()
+    # Both prompts in ONE redact call → one tenant-bound TokenMap, so a name masked in
+    # each gets the same sentinel and restores consistently.
+    redacted, token_map = redactor.redact(
+        {"system": system_prompt or "", "user": user_prompt}, policy, tenant_id=tenant_id)
+    red_system, red_user = redacted["system"], redacted["user"]
+    redacted_count = len(token_map.items())
+    md: dict[str, Any] = dict(metadata or {})
+    if tenant_id:
+        md.setdefault("tenant_id", tenant_id)
+    # Authoritative security flags — stamped AFTER the caller merge (see call_tool).
+    md["redaction_applied"] = redacted_count > 0
+    md["redaction_policy_key"] = f"{policy.domain}/{policy.feature}"
+    resp = llm.complete(
+        feature=feature, system_prompt=red_system, user_prompt=red_user,
+        model_tier=model_tier, max_tokens=int(max_tokens), metadata=md,
+    )
+    text = redactor.unredact(resp.text or "", token_map)
+    leftover = redactor.validate_no_leftover_tokens(text)
+    _observe_redaction(feature, tenant_id, redacted=redacted_count, leftover=len(leftover))
+    if leftover:
+        raise LeftoverSentinelError(leftover)
+    model = getattr(resp, "model", "") or ""
+    usage = dict(getattr(resp, "usage", None) or {})
+    cost_usd = getattr(resp, "cost_usd", 0.0) or (
+        estimate_cost_usd(model, usage, provider=getattr(resp, "provider", ""))
+        if model else 0.0)
+    return TextCallOutcome(text=text, model=model, usage=usage,
+                           latency_ms=getattr(resp, "latency_ms", 0.0) or 0.0,
+                           cost_usd=cost_usd)
+
+
 def with_extra_body(llm: Any, extra_body: dict | None) -> Any:
     """``llm`` whose openai_compat calls send ``extra_body`` over the tier's own fields.
 
@@ -322,6 +408,10 @@ def stream_unredact(chunks: Iterable[str], token_map: TokenMap) -> Iterator[str]
 
 __all__ = [
     "call_tool",
+    "complete_text",
+    "require_known_feature",
+    "TextCallOutcome",
+    "UnknownFeatureError",
     "capture_spec_policy",
     "stream_unredact",
     "with_extra_body",

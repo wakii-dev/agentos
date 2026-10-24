@@ -97,13 +97,27 @@ def test_rules_without_run_date_need_no_clock():
     assert list(out["Mã đơn"]) == ["A"]
 
 
-def test_column_named_run_date_is_ambiguous_with_bare_name():
-    df = _deliveries().assign(run_date=1)
-    with pytest.raises(OperationError, match="ambiguous"):
-        _run(df, [{"type": "keep_rows", "predicate": _NEXT_7_DAYS}], _ctx(_CLOCK_VN))
-    # The column stays reachable explicitly, with no clock involved.
+def test_column_named_run_date_keeps_the_bare_name_as_before():
+    """MR !25 default-safety: a frame column ``run_date`` keeps its pre-R-2 meaning — the
+    bare name is that row's column (no clock needed, no clock read), exactly like ci."""
+    df = _deliveries().assign(run_date=[1, 2, 1, 2, 1])
+    out = _run(df, [{"type": "keep_rows", "predicate": "expr: run_date == 1"}], _ctx(None))
+    assert len(out) == 3
     out = _run(df, [{"type": "keep_rows", "predicate": "expr: col['run_date'] == 1"}], _ctx(None))
-    assert len(out) == 5
+    assert len(out) == 3
+
+
+def test_derive_binds_raw_cells_and_adds_col_unless_a_column_is_named_col():
+    """MR !25 default-safety: a derive sees the raw cell (a NaN stays NaN, as on ci) and a
+    real column named ``col`` is never shadowed by the ``col`` alias."""
+    df = pd.DataFrame({"a": [1.0, float("nan")], "Số HĐ": ["x", "y"]})
+    out = _run(df, [{"type": "derive", "field": "isnull", "value": "expr: a == null"},
+                    {"type": "derive", "field": "hd", "value": "expr: col['Số HĐ']"}], _ctx(None))
+    assert out["isnull"].tolist() == [False, False]        # raw NaN is not null (ci)
+    assert out["hd"].tolist() == ["x", "y"]
+    out = _run(pd.DataFrame({"col": [5]}),
+               [{"type": "derive", "field": "c2", "value": "expr: col + 1"}], _ctx(None))
+    assert out["c2"].tolist() == [6]
 
 
 def test_engine_run_names_bind_above_row_context_and_do_not_leak():

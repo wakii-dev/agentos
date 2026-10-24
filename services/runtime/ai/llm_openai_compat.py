@@ -101,12 +101,31 @@ def _strip_keywords(node: Any) -> Any:
 
 
 def _wire_schema(schema: Any) -> Any:
-    """The copy of a tool schema sent to the endpoint: self-contained (local ``$ref``
-    inlined, ``$defs`` dropped) and without grammar-unsupported keywords."""
+    """A self-contained copy of a tool schema (local ``$ref`` inlined, ``$defs`` dropped)
+    without grammar-unsupported keywords — what an opt-in caller's model READS (rc1)."""
     defs = schema.get("$defs") if isinstance(schema, dict) else None
     if isinstance(defs, dict) and defs:
         schema = _inline_refs(schema, defs)
     return _strip_keywords(schema)
+
+
+def inline_tool_refs(tools: list[dict] | None) -> list[dict] | None:
+    """Copy of anthropic-shaped ``tools`` whose ``input_schema`` has local ``$ref`` inlined.
+
+    Opt-in only (ADR-0092 callers, ``complete_with_tool(json_schema_output=True)``): the
+    default tool path keeps the caller's ``$defs``/``$ref`` on the wire unchanged, so a
+    schema of any other feature (e.g. an MCP tool's) reaches the endpoint as before."""
+    if not tools:
+        return tools
+    out: list[dict] = []
+    for t in tools:
+        schema = t.get("input_schema") or t.get("parameters")
+        defs = schema.get("$defs") if isinstance(schema, dict) else None
+        if isinstance(defs, dict) and defs:
+            t = {**{k: v for k, v in t.items() if k != "parameters"},
+                 "input_schema": _inline_refs(schema, defs)}
+        out.append(t)
+    return out
 
 
 def _local_refs(node: Any) -> set[str]:
@@ -147,8 +166,8 @@ def _grammar_schema(schema: Any) -> Any:
     local ``$ref``/``$defs`` incl. recursion (Context7 vLLM stable: not among
     ``has_xgrammar_unsupported_json_features``; probed on the H100 endpoint 2026-10-23,
     spec teach-compose-v2 xi). A non-recursive schema is inlined as before — same
-    constraint, wire unchanged. The tool path (:func:`anthropic_tools_to_openai`) always
-    inlines: there the model READS the parameters (rc1)."""
+    constraint, wire unchanged. An opt-in caller's tool-path fallback is inlined too
+    (:func:`inline_tool_refs`): there the model READS the parameters (rc1)."""
     defs = schema.get("$defs") if isinstance(schema, dict) else None
     if isinstance(defs, dict) and defs and _has_recursive_def(defs):
         return _strip_keywords(schema)
@@ -159,7 +178,8 @@ def anthropic_tools_to_openai(tools: list[dict] | None) -> list[dict] | None:
     """Translate the anthropic tool shape (``{name, description, input_schema}``)
     to the OpenAI function-tool shape. Returns ``None`` for an empty/absent list so
     the caller omits the ``tools`` field entirely. The ``parameters`` schema is the
-    grammar-safe wire copy (:func:`_wire_schema`)."""
+    grammar-safe copy (:func:`_strip_keywords`); local ``$defs``/``$ref`` are kept as the
+    caller wrote them (an opt-in caller pre-inlines via :func:`inline_tool_refs`)."""
     if not tools:
         return None
     out: list[dict] = []
@@ -169,7 +189,7 @@ def anthropic_tools_to_openai(tools: list[dict] | None) -> list[dict] | None:
             "function": {
                 "name": t.get("name", ""),
                 "description": t.get("description", ""),
-                "parameters": _wire_schema(
+                "parameters": _strip_keywords(
                     t.get("input_schema") or t.get("parameters") or {"type": "object"}),
             },
         })

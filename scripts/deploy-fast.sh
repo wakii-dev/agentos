@@ -148,7 +148,7 @@ preflight() {
   command -v docker  >/dev/null || { err "docker not in PATH"; exit 1; }
   command -v kind    >/dev/null || { err "kind not in PATH"; exit 1; }
   command -v kubectl >/dev/null || { err "kubectl not in PATH"; exit 1; }
-  if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
+  if ! kind get clusters 2>/dev/null | grep >/dev/null -x "$CLUSTER_NAME"; then
     err "kind cluster '$CLUSTER_NAME' is not running."
     err "  Bring it up: bash infra/helm/bootstrap/install-all.sh"
     exit 1

@@ -21,7 +21,9 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Token format: «TYPE_N» — rare sentinel, hard to paraphrase
 # ---------------------------------------------------------------------------
-_TOKEN_PATTERN = re.compile(r"«([A-Z]+)_(\d+)»")
+# A category may itself contain "_" (NER's EMAIL_ADDRESS / PHONE_NUMBER / CREDIT_CARD):
+# without that, such sentinels were neither restored nor caught as leftovers.
+_TOKEN_PATTERN = re.compile(r"«([A-Z]+(?:_[A-Z]+)*)_(\d+)»")
 
 
 # ---------------------------------------------------------------------------

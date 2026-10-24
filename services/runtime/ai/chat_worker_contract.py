@@ -14,9 +14,7 @@ BUILD_TEAM_TOOL: dict[str, Any] = {
     "description": (
         "Dựng đội AI từ phân tích nghiệp vụ hiện tại: chọn kỹ năng phù hợp và thiết "
         "kế phối hợp rồi hiển thị live trên canvas. Chỉ gọi sau khi đã ghi nhận "
-        "phân tích bằng submit_refined_analysis. Bản nháp có open_questions (soạn "
-        "quy trình v2): khi người dùng trả lời một câu hỏi đó, gọi build_team với "
-        "element_id của câu hỏi — câu trả lời là chính lời người dùng, không diễn đạt lại."
+        "phân tích bằng submit_refined_analysis."
     ),
     "input_schema": {
         "type": "object",
@@ -25,6 +23,23 @@ BUILD_TEAM_TOOL: dict[str, Any] = {
                 "type": "string",
                 "description": "Câu tóm tắt tiếng Việt về đội vừa dựng",
             },
+        },
+    },
+}
+
+#: The same tool for a compose-v2 session only (teach-compose-v2 R-9): the v1 chat keeps
+#: :data:`BUILD_TEAM_TOOL` byte-for-byte (MR !25 default-safety); a v2 draft also lets the
+#: model name the open question this turn answers (``element_id``).
+BUILD_TEAM_TOOL_V2: dict[str, Any] = {
+    **BUILD_TEAM_TOOL,
+    "description": BUILD_TEAM_TOOL["description"] + (
+        " Bản nháp có open_questions (soạn quy trình v2): khi người dùng trả lời một câu "
+        "hỏi đó, gọi build_team với element_id của câu hỏi — câu trả lời là chính lời "
+        "người dùng, không diễn đạt lại."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            **BUILD_TEAM_TOOL["input_schema"]["properties"],
             "element_id": {
                 "type": "string",
                 "description": "element_id của câu hỏi trong open_questions mà lượt này "
@@ -124,6 +139,6 @@ def mutation_target(name: str, tool_input: dict[str, Any]) -> str:
 
 
 __all__ = [
-    "APPLY_REQUIREMENT_CHANGE_TOOL", "BUILD_TEAM_TOOL", "TOOL_SUMMARY_VI",
+    "APPLY_REQUIREMENT_CHANGE_TOOL", "BUILD_TEAM_TOOL", "BUILD_TEAM_TOOL_V2", "TOOL_SUMMARY_VI",
     "TurnState", "mutation_target",
 ]

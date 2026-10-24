@@ -922,6 +922,16 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <div class="callout role"><b>Quyền.</b> Thấy menu cần <code>workers.read</code>; chia sẻ rộng hơn "chỉ mình tôi" cần <code>workers.publish</code>. Thiếu quyền thì trang nói rõ thay vì hiện danh sách trống.</div></section><section id="devices" class="feature"><h2>Thiết bị — liên kết máy của bạn</h2>
 <p class="meta">Vị trí: menu <b>Thiết bị</b> · Đường dẫn <code>/devices</code> · Vai trò: mọi người đã đăng nhập (<code>devices.link</code>); IT (<code>devices.manage</code>) xem được máy của cả đơn vị.</p>
 <p class="lead">Một số bước của quy trình phải chạy ngay trên máy của bạn (mở cổng web bằng trình duyệt của bạn, đọc/ghi file trong thư mục được cấp). Để nhân viên số làm hộ, bạn liên kết máy đó với nền tảng qua app <b>Cowork</b>. Trang này cho biết máy nào đang kết nối, được phép làm gì và được chạm vào thư mục nào.</p>
+<h3>Cài app RAI Cowork</h3>
+<p>Thẻ <b>Tải RAI Cowork</b> ở đầu trang nhận ra máy bạn đang dùng (Windows hoặc macOS) và đưa đúng bộ cài mới nhất của môi trường đang mở — không cần xin link ở đâu khác.</p>
+<ol>
+  <li>Mở trang <b>Thiết bị</b> <b>trên chính máy cần cài</b>, bấm <b>Tải bản …</b> (nút ghi số phiên bản). Windows nhận file <code>…-setup.exe</code>; macOS nhận file <code>.dmg</code> (bản cho Mac chip Apple — M1 trở lên).</li>
+  <li><b>Kiểm mã SHA-256</b> trước khi cài: thẻ hiện mã của file. Windows mở PowerShell, chạy <code>Get-FileHash ".\&lt;tên file&gt;" -Algorithm SHA256</code>; macOS mở Terminal, chạy <code>shasum -a 256 "&lt;tên file&gt;"</code>. Hai mã phải giống hệt — khác dù một ký tự thì <b>đừng cài</b>, báo quản trị.</li>
+  <li><b>Windows:</b> chạy file <code>-setup.exe</code>. Bộ cài cài cho riêng tài khoản của bạn (vào <code>%LOCALAPPDATA%\RAI Cowork</code>, không cần quyền admin) và tự đăng ký cầu nối với Chrome và Edge. Nếu máy công ty chặn cầu nối cấp người dùng, bộ cài xin quyền admin một lần (UAC). <b>macOS:</b> mở file <code>.dmg</code>, kéo RAI Cowork vào Applications.</li>
+  <li><b>Tiện ích trình duyệt RAI Cowork</b> (để ghi/chạy lại thao tác web): ở máy công ty, IT cài sẵn cho Chrome/Edge theo chính sách — bạn không phải làm gì. Khi chưa có IT và tiện ích đã lên cửa hàng Chrome/Edge, bộ cài báo cho trình duyệt biết; Chrome/Edge hiện thông báo tiện ích mới, bấm <b>Bật</b> một lần. Trong giai đoạn thử nghiệm (pilot), người được hướng dẫn nạp tay: mở <code>chrome://extensions</code> hoặc <code>edge://extensions</code>, bật <b>Chế độ nhà phát triển</b>, chọn <b>Load unpacked</b> và trỏ tới thư mục tiện ích được cấp.</li>
+  <li>Cài xong mới bấm <b>Liên kết máy mới</b> (bên dưới).</li>
+</ol>
+<div class="callout warn"><b>Thẻ báo "Chưa có bản RAI Cowork cho môi trường này — liên hệ quản trị".</b> Môi trường đang mở chưa phát hành bộ cài cho hệ điều hành của bạn (hoặc dịch vụ cập nhật chưa sẵn sàng). Thẻ không đưa link nào để tránh tải nhầm file. Gửi quản trị dòng <b>Chi tiết kỹ thuật</b> bên dưới thông báo. Mở trang trên Linux hoặc điện thoại thì thẻ chỉ nhắc: RAI Cowork chạy trên Windows và macOS.</div>
 <h3>Liên kết máy mới</h3>
 <ol>
   <li>Bấm <b>Liên kết máy mới</b>.</li>
@@ -1175,6 +1185,15 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout role">
   <b>Quyền.</b> Mọi người dùng đã đăng nhập đều có thể tạo và kích hoạt đội nhóm. Mỗi người chỉ thấy và thao tác trên đội nhóm do <b>chính mình</b> tạo (phân tách theo chủ sở hữu và theo chuỗi) — không cần quyền đặc biệt.
+</div></section><section id="teach-show-me" class="feature"><h2>Dạy việc · Dựng từ dữ liệu mẫu + kết quả mong đợi (thử nghiệm)</h2>
+<p class="meta">Vị trí: <b>Dạy việc</b> → <b>Xem chi tiết</b> → <b>Bước 2 · Đọc dữ liệu</b> · Chỉ hiện khi tenant bật cờ <code>intake.from_example</code> · Vai trò: <b>Người xây dựng</b></p>
+<ol>
+<li>Kéo các file dữ liệu mẫu (đầu vào) vào trang Dạy việc như bình thường.</li>
+<li>Ở bước 2, mục <b>Kết quả mong đợi</b>, bấm <b>Nạp file kết quả mong đợi</b> và chọn file báo cáo bạn muốn quy trình tạo ra <i>trên chính dữ liệu mẫu đó</i> (xlsx/xls/csv/tsv).</li>
+<li>Sang bước 3: hệ thống mô tả từng cột kết quả bằng lời — bạn sửa mô tả nào chưa đúng — rồi dựng quy trình và <b>chạy thử trên dữ liệu mẫu, đối chiếu từng ô với file kết quả mong đợi</b>.</li>
+<li>Chỗ nào chưa khớp hoặc bước nào còn thiếu (ví dụ "Bước lọc chưa có điều kiện"), hệ thống chỉ rõ để bạn chỉnh; khớp rồi mới sang chạy thử và kích hoạt.</li>
+</ol>
+<div class="callout warn"><b>Đang thử nghiệm.</b> Bản nháp đầu thường còn thiếu điều kiện lọc / cột gộp nhóm — đó là hệ thống chặn có chủ ý thay vì đoán sai. Hãy góp ý qua kênh thử nghiệm để đội cải thiện.</div>
 </div></section><section id="teach-device-steps" class="feature"><h2>Dạy việc · Bước làm trên máy &amp; quy tắc xử lý file</h2>
 
 <p class="meta">Vị trí: <b>Dạy việc</b> · Đường dẫn <code>/workflows/new/:sessionId</code> · Vai trò: <b>Người xây dựng</b></p>
@@ -1241,7 +1260,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <ul>
   <li><b>Chỉ đọc</b>: chạy trọn bước, tải file về để kiểm. <b>Ghi</b>: chạy thử dừng <b>trước khi gửi</b> — không bao giờ gửi dữ liệu thật. Vì vậy hãy chọn đúng Loại thao tác trước khi chạy thử.</li>
   <li><b>Chạy thử đạt</b> ✅: thẻ hiện tối đa 5 dòng đầu của file tải về.</li>
-  <li><b>Không đạt</b>: thẻ nói lỗi ở <b>bước số N của bản ghi</b>, lý do (trang đòi đăng nhập, sai tài khoản, máy offline…), chi tiết lỗi, <b>ảnh chụp màn hình trên máy ngay lúc bước lỗi</b> (nếu máy chụp được; ảnh chỉ tải qua nền tảng cho chính bạn, không có đường dẫn công khai), và khác biệt kỳ vọng ↔ thực tế (ví dụ <i>Thiếu cột kỳ vọng: Mã số thuế</i>).</li>
+  <li><b>Không đạt</b>: thẻ nói lỗi ở <b>bước số N của bản ghi</b>, lý do (trang đòi đăng nhập, sai tài khoản, máy offline…), chi tiết lỗi bằng câu dễ hiểu do máy báo (ví dụ <i>Không tìm thấy nút/ô trên trang</i>, <i>Trang tải quá lâu</i>; mã lạ thì hiện kèm mã để báo hỗ trợ), <b>ảnh chụp màn hình trên máy ngay lúc bước lỗi</b> (nếu máy chụp được; ảnh chỉ tải qua nền tảng cho chính bạn, không có đường dẫn công khai), và khác biệt kỳ vọng ↔ thực tế (ví dụ <i>Thiếu cột kỳ vọng: Mã số thuế</i>).</li>
   <li>Mở lại phiên (hoặc F5), mỗi bước hiện ngay <b>lần chạy thử mới nhất</b> của nó.</li>
   <li>Đổi bản ghi (ghi lại, lưu danh sách bước, sửa tham số) sau lần thử ⇒ nhãn <b>Bản ghi đã đổi sau lần chạy thử — chạy thử lại</b>.</li>
 </ul>

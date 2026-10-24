@@ -11,7 +11,8 @@ Verdict rules (fail-loud — every non-pass names its reason):
   ``load_download_frame`` → ``csv_io``), 5-row preview, deterministic diff
   (``replay_test_diff``) ⇒ ``pass`` | ``fail/expectation_failed``.
 * ``succeeded`` for a write recording stopped at its submit point (no file) ⇒ ``pass``.
-* ``failed`` ⇒ ``fail`` with the host's reason (``step_failed`` | ``account_mismatch``).
+* ``failed`` ⇒ ``fail`` with the host's reason (``step_failed`` | ``account_mismatch``) and
+  its bounded ``reason_code`` (TD-1157: the browser's code, never its text).
 * ``degraded`` ⇒ ``fail/login_required`` | ``error/<profile_*|timeout|…>``.
 * the report or the file could not be read ⇒ ``error`` (never a silent pass).
 """
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from . import artifacts
@@ -31,6 +33,20 @@ _LIVE = frozenset({"queued", "leased", "running"})
 _FAIL_REASONS = frozenset({"step_failed", "login_required", "account_mismatch", "timeout",
                            "profile_missing", "profile_unavailable"})
 _STEP_STATUS = frozenset({"ok", "failed", "skipped"})
+#: TD-1157 — the shape of a failure code the host passes on (``test_replay.rs::reason_code``
+#: keeps the family list; the server re-checks the shape and never trusts the host's text).
+_REASON_CODE = re.compile(r"^[a-z0-9_:.-]{1,128}$")
+REASON_UNPARSEABLE = "reason_unparseable"
+
+
+def reason_code(value: Any) -> str | None:
+    """A host-reported failure code, bounded: ``None`` when absent, the code when it is
+    code-shaped, else ``reason_unparseable`` (fail-loud — never the raw text)."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, str) and _REASON_CODE.fullmatch(value):
+        return value
+    return REASON_UNPARSEABLE
 
 
 def _json(value: Any, default: Any) -> Any:
@@ -83,8 +99,7 @@ def _step_results(report: dict, payload: dict) -> list[dict]:
         status = item.get("status") if item.get("status") in _STEP_STATUS else "failed"
         key = item.get("screenshot_object_key")
         out.append({"seq": item["seq"], "action": str(item.get("action") or ""),
-                    "status": status, "error": (str(item["error"])[:500]
-                                                if item.get("error") else None),
+                    "status": status, "error": reason_code(item.get("error")),
                     "screenshot_object_key": key if key and key == shot else None})
     return out
 
@@ -137,8 +152,12 @@ def _judge(store: Any, job: dict, expectations: Any) -> dict:
                     if mismatch else None})
     elif status == "failed":
         reason = report.get("fail_reason")
+        # The top-level code (host ≥ TD-1157), else the failed row's own error (older host).
+        failed_row = next((s for s in out["step_results"] if s["status"] == "failed"), {})
         out.update({"verdict": "fail",
-                    "fail_reason": reason if reason in _FAIL_REASONS else "step_failed"})
+                    "fail_reason": reason if reason in _FAIL_REASONS else "step_failed",
+                    "reason_code": reason_code(report.get("reason_code"))
+                    or failed_row.get("error")})
     elif status == "degraded":
         reason = str(job.get("degrade_reason") or "")
         out.update({"verdict": "fail" if reason == "login_required" else "error",
@@ -177,10 +196,10 @@ def ingest(store: Any, connection: Any, job: dict) -> dict | None:
     cursor = store._exec(  # noqa: SLF001
         connection,
         "UPDATE edge_test_replays SET verdict = ?, fail_reason = ?, step_results = ?, "
-        "failed_step_seq = ?, object_key = ?, diff = ?, preview = ?, file_meta = ?, "
-        "finished_at = NOW() WHERE test_replay_id = ? AND verdict = 'pending'",
+        "failed_step_seq = ?, reason_code = ?, object_key = ?, diff = ?, preview = ?, "
+        "file_meta = ?, finished_at = NOW() WHERE test_replay_id = ? AND verdict = 'pending'",
         (out["verdict"], out.get("fail_reason"), store._json(out.get("step_results") or []),
-         out.get("failed_step_seq"), out.get("object_key"),
+         out.get("failed_step_seq"), out.get("reason_code"), out.get("object_key"),
          store._json(out["diff"]) if out.get("diff") is not None else None,
          store._json(out["preview"]) if out.get("preview") is not None else None,
          store._json(out["file_meta"]) if out.get("file_meta") is not None else None,
@@ -228,6 +247,7 @@ def row_view(data: dict, *, facts: dict | None, current_hash: str | None) -> dic
         "params": _json(data.get("params"), {}), "verdict": data["verdict"], "stale": bool(stale),
         "job_id": data.get("job_id"), "device_id": data.get("device_id"),
         "fail_reason": data.get("fail_reason"), "failed_step_seq": data.get("failed_step_seq"),
+        "reason_code": data.get("reason_code"),
         "step_results": _json(data.get("step_results"), []), "file": file,
         "preview": _json(data.get("preview"), None), "diff": _json(data.get("diff"), None),
         "created_by": data.get("created_by"), "created_at": _iso(data.get("created_at")),

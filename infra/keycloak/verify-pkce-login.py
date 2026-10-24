@@ -50,7 +50,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-HOST_DEFAULT = "agentos.localhost:8443"
+HOST_DEFAULT = "agentos.test:8443"
 RESOLVE_IP = "127.0.0.1"            # the kind hostPort; `agentos.test` is not in /etc/hosts
 REALM_DEFAULT = "agentos"
 CLIENT_ID = "rai-cowork"            # apps/cowork/src-tauri/src/auth.rs:33
@@ -58,7 +58,7 @@ API_AUDIENCE = "agentos-api"        # services/api/config.py:40
 SCOPE = "openid profile email"      # apps/cowork/src-tauri/src/auth.rs:208 — verbatim
 LOOPBACK_PORT = 51789               # any port: realm registers http://127.0.0.1/callback (KC ignores the loopback port)
 BANNED_TOKEN = "agentops"           # v2 is LIVE on this machine — never aim here
-ALLOWED_HOSTS = ("agentos.test", "agentos.localhost")
+ALLOWED_HOSTS = ("agentos.test",)
 
 _FAILURES = []
 

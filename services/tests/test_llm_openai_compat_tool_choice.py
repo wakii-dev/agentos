@@ -112,13 +112,16 @@ def test_wire_schema_drops_grammar_unsupported_keywords_only_at_keyword_position
     assert wire["properties"]["contains"] == {"type": "string"}
     assert wire["properties"]["tags"] == {"type": "array", "minItems": 1,
                                           "items": {"type": "string"}}
-    assert "$defs" not in wire                                   # refs inlined (rc1)
-    assert wire["anyOf"] == [{"type": "object"}, {"type": "array"}]
+    # Default tool path: local $defs/$ref stay as the caller wrote them (keyword-stripped
+    # only) — the ADR-0092 inlining is opt-in, so no other feature's wire changes.
+    assert wire["$defs"]["x"] == {"type": "array"}
+    assert wire["anyOf"] == [{"type": "object"}, {"$ref": "#/$defs/x"}]
 
 
 def test_wire_schema_is_self_contained_refs_inlined_recursion_cut_once():
     """teach-compose-v2 Stage 3 rc1: the kind vLLM endpoint answers a tool whose fields sit
-    behind ``$ref`` as if they did not exist. The wire copy inlines every local ``$defs``
+    behind ``$ref`` as if they did not exist. For an opt-in caller (``inline_tool_refs``,
+    ADR-0092) the wire copy inlines every local ``$defs``
     reference; a recursive definition is expanded once, its nested use is a described
     placeholder (the caller's validator still checks the full schema)."""
     schema = {
@@ -134,8 +137,8 @@ def test_wire_schema_is_self_contained_refs_inlined_recursion_cut_once():
         },
     }
     before = json.dumps(schema, sort_keys=True)
-    [tool] = llm_openai_compat.anthropic_tools_to_openai(
-        [{"name": "t", "description": "", "input_schema": schema}])
+    [tool] = llm_openai_compat.anthropic_tools_to_openai(llm_openai_compat.inline_tool_refs(
+        [{"name": "t", "description": "", "input_schema": schema}]))
     wire = tool["function"]["parameters"]
     assert json.dumps(schema, sort_keys=True) == before          # caller untouched
     assert "$ref" not in json.dumps(wire) and "$defs" not in wire
@@ -144,3 +147,32 @@ def test_wire_schema_is_self_contained_refs_inlined_recursion_cut_once():
     assert cond["description"] == "top" and cond["anyOf"][1] == {"type": "string"}
     nested = cond["anyOf"][0]["properties"]["not"]
     assert "anyOf" not in nested and "Cond" in nested["description"]
+
+
+def test_default_tool_path_keeps_refs_but_opt_in_complete_with_tool_inlines(monkeypatch):
+    """Merge default-safety (MR !25): only ``complete_with_tool(json_schema_output=True)``
+    pre-inlines ``$ref``; a plain call (every v1/chat/MCP feature) sends the schema's
+    ``$defs`` exactly as before. Red if inlining moves back into the shared tool path."""
+    from services.runtime.ai import llm_service as svc_mod
+    from services.runtime.ai import llm_structured_fallback
+
+    schema = {"type": "object", "properties": {"a": {"$ref": "#/$defs/A"}},
+              "$defs": {"A": {"type": "string"}}}
+    tools = [{"name": "t", "description": "", "input_schema": schema}]
+    sent: list = []
+
+    def fake_complete(self, **kw):
+        sent.append(kw["tools"])
+        return svc_mod.LLMResponse(text="", model="m", usage={}, latency_ms=0.0,
+                                   fallback=False, raw_response={}, provider="anthropic")
+
+    monkeypatch.setattr(svc_mod.LLMService, "complete", fake_complete)
+    monkeypatch.setattr(llm_structured_fallback, "complete_json_schema", lambda *a, **k: None)
+    svc = svc_mod.LLMService.__new__(svc_mod.LLMService)
+    common = dict(feature="f", system_prompt="s", user_prompt="u", tools=tools,
+                  tool_choice={"type": "tool", "name": "t"})
+    svc.complete_with_tool(**common)
+    svc.complete_with_tool(**common, json_schema_output=True)
+    assert sent[0] is tools                                      # default: untouched
+    assert sent[1][0]["input_schema"] == {"type": "object",
+                                          "properties": {"a": {"type": "string"}}}

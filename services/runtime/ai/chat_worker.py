@@ -213,7 +213,9 @@ def _agentic_turn(
     # teams-unified-flow (R-11): the persistent chat assistant always exposes
     # build_team (compose + orchestrate) so it can stand up the proposed team live
     # on the canvas after interviewing — no entry-mode gate.
-    tools = list(CHAT_TOOLS) + [REFINE_ANALYSIS_TOOL, BUILD_TEAM_TOOL, *RULE_TOOLS]
+    from .chat_worker_v2 import build_team_tool  # v1 session ⇒ BUILD_TEAM_TOOL unchanged
+    tools = list(CHAT_TOOLS) + [REFINE_ANALYSIS_TOOL, build_team_tool(session_id, tenant_id),
+                                *RULE_TOOLS]
     reply_parts: list[str] = []
     clarifying_questions: list[str] = []
     suggested_replies: list[str] = []

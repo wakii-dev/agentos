@@ -382,6 +382,16 @@ def _message_id(session_id: str, tenant_id: str, turn_id: str) -> str | None:
     return None
 
 
+def build_team_tool(session_id: str, tenant_id: str) -> dict[str, Any]:
+    """The ``build_team`` tool the chat offers for this session: :data:`BUILD_TEAM_TOOL_V2`
+    (with ``element_id``) for a compose-v2/v3 session, the unchanged v1 tool otherwise."""
+    from .chat_worker_contract import BUILD_TEAM_TOOL, BUILD_TEAM_TOOL_V2
+    from .chat_worker_tools import _get_session
+
+    _store, sess = _get_session(session_id, tenant_id)
+    return BUILD_TEAM_TOOL if not sess or is_v1(sess) else BUILD_TEAM_TOOL_V2
+
+
 def lesson_turn(session_id: str, tenant_id: str, user_message: str, *, actor: str,
                 turn_id: str, llm: Any = None) -> Iterator[dict[str, Any]] | None:
     """The chat turn of a v3 lesson past its plan phase → contract events; ``None`` = not a
@@ -434,4 +444,4 @@ def _lesson_events(store: Any, sess: dict[str, Any], user_message: str, *, tenan
                                      "mock": False, "turn_id": turn_id}}
 
 
-__all__ = ["LESSON_TURN_PHASES", "exec_build_team_v2", "is_v1", "lesson_error", "lesson_turn"]
+__all__ = ["LESSON_TURN_PHASES", "build_team_tool", "exec_build_team_v2", "is_v1", "lesson_error", "lesson_turn"]

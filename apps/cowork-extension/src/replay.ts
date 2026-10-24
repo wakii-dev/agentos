@@ -34,7 +34,8 @@
  */
 import { type CdpSession, CdpError, evaluate, sleep, waitForEvent } from "./cdp";
 import type { CompletedDownload, DownloadWatcher } from "./downloads";
-import { locate, readElementText, resolverSource } from "./locate";
+import { readElementText, resolverSource } from "./locate";
+import { type PageActivity, waitActionable, watchPageActivity } from "./actionable";
 import { type AccountCheck, type AccountMismatch, runAccountChecks } from "./account-check";
 import { detectLogin, siteName } from "./login";
 import {
@@ -207,10 +208,14 @@ async function runLoop(
   let download = from.download;
   let result = from.result;
   let run = from.steps_run;
+  let activity: PageActivity | undefined;
 
   try {
     await session.send("Page.enable");
     await session.send("Runtime.enable");
+    // Requests in flight decide "page quiet" before every interaction (actionable.ts).
+    await session.send("Network.enable");
+    activity = watchPageActivity(session);
     // No download-folder command is sent: neither `Browser.setDownloadBehavior`
     // nor `Page.setDownloadBehavior` is reachable from a tab-scoped
     // `chrome.debugger` session (measured on Chrome 148). The file lands in the
@@ -306,7 +311,7 @@ async function runLoop(
           break;
         }
         default: {
-          const acted = await act(session, step, params);
+          const acted = await act(session, step, params, activity);
           if (acted !== null) {
             return acted;
           }
@@ -324,6 +329,8 @@ async function runLoop(
     }
   } catch (error) {
     return { status: "failed", reason: describe(error) };
+  } finally {
+    activity?.stop();
   }
   cursor.seq = undefined;
 
@@ -378,14 +385,17 @@ async function act(
   session: CdpSession,
   step: Step,
   params: Readonly<Record<string, string>>,
+  activity: PageActivity,
 ): Promise<ReplayOutcome | null> {
   const selectors = step.selectors ?? [];
   if (selectors.length === 0) {
     return { status: "failed", reason: `step_${step.seq}_no_selector` };
   }
-  const box = await locate(session, selectors, stepTimeoutMs(step));
-  if (!box) {
-    return { status: "failed", reason: `step_${step.seq}_element_not_found` };
+  // Found is not clickable: wait, in the step's budget, until it can be acted on.
+  const requireEnabled = step.action !== "hover";
+  const box = await waitActionable(session, selectors, stepTimeoutMs(step), activity, { requireEnabled });
+  if ("failed" in box) {
+    return { status: "failed", reason: `step_${step.seq}_${box.failed}` };
   }
 
   switch (step.action) {

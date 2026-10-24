@@ -2,7 +2,7 @@
 
 Covers (per the program spec docs/specs/config-sot-migration-program.html §3C, P3):
   * Each migrated boolean flag (frtai.resubmit_live/cancel_live, redaction.enabled/
-    strict, memory.runtime_enabled, integrations.fptchat_enabled, ff.rerun_skill,
+    strict, memory.runtime_enabled, integrations.fptchat_enabled, ff.rerun_worker,
     ai.synthetic_only): per-tenant override resolves; tenant isolation; default
     unchanged when unset; per-tenant override beats env.
   * dataset_gate.verify_synthetic_dataset routes its flag through config
@@ -44,7 +44,7 @@ _BOOL_FLAGS = [
     (config.redaction_strict, "redaction.strict", "AGENTOS_REDACTION_STRICT", "true", "false", False),
     (config.get_memory_runtime_enabled, "memory.runtime_enabled", "AGENTOS_MEMORY_RUNTIME_ENABLED", "true", "false", True),
     (config.fptchat_enabled, "integrations.fptchat_enabled", "AGENTOS_FPTCHAT_ENABLED", "true", "false", False),
-    (config.ff_rerun_skill_enabled, "ff.rerun_skill", "FF_RERUN_SKILL", "true", "false", False),
+    (config.ff_rerun_skill_enabled, "ff.rerun_worker", "FF_RERUN_SKILL", "true", "false", False),
     (config.ai_synthetic_only, "ai.synthetic_only", "AGENTOS_AI_SYNTHETIC_ONLY", "true", "false", True),
 ]
 

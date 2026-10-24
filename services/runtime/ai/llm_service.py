@@ -380,6 +380,8 @@ class LLMService:
             constrained = complete_json_schema(self, tools=tools, temperature=temperature, **call)
             if constrained is not None:
                 return constrained
+            from .llm_openai_compat import inline_tool_refs
+            tools = inline_tool_refs(tools)  # opt-in callers' model reads the fields (rc1)
         resp = self.complete(tools=tools, tool_choice=tool_choice, temperature=temperature, **call)
         return replace(resp, tool_input=tool_path_input(self, resp, tools=tools, **call))
 

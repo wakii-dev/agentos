@@ -1,10 +1,14 @@
 //! The two halves of the extension channel at run time.
 //!
 //! * [`run_bridge`] is the process Chrome launched: it relays validated frames
-//!   between Chrome's stdio and the app's per-user socket, and does nothing
-//!   else. It holds no bearer, opens no network connection and shows no window.
-//! * [`ExtensionBridge`] is the app's side: it accepts one bridge connection at
-//!   a time, sends a request, and resolves the matching `*.done` frame by `id`.
+//!   between Chrome's stdio and the app's per-user endpoint
+//!   ([`crate::transport`]: a socket on Unix, a named pipe on Windows), and does
+//!   nothing else. It holds no bearer, opens no network connection and shows no
+//!   window. Its first frame to the app is `bridge.hello`, naming the browser
+//!   that launched it.
+//! * [`ExtensionBridge`] is the app's side: it keeps one live bridge connection
+//!   per browser profile, sends a request, and resolves the matching `*.done`
+//!   frame by `id`.
 //!   `*.event` frames are handed to a progress sink so a long replay can report
 //!   without finishing.
 //!
@@ -26,12 +30,11 @@ use tokio::sync::{mpsc, oneshot};
 use crate::profiles::{ProfileSlot, ProfileStore};
 
 use crate::native::{
-    ExtensionFrame, NativeError, host_frame, parse_extension_frame, read_frame, write_frame,
+    ExtensionFrame, NativeError, admit_origin, bridge_hello, host_frame, parse_bridge_hello,
+    parse_extension_frame, read_frame, write_frame,
 };
-// Used only by the `#[cfg(unix)]` socket listener / relay below; on Windows the
-// bridge is `Unsupported`, so these would be unused imports (clippy -D warnings).
-#[cfg(unix)]
-use crate::native::{bridge_socket_path, check_origin, pinned_origin, prepare_socket_dir};
+use crate::release_channel::Browser;
+use crate::transport;
 
 /// How long a request to the extension may take before the host gives up and
 /// reports the job. Generous: a CQT page with a login step is slow.
@@ -60,6 +63,10 @@ pub struct ExtensionBridge {
     pending: Mutex<HashMap<String, (ProfileSlot, oneshot::Sender<ExtensionFrame>)>>,
     progress: Mutex<Option<ProgressSink>>,
     connection: Mutex<Option<ConnectionSink>>,
+    /// The browser the latest DEFAULT-profile connection's `bridge.hello`
+    /// named (R-12). Kept after that connection ends: it is the browser to
+    /// reopen. Isolated profiles never set it (spec cowork-windows AD-20).
+    browser: Mutex<Option<Browser>>,
     /// Where isolated profiles live, to map a `bridge.hello` to a slot. `None`
     /// until the app knows its data directory: every connection is then the
     /// default one, and no isolated job is ever served.
@@ -83,6 +90,7 @@ impl ExtensionBridge {
             pending: Mutex::new(HashMap::new()),
             progress: Mutex::new(None),
             connection: Mutex::new(None),
+            browser: Mutex::new(None),
             profiles: Mutex::new(None),
             next_id: AtomicU64::new(1),
             orphan_replies: AtomicU64::new(0),
@@ -102,6 +110,29 @@ impl ExtensionBridge {
             .expect("bridge poisoned")
             .get(slot)
             .is_some_and(|tx| !tx.is_closed())
+    }
+
+    /// The browser whose extension is connected right now in the person's own
+    /// (default) profile, when its bridge could tell (R-12: "Bắt đầu ghi" opens
+    /// that browser). `None` when no extension is connected there or the bridge
+    /// reported `unknown`. An isolated profile's connection never counts: it is
+    /// a Chrome Cowork started for one row, not the person's browser (AD-20).
+    pub fn connected_browser(&self) -> Option<Browser> {
+        if !self.is_connected() {
+            return None;
+        }
+        self.last_browser()
+    }
+
+    /// The browser whose extension connected most recently, connected or not
+    /// (`None` before any connection, or when its bridge reported `unknown`).
+    ///
+    /// This is what "Bắt đầu ghi" reopens when the extension is NOT connected
+    /// (R-12): a person who records in Edge closes Edge, and the next recording
+    /// must open Edge again — not the channel's first browser, where the
+    /// extension may not even be installed.
+    pub fn last_browser(&self) -> Option<Browser> {
+        *self.browser.lock().expect("bridge poisoned")
     }
 
     pub fn orphan_replies(&self) -> u64 {
@@ -135,11 +166,28 @@ impl ExtensionBridge {
     /// any previous one of the same profile — Chrome restarts its native host
     /// freely, and the newest connection of a profile is its live one.
     pub fn attach_in(&self, slot: ProfileSlot, sender: mpsc::Sender<serde_json::Value>) {
+        self.attach_from(slot, sender, None);
+    }
+
+    /// [`Self::attach_in`] for a connection whose `bridge.hello` named
+    /// `browser`. Only the default profile's connection records it (R-12,
+    /// AD-20); it is set under the same lock as the channel, so
+    /// [`Self::connected_browser`] never pairs one connection with another's
+    /// browser.
+    pub fn attach_from(
+        &self,
+        slot: ProfileSlot,
+        sender: mpsc::Sender<serde_json::Value>,
+        browser: Option<Browser>,
+    ) {
         let default = slot == ProfileSlot::Default;
-        self.outbound
-            .lock()
-            .expect("bridge poisoned")
-            .insert(slot, sender);
+        {
+            let mut outbound = self.outbound.lock().expect("bridge poisoned");
+            if default {
+                *self.browser.lock().expect("bridge poisoned") = browser;
+            }
+            outbound.insert(slot, sender);
+        }
         if default {
             self.connection_changed(true);
         }
@@ -285,7 +333,18 @@ impl ExtensionBridge {
     }
 }
 
-/// Serves one connected bridge until it closes.
+/// How long a new connection may take to say `bridge.hello`. The relay sends
+/// it before anything else, so this only bounds a connection that sends nothing.
+pub const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Serves one connected bridge until it closes — the app's ONE handshake.
+///
+/// The first frame must be `bridge.hello` ([`parse_bridge_hello`]), within
+/// [`HELLO_TIMEOUT`]. It names both the browser (R-12) and the profile
+/// ([`ExtensionBridge::slot_for`], R-20). A connection that opens with anything
+/// else, ends first, or stays silent is closed with an error and never attached
+/// (fail-loud — a bridge that does not introduce itself is not one this host
+/// built, and is never guessed to be the person's default profile, CW-2).
 ///
 /// Split rather than interleaved: inbound frames are validated and delivered,
 /// outbound frames are written as they are queued. Returns when either
@@ -295,21 +354,17 @@ pub async fn serve_connection<S>(bridge: &ExtensionBridge, stream: S) -> Result<
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    serve_connection_in(bridge, ProfileSlot::Default, stream).await
-}
-
-/// [`serve_connection`] for the connection of `slot`'s profile.
-pub async fn serve_connection_in<S>(
-    bridge: &ExtensionBridge,
-    slot: ProfileSlot,
-    stream: S,
-) -> Result<(), NativeError>
-where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
-{
     let (mut reader, mut writer) = tokio::io::split(stream);
+    let hello = match tokio::time::timeout(HELLO_TIMEOUT, read_frame(&mut reader)).await {
+        Ok(Ok(Some(raw))) => raw,
+        Ok(Ok(None)) => return Err(NativeError::Invalid("bridge_hello:missing".into())),
+        Ok(Err(err)) => return Err(err),
+        Err(_) => return Err(NativeError::Invalid("bridge_hello:timeout".into())),
+    };
+    let browser = parse_bridge_hello(&hello)?;
+    let slot = bridge.slot_for(&hello);
     let (tx, mut rx) = mpsc::channel::<serde_json::Value>(OUTBOUND_QUEUE);
-    bridge.attach_in(slot.clone(), tx.clone());
+    bridge.attach_from(slot.clone(), tx.clone(), browser);
 
     let outcome = loop {
         tokio::select! {
@@ -336,105 +391,54 @@ where
     outcome
 }
 
-/// The frame a relay sends first: which browser profile it was launched by
-/// (R-20, [`crate::profiles`]). Host-internal — never an extension frame type,
-/// so the relay (which forwards extension frames only) cannot be made to send it.
-pub const BRIDGE_HELLO: &str = "bridge.hello";
-
-/// How long a new connection may take to register. The relay sends its hello
-/// before anything else, so this only bounds a connection that sends nothing.
-pub const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// Serves one connection after its `bridge.hello`: that names the profile.
-///
-/// No hello within [`HELLO_TIMEOUT`] ⇒ refused, never guessed to be the
-/// person's default profile (review CW-2).
-pub async fn serve_registered<S>(bridge: &ExtensionBridge, mut stream: S) -> Result<(), NativeError>
-where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
-{
-    let slot = match tokio::time::timeout(HELLO_TIMEOUT, read_frame(&mut stream)).await {
-        Ok(Ok(Some(raw))) if raw.get("type").and_then(|v| v.as_str()) == Some(BRIDGE_HELLO) => {
-            bridge.slot_for(&raw)
-        }
-        Ok(Ok(Some(_))) => {
-            // A frame before the hello: not a relay of this build. Refused rather
-            // than guessed at — it would otherwise be served as SOME profile.
-            return Err(NativeError::Invalid("hello_missing".into()));
-        }
-        Ok(Ok(None)) => return Ok(()),
-        Ok(Err(err)) => return Err(err),
-        Err(_) => return Err(NativeError::Invalid("hello_timeout".into())),
-    };
-    serve_connection_in(bridge, slot, stream).await
-}
-
-/// The app's accept loop: one connection served at a time.
-#[cfg(unix)]
+/// The app's accept loop: one task per bridge connection, on every OS
+/// ([`crate::transport::listen`]). Connections of the same profile may overlap
+/// (Chrome restarts its native host freely); [`ExtensionBridge::attach_from`]
+/// keeps the newest and [`ExtensionBridge::detach`] only forgets its own, so
+/// they need no serialising.
 pub async fn listen(bridge: std::sync::Arc<ExtensionBridge>) -> Result<(), NativeError> {
-    listen_at(bridge, bridge_socket_path()).await
+    listen_at(bridge, transport::bridge_endpoint()?).await
 }
 
-/// [`listen`] on an explicit socket path.
+/// [`listen`] on an explicit endpoint.
 ///
-/// The path is a parameter so a test listens on a socket of its own (D-8): on
-/// the real per-user path a test would unlink the RUNNING app's socket and
-/// steal its bridge connections — and then wait for ever on a Chrome native
-/// host that is talking to someone else.
-#[cfg(unix)]
+/// The endpoint is a parameter so a test listens on one of its own (D-8): on
+/// the real per-user endpoint a test would take over the RUNNING app's bridge
+/// connections — and then wait for ever on a Chrome native host that is
+/// talking to someone else.
 pub async fn listen_at(
     bridge: std::sync::Arc<ExtensionBridge>,
-    path: std::path::PathBuf,
+    endpoint: transport::Endpoint,
 ) -> Result<(), NativeError> {
-    prepare_socket_dir(&path)?;
-    // A stale socket from a previous run would make bind fail with EADDRINUSE;
-    // removing it is safe because the directory is owner-only.
-    let _ = std::fs::remove_file(&path);
-    let listener = tokio::net::UnixListener::bind(&path)
-        .map_err(|e| NativeError::Transport(e.kind().to_string()))?;
-    loop {
-        let (stream, _) = listener
-            .accept()
-            .await
-            .map_err(|e| NativeError::Transport(e.kind().to_string()))?;
+    transport::listen(endpoint, move |stream| {
         let bridge = bridge.clone();
         tokio::spawn(async move {
-            if let Err(err) = serve_registered(&bridge, stream).await {
-                eprintln!("agentos_cowork_native connection_closed={}", err.code());
+            if let Err(err) = serve_connection(&bridge, stream).await {
+                eprintln!("agentos_cowork_native connection_closed={err}");
             }
         });
-    }
+    })
+    .await
 }
 
-#[cfg(not(unix))]
-pub async fn listen(_bridge: std::sync::Arc<ExtensionBridge>) -> Result<(), NativeError> {
-    // Windows needs a named pipe; it lands with the Windows spike (DE O-7 /
-    // T-42). Failing loudly here is deliberate: a silent no-op would make the
-    // UI show "tiện ích chưa kết nối" with no reason.
-    Err(NativeError::Unsupported("bridge_listen"))
-}
-
-/// Bridge mode: relay Chrome's stdio to the app's socket.
+/// Bridge mode: relay Chrome's stdio to the app's endpoint.
 ///
 /// Exits with an error when the app is not running, so Chrome reports a failed
 /// native host instead of the extension waiting on a port that nobody holds.
-#[cfg(unix)]
+/// The origin is admitted against the release channel's extension ids before
+/// any endpoint is touched.
 pub async fn run_bridge(origin: &str) -> Result<(), NativeError> {
-    check_origin(origin, pinned_origin().as_deref())?;
-    let path = bridge_socket_path();
-    let stream = tokio::net::UnixStream::connect(&path)
-        .await
-        .map_err(|_| NativeError::AppNotRunning)?;
+    let extension_id = admit_origin(origin)?;
+    let stream = transport::connect(&transport::bridge_endpoint()?).await?;
     let (mut app_reader, mut app_writer) = tokio::io::split(stream);
-    // Register first: which profile this browser runs (R-20).
+    // Introduce first: which browser launched this relay (R-12) and which
+    // profile it runs (R-20).
     let launcher = crate::profiles::launcher_user_data_dir();
-    let hello = serde_json::json!({
-        "v": crate::native::ENVELOPE_VERSION,
-        "id": "hello",
-        "type": BRIDGE_HELLO,
-        "launcher_read": launcher.is_ok(),
-        "user_data_dir": launcher.ok().flatten().as_deref().and_then(std::path::Path::to_str),
-    });
+    let hello = bridge_hello(
+        crate::browser_detect::detect(),
+        extension_id,
+        launcher.as_ref().map(Option::as_deref).map_err(|why| *why),
+    );
     write_frame(&mut app_writer, &hello).await?;
     let mut stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
@@ -463,11 +467,6 @@ pub async fn run_bridge(origin: &str) -> Result<(), NativeError> {
     }
 }
 
-#[cfg(not(unix))]
-pub async fn run_bridge(_origin: &str) -> Result<(), NativeError> {
-    Err(NativeError::Unsupported("bridge_relay"))
-}
-
 /// Bridge mode from a synchronous entry point: build a runtime, relay, exit.
 ///
 /// This is what `main` calls when Chrome launched the binary as the native host
@@ -477,8 +476,8 @@ pub async fn run_bridge(_origin: &str) -> Result<(), NativeError> {
 /// of its own. `tokio`'s feature list in `Cargo.toml` already carries
 /// `io-std`/`io-util`/`net` for exactly this process.
 ///
-/// The origin is checked inside [`run_bridge`], before any socket is touched, so
-/// an unpinned extension never reaches the app.
+/// The origin is checked inside [`run_bridge`], before any endpoint is touched,
+/// so an unpinned extension never reaches the app.
 ///
 /// **The runtime is shut down in the background, never dropped.** tokio's stdin
 /// is a blocking read on a helper thread that cannot be cancelled, and Chrome
@@ -510,11 +509,22 @@ mod tests {
             .collect()
     }
 
-    /// Drives one side of an in-memory duplex as if it were the extension.
+    const EXTENSION_ID: &str = "ljgmklfooocbibfinifilbonbheiopkh";
+
+    /// What every real bridge sends first.
+    async fn say_hello<S: tokio::io::AsyncWrite + Unpin>(stream: &mut S, browser: Option<Browser>) {
+        write_frame(stream, &bridge_hello(browser, EXTENSION_ID, Ok(None)))
+            .await
+            .expect("hello");
+    }
+
+    /// Drives one side of an in-memory duplex as if it were the extension
+    /// (behind a bridge, so it says hello first).
     async fn extension_side(
         mut stream: tokio::io::DuplexStream,
         reply: impl Fn(&ExtensionFrame) -> Vec<serde_json::Value> + Send + 'static,
     ) {
+        say_hello(&mut stream, Some(Browser::Chrome)).await;
         while let Ok(Some(raw)) = read_frame(&mut stream).await {
             let id = raw["id"].as_str().unwrap_or_default().to_string();
             let kind = raw["type"].as_str().unwrap_or_default().to_string();
@@ -719,6 +729,7 @@ mod tests {
         // The extension connects, then closes without answering.
         tokio::spawn(async move {
             let mut ext = ext;
+            say_hello(&mut ext, None).await;
             let _ = read_frame(&mut ext).await;
             drop(ext);
         });
@@ -747,26 +758,90 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg(unix)]
-    async fn the_bridge_relays_over_a_real_socket() {
-        // The end-to-end shape of the two-process design, on the transport it
-        // actually uses: app listener ⇄ UnixStream ⇄ frame router.
-        //
-        // On a socket of the test's own (D-8). RED when this goes back to
-        // `listen()` / `bridge_socket_path()`: with RAI Cowork open, the test
-        // unlinks the app's socket, and `cargo test` can hang.
+    async fn the_hello_names_the_browser_of_the_live_connection() {
+        // R-12. RED when serve_connection stops reading the hello, or when
+        // connected_browser() still names a browser after its detach.
         let bridge = Arc::new(ExtensionBridge::new());
-        let dir = std::env::temp_dir().join(format!("cowork-bridge-test-{}", std::process::id()));
-        let path = dir.join("native.sock");
-        assert_ne!(path, bridge_socket_path(), "never the app's own socket");
+        assert_eq!(bridge.connected_browser(), None);
+        let (app, mut ext) = tokio::io::duplex(1024);
+        say_hello(&mut ext, Some(Browser::Edge)).await;
+        let serving = {
+            let bridge = bridge.clone();
+            tokio::spawn(async move { serve_connection(&bridge, app).await })
+        };
+        while !bridge.is_connected() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(bridge.connected_browser(), Some(Browser::Edge));
+        drop(ext);
+        assert_eq!(serving.await.expect("task"), Ok(()));
+        assert_eq!(bridge.connected_browser(), None, "gone with its connection");
+        // RED when a detach forgets the browser: "Bắt đầu ghi" must reopen Edge.
+        assert_eq!(bridge.last_browser(), Some(Browser::Edge));
+    }
+
+    #[tokio::test]
+    async fn a_connection_without_a_hello_is_closed_and_never_attached() {
+        // Fail-loud: the first frame is not `bridge.hello` (missing, out of
+        // order behind an extension frame, or the stream ends first).
+        let out_of_order = serde_json::json!({
+            "v": 1, "id": "nm_1", "type": "record.done", "status": "success",
+        });
+        for first in [Some(out_of_order), None] {
+            let bridge = ExtensionBridge::new();
+            let seen = Arc::new(Mutex::new(Vec::<bool>::new()));
+            {
+                let seen = seen.clone();
+                bridge.on_connection_change(Box::new(move |up| seen.lock().unwrap().push(up)));
+            }
+            let (app, mut ext) = tokio::io::duplex(1024);
+            if let Some(frame) = &first {
+                write_frame(&mut ext, frame).await.unwrap();
+                // A hello that comes second is too late.
+                say_hello(&mut ext, Some(Browser::Chrome)).await;
+            } else {
+                drop(ext);
+            }
+            // Bounded: the regression under test is a connection that is served.
+            let err = tokio::time::timeout(Duration::from_secs(5), serve_connection(&bridge, app))
+                .await
+                .expect("closed at once, not served")
+                .unwrap_err();
+            assert_eq!(err.to_string(), "native_frame_invalid:bridge_hello:missing");
+            assert!(!bridge.is_connected());
+            assert!(
+                seen.lock().unwrap().is_empty(),
+                "never announced as connected"
+            );
+            assert_eq!(bridge.orphan_replies(), 0, "the frame was not delivered");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_bridge_relays_over_the_platform_transport() {
+        // The end-to-end shape of the two-process design, on the transport it
+        // actually uses on this OS: app listener ⇄ socket / named pipe ⇄ frame
+        // router, the bridge's side going through `transport::connect` (on
+        // Windows that includes the server-SID check).
+        //
+        // On an endpoint of the test's own (D-8). RED when this goes back to
+        // `listen()` / `bridge_endpoint()`: with RAI Cowork open, the test takes
+        // over the app's endpoint, and `cargo test` can hang.
+        let bridge = Arc::new(ExtensionBridge::new());
+        let endpoint = transport::test_endpoint("relay");
+        assert_ne!(
+            Some(&endpoint),
+            transport::bridge_endpoint().ok().as_ref(),
+            "never the app's own endpoint"
+        );
         let listening = {
             let bridge = bridge.clone();
-            let path = path.clone();
-            tokio::spawn(async move { listen_at(bridge, path).await })
+            let endpoint = endpoint.clone();
+            tokio::spawn(async move { listen_at(bridge, endpoint).await })
         };
         let mut stream = None;
         for _ in 0..50 {
-            if let Ok(connected) = tokio::net::UnixStream::connect(&path).await {
+            if let Ok(connected) = transport::connect(&endpoint).await {
                 stream = Some(connected);
                 break;
             }
@@ -774,15 +849,11 @@ mod tests {
         }
         let mut stream = stream.expect("the app must be listening");
         // What `run_bridge` sends first: the person's own Chrome (no flag).
-        write_frame(
-            &mut stream,
-            &serde_json::json!({ "v": 1, "id": "hello", "type": BRIDGE_HELLO, "launcher_read": true, "user_data_dir": null }),
-        )
-        .await
-        .expect("hello");
+        say_hello(&mut stream, Some(Browser::Chrome)).await;
         while !bridge.is_connected() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
+        assert_eq!(bridge.connected_browser(), Some(Browser::Chrome));
 
         let request = {
             let bridge = bridge.clone();
@@ -806,7 +877,8 @@ mod tests {
         let done = request.await.expect("task").expect("done frame");
         assert_eq!(done.kind, "record.done");
         listening.abort();
-        let _ = std::fs::remove_dir_all(&dir);
+        #[cfg(unix)]
+        let _ = std::fs::remove_dir_all(endpoint.parent().unwrap());
     }
 
     const KEY: &str = "3b1f8d2c4e5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e";
@@ -831,7 +903,7 @@ mod tests {
     ) -> tokio::io::DuplexStream {
         let (app, mut ext) = tokio::io::duplex(64 * 1024);
         let bridge = bridge.clone();
-        tokio::spawn(async move { serve_registered(&bridge, app).await });
+        tokio::spawn(async move { serve_connection(&bridge, app).await });
         write_frame(&mut ext, &hello).await.unwrap();
         ext
     }
@@ -843,10 +915,11 @@ mod tests {
         // default job would run in some other profile's account.
         let (bridge, _root) = bridge_with_profiles("unplaced");
         let hello = |extra: serde_json::Value| {
-            let mut h = serde_json::json!({ "v": 1, "id": "hello", "type": BRIDGE_HELLO });
-            h.as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
+            let mut h = bridge_hello(Some(Browser::Chrome), EXTENSION_ID, Ok(None));
+            let h_obj = h.as_object_mut().unwrap();
+            h_obj.remove("launcher_read");
+            h_obj.remove("user_data_dir");
+            h_obj.extend(extra.as_object().unwrap().clone());
             h
         };
         let mut own = register(
@@ -906,28 +979,28 @@ mod tests {
         // RED (times out here) when a silent connection is served as Default (CW-2).
         let served = tokio::time::timeout(
             HELLO_TIMEOUT + Duration::from_secs(2),
-            serve_registered(&bridge, app),
+            serve_connection(&bridge, app),
         );
         let err = served.await.expect("refused, not served").unwrap_err();
-        assert_eq!(err.code(), "native_frame_invalid");
+        assert_eq!(err.to_string(), "native_frame_invalid:bridge_hello:timeout");
         assert!(!bridge.is_connected());
     }
 
     #[tokio::test]
     async fn a_registered_isolated_profile_is_served_only_by_its_own_connection() {
-        // RED when `serve_registered` ignores the hello: the isolated profile's
+        // RED when `serve_connection` ignores the hello: the isolated profile's
         // extension would become "the" connection and run the person's jobs —
         // or the person's Chrome would run the row's.
         let (bridge, root) = bridge_with_profiles("isolated");
         let (app, mut ext) = tokio::io::duplex(64 * 1024);
         let serving = {
             let bridge = bridge.clone();
-            tokio::spawn(async move { serve_registered(&bridge, app).await })
+            tokio::spawn(async move { serve_connection(&bridge, app).await })
         };
-        let hello = serde_json::json!({
-            "v": 1, "id": "hello", "type": BRIDGE_HELLO, "launcher_read": true,
-            "user_data_dir": root.join(KEY).to_str().unwrap(),
-        });
+        let dir = root.join(KEY);
+        // An isolated Chrome's relay names Edge here only to prove the point
+        // below: an isolated connection never becomes R-12's browser (AD-20).
+        let hello = bridge_hello(Some(Browser::Edge), EXTENSION_ID, Ok(Some(dir.as_path())));
         write_frame(&mut ext, &hello).await.unwrap();
         let slot = ProfileSlot::Isolated(KEY.into());
         while !bridge.is_connected_in(&slot) {
@@ -936,6 +1009,11 @@ mod tests {
         assert!(
             !bridge.is_connected(),
             "the default profile has no extension"
+        );
+        assert_eq!(
+            bridge.last_browser(),
+            None,
+            "R-12 follows the default profile only"
         );
         let err = bridge.request("replay.start", body(&[])).await.unwrap_err();
         assert_eq!(err.code(), "native_app_not_running");
@@ -994,8 +1072,8 @@ mod tests {
         )
         .await
         .unwrap();
-        let err = serve_registered(&bridge, app).await.unwrap_err();
-        assert_eq!(err.code(), "native_frame_invalid");
+        let err = serve_connection(&bridge, app).await.unwrap_err();
+        assert_eq!(err.to_string(), "native_frame_invalid:bridge_hello:missing");
         assert!(!bridge.is_connected());
     }
 

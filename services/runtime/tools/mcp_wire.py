@@ -255,17 +255,54 @@ async def list_tools(endpoint: str, *, token: str, timeout_s: float) -> list[dic
     raise McpCallError(f"tools/list vượt {MAX_LIST_PAGES} trang.", reason="schema")
 
 
+#: ``_meta`` key of a contract-shaped tool error (``{code, retryable}``) — the SAME key
+#: as the connector SDK's ``contract.ERROR_META_KEY`` (spec mcp-enablement R-9).
+ERROR_META_KEY = "io.agentos/error"
+
+#: The SDK's 10 stable tool-error codes (``contract.ERROR_CODES``) → our bounded
+#: :data:`~.mcp_client_hub.CALL_REASONS`. ``upstream_unauthorized`` is ``auth`` so the
+#: activity parks for re-login like a gateway 401; an unknown/absent code stays
+#: ``http`` (the pre-contract behaviour) rather than guessing. TD-0647.
+TOOL_ERROR_REASONS: dict[str, str] = {
+    "invalid_arguments": "schema",
+    "not_found": "http",
+    "conflict": "http",
+    "upstream_unauthorized": "auth",
+    "upstream_forbidden": "not_permitted",
+    "upstream_rate_limited": "http",
+    "upstream_unavailable": "http",
+    "upstream_timeout": "timeout",
+    "upstream_bad_response": "schema",
+    "internal": "http",
+}
+
+
+def _tool_error_meta(result: dict[str, Any]) -> tuple[str, bool]:
+    """``(reason, retryable)`` from ``_meta[ERROR_META_KEY]``. ``retryable`` is honoured
+    only when it is literally ``true`` — a missing or garbled verdict never retries."""
+    meta = result.get("_meta")
+    err = meta.get(ERROR_META_KEY) if isinstance(meta, dict) else None
+    if not isinstance(err, dict):
+        return "http", False
+    reason = TOOL_ERROR_REASONS.get(str(err.get("code") or ""), "http")
+    return reason, err.get("retryable") is True
+
+
 def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
     """The tool's JSON object from a ``tools/call`` result.
 
     ``isError: true`` (a tool failure, or a gateway rate-limit denial, both HTTP 200)
-    raises ``reason="http"`` with the tool's own text. Otherwise prefer
-    ``structuredContent``; fall back to the first text block parsed as a JSON object."""
+    raises with the tool's own text, the reason mapped from the contract's
+    ``_meta["io.agentos/error"].code`` and its ``retryable`` verdict carried on the
+    error (:func:`_tool_error_meta`). Otherwise prefer ``structuredContent``; fall back
+    to the first text block parsed as a JSON object."""
     texts = [c.get("text", "") for c in (result.get("content") or [])
              if isinstance(c, dict) and c.get("type") == "text"]
     if result.get("isError"):
         detail = (texts[0] if texts else "")[:300]
-        raise McpCallError(f"{qualified} báo lỗi: {detail}", reason="http")
+        reason, retryable = _tool_error_meta(result)
+        raise McpCallError(f"{qualified} báo lỗi: {detail}", reason=reason,
+                           retryable=retryable)
     structured = result.get("structuredContent")
     if isinstance(structured, dict):
         return structured
@@ -309,6 +346,7 @@ def split_gateway_name(name: str) -> tuple[str, str] | None:
 __all__ = [
     "GATEWAY_REQUESTS",
     "GATEWAY_SECONDS",
+    "ERROR_META_KEY",
     "IDEMPOTENCY_META_KEY",
     "MAX_RETRIES",
     "PROTOCOL_VERSION",
@@ -319,5 +357,6 @@ __all__ = [
     "parse_rpc_body",
     "rpc",
     "split_gateway_name",
+    "TOOL_ERROR_REASONS",
     "tool_output",
 ]

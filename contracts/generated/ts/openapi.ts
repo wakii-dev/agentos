@@ -4759,6 +4759,8 @@ export interface components {
                 columns: string[];
                 rows: (string | number | boolean | null)[][];
             } | null;
+            /** @description Why the browser stopped (TD-1157) — the extension's failure code as the Cowork host filtered it, e.g. `step_2_element_not_found`, `busy`, `page_exception`; `reason_unparseable` when the host could not vouch for it. A code, never free text, a URL or a value. Null when the replay did not fail in the browser. */
+            reason_code?: string | null;
             recording_id: string;
             recording_version: number;
             /** @description True once the recording version or its parameter schema changed after this replay; stale evidence does not count for the trial gate. */
@@ -10066,7 +10068,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The chosen machine is offline-revoked or lacks the `replay_web` capability. */
+            /**
+             * @description `detail` is a code. `device_unavailable` — the chosen machine is revoked or
+             *     lacks the `replay_web` capability. `download_grant_missing` — the recording
+             *     has a `download` step and no eligible machine of the caller holds a
+             *     `read_write` folder grant to receive the file (TD-1135; nothing is queued).
+             *     `download_write_capability_missing` — such a grant exists only on machines
+             *     without the `file.write` capability, whose signed pack denies writes (the
+             *     owner approves `file.write` on the machine; nothing is queued).
+             */
             409: {
                 headers: {
                     [name: string]: unknown;

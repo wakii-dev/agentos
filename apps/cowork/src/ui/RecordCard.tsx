@@ -38,7 +38,7 @@ export function RecordCard({ rec, busy, request, onDismiss }: {
         </div>
       )}
       <p className="mt-1 text-xs text-muted">
-        Bấm “Bắt đầu ghi”: Chrome mở một tab mới (mở sẵn trang bắt đầu nếu anh chị điền). Làm
+        Bấm “Bắt đầu ghi”: trình duyệt mở một tab mới (mở sẵn trang bắt đầu nếu anh chị điền). Làm
         một lượt như thường trong tab đó (kể cả nhập OTP) rồi bấm “Dừng ghi”. Mật khẩu và OTP
         không được lưu lại.
       </p>
@@ -65,7 +65,7 @@ export function RecordCard({ rec, busy, request, onDismiss }: {
           <Button data-testid="record-start" disabled={busy} aria-busy={rec.starting} onClick={rec.begin}>
             {rec.starting ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Đang mở Chrome…
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Đang mở trình duyệt…
               </>
             ) : (
               <>

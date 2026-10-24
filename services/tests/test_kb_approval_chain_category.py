@@ -36,7 +36,6 @@ What is pinned here (each row maps to the spec's red-when-removed table for R-13
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
@@ -47,6 +46,7 @@ from services.runtime.knowledge import approval_consistency as consistency
 from services.runtime.migrations import kb_governance_wave3 as migration
 from services.runtime.migrations import kb_sod_self_edit as sod_migration
 
+from ._isolated_app import isolated_app
 from .test_kb_faq_approval import _client as _hr_client, _faq as _hr_faq
 from .test_kb_faq_approval import seeded  # noqa: F401  (fixture)
 
@@ -80,8 +80,7 @@ def _client(*roles: str, tenant: str = TENANT) -> TestClient:
     """
     from services.api import routes_kb_faq
 
-    app = FastAPI()
-    app.include_router(routes_kb_faq.router)
+    app = isolated_app(routes_kb_faq.router)
     principal = Principal(username=f"test.{roles[0]}", email="t@local", name="T",
                           roles=list(roles), groups=list(roles), tenant_id=tenant)
     app.dependency_overrides[current_principal] = lambda: principal

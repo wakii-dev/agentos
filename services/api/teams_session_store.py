@@ -75,9 +75,10 @@ class TeamsSessionStore:
         self._dsn = require_postgres_dsn(db_url)
 
     def _conn(self):
-        import psycopg
         from psycopg.rows import dict_row
-        return psycopg.connect(self._dsn, row_factory=dict_row)
+
+        from services.runtime.db_pool import direct_connect
+        return direct_connect(self._dsn, row_factory=dict_row)
 
     def create_session(self, tenant_id: str, *, owner: str | None = None, name: str | None = None) -> str:
         from psycopg.types.json import Json

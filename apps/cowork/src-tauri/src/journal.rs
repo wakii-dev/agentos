@@ -187,9 +187,11 @@ pub struct Journal {
 impl Journal {
     /// Opens (creating) a journal at `root`.
     ///
-    /// The directory is owner-only on unix: the entries name the runs and steps
-    /// this person's machine is working on, which is nobody else's business on a
-    /// shared workstation. Mirrors `native::prepare_socket_dir`.
+    /// The directory is owner-only: the entries name the runs and steps this
+    /// person's machine is working on, which is nobody else's business on a
+    /// shared workstation. On unix that is mode 0700 (like the bridge socket's
+    /// directory, `transport::prepare_socket_dir`); on Windows it is the ACL the
+    /// directory inherits from the user's profile (see `prepare`).
     pub fn open(root: impl Into<PathBuf>) -> Result<Self, JournalError> {
         let root = root.into();
         prepare(&root)?;
@@ -411,6 +413,12 @@ fn prepare(root: &Path) -> Result<(), JournalError> {
         use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(root, fs::Permissions::from_mode(0o700)).map_err(unwritable)?;
     }
+    // Windows: no mode to set, and none needed. The journal lives under
+    // `%LOCALAPPDATA%`, whose inherited ACL grants the user, SYSTEM and
+    // Administrators only — the same audience 0700 leaves on unix (an
+    // administrator can read either). Writing an explicit DACL here would only
+    // duplicate that, and break inheritance for an IT policy that tightens it.
+    // Pinned by `the_journal_directory_inherits_the_profile_acl_on_windows`.
     Ok(())
 }
 
@@ -854,5 +862,90 @@ mod tests {
             .filter(|p| p.to_string_lossy().contains(".tmp"))
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_journal_directory_inherits_the_profile_acl_on_windows() {
+        // The Windows counterpart of the 0700 test: every ACE on the journal
+        // directory is inherited (nothing this code wrote), and none grants a
+        // group wider than the owner's — Everyone, Users, Authenticated Users.
+        // RED when `prepare` starts writing its own DACL (explicit ACEs) or a
+        // wider one; the location itself is supervisor::open_journal's
+        // app_local_data_dir, under the profile like this test's temp dir.
+        let journal = journal("acl");
+        let aces = dacl(journal.root());
+        assert!(!aces.is_empty(), "a directory with no ACE is unreadable");
+        for (sid, flags) in &aces {
+            assert_ne!(flags & INHERITED_ACE as u8, 0, "explicit ACE for {sid}");
+            for wide in ["S-1-1-0", "S-1-5-32-545", "S-1-5-11"] {
+                assert_ne!(sid, wide, "the journal must not be readable by {wide}");
+            }
+        }
+        // The wipe-and-recreate path keeps the same answer.
+        journal.forget().expect("wipe");
+        journal
+            .take_job(1, &job("ej_666666666666", serde_json::json!({})))
+            .expect("take");
+        assert_eq!(dacl(journal.root()), aces);
+    }
+
+    #[cfg(windows)]
+    use windows_sys::Win32::Security::INHERITED_ACE;
+
+    /// `(SID, AceFlags)` of every ACE in the DACL of `path`.
+    #[cfg(windows)]
+    fn dacl(path: &Path) -> Vec<(String, u8)> {
+        use std::os::windows::ffi::OsStrExt as _;
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::{
+            ConvertSidToStringSidW, GetNamedSecurityInfoW, SE_FILE_OBJECT,
+        };
+        use windows_sys::Win32::Security::{
+            ACCESS_ALLOWED_ACE, ACL, ACL_SIZE_INFORMATION, AclSizeInformation,
+            DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, PSECURITY_DESCRIPTOR,
+        };
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let mut out = Vec::new();
+        // SAFETY: test-only reads of the descriptor GetNamedSecurityInfoW
+        // returns, freed with LocalFree. Every ACE type starts with the same
+        // header + mask + SID layout as ACCESS_ALLOWED_ACE.
+        unsafe {
+            let mut list: *mut ACL = std::ptr::null_mut();
+            let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+            let status = GetNamedSecurityInfoW(
+                wide.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut list,
+                std::ptr::null_mut(),
+                &mut descriptor,
+            );
+            assert_eq!(status, 0, "GetNamedSecurityInfoW");
+            assert!(!list.is_null(), "a NULL DACL grants everyone");
+            let mut info = ACL_SIZE_INFORMATION::default();
+            let size = std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32;
+            let info_ptr = (&mut info as *mut ACL_SIZE_INFORMATION).cast();
+            assert_ne!(
+                GetAclInformation(list, info_ptr, size, AclSizeInformation),
+                0
+            );
+            for index in 0..info.AceCount {
+                let mut ace: *mut std::ffi::c_void = std::ptr::null_mut();
+                assert_ne!(GetAce(list, index, &mut ace), 0);
+                let ace = &*(ace as *const ACCESS_ALLOWED_ACE);
+                let sid = (&ace.SidStart as *const u32).cast_mut().cast();
+                let mut text: *mut u16 = std::ptr::null_mut();
+                assert_ne!(ConvertSidToStringSidW(sid, &mut text), 0);
+                let len = (0..).take_while(|&i| *text.add(i) != 0).count();
+                let sid = String::from_utf16(std::slice::from_raw_parts(text, len)).unwrap();
+                LocalFree(text.cast());
+                out.push((sid, ace.Header.AceFlags));
+            }
+            LocalFree(descriptor);
+        }
+        out
     }
 }

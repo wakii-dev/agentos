@@ -15,8 +15,8 @@ the run's calendar date. It is taken ONLY from the run's frozen parameter clock
 (``run_inputs[_param_clock]`` = ``{at, tz}``, ``run_param_check.clock_of``) — the local
 date of ``at`` in ``tz``, as a naive midnight ``datetime`` (the ``coerce_scalar`` moment
 convention) — so every row, chunk, retry and re-run of one run sees the same date. No
-clock ⇒ fail-loud (never the wall clock); a column literally named ``run_date`` ⇒
-fail-loud (ambiguous bare name).
+clock ⇒ fail-loud (never the wall clock); a frame column literally named ``run_date``
+keeps the bare name (pre-R-2 meaning; v2 risk ledgered).
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from services.runtime.specs.expr_engine import RUN_DATE, ExprError
 from .base import OpContext, OperationError, register
 from ._conditions_vectorised import ConditionError, conditions_mask
 from ._numeric import to_numeric_locale
-from ._predicate import _cell, row_mask, strip_expr_prefix
+from ._predicate import row_mask, strip_expr_prefix
 from services.runtime.reconciliation.provenance import derive_lineage, select_lineage
 
 
@@ -177,10 +177,13 @@ def _uses_run_date(body: str) -> bool:
     return any(isinstance(n, ast.Name) and n.id == RUN_DATE for n in ast.walk(tree))
 
 
-def _bind_run_date(rules: list, ctx: OpContext) -> OpContext:
+def _bind_run_date(rule: dict, df: pd.DataFrame, ctx: OpContext) -> OpContext:
     """``ctx`` whose engine binds :data:`RUN_DATE` from the run's frozen clock — only when
-    a rule names it; a missing / malformed clock then fails the op, named."""
-    if not any(isinstance(r, dict) and _uses_run_date(_rule_expr(r)) for r in rules):
+    ``rule`` names it as a bare name AND the frame has no column of that name; a missing /
+    malformed clock then fails the rule, named. A frame column ``run_date`` keeps its
+    pre-R-2 meaning (a bare name is the row's column — MR !25 default-safety: a rule that
+    ran before ``run_date`` existed runs the same)."""
+    if RUN_DATE in df.columns or not _uses_run_date(_rule_expr(rule)):
         return ctx
     from services.runtime.run_param_check import PARAM_CLOCK_KEY, ParamClockInvalid, clock_of
 
@@ -235,11 +238,7 @@ def _select(df: pd.DataFrame, rule: dict) -> pd.DataFrame:
 
 def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
     rtype = rule.get("type")
-    if RUN_DATE in df.columns and _uses_run_date(_rule_expr(rule)):
-        raise OperationError(
-            f"{rtype}: bare name {RUN_DATE!r} is ambiguous — the frame has a column of that "
-            f"name; use col[{RUN_DATE!r}] for the column", kind="transform",
-        )
+    ctx = _bind_run_date(rule, df, ctx)
     if rtype in ("drop_rows", "keep_rows"):
         # Depth-2 (Q3): a row-filter rule carries EITHER structured ``conditions`` (the
         # canonical stored representation the executor evaluates directly) OR a legacy
@@ -312,10 +311,13 @@ def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
         try:
             values = []
             for row in out.itertuples(index=False, name=None):
-                # Same row binding as ``row_mask`` / ``derive_column``: bare names plus a
-                # ``col`` dict so headers with spaces/diacritics are addressable.
-                row_map = {c: _cell(v) for c, v in zip(columns, row)}
-                values.append(ctx.expr.evaluate(body, {**row_map, "col": row_map}))
+                # Bare names bound to the raw cells, as before R-2 (MR !25 default-safety:
+                # a derive that ran before keeps its exact values). ``col`` is ADDED — a
+                # ``col`` dict so a header with spaces/diacritics is addressable
+                # (``_conditions.col_ref``) — unless the frame has a column named ``col``.
+                row_map = dict(zip(columns, row))
+                values.append(ctx.expr.evaluate(
+                    body, row_map if "col" in row_map else {**row_map, "col": row_map}))
         except ExprError as exc:
             raise OperationError(f"derive expr failed: {exc}", kind="transform") from exc
         out[field] = values
@@ -372,7 +374,6 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     # never materialized. Anything else falls back to the materialized path.
     from services.runtime.perf import table_io
 
-    ctx = _bind_run_date(params.get("rules") or [], ctx)
     if table_io.is_chunkable_ref(data):
         from . import _chunked_ops
         if _chunked_ops.transform_is_chunkable(params):

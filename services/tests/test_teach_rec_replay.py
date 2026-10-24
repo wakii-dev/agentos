@@ -223,6 +223,45 @@ def test_a_failed_step_names_its_seq_and_keeps_only_the_minted_screenshot(ready,
     assert view["step_results"][2]["screenshot_object_key"] is None
 
 
+def test_the_browser_failure_code_and_step_reach_the_api(ready, pg_store, host):
+    """TD-1157: RED when the host's ``reason_code`` is not stored or not returned (the
+    Portal then only ever says ``step_failed``), or when free text gets through."""
+    api, headers, session = ready
+    etr = _create(api, headers, session, "rec_dl").json()["test_replay_id"]
+    host["report"] = {"failed_step_seq": 2, "fail_reason": "step_failed",
+                      "reason_code": "step_2_element_not_found", "steps": [
+                          {"seq": 2, "action": "click", "status": "failed",
+                           "error": "step_2_element_not_found"}]}
+    _report(api, pg_store, etr, status="failed", error="step_failed:2:step_2_element_not_found")
+
+    view = api.get(f"/devices/test-replays/{etr}", headers=headers[OWNER]).json()
+    assert (view["fail_reason"], view["failed_step_seq"], view["reason_code"]) == (
+        "step_failed", 2, "step_2_element_not_found")
+    stored = rows(pg_store, "SELECT reason_code FROM edge_test_replays "
+                  "WHERE test_replay_id = ?", (etr,))
+    assert stored[0]["reason_code"] == "step_2_element_not_found"
+
+
+def test_a_free_text_reason_is_never_stored_and_an_old_host_still_names_its_step(
+        ready, pg_store, host):
+    api, headers, session = ready
+    etr = _create(api, headers, session, "rec_dl").json()["test_replay_id"]
+    host["report"] = {"failed_step_seq": None, "fail_reason": "step_failed",
+                      "reason_code": "Không thấy nút https://x.test/?t=1", "steps": []}
+    _report(api, pg_store, etr, status="failed", error="step_failed:busy")
+    view = api.get(f"/devices/test-replays/{etr}", headers=headers[OWNER]).json()
+    assert view["reason_code"] == replay_test_ingest.REASON_UNPARSEABLE
+
+    # A host before TD-1157 sends no top-level code: the failed row's own code is used.
+    etr = _create(api, headers, session, "rec_dl").json()["test_replay_id"]
+    host["report"] = {"failed_step_seq": 3, "fail_reason": "step_failed", "steps": [
+        {"seq": 3, "action": "download", "status": "failed",
+         "error": "step_3_download_timeout"}]}
+    _report(api, pg_store, etr, status="failed", error="step_failed:3:step_3_download_timeout")
+    view = api.get(f"/devices/test-replays/{etr}", headers=headers[OWNER]).json()
+    assert (view["failed_step_seq"], view["reason_code"]) == (3, "step_3_download_timeout")
+
+
 def test_a_sign_in_page_is_a_login_required_failure(ready, pg_store, host):
     api, headers, session = ready
     etr = _create(api, headers, session, "rec_dl").json()["test_replay_id"]
@@ -314,7 +353,7 @@ def test_a_real_run_replay_carries_the_account_checks_too(pg_store):
     seed_recording(pg_store, recording_id="rec_chk", steps=steps, config=CHECKED_SCHEMA)
     with pg_store._conn() as c:
         material = replay_payload.replay_web_material(
-            pg_store, c, tenant_id=TENANT, recording_id="rec_chk",
+            pg_store, c, tenant_id=TENANT, recording_id="rec_chk", user_sub=OWNER,
             fixed_params={"mst": "0101", "cn": "HN"})
     assert [(x["key"], x["op"], x["expected"]) for x in material["account_checks"]] == [
         ("mst", "contains", "0101"), ("cn", "equals", "HN")]
