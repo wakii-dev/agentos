@@ -374,3 +374,72 @@ PASS — task `app`/`browser-edge` về dạng không debug (giữ tiền tố x
 - P1 api/cowork: `GET /devices/test-replays/{id}` chỉ trả `fail_reason=step_failed` khi tiện ích lỗi không gắn bước; `reason` thật của tiện ích bị bỏ ⇒ người dùng/lane không biết vì sao "Chạy thử" hỏng (L5 lượt 2, `ej_c7429066ebfd4390`).
 - P2 cowork-extension: replay dùng/thay thế tab Portal đang mở của người dùng (tab duy nhất trước khi chạy biến thành trang bản ghi) — cần kiểm replay có mở tab riêng hay không.
 - P3 test/lane: click thật bằng `Input.dispatchMouseEvent` lên nút "Liên kết máy mới" của Portal không mở hộp thoại (hai lần); `element.click()` mở được — helper lane cần đưa tab lên trước/đợi trang ổn định.
+
+## L5 (lượt 3, chẩn đoán) — console tiện ích
+
+> 2026-10-24 07:33–07:40 (giờ M7) · MỘT lần chạy thử `rec_6fb37fefcc70` trên `dev_1136ec96520dba68`, khởi từ Cowork (`test_replay_start`, đường "Chạy thử" của phiên dạy `ts_6c2846fd1e4c` / `l5-download`) · app vẫn đăng nhập `af.manager` (keychain) ⇒ không cần Portal, không dùng cred · Edge lane profile mới + tiện ích, CDP `127.0.0.1:9334`; app qua `app-debug.cmd` (CDP `127.0.0.1:9333`) · tiền tố xoá 3 biến `AGENTOS_COWORK_*` chỉ trong lệnh task · không sửa code, không ghi DB/catalog/admin.
+>
+> **Cách bắt (chỉ đọc):** `node cap.js` nối WebSocket trình duyệt (`/json/version`), `Target.setDiscoverTargets` + `Target.attachToTarget{flatten}` vào service worker `chrome-extension://ljgm…/sw.js` và mọi tab, `Runtime.enable` + `Log.enable` (+ `Page.enable` cho tab). Tiện ích hầu như không `console.*` trên đường replay, nên thêm **2 logpoint DevTools** (`Debugger.setBreakpointByUrl` với `condition` = `console.log(...), false` — không bao giờ dừng, không đổi hành vi): `sw.js:1516` (`post(message)` ⇒ mọi khung tiện ích → host, query string bị cắt trước khi log) và `sw.js:1501` (`onMessage(raw)` ⇒ chỉ `type`/`id`/tên khoá của khung host → tiện ích, không nội dung). Tệp: `C:\build\agentos-cowork\lane\l5b\cap.jsonl` (22 dòng, 3 814 B; kiểm: 0 tham số query chưa cắt, 0 `X-Amz-Signature`/`Bearer`/`eyJ`), `start.txt`.
+
+| Bước | Kết quả | Bằng chứng |
+|---|---|---|
+| Chạy thử | FAIL (đã bắt được lý do) | `etr_6c2a30cb262dc943`, job **`ej_0d122a27dce341a5`**, ghim `dev_1136ec96520dba68` |
+| Lý do thật | **`step_2_element_not_found`** | khung `replay.done` tiện ích gửi host (logpoint `sw.js:1516`, nguyên văn): `{"status":"failed","reason":"step_2_element_not_found","v":1,"id":"nm_1","type":"replay.done"}` — **không có `failed_step_seq`** |
+| Bước hỏng | **bước 2 = `click a`** (`html > body > a`, anchor tạm của trang — TD-1156) | trình tự (UTC): 00:34:27.909 host→tiện ích `replay.start` · 27.932 `replay.event seq 0 navigate` · 28.139 tab điều hướng `https://hoadondientu.gdt.gov.vn/danh-sach-tvan` · 28.629 `replay.event seq 1 click` · 28.826 `replay.event seq 2 click` · **58.960** `replay.done failed step_2_element_not_found` (đúng 30 s = `DEFAULT_STEP_TIMEOUT_SECONDS`) |
+| Bước 1 có làm gì không | **Không** — bấm trước khi trang "sống" | `performance` của tab replay (chỉ đọc): `timeOrigin` 00:34:27.944; XHR đầu tiên của chính trang (`/api/captcha`, `/api/category/public/ds-tvans`) **bắt đầu 00:34:28.819**, tức SAU cú bấm bước 1 (~28.63–28.82) ⇒ React chưa mount/`componentDidMount` chưa chạy lúc bấm ⇒ nút SSR chưa có handler ⇒ không có XHR kết xuất nào (danh sách resource không có), không blob, không anchor (`body > a` = 0 sau khi chạy), không tải tệp (Downloads 15 phút gần nhất: 0; `grant-downloads`: 0). Sau đó (trang đã sống) selector ghi được vẫn trúng đúng nút kết xuất: css 1 match = nút kết xuất, xpath = nút kết xuất, `elementFromPoint` tâm nút nằm trong nút ⇒ **không phải lệch selector** |
+| Tab | Ghi nhận (TD-1158) | replay chạy trong chính tab `about:blank` sẵn có (target `C38F…`, không có `targetCreated` mới), tab `visibilityState=hidden` |
+| SW ngủ? | Không | SW sống suốt (bridge native giữ); một dòng `Unchecked runtime.lastError: Native host has exited.` lúc gắn (00:34:16.906) là của lần khởi động lại app trước đó, trước khi job bắt đầu |
+
+### Phân tích theo tầng (đọc code `origin/ci`, chưa sửa gì)
+
+1. **Nguyên nhân chính — replay, tầng tiện ích: "tìm thấy" ≠ "bấm được".** `replay.ts:264-276` (`navigate`) chỉ chờ `Page.loadEventFired`; `act` → `locate.ts:13-36` trả toạ độ ngay khi selector khớp và hộp có kích thước, rồi `replay.ts:440-444` bấm thật. Với trang SPA/SSR (Next.js ở đây) nút có trong HTML trước khi ứng dụng gắn handler ⇒ cú bấm rơi vào hư không, không lỗi, bước được coi là xong ⇒ **silent-wrong ở bước 1**, lộ ra muộn ở bước 2. Lúc ghi thì người bấm sau khi trang sống, nên bản ghi đúng.
+2. **Khuếch đại — bản ghi (TD-1156), tầng recorder:** `record.ts:152-172` ghi mọi `click` kể cả sự kiện tổng hợp (`event.isTrusted === false`) ⇒ bước 2 `click a` là `a.click()` do trang tự gọi. Bước này vô nghĩa khi phát lại (anchor chỉ xuất hiện sau khi bước 1 thực sự chạy, và nếu có thì bấm lại = tải lần hai). Ở lần này nó chính là bước báo lỗi.
+3. **`failed_step_seq=null` — tầng lane (bản tiện ích cũ), không phải mã nguồn hiện hành.** Nguồn `origin/ci` `replay.ts:188-189` gắn `failed_step_seq: cursor.seq` vào mọi thất bại; bản `lane\extension-dist\sw.js` (build 2026-10-22 16:44) **không có chuỗi `failed_step_seq` nào** ⇒ khung `replay.done` thiếu nó ⇒ host (`test_replay.rs::replay_report`) đánh mọi bước `skipped` và server chỉ còn `step_failed`. Với bản tiện ích đúng nguồn, kết quả sẽ là `step_failed:2:step_2_element_not_found`, `failed_step_seq=2`. Đồng thời vẫn đúng nợ đã ghi: `reason` không tới được `GET /devices/test-replays/{id}`.
+4. **Không phải:** lỗi selector/locator (selector trúng đúng nút sau khi trang sống), lỗi tải tệp (chưa từng có tải), lỗi grant/chính sách (đã qua enforcer, tab đã mở).
+
+### Đề xuất sửa (B chọn, KHÔNG làm trong lượt này)
+
+- **(A) tiện ích, generic — đợi trang ổn định trước bước tương tác** (`replay.ts` + `locate.ts`): sau `navigate` và trước mỗi `click`/`input`, đợi "settle" có hạn (không có request mạng đang bay + DOM không đổi trong ~500 ms, trần = `stepTimeoutMs`), hoặc kiểm phần tử đã "actionable" (hiển thị, không `disabled`, `elementFromPoint` trúng nó, ổn định 2 lần đo). Test đỏ-khi-gỡ (vitest, cạnh test replay hiện có): trang giả gắn `onclick` trễ 300 ms sau `load`, bản ghi `navigate → click` ⇒ khẳng định handler chạy đúng một lần; gỡ phần settle ⇒ đỏ.
+- **(B) recorder — bỏ click không do người** (`record.ts:152`): `if (!event.isTrusted) return;` trước `report("click", …)`. Test đỏ-khi-gỡ: trang gọi `a.click()` trong handler của một nút ⇒ bản ghi có `click button` + `download`, KHÔNG có `click a`. (Bản ghi `rec_6fb37fefcc70` hiện có vẫn mang `click a` — cần ghi lại sau khi sửa, hoặc B quyết cho phép xoá bước trong form.)
+- **(C) lane — build lại tiện ích từ nguồn hiện hành** trước lượt L5 kế tiếp (`lane\extension-dist` đang thiếu `failed_step_seq`); thêm vào script lane một kiểm "bản tiện ích = HEAD" (vd so hash `sw.js` với build từ worktree).
+- (D) giữ nợ đã ghi: đưa `reason` tiện ích lên test-replay API; TD-1158 (replay dùng tab sẵn có, tab bị ẩn).
+
+### L10
+
+PASS — task `app`/`browser-edge` về dạng không debug (giữ tiền tố xoá 3 biến env; Edge giữ `--disable-sync --disable-features=msImplicitSignin --load-extension`); 0 cổng nghe 9333/9334/8799; 0 tiến trình `msedge`/`msedgewebview2`/`cowork` có cờ remote-debugging; app pid 27032 chạy, 3 kết nối 443 tới CI, trước khởi động lại cuối `auth_status af.manager` + `device_status dev_1136ec96520dba68 online policy_version=2` (sau khởi động lại chưa kiểm qua IPC); Edge lane profile mới, bridge pid 19892. Đã xoá `lane\l5\ps\` (gồm `cap.js`, `replay.js`). Để lại bằng chứng `lane\l5b\{cap.jsonl, start.txt}`.
+
+### Debt (1 dòng mỗi mục)
+
+- P1 cowork-extension (replay): `navigate` chỉ chờ `load` và `locate` coi "selector khớp" là "bấm được" ⇒ trên SPA/SSR cú bấm đầu có thể rơi trước khi handler gắn, bước được coi là xong (silent-wrong), lỗi lộ ở bước sau (L5 lượt 3, `ej_0d122a27dce341a5`).
+- P2 test/lane: `lane\extension-dist` build cũ (thiếu `failed_step_seq` của `replay.ts:188`) ⇒ lane đo hành vi không phải HEAD; cần build lại + kiểm phiên bản tiện ích trong script lane.
+- (cập nhật TD-1156) nguyên nhân cụ thể: `record.ts:152-172` không lọc `event.isTrusted`.
+
+## L5 (lượt 4) — tiện ích actionability
+
+> 2026-10-24 07:50–08:05 (giờ M7) · tiện ích build từ nhánh `fix/v3-cowork-replay-actionability` (MR !35) HEAD **`4abf6bca4a56`**; app Cowork giữ nguyên bản ci `0.1.18` (sửa chỉ ở tiện ích) · cùng kỹ thuật lượt 3: task `\cw-lane\app` tạm qua `app-debug.cmd` (CDP `127.0.0.1:9333`), Edge lane profile mới `--disable-sync --disable-features=msImplicitSignin --load-extension=…\lane\extension-dist` (CDP `127.0.0.1:9334`), tiền tố xoá 3 biến `AGENTOS_COWORK_*` chỉ trong lệnh task · app vẫn đăng nhập `af.manager` (keychain) ⇒ không cần Portal, không dùng cred · bắt console SW bằng 2 logpoint DevTools như lượt 3 (dòng `sw.js` mới: `post` 1824, `onMessage` 1809) · không ghi DB/catalog/admin, không ghi vào cây Mutagen.
+
+| Bước | Kết quả | Bằng chứng |
+|---|---|---|
+| 1 Build tiện ích (kiểm C) | PASS | `win-remote.sh --subdir apps/cowork-extension -- 'npm ci; npm run build -- --build-id 4abf6bca4a56'` (chạy từ `wt-cw-act`): `pushed 6053 paths to C:\build\agentos-cowork\wt`, `npm ci` 135 gói / 0 lỗ hổng, `built dist/ (build-id 4abf6bca4a56)`. Thay `lane\extension-dist` bằng `wt\apps\cowork-extension\dist`: `build-id.txt` = **`4abf6bca4a56`** = HEAD; `sw.js` 70 453 B có `isTrusted`×3, `failed_step_seq`×3. Tiện ích đang chạy trong Edge lane (CDP vào SW): `build-id.txt` = `4abf6bca4a56`, `chrome.runtime.id` = `ljgmklfooocbibfinifilbonbheiopkh` |
+| 2 Edge lane mới + bridge | PASS | Profile xoá + dựng lại; bridge `cowork.exe chrome-extension://ljgm…/` pid 16768 ← `cmd`; app `device_status`: `dev_1136ec96520dba68 active online policy_version=2 extension=true` |
+| 3 Ghi lại (R-12 → Edge lane) | PASS — **không còn `click a`** | `record_start{https://hoadondientu.gdt.gov.vn/danh-sach-tvan}` → tab trong Edge lane; đợi trang sống (15 dòng, 2 XHR của trang) rồi click thật nút kết xuất → `Danh sách tổ chức truyền nhận.xlsx` 6 543 B vào Downloads (sha256 `F0D90E12…897EF65B`, đã chuyển sang `lane\l5c\record-time.xlsx`) → `record_stop` `success effect=read` → `record_save{ts_6c2846fd1e4c / l5-download-act}` → **`rec_1aa71dc4c411`** `draft v1`. Server: `0:navigate` · `1:click` (`click button`, 2 selector) · `2:download Danh sách tổ chức truyền nhận.xlsx`; `submit_seq=null` |
+| 4 Replay device | **PASS** | `etr_05e9fe0c0946a3ac`, job **`ej_81e1b9a0bc7aede4`**, ghim `dev_1136ec96520dba68`; 01:01:37.7 → 01:01:40.1 UTC; `verdict=pass`, `fail_reason=null`, `diff.ok=true`, `step_results`: `navigate ok · click ok · download ok`. Console SW (logpoint): `replay.start` 38.512 · `seq 0 navigate` 38.529 · trang điều hướng 38.619 · `seq 1 click` 38.678 · `seq 2 download` 39.517 · `replay.done {status:"success", download:{id:2, path:%USERPROFILE%\Downloads\Danh sách tổ chức truyền nhận.xlsx, bytes:6543}, steps_run:3, steps_skipped:0}` 39.852 |
+| 4 Tệp trên M7 | PASS | `C:\build\agentos-cowork\lane\grant-downloads\Danh sách tổ chức truyền nhận.xlsx` 6 543 B (08:01:39 giờ M7) — host đã chuyển từ Downloads vào thư mục được cấp (Downloads 10 phút gần nhất: 0 tệp); chỉ **một** lần tải |
+| 4 Server | PASS | kết quả chạy thử (IPC `test_replay_get`, chỉ đọc): `file.object_key=edge/fptshop/etr_05e9fe0c0946a3ac/l5-download-act/output.bin`, `bytes=6543`, `sha256=5847122b…`; `preview` đọc được bảng (8 cột, 5 dòng mẫu) |
+| L10 | PASS | Task `app`/`browser-edge` về dạng không debug (giữ tiền tố xoá env; Edge giữ `--disable-sync --disable-features=msImplicitSignin --load-extension`); 0 cổng 9333/9334/8799; 0 tiến trình có cờ remote-debugging; app pid 19004 (FileVersion `0.1.18`), 3 kết nối 443 tới CI, trước khởi động lại cuối `auth_status af.manager` (sau đó chưa kiểm qua IPC); Edge lane profile mới, bridge pid 5672, `extension-dist` build-id `4abf6bca4a56`. Đã xoá `lane\l5\ps\`. Để lại `lane\l5c\{cap.jsonl (0 query chưa cắt, 0 token), result.txt, record-time.xlsx}` |
+
+**So SHA-256 (nguyên văn):**
+
+```
+M7 (grant-downloads)  5847122B7D41B0EA6B0E47638A21FD678956F7BCCAF045641B43C785E45FF56C  6543 B
+server (job result)   5847122b7d41b0ea6b0e47638a21fd678956f7bccaf045641b43c785e45ff56c  6543 B
+=> KHỚP (khác hoa/thường)
+```
+
+Tham chiếu lúc ghi (không phải tệp replay, trang sinh tệp mỗi lần nên nội dung có thể khác): lượt 4 `F0D90E127C3737971AE7AAA57B606AE7F94184B0251B14633717EEBB897EF65B`, lượt 1 `7A004A19…868D2CFA`, cùng 6 543 B.
+
+### Ghi nhận
+
+- Sửa B (recorder bỏ click không do người) có hiệu lực: bản ghi mới 3 bước, không còn `click a`. Sửa A (actionability) cho bước click chạy được trên trang Next.js; trong lượt này bước 1 → bước 2 mất ~0,84 s (lượt 3: bước 1 bấm sau 0,49 s và trượt).
+- `preview` trong kết quả hiện chữ Việt sai mã khi in qua PowerShell `Out-File` trên M7 — do console/encoding của lane, chưa kiểm phía Portal.
+- TD-1158 (replay dùng tab sẵn có) chưa kiểm lại trong lượt này.
