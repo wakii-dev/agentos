@@ -65,7 +65,7 @@ def _print_plan(pack: dict, tenants: list[str]) -> None:
     if pack_kind(pack) == KIND_LIBRARY:
         for entry in pack.get("skills") or []:
             print(f"[seed_worker_pack] skill     : {entry['skill_id']}@{entry['version']} "
-                  f"{entry.get('mcp_server') or ''} {entry.get('delegation_level') or ''}")
+                  f"[{entry.get('mcp_server') or '-'}] {entry.get('delegation_level') or ''}")
         return
     print(f"[seed_worker_pack] worker    : {pack['worker']['worker_id']} "
           f"({pack['worker'].get('display_name')})")
