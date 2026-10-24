@@ -1,0 +1,309 @@
+{
+  "_comment": [
+    "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+    "PILOT: wf_ams_sr_09_1 (SR-09.1, long_chau per the template). INC-17.1/17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1 are deploy:false (todo_new_skill steps: no ePayment/Uservices/DSMS/Tailieu/Outside/MRP definition yet).",
+    "Approver roles are pilot placeholders held by B (R-18): finance.approver = trưởng bộ phận / owner hệ thống; platform.admin = người cập nhật tài liệu phân quyền (ams.* roles do not exist in the realm — OQ). No evidence attachment: no step produces an evidence file (generator G-a); the result goes back to WF-W1-04."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_ams_sr_09_1"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "get_user_permissions",
+        "grant_permission"
+      ],
+      "delegation_level": "L3",
+      "display_name": "IAM (phân quyền)",
+      "server_key": "iam",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "jira_add_comment"
+      ],
+      "delegation_level": "L2",
+      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
+      "server_key": "jira-confluence",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "ams-w6-access-config-admin",
+  "pack_version": "1.0.0",
+  "requested_by": "khoipd",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 3,
+    "description": "Tạo shop/kho, IAM, Confluence/Jira, phân quyền NCC, khu vực, ePayment",
+    "display_name": "An Quản Trị TruyCậpCấuHình",
+    "owner_sub": "khoipd",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_ams_w6",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [
+        "user_account",
+        "access_rights"
+      ],
+      "data_purpose": "Cấp quyền IAM theo ticket hỗ trợ sau khi trưởng bộ phận/owner hệ thống duyệt; chỉ đọc vai trò hiện có của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "advanced": false,
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Tài khoản cần phân quyền",
+            "max_length": 128,
+            "name": "username",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Vai trò IAM cần cấp",
+            "max_length": 128,
+            "name": "role",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Phạm vi cấp quyền",
+            "max_length": 256,
+            "name": "scope",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Phân quyền IAM",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_user_permissions",
+            "params": {
+              "username": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_iam_get_user_permissions",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "Tra IAM: Permission, role hiện tại của user",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "finance.approver",
+            "depends_on": [
+              "s01_get_user_permissions"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+              "summary": "Lấy duyệt: Confirm trưởng bộ phận/owner hệ thống"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2",
+            "title": "Lấy duyệt: Confirm trưởng bộ phận/owner hệ thống",
+            "type": "approval"
+          },
+          {
+            "approver_role": "platform.admin",
+            "degrade_when_skipped": {
+              "reason": "Bước cập nhật tài liệu phân quyền chưa được người thực hiện xác nhận nên em chưa cấp quyền IAM."
+            },
+            "depends_on": [
+              "s02_approval"
+            ],
+            "guard": "True",
+            "id": "s03_human_task",
+            "payload": {
+              "approver_hint": "Người thực hiện (hệ thống chuẩn bị dữ liệu)",
+              "summary": "Thực hiện: Tài liệu phân quyền"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#3",
+            "title": "Thực hiện: Tài liệu phân quyền",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_human_task"
+            ],
+            "id": "s04_grant_permission",
+            "params": {
+              "role": "${role}",
+              "scope": "${scope}",
+              "username": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_iam_grant_permission",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#4",
+            "title": "Thực hiện: Phân quyền user trên IAM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_grant_permission"
+            ],
+            "id": "s05a_jira_add_comment",
+            "params": {
+              "comment_body": "Đã cấp quyền IAM '${role}' (phạm vi ${scope}) cho tài khoản ${username} sau khi trưởng bộ phận/owner hệ thống duyệt và tài liệu phân quyền được cập nhật. Mã audit IAM: ${s04_grant_permission.audit_ref}. Vai trò trước khi cấp: ${s01_get_user_permissions.roles}.",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_09_1"
+      },
+      "description": "phân quyền IAM, role, permission. Đầu vào: User cần phân quyền; quyền/role yêu cầu; confirm trưởng bộ phận/owner hệ thống. Kết quả: Tài liệu phân quyền được cập nhật + quyền IAM được cấp.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_09_1.jsonl",
+      "id": "wf_ams_sr_09_1",
+      "intent": {
+        "examples": [
+          "phân quyền IAM cho user mới",
+          "cấp role trên IAM cho nhân viên",
+          "xin thêm permission IAM cho tài khoản của em",
+          "user cần được cấp quyền trên hệ thống IAM",
+          "nhờ AMS add role IAM giúp em",
+          "ticket phân quyền IAM đã có trưởng bộ phận xác nhận",
+          "cập nhật role và permission trên IAM cho user",
+          "mở quyền IAM cho bạn mới vào team",
+          "kiểm tra role hiện tại rồi cấp thêm quyền IAM",
+          "yêu cầu phân quyền IAM theo xác nhận của owner hệ thống"
+        ],
+        "negative_examples": [
+          "phân quyền Confluence space cho user mới",
+          "cấp quyền project Jira cho nhân viên mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "ePayment không tìm thấy manager phê duyệt",
+          "xuất data chuỗi ICT theo template excel"
+        ]
+      },
+      "name": "Phân quyền IAM",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

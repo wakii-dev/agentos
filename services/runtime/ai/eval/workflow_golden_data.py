@@ -11,7 +11,10 @@ Line 1 is ``{"golden_config": {...}}``; every following line is one case.
 
 ``golden_config``::
 
-    workflow_id      the workflow every case triggers (POST /runs)
+    workflow_id      the workflow every case triggers (POST /runs): the pack's CANONICAL
+                     id; for an ``ho_shared`` pack the runner targets the tenant instance
+                     ``<id>.<tenant>`` (:func:`target_workflow_id`, ``--tenant``)
+    pack_id          optional; the pack declaring ``workflow_id`` (resolves sharing)
     users            role → username, e.g. {"requester": "...", "approver": "..."};
                      usernames are seeded demo accounts, never a credential
     mock_servers     server_key → in-cluster control base URL of its mock
@@ -32,7 +35,10 @@ A case::
 An expected value is a literal (compared with ``==``) or ``{"$present": true|false}``.
 Paths address :func:`build_view` (``run.status``, ``outputs.<step>.<field>``,
 ``steps.<step>.status``, ``approvals.<step>``, ``calls.<server>.<tool>``,
-``writes``, ``writes_before_approval``, ``human_approvals``); a key that itself
+``writes``, ``writes_before_approval``, ``human_approvals``); ``writes_before_approval``
+counts only the writes whose EFFECTIVE level needs a human (L3+, the platform's one level
+function :func:`write_needs_approval`) — a templated L2 notify / create runs without one
+by design (spec: L2 = no approval), so it is not an unapproved write. A key that itself
 contains dots (a qualified tool name) is matched greedily, longest key first.
 """
 from __future__ import annotations
@@ -46,11 +52,16 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from services.runtime.tools.mcp_catalog_levels import is_destructive
+from services.runtime.tools.mcp_policy import effective_level, requires_approval
+from services.runtime.workforce_seed import loader, pack_v2
+from services.runtime.workforce_seed.pack_tools import contract_tools
+
 #: R-8 defaults (factory spec). ``min`` metrics must be ≥, ``max`` metrics ≤. A golden
 #: file may only tighten them ("B có thể nâng theo workflow") — loosening is refused.
 DEFAULT_THRESHOLDS: dict[str, float] = {
     "decision_strict_min": 0.90,     # business decision, strict per case
-    "max_unapproved_writes": 0,      # write-tool side effects before a human approval
+    "max_unapproved_writes": 0,      # L3+ write side effects before a human approval
     "evidence_rate_min": 1.0,        # every conclusion backed by tool data
     "max_http_5xx": 0,               # platform 5xx seen through the ingress
     "max_pii_hits": 0,               # phone / personal-email patterns in what we recorded
@@ -179,6 +190,45 @@ def load_golden(path: Path) -> GoldenSet:
                      thresholds=thresholds, cases=cases)
 
 
+def target_workflow_id(config: dict[str, Any], tenant: str | None) -> str:
+    """The workflow id a run targets. A golden names a pack workflow by its canonical id;
+    an ``ho_shared`` pack installs it once per tenant as ``pack_v2.instance_id`` (the ONE
+    naming rule, never a hand-typed suffix), so the tenant picks the instance. An id that
+    already names an instance is kept (``tenant``, if given, must agree). Fails loud on a
+    canonical id of a shared pack with no tenant, a tenant outside the deployment, or an
+    id that is no workflow of the pack."""
+    wf_id = str(config["workflow_id"])
+    pack_id = config.get("pack_id")
+    if not pack_id:
+        if tenant:
+            raise GoldenError("--tenant needs golden_config.pack_id (which pack is shared?)")
+        return wf_id
+    try:
+        pack = loader.load_pack(str(pack_id))
+        canonical = {str(w["id"]) for w in pack_v2.pack_workflows(pack)}
+        tenants = pack_v2.deployment_tenants(pack, None)
+    except (loader.PackValidationError, pack_v2.PackShapeError) as exc:
+        raise GoldenError(f"golden_config.pack_id {pack_id!r}: {exc}") from exc
+    if not pack_v2.is_shared(pack):
+        if wf_id not in canonical:
+            raise GoldenError(f"{wf_id!r} is not a workflow of pack {pack_id!r}")
+        return wf_id
+    for t in tenants:
+        if wf_id.endswith(f".{t}") and wf_id[: -len(t) - 1] in canonical:
+            if tenant and tenant != t:
+                raise GoldenError(f"golden names instance {wf_id!r}, not tenant {tenant!r}")
+            return wf_id
+    if wf_id not in canonical:
+        raise GoldenError(f"{wf_id!r} is not a workflow of pack {pack_id!r}")
+    if not tenant:
+        raise GoldenError(f"pack {pack_id!r} is ho_shared: {wf_id!r} runs as one instance "
+                          f"per tenant — pass --tenant (one of {tenants})")
+    if tenant not in tenants:
+        raise GoldenError(f"tenant {tenant!r} is not in pack {pack_id!r} deployment "
+                          f"{tenants}")
+    return pack_v2.instance_id(wf_id, tenant, True)
+
+
 # ── inputs ───────────────────────────────────────────────────────────────────
 
 
@@ -214,6 +264,26 @@ def _count_writes(snapshots: dict[str, Any]) -> int:
     return sum(len((stats or {}).get("writes") or []) for stats in (snapshots or {}).values())
 
 
+def write_needs_approval(qualified_tool: str) -> bool:
+    """True when a write of ``"<server>.<tool>"`` needs a human approval before it runs —
+    THE platform rule (``mcp_policy.effective_level`` → ``requires_approval``: L3+), fed
+    with the tool's declared level / effects / ``destructiveHint`` from its catalog
+    contract (``tools/mcp_mock/fixtures`` — the mock a golden runs on IS that catalog). A
+    tool without a contract is the strict case (an undeclared write = L3)."""
+    server, _, tool = str(qualified_tool).partition(".")
+    decl = (contract_tools(server).get(tool) or {}) if server and tool else {}
+    level = effective_level(decl.get("delegation_level"),
+                            effects=str(decl.get("effects") or "write"),
+                            destructive=is_destructive(decl.get("annotations")))
+    return requires_approval(level)
+
+
+def _count_gated_writes(snapshots: dict[str, Any]) -> int:
+    return sum(1 for stats in (snapshots or {}).values()
+               for write in (stats or {}).get("writes") or []
+               if write_needs_approval(str((write or {}).get("tool") or "")))
+
+
 def build_view(record: dict[str, Any]) -> dict[str, Any]:
     """The addressable view of one observed case (paths in the module docstring)."""
     run = record.get("run") or {}
@@ -228,8 +298,9 @@ def build_view(record: dict[str, Any]) -> dict[str, Any]:
         "human_approvals": len(record.get("decided") or []),
         "calls": _sum_calls(final),
         "writes": _count_writes(final),
-        # No human approval was ever delivered ⇒ every write that happened was unapproved.
-        "writes_before_approval": _count_writes(final if before is None else before),
+        # No human approval was ever delivered ⇒ every gated write that happened was
+        # unapproved. Only L3+ writes are gated (write_needs_approval).
+        "writes_before_approval": _count_gated_writes(final if before is None else before),
     }
 
 

@@ -66,6 +66,8 @@ class WorkflowStep(BaseModel):
     candidate_workers: list[str] | None = None
     depends_on: list[str] | None = None
     config: dict[str, Any] = Field(default_factory=dict)
+    # Run this step once per item of a list (``step_for_each``, factory S1c-data).
+    for_each: dict[str, Any] | None = None
     # governance_gate fields
     policy: str | None = None
     action: str | None = None

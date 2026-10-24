@@ -33,6 +33,7 @@ from services.runtime.operations._conditions import (
     col_ref as _col_ref,
     compose_one as _compose_one,
     quote_filter_value as _quote_filter_value,
+    is_empty_cell_test as _is_empty_cell_test,
 )
 from ._intake_column_refs import numeric_literal
 
@@ -77,9 +78,11 @@ def filter_rules_or_issue(
         COMPOSED here into the full expression the engine evaluates (``"CL != 0"`` /
         ``"Trang_thai == 'Hủy'"`` …; ``contains v`` → ``"'v' in col"``). Comparator
         aliases (``<>``/``=``/``khác``/``bằng``…) normalize to the engine operator;
-      * a ``{column}`` with a comparator-led predicate but NO value, or a column-only
-        ``{column, predicate: "<cmp>"}`` → the đối-soát default ``<column> != 0``
-        (a discrepancy filter keeps the non-zero rows) — the single most common intake.
+      * a column-only ``{column}`` / ``{column, predicate: ""}`` (no comparator at all) →
+        the đối-soát default ``<column> != 0`` (a discrepancy filter keeps the non-zero
+        rows) — the single most common intake. A comparator WITH an empty value
+        (``"!="``, ``"== ''"``, ``"khác null"``) is a condition, not this default: it
+        follows the ONE empty-cell rule (``operations/_conditions.is_empty_cell_test``).
 
     Returns ``([], issue)`` ONLY when NOTHING usable is present (no rules, no column,
     no predicate) so the caller can REFUSE honestly (map-or-refuse) instead of emitting
@@ -174,8 +177,11 @@ _COMPLEX_PREDICATE_RE = re.compile(
 def _compose_filter_predicate(column: str, predicate: str) -> str | None:
     """Compose a guided ``{column, predicate}`` into a full expr-engine predicate.
 
-    ``predicate`` may be: empty/a bare comparator (``"!="`` / ``""``) → the đối-soát
-    default ``<column> != 0``; ``"<cmp> <value>"`` → ``<column> <op> <value>`` with the
+    ``predicate`` may be: empty (``""``) → the đối-soát default ``<column> != 0``;
+    ``==``/``!=`` with an EMPTY value (``"!="``, ``"== ''"``, ``"khác null"``) or a bare
+    empty literal (``"''"``/``"null"``) → the shared empty-cell test (composed by
+    ``compose_one``, never a second spelling); an ordering comparator with no value →
+    ``<column> <op> 0``; ``"<cmp> <value>"`` → ``<column> <op> <value>`` with the
     value quoted as needed; ``"contains v"`` → ``"'v' in <column>"``; or already a full
     expression that names the column → kept as-is. Never drops the column choice (the
     silent-drop defect) and never emits a bare comparator the engine cannot parse.
@@ -209,7 +215,11 @@ def _compose_filter_predicate(column: str, predicate: str) -> str | None:
     op, rest = _split_comparator(pred)
     if op is not None:
         value = rest.strip()
-        # A comparator with no value (``"!="`` / ``"khác"``) → default the đối-soát 0.
+        if _is_empty_cell_test(op, value):
+            # ONE empty-cell rule (``operations/_conditions``): the same condition the
+            # structured form stores, composed by the same composer.
+            return _compose_one({"column": column, "op": op, "value": value})
+        # An ordering comparator with no value → the đối-soát 0 (compose_one's default).
         if not value:
             value = "0"
         return f"{column} {op} {_quote_filter_value(value)}"
@@ -223,6 +233,9 @@ def _compose_filter_predicate(column: str, predicate: str) -> str | None:
     # to keep-equal.
     if re.search(rf"\b{re.escape(column)}\b", pred):
         return pred
+    if _is_empty_cell_test("==", pred):
+        # A bare empty literal (``''`` / ``null``) is "cell is empty" — the shared rule.
+        return _compose_one({"column": column, "op": "==", "value": pred})
     if _COMPLEX_PREDICATE_RE.search(pred):
         return None
     return f"{column} == {_quote_filter_value(pred)}"

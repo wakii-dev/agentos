@@ -10,7 +10,15 @@
     "tenants": [
       "fptshop",
       "long_chau"
-    ]
+    ],
+    "workflow_tenants": {
+      "wf_ams_sr_07_1": [
+        "long_chau"
+      ],
+      "wf_ams_sr_08_1": [
+        "long_chau"
+      ]
+    }
   },
   "intent_labels": [
     "workflow:wf_ams_sr_06_1",
@@ -29,7 +37,6 @@
     },
     {
       "allow_tools": [
-        "add_attachment",
         "jira_add_comment",
         "jira_get_attachment",
         "jira_get_issue"
@@ -70,6 +77,44 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Kỳ cần xuất",
+            "name": "period",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã tệp template excel trên ticket",
+            "name": "attachment_id",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Hỗ trợ xuất data của chuỗi ICT",
         "steps": [
           {
@@ -191,15 +236,16 @@
             "depends_on": [
               "s05a_jira_add_comment"
             ],
-            "id": "s05b_add_attachment",
+            "id": "s05b_handoff",
             "params": {
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
+              "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5.2",
@@ -228,6 +274,44 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Kỳ cần xuất",
+            "name": "period",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã tệp template excel trên ticket",
+            "name": "attachment_id",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Hỗ trợ xuất data của chuỗi VACCINE",
         "steps": [
           {
@@ -349,15 +433,16 @@
             "depends_on": [
               "s05a_jira_add_comment"
             ],
-            "id": "s05b_add_attachment",
+            "id": "s05b_handoff",
             "params": {
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
+              "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5.2",
@@ -386,6 +471,44 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Kỳ cần xuất",
+            "name": "period",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã tệp template excel trên ticket",
+            "name": "attachment_id",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
         "steps": [
           {
@@ -507,15 +630,16 @@
             "depends_on": [
               "s05a_jira_add_comment"
             ],
-            "id": "s05b_add_attachment",
+            "id": "s05b_handoff",
             "params": {
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
+              "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5.2",

@@ -10,7 +10,21 @@
     "tenants": [
       "fptshop",
       "long_chau"
-    ]
+    ],
+    "workflow_tenants": {
+      "wf_ams_inc_17_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_17_2": [
+        "long_chau"
+      ],
+      "wf_ams_sr_09_1": [
+        "long_chau"
+      ],
+      "wf_ams_sr_12_1": [
+        "fptshop"
+      ]
+    }
   },
   "intent_labels": [
     "workflow:wf_ams_inc_17_1",
@@ -127,6 +141,47 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Phòng ban",
+            "name": "todo_input_ce264e1a",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Phòng ban' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "tên/mã user",
+            "name": "todo_input_368bdc1f",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'tên/mã user' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh lỗi",
+            "name": "todo_input_e001a877",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Epayment – Không tìm thấy Manager phê duyệt",
         "steps": [
           {
@@ -235,6 +290,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#4.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_add_attachment"
+            ],
+            "id": "s04c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#4.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -258,6 +333,40 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Email user",
+            "name": "todo_input_42d62fcd",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Email user' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "ảnh lỗi",
+            "name": "todo_input_e001a877",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
         "steps": [
           {
@@ -366,6 +475,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#4.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_add_attachment"
+            ],
+            "id": "s04c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#4.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -389,6 +518,33 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Thông tin shop từ KSNH (pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, Vùng BH, đặc điểm kinh doanh)",
+            "name": "todo_input_5ed355fa",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Thông tin shop từ KSNH (pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, Vùng BH, đặc điểm kinh doanh)' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Tạo kho và shop",
         "steps": [
           {
@@ -665,6 +821,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08b_add_attachment"
+            ],
+            "id": "s08c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -688,6 +864,38 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Vai trò cần cấp",
+            "name": "role",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Phân quyền IAM",
         "steps": [
           {
@@ -776,15 +984,16 @@
             "depends_on": [
               "s05a_jira_add_comment"
             ],
-            "id": "s05b_add_attachment",
+            "id": "s05b_handoff",
             "params": {
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
+              "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5.2",
@@ -813,6 +1022,40 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "User",
+            "name": "todo_input_12dea96f",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'User' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "link/space/project cần phân quyền",
+            "name": "todo_input_bd23fb72",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'link/space/project cần phân quyền' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Phân quyền Confluence, Jira, tailieu",
         "steps": [
           {
@@ -995,6 +1238,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_add_attachment"
+            ],
+            "id": "s05c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -1018,6 +1281,47 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Account NCC",
+            "name": "todo_input_a15a8edc",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Account NCC' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "mã PO",
+            "name": "todo_input_ca306983",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'mã PO' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "SKU",
+            "name": "todo_input_cf559ae3",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'SKU' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
         "steps": [
           {
@@ -1111,6 +1415,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_add_attachment"
+            ],
+            "id": "s03c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -1134,6 +1458,40 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã shop",
+            "name": "todo_input_0f5d51e7",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'Mã shop' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "khu vực mới",
+            "name": "todo_input_e67ab216",
+            "note": "TODO_AUTHOR: ánh xạ cụm 'khu vực mới' trong config workflow_inputs.phrases",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "name": "Hỗ trợ thay đổi khu vực",
         "steps": [
           {
@@ -1197,6 +1555,26 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_add_attachment"
+            ],
+            "id": "s02c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.3)",
             "type": "ai_generated"
           }
         ],

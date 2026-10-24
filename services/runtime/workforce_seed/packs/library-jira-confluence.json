@@ -1,12 +1,13 @@
 {
   "pack_id": "library-jira-confluence",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory T-0c).",
     "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
     "Contract test: services/tests/test_dwf_library_defs.py.",
-    "1.1.0: definitions added by factory Stage 1 (AMS pilot); contract test: services/tests/test_dwf_s1_library_mcp.py."
+    "1.1.0: definitions added by factory Stage 1 (AMS pilot); contract test: services/tests/test_dwf_s1_library_mcp.py.",
+    "1.2.0: mcp_jira_confluence_jira_create_issue@1.1.0 — optional `labels` (S1c I-1: an absent optional parameter is left out of the call); 1.0.0 kept for existing pins."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -695,6 +696,100 @@
                 "project_key": "${project_key}",
                 "issue_type": "${issue_type}",
                 "summary": "${summary}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.jira_create_issue"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_jira_create_issue",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_create_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L2",
+      "parameters": [
+        {
+          "name": "project_key",
+          "description": "Mã dự án Jira",
+          "required": true
+        },
+        {
+          "name": "issue_type",
+          "description": "Loại ticket",
+          "required": true
+        },
+        {
+          "name": "summary",
+          "description": "Tiêu đề ticket",
+          "required": true
+        },
+        {
+          "name": "labels",
+          "description": "Label gắn lên ticket mới (tuỳ chọn; bỏ trống ⇒ không gửi)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_jira_create_issue",
+        "name": "Tạo ticket Jira",
+        "skill_type": "action",
+        "mission": "Tạo một ticket Jira mới qua MCP (không sửa ticket có sẵn) — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "project_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã dự án Jira"
+          },
+          {
+            "name": "issue_type",
+            "type": "string",
+            "required": true,
+            "description": "Loại ticket"
+          },
+          {
+            "name": "summary",
+            "type": "string",
+            "required": true,
+            "description": "Tiêu đề ticket"
+          },
+          {
+            "name": "labels",
+            "type": "array",
+            "required": false,
+            "description": "Label gắn lên ticket mới (tuỳ chọn)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "issue_key",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_create_issue",
+            "kind": "tool_call",
+            "description": "Tạo một ticket Jira mới qua MCP (không sửa ticket có sẵn) — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-confluence",
+              "tool": "jira_create_issue",
+              "idempotency": "run_step",
+              "arguments": {
+                "project_key": "${project_key}",
+                "issue_type": "${issue_type}",
+                "summary": "${summary}",
+                "labels": "${labels}"
               }
             }
           }

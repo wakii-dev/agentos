@@ -1,13 +1,14 @@
 {
   "pack_id": "library-rules",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definition (factory T-0c): decide by a rule table.",
     "The rule table is the usage parameter `rules` (detect checks: id = decision, conditions, reason, severity);",
     "it is schema-checked when a usage binds it (skill_library.resolve_step). No MCP, no credential.",
     "Contract test: services/tests/test_dwf_library_defs.py.",
-    "1.1.0: rule_check_summary (factory Stage 1) — the verdict view of the same rule vocabulary; contract case packs/trials/library-rules.json."
+    "1.1.0: rule_check_summary (factory Stage 1) — the verdict view of the same rule vocabulary; contract case packs/trials/library-rules.json.",
+    "1.2.0: rule_check_summary@1.1.0 (S1c-fix F-2) — checks are conditions[] only (detect check_form), so null / '' / a missing value are one empty cell; 1.0.0 kept for pins."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -129,6 +130,66 @@
             "params": {
               "emit": "summary",
               "checks": "${checks}"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "evaluator:kiểm đủ thông tin"
+        }
+      }
+    },
+    {
+      "skill_id": "rule_check_summary",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "checks",
+          "description": "Bảng kiểm: mỗi kiểm {id, conditions[], match, reason, severity} — chỉ conditions (ô trống = null / rỗng / thiếu, một luật chung)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "rule_check_summary",
+        "name": "Kết luận kiểm theo bảng kiểm",
+        "skill_type": "detect",
+        "mission": "Áp bảng kiểm lên dữ kiện và trả một kết luận tổng (tổng, đạt, ngoại lệ, chặn, theo từng kiểm) — tất định, không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "facts",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Dữ kiện cần kiểm"
+          },
+          {
+            "name": "checks",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng kiểm do lượt dùng khai (chỉ conditions[])"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "verdict",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "check_summary",
+            "kind": "detect",
+            "input_ref": "facts",
+            "description": "Đếm dòng đạt / ngoại lệ / bị chặn theo bảng kiểm.",
+            "params": {
+              "emit": "summary",
+              "checks": "${checks}",
+              "check_form": "conditions"
             }
           }
         ],

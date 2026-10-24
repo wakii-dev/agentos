@@ -1,0 +1,115 @@
+"""Support for the S1c-data tests — NO tests here (``test_s1c_data_*`` = the slice glob).
+
+* :func:`bound_pilot` — the SHIPPED pilot pack (W1 / W3). Since S1d the data-flow
+  bindings this module proposed (step ``inputs``, ``for_each``, pack ``tables``, the W3
+  ``keyed_reconcile`` comparison) are generated / authored into the finished packs.
+* :class:`MockMcp` — ``mcp_call`` stand-in that runs every call on the REAL mock contract
+  (``tools.mcp_mock.run_call``: input-schema validation, fixture modes, write ledger),
+  keyed exactly like ``activities.mcp_call`` (``sha256(run_id, step_id)`` for a write).
+* :class:`ModelDouble` — the extraction tool call (quote-grounded: a value is returned only
+  when it occurs verbatim in the document) and the draft text (records the prompt).
+Synthetic, PII-free data only (rules §9).
+"""
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
+
+
+
+def _extracted() -> tuple[str, ...]:
+    pack = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text(encoding="utf-8"))
+    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s02_detect")
+    return tuple(f["name"] for f in step["params"]["fields"])
+
+
+#: The W1-01 extraction fields (the shipped pack's own ``s02_detect`` params).
+EXTRACTED = _extracted()
+
+
+def bound_pilot(pack_id: str, workflows: tuple[str, ...] | None = None) -> dict:
+    """The SHIPPED pilot pack (a deep copy). S1d folded the bindings this module used to
+    patch in (step ``inputs``, ``for_each``, pack ``tables``, the ``keyed_reconcile``
+    comparison) into the generator / the authoring overlays, so the finished pack already
+    carries them (``scripts/pack_from_template.py --finish``). ``workflows`` keeps only
+    those."""
+    pack = json.loads((PACKS / f"{pack_id}.json").read_text(encoding="utf-8"))
+    if workflows is not None:
+        pack["workflows"] = [w for w in pack["workflows"] if w["id"] in workflows]
+        pack["intent_labels"] = [lb for lb in pack.get("intent_labels") or []
+                                 if lb.split(":", 1)[1] in workflows]
+        scoped = (pack.get("deployment") or {}).get("workflow_tenants")
+        if scoped:
+            pack["deployment"]["workflow_tenants"] = {
+                k: v for k, v in scoped.items() if k in workflows}
+    return copy.deepcopy(pack)
+
+
+class MockMcp:
+    """``mcp_call`` on the real mock contract (one ``MockState`` per server)."""
+
+    def __init__(self, modes: dict[str, str] | None = None,
+                 outputs: dict[str, dict] | None = None):
+        from tools.mcp_mock import MockState
+
+        self._cls, self.states, self.calls = MockState, {}, []
+        self.modes, self.outputs = dict(modes or {}), dict(outputs or {})
+
+    def state(self, server: str):
+        if server not in self.states:
+            self.states[server] = self._cls(server)
+            for qualified, mode in self.modes.items():
+                if qualified.startswith(server + "."):
+                    self.states[server].set_mode(qualified, mode)
+        return self.states[server]
+
+    async def __call__(self, ctx: Any, **inputs: Any) -> dict:
+        import jsonschema
+
+        from services.runtime.activities.mcp_call import idempotency_key
+        from tools.mcp_mock import _tool_entry, run_call
+
+        server, tool, args = inputs["server"], inputs["tool"], dict(inputs["arguments"])
+        write = inputs.get("compiled_effects") == "write"
+        key = idempotency_key(ctx["run_id"], inputs["step_id"]) if write else None
+        self.calls.append({"step_id": inputs["step_id"], "usage_id": inputs.get("usage_id"),
+                           "server": server, "tool": tool, "arguments": args, "key": key})
+        canned = self.outputs.get(f"{server}.{tool}")
+        if canned is not None:  # a test value, still held to the tool's output contract
+            jsonschema.validate(canned, _tool_entry(server, tool)["output_schema"])
+            output = copy.deepcopy(canned)
+        else:
+            output = run_call(self.state(server), server, tool, args,
+                              idempotency_key=key).output
+        return {"ok": True, "output": output, "server": server, "tool": tool,
+                "idempotency_key": key, "reused": False, **output}
+
+
+class ModelDouble:
+    """Quote-grounded extraction + recorded drafts (no network, no key)."""
+
+    def __init__(self, values: dict[str, str]):
+        self.values, self.prompts = values, []
+
+    def complete_with_tool(self, *_a: Any, user_prompt: str = "", tools: Any = None,
+                           **_k: Any) -> Any:
+        names = list((tools or [{}])[0].get("input_schema", {}).get("properties", {})
+                     .get("data", {}).get("properties", {}) or self.values)
+        data, evidence = {}, {}
+        for name in names:
+            value = self.values.get(name)
+            found = isinstance(value, str) and value in user_prompt
+            data[name] = value if found else None
+            evidence[name] = {"source_span": {"quote": value} if found else None}
+        return SimpleNamespace(tool_input={"data": data, "evidence": evidence})
+
+    def complete_text(self, _svc: Any, **kwargs: Any) -> Any:
+        self.prompts.append(kwargs.get("user_prompt") or "")
+        return SimpleNamespace(text="Bản nháp (mô hình giả lập).")

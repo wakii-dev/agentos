@@ -92,11 +92,27 @@ def entry(skill_id: str) -> dict:
     raise KeyError(skill_id)
 
 
+def _latest(skill_id: str) -> str:
+    """Newest shipped version of a definition (packs may carry several)."""
+    from services.runtime.skills.versioning import latest_semver
+
+    for pack_id, ids in S1_DEFS.items():
+        if skill_id in ids:
+            return latest_semver([e["version"] for e in load_pack(pack_id)["skills"]
+                                  if e["skill_id"] == skill_id])
+    raise KeyError(skill_id)
+
+
 # ── offline: shape + keys ────────────────────────────────────────────────────
 
 
+#: Library packs added after Stage 1 (factory S1c-data: the keyed comparison, G-2).
+S1C_PACKS = ("library-reconcile",)
+
+
 def test_the_library_directory_is_t0c_plus_stage1():
-    assert {p.stem for p in PACK_DIR.glob("library-*.json")} == set(T0C_PACKS) | set(S1_DEFS)
+    assert {p.stem for p in PACK_DIR.glob("library-*.json")} == \
+        set(T0C_PACKS) | set(S1_DEFS) | set(S1C_PACKS)
 
 
 def test_every_stage1_definition_is_generic_and_declares_its_keys():
@@ -271,10 +287,14 @@ def test_stage1_definitions_are_trialled_and_published_in_both_tenants(db):
     assert {r["status"] for r in _rows(db)} == {"tested"}
     for pack_id in S1_DEFS:
         seed_worker_pack(db, pack_id, maintainer_sub=MAINTAINER)
-    rows = _rows(db)
+    # Stage 1 pins 1.0.0; a definition may have shipped a newer compatible version since
+    # (S1c I-1: jira_create_issue@1.1.0, optional labels) — then that one is current.
+    rows = [r for r in _rows(db) if r["version"] == "1.0.0"]
     assert len(rows) == len(S1_IDS) * len(TENANTS)
-    assert {(r["status"], r["visibility"], r["current"], r["owner_sub"]) for r in rows} == \
-        {("published", "ho", "1.0.0", MAINTAINER)}
+    assert {(r["status"], r["visibility"], r["owner_sub"]) for r in rows} == \
+        {("published", "ho", MAINTAINER)}
+    assert {(r["id"].rsplit(".", 1)[0], r["current"]) for r in rows} == \
+        {(i, _latest(i)) for i in S1_IDS}
     by_id: dict[str, set] = {}
     for r in rows:
         by_id.setdefault(r["id"].rsplit(".", 1)[0], set()).add(r["definition_hash"])

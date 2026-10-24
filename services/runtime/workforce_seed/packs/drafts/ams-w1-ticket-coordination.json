@@ -39,6 +39,217 @@
   "pack_version": "0.1.0",
   "requested_by": "TODO_AUTHOR",
   "schema": 2,
+  "tables": [
+    {
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "workflow_id",
+          "type": "string"
+        }
+      ],
+      "description": "Use case (mã sub của template) → workflow xử lý — sinh từ template, chỉ các workflow bắt đầu từ ticket",
+      "name": "ams_use_case_routes",
+      "rows": [
+        {
+          "use_case": "INC-03.1",
+          "workflow_id": "wf_ams_inc_03_1"
+        },
+        {
+          "use_case": "INC-03.2",
+          "workflow_id": "wf_ams_inc_03_2"
+        },
+        {
+          "use_case": "INC-07.1",
+          "workflow_id": "wf_ams_inc_07_1"
+        },
+        {
+          "use_case": "INC-08.1",
+          "workflow_id": "wf_ams_inc_08_1"
+        },
+        {
+          "use_case": "INC-10.1",
+          "workflow_id": "wf_ams_inc_10_1"
+        },
+        {
+          "use_case": "INC-11.1",
+          "workflow_id": "wf_ams_inc_11_1"
+        },
+        {
+          "use_case": "INC-14.1",
+          "workflow_id": "wf_ams_inc_14_1"
+        },
+        {
+          "use_case": "INC-15.1",
+          "workflow_id": "wf_ams_inc_15_1"
+        },
+        {
+          "use_case": "INC-15.2",
+          "workflow_id": "wf_ams_inc_15_2"
+        },
+        {
+          "use_case": "INC-20.1",
+          "workflow_id": "wf_ams_inc_20_1"
+        },
+        {
+          "use_case": "SR-02.1",
+          "workflow_id": "wf_ams_sr_02_1"
+        },
+        {
+          "use_case": "SR-03.1",
+          "workflow_id": "wf_ams_sr_03_1"
+        },
+        {
+          "use_case": "SR-13.1",
+          "workflow_id": "wf_ams_sr_13_1"
+        },
+        {
+          "use_case": "INC-01.1",
+          "workflow_id": "wf_ams_inc_01_1"
+        },
+        {
+          "use_case": "INC-05.1",
+          "workflow_id": "wf_ams_inc_05_1"
+        },
+        {
+          "use_case": "INC-12.1",
+          "workflow_id": "wf_ams_inc_12_1"
+        },
+        {
+          "use_case": "INC-16.1",
+          "workflow_id": "wf_ams_inc_16_1"
+        },
+        {
+          "use_case": "INC-16.2",
+          "workflow_id": "wf_ams_inc_16_2"
+        },
+        {
+          "use_case": "INC-19.1",
+          "workflow_id": "wf_ams_inc_19_1"
+        },
+        {
+          "use_case": "INC-02.1",
+          "workflow_id": "wf_ams_inc_02_1"
+        },
+        {
+          "use_case": "INC-02.2",
+          "workflow_id": "wf_ams_inc_02_2"
+        },
+        {
+          "use_case": "INC-02.3",
+          "workflow_id": "wf_ams_inc_02_3"
+        },
+        {
+          "use_case": "INC-04.1",
+          "workflow_id": "wf_ams_inc_04_1"
+        },
+        {
+          "use_case": "INC-04.2",
+          "workflow_id": "wf_ams_inc_04_2"
+        },
+        {
+          "use_case": "INC-06.1",
+          "workflow_id": "wf_ams_inc_06_1"
+        },
+        {
+          "use_case": "INC-09.1",
+          "workflow_id": "wf_ams_inc_09_1"
+        },
+        {
+          "use_case": "INC-18.1",
+          "workflow_id": "wf_ams_inc_18_1"
+        },
+        {
+          "use_case": "SR-01.1",
+          "workflow_id": "wf_ams_sr_01_1"
+        },
+        {
+          "use_case": "SR-01.2",
+          "workflow_id": "wf_ams_sr_01_2"
+        },
+        {
+          "use_case": "SR-04.1",
+          "workflow_id": "wf_ams_sr_04_1"
+        },
+        {
+          "use_case": "SR-04.2",
+          "workflow_id": "wf_ams_sr_04_2"
+        },
+        {
+          "use_case": "SR-11.1",
+          "workflow_id": "wf_ams_sr_11_1"
+        },
+        {
+          "use_case": "SR-14.1",
+          "workflow_id": "wf_ams_sr_14_1"
+        },
+        {
+          "use_case": "SR-15.1",
+          "workflow_id": "wf_ams_sr_15_1"
+        },
+        {
+          "use_case": "SR-16.1",
+          "workflow_id": "wf_ams_sr_16_1"
+        },
+        {
+          "use_case": "SR-18.1",
+          "workflow_id": "wf_ams_sr_18_1"
+        },
+        {
+          "use_case": "SR-18.2",
+          "workflow_id": "wf_ams_sr_18_2"
+        },
+        {
+          "use_case": "SR-19.1",
+          "workflow_id": "wf_ams_sr_19_1"
+        },
+        {
+          "use_case": "INC-17.1",
+          "workflow_id": "wf_ams_inc_17_1"
+        },
+        {
+          "use_case": "INC-17.2",
+          "workflow_id": "wf_ams_inc_17_2"
+        },
+        {
+          "use_case": "SR-05.1",
+          "workflow_id": "wf_ams_sr_05_1"
+        },
+        {
+          "use_case": "SR-09.1",
+          "workflow_id": "wf_ams_sr_09_1"
+        },
+        {
+          "use_case": "SR-10.1",
+          "workflow_id": "wf_ams_sr_10_1"
+        },
+        {
+          "use_case": "SR-12.1",
+          "workflow_id": "wf_ams_sr_12_1"
+        },
+        {
+          "use_case": "SR-17.1",
+          "workflow_id": "wf_ams_sr_17_1"
+        },
+        {
+          "use_case": "SR-06.1",
+          "workflow_id": "wf_ams_sr_06_1"
+        },
+        {
+          "use_case": "SR-07.1",
+          "workflow_id": "wf_ams_sr_07_1"
+        },
+        {
+          "use_case": "SR-08.1",
+          "workflow_id": "wf_ams_sr_08_1"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ],
   "worker": {
     "delegation_level": 2,
     "description": "Tiếp nhận, phân loại, hỏi lại, gắn 7 trường monitor, theo dõi SLA, phản hồi requester",
@@ -131,7 +342,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_check_summary",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3",
             "title": "Kiểm đủ thông tin đầu vào theo use case",
@@ -190,18 +401,42 @@
             "depends_on": [
               "s06_jira_update_issue"
             ],
-            "id": "s07_action",
+            "id": "s07a_route",
+            "inputs": {
+              "reference": "${table.ams_use_case_routes}"
+            },
+            "params": {
+              "left_on": [
+                "use_case"
+              ],
+              "right_on": [
+                "use_case"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.1",
+            "title": "Chuyển sang workflow use case tương ứng (7.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_route"
+            ],
+            "id": "s07b_action",
             "params": {
               "allowed_targets": "TODO_AUTHOR",
               "handoff_inputs": "TODO_AUTHOR",
-              "target_workflow": "TODO_AUTHOR"
+              "target_workflow": "${s07a_route.rows_mapped.0.workflow_id}"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7",
-            "title": "Chuyển sang workflow use case tương ứng",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.2",
+            "title": "Chuyển sang workflow use case tương ứng (7.2)",
             "type": "ai_generated"
           }
         ],
@@ -329,24 +564,7 @@
             "depends_on": [
               "s06a_jira_add_comment"
             ],
-            "id": "s06b_jira_update_issue",
-            "params": {
-              "fields": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_update_issue",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
-            "title": "Cập nhật 7 trường + comment lên ticket (6.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s06b_jira_update_issue"
-            ],
-            "id": "s06c_jira_list_project_fields",
+            "id": "s06b_jira_list_project_fields",
             "params": {
               "issue_type": "TODO_AUTHOR",
               "project_key": "TODO_AUTHOR"
@@ -355,13 +573,30 @@
               "skill_id": "mcp_jira_confluence_jira_list_project_fields",
               "version": "1.0.0"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
+            "title": "Cập nhật 7 trường + comment lên ticket (6.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_jira_list_project_fields"
+            ],
+            "id": "s06c_jira_update_issue",
+            "params": {
+              "fields": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_update_issue",
+              "version": "1.0.0"
+            },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.3",
             "title": "Cập nhật 7 trường + comment lên ticket (6.3)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s06c_jira_list_project_fields"
+              "s06c_jira_update_issue"
             ],
             "id": "s07_jira_transition",
             "params": {
@@ -418,7 +653,7 @@
             "depends_on": [
               "s01_jira_search"
             ],
-            "id": "s02_jira_add_comment",
+            "id": "s02a_jira_add_comment",
             "params": {
               "comment_body": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
@@ -427,9 +662,26 @@
               "skill_id": "mcp_jira_confluence_jira_add_comment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2",
-            "title": "Nhắc assignee (comment + FPTChat)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.1",
+            "title": "Nhắc assignee (comment + FPTChat) (2.1)",
             "type": "ai_generated"
+          },
+          {
+            "activity": "notify_send",
+            "config": {
+              "channel": "fptchat",
+              "recipients": [
+                "owner"
+              ]
+            },
+            "depends_on": [
+              "s02a_jira_add_comment"
+            ],
+            "id": "s02b_notify",
+            "inputs": {},
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.2",
+            "title": "Nhắc assignee (comment + FPTChat) (2.2)",
+            "type": "activity"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",

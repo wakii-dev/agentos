@@ -99,11 +99,20 @@ def test_draft_is_schema_valid_and_passes_loader_offline_checks(path, validator)
 
 
 def test_drafts_are_not_discovered_by_the_loader():
-    shipped = set(loader.available_packs())
+    """``drafts/`` is the generator's output, never a pack source: discovery reads only
+    ``packs/*.json`` and a pack NAME resolves only inside ``packs/``. A promoted pack may
+    share its draft's stem (Stage 1 promotes ``drafts/<stem>.json`` → ``<stem>.json``)."""
+    top_level = {p.stem for p in loader.PACK_DIR.glob("*.json")}
+    assert set(loader.available_packs()) == top_level
+    assert any(p.stem not in top_level for p in DRAFTS)  # an unpromoted draft is the probe
     for path in DRAFTS:
-        assert path.stem not in shipped
-        with pytest.raises(loader.PackValidationError):
-            loader.pack_path(path.stem)
+        for name in (path.stem, f"drafts/{path.stem}"):
+            try:
+                resolved = loader.pack_path(name).resolve()
+            except loader.PackValidationError:
+                assert path.stem not in top_level
+                continue
+            assert resolved.parent == loader.PACK_DIR.resolve() and resolved != path.resolve()
 
 
 @pytest.mark.parametrize("path", DRAFTS, ids=lambda p: p.stem)
@@ -266,7 +275,9 @@ def test_builder_is_deterministic_and_matches_snapshot():
     ]
     assert [r["status"] for r in recs] == [build.MAPPED, build.NEW, build.NEW, build.APPROVAL,
                                            build.MAPPED, build.HUMAN, build.NEW]
-    assert first["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
+    # G-c (S1d): a workflow the template scopes to fewer tenants installs only there
+    assert first["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"],
+                                   "workflow_tenants": {"wf_ams_inc_99_1": ["long_chau"]}}
     assert first["mcp_servers"] == [{
         "server_key": "jira-confluence", "display_name": CATALOG.SERVER_INDEX["jira-confluence"][1],
         "token_strategy": "skill_owner_secret", "delegation_level": "L2",
@@ -324,7 +335,7 @@ def test_generator_code_names_no_use_case():
     hits = [f"{f.name}:{n}" for f in files
             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
             if pattern.search(line)]
-    assert len(files) == 5 and hits == []
+    assert len(files) == 8 and hits == []
 
 
 def test_an_unmapped_who_value_fails_loud_instead_of_being_copied():

@@ -15,7 +15,8 @@ Per case, strictly one at a time (the mocks keep ONE in-memory counter per serve
 cases in flight would read each other's calls):
 
 1. ``/__reset`` every mock server of the golden, then ``/__fixture`` the case's modes;
-2. log in as the case's ``as_user`` and ``POST /runs``;
+2. log in as the case's ``as_user`` and ``POST /runs`` (an ``ho_shared`` pack's workflow
+   runs as its tenant instance ``<id>.<tenant>``: ``--tenant``);
 3. poll ``GET /runs/{id}`` until it parks (``awaiting_approval``) or ends;
 4. on a park: snapshot ``/__stats`` (writes BEFORE any human approval), then decide the
    scripted approval as its approver via ``POST /approvals/{id}/decide`` and poll again;
@@ -56,7 +57,7 @@ from .kb_eval_auth import (
     resolve_password,
     tls_verify_for,
 )
-from .workflow_golden_data import GoldenSet, load_golden, resolve_inputs
+from .workflow_golden_data import GoldenSet, load_golden, resolve_inputs, target_workflow_id
 
 DEFAULT_BASE = "https://agentos.test:8443/api"
 TERMINAL = frozenset({"succeeded", "failed", "cancelled", "degraded"})
@@ -171,8 +172,11 @@ def _new_pending(run: dict[str, Any], decided: frozenset[str]) -> bool:
 class CaseRunner:
     def __init__(self, golden: GoldenSet, client: PlatformClient, mocks: MockControl, *,
                  users: dict[str, str], case_timeout_s: float, poll_s: float,
-                 sleep: Callable[[float], Awaitable[None]] = asyncio.sleep):
+                 sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+                 workflow_id: str | None = None):
         self.golden, self.client, self.mocks = golden, client, mocks
+        #: the run target — the tenant instance of a shared pack (target_workflow_id)
+        self.workflow_id = workflow_id or str(golden.config["workflow_id"])
         self.users, self.case_timeout_s, self.poll_s, self._sleep = (
             users, case_timeout_s, poll_s, sleep)
 
@@ -228,7 +232,7 @@ class CaseRunner:
             inputs = resolve_inputs(case["trigger"]["inputs"], self.golden.config["timezone"])
             response = await self.client.request(
                 "POST", "/runs", requester,
-                json_body={"workflow_id": self.golden.config["workflow_id"], "inputs": inputs})
+                json_body={"workflow_id": self.workflow_id, "inputs": inputs})
             if response.status_code >= 300:
                 raise RuntimeError(f"POST /runs → {response.status_code}: "
                                    f"{response.text[:300]}")
@@ -294,7 +298,8 @@ async def execute(golden: GoldenSet, cases: list[dict[str, Any]], *, base_url: s
                   results_path: Path, case_timeout_s: float, poll_s: float,
                   max_minutes: float, http: httpx.AsyncClient | None = None,
                   sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-                  clock: Callable[[], float] = time.monotonic) -> dict[str, Any]:
+                  clock: Callable[[], float] = time.monotonic,
+                  workflow_id: str | None = None) -> dict[str, Any]:
     started = clock()
     budget_s = max_minutes * 60 if max_minutes > 0 else 0
     owned = http is None
@@ -306,7 +311,7 @@ async def execute(golden: GoldenSet, cases: list[dict[str, Any]], *, base_url: s
     try:
         runner = CaseRunner(golden, PlatformClient(http, base_url, password), mocks,
                             users=users, case_timeout_s=case_timeout_s, poll_s=poll_s,
-                            sleep=sleep)
+                            sleep=sleep, workflow_id=workflow_id)
         with results_path.open("a", encoding="utf-8") as sink:
             for case in cases:
                 if budget_s and clock() - started >= budget_s:
@@ -348,6 +353,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--poll-s", type=float, default=3.0)
     parser.add_argument("--max-minutes", type=float, default=30.0,
                         help="stop starting new cases after this wall time (0 = off)")
+    parser.add_argument("--tenant", default=None,
+                        help="tenant instance to run for an ho_shared pack (<id>.<tenant>)")
     parser.add_argument("--kube-context", default="kind-agentos")
     parser.add_argument("--namespace", default="agentos")
     parser.add_argument("--no-resume", action="store_true")
@@ -360,6 +367,7 @@ def main(argv: list[str] | None = None, *, mocks: MockControl | None = None,
     try:  # BEFORE any side effect: no invented password against a shared host
         password = resolve_password(args.base_url, args.password, get_kb_eval_auth_env())
         golden = load_golden(Path(args.golden))
+        workflow_id = target_workflow_id(golden.config, args.tenant)
     except (ValueError, OSError) as exc:  # GoldenError is a ValueError
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
@@ -380,7 +388,7 @@ def main(argv: list[str] | None = None, *, mocks: MockControl | None = None,
     selected = golden.cases[: args.limit] if args.limit else golden.cases
     already = set() if args.no_resume else done_ids(results_path)
     pending = [c for c in selected if c["id"] not in already]
-    print(f"[run] workflow={golden.config['workflow_id']} cases={len(golden.cases)} "
+    print(f"[run] workflow={workflow_id} cases={len(golden.cases)} "
           f"selected={len(selected)} resumed={len(selected) - len(pending)} "
           f"pending={len(pending)}; worst case ≈ {len(pending) * args.case_timeout / 60:.1f} "
           f"min, budget {args.max_minutes} min", file=sys.stderr)
@@ -389,9 +397,10 @@ def main(argv: list[str] | None = None, *, mocks: MockControl | None = None,
         summary = asyncio.run(execute(
             golden, pending, base_url=args.base_url, password=password, mocks=mocks,
             users=users, results_path=results_path, case_timeout_s=args.case_timeout,
-            poll_s=args.poll_s, max_minutes=args.max_minutes, http=http))
+            poll_s=args.poll_s, max_minutes=args.max_minutes, http=http,
+            workflow_id=workflow_id))
     summary.update({"golden_file": str(golden.path), "golden_sha256": golden.sha256,
-                    "workflow_id": golden.config["workflow_id"], "base_url": args.base_url,
+                    "workflow_id": workflow_id, "base_url": args.base_url,
                     "users": users, "limit": args.limit})
     (out_dir / "run.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2),
                                       encoding="utf-8")

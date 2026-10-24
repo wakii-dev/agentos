@@ -89,7 +89,7 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
         ("jira_update_issue", W, "L3", "issue_key, fields{pl, label, epic, assignee, duedate, monitor, chain, summary, description} (id custom field lấy qua jira_list_project_fields)", "updated"),
         ("jira_transition", W, "L3", "issue_key, transition_name", "status"),
         ("jira_list_project_fields", R, "L0", "project_key, issue_type", "fields[{id, name}]"),
-        ("jira_create_issue", W, "L2", "project_key, issue_type, summary, fields{}  (chỉ tạo ticket mới, không sửa dữ liệu có sẵn)", "issue_key"),
+        ("jira_create_issue", W, "L2", "project_key, issue_type, summary, labels[]?, fields{}  (chỉ tạo ticket mới, không sửa dữ liệu có sẵn)", "issue_key"),
         ("get_confluence_page", R, "L0", "page_id | title, space", "text"),
         ("add_attachment", W, "L2", "issue_key, artifact_ref (MinIO), filename, mime_type  — không có trong AI Context Engine, viết mới", "attachment_id"),
         ("get_user_access", R, "L0", "username, project_key | space_key  — không có trong AI Context Engine, viết mới", "account_status, first_login_at, groups[]"),

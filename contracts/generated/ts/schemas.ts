@@ -2526,6 +2526,7 @@ export interface WorkerPackV2 {
    * @minItems 1
    */
   workflows: [WorkerPackWorkflow, ...WorkerPackWorkflow[]];
+  tables?: WorkerPackTable[];
   intent_labels?: string[];
 }
 /**
@@ -2545,6 +2546,23 @@ export interface WorkerPackDeploymentHoShared {
    * @minItems 1
    */
   tenants: [string, ...string[]];
+  /**
+   * Per-tenant install-time parameters (R-14 trigger tenancy): `{tenant: {name: value}}`. A trigger query or step param references one as `${tenant.<name>}`; each instance binds its own tenant's value at install (pack_v2.instance_view). A ticket trigger of an ho_shared pack MUST reference one, and the bound queries must differ per tenant (loader + lint refuse otherwise).
+   */
+  tenant_params?: {
+    [k: string]: {
+      [k: string]: string;
+    };
+  };
+  /**
+   * Per-workflow tenant scope (R-14, factory S1d G-c): `{workflow id: [tenant, …]}` — a workflow listed here installs ONLY into those tenants (a subset of `tenants`); an unlisted workflow installs into every tenant. Generated from the template's tenant of each use case (scripts/pack_from_template.py); pack_v2.instance_view leaves an out-of-scope workflow out of that tenant's instance.
+   */
+  workflow_tenants?: {
+    /**
+     * @minItems 1
+     */
+    [k: string]: [string, ...string[]];
+  };
 }
 /**
  * An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.
@@ -2716,6 +2734,11 @@ export interface WorkerPackSkillUsageStep {
   guard?: string;
   degrade_when_skipped?: WorkerPackDegrade;
   /**
+   * Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).
+   */
+  inputs?: {};
+  for_each?: WorkerPackForEach;
+  /**
    * Trace back to the template row.
    */
   source_ref?: string;
@@ -2738,6 +2761,27 @@ export interface WorkerPackDegrade {
   reason: string;
 }
 /**
+ * Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackForEach".
+ */
+export interface WorkerPackForEach {
+  /**
+   * One `${ref}` that resolves to a list (e.g. `${s01_search.issues}`).
+   */
+  over: string;
+  /**
+   * Name the current item is bound to (`${item.key}`).
+   */
+  as?: string;
+  max_items?: number;
+  /**
+   * `fail`: run every item, then fail the step when any failed; `continue`: keep a partial result.
+   */
+  on_item_error?: "fail" | "continue";
+}
+/**
  * Any non-skill step of the closed executable vocabulary (services/runtime/specs/step_vocab.py::EXECUTABLE_STEP_TYPES minus ai_generated): approval, governance_gate, noop, activity. The remaining members follow spec_workflow.build_workflow_definition and are validated by the loader.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -2748,6 +2792,36 @@ export interface WorkerPackOtherStep {
   type: "approval" | "governance_gate" | "noop" | "activity";
   depends_on?: WorkerPackId[];
   [k: string]: unknown;
+}
+/**
+ * A small named, versioned reference table (masterdata: role/group names, codes — never a person; S1c-data, workforce_seed/pack_tables.py). Installed per tenant into `pack_tables`, bound by `${table.<name>}`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackTable".
+ */
+export interface WorkerPackTable {
+  name: string;
+  version: WorkerPackSemver;
+  description?: string;
+  /**
+   * @minItems 1
+   * @maxItems 30
+   */
+  columns: [
+    {
+      name: string;
+      type: "string" | "number" | "integer" | "boolean";
+    },
+    ...{
+      name: string;
+      type: "string" | "number" | "integer" | "boolean";
+    }[]
+  ];
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  rows: [{}, ...{}[]];
 }
 /**
  * Library pack (packs/library-<system>.json): shared skill definitions only, no worker.

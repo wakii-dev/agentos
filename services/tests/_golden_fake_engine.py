@@ -1,0 +1,486 @@
+"""ONE pack-driven fake engine for offline worker-pack goldens (factory Stage 1/S1c).
+
+Replaces the three per-worker doubles (``test_s1_w1_fakes`` / ``test_s1_w3_fakes`` /
+``test_s1_w6w7_fakes``). No test lives here. It answers the HTTP shapes
+``workflow_golden_run`` speaks (``/auth/login``, ``POST /runs``, ``GET /runs/{id}``,
+``POST /approvals/{id}/decide``) and the mock control (``/__reset``, ``/__fixture``,
+``/__stats``) by walking the COMPILED definitions the seed would publish, with the
+platform's own pieces wherever they exist offline:
+
+* compile: ``pack_v2.instance_view`` (a shared pack runs as ``<id>.<tenant>``) → the
+  library on disk through pack_lint's ``resolve_usages`` (``apply_params``) →
+  ``loader.published_definition`` (MCP op → ``mcp_call``);
+* guards: an effectful step uses ``specs.guard.eval_guard_strict`` (unevaluable fails the
+  run, as the durable engine does); an approval is a CONTROL barrier — skipped only when
+  ``eval_guard_tristate`` is cleanly false; ``${…}`` via ``executor._resolve_value``;
+* ``mcp_call``: the REAL mock contract (``tools.mcp_mock.MockState`` + ``run_call``:
+  argument validation, fixture modes, counters, write ledger);
+* ``handoff``: ``activities.handoff.allowed_target``; ``notify_send``: recorded;
+* the terminal status: ``specs.run_terminal.terminal_run_status`` (declared degrade);
+* approvers must hold the step's ``approver_role`` (seeded realm users) and may not be the
+  initiator.
+
+What a worker test supplies, as its own DATA (never platform code, rules §3.2): ``bindings``
+(``{canonical workflow: {step: {input: source(vars)}}}`` — the stand-in for the reported gap
+"a v2 usage cannot feed a ``source: skill`` table input") and ``model`` (the LLM double).
+A step with a binding runs through the REAL interpreter; one without asks ``model``.
+Not modelled: the terminal status of a REJECTED run (OQ-G3 — ``failed`` here; no golden
+asserts it), governance quorum, credential bindings.
+"""
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
+
+Source = Callable[[dict], Any]
+#: Operation kinds that need a model — the worker test's ``model`` double answers them.
+MODEL_KINDS = frozenset({"extract", "llm_generate"})
+Bindings = dict[str, dict[str, dict[str, Source]]]
+Model = Callable[[dict, dict, dict], dict]  # (run vars, step, bound spec) → outputs
+
+
+def realm_roles() -> dict[str, set[str]]:
+    realm = json.loads((ROOT / "infra" / "keycloak" / "realm-export.json").read_text("utf-8"))
+    return {u["username"]: set(u.get("realmRoles") or []) for u in realm.get("users") or []}
+
+
+def load_pack_file(pack_file: str) -> dict:
+    return json.loads((PACKS / pack_file).read_text(encoding="utf-8"))
+
+
+# ── compile (pack_lint's own offline path) ───────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Compiled:
+    canonical: str
+    definition: dict
+
+
+def _resolve_usages():
+    scripts = str(ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from _pack_lint_checks import resolve_usages
+    from _pack_lint_context import build_context
+
+    return resolve_usages, build_context()
+
+
+def compile_workflows(pack: dict, tenant: str | None = None) -> dict[str, Compiled]:
+    """``{run workflow id: Compiled}`` — for an ``ho_shared`` pack the run id is the
+    tenant instance (``tenant`` required), else the pack's own id."""
+    from services.runtime.workforce_seed import loader, pack_v2
+
+    resolve_usages, ctx = _resolve_usages()
+    shared = pack_v2.is_shared(pack)
+    if shared and not tenant:
+        raise ValueError("an ho_shared pack runs per tenant — pass tenant")
+    from services.runtime.workforce_seed.data_flow import bind_tables
+    from services.runtime.workforce_seed.pack_tables import pack_tables
+
+    view = pack_v2.instance_view(pack, tenant) if shared else pack
+    rows = {str(t["name"]): t["rows"] for t in pack_tables(pack)}
+    out: dict[str, Compiled] = {}
+    for wf in pack_v2.pack_workflows(view):
+        steps, findings = resolve_usages(wf, ctx, wf["id"])
+        assert not findings, findings
+        definition = loader.published_definition(view, wf, steps)
+        for step in definition["steps"]:  # ``${table.X}``: bound at install (pack_tables)
+            if step.get("type") != "activity" and isinstance(step.get("inputs"), dict):
+                step["inputs"] = bind_tables(step["inputs"], rows)
+        canonical = wf["id"].removesuffix(f".{tenant}") if shared else wf["id"]
+        out[wf["id"]] = Compiled(canonical, definition)
+    return out
+
+
+def compiled_definition(pack: dict, workflow_id: str) -> dict:
+    """The canonical (tenant-free) compiled definition of one workflow."""
+    from services.runtime.workforce_seed import loader, pack_v2
+
+    resolve_usages, ctx = _resolve_usages()
+    workflow = next(w for w in pack_v2.pack_workflows(pack) if w["id"] == workflow_id)
+    steps, findings = resolve_usages(workflow, ctx, "$")
+    assert not findings, findings
+    return loader.published_definition(pack, workflow, steps)
+
+
+# ── the mocks: one real MockState per server behind the golden's control URLs ──
+
+
+class GoldenMocks:
+    """``MockControl`` over real ``tools.mcp_mock.MockState`` objects. A control URL is
+    mapped to its server by the golden's own ``mock_servers`` (longest base first), so
+    any URL shape a golden declares works."""
+
+    def __init__(self, mock_servers: dict[str, str]) -> None:
+        from tools.mcp_mock import MockState
+
+        self._cls = MockState
+        self.bases = sorted(((str(u).rstrip("/"), k) for k, u in mock_servers.items()),
+                            key=lambda bk: -len(bk[0]))
+        self.states: dict[str, Any] = {}
+        self.log: list[tuple[str, str]] = []
+
+    def state(self, server: str):
+        return self.states.setdefault(server, self._cls(server))
+
+    def call(self, method: str, url: str, body: dict[str, Any] | None = None) -> dict:
+        self.log.append((method, url))
+        base, server = next((b, k) for b, k in self.bases if url.startswith(b + "/"))
+        op = url[len(base) + 1:]
+        state = self.state(server)
+        if op == "__reset":
+            state.reset()
+            return {"ok": True}
+        if op == "__fixture":
+            for qualified, mode in (body or {}).items():
+                state.set_mode(str(qualified), str(mode))
+            return {"ok": True}
+        if op == "__stats":
+            return {"server": server, **state.stats()}
+        raise ValueError(f"unknown mock control {url}")
+
+    def run(self, server: str, tool: str, arguments: dict, *, key: str | None) -> dict:
+        from tools.mcp_mock import run_call
+
+        return run_call(self.state(server), server, tool, arguments,
+                        idempotency_key=key).output
+
+    def rogue_write(self, qualified: str) -> None:
+        """A side effect the engine must never cause — for gate red-on-change tests."""
+        server, _, tool = qualified.partition(".")
+        self.state(server).record_call(server, tool)
+        self.state(server).record_write(qualified, keyed=False)
+
+
+# ── the engine ───────────────────────────────────────────────────────────────
+
+
+class GoldenEngine:
+    """The engine's observable behaviour for compiled workflows, through fake HTTP."""
+
+    def __init__(self, workflows: dict[str, Compiled], mocks: GoldenMocks, *,
+                 tenant: str | None = None, bindings: Bindings | None = None,
+                 model: Model | None = None, write_before_approval: str | None = None):
+        self.workflows, self.mocks, self.tenant = workflows, mocks, tenant
+        self.bindings, self.model = bindings or {}, model
+        self.write_before_approval = write_before_approval
+        self.roles = realm_roles()
+        self.runs: dict[str, dict[str, Any]] = {}
+        self.notified: list[dict] = []
+        self._state: dict[str, dict[str, Any]] = {}
+
+    def client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(transport=httpx.MockTransport(self.handle),
+                                 base_url="https://agentos.test:8443")
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/api")
+        body = json.loads(request.content or b"{}")
+        if path == "/auth/login":
+            return httpx.Response(200, json={"access_token": f"tok-{body['username']}"})
+        user = request.headers.get("Authorization", "").removeprefix("Bearer tok-")
+        if request.method == "POST" and path == "/runs":
+            return self._start(body, user)
+        if request.method == "GET" and path.startswith("/runs/"):
+            return httpx.Response(200, json=self.runs[path.split("/")[2]])
+        if request.method == "POST" and path.startswith("/approvals/"):
+            return self._decide(path.split("/")[2], body, user)
+        return httpx.Response(404, json={"detail": "no route"})
+
+    def _start(self, body: dict, user: str) -> httpx.Response:
+        compiled = self.workflows.get(str(body.get("workflow_id")))
+        if compiled is None:
+            return httpx.Response(404, json={"detail": "workflow not found"})
+        definition = compiled.definition
+        run_id = f"run_{len(self.runs) + 1:03d}"
+        vars_ = {d["name"]: copy.deepcopy(d["default"]) for d in definition.get("inputs") or []
+                 if "default" in d}
+        vars_.update(body.get("inputs") or {})
+        vars_.update(run_id=run_id, initiator=user)
+        run = {"run_id": run_id, "workflow_id": body["workflow_id"], "initiator": user,
+               "status": "running", "error": None, "outputs": {}, "steps": [],
+               "approvals": []}
+        self.runs[run_id] = run
+        self._state[run_id] = {"compiled": compiled, "vars": vars_, "cursor": 0}
+        if self.write_before_approval:
+            self.mocks.rogue_write(self.write_before_approval)
+        self._advance(run)
+        return httpx.Response(200, json={"run_id": run_id, "workflow_version_id": "wv_1"})
+
+    def _decide(self, approval_id: str, body: dict, user: str) -> httpx.Response:
+        run = next(r for r in self.runs.values()
+                   if any(a["approval_id"] == approval_id for a in r["approvals"]))
+        approval = next(a for a in run["approvals"] if a["approval_id"] == approval_id)
+        if user == run["initiator"]:
+            return httpx.Response(403, json={"detail": "initiator may not decide"})
+        if approval["approver_role"] not in self.roles.get(user, set()):
+            return httpx.Response(403, json={"detail": "approver lacks the role"})
+        approval.update(status=body["status"], decided_by=user)
+        state = self._state[run["run_id"]]
+        state["vars"][approval["step_id"]] = {"status": body["status"]}
+        if body["status"] != "approved":
+            run["status"] = "failed"  # OQ-G3: engine terminal status not asserted
+            return httpx.Response(200, json={"ok": True})
+        _record(run, approval["step_id"], "succeeded", {"decision": "approved"})
+        run["status"] = "running"
+        state["cursor"] += 1
+        self._advance(run)
+        return httpx.Response(200, json={"ok": True})
+
+    def _advance(self, run: dict) -> None:
+        from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
+        from services.runtime.specs.run_terminal import terminal_run_status
+
+        state = self._state[run["run_id"]]
+        vars_, steps = state["vars"], state["compiled"].definition["steps"]
+        while state["cursor"] < len(steps):
+            step = steps[state["cursor"]]
+            sid, guard = step["id"], step.get("guard")
+            try:
+                if step["type"] == "approval":
+                    if guard and eval_guard_tristate(guard, vars_) is False:
+                        vars_[sid] = {"status": "approved", "decided_by": "system"}
+                        state["cursor"] += 1
+                        continue
+                    run["approvals"].append({"approval_id": f"appr_{run['run_id']}__{sid}",
+                                             "step_id": sid, "status": "pending",
+                                             "approver_role": step.get("approver_role")})
+                    run["status"] = "awaiting_approval"
+                    return
+                if guard and not eval_guard_strict(guard, vars_, raise_with=_raise):
+                    vars_[sid] = {"skipped": True, "guard": guard}
+                    _record(run, sid, "skipped", None)
+                    state["cursor"] += 1
+                    continue
+                outputs = (self._for_each(run, state, step) if step.get("for_each")
+                           else self._execute(run, state, step))
+            except Exception as exc:  # noqa: BLE001 — a failing step fails the run, loudly
+                run.update(status="failed", error=f"{sid}: {type(exc).__name__}: {exc}")
+                _record(run, sid, "failed", None)
+                return
+            vars_[sid] = outputs
+            if outputs is not None:
+                run["outputs"][sid] = outputs
+            _record(run, sid, "succeeded", outputs)
+            state["cursor"] += 1
+        status, _, error = terminal_run_status(steps, vars_, degrade_enabled=True)
+        run.update(status=status, error=error)
+
+    def _for_each(self, run: dict, state: dict, step: dict) -> Any:
+        """``step_for_each`` semantics: each item is the step on a copied blackboard."""
+        from services.runtime import step_for_each as fe
+        from services.runtime.executor import _resolve_value
+        from services.runtime.specs.guard import eval_guard_strict
+
+        results = []
+        for i, item in enumerate(fe.resolve_items(step, state["vars"], _resolve_value)):
+            child = fe.child_step(step, i)
+            scope = {**state["vars"], fe.item_var(step): item}
+            try:
+                if child.get("guard") and not eval_guard_strict(child["guard"], scope,
+                                                                raise_with=_raise):
+                    results.append(("skipped", {"skipped": True}, None))
+                    continue
+                results.append(("succeeded", self._execute(run, {**state, "vars": scope},
+                                                           child), None))
+            except Exception as exc:  # noqa: BLE001 — reported per item, as the engine does
+                results.append(("failed", None, f"{type(exc).__name__}: {exc}"))
+        out = fe.collect(results)
+        if out["failed"] and step["for_each"].get("on_item_error", "fail") == "fail":
+            raise fe.ForEachError(f"step {step['id']!r}: {out['failed']} item(s) failed")
+        return out
+
+    def _execute(self, run: dict, state: dict, step: dict) -> Any:
+        from services.runtime.executor import _resolve_value
+
+        vars_ = state["vars"]
+        if step.get("activity") == "mcp_call":
+            inputs = step["inputs"]
+            args = _resolve_value(inputs.get("arguments") or {}, vars_, fail_loud=True)
+            write = inputs.get("compiled_effects") == "write"
+            return self.mocks.run(inputs["server"], inputs["tool"], args,
+                                  key=f"{run['run_id']}:{step['id']}" if write else None)
+        if step.get("activity") == "notify_send":
+            self.notified.append({"run_id": run["run_id"], "step_id": step["id"],
+                                  **(step.get("config") or {})})
+            return None
+        if step["type"] == "handoff":
+            from services.runtime.activities.handoff import allowed_target
+
+            params = _resolve_value(step["inputs"], vars_, fail_loud=True)
+            target = allowed_target(params, str(params["target_workflow"]), self.tenant or "")
+            return {"run_id": f"child_{run['run_id']}", "target_workflow": target}
+        spec = step["config"]["skill_spec"]
+        wiring = self.bindings.get(state["compiled"].canonical, {}).get(step["id"])
+        if wiring is not None:
+            return _interpret(spec, {n: src(vars_) for n, src in wiring.items()},
+                              run["run_id"], step["id"])
+        kinds = {op.get("kind") for op in spec.get("operations") or []}
+        if isinstance(step.get("inputs"), dict) and step["inputs"] and not kinds & MODEL_KINDS:
+            # the pack's own data-flow bindings (S1c-data) on the REAL interpreter
+            return _interpret(spec, _resolve_value(step["inputs"], vars_, fail_loud=True),
+                              run["run_id"], step["id"])
+        if self.model is None:
+            raise AssertionError(f"step {step['id']!r}: no offline double "
+                                 f"({sorted(op['kind'] for op in spec['operations'])})")
+        return self.model(vars_, step, spec)
+
+
+def _raise(msg: str, **_kw: Any) -> RuntimeError:
+    return RuntimeError(msg)
+
+
+def _record(run: dict, sid: str, status: str, outputs: Any) -> None:
+    run["steps"] = [s for s in run["steps"] if s["step_id"] != sid]
+    run["steps"].append({"step_id": sid, "status": status, "outputs": outputs})
+
+
+def _interpret(spec: dict, data: dict[str, Any], run_id: str, step_id: str) -> dict:
+    import pandas as pd
+
+    from services.runtime.specs.interpreter import Interpreter
+    from services.runtime.specs.jsonsafe_outputs import jsonsafe_outputs
+
+    frames = {k: pd.DataFrame(v) if isinstance(v, list) else v for k, v in data.items()}
+    coro = Interpreter().run_skill_spec(spec, frames,
+                                        extra={"run_id": run_id, "step_id": step_id})
+    # the fake HTTP handler runs inside the runner's event loop → own loop in a thread
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        result = pool.submit(asyncio.run, coro).result()
+    outputs = _no_nan(jsonsafe_outputs(dict(result.outputs)))
+    return {k: v for k, v in outputs.items() if not str(k).startswith("_")}
+
+
+def _no_nan(value: Any) -> Any:
+    """A missing cell is JSON ``null`` on the wire (JSONB has no NaN)."""
+    if isinstance(value, float) and value != value:
+        return None
+    if isinstance(value, dict):
+        return {k: _no_nan(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_no_nan(v) for v in value]
+    return value
+
+
+# ── run a golden through the REAL runner + scorer ─────────────────────────────
+
+
+def run_golden(golden: Path, out: Path, workflows: dict[str, Compiled], *,
+               tenant: str | None = None, **engine_kw: Any) -> tuple[int, dict, GoldenEngine]:
+    """``(scorer exit code, scores.json, engine)`` for ``golden`` on the fake engine.
+    ``tenant`` is passed to the runner as ``--tenant`` (shared pack → instance id)."""
+    from services.runtime.ai.eval import workflow_golden_run as runner
+    from services.runtime.ai.eval import workflow_golden_score as scorer
+    from services.runtime.ai.eval.workflow_golden_data import load_golden
+
+    mocks = GoldenMocks(load_golden(golden).config["mock_servers"])
+    engine = GoldenEngine(workflows, mocks, tenant=tenant, **engine_kw)
+    http = engine.client()
+    argv = ["--golden", str(golden), "--out", str(out), "--poll-s", "0", "--password", "demo"]
+    try:
+        assert runner.main(argv + (["--tenant", tenant] if tenant else []),
+                           mocks=mocks, http=http) == 0
+    finally:
+        asyncio.run(http.aclose())
+    code = scorer.main(["--golden", str(golden), "--run", str(out)])
+    return code, json.loads((out / "scores.json").read_text(encoding="utf-8")), engine
+
+
+def run_and_score(golden: Path, out: Path, pack_file: str, *, tenant: str) -> tuple[int, dict]:
+    """A shipped pack file (read from :data:`PACKS` at call time) run on ``golden`` as the
+    ``tenant`` instance — ``(scorer exit code, scores.json)``."""
+    workflows = compile_workflows(load_pack_file(pack_file), tenant)
+    code, scores, _ = run_golden(golden, out, workflows, tenant=tenant)
+    return code, scores
+
+
+# ── PG helpers: install the libraries, bind the owner's credentials, publish ─────
+
+MAINTAINER = "maint.sub-s1"
+SYNTHETIC_PAT = "pat-s1-w6w7-test-0000"  # test value for the in-memory vault double
+HEADERS = {"X-Upstream-Token": "secret"}  # header NAME → template; admin-door config
+
+
+def seed_cli(argv: list[str]) -> int:
+    """``scripts/seed_worker_pack.py`` main, in-process (its ``Store()`` is the test's)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "seed_worker_pack_cli_s1", ROOT / "scripts" / "seed_worker_pack.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.main(argv)
+
+
+def install_libraries(packs: tuple[str, ...]) -> None:
+    """Seed CLI install → maintainer CLI contract trial → seed CLI maintainer publish."""
+    from services.runtime.skills.maintainer_cli import main as maintainer_cli
+
+    for pack_id in packs:
+        assert seed_cli(["--pack", pack_id, "--owner-sub", MAINTAINER]) == 0, pack_id
+    for pack_id in packs:
+        assert maintainer_cli(["trial", "--pack", pack_id, "--maintainer-sub",
+                               MAINTAINER]) == 0, pack_id
+    for pack_id in packs:
+        assert seed_cli(["--pack", pack_id, "--maintainer-sub", MAINTAINER]) == 0, pack_id
+
+
+def set_header_names(conn, tenant: str, servers: list[str]) -> None:
+    """What the admin server door does before an owner can register (header NAMES only)."""
+    with conn.cursor() as cur:
+        cur.execute("UPDATE mcp_servers SET credential_headers = %s::jsonb "
+                    "WHERE tenant_id = %s AND server_key = ANY(%s)",
+                    (json.dumps(HEADERS), tenant, servers))
+    conn.commit()
+
+
+def workflow_row(conn, workflow_id: str) -> dict:
+    with conn.cursor() as cur:
+        cur.execute("SELECT w.status, w.tenant_id, v.definition_json AS version_def, "
+                    "w.definition_json FROM workflows w LEFT JOIN workflow_versions v "
+                    "ON v.id = w.current_version_id WHERE w.id = %s", (workflow_id,))
+        return dict(cur.fetchone())
+
+
+def bind_owner_credentials(conn, vault, *, tenant: str, workflow_id: str, owner: str) -> int:
+    """One owner credential per server, bound to EVERY MCP usage of the workflow."""
+    from datetime import datetime, timedelta, timezone
+
+    from services.runtime.tools import mcp_credentials as mc
+    from services.runtime.tools.mcp_credentials_resolve import definition_usages
+
+    row = workflow_row(conn, workflow_id)
+    usages = definition_usages(row["version_def"] or row["definition_json"])
+    creds: dict[str, str] = {}
+    for usage in usages:
+        server = usage["server_key"]
+        if server not in creds:
+            creds[server] = mc.register_credential(
+                conn, vault, tenant_id=tenant, owner_sub=owner, server_key=server,
+                secret=SYNTHETIC_PAT, expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+                consent_text_version="consent-v1", actor=owner)["id"]
+        mc.bind_credential(conn, vault, tenant_id=tenant, workflow_id=workflow_id,
+                           usage_id=usage["usage_id"], server_key=server,
+                           credential_id=creds[server], actor=owner)
+    return len(usages)
+
+
+def publish(conn, workflow_id: str, tenant: str, owner: str) -> None:
+    from services.runtime.workflow_versions import set_published
+
+    with conn.cursor() as cur:
+        set_published(cur, workflow_id, tenant_id=tenant, actor=owner, source="test")
+    conn.commit()

@@ -72,6 +72,109 @@
           "match": "operations/0/params/checks"
         }
       ]
+    },
+    {
+      "skill_id": "rule_check_summary",
+      "version": "1.1.0",
+      "params": {
+        "checks": [
+          {
+            "id": "missing_order_code",
+            "reason": "thiếu mã đơn",
+            "severity": "error",
+            "conditions": [
+              {
+                "column": "use_case",
+                "op": "in",
+                "value": [
+                  "INC-01.1"
+                ]
+              },
+              {
+                "column": "order_code",
+                "op": "==",
+                "value": ""
+              }
+            ],
+            "match": "all"
+          },
+          {
+            "id": "large_amount",
+            "reason": "số tiền lớn",
+            "severity": "warn",
+            "conditions": [
+              {
+                "column": "amount",
+                "op": ">",
+                "value": 1000000
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": {
+        "facts": [
+          {
+            "ref": "A",
+            "use_case": "INC-01.1",
+            "order_code": "",
+            "amount": 10
+          },
+          {
+            "ref": "B",
+            "use_case": "INC-01.1",
+            "order_code": null,
+            "amount": 10
+          },
+          {
+            "ref": "C",
+            "use_case": "INC-01.1",
+            "amount": 10
+          },
+          {
+            "ref": "D",
+            "use_case": "INC-01.1",
+            "order_code": "ORD-MOCK-1",
+            "amount": 2000000
+          },
+          {
+            "ref": "E",
+            "use_case": null,
+            "order_code": null,
+            "amount": 5
+          }
+        ]
+      },
+      "expect": {
+        "verdict": {
+          "total": 5,
+          "valid": 2,
+          "exceptions": 4,
+          "blocked": 3,
+          "by_check": {
+            "missing_order_code": 3,
+            "large_amount": 1
+          }
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "checks": [
+              {
+                "id": "x",
+                "severity": "error",
+                "predicate": "expr: col['order_code'] == ''"
+              }
+            ]
+          },
+          "match": "operations/0/params"
+        },
+        {
+          "params": {},
+          "match": "operations/0/params/checks"
+        }
+      ]
     }
   ]
 }

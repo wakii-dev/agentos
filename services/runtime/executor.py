@@ -27,8 +27,9 @@ from .executor_governance import (
     handle_approval,
     maybe_attach_narrative,
 )
-from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal
+from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal, walk_path as _walk_path
 from .executor_handoff import run_handoff_step
+from .step_for_each import run_in_process as run_for_each_in_process
 
 logger = logging.getLogger(__name__)
 
@@ -96,16 +97,7 @@ def _lookup(path: str, vars_: dict) -> Any:
             if result is not None:
                 return result
         return None
-    parts = path.split(".")
-    cur: Any = vars_
-    for p in parts:
-        if isinstance(cur, dict):
-            cur = cur.get(p)
-        else:
-            cur = getattr(cur, p, None)
-        if cur is None:
-            return None
-    return cur
+    return _walk_path(vars_, path.split("."))
 
 
 def _guard_verdict(expr: str | None, vars_: dict, *, strict: bool = False) -> bool | None:
@@ -300,7 +292,9 @@ class Executor:
                 logger.info("Step %s skipped (governance_gate guard false: %s)", step.id, step.guard)
                 self.store.step_finished(sid, "skipped", outputs={"guard": step.guard, "skipped": True})
                 return {"skipped": True}
-            if step.type == "approval":
+            if getattr(step, "for_each", None):  # S1c-data: once per item, same _run_step
+                outputs = await run_for_each_in_process(self, wf, step, ctx)
+            elif step.type == "approval":
                 outputs = await self._handle_approval(wf, step, ctx)
             elif step.type == "governance_gate":
                 outputs = await self._handle_governance_gate(step, ctx)

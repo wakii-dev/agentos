@@ -78,13 +78,11 @@ class TicketPollWorkflow:
                 "watermark": batch.get("watermark"), "skipped": batch.get("skipped")}
 
 
-async def run_handoff_step(step: dict[str, Any], resolved: dict[str, Any], *,
-                           run_id: str) -> dict[str, Any]:
-    """The ``handoff`` step of ``RunWorkflow``: mint (activity) → dispatch → result.
-
-    ``resolved`` is ``step["inputs"]`` after ``${ref}`` substitution: ``{target_workflow,
-    inputs, item_key?}``. The result binds as ``${<step>.run_id}``.
-    """
+def handoff_payload(step: dict[str, Any], resolved: dict[str, Any], *,
+                    run_id: str) -> dict[str, Any]:
+    """The ``start_handoff_run`` payload of one ``handoff`` step — the ONE builder of both
+    engines (this body and the in-process ``executor_handoff``), so neither can drop the
+    allowlist. ``resolved`` = ``step["inputs"]`` after ``${ref}`` substitution."""
     payload = {"parent_run_id": run_id, "step_id": str(step["id"]),
                "target_workflow": resolved.get("target_workflow"),
                "inputs": resolved.get("inputs") or {}, "item_key": resolved.get("item_key") or ""}
@@ -95,6 +93,17 @@ async def run_handoff_step(step: dict[str, Any], resolved: dict[str, Any], *,
         payload["target_binding"] = raw_target
     if "allowed_targets" in resolved:
         payload["allowed_targets"] = resolved["allowed_targets"]
+    return payload
+
+
+async def run_handoff_step(step: dict[str, Any], resolved: dict[str, Any], *,
+                           run_id: str) -> dict[str, Any]:
+    """The ``handoff`` step of ``RunWorkflow``: mint (activity) → dispatch → result.
+
+    ``resolved`` is ``step["inputs"]`` after ``${ref}`` substitution: ``{target_workflow,
+    inputs, item_key?}``. The result binds as ``${<step>.run_id}``.
+    """
+    payload = handoff_payload(step, resolved, run_id=run_id)
     spawned = await workflow.execute_activity(
         HANDOFF_ACTIVITY, payload,
         start_to_close_timeout=timedelta(seconds=60), retry_policy=_retry())
@@ -130,4 +139,4 @@ TRIGGER_WORKFLOWS = [TicketPollWorkflow, CredentialExpiryWorkflow]
 
 __all__ = ["CredentialExpiryWorkflow", "HANDOFF_ACTIVITY", "MARK_ACTIVITY", "NON_RETRYABLE", "POLL_ACTIVITY",
            "RUN_WORKFLOW", "TRIGGER_WORKFLOWS", "TicketPollWorkflow", "dispatch_spawned",
-           "run_handoff_step"]
+           "handoff_payload", "run_handoff_step"]

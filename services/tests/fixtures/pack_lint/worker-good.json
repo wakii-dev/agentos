@@ -10,7 +10,15 @@
     "tenants": [
       "fptshop",
       "long_chau"
-    ]
+    ],
+    "tenant_params": {
+      "fptshop": {
+        "project": "SAMPLE_FS"
+      },
+      "long_chau": {
+        "project": "SAMPLE_LC"
+      }
+    }
   },
   "requested_by": "business.team",
   "built_by": "factory.team",
@@ -68,7 +76,7 @@
           "kind": "ticket",
           "server": "jira-confluence",
           "tool": "jira_search",
-          "query": "project = SAMPLE",
+          "query": "project = ${tenant.project}",
           "interval_s": 180
         }
       ],

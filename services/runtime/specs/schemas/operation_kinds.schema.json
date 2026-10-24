@@ -253,8 +253,15 @@
           "type": "string",
           "enum": ["valid", "exceptions", "summary"],
           "description": "Partition mode (exceptions for human confirmation): 'valid' = rows no 'error' check fires on; 'exceptions' = rows any check fires on, with check_id/reason/severity; 'summary' = {total, valid, exceptions, blocked, by_check}. Omit for the legacy findings table."
+        },
+        "check_form": {
+          "type": "string",
+          "enum": ["conditions"],
+          "description": "'conditions' = every check is structured conditions[] (no free predicate), so emptiness is judged by the ONE empty-cell rule (null / blank / missing value alike). A rule-table definition pins it; omit to allow predicates."
         }
       },
+      "if": { "required": ["check_form"] },
+      "then": { "properties": { "checks": { "items": { "required": ["conditions"] } } } },
       "additionalProperties": false
     },
     "params_aggregate": {

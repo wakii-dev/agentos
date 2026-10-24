@@ -25,7 +25,8 @@ async def execute(params: dict, data, ctx: OpContext) -> "pd.DataFrame | dict":
     if params.get("emit"):  # "tách + duyệt": valid rows / exception rows / reconciliation counts
         from ._detect_partition import partition
 
-        return partition(data, list(checks), str(params["emit"]), ctx.expr)
+        return partition(data, list(checks), str(params["emit"]), ctx.expr,
+                         check_form=params.get("check_form"))
     findings: list[dict] = []
     for check in checks:
         cid = check.get("id")

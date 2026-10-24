@@ -109,7 +109,10 @@ def test_the_top25_table_is_complete_and_ranked():
 
 def test_every_library_key_has_exactly_one_shipped_definition():
     shipped = [entry["skill_id"] for _, entry in library_entries()]
-    assert len(shipped) == len(set(shipped))
+    # one entry per (skill_id, version): a pack may ship a newer COMPATIBLE version next to
+    # the pinned one (S1c I-1, jira_create_issue@1.1.0)
+    pairs = [(entry["skill_id"], entry["version"]) for _, entry in library_entries()]
+    assert len(pairs) == len(set(pairs))
     # the library grows after T-0c (factory Stage 1+); the 18 stay shipped
     assert set(LIB_IDS) <= set(shipped)
     for _, key, _, kind, skill_id in TOP25:

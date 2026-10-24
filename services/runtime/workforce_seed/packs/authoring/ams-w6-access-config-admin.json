@@ -1,0 +1,129 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/ams-w6-access-config-admin.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w6-access-config-admin.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "PILOT: wf_ams_sr_09_1 (SR-09.1, long_chau per the template). INC-17.1/17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1 are deploy:false (todo_new_skill steps: no ePayment/Uservices/DSMS/Tailieu/Outside/MRP definition yet).",
+      "Approver roles are pilot placeholders held by B (R-18): finance.approver = trưởng bộ phận / owner hệ thống; platform.admin = người cập nhật tài liệu phân quyền (ams.* roles do not exist in the realm — OQ). No evidence attachment: no step produces an evidence file (generator G-a); the result goes back to WF-W1-04."
+    ],
+    "pack_version": "1.0.0",
+    "requested_by": "khoipd",
+    "worker": {
+      "owner_sub": "khoipd"
+    }
+  },
+  "workflows": {
+    "wf_ams_inc_17_1": {
+      "deploy": false
+    },
+    "wf_ams_inc_17_2": {
+      "deploy": false
+    },
+    "wf_ams_sr_05_1": {
+      "deploy": false
+    },
+    "wf_ams_sr_09_1": {
+      "data_classes": [
+        "user_account",
+        "access_rights"
+      ],
+      "data_purpose": "Cấp quyền IAM theo ticket hỗ trợ sau khi trưởng bộ phận/owner hệ thống duyệt; chỉ đọc vai trò hiện có của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_09_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "max_length": 128,
+          "name": "username"
+        },
+        {
+          "advanced": false,
+          "label": "Vai trò IAM cần cấp",
+          "max_length": 128,
+          "name": "role"
+        },
+        {
+          "advanced": false,
+          "label": "Phạm vi cấp quyền",
+          "max_length": 256,
+          "name": "scope",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "phân quyền IAM cho user mới",
+          "cấp role trên IAM cho nhân viên",
+          "xin thêm permission IAM cho tài khoản của em",
+          "user cần được cấp quyền trên hệ thống IAM",
+          "nhờ AMS add role IAM giúp em",
+          "ticket phân quyền IAM đã có trưởng bộ phận xác nhận",
+          "cập nhật role và permission trên IAM cho user",
+          "mở quyền IAM cho bạn mới vào team",
+          "kiểm tra role hiện tại rồi cấp thêm quyền IAM",
+          "yêu cầu phân quyền IAM theo xác nhận của owner hệ thống"
+        ],
+        "negative_examples": [
+          "phân quyền Confluence space cho user mới",
+          "cấp quyền project Jira cho nhân viên mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "ePayment không tìm thấy manager phê duyệt",
+          "xuất data chuỗi ICT theo template excel"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_user_permissions": {
+          "params": {
+            "username": "${username}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "finance.approver"
+        },
+        "s03_human_task": {
+          "approver_role": "platform.admin",
+          "degrade_when_skipped": {
+            "reason": "Bước cập nhật tài liệu phân quyền chưa được người thực hiện xác nhận nên em chưa cấp quyền IAM."
+          },
+          "guard": "True"
+        },
+        "s04_grant_permission": {
+          "params": {
+            "role": "${role}",
+            "scope": "${scope}",
+            "username": "${username}"
+          }
+        },
+        "s05a_jira_add_comment": {
+          "params": {
+            "comment_body": "Đã cấp quyền IAM '${role}' (phạm vi ${scope}) cho tài khoản ${username} sau khi trưởng bộ phận/owner hệ thống duyệt và tài liệu phân quyền được cập nhật. Mã audit IAM: ${s04_grant_permission.audit_ref}. Vai trò trước khi cấp: ${s01_get_user_permissions.roles}.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s05b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_sr_10_1": {
+      "deploy": false
+    },
+    "wf_ams_sr_12_1": {
+      "deploy": false
+    },
+    "wf_ams_sr_17_1": {
+      "deploy": false
+    }
+  }
+}

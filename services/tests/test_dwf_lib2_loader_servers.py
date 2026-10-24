@@ -100,7 +100,7 @@ def test_v2_unregistered_server_without_a_gateway_fails_loud(store, monkeypatch)
 
 def test_credential_headers_are_seeded_and_kept_when_undeclared(store):
     pack = v2_pack()
-    pack["mcp_servers"][0]["credential_headers"] = {"X-Inside-Token": "secret"}
+    pack["mcp_servers"][0]["credential_headers"] = ["X-Inside-Token"]  # schema: names
     seed_worker_pack(store, pack)
     assert _server(store)["credential_headers"] == {"X-Inside-Token": "secret"}
     seed_worker_pack(store, v2_pack())  # the same pack without the key: row value kept
@@ -109,10 +109,11 @@ def test_credential_headers_are_seeded_and_kept_when_undeclared(store):
 
 
 @pytest.mark.parametrize("headers", [
-    {"Authorization": "secret"},           # reserved: the caller JWT's header
-    {"X-Inside-Token": "a-literal-value"},   # a value, not the "secret" template
-    {"bad header": "secret"},              # not a header name
-    ["X-Inside-Token"],                    # not an object
+    ["Authorization"],                     # reserved: the caller JWT's header
+    ["bad header"],                        # not a header name
+    [],                                    # empty
+    ["X-Inside-Token", "X-Inside-Token"],  # twice
+    {"X-Inside-Token": "secret"},          # the stored form, not the pack's (schema: array)
 ])
 def test_invalid_credential_headers_are_refused(store, headers):
     pack = v2_pack()

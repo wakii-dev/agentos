@@ -311,8 +311,9 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 principal_token=principal_token, vault=vault,
                 worker_id=worker_id, principal_sub=principal_sub,
                 compiled_effects=inputs.get("compiled_effects"),
-                # skill_owner_secret: the SKILL USAGE whose owner credential is used.
-                run_id=run_id, usage_id=step_id,
+                # skill_owner_secret: the SKILL USAGE whose owner credential is used
+                # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
+                run_id=run_id, usage_id=inputs.get("usage_id") or step_id,
             )
         except McpCallError as exc:
             _finish(store, connection, key=key, status="failed",

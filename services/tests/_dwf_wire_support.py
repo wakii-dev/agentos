@@ -35,7 +35,7 @@ def wire_pack(*, strategy: str = "user", triggers: list | None = None,
         server.pop("tools")
     jira = {"server_key": JIRA, "token_strategy": strategy, "allow_tools": ["jira_search"]}
     if strategy == "skill_owner_secret":
-        jira["credential_headers"] = {HEADER: "secret"}
+        jira["credential_headers"] = [HEADER]  # pack shape: header names (schema)
     pack["mcp_servers"].append(jira)
     pack["worker"]["worker_id"] = "wk_dwf_wire"
     pack["worker"]["owner_sub"] = OWNER

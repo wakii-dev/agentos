@@ -107,6 +107,22 @@ def _check_credential_headers(store, conn, server_key: str, tenant_id: str) -> N
         raise _pack_error(f"server {server_key!r}: {exc}") from exc
 
 
+def _stored_headers(server_key: str, names) -> dict[str, str] | None:
+    """The pack's ``credential_headers`` (``WorkerPackV2McpServer``: a non-empty array of
+    header names) → the stored ``{name: "secret"}`` form the admin door also writes. ONE
+    shape at the pack boundary: anything but an array of names is refused."""
+    from ..tools.mcp_credentials_resolve import HEADER_VALUE_SECRET
+
+    if names is None:
+        return None
+    if (not isinstance(names, list) or not names
+            or not all(isinstance(n, str) and n.strip() for n in names)
+            or len({n.strip() for n in names}) != len(names)):
+        raise _pack_error(f"server {server_key!r}: credential_headers must be a non-empty "
+                          'array of distinct header names, e.g. ["X-Jira-Token"]')
+    return {n.strip(): HEADER_VALUE_SECRET for n in names}
+
+
 def _seed_servers(store, conn, pack: dict, tenant_id: str,
                   tools: dict[tuple[str, str], dict]) -> tuple[int, int]:
     """Server rows, then the tool rows of ``tools`` (``loader._tool_index``) that do not
@@ -118,12 +134,10 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
     for server in servers:
         server_key = str(server["server_key"])
         base_url = _server_base_url(store, conn, pack, server, tenant_id)
-        # ``credential_headers`` holds header NAMES → the template "secret", never a
-        # value (the PAT lives in the vault). Undeclared ⇒ the row's value is kept.
-        headers = server.get("credential_headers")
-        if headers is not None and not isinstance(headers, dict):
-            raise _pack_error(f"server {server_key!r}: credential_headers must be an object "
-                              '{"<Header-Name>": "secret"}')
+        # ``credential_headers``: the pack declares header NAMES (schema: an array); the row
+        # stores ``{name: "secret"}`` (never a value — the PAT lives in the vault).
+        # Undeclared ⇒ the row's value is kept.
+        headers = _stored_headers(server_key, server.get("credential_headers"))
         headers_json = store._json(headers) if headers is not None else None
         store._exec(
             conn,

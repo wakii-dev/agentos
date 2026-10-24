@@ -19,7 +19,9 @@ Before 3: a step that declares ``allowed_targets`` (required when its target is 
 binding, ``handoff_compile``) hands only to a listed workflow — the resolved id, or its
 tenant instance (``pack_v2.instance_id``: an HO-shared pack's allowlist is re-pointed at
 ``<id>.<tenant>`` while a lookup table yields the canonical id). Anything else →
-``HandoffTargetNotAllowed``; a binding without a list → ``HandoffInputInvalid``.
+``HandoffTargetNotAllowed``; a binding without a list → ``HandoffInputInvalid``. An allowed
+id of ANOTHER worker's HO-shared pack (cross-worker handoff) then resolves to the caller
+tenant's instance (:func:`tenant_instance`) before the loop/permission/readiness checks.
 
 Registered explicitly in ``worker.py`` (a plain ``@activity.defn``, like
 ``create_scheduled_run``), not through the ``register()`` ctx bridge.
@@ -108,6 +110,27 @@ def allowed_target(payload: dict[str, Any], target_id: str, tenant_id: str) -> s
                        f"{sorted(allowed)} của bước", code="HandoffTargetNotAllowed")
 
 
+def tenant_instance(store: Any, target_id: str, tenant_id: str) -> str:
+    """A canonical workflow id → the CALLER tenant's instance ``<id>.<tenant>`` of an
+    HO-shared pack (R-14), when that row exists in the tenant and IS that workflow
+    (``definition._pack_ref.workflow_id`` — set by ``pack_v2.instance_view``); otherwise
+    the id is unchanged (a tenant pack, or an id that already names an instance).
+
+    This is how a cross-worker handoff reaches another pack's workflow: the caller's
+    allowlist names it canonically (``instance_view`` re-points only its OWN pack's ids),
+    and the run lands on the same tenant's instance — never another tenant's."""
+    from ..workforce_seed.pack_v2 import instance_id
+
+    if not tenant_id or target_id.endswith(f".{tenant_id}"):
+        return target_id
+    candidate = instance_id(target_id, tenant_id, True)
+    with store._conn() as conn:
+        row = store._fetchone(
+            conn, "SELECT definition_json -> '_pack_ref' ->> 'workflow_id' AS canonical "
+                  "FROM workflows WHERE id = %s AND tenant_id = %s", (candidate, tenant_id))
+    return candidate if row and row["canonical"] == target_id else target_id
+
+
 def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     """The activity body (store-injectable). Raises ``targets.SpawnRefused``."""
     from ..factory_metrics import record_run
@@ -135,7 +158,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     if parent is None:
         raise SpawnRefused(f"không có run cha {parent_run_id!r}", code="HandoffParentNotFound")
     tenant_id = parent["tenant_id"]
-    target_id = allowed_target(payload, target_id, tenant_id)
+    target_id = tenant_instance(store, allowed_target(payload, target_id, tenant_id),
+                                tenant_id)
     chain = ancestor_workflows(store, parent)
     if target_id in chain:
         raise SpawnRefused(f"chuyển giao lặp: {target_id!r} đã có trong chuỗi {chain}",
@@ -185,4 +209,4 @@ async def start_handoff_run(payload: dict) -> dict:
 
 
 __all__ = ["MAX_DEPTH", "acting_subject", "allowed_target", "ancestor_workflows", "start_handoff",
-           "start_handoff_run"]
+           "start_handoff_run", "tenant_instance"]

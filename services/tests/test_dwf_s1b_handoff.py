@@ -221,7 +221,11 @@ def _pack(allowed, target=DYN) -> dict:
     return {"pack_id": "ams-w9-s1b", "schema": 2,
             "deployment": {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]},
             "worker": {"worker_id": "wk_s1b"},
-            "workflows": [wf("wf_s1b_w1_01", [step]), wf("wf_s1b_inc_01", [])]}
+            "workflows": [wf("wf_s1b_w1_01", [step]),
+                          {**wf("wf_s1b_inc_01", []), "definition": {  # declares what it gets
+                              "workflow_id": "wf_s1b_inc_01", "steps": [],
+                              "inputs": [{"name": "ticket", "type": "object",
+                                          "required": True}]}}]}
 
 
 def test_a_shared_instance_re_points_the_allowlist():

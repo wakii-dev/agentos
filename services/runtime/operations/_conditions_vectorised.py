@@ -30,7 +30,14 @@ from typing import Any
 
 import pandas as pd
 
-from ._conditions import EMPTINESS_OPS, MULTI_COND_OPS, is_empty_value
+from ._conditions import (
+    MULTI_COND_OPS,
+    ORDERING_OPS,
+    is_scalar_value,
+    in_items,
+    is_any_match,
+    is_empty_cell_test,
+)
 
 #: A bare-number value (mirrors ``_conditions.quote_filter_value`` leaving numbers bare →
 #: the per-row engine does a NUMERIC compare). Anything else is a string/literal compare.
@@ -40,7 +47,7 @@ _NUM_RE = re.compile(r"^-?\d+(\.\d+)?$")
 #: (``"34,000" >= 1000`` → TypeError), so a silent NaN→drop here would be silent-wrong;
 #: the guard below restores the fail-loud parity. ``==``/``!=`` need no guard (a NaN
 #: compares False/True identically to the per-row str-vs-number result).
-_ORDERING = frozenset({">", ">=", "<", "<="})
+_ORDERING = ORDERING_OPS
 
 
 class _Skip(Exception):
@@ -88,6 +95,8 @@ def _one_mask(df: pd.DataFrame, cond: dict[str, Any]) -> pd.Series:
     ci = bool(cond.get("ci", True))  # default-ON, mirrors compose_one + FilterPicker
     if not column or op not in MULTI_COND_OPS:
         raise _Skip
+    if op != "in" and raw_val is not None and not is_scalar_value(raw_val):
+        raise _Skip  # mirrors compose_one: a list/object on a single-value comparator
     s = _series(df, column)
     text = s.astype("string")  # NA-preserving str view for the string ops
 
@@ -106,13 +115,13 @@ def _one_mask(df: pd.DataFrame, cond: dict[str, Any]) -> pd.Series:
             m = text.str.startswith(value, na=False)
         return m.fillna(False).astype(bool)
     if op == "in":
-        items = [v.strip() for v in re.split(r"[;,]", value) if v.strip()]
+        items = in_items(raw_val)
         if not items:
             raise _Skip
         return text.isin(items).fillna(False).astype(bool)
 
     # ── comparison ops (== != > >= < <=) ──────────────────────────────────────
-    if op in EMPTINESS_OPS and is_empty_value(raw_val):
+    if is_empty_cell_test(op, raw_val):
         # Empty-cell rule (``_conditions`` docstring): null OR text blank after strip.
         empty = (s.isna() | text.str.strip().eq("").fillna(False)).astype(bool)
         return empty if op == "==" else ~empty
@@ -169,7 +178,7 @@ def conditions_mask(df: pd.DataFrame, conditions: list[Any], match: str) -> pd.S
             continue
     if not masks:
         raise ConditionError("conditions are empty or un-buildable")
-    any_mode = str(match).strip().lower() in ("any", "or", "bất kỳ", "bat ky")
+    any_mode = is_any_match(match)
     out = masks[0]
     for m in masks[1:]:
         out = (out | m) if any_mode else (out & m)

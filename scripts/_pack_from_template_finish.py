@@ -1,0 +1,232 @@
+"""``--finish`` of ``scripts/pack_from_template.py``: draft + authoring overlay → finished pack.
+
+A finished worker pack is NEVER hand-edited: it is the generated draft with the author's
+values merged in, deterministically (factory S1d). The overlay
+``packs/authoring/<stem>.json`` holds ONLY authored values; a structural need (a step,
+an id, a skill) goes to the generator. Shape::
+
+    {"_comment": [...],
+     "pack": {"pack_version", "requested_by", "_comment", "worker": {"owner_sub"},
+              "tenant_params", "tables"},
+     "workflows": {"<id>": {"deploy": false | absent, "status", "data_purpose",
+                            "data_classes", "intent", "golden", "triggers",
+                            "inputs": [{"name", …attrs}],          # merged by name
+                            "steps": {"<step id>": {"params" (merged by key),
+                                      "approver_role", "guard", "degrade_when_skipped",
+                                      "inputs", "for_each"}}}}}
+
+Rules (all fail loud, ``FinishError``): an unknown key, workflow or step id is refused;
+a ``TODO_AUTHOR`` / ``TODO_NEW_SKILL`` left anywhere is refused. Generic consequences
+of ``deploy: false``: the workflow, its intent label and the MCP tools only it used go;
+an ``ho_shared`` deployment narrows to the tenants of the deployed workflows
+(``deployment.workflow_tenants``). Across ALL finished packs (``widen_contracts``): a
+dispatcher handoff (target bound at run time, ``allowed_targets``) must hand every
+target the SAME inputs, so each target declares the union of the targets' required
+inputs — its own stay required, the others are added optional (advanced).
+"""
+from __future__ import annotations
+
+import copy
+import json
+import re
+from pathlib import Path
+
+PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_params", "tables"}
+WORKER_KEYS = {"owner_sub"}
+WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
+           "triggers", "inputs", "steps"}
+STEP_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs",
+             "for_each"}
+MARKERS = ("TODO_AUTHOR", "TODO_NEW_SKILL")
+_DYNAMIC = re.compile(r"^\$\{[^}]+\}$")
+
+
+class FinishError(ValueError):
+    """An overlay cannot be merged into its draft without a human decision."""
+
+
+def _unknown(got: dict, allowed: set, where: str) -> None:
+    extra = sorted(set(got) - allowed)
+    if extra:
+        raise FinishError(f"{where}: {extra} is not an authored value (structure belongs "
+                          f"to the generator); allowed {sorted(allowed)}")
+
+
+def _merge_inputs(generated: list, authored: list, where: str) -> list:
+    out = [dict(i) for i in generated or []]
+    by_name = {i["name"]: i for i in out}
+    for entry in authored or []:
+        if not isinstance(entry, dict) or not entry.get("name"):
+            raise FinishError(f"{where}: every authored input needs a name")
+        if entry["name"] in by_name:
+            by_name[entry["name"]].update(copy.deepcopy(entry))
+        else:
+            out.append(copy.deepcopy(entry))
+            by_name[entry["name"]] = out[-1]
+    untyped = [i["name"] for i in out if not i.get("type")]
+    if untyped:
+        raise FinishError(f"{where}: input(s) {untyped} have no type")
+    return out
+
+
+def _apply_steps(steps: list, authored: dict, where: str) -> None:
+    by_id = {s["id"]: s for s in steps}
+    for sid, values in sorted((authored or {}).items()):
+        if sid not in by_id:
+            raise FinishError(f"{where}: step {sid!r} is not a step of the draft")
+        _unknown(values, STEP_KEYS, f"{where}.{sid}")
+        step = by_id[sid]
+        for key, value in values.items():
+            if key == "params":
+                step.setdefault("params", {}).update(copy.deepcopy(value))
+            elif key == "inputs":
+                step["inputs"] = {**(step.get("inputs") or {}), **copy.deepcopy(value)}
+            else:
+                step[key] = copy.deepcopy(value)
+
+
+def _servers(pack: dict, library: list, level_of) -> list:
+    """The draft's servers cut to the tools the deployed steps still call."""
+    defs = {(d.skill_id, d.version): d for d in library}
+    used: dict[str, set] = {}
+    for wf in pack["workflows"]:
+        for step in wf["definition"]["steps"]:
+            ref = step.get("skill_ref") or {}
+            d = defs.get((ref.get("skill_id"), ref.get("version")))
+            if d is not None and d.mcp_server:
+                used.setdefault(d.mcp_server, set()).update(d.tools)
+    out = []
+    for server in pack.get("mcp_servers") or []:
+        tools = sorted(set(server["allow_tools"]) & used.get(server["server_key"], set()))
+        if tools:
+            out.append({**server, "allow_tools": tools,
+                        "delegation_level": max(level_of(server["server_key"], t)
+                                                for t in tools)})
+    return out
+
+
+def _narrow_deployment(pack: dict) -> None:
+    dep = pack.get("deployment") or {}
+    if dep.get("kind") != "ho_shared":
+        return
+    scoped = dep.get("workflow_tenants") or {}
+    ids = [wf["id"] for wf in pack["workflows"]]
+    tenants = sorted({t for i in ids for t in scoped.get(i, dep["tenants"])})
+    dep["tenants"] = tenants
+    narrowed = {i: scoped[i] for i in ids if i in scoped and sorted(scoped[i]) != tenants}
+    if narrowed:
+        dep["workflow_tenants"] = narrowed
+    else:
+        dep.pop("workflow_tenants", None)
+
+
+def _markers(value, path: str) -> list[str]:
+    if isinstance(value, dict):
+        return [p for k, v in value.items() for p in _markers(v, f"{path}.{k}")]
+    if isinstance(value, list):
+        return [p for i, v in enumerate(value) for p in _markers(v, f"{path}[{i}]")]
+    return [path] if isinstance(value, str) and any(m in value for m in MARKERS) else []
+
+
+def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> dict:
+    """The finished pack of one overlay (module doc). Pure."""
+    _unknown(overlay, {"_comment", "pack", "workflows"}, stem)
+    pack = copy.deepcopy(draft)
+    top = overlay.get("pack") or {}
+    _unknown(top, PACK_KEYS, f"{stem}.pack")
+    for key, value in top.items():
+        if key == "worker":
+            _unknown(value, WORKER_KEYS, f"{stem}.pack.worker")
+            pack["worker"].update(copy.deepcopy(value))
+        elif key == "tenant_params":
+            pack.setdefault("deployment", {})["tenant_params"] = copy.deepcopy(value)
+        elif key == "tables":
+            names = {t["name"] for t in pack.get("tables") or []}
+            clash = sorted(names & {t["name"] for t in value})
+            if clash:
+                raise FinishError(f"{stem}.pack.tables: {clash} is a generated table")
+            pack["tables"] = [*(pack.get("tables") or []), *copy.deepcopy(value)]
+        else:
+            pack[key] = copy.deepcopy(value)
+    authored = overlay.get("workflows") or {}
+    known = {wf["id"] for wf in pack["workflows"]}
+    missing = sorted(set(authored) - known)
+    if missing:
+        raise FinishError(f"{stem}: workflow(s) {missing} are not in the draft")
+    kept = []
+    for wf in pack["workflows"]:
+        values = authored.get(wf["id"]) or {}
+        where = f"{stem}.workflows.{wf['id']}"
+        _unknown(values, WF_KEYS, where)
+        if values.get("deploy", True) is False:
+            continue
+        for key, value in values.items():
+            if key == "steps":
+                _apply_steps(wf["definition"]["steps"], value, where)
+            elif key == "inputs":
+                wf["definition"]["inputs"] = _merge_inputs(
+                    wf["definition"].get("inputs"), value, where)
+            elif key != "deploy":
+                wf[key] = copy.deepcopy(value)
+        kept.append(wf)
+    if not kept:
+        raise FinishError(f"{stem}: no workflow is deployed")
+    pack["workflows"] = kept
+    ids = {wf["id"] for wf in kept}
+    pack["intent_labels"] = [lb for lb in pack.get("intent_labels") or []
+                             if lb.split(":", 1)[-1] in ids]
+    pack["mcp_servers"] = _servers(pack, library, level_of)
+    _narrow_deployment(pack)
+    return pack
+
+
+def _required(wf: dict) -> list[dict]:
+    return [i for i in wf["definition"].get("inputs") or []
+            if i.get("required") and i.get("default") is None]
+
+
+def widen_contracts(packs: dict[str, dict]) -> None:
+    """Every target of a dispatcher handoff declares the union of the targets' required
+    inputs (module doc). In place, deterministic (allowlist order, then input order)."""
+    by_id = {wf["id"]: wf for p in packs.values() for wf in p["workflows"]}
+    for stem, pack in sorted(packs.items()):
+        for wf in pack["workflows"]:
+            for step in wf["definition"]["steps"]:
+                params = step.get("params") or {}
+                target, allowed = params.get("target_workflow"), params.get("allowed_targets")
+                if not (isinstance(target, str) and _DYNAMIC.match(target)
+                        and isinstance(allowed, list)):
+                    continue
+                unknown = [t for t in allowed if t not in by_id]
+                if unknown:
+                    raise FinishError(f"{stem}.{wf['id']}.{step['id']}: allowed target(s) "
+                                      f"{unknown} are not finished workflows")
+                union: dict[str, dict] = {}
+                for t in allowed:
+                    for i in _required(by_id[t]):
+                        union.setdefault(i["name"], i)
+                for t in allowed:
+                    declared = {i["name"] for i in by_id[t]["definition"].get("inputs") or []}
+                    extra = [{"name": i["name"], "type": i.get("type") or "string",
+                              "label": i.get("label") or i["name"], "required": False,
+                              "advanced": True,
+                              "note": f"Đầu vào chuyển giao chung từ {wf['id']} — quy "
+                                      "trình này không dùng."}
+                             for name, i in union.items() if name not in declared]
+                    by_id[t]["definition"].setdefault("inputs", []).extend(extra)
+
+
+def check_markers(packs: dict[str, dict]) -> None:
+    for stem, pack in sorted(packs.items()):
+        left = _markers(pack, stem)
+        if left:
+            raise FinishError(f"{stem}: author marker(s) left at {left[:5]}"
+                              f"{' …' if len(left) > 5 else ''}")
+
+
+def load_overlays(directory: Path) -> dict[str, dict]:
+    return {p.stem: json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted(directory.glob("[!_]*.json"))}
+
+
+__all__ = ["FinishError", "check_markers", "finish", "load_overlays", "widen_contracts"]
