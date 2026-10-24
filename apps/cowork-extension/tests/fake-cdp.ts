@@ -77,6 +77,8 @@ export function page(options: {
   box?: { x: number; y: number } | null;
   select?: boolean;
   text?: string | null;
+  /** The actionability probe's answer for a found element that is not actionable. */
+  blocked?: "hidden" | "disabled" | "unstable";
 }) {
   return (expression: string): unknown => {
     if (expression.includes("innerText")) {
@@ -84,6 +86,13 @@ export function page(options: {
     }
     if (expression.includes('input[type="password"]')) {
       return options.login ?? NO_LOGIN;
+    }
+    if (expression.includes("getComputedStyle(node).visibility")) {
+      // `waitActionable`'s probe: the box when actionable, else the failing check.
+      if (options.box === null) {
+        return null;
+      }
+      return options.blocked ? { blocked: options.blocked } : (options.box ?? { x: 10, y: 20 });
     }
     if (expression.includes("getBoundingClientRect")) {
       return options.box === undefined ? { x: 10, y: 20 } : options.box;

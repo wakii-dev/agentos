@@ -13,6 +13,12 @@
 #       [--extension-dir <Windows path of the unpacked extension dist>]   (L3c)
 #       [--source-dir <Windows path of a pushed tree>] [--sandbox-ingress <MacIP>:8443]  (L9)
 #
+#   --extension-dir  omitted => the lane builds the extension of THIS checkout's
+#                HEAD (git archive of apps/cowork-extension, npm ci + build on
+#                Windows) into <lane>\extension-dist. Either way L3c FAILs with
+#                extension_version_mismatch unless the dist's build-id.txt is
+#                HEAD's short sha (TD-1161: a stale dist measured old code).
+#
 #   --installer  a file on the Mac (pushed, with its .manifest.json if present)
 #                or a Windows path (C:\...) already on the machine. Its
 #                <installer>.manifest.json must name the same channel.
@@ -97,6 +103,16 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir "$WORK/push"
 cp "$ROOT/scripts/cowork/win-verify.ps1" "$WORK/push/"
 
+# The extension the lane loads must be HEAD's (TD-1161): its build id is checked.
+BUILD_ID="$(git -C "$ROOT" rev-parse --short=12 HEAD)" || die "cannot read HEAD"
+if [ -z "$EXT_DIR" ] && printf '%s' ",$STEPS," | grep >/dev/null ',L3,'; then
+  mkdir "$WORK/push/ext-src"
+  git -C "$ROOT" archive --format=tar HEAD apps/cowork-extension | tar -xf - -C "$WORK/push/ext-src" \
+    || die "could not export apps/cowork-extension at HEAD"
+  [ -z "$(git -C "$ROOT" status --porcelain -- apps/cowork-extension)" ] \
+    || echo "win-verify: note: uncommitted changes in apps/cowork-extension are NOT in the lane build (HEAD $BUILD_ID)" >&2
+fi
+
 REMOTE_INSTALLER=""
 if [ -n "$INSTALLER" ]; then
   if [ -f "$INSTALLER" ]; then
@@ -110,7 +126,7 @@ if [ -n "$INSTALLER" ]; then
 fi
 
 qlane="$(ps_quote "$LANE")"
-"$COWORK_WIN_SSH" "\$ErrorActionPreference='Stop'; New-Item -ItemType Directory -Force -Path $qlane | Out-Null; foreach (\$f in 'setup.exe', 'setup.exe.manifest.json') { \$p = Join-Path $qlane \$f; if (Test-Path -LiteralPath \$p) { Remove-Item -Force -LiteralPath \$p } }; exit 0" </dev/null \
+"$COWORK_WIN_SSH" "\$ErrorActionPreference='Stop'; New-Item -ItemType Directory -Force -Path $qlane | Out-Null; foreach (\$f in 'setup.exe', 'setup.exe.manifest.json', 'ext-src', 'extension-dist') { \$p = Join-Path $qlane \$f; if (Test-Path -LiteralPath \$p) { Remove-Item -Recurse -Force -LiteralPath \$p } }; exit 0" </dev/null \
   || die "could not create $LANE on the Windows machine"
 COPYFILE_DISABLE=1 tar -cf - -C "$WORK/push" . \
   | "$COWORK_WIN_SSH" "cmd /c \"tar -xf - -C $LANE\"" \
@@ -126,7 +142,9 @@ if [ -n "$REMOTE_STEPS" ]; then
   cmd="$cmd -CoreBaseUrl $(ps_quote "$CORE") -LocalBaseUrl $(ps_quote "$LOCAL_CORE") -LaneDir $qlane"
   [ -z "$STORE_IDS" ] || cmd="$cmd -StoreIds $(ps_quote "$STORE_IDS")"
   [ -z "$REMOTE_INSTALLER" ] || cmd="$cmd -Installer $(ps_quote "$REMOTE_INSTALLER")"
-  [ -z "$EXT_DIR" ] || cmd="$cmd -ExtensionDir $(ps_quote "$EXT_DIR")"
+  cmd="$cmd -ExpectedBuildId $(ps_quote "$BUILD_ID")"
+  if [ -n "$EXT_DIR" ]; then cmd="$cmd -ExtensionDir $(ps_quote "$EXT_DIR")"
+  elif [ -d "$WORK/push/ext-src" ]; then cmd="$cmd -ExtensionSource $(ps_quote "$LANE\\ext-src\\apps\\cowork-extension")"; fi
   [ -z "$SOURCE_DIR" ] || cmd="$cmd -SourceDir $(ps_quote "$SOURCE_DIR")"
   [ -z "$INGRESS" ] || cmd="$cmd -SandboxIngress $(ps_quote "$INGRESS")"
   "$COWORK_WIN_SSH" "\$ProgressPreference='SilentlyContinue'; $cmd; exit \$LASTEXITCODE" </dev/null 2>&1 | tr -d '\r' >"$OUT"

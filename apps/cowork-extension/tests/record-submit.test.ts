@@ -128,3 +128,25 @@ describe("the submit marker (AD-R13-1)", () => {
       .toBeUndefined();
   });
 });
+
+describe("only the person's own events are steps (TD-1156)", () => {
+  it("ignores a page-dispatched a.click() and still records the trusted click that caused it", () => {
+    // RED when the isTrusted filter goes: the synthetic anchor click becomes a
+    // `click a` step that replay waits for and fails on (L5 run 3, step 2).
+    install();
+    const exportButton = new El("BUTTON", { type: "button" }, "Kết xuất");
+    const tempAnchor = new El("A", {}, "");
+    fire("click", exportButton, { isTrusted: true });
+    fire("click", tempAnchor, { isTrusted: false });
+    expect(reported.map((r) => r.action)).toEqual(["click"]);
+    expect(JSON.stringify(reported[0].selectors)).toContain("Kết xuất");
+  });
+
+  it("ignores a page-dispatched Enter, which submits nothing in a real browser", () => {
+    install();
+    const { name } = form();
+    name.value = "x";
+    fire("keydown", name, { key: "Enter", isTrusted: false });
+    expect(reported).toEqual([]);
+  });
+});
