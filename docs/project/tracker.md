@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-23** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
+> Cập nhật lần cuối: **2026-10-24** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -105,7 +105,7 @@
 | ID | Việc | TT | Ghi chú |
 |---|---|---|---|
 | T-42 | SPIKE đóng gói (gate vào chặng 2) | 🔄 | Phần Windows: spec `cowork-windows` — Stage 4/5 (lane phần không cần kind) + 4b xong (bridge named pipe, kênh phát hành, ID tiện ích cố định, tự đăng ký native host + NSIS, proxy/PAC, build Windows + feed `windows-x86_64` ký theo kênh; ADR-0083 chờ B ký); `cowork-windows-stage-3-done.md` |
-| T-5 | Keycloak client `rai-cowork` (PKCE) | ✅ | đăng nhập qua `agentos.localhost:8443/auth`, không cần `/etc/hosts` |
+| T-5 | Keycloak client `rai-cowork` (PKCE) | ✅ | đăng nhập qua `agentos.test:8443/auth` (R-8, 2026-10-23) — Mac cần dòng hosts `127.0.0.1 agentos.test` |
 | T-8 | Cowork Tauri shell | 🟡 | updater ✅ · keychain ✅ · cửa sổ duyệt native ✅ · UI v2 ✅ · icon ✅; còn tray, màn liên kết máy |
 | T-6 | `routes_devices.py` | 🟡 | BE ✅ — `services/api/routes_devices.py` 7 route (pairings/enroll/list/get/patch/job-retry/waiting) + `routes_device_grants.py` + `_devices_internal.py`, registered `_app_bootstrap.py:335`; màn FE Thiết bị ✅ (`pages/Devices.tsx`, route `/devices`, nav `devices.link`; liên kết/cấp thư mục/thu hồi — còn TD-0589 chưa có route đọc grants) |
 | T-7 | Edge Gateway Rust | 🟡 | `services/edge-gateway` `cargo test` **82 passed** (2026-10-20) — WSS `/edge/connect`, Ed25519 challenge, policy pack, outbox, revocation ≤5s; còn E2E máy thật (DE-1) |
@@ -169,6 +169,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-24 | **cowork-windows L5 lượt 2**: liên kết lại M7 có "Ghi tệp" (`dev_1136ec96520dba68`, file.write) + grant đọc/ghi; replay qua được `write_denied` nhưng hỏng `step_failed` không kèm bước, lý do tiện ích bị mất (TD-1157, P1). Nợ TD-1157…1159 | `cowork-windows-stage-4-done.md` §L5 lượt 2 |
+| 2026-10-24 | **cowork-windows L5 trên CI (sau merge !20)**: về kênh ci 0.1.18, đăng nhập af.manager, ghi trên origin `hoadondientu.gdt.gov.vn` (trong `portal_catalog`), replay bị host chặn `write_denied` — server chọn máy thiếu `file.write` (TD-1152, P1) ⇒ sửa producer: `download_target` đòi `file.write`, thiếu ⇒ `download_write_capability_missing` (409 / EdgeRecordingUnusable) + copy Portal tiếng Việt. TD-1126 (dòng hosts) Done | `cowork-windows-stage-4-done.md` §L5 |
 | 2026-10-23 | **cowork-windows L0 + L9 PASS**: M7 → kind trên Mac qua `agentos.test` (TLS kiểm bằng CA local); Cowork kênh local: cài, đăng nhập PKCE finance.lead, liên kết `dev_23c859d590d06710`, ghi trên Edge `rec_59418d1646f6`; replay thiết bị BLOCKED `allowlist_miss` (origin ngoài `portal_catalog`, đúng thiết kế). Nợ TD-1149…1151 | `cowork-windows-stage-4-done.md` §L9 |
 | 2026-10-23 | **cowork-windows R-8 verify trên kind**: issuer agentos.test, healthz qua CA local (không `-k`), PKCE ALL PASS, `e2e-local-quick` 9/9 (4 lane chạy lại do worktree thiếu `.venv`). L0/L9 chờ M7 (mất kết nối ~19:30) | `cowork-windows-stage-4-done.md` §R-8 áp lên kind |
 | 2026-10-23 | **cowork-windows R-8 đã áp lên kind**: issuer realm local = `https://agentos.test:8443/auth/realms/agentos` (frontendUrl đổi, seed verify superset OK, deploy api/worker/bff); bước `local-ca.sh apply` thừa cuối script lỗi âm tính giả SIGPIPE ⇒ sửa generic `| grep -q` dưới pipefail ở 10 script (TD-1148) | `test_shell_no_grep_q_under_pipefail.py` |

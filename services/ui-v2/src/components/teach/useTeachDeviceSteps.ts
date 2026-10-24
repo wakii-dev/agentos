@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, type Dispatch } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deviceStepApi, type RecordingEffect } from "@/lib/deviceStepApi";
-import { deviceTestReplayApi } from "@/lib/deviceTestReplayApi";
+import { deviceTestReplayApi, testReplayCreateErrorMessage } from "@/lib/deviceTestReplayApi";
 import type { ParamScalar } from "@/lib/teachParamSetApi";
 import type { TeachParamSetDraft } from "@/components/teach/teachParamSetModel";
 import { teachApi, teachErrorMessage } from "@/lib/teachApi";
@@ -158,7 +158,7 @@ export function useTeachDeviceSteps(input: {
       } catch (error) {
         dispatch({
           type: "DEVICE_TEST_FAILED", stepKey: step.stepKey,
-          message: teachErrorMessage(error, "Không gửi được lần chạy thử — kiểm tra máy đã mở Cowork."),
+          message: testReplayCreateErrorMessage(error, "Không gửi được lần chạy thử — kiểm tra máy đã mở Cowork."),
         });
       }
     })();

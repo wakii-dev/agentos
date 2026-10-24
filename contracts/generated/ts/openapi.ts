@@ -9695,6 +9695,9 @@ export interface operations {
              *     lacks the `replay_web` capability. `download_grant_missing` — the recording
              *     has a `download` step and no eligible machine of the caller holds a
              *     `read_write` folder grant to receive the file (TD-1135; nothing is queued).
+             *     `download_write_capability_missing` — such a grant exists only on machines
+             *     without the `file.write` capability, whose signed pack denies writes (the
+             *     owner approves `file.write` on the machine; nothing is queued).
              */
             409: {
                 headers: {
