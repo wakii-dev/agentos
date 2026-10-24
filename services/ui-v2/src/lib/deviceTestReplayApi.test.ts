@@ -3,7 +3,8 @@
  * tiện ích thật sự phát ra mất câu tiếng Việt, hoặc mã lạ bị nuốt thay vì hiện kèm mã.
  */
 import { describe, expect, it } from "vitest";
-import { failureCodeLabel } from "@/lib/deviceTestReplayApi";
+import { ApiError } from "@/lib/http";
+import { failureCodeLabel, testReplayCreateErrorMessage } from "@/lib/deviceTestReplayApi";
 
 describe("failureCodeLabel", () => {
   it("mã đã biết ⇒ câu tiếng Việt, bỏ tiền tố bước và phần sau dấu hai chấm", () => {
@@ -16,11 +17,40 @@ describe("failureCodeLabel", () => {
       "Mất kết nối với tab trình duyệt — giữ tab mở rồi chạy thử lại.",
     );
     expect(failureCodeLabel("reason_unparseable")).toBe("Máy báo lỗi nhưng mã lỗi không đọc được.");
+    expect(failureCodeLabel("step_1_element_not_actionable:network_busy")).toMatch(/chưa sẵn sàng để thao tác/);
   });
 
   it("mã lạ ⇒ câu chung kèm mã; vắng ⇒ không có câu", () => {
     expect(failureCodeLabel("step_3_selectors")).toBe("Lỗi trên máy khi chạy thử (mã: step_3_selectors).");
     expect(failureCodeLabel(null)).toBeNull();
     expect(failureCodeLabel("")).toBeNull();
+  });
+});
+
+/** Mã 409 của `POST /devices/test-replays` ⇒ câu tiếng Việt nói lý do + việc cần cấp, không in mã thô. */
+
+const conflict = (detail: unknown) => new ApiError(409, "Conflict", JSON.stringify({ detail }));
+
+describe("testReplayCreateErrorMessage", () => {
+  it("download_write_capability_missing ⇒ nói thiếu file.write và cần thư mục “Đọc và ghi”", () => {
+    const text = testReplayCreateErrorMessage(conflict("download_write_capability_missing"), "x");
+    expect(text).toContain("file.write");
+    expect(text).toContain("Ghi tệp trong thư mục được cấp");
+    expect(text).toContain("Đọc và ghi");
+    expect(text).not.toContain("download_write_capability_missing");
+  });
+
+  it("download_grant_missing và device_unavailable có câu riêng, không phải mã", () => {
+    for (const code of ["download_grant_missing", "device_unavailable"]) {
+      const text = testReplayCreateErrorMessage(conflict(code), "x");
+      expect(text).not.toContain(code);
+      expect(text).toContain("Thiết bị");
+    }
+  });
+
+  it("mã lạ / lỗi khác ⇒ bộ định dạng chung (chữ server, hoặc fallback)", () => {
+    expect(testReplayCreateErrorMessage(conflict("Đã có lần chạy thử."), "x")).toBe("Đã có lần chạy thử.");
+    expect(testReplayCreateErrorMessage(conflict("toString"), "x")).toBe("toString");
+    expect(testReplayCreateErrorMessage(new TypeError("Failed to fetch"), "Mất kết nối.")).toBe("Mất kết nối.");
   });
 });

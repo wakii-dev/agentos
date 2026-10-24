@@ -205,7 +205,7 @@ def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
             write_approvals.replayed_steps(facts["steps"]), recording_id=recording_id)
             if is_write else None)
     except replay_payload.ReplayPayloadError as exc:
-        if exc.reason == "download_grant_missing":  # a machine state, not the recording
+        if exc.reason in replay_payload.MACHINE_STATE_REASONS:  # the machine, not the recording
             raise TestReplayError(exc.reason, str(exc), status=409) from exc
         reason = exc.reason if exc.reason.startswith("param_") else "recording_invalid"
         raise TestReplayError(reason, str(exc), key=exc.key, detail=exc.detail) from exc

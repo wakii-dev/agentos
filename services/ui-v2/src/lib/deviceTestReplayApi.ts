@@ -11,7 +11,8 @@
  *
  * Mọi request qua `lib/http.ts::call` (rules §3.7).
  */
-import { call, qs } from "@/lib/http";
+import { ApiError, call, qs } from "@/lib/http";
+import { formatApiError } from "@/lib/teachErrors";
 
 /** `edge_test_replays.verdict` nguyên văn. */
 export type DeviceTestReplayVerdict = "pending" | "pass" | "fail" | "error";
@@ -132,6 +133,7 @@ const TAB_LOST = "Mất kết nối với tab trình duyệt — giữ tab mở 
  */
 const FAILURE_CODE_LABELS: Record<string, string> = {
   element_not_found: "Không tìm thấy nút/ô trên trang — trang có thể đã đổi giao diện hoặc chưa tải xong.",
+  element_not_actionable: "Nút/ô trên trang chưa sẵn sàng để thao tác (trang còn đang tải, nút bị khoá hoặc đang bị che) — chờ trang tải xong rồi chạy thử lại.",
   no_selector: "Bước này không còn cách nhận ra nút/ô trên trang — ghi lại bước này.",
   select_failed: "Không chọn được giá trị trong ô chọn.",
   result_empty: "Ô cần đọc kết quả đang trống.",
@@ -161,4 +163,34 @@ export function failureCodeLabel(code: string | null | undefined): string | null
   if (!code) return null;
   const family = code.replace(/^step_\d+_/, "").split(":")[0];
   return FAILURE_CODE_LABELS[family] ?? `Lỗi trên máy khi chạy thử (mã: ${code}).`;
+}
+
+/**
+ * Mã 409 của `POST /devices/test-replays` (`agentos-core.yaml`): trạng thái của MÁY
+ * (quyền, thư mục được cấp) chứ không phải của bản ghi — sửa ở trang Thiết bị. Server
+ * trả `detail` là MÃ (`replay_test.create`), nên phải đổi sang câu tiếng Việt ở đây thay
+ * vì in mã thô.
+ */
+const CREATE_REFUSAL_LABELS: Record<string, string> = {
+  device_unavailable:
+    "Máy đã chọn bị thu hồi hoặc không được phép chạy lại thao tác web — kiểm tra máy trong trang Thiết bị rồi chạy lại.",
+  download_grant_missing:
+    "Bản ghi có bước tải file nhưng chưa máy nào của bạn có thư mục “Đọc và ghi” để nhận file — vào Thiết bị → “Cấp quyền thư mục” trên máy, chọn chế độ “Đọc và ghi”, rồi chạy lại.",
+  download_write_capability_missing:
+    "Máy chưa được cấp quyền ghi tệp (file.write) nên không nhận được file tải về — máy cần quyền “Ghi tệp trong thư mục được cấp” (chọn khi “Liên kết máy mới” ở trang Thiết bị) và một thư mục “Đọc và ghi” (“Cấp quyền thư mục”), rồi chạy lại.",
+};
+
+/** Chữ lỗi khi xếp lần chạy thử: mã 409 đã biết ⇒ câu riêng; còn lại ⇒ `formatApiError`. */
+export function testReplayCreateErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError && error.status === 409) {
+    try {
+      const code = (JSON.parse(error.body) as { detail?: unknown }).detail;
+      if (typeof code === "string" && Object.hasOwn(CREATE_REFUSAL_LABELS, code)) {
+        return CREATE_REFUSAL_LABELS[code];
+      }
+    } catch {
+      // không phải body canonical — để bộ định dạng chung xử lý
+    }
+  }
+  return formatApiError(error, fallback);
 }
