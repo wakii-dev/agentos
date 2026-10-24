@@ -91,6 +91,21 @@ describe("TeachDeviceTestPanel", () => {
     expect(revoke).toHaveBeenCalledWith("blob:shot-1");
   });
 
+  it("KHÔNG ĐẠT ⇒ bước số N + câu cho mã lỗi máy báo (TD-1157), không in mã thô", async () => {
+    vi.mocked(deviceTestReplayApi.get).mockResolvedValue({
+      ...BASE, verdict: "fail", fail_reason: "step_failed", failed_step_seq: 2,
+      reason_code: "step_2_element_not_found",
+      step_results: [{ seq: 2, action: "click", status: "failed", error: "step_2_element_not_found" }],
+    });
+    render(panel(), { wrapper: Wrap });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("lỗi ở bước số 3");
+    expect(screen.getByTestId("device-test-cause").textContent).toBe(
+      "Chi tiết: Không tìm thấy nút/ô trên trang — trang có thể đã đổi giao diện hoặc chưa tải xong.",
+    );
+    expect(alert.textContent).not.toContain("element_not_found");
+  });
+
   it("KHÔNG ĐẠT mà máy không chụp ảnh ⇒ không gọi ảnh", async () => {
     vi.mocked(deviceTestReplayApi.screenshot).mockReset();
     vi.mocked(deviceTestReplayApi.get).mockResolvedValue({

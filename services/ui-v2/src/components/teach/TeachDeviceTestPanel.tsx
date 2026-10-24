@@ -14,7 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, FlaskConical, TriangleAlert } from "lucide-react";
 import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
 import {
-  deviceTestReplayApi, failReasonLabel, TEST_REPLAY_POLL_MS, type DeviceTestReplay,
+  deviceTestReplayApi, failReasonLabel, failureCodeLabel, TEST_REPLAY_POLL_MS, type DeviceTestReplay,
 } from "@/lib/deviceTestReplayApi";
 import type { RecordingEffect } from "@/lib/deviceStepApi";
 import type { TeachDeviceTestRef } from "@/components/teach/teachDeviceReducer";
@@ -46,6 +46,8 @@ function TestOutcome({ replay, inMap }: { replay: DeviceTestReplay; inMap: boole
   const shot = failedStep?.screenshot_object_key
     ? failedStep : (replay.step_results ?? []).find((row) => row.screenshot_object_key);
   const lines = diffLines(replay);
+  // TD-1157: lý do trình duyệt dừng — mã đã lọc, qua bảng câu (không render mã/chữ thô).
+  const cause = failureCodeLabel(replay.reason_code ?? failedStep?.error);
   if (replay.verdict === "pass") {
     return (
       <div className="flex flex-col gap-2" data-testid="device-test-pass">
@@ -80,7 +82,7 @@ function TestOutcome({ replay, inMap }: { replay: DeviceTestReplay; inMap: boole
         {replay.failed_step_seq != null ? `Không đạt — lỗi ở bước số ${replay.failed_step_seq + 1} của bản ghi` : "Không đạt"}
       </p>
       <p className="text-xs text-ink">{failReasonLabel(replay.fail_reason)}</p>
-      {failedStep?.error && <p className="text-xs text-ink">Chi tiết: {failedStep.error}</p>}
+      {cause && <p className="text-xs text-ink" data-testid="device-test-cause">Chi tiết: {cause}</p>}
       {shot && <TeachTestScreenshot testReplayId={replay.test_replay_id} seq={shot.seq} />}
       {lines.length > 0 && (
         <ul className="list-disc pl-4 text-xs text-ink" aria-label="Khác biệt kỳ vọng và thực tế">

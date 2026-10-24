@@ -168,3 +168,76 @@ fn the_report_marks_each_step_where_the_run_ended() {
     assert!(statuses(&refused).iter().all(|s| *s == "skipped"));
     assert_eq!(refused["fail_reason"], "profile_unavailable");
 }
+
+#[test]
+fn the_extension_reason_and_seq_reach_the_report_as_a_bounded_code() {
+    // TD-1157: RED when the report drops the extension's reason (the server then
+    // only ever sees `step_failed`) or passes its raw text on.
+    let failed = body(serde_json::json!({
+        "status": "failed", "reason": "step_2_element_not_found", "failed_step_seq": 2,
+    }));
+    let report = replay_report(&with_steps(), &failed, None);
+    assert_eq!(report["reason_code"], "step_2_element_not_found");
+    assert_eq!(report["failed_step_seq"], 2);
+    assert_eq!(report["steps"][2]["error"], "step_2_element_not_found");
+    assert_eq!(
+        step_failure(&failed),
+        "step_failed:2:step_2_element_not_found"
+    );
+
+    // No step named (refused before the first step): the code still travels.
+    let busy = body(serde_json::json!({ "status": "failed", "reason": "busy" }));
+    let report = replay_report(&with_steps(), &busy, None);
+    assert_eq!(report["reason_code"], "busy");
+    assert_eq!(report["failed_step_seq"], serde_json::Value::Null);
+    assert_eq!(step_failure(&busy), "step_failed:busy");
+
+    // A CdpError's free-text detail never leaves: only its code is kept.
+    let cdp = body(serde_json::json!({
+        "status": "failed", "failed_step_seq": 3,
+        "reason": "page_exception: Uncaught TypeError at https://portal.test/?token=abc",
+    }));
+    assert_eq!(
+        replay_report(&with_steps(), &cdp, None)["reason_code"],
+        "page_exception"
+    );
+
+    let success = body(serde_json::json!({ "status": "success" }));
+    assert_eq!(
+        replay_report(&with_steps(), &success, None)["reason_code"],
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        refused_report(&with_steps(), None)["reason_code"],
+        serde_json::Value::Null
+    );
+}
+
+#[test]
+fn an_unparseable_reason_becomes_one_fixed_code_never_the_text() {
+    // RED when a malformed reason is passed on (free text, a value, a URL) or
+    // silently becomes a plausible code.
+    let long = format!("step_{}", "x".repeat(MAX_REASON_LEN));
+    for raw in [
+        serde_json::json!("Không thấy nút Tải về"),
+        serde_json::json!("https://portal.test/export?id=7"),
+        serde_json::json!("TypeError"),
+        serde_json::json!("nguyen.van.a@fpt.com"),
+        serde_json::json!("made_up_family"),
+        serde_json::json!(long),
+        serde_json::json!(""),
+        serde_json::json!(42),
+        serde_json::Value::Null,
+    ] {
+        let failed =
+            body(serde_json::json!({ "status": "failed", "reason": raw, "failed_step_seq": 1 }));
+        assert_eq!(reason_code(&failed), REASON_UNPARSEABLE, "{raw}");
+        let report = replay_report(&with_steps(), &failed, None);
+        assert_eq!(report["reason_code"], REASON_UNPARSEABLE, "{raw}");
+    }
+    let missing = body(serde_json::json!({ "status": "failed" }));
+    assert_eq!(step_failure(&missing), "step_failed:reason_unparseable");
+    let fits = format!("step_{}", "x".repeat(MAX_REASON_LEN - 5));
+    let at_bound = body(serde_json::json!({ "status": "failed", "reason": fits }));
+    assert_eq!(reason_code(&at_bound).len(), MAX_REASON_LEN);
+}
