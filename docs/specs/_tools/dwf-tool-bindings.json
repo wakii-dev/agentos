@@ -1,0 +1,2258 @@
+{
+ "_doc": "Reviewed skill-row -> MCP tool bindings (source of truth for gen-dwf-inventory.py and the MCP endpoint requirements). Key = '<Workflow ID>#<TT>'. 'skill' must equal the xlsx cell, else the generator fails loud (re-review the row). tools = {} means the step does not call an MCP system (reasoning, human-done, or a non-MCP channel). Pass 1: independent audit 2026-10-24.",
+ "rows": {
+  "WF-W1-01#1": {
+   "skill": "Đọc ticket mới (tiêu đề, mô tả, đính kèm)",
+   "tools": {
+    "jira-confluence": [
+     "jira_get_issue",
+     "jira_get_attachment",
+     "jira_search"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_get_issue, jira_get_attachment; JQL tìm ticket mới (nếu chưa có webhook)",
+   "verdict_pass2": "fixed"
+  },
+  "WF-W1-01#4": {
+   "skill": "AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất)",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-W1-01#5": {
+   "skill": "Hỏi lại requester khi thiếu thông tin",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+  },
+  "WF-W1-01#6": {
+   "skill": "Chuẩn hoá tiêu đề, mô tả ticket",
+   "tools": {
+    "jira-confluence": [
+     "jira_update_issue"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_update_issue"
+  },
+  "WF-W1-02#5": {
+   "skill": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-W1-02#6": {
+   "skill": "Cập nhật 7 trường + comment lên ticket",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "jira_update_issue",
+     "jira_list_project_fields"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, jira_update_issue; map id custom field Monitor/Chuỗi",
+   "verdict_pass2": "fixed"
+  },
+  "WF-W1-02#7": {
+   "skill": "Chuyển trạng thái ticket sang team dự án",
+   "tools": {
+    "jira-confluence": [
+     "jira_transition"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Chuyển ticket sang team dự án = transition trạng thái Jira"
+  },
+  "WF-W1-03#1": {
+   "skill": "Quét ticket sắp/quá Due date",
+   "tools": {
+    "jira-confluence": [
+     "jira_search"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "jira_search đã trả duedate/assignee; get_issue từng ticket thừa"
+  },
+  "WF-W1-03#2": {
+   "skill": "Nhắc assignee (comment + FPTChat)",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Jira đúng; nhánh FPTChat đi kênh notify nền tảng (ngoài catalog MCP)"
+  },
+  "WF-W1-04#1": {
+   "skill": "Đọc kết quả xử lý của team dự án",
+   "tools": {
+    "jira-confluence": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_get_issue"
+  },
+  "WF-W1-04#3": {
+   "skill": "AMS xác nhận phản hồi trước khi gửi requester",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-W1-04#4": {
+   "skill": "Comment kết quả lên ticket",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+  },
+  "INC-03.1#1": {
+   "skill": "Báo: Ảnh KH thanh toán thành công",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+  },
+  "INC-03.1#2": {
+   "skill": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi",
+   "tools": {
+    "rsa-ecom": [
+     "get_order"
+    ],
+    "jira-confluence": [
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order; ảnh/file requester đính kèm trên ticket",
+   "verdict_pass2": "fixed"
+  },
+  "INC-03.1#3": {
+   "skill": "Đối chiếu: Số đơn KH đã thanh toán; đơn đang báo lỗi",
+   "tools": {
+    "rsa-ecom": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Tìm theo số đơn; 'KH' trong 'đơn KH' kích hoạt nhầm get_customer"
+  },
+  "INC-03.1#4": {
+   "skill": "Tra RSAECOM: Trường isPayment (true/false)",
+   "tools": {
+    "rsa-ecom": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-03.1#5": {
+   "skill": "Báo: Ảnh chụp kết quả kiểm tra",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "INC-03.1#6": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-03.2#1": {
+   "skill": "Báo: Ảnh KH thanh toán thành công",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+  },
+  "INC-03.2#2": {
+   "skill": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi",
+   "tools": {
+    "rsa-ecom": [
+     "get_order"
+    ],
+    "jira-confluence": [
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order; ảnh/file requester đính kèm trên ticket",
+   "verdict_pass2": "fixed"
+  },
+  "INC-03.2#3": {
+   "skill": "Đối chiếu: Số đơn KH đã thanh toán; đơn đang báo lỗi",
+   "tools": {
+    "rsa-ecom": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Tìm theo số đơn; 'KH' trong 'đơn KH' kích hoạt nhầm get_customer"
+  },
+  "INC-03.2#4": {
+   "skill": "Tra RSAECOM: isPayment (true/false); trạng thái voucher (unused/used)",
+   "tools": {
+    "rsa-ecom": [
+     "get_order",
+     "get_voucher_state"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order, get_voucher_state"
+  },
+  "INC-03.2#5": {
+   "skill": "Báo: Ảnh chụp kết quả kiểm tra",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "INC-03.2#6": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-07.1#1": {
+   "skill": "Đối chiếu: Line thanh toán voucher; số tiền line; tổng tiền các line so với tổng tiền đơn; ảnh của Requester",
+   "tools": {
+    "rsa-pharmacy": [
+     "get_order"
+    ],
+    "jira-confluence": [
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order; ảnh/file requester đính kèm trên ticket",
+   "verdict_pass2": "fixed"
+  },
+  "INC-07.1#2": {
+   "skill": "Tra Web Promotion: Trạng thái voucher đổi điểm",
+   "tools": {
+    "promotion": [
+     "get_voucher_status"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status"
+  },
+  "INC-07.1#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-08.1#1": {
+   "skill": "Tra RSA Thuốc: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán",
+   "tools": {
+    "rsa-ict": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Use case FADS (FPTShop); v01 ghi RSA Thuốc — AMS xác nhận",
+   "verdict_pass2": "fixed"
+  },
+  "INC-08.1#2": {
+   "skill": "Tra RSA Thuốc: isPayment",
+   "tools": {
+    "rsa-ict": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Use case FADS (FPTShop); v01 ghi RSA Thuốc — AMS xác nhận",
+   "verdict_pass2": "fixed"
+  },
+  "INC-08.1#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-10.1#1": {
+   "skill": "Tra RSA Thuốc: Trạng thái đơn; số tiền đơn",
+   "tools": {
+    "rsa-pharmacy": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-10.1#2": {
+   "skill": "Tra Promotion: Cơ cấu KM voucher ORCA – thời gian hiệu lực",
+   "tools": {
+    "promotion": [
+     "get_promotion"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Chỉ cơ cấu KM + hiệu lực; 'voucher' kích hoạt nhầm get_voucher_status"
+  },
+  "INC-10.1#3": {
+   "skill": "Quyết định: SĐT KH; lịch sử nhận voucher ORCA trong tháng; voucher của đơn mới",
+   "tools": {
+    "promotion": [
+     "get_voucher_status"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Bước 4.3 tra tab serial Promotion theo SĐT (Cowork), không phải logic thuần"
+  },
+  "INC-10.1#4": {
+   "skill": "Quyết định: Voucher phát sinh trên Promotion; tin nhắn gửi KH trên PTT",
+   "tools": {
+    "ptt-notify": [
+     "list_messages"
+    ],
+    "promotion": [
+     "get_voucher_status"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Bước 4.4 vào PTT kiểm tra tin gửi KH; cần đọc log tin; voucher phát sinh trên Promotion",
+   "verdict_pass2": "fixed"
+  },
+  "INC-10.1#5": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-11.1#1": {
+   "skill": "Tra RSA VAC: Trạng thái đơn; PTTT; số tiền thanh toán; tổng tiền đơn",
+   "tools": {
+    "rsa-vaccine": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-11.1#2": {
+   "skill": "Tra RSA VAC: isPayment",
+   "tools": {
+    "rsa-vaccine": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-11.1#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-14.1#1": {
+   "skill": "Tra RSA/mRSA Thuốc: Trạng thái đơn; phương thức thanh toán",
+   "tools": {
+    "rsa-pharmacy": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-14.1#2": {
+   "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "INC-14.1#3": {
+   "skill": "Thực hiện: Thao tác Thanh toán trên đơn; thông báo lỗi",
+   "tools": {
+    "rsa-pharmacy": [
+     "check_order_payment"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Bước chỉ tái hiện lỗi; ghi thanh toán thật trên đơn thật rủi ro"
+  },
+  "INC-14.1#4": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-15.1#1": {
+   "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",
+   "tools": {
+    "rsa-pharmacy": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-15.1#2": {
+   "skill": "Tra Web Promotion: SĐT KH; trạng thái voucher đổi điểm Fsell",
+   "tools": {
+    "promotion": [
+     "get_voucher_status"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status"
+  },
+  "INC-15.1#3": {
+   "skill": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
+   "tools": {
+    "outbound-fsell": [
+     "list_points_history"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_points_history"
+  },
+  "INC-15.1#4": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-15.2#1": {
+   "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",
+   "tools": {
+    "rsa-pharmacy": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-15.2#2": {
+   "skill": "Tra Web Promotion: SĐT KH; trạng thái voucher đổi điểm Fsell",
+   "tools": {
+    "promotion": [
+     "get_voucher_status"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status"
+  },
+  "INC-15.2#3": {
+   "skill": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
+   "tools": {
+    "outbound-fsell": [
+     "list_points_history"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_points_history"
+  },
+  "INC-15.2#4": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-20.1#1": {
+   "skill": "Báo: Ảnh KH thanh toán thành công",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+  },
+  "INC-20.1#2": {
+   "skill": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi",
+   "tools": {
+    "rsa-ecom": [
+     "get_order"
+    ],
+    "jira-confluence": [
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order; ảnh/file requester đính kèm trên ticket",
+   "verdict_pass2": "fixed"
+  },
+  "INC-20.1#3": {
+   "skill": "Đối chiếu: Số đơn KH đã thanh toán; đơn đang báo lỗi",
+   "tools": {
+    "rsa-ecom": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Tìm theo số đơn; 'KH' trong 'đơn KH' kích hoạt nhầm get_customer"
+  },
+  "INC-20.1#4": {
+   "skill": "Tra RSA ECOM: isPayment (true/false)",
+   "tools": {
+    "rsa-ecom": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-20.1#5": {
+   "skill": "Báo: Ảnh chụp kết quả kiểm tra",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "INC-20.1#6": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "SR-02.1#1": {
+   "skill": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT",
+   "tools": {
+    "rsa-by-project": [
+     "get_order",
+     "list_user_actions",
+     "get_order_lines"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Cần log thao tác + KM/sản phẩm/HĐĐT; get_order không trả"
+  },
+  "SR-02.1#2": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "SR-03.1#1": {
+   "skill": "Tra RSA/mRSA: Điểm thưởng của sản phẩm tại thời điểm bán",
+   "tools": {
+    "rsa-by-project": [
+     "get_order_lines"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Điểm thưởng sản phẩm lúc bán không có trong get_order"
+  },
+  "SR-03.1#2": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "SR-13.1#1": {
+   "skill": "Báo: Thời gian nhận tin, kênh nhận tin, nội dung tin",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+  },
+  "SR-13.1#2": {
+   "skill": "Tra PTT: SĐT KH; log gửi tin trên PTT",
+   "tools": {
+    "ptt-notify": [
+     "list_messages"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_messages"
+  },
+  "SR-13.1#3": {
+   "skill": "Quyết định: Kết quả Bước 4.2",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "SR-13.1#4": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-01.1#1": {
+   "skill": "Tra Web RSA: Số đơn hàng; trạng thái đơn; phương thức thanh toán; số hình thức thanh toán",
+   "tools": {
+    "rsa-by-project": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-01.1#2": {
+   "skill": "Đối chiếu: Báo cáo quỹ theo số đơn: các line thu so với chi tiết đơn",
+   "tools": {
+    "fund-report": [
+     "list_fund_lines"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Dữ liệu là line thu trên Báo cáo quỹ, không phải RSA"
+  },
+  "INC-01.1#3": {
+   "skill": "Quyết định: Kết quả so khớp Bước 4.2",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-01.1#4": {
+   "skill": "Gắn: Label Jira",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Label là đề xuất, ghi ở WF-W1-02 sau duyệt (không ghi thẳng)",
+   "verdict_pass2": "fixed"
+  },
+  "INC-01.1#5": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-05.1#1": {
+   "skill": "Tra RSA Thuốc: Số hình thức thu; số tiền từng hình thức",
+   "tools": {
+    "rsa-vaccine": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Use case VADS (Vaccine); v01 ghi nhầm RSA Thuốc",
+   "verdict_pass2": "fixed"
+  },
+  "INC-05.1#2": {
+   "skill": "Tra RSA Thuốc: Số line thu/chi trên Báo cáo quỹ; báo cáo Bravo do Requester gửi",
+   "tools": {
+    "fund-report": [
+     "list_fund_lines"
+    ],
+    "bravo": [
+     "list_receipt_vouchers"
+    ],
+    "jira-confluence": [
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Line thu/chi BCQ + đối chiếu Bravo; get_order sai nguồn; ảnh/file requester đính kèm trên ticket",
+   "verdict_pass2": "fixed"
+  },
+  "INC-05.1#3": {
+   "skill": "Gắn: Label Jira",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Label là đề xuất, ghi ở WF-W1-02 sau duyệt (không ghi thẳng)",
+   "verdict_pass2": "fixed"
+  },
+  "INC-05.1#4": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-12.1#1": {
+   "skill": "Tra Web RSA Ecom: SĐT KH; loại giao dịch; số tiền; trạng thái giao dịch",
+   "tools": {
+    "rsa-ecom": [
+     "list_bill_payments"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Tìm giao dịch thu hộ theo SĐT; get_customer chỉ trả profile"
+  },
+  "INC-12.1#2": {
+   "skill": "Tra PIM: Mã đơn từ Bước 4.1; loại/số tiền/trạng thái giao dịch trên PIM",
+   "tools": {
+    "pim": [
+     "get_transaction"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_transaction"
+  },
+  "INC-12.1#3": {
+   "skill": "Quyết định: Trạng thái PIM; ảnh trạng thái trên portal NCC do Requester đính kèm",
+   "tools": {
+    "jira-confluence": [
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống; ảnh/file requester đính kèm trên ticket",
+   "verdict_pass2": "fixed"
+  },
+  "INC-12.1#4": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-13.1#1": {
+   "skill": "Giám sát: Mail 'Compare Báo cáo quỹ Long Châu ngày …'; số lượng giao dịch lệch",
+   "tools": {
+    "mail": [
+     "search_messages"
+    ],
+    "fund-report": [
+     "get_daily_fund_compare"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Mail chỉ là trigger; DS đơn lệch lấy có cấu trúc từ compare"
+  },
+  "INC-13.1#3": {
+   "skill": "Gắn: Label: Payment",
+   "tools": {
+    "jira-confluence": [
+     "jira_create_issue"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tạo ticket từ mail monitor (chưa có ticket); Label Payment là đề xuất, ghi ở WF-W1-02 sau duyệt",
+   "verdict_pass2": "fixed"
+  },
+  "INC-13.1#4": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-16.1#1": {
+   "skill": "Đối chiếu: Các line hình thức thanh toán trên RSA",
+   "tools": {
+    "rsa-vaccine": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Use case VADS (Vaccine); v01 ghi nhầm RSA Thuốc",
+   "verdict_pass2": "fixed"
+  },
+  "INC-16.1#2": {
+   "skill": "Đối chiếu: Line thanh toán trên Báo cáo quỹ",
+   "tools": {
+    "fund-report": [
+     "list_fund_lines"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_fund_lines"
+  },
+  "INC-16.1#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-16.2#1": {
+   "skill": "Đối chiếu: Trạng thái đơn trả; phương thức trả hàng; số tiền trả",
+   "tools": {
+    "rsa-vaccine": [
+     "get_return_order"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Dữ liệu là đơn trả; get_return_order đủ, get_order thừa"
+  },
+  "INC-16.2#2": {
+   "skill": "Đối chiếu: Line chi tiền trên Báo cáo quỹ",
+   "tools": {
+    "fund-report": [
+     "list_fund_lines"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_fund_lines"
+  },
+  "INC-16.2#3": {
+   "skill": "Quyết định: Kết quả Bước 4.1–4.2",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-16.2#4": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-19.1#1": {
+   "skill": "Tra RSA: Trạng thái đơn; PTTT; BCQ",
+   "tools": {
+    "rsa-by-project": [
+     "get_order"
+    ],
+    "fund-report": [
+     "list_fund_lines"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "BCQ của đơn cần fund-report; get_order không có"
+  },
+  "INC-19.1#2": {
+   "skill": "Tra AR: Đơn hàng trên AR (chi tiền huỷ cọc)",
+   "tools": {
+    "ar": [
+     "get_deposit_refund"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_deposit_refund"
+  },
+  "INC-19.1#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-02.1#2": {
+   "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "INC-02.1#6": {
+   "skill": "Tra Promotion: Cơ cấu KM: kênh áp dụng, điều kiện input, điều kiện output, thời gian hiệu lực",
+   "tools": {
+    "promotion": [
+     "get_promotion"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_promotion"
+  },
+  "INC-02.1#8": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-02.2#2": {
+   "skill": "Đối chiếu: Cấu hình chi tiết sản phẩm trên CMS",
+   "tools": {
+    "cms": [
+     "get_product_config"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_product_config"
+  },
+  "INC-02.2#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-02.3#2": {
+   "skill": "Đối chiếu: Config hình ảnh sản phẩm trên CMS",
+   "tools": {
+    "cms": [
+     "get_product_config"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_product_config"
+  },
+  "INC-02.3#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-04.1#1": {
+   "skill": "Tra OmniSupport: Link Omni; comment cần tìm",
+   "tools": {
+    "omni": [
+     "search_comments"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: search_comments"
+  },
+  "INC-04.1#4": {
+   "skill": "Gắn: Label: Omni_ICT",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Label là đề xuất, ghi ở WF-W1-02 sau duyệt (không ghi thẳng)",
+   "verdict_pass2": "fixed"
+  },
+  "INC-04.1#5": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-04.2#1": {
+   "skill": "Tra OmniSupport: Link Omni; comment cần tìm",
+   "tools": {
+    "omni": [
+     "search_comments"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: search_comments"
+  },
+  "INC-04.2#4": {
+   "skill": "Gắn: Label: Omni_ICT",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Label là đề xuất, ghi ở WF-W1-02 sau duyệt (không ghi thẳng)",
+   "verdict_pass2": "fixed"
+  },
+  "INC-04.2#5": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-06.1#1": {
+   "skill": "Tra RSA Thuốc: Mã đơn hàng",
+   "tools": {
+    "rsa-pharmacy": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-06.1#2": {
+   "skill": "Tra RSA Thuốc: Trạng thái đơn; trạng thái giao hàng trên thanh tiến trình",
+   "tools": {
+    "rsa-pharmacy": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-06.1#4": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-09.1#1": {
+   "skill": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech",
+   "tools": {
+    "rsa-ict": [
+     "get_order",
+     "get_order_lines"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Line sản phẩm Bảo hành Boltech không có trong get_order out"
+  },
+  "INC-09.1#2": {
+   "skill": "Tra mRSA ICT: Mã đơn hàng trả",
+   "tools": {
+    "rsa-ict": [
+     "get_return_order"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Tra đơn trả/sản phẩm trên đơn trả; get_order thừa"
+  },
+  "INC-09.1#3": {
+   "skill": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả",
+   "tools": {
+    "rsa-ict": [
+     "get_return_order"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Tra đơn trả/sản phẩm trên đơn trả; get_order thừa"
+  },
+  "INC-09.1#4": {
+   "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "INC-09.1#5": {
+   "skill": "Thực hiện: Thao tác Trả hàng; thông báo lỗi",
+   "tools": {
+    "rsa-ict": [
+     "check_return"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Bấm Trả hàng chỉ để xem lỗi; submit_return tạo giao dịch thật"
+  },
+  "INC-09.1#6": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "INC-18.1#1": {
+   "skill": "Tra Web RSA/ App mRSA: Trạng thái đơn; thời gian tạo, thời gian hoàn tất",
+   "tools": {
+    "rsa-by-project": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-18.1#2": {
+   "skill": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS",
+   "tools": {
+    "pos": [
+     "get_order"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+  },
+  "INC-18.1#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "SR-01.1#1": {
+   "skill": "Tra RSA Vaccine: 2 mã KH do user cung cấp",
+   "tools": {
+    "rsa-vaccine": [
+     "get_customer"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_customer"
+  },
+  "SR-01.1#2": {
+   "skill": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống",
+   "tools": {
+    "rsa-vaccine": [
+     "get_customer"
+    ],
+    "jira-confluence": [
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Đối chiếu ảnh reporter với profile KH (gộp/inactive), không phải đơn"
+  },
+  "SR-01.1#3": {
+   "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "SR-01.1#4": {
+   "skill": "Thực hiện: Cập nhật mã TCQG trên profile KH đúng, gỡ khỏi mã KH sai",
+   "tools": {
+    "rsa-vaccine": [
+     "update_customer"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Ghi mã TCQG lên profile KH sau duyệt"
+  },
+  "SR-01.1#5": {
+   "skill": "Thực hiện: Ảnh chụp kết quả kiểm tra",
+   "tools": {},
+   "verdict_pass1": "wrong_tool",
+   "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
+   "verdict_pass2": "fixed"
+  },
+  "SR-01.1#6": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-01.2#1": {
+   "skill": "Tra RSA Vaccine: 2 mã KH do user cung cấp",
+   "tools": {
+    "rsa-vaccine": [
+     "get_customer"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_customer"
+  },
+  "SR-01.2#2": {
+   "skill": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống",
+   "tools": {
+    "rsa-vaccine": [
+     "get_customer"
+    ],
+    "jira-confluence": [
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Đối chiếu ảnh reporter với profile KH (gộp/inactive), không phải đơn"
+  },
+  "SR-01.2#3": {
+   "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "SR-01.2#4": {
+   "skill": "Thực hiện: Inactive mã KH trùng, giữ mã KH chính",
+   "tools": {
+    "rsa-vaccine": [
+     "update_customer"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Đổi status mã KH trùng sau duyệt"
+  },
+  "SR-01.2#5": {
+   "skill": "Thực hiện: Ảnh chụp kết quả kiểm tra",
+   "tools": {},
+   "verdict_pass1": "wrong_tool",
+   "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
+   "verdict_pass2": "fixed"
+  },
+  "SR-01.2#6": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-04.1#1": {
+   "skill": "Báo: SĐT KH; xác nhận KH đồng ý mất toàn bộ lịch sử mua hàng và điểm tích luỹ",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+  },
+  "SR-04.1#2": {
+   "skill": "Lấy duyệt: Confirm của Trưởng bộ phận CSKH",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Người duyệt ngoài nền tảng; comment xin confirm rồi đọc confirm trên ticket"
+  },
+  "SR-04.1#3": {
+   "skill": "Thực hiện: SĐT KH; chức năng 'Chuyển số điện thoại mặc định' → Đồng bộ (xoá lịch sử)",
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "Ai làm=Người; xoá vĩnh viễn, agent chỉ chuẩn bị, không gọi transfer_default_phone"
+  },
+  "SR-04.1#4": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-04.2#1": {
+   "skill": "Báo: SĐT KH; xác nhận KH đồng ý mất hết quyền lợi",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+  },
+  "SR-04.2#2": {
+   "skill": "Lấy duyệt: Confirm của Trưởng bộ phận CSKH",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Người duyệt ngoài nền tảng; comment xin confirm rồi đọc confirm trên ticket"
+  },
+  "SR-04.2#3": {
+   "skill": "Thực hiện: SĐT KH; mục Family → Hành động → Huỷ tài khoản gia đình; lý do = mã ticket",
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "Ai làm=Người; huỷ family là xoá dữ liệu, agent không gọi"
+  },
+  "SR-04.2#4": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-11.1#1": {
+   "skill": "Tra RSA: Mã tiêm chủng của KH",
+   "tools": {
+    "rsa-vaccine": [
+     "get_customer"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Mã tiêm chủng (TCQG) thuộc profile KH vaccine, không phải đơn hàng"
+  },
+  "SR-11.1#2": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-14.1#1": {
+   "skill": "Tra RSA Vaccine: Mã KH, Mã LCV, Mã TCQG, lịch sử tiêm, lịch hẹn tiêm",
+   "tools": {
+    "rsa-vaccine": [
+     "get_customer",
+     "get_vaccination_history"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_customer, get_vaccination_history"
+  },
+  "SR-14.1#2": {
+   "skill": "Tra RSA Vaccine: Log thao tác của user",
+   "tools": {
+    "rsa-vaccine": [
+     "list_user_actions"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_user_actions"
+  },
+  "SR-14.1#3": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-15.1#1": {
+   "skill": "Báo: Thời gian nhận tin, kênh nhận tin, nội dung tin",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+  },
+  "SR-15.1#2": {
+   "skill": "Tra SMS: PTT Cuộc gọi: RSA Vaccine: Log gửi SMS (PTT) / cuộc gọi (RSA Vaccine)",
+   "tools": {
+    "ptt-notify": [
+     "list_messages"
+    ],
+    "rsa-vaccine": [
+     "list_calls"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Log SMS/cuộc gọi; 'Log' kích hoạt nhầm list_user_actions"
+  },
+  "SR-15.1#3": {
+   "skill": "Tra RSA/ Notify: Log hệ thống",
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "Log hệ thống backend do dự án xem; tool chỉ lặp dữ liệu bước 4"
+  },
+  "SR-15.1#4": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-16.1#1": {
+   "skill": "Tra RSA Vaccine: Mã shop, địa chỉ, account shop",
+   "tools": {
+    "rsa-vaccine": [
+     "get_shop"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_shop"
+  },
+  "SR-16.1#2": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-18.1#1": {
+   "skill": "Tra RSA Vaccine: Mã LC Vaccine; Mã TCQG",
+   "tools": {
+    "rsa-vaccine": [
+     "get_customer"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Mã LCV + TCQG nằm ở profile get_customer; history không có lcv_code"
+  },
+  "SR-18.1#2": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-18.2#1": {
+   "skill": "Tra RSA Vaccine: Thông tin mũi tiêm của KH",
+   "tools": {
+    "rsa-vaccine": [
+     "get_vaccination_history"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Chỉ cần thông tin mũi tiêm; get_customer thừa"
+  },
+  "SR-18.2#2": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-19.1#1": {
+   "skill": "Tra RSA Vaccine: Mã LC Vaccine; Mã TCQG; thông tin KH",
+   "tools": {
+    "rsa-vaccine": [
+     "get_customer",
+     "get_vaccination_history"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_customer, get_vaccination_history"
+  },
+  "SR-19.1#2": {
+   "skill": "Thực hiện: Thông tin KH đẩy qua cổng TCQG",
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "Bước 6 do người/dự án đẩy TCQG; agent chỉ chuẩn bị"
+  },
+  "SR-19.1#3": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "INC-17.1#1": {
+   "skill": "Tra ePayment: Phòng ban; Manager được định nghĩa",
+   "tools": {
+    "epayment": [
+     "get_approver"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_approver"
+  },
+  "INC-17.1#2": {
+   "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "INC-17.1#3": {
+   "skill": "Thực hiện: Ticket về FIM",
+   "tools": {
+    "uservices": [
+     "create_fim_ticket"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: create_fim_ticket"
+  },
+  "INC-17.1#4": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "INC-17.2#1": {
+   "skill": "Tra ePayment: Group mail của user (FLC@)",
+   "tools": {
+    "epayment": [
+     "list_user_groups"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_user_groups; OQ: hệ thống giữ group mail thật (AMS xác nhận) — tạm ePayment"
+  },
+  "INC-17.2#2": {
+   "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "INC-17.2#3": {
+   "skill": "Thực hiện: Ticket về FIM",
+   "tools": {
+    "uservices": [
+     "create_fim_ticket"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: create_fim_ticket"
+  },
+  "INC-17.2#4": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-05.1#1": {
+   "skill": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã",
+   "tools": {
+    "jira-confluence": [
+     "jira_get_issue",
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "Thông tin tạo shop lấy từ ticket KSNH (MCP Jira); shop chưa tồn tại"
+  },
+  "SR-05.1#2": {
+   "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "SR-05.1#3": {
+   "skill": "Thực hiện: Tenant Long Châu → [ShopWarehouse] Kho cửa hàng",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Chỉ điều hướng tới màn kho; tạo kho ở bước kho con (sau khi shop tồn tại)",
+   "verdict_pass2": "fixed"
+  },
+  "SR-05.1#4": {
+   "skill": "Thực hiện: Mã shop; các trường cần cập nhật",
+   "tools": {
+    "dsms": [
+     "get_shop",
+     "upsert_shop"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Phải tìm shop đã có trước khi cập nhật (Điều kiện: shop đã có?)"
+  },
+  "SR-05.1#5": {
+   "skill": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
+   "tools": {
+    "dsms": [
+     "get_shop",
+     "upsert_shop"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Điều kiện 'chưa có shop' cần get_shop trước khi tạo mới"
+  },
+  "SR-05.1#6": {
+   "skill": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090",
+   "tools": {
+    "dsms": [
+     "create_warehouses"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Tạo kho + 9 kho con; 'Mã shop' là input, upsert_shop thừa"
+  },
+  "SR-05.1#7": {
+   "skill": "Thực hiện: Ảnh shop đã tạo",
+   "tools": {},
+   "verdict_pass1": "missing_tool",
+   "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
+   "verdict_pass2": "fixed"
+  },
+  "SR-05.1#8": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-09.1#1": {
+   "skill": "Tra IAM: Permission, role hiện tại của user",
+   "tools": {
+    "iam": [
+     "get_user_permissions"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_user_permissions"
+  },
+  "SR-09.1#2": {
+   "skill": "Lấy duyệt: Confirm trưởng bộ phận/owner hệ thống",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Người duyệt ngoài nền tảng; comment xin confirm rồi đọc confirm trên ticket"
+  },
+  "SR-09.1#3": {
+   "skill": "Thực hiện: Tài liệu phân quyền",
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "Team dự án tự cập nhật tài liệu phân quyền (Người làm)"
+  },
+  "SR-09.1#4": {
+   "skill": "Thực hiện: Phân quyền user trên IAM",
+   "tools": {
+    "iam": [
+     "grant_permission"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: grant_permission"
+  },
+  "SR-09.1#5": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-10.1#1": {
+   "skill": "Tra Jira/conflu/Tailieu: User, link, space, project",
+   "tools": {
+    "jira-confluence": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Chỉ kiểm ticket đủ user/link/space/project; chưa cần get_user_access"
+  },
+  "SR-10.1#2": {
+   "skill": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user",
+   "tools": {
+    "jira-confluence": [
+     "get_user_access"
+    ],
+    "doc-library": [
+     "get_user_access"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Trạng thái đăng nhập lấy từ hệ thống đích; jira_get_issue thừa"
+  },
+  "SR-10.1#3": {
+   "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "SR-10.1#4": {
+   "skill": "Thực hiện: Group; Space/Project",
+   "tools": {
+    "jira-confluence": [
+     "grant_user_access"
+    ],
+    "doc-library": [
+     "grant_user_access"
+    ]
+   },
+   "verdict_pass1": "extra_tool",
+   "note": "Add group vào space/project; comment kết quả ở bước sau"
+  },
+  "SR-10.1#5": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-12.1#1": {
+   "skill": "Tra Outside: Account NCC; nhóm quyền; ngành/loại/nhãn",
+   "tools": {
+    "outside": [
+     "get_supplier_account"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_supplier_account"
+  },
+  "SR-12.1#2": {
+   "skill": "Tra MRP: Ngành, loại, nhãn của SKU trong PO",
+   "tools": {
+    "mrp": [
+     "classify_skus"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: classify_skus"
+  },
+  "SR-12.1#3": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-17.1#1": {
+   "skill": "Tra DSMS: Khu vực; tỉnh thành của shop",
+   "tools": {
+    "dsms": [
+     "get_region"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_region"
+  },
+  "SR-17.1#2": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-06.1#1": {
+   "skill": "Tra: Mục đích; thời gian cần xuất; file template excel",
+   "tools": {
+    "jira-confluence": [
+     "jira_get_issue",
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "File template excel là đính kèm ticket; cần jira_get_attachment"
+  },
+  "SR-06.1#2": {
+   "skill": "Lấy duyệt: Template có dữ liệu cá nhân KH (CCCD, hộ chiếu, thẻ ngân hàng, sinh trắc học, ngày sinh, giới tính, IP, mã bưu",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Confirm TBP/BOD lấy trên ticket: comment yêu cầu + đọc phản hồi"
+  },
+  "SR-06.1#3": {
+   "skill": "Lấy duyệt: Confirm TBP/BOD; mail xin phê duyệt cuối",
+   "tools": {
+    "mail": [
+     "send_mail",
+     "search_messages"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Phê duyệt cuối qua mail: gửi mail xin duyệt + đọc mail phê duyệt"
+  },
+  "SR-06.1#4": {
+   "skill": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester",
+   "tools": {
+    "data-warehouse": [
+     "export_by_template"
+    ],
+    "mail": [
+     "send_mail"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Xuất xong phải gửi file PII cho requester qua mail, không qua comment"
+  },
+  "SR-06.1#5": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-07.1#1": {
+   "skill": "Tra: Mục đích; thời gian cần xuất; file template excel",
+   "tools": {
+    "jira-confluence": [
+     "jira_get_issue",
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "File template excel là đính kèm ticket; cần jira_get_attachment"
+  },
+  "SR-07.1#2": {
+   "skill": "Lấy duyệt: Template có dữ liệu cá nhân KH (CCCD, hộ chiếu, thẻ ngân hàng, sinh trắc học, ngày sinh, giới tính, IP, mã bưu",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Confirm TBP/BOD lấy trên ticket: comment yêu cầu + đọc phản hồi"
+  },
+  "SR-07.1#3": {
+   "skill": "Lấy duyệt: Confirm TBP/BOD; mail xin phê duyệt cuối",
+   "tools": {
+    "mail": [
+     "send_mail",
+     "search_messages"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Phê duyệt cuối qua mail: gửi mail xin duyệt + đọc mail phê duyệt"
+  },
+  "SR-07.1#4": {
+   "skill": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester",
+   "tools": {
+    "data-warehouse": [
+     "export_by_template"
+    ],
+    "mail": [
+     "send_mail"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Xuất xong phải gửi file PII cho requester qua mail, không qua comment"
+  },
+  "SR-07.1#5": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "SR-08.1#1": {
+   "skill": "Tra: Mục đích; thời gian cần xuất; file template excel",
+   "tools": {
+    "jira-confluence": [
+     "jira_get_issue",
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "File template excel là đính kèm ticket; cần jira_get_attachment"
+  },
+  "SR-08.1#2": {
+   "skill": "Lấy duyệt: Template có dữ liệu cá nhân KH (CCCD, hộ chiếu, thẻ ngân hàng, sinh trắc học, ngày sinh, giới tính, IP, mã bưu",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Confirm TBP/BOD lấy trên ticket: comment yêu cầu + đọc phản hồi"
+  },
+  "SR-08.1#3": {
+   "skill": "Lấy duyệt: Confirm TBP/BOD; mail xin phê duyệt cuối",
+   "tools": {
+    "mail": [
+     "send_mail",
+     "search_messages"
+    ]
+   },
+   "verdict_pass1": "should_call",
+   "note": "Phê duyệt cuối qua mail: gửi mail xin duyệt + đọc mail phê duyệt"
+  },
+  "SR-08.1#4": {
+   "skill": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester",
+   "tools": {
+    "data-warehouse": [
+     "export_by_template"
+    ],
+    "mail": [
+     "send_mail"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Xuất xong phải gửi file PII cho requester qua mail, không qua comment"
+  },
+  "SR-08.1#5": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {
+    "jira-confluence": [
+     "jira_add_comment",
+     "add_attachment"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+  },
+  "WF-HR-01#1": {
+   "skill": "Lấy dữ liệu ứng viên từ từng nguồn",
+   "tools": {
+    "sharepoint": [
+     "list_rows"
+    ],
+    "bapp": [
+     "export_candidates"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Google Sheet + Job website chưa có tool; nguồn bị bỏ im lặng"
+  },
+  "WF-HR-01#5": {
+   "skill": "HR xác nhận bản ghi lỗi/trùng",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-03#4": {
+   "skill": "TA xác nhận báo cáo nguồn",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-15#1": {
+   "skill": "Lấy ticket nghỉ việc + tuyển dụng",
+   "tools": {
+    "ssc": [
+     "search_tickets"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: search_tickets"
+  },
+  "WF-HR-15#2": {
+   "skill": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng",
+   "tools": {
+    "ssc": [
+     "get_ticket"
+    ]
+   },
+   "note": "nội dung ticket để phân loại thay thế/tuyển mới",
+   "verdict_pass2": "fixed"
+  },
+  "WF-HR-15#3": {
+   "skill": "Theo dõi SLA ticket tuyển dụng",
+   "tools": {
+    "ssc": [
+     "search_tickets"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: search_tickets"
+  },
+  "WF-HR-15#4": {
+   "skill": "Báo cáo headcount",
+   "tools": {
+    "inside": [
+     "get_headcount"
+    ]
+   },
+   "note": "số lượng thực tế theo đơn vị",
+   "verdict_pass2": "fixed"
+  },
+  "WF-HR-04#5": {
+   "skill": "HR duyệt shortlist",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-09#1": {
+   "skill": "TA duyệt nguồn FAQ/chính sách/JD",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-09#5": {
+   "skill": "Chuyển câu hỏi cho TA",
+   "tools": {
+    "mail": [
+     "send_mail"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: send_mail"
+  },
+  "WF-HR-02#4": {
+   "skill": "Đối chiếu file với dữ liệu hệ thống",
+   "tools": {
+    "payroll": [
+     "list_payroll_rows"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_payroll_rows"
+  },
+  "WF-HR-02#6": {
+   "skill": "Tiền lương xác nhận kết quả",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-06#3": {
+   "skill": "Lấy quan hệ cấp trên/đồng cấp/cấp dưới từ Inside",
+   "tools": {
+    "inside": [
+     "get_employee_relations"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_employee_relations"
+  },
+  "WF-HR-06#5": {
+   "skill": "HR xác nhận DS người đánh giá",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-06#6": {
+   "skill": "Gửi thư mời đánh giá",
+   "tools": {
+    "mail": [
+     "send_mail"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: send_mail"
+  },
+  "WF-HR-06#7": {
+   "skill": "Theo dõi + nhắc NV chưa đánh giá",
+   "tools": {
+    "mail": [
+     "send_mail"
+    ]
+   },
+   "verdict_pass1": "wrong_tool",
+   "note": "DS chưa đánh giá đến từ survey, không từ mailbox; nhắc cần ghi"
+  },
+  "WF-HR-06#10": {
+   "skill": "HR xác nhận kết quả đánh giá",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-07#1": {
+   "skill": "Lấy DS CBNV mới / đến hạn tái kí / biến động",
+   "tools": {
+    "inside": [
+     "list_employee_changes"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_employee_changes"
+  },
+  "WF-HR-07#3": {
+   "skill": "HR xác nhận dữ liệu CBNV",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-07#4": {
+   "skill": "Tạo HĐTV/HĐLĐ/PLHĐ trên eContract",
+   "tools": {
+    "econtract": [
+     "create_contract"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: create_contract"
+  },
+  "WF-HR-07#5": {
+   "skill": "QHLĐ xác nhận HĐ",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Duyệt nội bộ HITL trên nền tảng; người làm, không gọi"
+  },
+  "WF-HR-07#6": {
+   "skill": "Chuyển HĐ sang trình ký, đóng dấu",
+   "tools": {
+    "econtract": [
+     "submit_contract_signing"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: submit_contract_signing"
+  },
+  "WF-HR-07#8": {
+   "skill": "Theo dõi trạng thái kí + nhắc lại",
+   "tools": {
+    "econtract": [
+     "list_signing_status"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Đọc+Ghi: thiếu kênh nhắc (Tím FPT Chat) sau khi đọc trạng thái"
+  },
+  "WF-HR-07#9": {
+   "skill": "Báo cáo kết quả kí",
+   "tools": {
+    "econtract": [
+     "list_signing_status"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống; trạng thái ký tại thời điểm báo cáo",
+   "verdict_pass2": "fixed"
+  },
+  "WF-HR-07#10": {
+   "skill": "HR xác nhận kết quả kí",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-07#11": {
+   "skill": "Lưu HĐ đã kí lên hồ sơ Inside",
+   "tools": {
+    "econtract": [
+     "get_signed_file"
+    ],
+    "inside": [
+     "attach_contract"
+    ]
+   },
+   "verdict_pass1": "missing_tool",
+   "note": "Cần lấy file HĐ đã kí từ eContract trước khi lưu Inside"
+  },
+  "WF-HR-08#1": {
+   "skill": "Lấy ticket chế độ BHXH + chứng từ",
+   "tools": {
+    "ssc": [
+     "search_tickets",
+     "get_ticket"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: search_tickets, get_ticket"
+  },
+  "WF-HR-08#3": {
+   "skill": "Đối chiếu chứng từ với dữ liệu nghỉ Inside",
+   "tools": {
+    "inside": [
+     "list_leave_records"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_leave_records"
+  },
+  "WF-HR-08#5": {
+   "skill": "HR xác nhận kết quả đối chiếu",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-08#8": {
+   "skill": "HR xác nhận + nộp BHXH",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-12#1": {
+   "skill": "Lấy biến động tăng/giảm lao động từ Inside",
+   "tools": {
+    "inside": [
+     "list_employee_changes"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_employee_changes"
+  },
+  "WF-HR-12#4": {
+   "skill": "HR kiểm tra + xuất báo cáo",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-10#1": {
+   "skill": "OCR giấy khai sinh",
+   "tools": {
+    "long-chill": [
+     "list_uploads"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: list_uploads"
+  },
+  "WF-HR-10#2": {
+   "skill": "Đối chiếu giấy khai sinh với thông tin CBNV khai",
+   "tools": {
+    "inside": [
+     "get_dependents"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: get_dependents"
+  },
+  "WF-HR-10#4": {
+   "skill": "Trả kết quả cho CBNV",
+   "tools": {
+    "long-chill": [
+     "send_employee_message"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: send_employee_message"
+  },
+  "WF-HR-10#5": {
+   "skill": "HR duyệt danh sách hợp lệ trước khi import",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "HR duyệt trên nền tảng, không gọi Inside"
+  },
+  "WF-HR-10#6": {
+   "skill": "Import người phụ thuộc hợp lệ vào Inside",
+   "tools": {
+    "inside": [
+     "import_dependents"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Import DS hợp lệ đã duyệt vào Inside"
+  },
+  "WF-HR-11#3": {
+   "skill": "HR duyệt nội dung đã trộn",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "WF-HR-11#4": {
+   "skill": "Xuất nội dung đã trộn cho EHO",
+   "tools": {
+    "eho": [
+     "upload_content"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: publish_content"
+  },
+  "WF-HR-13#1": {
+   "skill": "Lấy dữ liệu luân chuyển gốc",
+   "tools": {
+    "inside": [
+     "fetch_report"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: fetch_report"
+  },
+  "WF-HR-14#1": {
+   "skill": "Lấy ticket nghỉ việc + lý do",
+   "tools": {
+    "ssc": [
+     "search_tickets",
+     "get_ticket"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Tool khớp dữ liệu bước nguồn: search_tickets, get_ticket"
+  },
+  "WF-HR-14#3": {
+   "skill": "HRBP kiểm tra mẫu phân loại",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Duyệt trên AgentOS, không gọi MCP"
+  }
+ }
+}
