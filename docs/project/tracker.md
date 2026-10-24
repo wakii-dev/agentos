@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-23** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
+> Cập nhật lần cuối: **2026-10-24** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -169,6 +169,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-24 | **Show-me (dựng từ dữ liệu mẫu + kết quả mong đợi) mở cho user thử** sau cờ `intake.from_example`: ô nạp *Kết quả mong đợi* ở bước 2 Dạy việc, bản nháp v2 trả cờ cho FE, bước 2 hiện đúng file đầu vào. Baseline kind (model thật, chấm như bài thi teach-v2): golden v3 **0.145**, held-out **0.000** (teach-v2 0.29/0.17) — phần lớn bị lớp kiểm chặn (fail-loud), không sai âm thầm; cải thiện theo feedback user CI (TD-1901 mẫu 5 dòng, TD-1902 vòng tự sửa). | `docs/_handoff/showme-baseline-k2.md` |
 | 2026-10-23 | **cowork-windows L0 + L9 PASS**: M7 → kind trên Mac qua `agentos.test` (TLS kiểm bằng CA local); Cowork kênh local: cài, đăng nhập PKCE finance.lead, liên kết `dev_23c859d590d06710`, ghi trên Edge `rec_59418d1646f6`; replay thiết bị BLOCKED `allowlist_miss` (origin ngoài `portal_catalog`, đúng thiết kế). Nợ TD-1149…1151 | `cowork-windows-stage-4-done.md` §L9 |
 | 2026-10-23 | **cowork-windows R-8 verify trên kind**: issuer agentos.test, healthz qua CA local (không `-k`), PKCE ALL PASS, `e2e-local-quick` 9/9 (4 lane chạy lại do worktree thiếu `.venv`). L0/L9 chờ M7 (mất kết nối ~19:30) | `cowork-windows-stage-4-done.md` §R-8 áp lên kind |
 | 2026-10-23 | **cowork-windows R-8 đã áp lên kind**: issuer realm local = `https://agentos.test:8443/auth/realms/agentos` (frontendUrl đổi, seed verify superset OK, deploy api/worker/bff); bước `local-ca.sh apply` thừa cuối script lỗi âm tính giả SIGPIPE ⇒ sửa generic `| grep -q` dưới pipefail ở 10 script (TD-1148) | `test_shell_no_grep_q_under_pipefail.py` |
