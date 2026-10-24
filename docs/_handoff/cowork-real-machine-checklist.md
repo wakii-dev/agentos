@@ -16,7 +16,7 @@
 | Hạ tầng | pod `agentos` + `agentos-infra` Running · `finance.lead`/`demo` lấy được token (HTTP 200) |
 | Chrome | **cần ≥ 136** (`manifest.json: minimum_chrome_version`) |
 
-**Không cần `/etc/hosts`** để đăng nhập app: issuer là `https://agentos.localhost:8443/auth/realms/agentos`, và macOS tự phân giải `*.localhost` → 127.0.0.1 (đã kiểm: well-known trả 200, trang login client `rai-cowork` trả 200). Chỉ khi anh muốn mở **Portal** bằng browser (`https://agentos.test:8443`) thì mới cần thêm dòng `127.0.0.1 agentos.test` (cần `sudo`).
+**Cần dòng `/etc/hosts`** (từ 2026-10-23, spec cowork-windows R-8): issuer realm local là `https://agentos.test:8443/auth/realms/agentos`, nên trình duyệt hệ thống phải phân giải `agentos.test` → `127.0.0.1`: `sudo sh -c 'echo "127.0.0.1 agentos.test s3.agentos.test" >> /etc/hosts'`. Máy Windows thử (M7) dùng IP Mac + CA local (`docs/_handoff/cowork-windows-stage-4-done.md`, snippet HUMAN).
 Cert tự ký ⇒ lần đầu browser sẽ cảnh báo, bấm chấp nhận.
 
 ---
@@ -138,7 +138,7 @@ api() { curl -sk --resolve agentos.test:8443:127.0.0.1 -H "Authorization: Bearer
 | Chrome log `native host has exited` | Chrome chạy được binary nhưng nó thoát | Xem stderr trong console SW: `exit=native_app_not_running` ⇒ **app chưa mở**; `exit=native_origin_rejected` ⇒ id trong `allowed_origins` hoặc trong `AGENTOS_COWORK_EXTENSION_ID` không khớp |
 | Chrome log `Specified native messaging host not found` | Chrome không thấy manifest | Chạy lại script §1.2; kiểm đúng profile/browser (Edge/Brave/Chromium là thư mục khác) |
 | Script cảnh báo *"does not carry the native-host name"* | Binary là bản **0.1.8 hoặc cũ hơn** (chưa có cầu nối) | `./scripts/cowork-release.sh --install` rồi chạy lại script |
-| Đăng nhập app xoay vòng / báo `add_hosts_entry` | Trình duyệt hệ thống không tới được issuer | Issuer mặc định là `agentos.localhost` (không cần `/etc/hosts`); nếu đã đổi sang `agentos.test` thì phải thêm dòng hosts |
+| Đăng nhập app xoay vòng / báo `add_hosts_entry` | Trình duyệt hệ thống không tới được issuer | Issuer local là `agentos.test` (R-8) ⇒ thêm dòng `127.0.0.1 agentos.test s3.agentos.test` vào `/etc/hosts`; thiếu dòng hosts |
 | Run đứng ở `awaiting_device` | Không có máy nào online của user đó | Mở app, kiểm `api .../api/devices` xem `online:true` |
 | Job về `grant_miss` | Đọc ngoài thư mục đã cấp | Cấp lại grant đúng thư mục (KB-4) |
 

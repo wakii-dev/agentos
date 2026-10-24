@@ -11,7 +11,8 @@
  *
  * Mọi request qua `lib/http.ts::call` (rules §3.7).
  */
-import { call, qs } from "@/lib/http";
+import { ApiError, call, qs } from "@/lib/http";
+import { formatApiError } from "@/lib/teachErrors";
 
 /** `edge_test_replays.verdict` nguyên văn. */
 export type DeviceTestReplayVerdict = "pending" | "pass" | "fail" | "error";
@@ -116,4 +117,34 @@ const FAIL_REASON_LABELS: Record<string, string> = {
 export function failReasonLabel(reason: string | null | undefined): string {
   if (!reason) return "Chạy thử không đạt.";
   return FAIL_REASON_LABELS[reason] ?? "Chạy thử không đạt.";
+}
+
+/**
+ * Mã 409 của `POST /devices/test-replays` (`agentos-core.yaml`): trạng thái của MÁY
+ * (quyền, thư mục được cấp) chứ không phải của bản ghi — sửa ở trang Thiết bị. Server
+ * trả `detail` là MÃ (`replay_test.create`), nên phải đổi sang câu tiếng Việt ở đây thay
+ * vì in mã thô.
+ */
+const CREATE_REFUSAL_LABELS: Record<string, string> = {
+  device_unavailable:
+    "Máy đã chọn bị thu hồi hoặc không được phép chạy lại thao tác web — kiểm tra máy trong trang Thiết bị rồi chạy lại.",
+  download_grant_missing:
+    "Bản ghi có bước tải file nhưng chưa máy nào của bạn có thư mục “Đọc và ghi” để nhận file — vào Thiết bị → “Cấp quyền thư mục” trên máy, chọn chế độ “Đọc và ghi”, rồi chạy lại.",
+  download_write_capability_missing:
+    "Máy chưa được cấp quyền ghi tệp (file.write) nên không nhận được file tải về — máy cần quyền “Ghi tệp trong thư mục được cấp” (chọn khi “Liên kết máy mới” ở trang Thiết bị) và một thư mục “Đọc và ghi” (“Cấp quyền thư mục”), rồi chạy lại.",
+};
+
+/** Chữ lỗi khi xếp lần chạy thử: mã 409 đã biết ⇒ câu riêng; còn lại ⇒ `formatApiError`. */
+export function testReplayCreateErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError && error.status === 409) {
+    try {
+      const code = (JSON.parse(error.body) as { detail?: unknown }).detail;
+      if (typeof code === "string" && Object.hasOwn(CREATE_REFUSAL_LABELS, code)) {
+        return CREATE_REFUSAL_LABELS[code];
+      }
+    } catch {
+      // không phải body canonical — để bộ định dạng chung xử lý
+    }
+  }
+  return formatApiError(error, fallback);
 }
