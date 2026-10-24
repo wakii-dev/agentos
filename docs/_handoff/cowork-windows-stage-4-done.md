@@ -443,3 +443,15 @@ Tham chiếu lúc ghi (không phải tệp replay, trang sinh tệp mỗi lần 
 - Sửa B (recorder bỏ click không do người) có hiệu lực: bản ghi mới 3 bước, không còn `click a`. Sửa A (actionability) cho bước click chạy được trên trang Next.js; trong lượt này bước 1 → bước 2 mất ~0,84 s (lượt 3: bước 1 bấm sau 0,49 s và trượt).
 - `preview` trong kết quả hiện chữ Việt sai mã khi in qua PowerShell `Out-File` trên M7 — do console/encoding của lane, chưa kiểm phía Portal.
 - TD-1158 (replay dùng tab sẵn có) chưa kiểm lại trong lượt này.
+
+
+## L7 lần 2 — 0.1.18 → 0.1.19 (2026-10-24)
+
+| Bước | Kết quả | Bằng chứng |
+|---|---|---|
+| Cập nhật passive | ✅ PASS | trước FileVersion 0.1.18; "Tải và cài" ⇒ `RAI Cowork-0.1.19-installer.exe /P /UPDATE /R` (cha = app cũ), installer sha256 `dd9f8669…dc4b3bae` = feed; PREINSTALL dừng bridge; app tự mở lại |
+| Sau cập nhật | ✅ | FileVersion 0.1.19, Uninstall 0.1.19, binary trỏ `ci-keycloak.frt.vn` (0 `agentos.test`), `update_status` idle |
+| Native host | ✅ | HKCU Chrome + Edge → manifest ghi lại, không BOM, path/origin đúng; không HKLM |
+| Bridge | ✅ | tự nối lại ~4 s; `dev_1136ec96520dba68` online |
+| Replay `rec_1aa71dc4c411` + `reason_code` | ⏳ BLOCKED | phiên Cowork hết hạn; 2 lần đăng nhập PKCE tự động hỏng (TD-1163) ⇒ dừng theo luật 2 lần (TD-1164) |
+| Dọn M7 | ✅ | đã xoá 3 biến user env `AGENTOS_COWORK_OIDC_ISSUER`, `AGENTOS_COWORK_CORE_BASE_URL`, `AGENTOS_COWORK_EXTENSION_ID` (TD-1149); task lane về dạng thường; Chrome của B không có cổng debug ⇒ không đóng tab nào |
