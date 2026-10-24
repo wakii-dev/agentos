@@ -87,6 +87,7 @@ from starlette.routing import Route
 from . import (
     MockFixtureError,
     MockState,
+    credential_refusal,
     load_fixture,
     run_call,
     seed_rows,
@@ -94,7 +95,7 @@ from . import (
     tool_descriptors,
     validate_server,
 )
-from .contract import FixtureContractError
+from .contract import CREDENTIAL_ERROR_CODE, FixtureContractError
 from .contract import tool_annotations as _wire_annotations
 from .contract import tool_meta as _wire_meta
 
@@ -154,6 +155,9 @@ def _build_routes(server_key: str) -> list[Route]:
             return _problem(
                 401, "missing or malformed Authorization: Bearer <token>",
                 code="unauthenticated")
+        refusal = credential_refusal(server_key, request.headers)
+        if refusal:
+            return _problem(401, refusal, code=CREDENTIAL_ERROR_CODE)
         try:
             payload = await request.json()
         except (ValueError, json.JSONDecodeError):
@@ -267,6 +271,12 @@ def build_app(server_key: str) -> Starlette:
     ) -> CallToolResult:
         if params.name not in known:
             raise MCPError(INVALID_PARAMS, f"Unknown tool: {params.name}")
+        # skill_owner_secret: the owner's credential header must have come THROUGH the
+        # gateway (fail-closed — no request object ⇒ no header ⇒ refused, never counted).
+        request = getattr(_ctx, "request", None)
+        refusal = credential_refusal(server_key, getattr(request, "headers", None))
+        if refusal:
+            return _tool_error(CREDENTIAL_ERROR_CODE, refusal)
         try:
             # The gateway path carries the key in ``_meta`` (no HTTP header reaches
             # the target): ``mcp_wire.IDEMPOTENCY_META_KEY``, pinned by the contract test.

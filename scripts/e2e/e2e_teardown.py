@@ -26,6 +26,11 @@ from typing import Any, Callable, Iterable
 
 #: Every lane artefact starts with this (``e2e-ui-``, ``e2e-recon-``, ``e2e-dev-`` …).
 LANE_PREFIX = "e2e-"
+#: Chat-compiled ephemeral plans (``intent/dispatch.insert_ephemeral_workflow`` — id
+#: ``wf_eph_<hex>``, status ``published``, TTL-expired, never routable). A lane user's own
+#: chat turns create them (e.g. an MCP read plan), so they are that lane's artefacts: every
+#: sweep retires them too, or a re-run sees them as "still published" (E2E-2, intent_chat).
+EPHEMERAL_PREFIX = "wf_eph_"
 #: Default age before a matching workflow counts as a leftover, not a sibling run's.
 LEFTOVER_AGE_S = 3600.0
 
@@ -96,10 +101,13 @@ def retire_leftovers(
     reason: str, min_age_s: float = LEFTOVER_AGE_S, q: str = "",
 ) -> tuple[list[str], list[str]]:
     """Retire ``username``'s published workflows whose name ``match``es and that are
-    older than ``min_age_s``. Returns ``(retired_ids, errors)``."""
+    older than ``min_age_s``, plus every ephemeral chat plan of theirs
+    (:data:`EPHEMERAL_PREFIX`, any age). Returns ``(retired_ids, errors)``."""
     retired, errors = [], []
     for item in published_by(http, session, username, q=q):
-        if not match(str(item.get("name") or "")) or _age_s(item) < min_age_s:
+        ephemeral = str(item.get("id") or "").startswith(EPHEMERAL_PREFIX)
+        if not ephemeral and (not match(str(item.get("name") or ""))
+                              or _age_s(item) < min_age_s):
             continue
         error = deprecate(http, session, str(item["id"]), reason=reason)
         (errors if error else retired).append(error or str(item["id"]))

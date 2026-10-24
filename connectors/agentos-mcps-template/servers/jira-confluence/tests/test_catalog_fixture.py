@@ -47,3 +47,12 @@ def test_governance_fields_present():
         assert t["delegation_level"] in ("L0", "L1", "L2", "L3", "L4", "L5"), t["name"]
         assert t["idempotency"] in ("none", "run_step"), t["name"]
         assert (t["effects"] == "read") == (t["delegation_level"] == "L0"), t["name"]
+
+
+def test_catalog_declares_the_headers_the_server_reads():
+    """``catalog.credential_headers`` (which the platform mock enforces, so the PAT
+    passthrough through the gateway is provable on kind) == ``credentials.CREDENTIAL_HEADERS``."""
+    import credentials
+
+    raw = json.loads(jc.CATALOG_PATH.read_text(encoding="utf-8"))
+    assert tuple(raw["credential_headers"]) == credentials.CREDENTIAL_HEADERS

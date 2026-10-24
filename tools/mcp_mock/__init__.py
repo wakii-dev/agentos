@@ -40,7 +40,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .contract import declares_audit_ref, validate_fixture, wire_tool
+from .contract import (
+    credential_headers,
+    declares_audit_ref,
+    missing_credential,
+    validate_fixture,
+    wire_tool,
+)
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 
@@ -96,6 +102,13 @@ def load_fixture(server_key: str) -> dict[str, Any]:
     if not isinstance(data, dict) or not isinstance(data.get("tools"), list):
         raise MockFixtureError(f"fixture {server_key!r} must be an object with 'tools'")
     return data
+
+
+def credential_refusal(server_key: str, headers: Any) -> str | None:
+    """The refusal message for a ``tools/call`` that lacks the server's declared owner
+    credential header (``contract.CREDENTIAL_HEADERS_KEY``), or ``None`` to proceed.
+    Checked by BOTH transports before ``run_call``, so a refused call never counts."""
+    return missing_credential(credential_headers(load_fixture(server_key)), headers)
 
 
 def server_keys() -> tuple[str, ...]:
@@ -370,6 +383,7 @@ __all__ = [
     "CallOutcome",
     "MockFixtureError",
     "MockState",
+    "credential_refusal",
     "load_fixture",
     "resolve_output",
     "run_call",

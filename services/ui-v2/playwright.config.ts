@@ -149,5 +149,7 @@ export default defineConfig({
     { name: "mcp-credentials", testMatch: /mcp-credentials\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
     // Capability registry review screen (capability-registry T-4b). Lane `capability_review`.
     { name: "capability-review", testMatch: /capability-review\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    // Admin "Định tuyến ý định" (TD-1964): save effectful_margin → audit row, reversible. Lane `intent_settings`.
+    { name: "intent-settings", testMatch: /intent-settings\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
   ],
 });

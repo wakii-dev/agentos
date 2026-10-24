@@ -14,6 +14,9 @@ Jira (``mcp-mock`` ``/jira-confluence``):
 | A | the run parks on the approval; the L2 notify write has NOT happened; approve → it does |
 | O | every tool call acts as the OWNER (requester / acting_as / credential on the ledger) |
 | G | the pack's golden (``fixtures/factory/golden.jsonl``) through the ingress → exit 0 |
+| R | the read step's binding revoked → a run is refused with the NAMED skill and the
+|   | mock sees ZERO calls (the mock refuses a call without ``X-Jira-Token``, so G/A
+|   | passing already proves the PAT header crossed the gateway — E2E-2) |
 
 Teardown revokes the lane's credential (which disarms the poll). Exit 0 = every check passed.
 """
@@ -287,9 +290,38 @@ def scenario_golden(ctx: dict, report: L.Report) -> None:
                   score.returncode == 0, score.stderr.strip().splitlines()[-1:] or out.name)
 
 
+def scenario_revoked(ctx: dict, report: L.Report) -> None:
+    L.step("R — gỡ kết nối của bước đọc ticket ⇒ run bị từ chối, nêu tên kỹ năng, 0 lời gọi mock")
+    http, owner = ctx["http"], ctx["owner"]
+    mock("/__reset", "POST")
+    must(http.delete(f"/mcp/credentials/workflows/{WF_ID}/usages/read_ticket",
+                     params={"server_key": SERVER}, headers=owner.headers), "unbind read_ticket")
+    response = http.post("/runs", headers=owner.headers, json={
+        "workflow_id": WF_ID, "inputs": {"ticket": {
+            "key": "AMS-101", "summary": "Đơn hàng mẫu",
+            "updated": "2026-10-24T09:00:00.000+0700"}}})
+    door, text = "POST /runs", response.text
+    if response.status_code < 300:
+        run_id = response.json()["run_id"]
+        ctx["published"].add_run(run_id)
+        L.wait_for(lambda: L.run_status(run_id) in ("failed", "degraded", "succeeded",
+                                                    "cancelled"),
+                   timeout=180, what="revoked run ends")
+        door = f"run {run_id} {L.run_status(run_id)}"
+        text = json.dumps(must(http.get(f"/runs/{run_id}", headers=owner.headers), "get run"),
+                          ensure_ascii=False)
+    stats = mock("/__stats")
+    named = "Kỹ năng" in text and f"kết nối {SERVER}" in text
+    report.record("R-1 gỡ kết nối ⇒ bị từ chối (câu nêu kỹ năng + hệ thống), mock 0 lời gọi",
+                  named and not any((stats.get("calls") or {}).values())
+                  and "succeeded" not in door,
+                  f"{door} · calls={stats.get('calls')} · "
+                  f"{text[text.find('Kỹ năng'):][:150] if 'Kỹ năng' in text else text[:150]}")
+
+
 SCENARIOS = [("S", scenario_setup), ("C", scenario_credentials), ("P", scenario_publish),
              ("T", scenario_trigger), ("A", scenario_approval), ("O", scenario_owner),
-             ("G", scenario_golden)]
+             ("G", scenario_golden), ("R", scenario_revoked)]
 
 
 def seed_unpublished_variant() -> str:

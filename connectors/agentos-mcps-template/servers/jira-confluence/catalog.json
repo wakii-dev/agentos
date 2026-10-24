@@ -3,6 +3,7 @@
   "display_name": "Jira + Confluence",
   "_comment": "SYNTHETIC fixtures. Single source of the tool contract for the AgentOS jira-confluence MCP server (spec mcp-enabler T-3/T-8): tools/list, argument/result validation and --mock answers come from here; tools/mcp_mock/fixtures/jira-confluence.json is a byte copy (test_catalog_fixture.py). Code ported from AI Context Engine (AIN) — see server.py; no runtime dependency on it.",
   "_comment_auth": "token_strategy skill_owner_secret: the platform client hub inserts the skill owner's PAT as X-Jira-Token / X-Confluence-Token per call; the server refuses a call whose header is missing (no service token, no fallback).",
+  "credential_headers": ["X-Jira-Token", "X-Confluence-Token"],
   "tools": [
     {
       "name": "jira_search",

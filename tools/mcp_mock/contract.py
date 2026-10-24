@@ -63,6 +63,53 @@ def _canned_outputs(tool: dict[str, Any]) -> list[tuple[str, Any]]:
     return named + over
 
 
+#: Optional server-level list of the header(s) that carry the skill owner's credential
+#: (token_strategy ``skill_owner_secret``) — the same names the platform registers as
+#: ``mcp_servers.credential_headers`` and the gateway target forwards. A server that
+#: declares it refuses every ``tools/call`` that carries none of them (non-empty), as the
+#: real upstream would (e.g. Jira without its PAT), BEFORE any fixture answer is produced.
+CREDENTIAL_HEADERS_KEY = "credential_headers"
+#: Same alphabet as ``services/runtime/tools/mcp_credentials_resolve._HEADER_NAME``.
+HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
+#: The error code a refused call carries (the agentos-mcps SDK's ``upstream_unauthorized``,
+#: as ``connectors/.../jira-confluence/credentials.owner_token`` raises it).
+CREDENTIAL_ERROR_CODE = "upstream_unauthorized"
+
+
+def credential_headers(data: dict[str, Any]) -> tuple[str, ...]:
+    """The declared credential header names of one fixture (``()`` = none declared)."""
+    raw = data.get(CREDENTIAL_HEADERS_KEY)
+    if raw is None:
+        return ()
+    key = data.get("server_key")
+    if not isinstance(raw, list) or not raw:
+        raise FixtureContractError(f"{key}: {CREDENTIAL_HEADERS_KEY} must be a non-empty list")
+    for name in raw:
+        if not isinstance(name, str) or not HEADER_NAME_RE.match(name) \
+                or name.lower() == "authorization":
+            raise FixtureContractError(
+                f"{key}: {CREDENTIAL_HEADERS_KEY} entry {name!r} must match "
+                f"{HEADER_NAME_RE.pattern} and not be Authorization")
+    return tuple(raw)
+
+
+def missing_credential(declared: tuple[str, ...], headers: Any) -> str | None:
+    """``None`` when the call may proceed; otherwise the refusal message.
+
+    ``headers`` is any mapping with case-insensitive ``get`` (Starlette ``Headers``) or a
+    lower-cased dict. A server with nothing declared never refuses. A value that is
+    empty or contains whitespace counts as absent (same rule as the real server).
+    """
+    if not declared:
+        return None
+    for name in declared:
+        value = str((headers or {}).get(name.lower()) or "").strip()
+        if value and not any(c in value for c in "\r\n\t "):
+            return None
+    return ("Thiếu thông tin xác thực của chủ kỹ năng (cần một trong: "
+            + ", ".join(declared) + ").")
+
+
 def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -> None:
     """Raise :class:`FixtureContractError` on the first contract break in one fixture."""
     import jsonschema
@@ -72,6 +119,7 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
         raise FixtureContractError(f"server_key {key!r} must match {SERVER_KEY_RE.pattern}")
     if expected_key is not None and key != expected_key:
         raise FixtureContractError(f"file {expected_key}.json declares server_key {key!r}")
+    credential_headers(data)
     tools = data.get("tools")
     if not isinstance(tools, list) or not tools:
         raise FixtureContractError(f"{key}: fixture has no tools")
@@ -182,6 +230,8 @@ def declares_audit_ref(tool: dict[str, Any]) -> bool:
 
 
 __all__ = [
+    "CREDENTIAL_ERROR_CODE", "CREDENTIAL_HEADERS_KEY", "credential_headers",
+    "missing_credential",
     "DELEGATION_META_KEY", "DRY_RUN_PREFIX", "FixtureContractError", "declares_audit_ref",
     "expected_annotations", "tool_annotations", "tool_meta",
     "validate_fixture", "wire_tool",
