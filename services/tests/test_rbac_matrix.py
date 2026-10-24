@@ -96,6 +96,9 @@ _EXPECTED_DEFAULTS = {
     "inbox.write": _INBOX_WRITE,
     "mcp.invoke": _AUTHORING,
     "mcp.admin": _ADMIN_ONLY,
+    # mcp-enabler T-7: own PAT = self-service (open_to_all); others' = admin floor.
+    "mcp.credential.manage": tuple(sorted(VALID_ROLES - IMPLICIT_ROLES)),
+    "mcp.credential.admin": _ADMIN_ONLY,
     "builder.publish": _BUILDER,
     "builder_v3.assist": _BUILDER,
     "skill_type.propose": _AUTHORING,
@@ -228,7 +231,7 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 # llm-guardrails T-9 content-safety guard admin.
                 "guard.admin",
                 # spec mcp-enablement R-2/R-12: MCP catalog admin.
-                "mcp.admin",
+                "mcp.admin", "mcp.credential.admin",
                 # v3 wave 1: restoring an archived skill/workflow and re-homing
                 # SOMEONE ELSE's process are admin-class (handoffs IR-S3 / IR-L1).
                 "skill.unarchive", "workflow.transfer_any", "workflow.unarchive",

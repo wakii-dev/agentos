@@ -44,13 +44,16 @@ function tool(name: string, over: Partial<McpTool> = {}): McpTool {
 
 const SERVER: McpServer = {
   server_key: "inside", display_name: "Inside", enabled: true, source: "gateway",
-  base_url: "http://agentos-mcp-gateway/mcp", timeout_s: 30, token_strategy: "user", allow_tools: null,
+  base_url: "http://agentos-mcp-gateway/mcp", timeout_s: 30, token_strategy: "user", credential_headers: [], allow_tools: null,
   tools: [
     tool("leave_balance"),
     tool("ticket_create", { effects: "write", delegation_level: "L3", label_source: "default", upstream_effects: "write", annotations: null }),
   ],
 };
-const LIST: McpServerList = { tenant_id: "fptshop", gateway: { configured: true, transport: "gateway" }, servers: [SERVER] };
+const RULES = { pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$", reserved: ["authorization", "cookie", "host"], max: 4 };
+const LIST: McpServerList = {
+  tenant_id: "fptshop", gateway: { configured: true, transport: "gateway" }, credential_header_rules: RULES, servers: [SERVER],
+};
 
 function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -121,9 +124,36 @@ describe("McpServersPanel", () => {
     fireEvent.click(submit);
     await waitFor(() => expect(mcpAdminApi.createServer).toHaveBeenCalledWith({
       tenant_id: "fptshop", server_key: "hrm", display_name: "HRM", base_url: "https://hrm.example.test/mcp",
-      token_strategy: "user", timeout_s: 30, reason: REASON,
+      token_strategy: "user", timeout_s: 30, credential_headers: [], reason: REASON,
     }));
     expect(await screen.findByText("Đã thêm máy chủ “HRM”.")).toBeTruthy();
+  });
+
+  it("máy chủ nhận mã cá nhân phải khai header theo luật server công bố (mcp-enabler R-6)", async () => {
+    vi.mocked(mcpAdminApi.createServer).mockResolvedValue({ ...SERVER, server_key: "jira", display_name: "Jira", tools: [] });
+    renderPanel();
+    await screen.findByRole("heading", { name: "Inside" });
+    fireEvent.click(screen.getByRole("button", { name: "+ Thêm máy chủ" }));
+    const form = screen.getByRole("form", { name: "Thêm máy chủ" });
+    const submit = within(form).getByRole("button", { name: "Thêm máy chủ" }) as HTMLButtonElement;
+    fireEvent.change(within(form).getByLabelText("Mã máy chủ"), { target: { value: "jira" } });
+    fireEvent.change(within(form).getByLabelText("Tên hiển thị"), { target: { value: "Jira" } });
+    fireEvent.change(within(form).getByLabelText(/Địa chỉ máy chủ/), { target: { value: "https://jira.example.test/mcp" } });
+    fireEvent.change(within(form).getByLabelText(/Lý do/), { target: { value: REASON } });
+    fireEvent.change(within(form).getByLabelText("Cách xác thực"), { target: { value: "skill_owner_secret" } });
+    expect(submit.disabled).toBe(true); // chưa khai header
+    const headers = within(form).getByLabelText("Header nhận mã truy cập");
+    fireEvent.change(headers, { target: { value: "Authorization" } });
+    expect(within(form).getByRole("alert").textContent).toContain("header hệ thống");
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(headers, { target: { value: "X Bad" } });
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(headers, { target: { value: "X-Jira-Token" } });
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    await waitFor(() => expect(mcpAdminApi.createServer).toHaveBeenCalledWith(expect.objectContaining({
+      token_strategy: "skill_owner_secret", credential_headers: ["X-Jira-Token"],
+    })));
   });
 
   it("tắt máy chủ phải xác nhận kèm lý do", async () => {

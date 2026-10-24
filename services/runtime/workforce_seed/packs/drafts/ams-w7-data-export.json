@@ -1,0 +1,399 @@
+{
+  "_comment": [
+    "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
+    "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_ams_sr_06_1",
+    "workflow:wf_ams_sr_07_1",
+    "workflow:wf_ams_sr_08_1"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "export_by_template"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Nguồn dữ liệu chuỗi (xuất data ICT/Vaccine/Nhà thuốc; tên chưa nêu)",
+      "server_key": "data-warehouse",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "add_attachment",
+        "jira_add_comment",
+        "jira_get_attachment",
+        "jira_get_issue"
+      ],
+      "delegation_level": "L2",
+      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
+      "server_key": "jira-confluence",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "send_mail"
+      ],
+      "delegation_level": "L2",
+      "display_name": "Outlook / Mail công ty",
+      "server_key": "mail",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "ams-w7-data-export",
+  "pack_version": "0.1.0",
+  "requested_by": "TODO_AUTHOR",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 3,
+    "description": "Kiểm template có dữ liệu cá nhân → duyệt đúng cấp → xuất",
+    "display_name": "An Xuất Dữ Liệu",
+    "owner_sub": "TODO_AUTHOR",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_ams_w7",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Hỗ trợ xuất data của chuỗi ICT",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_jira_get_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_get_issue — tách bước hoặc dùng định nghĩa gộp",
+              "attachment_id": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#1",
+            "title": "Tra: Mục đích; thời gian cần xuất; file template excel",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s01_jira_get_attachment"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+              "summary": "Lấy duyệt: Template có dữ liệu cá nhân KH (CCCD, hộ chiếu, thẻ ngân hàng, sinh trắc học, ngày sinh, giới tính, IP, mã bưu"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#2",
+            "title": "Lấy duyệt: Template có dữ liệu cá nhân KH (CCCD, hộ chiếu, thẻ ngân hàng, sinh trắc học, ngày sinh, giới tính, IP, mã bưu",
+            "type": "approval"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s02_approval"
+            ],
+            "guard": "True",
+            "id": "s03_approval",
+            "payload": {
+              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+              "summary": "Lấy duyệt: Confirm TBP/BOD; mail xin phê duyệt cuối"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#3",
+            "title": "Lấy duyệt: Confirm TBP/BOD; mail xin phê duyệt cuối",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_approval"
+            ],
+            "id": "s04_export_by_template",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:mail.send_mail — tách bước hoặc dùng định nghĩa gộp",
+              "approval_ref": "TODO_AUTHOR",
+              "chain": "TODO_AUTHOR",
+              "period": "TODO_AUTHOR",
+              "template_ref": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_data_warehouse_export_by_template",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#4",
+            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_export_by_template"
+            ],
+            "id": "s05_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_06_1"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_sr_06_1",
+      "name": "Hỗ trợ xuất data của chuỗi ICT",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Hỗ trợ xuất data của chuỗi VACCINE",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_jira_get_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_get_issue — tách bước hoặc dùng định nghĩa gộp",
+              "attachment_id": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#1",
+            "title": "Tra: Mục đích; thời gian cần xuất; file template excel",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s01_jira_get_attachment"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+              "summary": "Lấy duyệt: Template có dữ liệu cá nhân KH (CCCD, hộ chiếu, thẻ ngân hàng, sinh trắc học, ngày sinh, giới tính, IP, mã bưu"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#2",
+            "title": "Lấy duyệt: Template có dữ liệu cá nhân KH (CCCD, hộ chiếu, thẻ ngân hàng, sinh trắc học, ngày sinh, giới tính, IP, mã bưu",
+            "type": "approval"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s02_approval"
+            ],
+            "guard": "True",
+            "id": "s03_approval",
+            "payload": {
+              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+              "summary": "Lấy duyệt: Confirm TBP/BOD; mail xin phê duyệt cuối"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#3",
+            "title": "Lấy duyệt: Confirm TBP/BOD; mail xin phê duyệt cuối",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_approval"
+            ],
+            "id": "s04_export_by_template",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:mail.send_mail — tách bước hoặc dùng định nghĩa gộp",
+              "approval_ref": "TODO_AUTHOR",
+              "chain": "TODO_AUTHOR",
+              "period": "TODO_AUTHOR",
+              "template_ref": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_data_warehouse_export_by_template",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#4",
+            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_export_by_template"
+            ],
+            "id": "s05_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_07_1"
+      },
+      "description": "Tenant theo template: long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_sr_07_1",
+      "name": "Hỗ trợ xuất data của chuỗi VACCINE",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_jira_get_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_get_issue — tách bước hoặc dùng định nghĩa gộp",
+              "attachment_id": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#1",
+            "title": "Tra: Mục đích; thời gian cần xuất; file template excel",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s01_jira_get_attachment"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+              "summary": "Lấy duyệt: Template có dữ liệu cá nhân KH (CCCD, hộ chiếu, thẻ ngân hàng, sinh trắc học, ngày sinh, giới tính, IP, mã bưu"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#2",
+            "title": "Lấy duyệt: Template có dữ liệu cá nhân KH (CCCD, hộ chiếu, thẻ ngân hàng, sinh trắc học, ngày sinh, giới tính, IP, mã bưu",
+            "type": "approval"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s02_approval"
+            ],
+            "guard": "True",
+            "id": "s03_approval",
+            "payload": {
+              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+              "summary": "Lấy duyệt: Confirm TBP/BOD; mail xin phê duyệt cuối"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#3",
+            "title": "Lấy duyệt: Confirm TBP/BOD; mail xin phê duyệt cuối",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_approval"
+            ],
+            "id": "s04_export_by_template",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:mail.send_mail — tách bước hoặc dùng định nghĩa gộp",
+              "approval_ref": "TODO_AUTHOR",
+              "chain": "TODO_AUTHOR",
+              "period": "TODO_AUTHOR",
+              "template_ref": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_data_warehouse_export_by_template",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#4",
+            "title": "Xuất dữ liệu theo template đã duyệt, gửi file cho requester",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_export_by_template"
+            ],
+            "id": "s05_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_08_1"
+      },
+      "description": "Tenant theo template: long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_sr_08_1",
+      "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

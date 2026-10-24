@@ -23,7 +23,7 @@ class WorkflowDefinitionError(Exception):
     """Raised when a workflow definition has structural errors (e.g. cycles)."""
 
 
-StepType = Literal["transform", "rules", "reconcile", "report", "approval", "action", "noop", "fetch", "governance_gate", "ai_generated", "activity"]
+StepType = Literal["transform", "rules", "reconcile", "report", "approval", "action", "noop", "fetch", "governance_gate", "ai_generated", "activity", "handoff"]
 
 
 class WorkflowInput(BaseModel):

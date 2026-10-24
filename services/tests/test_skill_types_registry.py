@@ -22,6 +22,20 @@ def test_registry_has_17_types():
     assert {t["type_id"] for t in types} == EXPECTED_SKILL_TYPES
 
 
+def test_handoff_adds_an_op_and_a_step_type_not_a_skill_type():
+    """digital-worker-factory T-6 / ADR-0093: ``workflow_call`` is an op of ``action``
+    (compiled to step type ``handoff``) — the skill-type count stays 17. RED if the op
+    leaves ``action`` or someone registers ``handoff`` as an 18th skill type."""
+    from services.runtime.skill_types import list_skill_types, op_family, skill_type_for_op
+    from services.runtime.specs.step_vocab import EXECUTABLE_STEP_TYPES
+
+    assert op_family("action") == frozenset({"tool_call", "workflow_call"})
+    assert skill_type_for_op("workflow_call") == "action"
+    assert "handoff" in EXECUTABLE_STEP_TYPES
+    assert "handoff" not in {t["type_id"] for t in list_skill_types()}
+    assert len(list_skill_types()) == 17
+
+
 def test_get_type_returns_schema():
     from services.runtime.skill_types import get_skill_type
     t = get_skill_type("transform")

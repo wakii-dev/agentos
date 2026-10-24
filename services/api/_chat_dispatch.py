@@ -39,6 +39,7 @@ async def start_confirmed_plan(
     frame on a turn that looked like it had begun.
     """
     from services.runtime.intent.dispatch import DispatchError, start_run
+    from services.runtime.tools.mcp_credential_gate import CredentialNotReady
 
     from .routes_runs import _get_store, _get_temporal_client
 
@@ -55,6 +56,11 @@ async def start_confirmed_plan(
             "PERMISSION_DENIED", detail="Việc này thuộc nhân viên số anh chị chưa được giao.",
             detail_en=str(exc), scope="chat_gateway", phase="chat",
             extensions={"reason": "worker_not_assigned"}) from exc
+    except CredentialNotReady as exc:  # mcp-enabler T-6: owner connection missing
+        raise workflow_problem(
+            "RESOURCE_CONFLICT", detail=str(exc), detail_en=str(exc), scope="chat_gateway",
+            phase="chat", extensions={"reason": "credential_not_ready",
+                                      "missing": exc.missing}) from exc
     except DispatchError as exc:
         logger.error("chat confirm: could not start %s: %s",
                      prepared.get("workflow_id"), exc)

@@ -299,21 +299,29 @@ def test_a_database_without_the_mcp_tables_degrades_to_the_static_gate(pg_conn, 
 
 
 def test_an_ad_hoc_write_plan_is_refused_not_run(pg_conn):
-    """``action`` now has a single op kind, so a chat ``run_skill`` plan on it would
-    compile — the build gate must refuse it (a lone skill has no approval step)."""
+    """A chat ``run_skill`` plan naming the MCP write op of ``action`` would compile —
+    the build gate must refuse it (a lone skill has no approval step). ``action`` has two
+    op kinds since ADR-0093 (``tool_call``, ``workflow_call``), so the plan names one;
+    without it the plan is refused as ambiguous, never silently picked."""
     from services.runtime.intent import dispatch as intent_dispatch
     from services.runtime.intent import plan as intent_plan
 
     plan = intent_plan.compile_plan(
         label="skill:action", turn_id="t", label_source="t0", confidence=0.9,
-        schema=intent_plan.TargetSchema(required=("server", "tool")),
-        inputs={"server": "hr", "tool": "update_status"})
+        schema=intent_plan.TargetSchema(required=("server", "tool"), optional=("op_kind",)),
+        inputs={"server": "hr", "tool": "update_status", "op_kind": "tool_call"})
 
     class _P:
         username, tenant_id, domain = "u1", TENANT, "hr"
 
     with pytest.raises(intent_dispatch.DispatchError, match="ERR_MCP_APPROVAL_REQUIRED"):
         intent_dispatch.compile_ephemeral(plan, principal=_P(), conn=pg_conn)
+    ambiguous = intent_plan.compile_plan(
+        label="skill:action", turn_id="t", label_source="t0", confidence=0.9,
+        schema=intent_plan.TargetSchema(required=("server", "tool")),
+        inputs={"server": "hr", "tool": "update_status"})
+    with pytest.raises(intent_dispatch.DispatchError, match="op_kind"):
+        intent_dispatch.compile_ephemeral(ambiguous, principal=_P(), conn=pg_conn)
 
 
 # ── review Pass 2: every path that makes a definition runnable ──────────────

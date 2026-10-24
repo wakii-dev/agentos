@@ -81,11 +81,43 @@ def validate_library_entries(pack: dict) -> list[dict]:
             raise LibraryError(f"{where}: spec.skill_id must equal skill_id (the hash of a "
                                "definition is the same in every tenant only if it does)")
         result = validate_skill_spec(spec)
-        if not result.ok:
+        bound_later = _parameter_slots(entry, spec)
+        errors = [e for e in result.errors if e.path not in bound_later]
+        if errors:
             raise LibraryError(f"{where}: spec invalid: " + "; ".join(
-                f"{e.path}: {e.message}" for e in result.errors))
+                f"{e.path}: {e.message}" for e in errors))
         _check_declarations(entry, spec, where)
     return entries
+
+
+def _parameter_slots(entry: dict, spec: dict) -> set[str]:
+    """Validator paths whose WHOLE value is a declared parameter (``"${rules}"``).
+
+    Such a slot holds a usage value of any type (a rule table, a list of fields), so the
+    definition cannot be schema-checked there; it is checked when a usage binds it —
+    ``resolve_step`` validates the filled spec with the same validator and refuses a
+    malformed value. Every other path is validated here, as before.
+    """
+    declared = {str(p.get("name")) for p in entry.get("parameters") or []
+                if isinstance(p, dict)}
+    slots: set[str] = set()
+
+    def walk(value: Any, path: str) -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                walk(item, f"{path}/{key}")
+        elif isinstance(value, list):
+            for i, item in enumerate(value):
+                walk(item, f"{path}/{i}")
+        elif isinstance(value, str):
+            whole = _TOKEN_RE.fullmatch(value)
+            if whole and whole.group(1) in declared:
+                slots.add(path)
+
+    for i, op in enumerate(spec.get("operations") or []):
+        if isinstance(op, dict):
+            walk(op.get("params"), f"operations/{i}/params")
+    return slots
 
 
 def _check_declarations(entry: dict, spec: dict, where: str) -> None:
@@ -116,8 +148,13 @@ def _check_declarations(entry: dict, spec: dict, where: str) -> None:
                            "deprecated through skills.lifecycle.deprecate_skill, not a pack")
 
 
-def seed_library_entries(store, conn, pack: dict, tenant_id: str) -> list[dict]:
+def seed_library_entries(store, conn, pack: dict, tenant_id: str,
+                         owner_sub: str) -> list[dict]:
     """Write every definition of a library pack into ``tenant_id`` (no commit).
+
+    ``owner_sub`` — the library maintainer who installs the pack — owns every row; it
+    comes from the install call, never from pack data (a pack-declared ``owner`` must
+    equal it, else the install is refused).
 
     Idempotent by (row id, version, hash). Same version + different hash ⇒ error
     (versions are immutable); a new version whose ``infer_bump`` is MAJOR ⇒ error
@@ -126,12 +163,18 @@ def seed_library_entries(store, conn, pack: dict, tenant_id: str) -> list[dict]:
     (``skills.store.mark_tested``, factory T-0c), never by pack data.
     Returns ``[{row_id, version, wanted, created}]`` for the publish phase.
     """
+    owner = str(owner_sub or "").strip()
+    if not owner:
+        raise LibraryError("a library pack is installed by a maintainer: pass owner_sub / "
+                           "maintainer_sub to the install call (packs carry no owner)")
     out: list[dict] = []
     for entry in pack["skills"]:
-        owner = str(entry.get("owner") or pack.get("built_by") or "")
         skill_id, version, spec = entry["skill_id"], entry["version"], entry["spec"]
         row_id = library_row_id(skill_id, tenant_id)
         where = f"library {skill_id}@{version} (tenant {tenant_id})"
+        if entry.get("owner") not in (None, owner):
+            raise LibraryError(f"{where}: pack owner {entry['owner']!r} is not the "
+                               f"installing maintainer {owner!r}")
         skill = store._fetchone(conn, "SELECT id, tenant_id, status FROM skills WHERE id=%s",
                                 (row_id,))
         if skill is not None and skill["tenant_id"] != tenant_id:

@@ -1,0 +1,156 @@
+"""Unattended owner calls on the gateway path (mcp-enabler OQ-A, R-8, R-12).
+
+A schedule / ticket / handoff run has no caller JWT. A ``skill_owner_secret`` call on
+the gateway path presents the tenant's platform service JWT + the per-usage PAT header +
+``X-AgentOS-Acting-As: <owner>``; the gateway policy admits that identity on owner-secret
+targets only. Real PG + real hub; only the wire POST and the Keycloak mint are doubled.
+
+Red when reverted:
+  * hub back to ``resolve_owner_identity`` → ``test_unattended_gateway_call_uses_the_service_identity``
+  * binding check after the mint → ``test_missing_binding_mints_nothing``
+  * gateway rule / guard removed → ``test_gateway_policy_admits_the_service_identity_on_owner_targets_only``,
+    ``test_guard_refuses_a_service_identity_rule_without_a_target``
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from services.runtime.tools import http_gateway, mcp_client_hub, mcp_gateway_identity, mcp_wire
+from services.runtime.tools.mcp_client_hub import McpCallError
+
+from ._dwf_gate_support import bind_all
+from ._mcp_credentials_support import (  # noqa: F401 - pytest fixtures
+    HEADER,
+    OWNER,
+    PAT,
+    RUN,
+    SERVER,
+    TENANT,
+    cred_db,
+    vault,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+CHART = ROOT / "infra" / "helm" / "agentos-mcp-gateway"
+
+
+@pytest.fixture
+def wire(monkeypatch):
+    seen: list[dict] = []
+
+    async def _post_once(endpoint, body, headers, *, timeout_s):
+        seen.append(dict(headers))
+        return http_gateway.HttpFetchResult(
+            status_code=200, content_type="application/json",
+            body=json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": {
+                "structuredContent": {"items": []}, "content": []}}).encode())
+
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gw.svc.cluster.local:8080/mcp")
+    monkeypatch.setattr(mcp_wire, "_post_once", _post_once)
+    return seen
+
+
+@pytest.fixture
+def mint(monkeypatch):
+    calls: list[str] = []
+
+    def _bearer(tenant):
+        calls.append(tenant)
+        return "svc-jwt-" + tenant
+
+    monkeypatch.setattr(mcp_gateway_identity, "service_bearer", _bearer)
+    return calls
+
+
+async def _call(conn, vault, **kw):
+    args = dict(tenant_id=TENANT, server_key=SERVER, tool_name="search",
+                arguments={"q": "x"}, vault=vault, run_id=RUN, usage_id="s_search_a")
+    args.update(kw)
+    return await mcp_client_hub.call_tool(conn, **args)
+
+
+@pytest.mark.asyncio
+async def test_unattended_gateway_call_uses_the_service_identity(cred_db, vault, wire, mint):
+    bind_all(cred_db, vault)
+    outcome = await _call(cred_db, vault, principal_token=None)          # schedule/ticket
+    sent = wire[0]
+    assert sent["Authorization"] == f"Bearer svc-jwt-{TENANT}"
+    assert sent[HEADER] == PAT
+    assert sent[mcp_gateway_identity.ACTING_AS_HEADER] == OWNER
+    assert outcome.identity.kind == "owner" and outcome.identity.sub == OWNER
+    assert mint == [TENANT]
+    assert "svc-jwt" not in repr(outcome) and PAT not in repr(outcome)
+
+
+@pytest.mark.asyncio
+async def test_a_chat_run_never_forwards_the_requester_jwt_for_an_owner_call(
+        cred_db, vault, wire, mint):
+    bind_all(cred_db, vault)
+    await _call(cred_db, vault, principal_token="requester-jwt")
+    assert wire[0]["Authorization"] == f"Bearer svc-jwt-{TENANT}"
+    assert "requester-jwt" not in json.dumps(wire)
+
+
+@pytest.mark.asyncio
+async def test_missing_binding_mints_nothing(cred_db, vault, wire, mint):
+    with pytest.raises(McpCallError) as exc:
+        await _call(cred_db, vault, principal_token=None)
+    assert exc.value.reason == "auth" and "Tracker" in str(exc.value)
+    assert mint == [] and wire == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_mint_fails_closed_without_dialling(cred_db, vault, wire, monkeypatch):
+    from services.runtime import keycloak_client
+
+    class _Broken:
+        def get_token(self):
+            raise RuntimeError("no secret for runtime client agentos-runtime-fptshop")
+
+    monkeypatch.setattr(keycloak_client, "get_runtime_keycloak_client", lambda c: _Broken())
+    bind_all(cred_db, vault)
+    with pytest.raises(McpCallError) as exc:
+        await _call(cred_db, vault, principal_token=None)
+    assert exc.value.reason == "auth" and wire == []
+
+
+def test_acting_as_header_is_reserved_for_credential_headers():
+    from services.runtime.tools.mcp_credentials_resolve import RESERVED_HEADERS
+
+    assert mcp_gateway_identity.ACTING_AS_HEADER.lower() in RESERVED_HEADERS
+
+
+def _rules() -> list[str]:
+    values = yaml.safe_load((CHART / "values-local.yaml").read_text(encoding="utf-8"))
+    return values["agentgateway-standalone"]["config"]["mcp"]["policies"][
+        "mcpAuthorization"]["rules"]
+
+
+def test_gateway_policy_admits_the_service_identity_on_owner_targets_only():
+    service_rules = [r for r in _rules() if "agentos-runtime-" in r]
+    assert service_rules, "the unattended owner path has no gateway rule"
+    for rule in service_rules:
+        assert 'mcp.tool.target == "jira-confluence"' in rule
+        assert "inside" not in rule and "ssc" not in rule
+
+
+@pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
+def test_guard_refuses_a_service_identity_rule_without_a_target(tmp_path):
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml.safe_dump({"agentgateway-standalone": {"config": {"mcp": {
+        "policies": {"mcpAuthorization": {"rules": _rules() + [
+            'jwt.azp in ["agentos-runtime-fptshop"]']}}}}}}), encoding="utf-8")
+    base = ["helm", "template", "t", str(CHART), "-f", str(CHART / "values.yaml"),
+            "-f", str(CHART / "values-local.yaml")]
+    ok = subprocess.run(base, capture_output=True, text=True, timeout=120)
+    assert ok.returncode == 0, ok.stderr
+    refused = subprocess.run(base + ["-f", str(bad)], capture_output=True, text=True,
+                             timeout=120)
+    assert refused.returncode != 0 and "without naming a target" in refused.stderr

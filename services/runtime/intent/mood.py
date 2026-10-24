@@ -66,7 +66,7 @@ TEACH_MARKERS: tuple[str, ...] = (
 #: never a run (spec tax-reconciliation-onboarding R-1).
 STATUS_MARKERS: tuple[str, ...] = (
     "xong chua", "chua xong", "toi dau", "den dau", "sao roi", "tien do",
-    "trang thai", "buoc may",
+    "trang thai", "buoc may", "nao roi",
 )
 
 #: Folded CREATION verbs and the automation nouns they take as object: "tạo giúp chị
@@ -148,8 +148,10 @@ def asks_beyond_topic(text: str) -> bool:
     return _has_marker(_TOPIC_RE.sub(" ", _fold(text)))
 
 
-#: The Vietnamese "has it happened yet?" frame: "đã <verb> … chưa".
+#: The Vietnamese "has it happened yet?" frame: "đã <verb> … chưa", or a turn that
+#: ENDS on "chưa" (+ a closing particle): "… được duyệt chưa?", "… có chưa ạ?".
 _DONE_YET_RE = re.compile(r"\bda\b.*\bchua\b")
+_YET_END_RE = re.compile(r"\bchua(?:\s+(?:a|nhi|vay|ha|em|anh|chi|nhe))*$")
 
 
 def asks_status(text: str) -> bool:
@@ -158,6 +160,7 @@ def asks_status(text: str) -> bool:
 
     folded = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _fold(text)))
     return bool(_STATUS_RE.search(folded) or _DONE_YET_RE.search(folded)
+                or _YET_END_RE.search(folded.strip())
                 or _AT_STEP_RE.search(folded)
                 or (_RUN_NOUN_RE.search(folded) and is_question(text)))
 
@@ -174,8 +177,56 @@ def asks_how(text: str) -> bool:
     return not imperative_over_topic(text)
 
 
+#: Folded words that make a turn a REQUEST to have something done, anywhere in the
+#: turn ("… giúp em", "… hộ cái", "xin nghỉ …"). A closed class of Vietnamese request
+#: markers, not phrasings of any workflow.
+REQUEST_MARKERS: tuple[str, ...] = ("giup", "ho", "gium", "lam on", "nho", "xin")
+#: Closing particles that make a turn a request ONLY at its end ("… đi", "… nhé",
+#: "… giúp mình với"): mid-turn "với"/"đi" are a preposition/verb ("áp dụng với ai?").
+REQUEST_FINALS: tuple[str, ...] = ("nhe", "nha", "di", "voi")
+_TRAILING = r"(?:\s+(?:a|nhe|nha|nhi|nao|em|anh|chi|minh|tui|toi|ha))*$"
+_FINAL_RE = re.compile(r"\b(?:" + "|".join(REQUEST_FINALS) + r")" + _TRAILING)
+#: Folded verbs that OPEN a request for work beyond :data:`.grounding.WORK_VERBS`
+#: (chat shorthand and loan words: "check …", "kéo data …", "xuất file …").
+REQUEST_HEADS: tuple[str, ...] = (
+    "check", "ra soat", "soat", "keo", "lay", "tai", "load", "xuat", "ket xuat",
+    "tim", "search", "cap quyen", "mo quyen", "thu hoi", "reset", "huy", "day",
+)
+_REQUEST_HEAD_RE = re.compile(r"^(?:" + "|".join(re.escape(h) for h in REQUEST_HEADS) + r")\b")
+_REQUEST_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in REQUEST_MARKERS) + r")\b")
+
+
+#: Folded verbs whose OBJECT is information or courtesy, not work: "cho em hỏi … với",
+#: "giải thích giúp em …", "em chào anh nhé". A request marker next to one of these
+#: asks for an answer, so the turn is not a work request.
+INFO_VERBS: tuple[str, ...] = (
+    "hoi", "giai thich", "huong dan", "tu van", "thac mac", "chao", "cam on",
+)
+_INFO_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in INFO_VERBS) + r")\b")
+
+
+def has_request_marker(text: str) -> bool:
+    """``True`` when the turn carries a request particle (:data:`REQUEST_MARKERS`) and
+    no information/courtesy verb (:data:`INFO_VERBS`)."""
+    folded = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _fold(text))).strip()
+    marked = bool(_REQUEST_RE.search(folded) or _FINAL_RE.search(folded))
+    return marked and not _INFO_RE.search(folded)
+
+
+def asks_to_do(text: str) -> bool:
+    """``True`` when the turn REQUESTS work: opens with a work verb, or carries a
+    request marker (:data:`REQUEST_MARKERS`) and no information/courtesy verb
+    (:data:`INFO_VERBS`). Says nothing about WHICH work."""
+    from .grounding import leads_with_work_verb
+
+    if leads_with_work_verb(text) or _REQUEST_HEAD_RE.match(strip_leads(text)):
+        return True
+    return has_request_marker(text)
+
+
 __all__ = [
-    "AUTOMATION_NOUNS", "CREATE_VERBS", "IMPERATIVE_HEADS", "STATUS_MARKERS",
+    "AUTOMATION_NOUNS", "INFO_VERBS", "REQUEST_FINALS", "REQUEST_HEADS",
+    "REQUEST_MARKERS", "asks_to_do", "has_request_marker", "CREATE_VERBS", "IMPERATIVE_HEADS", "STATUS_MARKERS",
     "TEACH_MARKERS", "TOPIC_NOUNS", "asks_beyond_topic", "asks_how",
     "asks_status", "asks_to_teach", "imperative_over_topic", "leads_with_imperative",
     "strip_leads",

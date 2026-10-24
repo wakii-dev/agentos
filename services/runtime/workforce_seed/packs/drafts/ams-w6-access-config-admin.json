@@ -1,0 +1,1013 @@
+{
+  "_comment": [
+    "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
+    "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_ams_inc_17_1",
+    "workflow:wf_ams_inc_17_2",
+    "workflow:wf_ams_sr_05_1",
+    "workflow:wf_ams_sr_09_1",
+    "workflow:wf_ams_sr_10_1",
+    "workflow:wf_ams_sr_12_1",
+    "workflow:wf_ams_sr_17_1"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "get_user_access",
+        "grant_user_access"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Tailieu (thư viện tài liệu nội bộ)",
+      "server_key": "doc-library",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "create_warehouses",
+        "get_region",
+        "get_shop",
+        "upsert_shop"
+      ],
+      "delegation_level": "L3",
+      "display_name": "DSMS (danh mục shop/kho)",
+      "server_key": "dsms",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_approver",
+        "list_user_groups"
+      ],
+      "delegation_level": "L0",
+      "display_name": "ePayment",
+      "server_key": "epayment",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_user_permissions",
+        "grant_permission"
+      ],
+      "delegation_level": "L3",
+      "display_name": "IAM (phân quyền)",
+      "server_key": "iam",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "add_attachment",
+        "get_user_access",
+        "grant_user_access",
+        "jira_add_comment",
+        "jira_get_attachment",
+        "jira_get_issue"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
+      "server_key": "jira-confluence",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "classify_skus"
+      ],
+      "delegation_level": "L0",
+      "display_name": "MRP",
+      "server_key": "mrp",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_supplier_account"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Outside (cổng nhà cung cấp)",
+      "server_key": "outside",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "create_fim_ticket"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Uservices (ticket FIM)",
+      "server_key": "uservices",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "ams-w6-access-config-admin",
+  "pack_version": "0.1.0",
+  "requested_by": "TODO_AUTHOR",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 3,
+    "description": "Tạo shop/kho, IAM, Confluence/Jira, phân quyền NCC, khu vực, ePayment",
+    "display_name": "An Quản Trị TruyCậpCấuHình",
+    "owner_sub": "TODO_AUTHOR",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_ams_w6",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Epayment – Không tìm thấy Manager phê duyệt",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_approver",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:epayment.get_approver"
+                ],
+                "mcp": {
+                  "epayment": [
+                    "get_approver"
+                  ]
+                },
+                "proposed_skill_id": "sk_epayment_get_approver",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#1",
+            "title": "Tra ePayment: Phòng ban; Manager được định nghĩa",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s01_get_approver"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#2",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02_approval"
+            ],
+            "id": "s03_create_fim_ticket",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:uservices.create_fim_ticket"
+                ],
+                "mcp": {
+                  "uservices": [
+                    "create_fim_ticket"
+                  ]
+                },
+                "proposed_skill_id": "sk_uservices_create_fim_ticket",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#3",
+            "title": "Thực hiện: Ticket về FIM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_create_fim_ticket"
+            ],
+            "id": "s04_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#4",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_17_1"
+      },
+      "description": "Tenant theo template: long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_inc_17_1",
+      "name": "Epayment – Không tìm thấy Manager phê duyệt",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_list_user_groups",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:epayment.list_user_groups"
+                ],
+                "mcp": {
+                  "epayment": [
+                    "list_user_groups"
+                  ]
+                },
+                "proposed_skill_id": "sk_epayment_list_user_groups",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#1",
+            "title": "Tra ePayment: Group mail của user (FLC@)",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s01_list_user_groups"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#2",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02_approval"
+            ],
+            "id": "s03_create_fim_ticket",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:uservices.create_fim_ticket"
+                ],
+                "mcp": {
+                  "uservices": [
+                    "create_fim_ticket"
+                  ]
+                },
+                "proposed_skill_id": "sk_uservices_create_fim_ticket",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#3",
+            "title": "Thực hiện: Ticket về FIM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_create_fim_ticket"
+            ],
+            "id": "s04_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#4",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_17_2"
+      },
+      "description": "Tenant theo template: long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_inc_17_2",
+      "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Tạo kho và shop",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_jira_get_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_get_issue — tách bước hoặc dùng định nghĩa gộp",
+              "attachment_id": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s01_jira_get_attachment"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#2",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02_approval"
+            ],
+            "id": "s03_action",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "action:thực hiện"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_action_ad69617a",
+                "skill_type": "action"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#3",
+            "title": "Thực hiện: Tenant Long Châu → [ShopWarehouse] Kho cửa hàng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_action"
+            ],
+            "id": "s04_get_shop",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:dsms.get_shop",
+                  "mcp:dsms.upsert_shop"
+                ],
+                "mcp": {
+                  "dsms": [
+                    "get_shop",
+                    "upsert_shop"
+                  ]
+                },
+                "proposed_skill_id": "sk_dsms_get_shop",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4",
+            "title": "Thực hiện: Mã shop; các trường cần cập nhật",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_get_shop"
+            ],
+            "id": "s05_get_shop",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:dsms.get_shop",
+                  "mcp:dsms.upsert_shop"
+                ],
+                "mcp": {
+                  "dsms": [
+                    "get_shop",
+                    "upsert_shop"
+                  ]
+                },
+                "proposed_skill_id": "sk_dsms_get_shop",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5",
+            "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_get_shop"
+            ],
+            "id": "s06_create_warehouses",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:dsms.create_warehouses"
+                ],
+                "mcp": {
+                  "dsms": [
+                    "create_warehouses"
+                  ]
+                },
+                "proposed_skill_id": "sk_dsms_create_warehouses",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6",
+            "title": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06_create_warehouses"
+            ],
+            "id": "s07_action",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "action:thực hiện"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_action_ad69617a",
+                "skill_type": "action"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7",
+            "title": "Thực hiện: Ảnh shop đã tạo",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07_action"
+            ],
+            "id": "s08_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_05_1"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_sr_05_1",
+      "name": "Tạo kho và shop",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Phân quyền IAM",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_user_permissions",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:iam.get_user_permissions"
+                ],
+                "mcp": {
+                  "iam": [
+                    "get_user_permissions"
+                  ]
+                },
+                "proposed_skill_id": "sk_iam_get_user_permissions",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "Tra IAM: Permission, role hiện tại của user",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s01_get_user_permissions"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+              "summary": "Lấy duyệt: Confirm trưởng bộ phận/owner hệ thống"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2",
+            "title": "Lấy duyệt: Confirm trưởng bộ phận/owner hệ thống",
+            "type": "approval"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "degrade_when_skipped": {
+              "reason": "TODO_AUTHOR: một câu cho người dùng khi bước người làm bị bỏ qua"
+            },
+            "depends_on": [
+              "s02_approval"
+            ],
+            "guard": "TODO_AUTHOR",
+            "id": "s03_human_task",
+            "payload": {
+              "approver_hint": "Người thực hiện (hệ thống chuẩn bị dữ liệu)",
+              "summary": "Thực hiện: Tài liệu phân quyền"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#3",
+            "title": "Thực hiện: Tài liệu phân quyền",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_human_task"
+            ],
+            "id": "s04_grant_permission",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:iam.grant_permission"
+                ],
+                "mcp": {
+                  "iam": [
+                    "grant_permission"
+                  ]
+                },
+                "proposed_skill_id": "sk_iam_grant_permission",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#4",
+            "title": "Thực hiện: Phân quyền user trên IAM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_grant_permission"
+            ],
+            "id": "s05_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_09_1"
+      },
+      "description": "Tenant theo template: long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_sr_09_1",
+      "name": "Phân quyền IAM",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Phân quyền Confluence, Jira, tailieu",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#1",
+            "title": "Tra Jira/conflu/Tailieu: User, link, space, project",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_jira_get_issue"
+            ],
+            "id": "s02_get_user_access",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:jira-confluence.get_user_access",
+                  "mcp:doc-library.get_user_access"
+                ],
+                "mcp": {
+                  "doc-library": [
+                    "get_user_access"
+                  ],
+                  "jira-confluence": [
+                    "get_user_access"
+                  ]
+                },
+                "proposed_skill_id": "sk_jira_confluence_get_user_access",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s02_get_user_access"
+            ],
+            "guard": "True",
+            "id": "s03_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#3",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_approval"
+            ],
+            "id": "s04_grant_user_access",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:jira-confluence.grant_user_access",
+                  "mcp:doc-library.grant_user_access"
+                ],
+                "mcp": {
+                  "doc-library": [
+                    "grant_user_access"
+                  ],
+                  "jira-confluence": [
+                    "grant_user_access"
+                  ]
+                },
+                "proposed_skill_id": "sk_jira_confluence_grant_user_access",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4",
+            "title": "Thực hiện: Group; Space/Project",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_grant_user_access"
+            ],
+            "id": "s05_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_10_1"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_sr_10_1",
+      "name": "Phân quyền Confluence, Jira, tailieu",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_supplier_account",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:outside.get_supplier_account"
+                ],
+                "mcp": {
+                  "outside": [
+                    "get_supplier_account"
+                  ]
+                },
+                "proposed_skill_id": "sk_outside_get_supplier_account",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#1",
+            "title": "Tra Outside: Account NCC; nhóm quyền; ngành/loại/nhãn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_supplier_account"
+            ],
+            "id": "s02_classify_skus",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:mrp.classify_skus"
+                ],
+                "mcp": {
+                  "mrp": [
+                    "classify_skus"
+                  ]
+                },
+                "proposed_skill_id": "sk_mrp_classify_skus",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#2",
+            "title": "Tra MRP: Ngành, loại, nhãn của SKU trong PO",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_classify_skus"
+            ],
+            "id": "s03_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_12_1"
+      },
+      "description": "Tenant theo template: fptshop.",
+      "domain": "ams",
+      "id": "wf_ams_sr_12_1",
+      "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Hỗ trợ thay đổi khu vực",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_region",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:dsms.get_region"
+                ],
+                "mcp": {
+                  "dsms": [
+                    "get_region"
+                  ]
+                },
+                "proposed_skill_id": "sk_dsms_get_region",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#1",
+            "title": "Tra DSMS: Khu vực; tỉnh thành của shop",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_region"
+            ],
+            "id": "s02_add_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_add_comment — tách bước hoặc dùng định nghĩa gộp",
+              "artifact_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR",
+              "mime_type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_17_1"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_sr_17_1",
+      "name": "Hỗ trợ thay đổi khu vực",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

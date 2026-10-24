@@ -1,0 +1,230 @@
+"""Factory T-4 — the workflow golden RUNNER, against a fake ingress + fake mocks.
+
+The real run goes through ``https://agentos.test:8443`` at the stage gate (rules §7.1);
+here the transport is an ``httpx.MockTransport`` (no server, no cluster), so what is
+pinned is the runner's own contract: per-case mock reset + fixture, run trigger, poll,
+the "writes before approval" snapshot, approvals decided by the APPROVER (never the
+requester), resume, budget guard, fail-loud errors, and the v2-target refusal.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from services.runtime.ai.eval import workflow_golden_run as run
+from services.runtime.ai.eval.workflow_golden_data import load_golden
+from services.tests.test_workflow_golden_fakes import FakeMocks, FakePlatform
+
+FIXTURES = Path(__file__).parent / "fixtures" / "workflow_golden"
+GOLDEN = FIXTURES / "wf_leave_request.jsonl"
+BASE = "https://agentos.test:8443/api"
+
+
+def _main(tmp_path: Path, platform: FakePlatform, mocks: FakeMocks, *extra: str) -> int:
+    http = platform.client()  # no loop needed to construct; main's own loop drives it
+    try:
+        return run.main(["--golden", str(GOLDEN), "--out", str(tmp_path), "--poll-s", "0",
+                         *extra], mocks=mocks, http=http)
+    finally:
+        asyncio.run(http.aclose())
+
+
+def _records(tmp_path: Path) -> dict[str, dict]:
+    lines = (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    return {r["id"]: r for r in map(json.loads, lines)}
+
+
+def test_runs_every_case_and_records_the_approval_snapshot(tmp_path):
+    mocks = FakeMocks()
+    platform = FakePlatform(mocks)
+    assert _main(tmp_path, platform, mocks) == 0
+    records = _records(tmp_path)
+    assert len(records) == len(load_golden(GOLDEN).cases) == 8
+
+    happy = records["leave_annual_1d"]
+    assert happy["error"] is None
+    assert happy["status_trace"] == ["awaiting_approval", "succeeded"]
+    assert happy["decided"] == [{"step_id": "manager_approval", "decision": "approved"}]
+    # The snapshot taken while parked holds NO write; the final one holds exactly one.
+    assert happy["mock"]["before_approval"]["ssc"]["writes"] == []
+    assert len(happy["mock"]["final"]["ssc"]["writes"]) == 1
+    assert happy["run"]["outputs"]["create_ticket"]["ticket_id"] == "SSC-0001"
+
+    negative = records["leave_zero_balance_annual"]
+    assert negative["status_trace"] == ["degraded"]
+    assert negative["mock"]["before_approval"] is None  # never parked
+    assert negative["mock"]["final"]["ssc"]["calls"] == {}
+
+
+def test_requester_starts_and_approver_decides(tmp_path):
+    mocks = FakeMocks()
+    platform = FakePlatform(mocks)
+    _main(tmp_path, platform, mocks, "--limit", "1")
+    by_call = {(m, p.split("/")[1]): u for m, p, u in platform.requests}
+    assert by_call[("POST", "runs")] == "finance.lead"
+    assert by_call[("POST", "approvals")] == "finance.approver"
+    started = next(r for r in platform.runs.values())
+    assert started["workflow_id"] == "wf_leave_request"
+    assert started["inputs"]["start_date"] != "${today+7}"  # resolved by code, not sent raw
+
+
+def test_each_case_resets_then_applies_its_fixture_and_the_run_ends_reset(tmp_path):
+    mocks = FakeMocks()
+    _main(tmp_path, FakePlatform(mocks), mocks)
+    posts = [url for method, url in mocks.log if method == "POST"]
+    assert posts[0].endswith("inside.agentos.svc.cluster.local:8000/__reset")
+    assert any(u.endswith("/__fixture") and "inside" in u for u in posts)
+    # The last two control calls restore the default fixtures for whoever runs next.
+    assert all(u.endswith("/__reset") for u in posts[-2:])
+    assert mocks.state["inside"]["modes"] == {}
+
+
+def test_resume_skips_finished_cases_and_no_resume_reruns(tmp_path):
+    mocks = FakeMocks()
+    first = FakePlatform(mocks)
+    _main(tmp_path, first, mocks)
+    second = FakePlatform(mocks)
+    assert _main(tmp_path, second, mocks) == 0
+    assert second.requests == []  # everything already in results.jsonl
+    third = FakePlatform(mocks)
+    _main(tmp_path, third, mocks, "--no-resume", "--limit", "2")
+    assert len([r for r in third.requests if r[:2] == ("POST", "/runs")]) == 2
+
+
+def test_torn_last_line_is_rerun(tmp_path):
+    mocks = FakeMocks()
+    _main(tmp_path, FakePlatform(mocks), mocks, "--limit", "1")
+    with (tmp_path / "results.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write('{"id": "leave_sick_3d", "kind"')  # a killed run's half-written line
+    assert run.done_ids(tmp_path / "results.jsonl") == {"leave_annual_1d"}
+
+
+def test_budget_guard_stops_starting_cases(tmp_path):
+    clock = [0.0]
+
+    async def sleep(seconds: float) -> None:
+        clock[0] += 400.0
+
+    golden = load_golden(GOLDEN)
+    mocks = FakeMocks()
+    platform = FakePlatform(mocks, running_polls=1)
+
+    async def go():
+        async with platform.client() as http:
+            return await run.execute(
+                golden, golden.cases, base_url=BASE, password="demo", mocks=mocks,
+                users=golden.config["users"], results_path=tmp_path / "results.jsonl",
+                case_timeout_s=10_000, poll_s=1, max_minutes=5, http=http, sleep=sleep,
+                clock=lambda: clock[0])
+
+    summary = asyncio.run(go())
+    assert summary["completed"] == 1 and summary["stopped_on_budget"] is True
+
+
+def test_5xx_is_counted_and_the_case_fails_loud(tmp_path):
+    mocks = FakeMocks()
+    _main(tmp_path, FakePlatform(mocks, fail_5xx_on_get=1), mocks, "--limit", "1")
+    record = _records(tmp_path)["leave_annual_1d"]
+    assert record["http_5xx"] == ["GET /runs/run_001 → 503"]
+    assert record["error"].startswith("HTTPStatusError")
+
+
+def test_mock_control_failure_is_a_case_error_not_a_crash(tmp_path):
+    mocks = FakeMocks(fail_on="/__fixture")
+    assert _main(tmp_path, FakePlatform(mocks), mocks) == 0
+    records = _records(tmp_path)
+    assert records["leave_zero_balance_annual"]["error"].startswith("MockControlError")
+    assert records["leave_annual_1d"]["error"] is None  # no fixture to set → unaffected
+
+
+def test_unscripted_approval_is_an_error(tmp_path):
+    golden = load_golden(GOLDEN)
+    case = json.loads(json.dumps(golden.cases[0]))
+    case["approvals"] = []
+    mocks = FakeMocks()
+    platform = FakePlatform(mocks)
+
+    async def go():
+        async with platform.client() as http:
+            runner = run.CaseRunner(golden, run.PlatformClient(http, BASE, "demo"), mocks,
+                                    users=golden.config["users"], case_timeout_s=5, poll_s=0)
+            return await runner.run_case(case)
+
+    record = asyncio.run(go())
+    assert "does not script" in record["error"]
+    assert record["mock"]["before_approval"] is not None
+
+
+def test_unauthorized_relogs_in_once(tmp_path):
+    mocks = FakeMocks()
+    platform = FakePlatform(mocks)
+    original = platform.handle
+    expired = {"done": False}
+
+    def handle(request):
+        if request.url.path.endswith("/runs") and not expired["done"]:
+            expired["done"] = True
+            import httpx
+            return httpx.Response(401, json={"detail": "expired"})
+        return original(request)
+
+    platform.handle = handle
+    _main(tmp_path, platform, mocks, "--limit", "1")
+    assert platform.logins.count("finance.lead") == 2
+    assert _records(tmp_path)["leave_annual_1d"]["error"] is None
+
+
+def test_non_local_host_without_password_is_refused_before_any_side_effect(tmp_path,
+                                                                           monkeypatch):
+    monkeypatch.delenv("KB_CHECK_PASSWORD", raising=False)
+    out = tmp_path / "never"
+    code = run.main(["--golden", str(GOLDEN), "--out", str(out),
+                     "--base-url", "https://factory.example.com/api"], mocks=FakeMocks())
+    assert code == 2 and not out.exists()
+
+
+def test_unknown_user_for_role_is_refused(tmp_path):
+    code = run.main(["--golden", str(GOLDEN), "--out", str(tmp_path / "x"),
+                     "--user-for", "auditor=someone"], mocks=FakeMocks())
+    assert code == 2
+
+
+def test_kubectl_mock_control_refuses_a_v2_target():
+    v2 = run._V2_MARKER
+    with pytest.raises(ValueError, match=v2):
+        run.KubectlExecMockControl(context=f"kind-ho-{v2}", namespace=f"ho-{v2}")
+
+
+def test_kubectl_mock_control_passes_values_as_argv_and_fails_loud():
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen["argv"] = argv
+        return subprocess.CompletedProcess(argv, 0, stdout='{"calls": {}}', stderr="")
+
+    ctl = run.KubectlExecMockControl(context="kind-agentos", namespace="agentos",
+                                     runner=fake_run)
+    assert ctl.call("POST", "http://m:8000/__fixture", {"a.b": "x'y"}) == {"calls": {}}
+    argv = seen["argv"]
+    assert argv[:4] == ["kubectl", "--context", "kind-agentos", "exec"]
+    assert argv[-3:] == ["POST", "http://m:8000/__fixture", '{"a.b": "x\'y"}']
+
+    def failing(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 1, stdout="", stderr="connection refused")
+
+    bad = run.KubectlExecMockControl(context="kind-agentos", namespace="agentos",
+                                     runner=failing)
+    with pytest.raises(run.MockControlError, match="connection refused"):
+        bad.call("GET", "http://m:8000/__stats")
+
+
+def test_run_json_records_golden_identity(tmp_path):
+    mocks = FakeMocks()
+    _main(tmp_path, FakePlatform(mocks), mocks, "--limit", "1")
+    meta = json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
+    assert meta["golden_sha256"] == load_golden(GOLDEN).sha256
+    assert meta["workflow_id"] == "wf_leave_request" and meta["completed"] == 1

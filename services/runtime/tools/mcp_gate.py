@@ -39,7 +39,9 @@ How a step's level is resolved
 * a ``fetch`` skill calling a tool the catalog marks ``write`` is refused outright: the
   read side cannot carry a write (R-1, ADR-0073).
 * level: the catalog's declared level; with no catalog a read is L0 (OQ-6) and a write
-  the action floor L3. Then ``mcp_policy.effective_level`` (write ⇒ ``max(tool, L3)``).
+  the action floor L3. Then ``mcp_policy.effective_level`` (THE level function: a
+  destructive write ⇒ ``max(tool, L3)``; a catalog row whose annotations mark it
+  non-destructive keeps its declared level).
 * a step compiled from a skill also passes ``binding.check_mcp_tool_delegation``.
 
 All refusals are ``ValueError`` subclasses whose message starts with a stable
@@ -59,6 +61,7 @@ from .mcp_policy import (
     effective_level,
     requires_approval,
 )
+from .mcp_catalog_levels import is_destructive
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_gate")
@@ -163,13 +166,15 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
             declared = str(decl["delegation_level"])
         else:
             declared = READ_DEFAULT_LEVEL if effects == "read" else ACTION_FLOOR_LEVEL
+        # No catalog row (static / pack lookup without hints) ⇒ destructive (strict).
+        destructive = bool(decl.get("destructive", True)) if decl else True
         skill_type = origin.get("skill_type")
         if skill_type:
             refusal = check_mcp_tool_delegation(
-                str(skill_type), effects=effects, tool_level=declared)
+                str(skill_type), effects=effects, tool_level=declared, destructive=destructive)
             if refusal:
                 raise McpGateError(ERR_BINDING, f"step {step_id!r}: {refusal}")
-        levels[step_id] = effective_level(declared, effects=effects)
+        levels[step_id] = effective_level(declared, effects=effects, destructive=destructive)
     return levels
 
 
@@ -242,14 +247,15 @@ def db_tool_lookup(cur, tenant_id: str | None) -> ToolLookup:
         if not state["exists"]:
             return None
         cur.execute(
-            f"SELECT effects, delegation_level FROM {TABLE_SERVER_TOOLS} "
+            f"SELECT effects, delegation_level, annotations FROM {TABLE_SERVER_TOOLS} "
             "WHERE tenant_id = %s AND server_key = %s AND tool_name = %s AND enabled",
             (tenant_id, server, tool))
         row = cur.fetchone()
         if row is None:
             return None
         return {"effects": _cell(row, "effects", 0),
-                "delegation_level": _cell(row, "delegation_level", 1)}
+                "delegation_level": _cell(row, "delegation_level", 1),
+                "destructive": is_destructive(_cell(row, "annotations", 2))}
 
     return lookup
 

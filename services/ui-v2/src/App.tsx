@@ -9,6 +9,7 @@ import { WorkflowDetailPage } from "@/pages/WorkflowDetail";
 import { RunResultPage } from "@/pages/RunResult";
 import { RunsPage } from "@/pages/Runs";
 import { SessionsPage } from "@/pages/Sessions";
+import { MyConnectionsPage } from "@/pages/MyConnections";
 import { TeamCreatePage } from "@/pages/TeamCreate";
 import { TeachWorkflowPage } from "@/pages/TeachWorkflow";
 import { ActivatedWorkflowDetailPage } from "@/pages/ActivatedWorkflowDetail";
@@ -39,6 +40,7 @@ import { AdminTenantsPage } from "@/pages/admin/AdminTenants";
 import { AdminDomainsPage } from "@/pages/admin/AdminDomains";
 import { AdminSettingsPage } from "@/pages/admin/AdminSettings";
 import { AdminMcpServersPage } from "@/pages/admin/AdminMcpServers";
+import { AdminCapabilitiesPage } from "@/pages/admin/AdminCapabilities";
 
 /** Chặn truy cập khi chưa đăng nhập (auth default-DENY — spec R-8). */
 /** O-7: link cũ `/teams/...` → đường mới, giữ nguyên mã trong URL. */
@@ -73,6 +75,8 @@ export default function App() {
       <Route path="/kb-admin" element={<RequireAuth><KbAdminPage /></RequireAuth>} />
       <Route path="/content-safety" element={<RequireAuth><GuardAdminPage /></RequireAuth>} />
       <Route path="/sessions" element={<RequireAuth><SessionsPage /></RequireAuth>} />
+      {/* Kết nối của tôi (mcp-enabler T-7): mã truy cập cá nhân cho hệ thống skill_owner_secret. */}
+      <Route path="/my-connections" element={<RequireAuth><MyConnectionsPage /></RequireAuth>} />
       {/* Dạy việc (v3-teach-byot O-1/O-2): hội thoại là bề mặt chính, wizard là biểu mẫu
           dự phòng trên CÙNG phiên. Segment tĩnh "new"/"drafts" thắng "/workflows/:id". */}
       <Route path="/workflows/new" element={<RequireAuth><TeachWorkflowPage /></RequireAuth>} />
@@ -112,6 +116,8 @@ export default function App() {
       <Route path="/admin/settings" element={<RequireAuth><AdminSettingsPage /></RequireAuth>} />
       {/* Kết nối hệ thống (mcp-enablement R-12): máy chủ + công cụ MCP, quyền mcp.admin. */}
       <Route path="/admin/mcp-servers" element={<RequireAuth><AdminMcpServersPage /></RequireAuth>} />
+      {/* Năng lực & thẻ mô tả (capability-registry T-4b/R-3): quyền capabilities.admin. */}
+      <Route path="/admin/capabilities" element={<RequireAuth><AdminCapabilitiesPage /></RequireAuth>} />
       <Route path="*" element={<Navigate to="/workflows" replace />} />
     </Routes>
   );

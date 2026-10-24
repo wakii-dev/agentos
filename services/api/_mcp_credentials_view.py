@@ -1,0 +1,226 @@
+"""Read models + error mapping for ``routes_mcp_credentials`` (mcp-enabler T-7, R-6/R-7/R-11).
+
+Split from the router (code-health §6.2, routes ≤ 400 LOC). Nothing here decides
+readiness on its own: the per-usage verdict is ``mcp_credentials_resolve
+.missing_credentials`` — the ONE rule the run-time hub and the publish gate also ask —
+and this module only lays it out per usage / per workflow for the Portal.
+
+No function here reads or returns a secret or a vault reference: credential rows are
+the metadata ``mcp_credentials.list_credentials`` returns (``_META_COLS``).
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from .errors import workflow_problem
+
+#: Version of the consent sentence the owner accepts before a PAT is stored (R-6). The
+#: Portal sends the version it SHOWED; a different one is refused (stale screen).
+CONSENT_TEXT_VERSION = "mcp-owner-consent-v1"
+CONSENT_TEXT = (
+    "Tôi cho phép nhân viên số của tôi dùng mã truy cập này để gọi hệ thống {server} "
+    "thay tôi, chỉ trong các bước tôi gắn kết nối. Tôi có thể thu hồi bất cứ lúc nào; "
+    "mọi lượt dùng đều được ghi nhật ký."
+)
+
+_PHASE = {"scope": "mcp_credentials", "phase": "connections",
+          "phase_label": "Kết nối của tôi", "phase_label_en": "My connections"}
+
+#: ``CredentialRefused.code`` → canonical problem code. Unknown codes stay 422.
+_REFUSAL_CODE = {
+    "forbidden": "PERMISSION_DENIED",
+    "not_owner_credential": "PERMISSION_DENIED",
+    "unknown_workflow": "WORKFLOW_NOT_FOUND",
+    "credential_revoked": "RESOURCE_CONFLICT",
+    "credential_not_active": "RESOURCE_CONFLICT",
+}
+
+
+def refusal_problem(exc) -> Exception:
+    """A refused credential write (``CredentialRefused``) → canonical problem. The
+    message is the writer's Vietnamese sentence (it never carries a secret)."""
+    message = str(exc).split(": ", 1)[-1]
+    return workflow_problem(
+        _REFUSAL_CODE.get(exc.code, "VALIDATION_ERROR"), detail=message,
+        detail_en=f"Credential request refused: {exc.code}",
+        resolution="Kiểm tra lại kết nối, hạn dùng và quyền của bạn rồi thử lại.",
+        resolution_en="Check the connection, its expiry and your rights, then retry.",
+        step_name="Kết nối của tôi", step_name_en="My connections",
+        field=exc.code, **_PHASE)
+
+
+def unavailable_problem(exc) -> Exception:
+    """The server is not set up to receive an owner credential (no header declared)."""
+    return workflow_problem(
+        "CONFIGURATION_REQUIRED", detail=str(exc),
+        detail_en=f"MCP server not configured for owner credentials ({exc.reason}).",
+        resolution="Nhờ quản trị khai header nhận thông tin xác thực cho máy chủ này.",
+        resolution_en="Ask an admin to declare the credential header of this server.",
+        step_name="Kết nối của tôi", step_name_en="My connections",
+        field=exc.reason, **_PHASE)
+
+
+def input_problem(field: str, detail: str) -> Exception:
+    """A missing/invalid request field — raised by the route itself so the 422 body never
+    echoes the request (FastAPI's validation error would include the PAT as ``input``)."""
+    return workflow_problem(
+        "VALIDATION_ERROR", detail=detail, detail_en=f"Invalid field: {field}",
+        resolution="Điền đủ thông tin rồi gửi lại.", resolution_en="Fill in the form again.",
+        step_name="Kết nối của tôi", step_name_en="My connections", field=field, **_PHASE)
+
+
+def iso(value: Any) -> Any:
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+def credential_out(row: dict) -> dict[str, Any]:
+    """The wire shape of one credential: metadata only, ISO timestamps."""
+    keys = ("id", "tenant_id", "owner_sub", "server_key", "label", "status", "expires_at",
+            "consent_at", "consent_text_version", "rotation_reminded_at", "created_by",
+            "created_at", "updated_at", "revoked_at", "revoked_by")
+    return {k: iso(row.get(k)) for k in keys}
+
+
+def owner_secret_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
+    """``{server_key: {server_key, display_name, enabled}}`` of the tenant's
+    ``skill_owner_secret`` servers — the only ones a person registers a PAT for."""
+    from ..runtime.tools.mcp_credentials_resolve import STRATEGY
+    from ..runtime.tools.mcp_schema_ddl import TABLE_SERVERS
+
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT server_key, display_name, enabled FROM {TABLE_SERVERS} "
+                    "WHERE tenant_id = %s AND token_strategy = %s ORDER BY server_key",
+                    (tenant_id, STRATEGY))
+        rows = [dict(r) for r in cur.fetchall()]
+    return {r["server_key"]: {"server_key": r["server_key"],
+                              "display_name": r["display_name"] or r["server_key"],
+                              "enabled": bool(r["enabled"])} for r in rows}
+
+
+def workflow_row(conn, *, tenant_id: str | None, workflow_id: str) -> dict | None:
+    """The workflow + its effective owner (worker owner, else workflow owner — the
+    writers' rule) + the definition the gate reads (current version, else draft).
+    ``tenant_id=None`` = admin oversight (no tenant predicate)."""
+    sql = ("SELECT w.id, w.tenant_id, w.name, w.worker_id, "
+           "COALESCE(NULLIF(wk.owner_sub, ''), NULLIF(w.owner_sub, '')) AS owner, "
+           "COALESCE(v.definition_json, w.definition_json) AS definition "
+           "FROM workflows w LEFT JOIN workers wk ON wk.worker_id = w.worker_id "
+           "LEFT JOIN workflow_versions v ON v.id = w.current_version_id WHERE w.id = %s")
+    params: tuple = (workflow_id,)
+    if tenant_id is not None:
+        sql += " AND w.tenant_id = %s"
+        params = (workflow_id, tenant_id)
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
+        row = cur.fetchone()
+    return dict(row) if row is not None else None
+
+
+def _bindings(conn, *, tenant_id: str, workflow_id: str) -> dict[tuple[str, str], dict]:
+    from ..runtime.tools.mcp_credentials_ddl import TABLE_BINDINGS
+
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT usage_id, server_key, credential_id, status, bound_by, bound_at "
+                    f"FROM {TABLE_BINDINGS} WHERE tenant_id = %s AND workflow_id = %s",
+                    (tenant_id, workflow_id))
+        return {(r["usage_id"], r["server_key"]): dict(r) for r in cur.fetchall()}
+
+
+def workflow_readiness(conn, wf: dict, *, servers: dict[str, dict],
+                       show_ids: bool) -> dict[str, Any]:
+    """Per-usage state of every owner-credential usage of one workflow.
+
+    ``status`` is ``"ready"`` or one of ``USAGE_REASONS`` — exactly what
+    ``missing_credentials`` says. ``credential_id`` is shown to the owner/admin only.
+    """
+    from ..runtime.tools.mcp_credentials_resolve import definition_usages, missing_credentials
+
+    definition = wf.get("definition") or {}
+    tenant_id = wf["tenant_id"]
+    missing = {(m["usage_id"], m["server_key"]): m for m in missing_credentials(
+        conn, tenant_id=tenant_id, workflow_id=wf["id"], definition=definition)}
+    bound = _bindings(conn, tenant_id=tenant_id, workflow_id=wf["id"])
+    usages: list[dict[str, Any]] = []
+    for usage in definition_usages(definition):
+        key = (usage["usage_id"], usage["server_key"])
+        if usage["server_key"] not in servers:
+            continue
+        gap = missing.get(key)
+        binding = bound.get(key) or {}
+        active = binding.get("status") == "active"
+        usages.append({
+            "usage_id": usage["usage_id"], "server_key": usage["server_key"],
+            "server_name": servers[usage["server_key"]]["display_name"],
+            "skill_id": usage.get("skill_id"),
+            "status": gap["reason"] if gap else "ready",
+            "message": gap["message"] if gap else None,
+            "credential_id": binding.get("credential_id") if (show_ids and active) else None,
+            "bound_at": iso(binding.get("bound_at")) if active else None,
+        })
+    return {"workflow_id": wf["id"], "workflow_name": wf.get("name") or wf["id"],
+            "worker_id": wf.get("worker_id"), "owner_sub": wf.get("owner"),
+            "ready": all(u["status"] == "ready" for u in usages), "usages": usages}
+
+
+def worker_workflows(conn, *, tenant_id: str, worker_id: str) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM workflows WHERE tenant_id = %s AND worker_id = %s "
+                    "ORDER BY id", (tenant_id, worker_id))
+        ids = [r["id"] for r in cur.fetchall()]
+    rows = [workflow_row(conn, tenant_id=tenant_id, workflow_id=i) for i in ids]
+    return [r for r in rows if r is not None]
+
+
+def worker_row(conn, *, tenant_id: str | None, worker_id: str) -> dict | None:
+    sql = "SELECT worker_id, tenant_id, display_name, owner_sub FROM workers WHERE worker_id = %s"
+    params: tuple = (worker_id,)
+    if tenant_id is not None:
+        sql += " AND tenant_id = %s"
+        params = (worker_id, tenant_id)
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
+        row = cur.fetchone()
+    return dict(row) if row is not None else None
+
+
+def credential_workflows(conn, *, tenant_id: str, credential_id: str) -> list[str]:
+    """Workflows with an ACTIVE binding on this credential — read BEFORE a revoke, so the
+    revoke can re-sync (disarm) exactly their triggers afterwards."""
+    from ..runtime.tools.mcp_credentials_ddl import TABLE_BINDINGS
+
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT DISTINCT workflow_id FROM {TABLE_BINDINGS} WHERE tenant_id = %s "
+                    "AND credential_id = %s AND status = 'active' ORDER BY workflow_id",
+                    (tenant_id, credential_id))
+        return [r["workflow_id"] for r in cur.fetchall()]
+
+
+def resync_after_binding(store, workflow_ids) -> None:
+    """After a bind / bulk bind / unbind COMMIT: re-arm (or disarm) the workflows'
+    triggers now, through the ONE arming path (``triggers.arming.resync_triggers`` —
+    a trigger is its own usage, so binding it is what lets it arm). Never raises; a
+    workflow without triggers costs one query and no Temporal connection."""
+    from ..runtime.triggers.arming import resync_triggers
+
+    ids = list(dict.fromkeys(i for i in workflow_ids if i))
+    if ids:
+        resync_triggers(store, ids)
+
+
+__all__ = [
+    "CONSENT_TEXT",
+    "CONSENT_TEXT_VERSION",
+    "credential_out",
+    "credential_workflows",
+    "input_problem",
+    "iso",
+    "owner_secret_servers",
+    "refusal_problem",
+    "resync_after_binding",
+    "unavailable_problem",
+    "worker_row",
+    "worker_workflows",
+    "workflow_readiness",
+    "workflow_row",
+]

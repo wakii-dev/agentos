@@ -628,6 +628,13 @@ export type WorkerPackDelegationLevel = "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
  */
 export type WorkerPackDeployment = WorkerPackDeploymentTenant | WorkerPackDeploymentHoShared;
 /**
+ * One credential header name, e.g. X-Jira-Token. A name, never a value.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackCredentialHeader".
+ */
+export type WorkerPackCredentialHeader = string;
+/**
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "WorkerPackTrigger".
  */
@@ -2513,7 +2520,7 @@ export interface WorkerPackV2 {
   built_by?: string;
   _comment?: WorkerPackComment;
   worker: WorkerPackWorker;
-  mcp_servers?: WorkerPackMcpServer[];
+  mcp_servers?: WorkerPackV2McpServer[];
   manager_overrides?: WorkerPackManagerOverride[];
   /**
    * @minItems 1
@@ -2538,6 +2545,32 @@ export interface WorkerPackDeploymentHoShared {
    * @minItems 1
    */
   tenants: [string, ...string[]];
+}
+/**
+ * An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackV2McpServer".
+ */
+export interface WorkerPackV2McpServer {
+  server_key: WorkerPackSlug;
+  display_name?: string;
+  token_strategy?: WorkerPackTokenStrategy;
+  delegation_level?: WorkerPackDelegationLevel;
+  timeout_s?: number;
+  allow_tools?: string[];
+  tools?: WorkerPackMcpTool[];
+  /**
+   * Header names that receive the owner's secret. Mirrors services/runtime/tools/mcp_credentials_resolve.py::credential_header_rules (pattern + max); the reserved-name check stays in check_credential_headers, which the seed writer calls.
+   *
+   * @minItems 1
+   * @maxItems 4
+   */
+  credential_headers?:
+    | [WorkerPackCredentialHeader]
+    | [WorkerPackCredentialHeader, WorkerPackCredentialHeader]
+    | [WorkerPackCredentialHeader, WorkerPackCredentialHeader, WorkerPackCredentialHeader]
+    | [WorkerPackCredentialHeader, WorkerPackCredentialHeader, WorkerPackCredentialHeader, WorkerPackCredentialHeader];
 }
 /**
  * One workflow of a v2 worker pack. Seeded idempotently by its definition hash, all workflows of the pack in one transaction.
@@ -2731,7 +2764,7 @@ export interface WorkerPackLibrary {
   requested_by?: string;
   built_by?: string;
   _comment?: WorkerPackComment;
-  mcp_servers?: WorkerPackMcpServer[];
+  mcp_servers?: WorkerPackV2McpServer[];
   /**
    * @minItems 1
    */

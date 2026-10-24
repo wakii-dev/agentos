@@ -174,6 +174,14 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("mcp.invoke", _AUTHORING_GROUP, "Gọi MCP (catalog + rpc)"),
     # routes_mcp_servers.py (spec mcp-enablement R-2/R-12)
     Permission("mcp.admin", _ADMIN_ONLY, "Quản trị kết nối hệ thống (MCP)", admin_floor=True),
+    # routes_mcp_credentials.py (mcp-enabler T-7, R-6/R-7/R-11): registering YOUR OWN PAT
+    # and binding it to YOUR OWN skill usages is self-service — the boundary is row
+    # ownership + tenant in runtime/tools/mcp_credentials, not this role tuple. Seeing and
+    # revoking someone else's credential is admin-class.
+    Permission("mcp.credential.manage", _ALL_ROLES, "Kết nối của tôi (credential MCP của chủ sở hữu)",
+               open_to_all=True),
+    Permission("mcp.credential.admin", _ADMIN_ONLY, "Xem + thu hồi credential MCP của chuỗi",
+               admin_floor=True),
     # routes_builder.py
     Permission("builder.publish", _BUILDER_GROUP, "Publish / dry-run workflow draft"),
     # routes_builder_v3.py

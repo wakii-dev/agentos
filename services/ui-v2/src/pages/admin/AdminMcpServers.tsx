@@ -1,8 +1,12 @@
 /** Trang `/admin/mcp-servers` — "Kết nối hệ thống": máy chủ + công cụ MCP (quyền `mcp.admin`, R-12). */
 import { AdminPage } from "@/components/admin/AdminPage";
 import { McpServersPanel } from "@/pages/admin/mcp/McpServersPanel";
+import { McpCredentialsAdminPanel } from "@/pages/admin/mcp/McpCredentialsAdminPanel";
+import { useCapability } from "@/lib/useCapability";
 
 export function AdminMcpServersPage() {
+  // mcp-enabler R-11: kết nối cá nhân (metadata + thu hồi) — quyền riêng `mcp.credential.admin`.
+  const canCredentials = useCapability("mcp.credential.admin").allowed;
   return (
     <AdminPage
       title="Kết nối hệ thống"
@@ -10,6 +14,7 @@ export function AdminMcpServersPage() {
       capability="mcp.admin"
     >
       <McpServersPanel />
+      {canCredentials && <div className="mt-8"><McpCredentialsAdminPanel /></div>}
     </AdminPage>
   );
 }

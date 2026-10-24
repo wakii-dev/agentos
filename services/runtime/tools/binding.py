@@ -108,14 +108,15 @@ def check_tool_delegation(skill_type: str, tool_name: str) -> str | None:
 MCP_READ_BIND_LEVEL = DelegationLevel.L0
 
 
-def check_mcp_tool_delegation(skill_type: str, *, effects: str, tool_level: str) -> str | None:
+def check_mcp_tool_delegation(skill_type: str, *, effects: str, tool_level: str,
+                              destructive: bool = True) -> str | None:
     """Return an error message if an MCP tool may not be bound to ``skill_type``, else
     ``None`` (spec mcp-enablement R-1, ADR-0073).
 
     * ``effects='read'`` binds at :data:`MCP_READ_BIND_LEVEL` (OQ-6), and ONLY to a
       skill_type whose op-family holds ``fetch`` — a read is a fetch.
     * anything else is a write: it binds at the EFFECTIVE level ``max(tool, L3)``
-      (``mcp_policy.effective_level``) and ONLY to a skill_type whose op-family holds
+      (``mcp_policy.effective_level`` — THE level function) and ONLY to a skill_type whose op-family holds
       ``tool_call``. A write whose effective level exceeds that skill_type's level is
       refused — there is no higher write-owning skill_type to move it to.
 
@@ -138,7 +139,8 @@ def check_mcp_tool_delegation(skill_type: str, *, effects: str, tool_level: str)
         if "tool_call" not in op_family(skill_type):
             return (f"an MCP write tool binds to an action skill (op tool_call), "
                     f"not {skill_type!r}")
-        need = DelegationLevel[effective_level(tool_level, effects="write")]
+        need = DelegationLevel[effective_level(tool_level, effects="write",
+                                               destructive=destructive)]
     if need > worker_level:
         return (f"MCP {effects} tool at {need.name} exceeds skill_type {skill_type!r} "
                 f"({worker_level.name})")

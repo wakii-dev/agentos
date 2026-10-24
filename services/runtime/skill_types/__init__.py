@@ -136,7 +136,7 @@ def get_delegation_level(type_id: str) -> DelegationLevel:
 #: (``test_op_family.py``) pins the two so they can NEVER drift (the agentic_enrich
 #: debt class). Only skill_types that run an op appear; form_upload/approval/notify/
 #: sentinel/mapping/evaluator have an EMPTY family. ``action`` owns ``tool_call`` (an
-#: MCP write, compiled to ``mcp_call`` — ADR-0073, spec mcp-enablement R-1/OQ-5).
+#: MCP write → ``mcp_call``, ADR-0073) and ``workflow_call`` (handoff, ADR-0093).
 SKILL_TYPE_OP_FAMILY: dict[str, frozenset[str]] = {
     "transform": frozenset({"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot"}),
     "reconcile": frozenset({"reconcile"}),
@@ -145,7 +145,7 @@ SKILL_TYPE_OP_FAMILY: dict[str, frozenset[str]] = {
     "narrative": frozenset({"llm_generate"}),
     "extractor": frozenset({"extract"}),
     "detect": frozenset({"detect"}),
-    "action": frozenset({"tool_call"}),
+    "action": frozenset({"tool_call", "workflow_call"}),
 }
 
 

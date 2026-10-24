@@ -40,8 +40,11 @@ RESERVED_HEADERS = frozenset({
     "authorization", "proxy-authorization", "cookie", "host", "content-type",
     "content-length", "accept", "connection", "transfer-encoding", "idempotency-key",
     "mcp-protocol-version", "mcp-method", "mcp-name", "mcp-session-id",
+    "x-agentos-acting-as",  # attribution header (mcp_gateway_identity.ACTING_AS_HEADER)
 })
 _HEADER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
+#: Most header names one server may declare.
+MAX_CREDENTIAL_HEADERS = 4
 #: The only value template: the header carries the raw secret.
 HEADER_VALUE_SECRET = "secret"
 
@@ -86,11 +89,24 @@ def credential_headers(conn, *, tenant_id: str, server_key: str) -> dict[str, st
     a ``skill_owner_secret`` server that names no header has nowhere safe to put it."""
     row = _one(conn, f"SELECT credential_headers FROM {TABLE_SERVERS} "
                "WHERE tenant_id = %s AND server_key = %s", (tenant_id, server_key))
-    spec = (row or {}).get("credential_headers") or {}
+    return check_credential_headers((row or {}).get("credential_headers") or {},
+                                    server_key=server_key)
+
+
+def check_credential_headers(spec: Any, *, server_key: str) -> dict[str, str]:
+    """THE rule for a ``credential_headers`` spec — used at run time (above) and by the
+    admin server door (``mcp_server_admin``), so a header the hub would refuse can never
+    be saved: non-empty ``{name: "secret"}``, name ``^[A-Za-z0-9][A-Za-z0-9-]{0,63}$``,
+    not in :data:`RESERVED_HEADERS` (case-insensitive), at most
+    :data:`MAX_CREDENTIAL_HEADERS` names."""
     if not isinstance(spec, dict) or not spec:
         raise CredentialUnavailable(
             f"Máy chủ {server_key} chưa khai header nhận thông tin xác thực "
             "(credential_headers).", reason="no_credential_headers")
+    if len(spec) > MAX_CREDENTIAL_HEADERS:
+        raise CredentialUnavailable(
+            f"Máy chủ {server_key}: tối đa {MAX_CREDENTIAL_HEADERS} header thông tin xác thực.",
+            reason="no_credential_headers")
     for name, value in spec.items():
         if (not _HEADER_NAME.match(str(name)) or str(name).lower() in RESERVED_HEADERS
                 or value != HEADER_VALUE_SECRET):
@@ -98,6 +114,12 @@ def credential_headers(conn, *, tenant_id: str, server_key: str) -> dict[str, st
                 f"Máy chủ {server_key}: header thông tin xác thực {name!r} không hợp lệ.",
                 reason="no_credential_headers")
     return {str(k): str(v) for k, v in spec.items()}
+
+
+def credential_header_rules() -> dict[str, Any]:
+    """The same rule as data, for the admin form (validate before submit, no copy)."""
+    return {"pattern": _HEADER_NAME.pattern, "reserved": sorted(RESERVED_HEADERS),
+            "max": MAX_CREDENTIAL_HEADERS}
 
 
 def build_credential_headers(spec: dict[str, str], secret: str) -> dict[str, str]:
@@ -114,10 +136,16 @@ def _labels(conn, *, tenant_id: str, workflow_id: str, server_key: str) -> tuple
 
 
 def _message(conn, *, tenant_id: str, workflow_id: str, usage_label: str,
-             server_key: str, reason: str) -> str:
+             server_key: str, reason: str, usage_id: str | None = None) -> str:
+    from ..triggers.pack_triggers import USAGE_PREFIX, is_trigger_usage
+
     wf_name, server_name = _labels(
         conn, tenant_id=tenant_id, workflow_id=workflow_id, server_key=server_key)
-    head = f"Kỹ năng '{usage_label}' của quy trình '{wf_name}'"
+    if is_trigger_usage(usage_id):  # a trigger is its own usage (stage-0c-wire)
+        label = usage_label.removeprefix(USAGE_PREFIX)
+        head = f"Bộ kích hoạt '{label}' của quy trình '{wf_name}'"
+    else:
+        head = f"Kỹ năng '{usage_label}' của quy trình '{wf_name}'"
     tail = {
         "missing": f"chưa có kết nối {server_name} — chủ sở hữu cần đăng ký",
         "binding_revoked": f"đã bị gỡ kết nối {server_name} — chủ sở hữu cần gắn lại",
@@ -196,7 +224,8 @@ def resolve_owner_credential(
         label = (row or {}).get("skill_id") or usage_id
         raise CredentialUnavailable(
             _message(conn, tenant_id=tenant_id, workflow_id=workflow_id,
-                     usage_label=label, server_key=server_key, reason=reason),
+                     usage_label=label, server_key=server_key, reason=reason,
+                     usage_id=usage_id),
             reason=reason)
     return OwnerCredential(
         credential_id=row["credential_id"], vault_ref=row["vault_ref"],
@@ -209,9 +238,12 @@ def definition_usages(definition: dict) -> list[dict[str, Any]]:
 
     Reuses the compiler (``ai.mcp_step.compile_mcp_steps``) so an uncompiled skill step
     and a stored compiled ``mcp_call`` step yield the same usage — one reading of
-    "which step calls which server".
+    "which step calls which server". A declared ``ticket`` trigger is a usage of its
+    own (``usage_id = "trigger:<trigger_id>"``, + ``trigger_id``/``label``), so binding,
+    the readiness gate and the poll all read it here (``triggers.pack_triggers``).
     """
     from ..ai.mcp_step import compile_mcp_steps
+    from ..triggers.pack_triggers import trigger_usages
     from .mcp_gate import MCP_ACTIVITY, MCP_ORIGIN_KEY
 
     out: list[dict[str, Any]] = []
@@ -223,7 +255,7 @@ def definition_usages(definition: dict) -> list[dict[str, Any]]:
         out.append({"usage_id": str(inputs.get("step_id") or step.get("id")),
                     "server_key": str(inputs.get("server") or ""),
                     "skill_id": origin.get("skill_id")})
-    return out
+    return out + trigger_usages(definition)
 
 
 def _owner_secret_servers(conn, tenant_id: str) -> set[str]:
@@ -232,9 +264,29 @@ def _owner_secret_servers(conn, tenant_id: str) -> set[str]:
     return {r["server_key"] for r in rows}
 
 
+#: Readiness scopes (orchestrator decision, stage-0c-wire). Step usages gate EVERY entry
+#: point; a trigger usage gates only the arming and firing of THAT trigger.
+SCOPE_ALL = "all"            # readiness STATUS: every usage, triggers included
+SCOPE_WORKFLOW = "workflow"  # publish / activate / chat / schedule / handoff: step usages
+TRIGGER_SCOPE_PREFIX = "trigger:"  # "trigger:<trigger_id>": step usages + that trigger
+
+
+def _in_scope(usage_id: str, scope: str) -> bool:
+    from ..triggers.pack_triggers import is_trigger_usage
+
+    if scope == SCOPE_ALL or not is_trigger_usage(usage_id):
+        return True
+    if scope == SCOPE_WORKFLOW:
+        return False
+    if scope.startswith(TRIGGER_SCOPE_PREFIX):
+        return usage_id == scope  # the trigger usage id IS "trigger:<trigger_id>"
+    raise ValueError(f"unknown readiness scope {scope!r}")
+
+
 def missing_credentials(
     conn, *, workflow_version_id: str | None = None, tenant_id: str | None = None,
     workflow_id: str | None = None, definition: dict | None = None,
+    scope: str = SCOPE_ALL,
 ) -> list[dict[str, Any]]:
     """Readiness gate input (R-7): every ``skill_owner_secret`` usage that is NOT ready.
 
@@ -242,7 +294,11 @@ def missing_credentials(
     ``tenant_id`` + ``workflow_id`` + ``definition``. Returns
     ``[{usage_id, server_key, skill_id, reason, message}]`` — empty ⇒ ready. Stage 0B
     raises on a non-empty list in ``set_published`` / ``start_run`` / schedule / handoff.
+    ``scope`` picks the usages that count (:data:`SCOPE_ALL` for a status view,
+    :data:`SCOPE_WORKFLOW` for the run/publish doors, ``"trigger:<id>"`` for a trigger).
     """
+    if scope not in (SCOPE_ALL, SCOPE_WORKFLOW) and not scope.startswith(TRIGGER_SCOPE_PREFIX):
+        raise ValueError(f"unknown readiness scope {scope!r}")
     if workflow_version_id:
         row = _one(conn, "SELECT workflow_id, tenant_id, definition_json "
                    "FROM workflow_versions WHERE id = %s", (workflow_version_id,))
@@ -256,28 +312,35 @@ def missing_credentials(
     servers = _owner_secret_servers(conn, tenant_id)
     missing: list[dict[str, Any]] = []
     for usage in definition_usages(definition):
-        if usage["server_key"] not in servers:
+        if usage["server_key"] not in servers or not _in_scope(usage["usage_id"], scope):
             continue
         reason, row = _usage_state(conn, tenant_id=tenant_id, workflow_id=workflow_id,
                                    usage_id=usage["usage_id"],
                                    server_key=usage["server_key"])
         if reason is None:
             continue
-        label = usage.get("skill_id") or (row or {}).get("skill_id") or usage["usage_id"]
+        label = (usage.get("skill_id") or usage.get("label") or (row or {}).get("skill_id")
+                 or usage["usage_id"])
         missing.append({**usage, "reason": reason, "message": _message(
             conn, tenant_id=tenant_id, workflow_id=workflow_id, usage_label=label,
-            server_key=usage["server_key"], reason=reason)})
+            server_key=usage["server_key"], reason=reason, usage_id=usage["usage_id"])})
     return missing
 
 
 __all__ = [
     "HEADER_VALUE_SECRET",
+    "MAX_CREDENTIAL_HEADERS",
     "RESERVED_HEADERS",
+    "SCOPE_ALL",
+    "SCOPE_WORKFLOW",
     "STRATEGY",
+    "TRIGGER_SCOPE_PREFIX",
     "USAGE_REASONS",
     "CredentialUnavailable",
     "OwnerCredential",
     "build_credential_headers",
+    "check_credential_headers",
+    "credential_header_rules",
     "credential_headers",
     "definition_usages",
     "missing_credentials",

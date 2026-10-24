@@ -25,6 +25,7 @@ import pytest
 
 from services.runtime.intent import chat_kinds, examples, labels, mood, router
 from services.runtime.intent import decision as t1
+from services.runtime.intent import stage_b
 from services.runtime.intent import gateway as intent_gateway
 from services.runtime.intent.config import IntentSettings
 from services.runtime.intent.schema_ddl import apply_to
@@ -231,6 +232,9 @@ def _route(conn, text, monkeypatch, *, choose=None, noul=None):
 
     monkeypatch.setattr(t1, "choose_label", _choose)
     monkeypatch.setattr(t1, "wants_action", _noul)
+    # The double stands for a DEPLOYED decision tier (Stage B); with the tier off the
+    # gateway decides on Stage A alone (spec capability-registry-orchestrator R-0).
+    monkeypatch.setattr(stage_b, "tier_enabled", lambda: True)
     outcome = intent_gateway.gateway_turn(
         conn, principal=FakePrincipal(), surface="kb_chat", text=text,
         tenant_id=TENANT)
@@ -328,6 +332,16 @@ def test_status_reply_with_no_runs_offers_the_run_list(intent_db):
     assert reply.cards[0]["options"][0]["id"] == chat_kinds.RUNS_PATH
 
 
+def _stage_a_t1(*pairs):
+    """A Stage-A resolution that asks Stage B, over ``(label, score)`` pairs."""
+    from services.runtime.intent import stage_a, stage_a_decide
+
+    short = tuple(stage_a.Scored(lab, sim, stage_a.family_of(lab), sim, sim)
+                  for lab, sim in pairs)
+    return stage_a_decide.Resolution(stage_a_decide.DECISION_T1, pairs[0][0], pairs[0][1],
+                                     0.005, short, "ambiguous", short[0].family)
+
+
 def test_the_decision_tier_can_always_choose_the_kb_answer(monkeypatch):
     """RED when T1 is offered only run/status twins: a policy question near a
     workflow must keep "answer it" as a choice (R-2, false-run = 0)."""
@@ -340,10 +354,9 @@ def test_the_decision_tier_can_always_choose_the_kb_answer(monkeypatch):
     monkeypatch.setattr(t1, "choose_label", _choose)
     from services.runtime.intent.context import AllowedLabels
 
-    top = _top((f"workflow:{WF}", 0.93), (f"status:{WF}", 0.925))
-    verdict = router.RouterDecision(router.DECISION_T1, f"workflow:{WF}", 0.93, 0.005,
-                                    top, "ambiguous")
-    intent_gateway._run_t1(verdict, AllowedLabels(labels=()), "x", IntentSettings())
+    verdict = _stage_a_t1((f"workflow:{WF}", 0.93), (f"status:{WF}", 0.925))
+    intent_gateway._run_t1(None, verdict, AllowedLabels(labels=()), "x", IntentSettings(),
+                           tenant_id=TENANT)
     assert "kb:default" in seen.values()
 
 
@@ -361,14 +374,13 @@ def test_a_command_is_not_offered_the_read_only_status_twin(monkeypatch):
     monkeypatch.setattr(t1, "choose_label", _choose)
     from services.runtime.intent.context import AllowedLabels
 
-    top = _top((f"workflow:{WF}", 0.93), (f"status:{WF}", 0.925))
-    verdict = router.RouterDecision(router.DECISION_T1, f"workflow:{WF}", 0.93, 0.005,
-                                    top, "ambiguous")
-    intent_gateway._run_t1(verdict, AllowedLabels(labels=()),
-                           "chay quy trinh sao ke ngan hang", IntentSettings())
+    verdict = _stage_a_t1((f"workflow:{WF}", 0.93), (f"status:{WF}", 0.925))
+    intent_gateway._run_t1(None, verdict, AllowedLabels(labels=()),
+                           "chay quy trinh sao ke ngan hang", IntentSettings(),
+                           tenant_id=TENANT)
     assert f"status:{WF}" not in seen.values() and f"workflow:{WF}" in seen.values()
-    intent_gateway._run_t1(verdict, AllowedLabels(labels=()),
-                           "chạy tới đâu rồi em", IntentSettings())
+    intent_gateway._run_t1(None, verdict, AllowedLabels(labels=()),
+                           "chạy tới đâu rồi em", IntentSettings(), tenant_id=TENANT)
     assert f"status:{WF}" in seen.values()
 
 

@@ -1,0 +1,232 @@
+"""Deterministic decision over Stage-A scores (spec R-6b, R-8, R-0).
+
+Pure (no DB, no model, no clock): the same scores, settings and turn always give the
+same :class:`Resolution`. Three outcomes the gateway acts on, plus one request:
+
+* ``route``    — one label is confidently best and separated;
+* ``fallback`` — hand the turn to the KB cascade. ONLY for the question family (R-8:
+  "không còn đường dưới tau ⇒ KB cho họ việc/trạng thái"); the cascade's own evidence
+  gate (``kb_evidence_admit``) still refuses an answer it cannot ground;
+* ``clarify``  — ask with chips: the top options of the best family + the KB chip;
+* ``t1``       — ask Stage B (the decision model) to pick among the shortlist. Only
+  produced when the decision tier is ENABLED; with the tier off (CI today, TD-0298)
+  the same situations resolve deterministically here (R-0: route by default with
+  Stage A alone — never a general-LLM classifier).
+
+The deterministic MOOD markers (:mod:`.mood`: asks_how / asks_status / asks_to_teach
+/ imperative_over_topic) and name grounding (:mod:`.grounding`) are kept as rules
+BEFORE Stage B, through the router's own helpers — one rule set, not a copy.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Mapping, Sequence
+
+from .config import IntentSettings
+from .labels import END_TURN_LABELS, FALLBACK_LABEL, is_effectful_prefix
+from .stage_a import FAMILY_QUESTION, FAMILY_STATUS, FAMILY_TASK, Scored, shortlist
+
+DECISION_ROUTE = "route"
+DECISION_FALLBACK = "fallback"
+DECISION_CLARIFY = "clarify"
+DECISION_T1 = "t1"
+
+#: Chips offered on a clarify card: the top options of the leading family + KB.
+CLARIFY_CHIPS = 3
+
+
+@dataclass(frozen=True)
+class Resolution:
+    decision: str
+    label: str
+    score: float
+    margin: float
+    shortlist: tuple[Scored, ...] = ()
+    reason: str = ""
+    family: str = ""
+    #: clarify chips (labels), best first; the KB chip is always last.
+    chips: tuple[str, ...] = ()
+
+
+def _router():
+    from . import router
+
+    return router
+
+
+def chips_for(short: Sequence[Scored], family: str, *, n: int = CLARIFY_CHIPS
+              ) -> tuple[str, ...]:
+    """Top ``n`` labels of ``family`` from the shortlist, then the KB chip."""
+    picked = [c.label for c in short if c.family == family and c.label != FALLBACK_LABEL][:n]
+    if not picked:
+        picked = [c.label for c in short if c.label != FALLBACK_LABEL][:n]
+    return tuple(picked) + (FALLBACK_LABEL,)
+
+
+def asks_about(question: str) -> bool:
+    """The turn is a QUESTION about a topic, not a (polite) request to do it.
+
+    ``asks_how`` (the measured marker set), or a WH turn (``?`` / ai, nào, gì, đâu,
+    bao nhiêu — :func:`.grounding.asks_wh`) without a request particle
+    (:func:`.mood.has_request_marker`): "rà hộ em xem hoá đơn nào sai" stays a
+    request; "ai duyệt kết quả đối soát thuế?" is a question. Deterministic.
+    """
+    from .grounding import asks_wh
+    from .mood import has_request_marker
+
+    if _router().asks_how(question):
+        # The measured marker set wins even inside a request: a false "question"
+        # costs a KB answer, a false "request" can START a run (wrong_route_effectful
+        # gate = 0). Measured 2026-10-24 (R2 handoff): letting a request particle
+        # override it added 3–4 false runs on question turns.
+        return True
+    # "rà hộ em xem hoá đơn nào sai": the WH word is EMBEDDED in a request — only a
+    # request PARTICLE says so; an opening verb does not ("xuất data … thì cần cấp
+    # nào duyệt?" opens with "xuất" and is a question — false run otherwise).
+    return asks_wh(question) and not has_request_marker(question)
+
+
+def asks_for_work(question: str) -> bool:
+    """A request to do something (deterministic; the complement of :func:`asks_about`
+    on turns that carry a request signal)."""
+    from .mood import asks_to_do
+
+    return asks_to_do(question)
+
+
+def twin_ref(label: str) -> str | None:
+    """The workflow id a ``workflow:<id>`` / ``status:<id>`` label refers to."""
+    if label.startswith(("workflow:", "status:")):
+        return label.split(":", 1)[1]
+    return None
+
+
+def _prefer_run_twin(scored: Sequence[Scored]) -> tuple[Scored, ...]:
+    """On a REQUEST, ``workflow:X`` goes before its read-only twin ``status:X`` (the two
+    share the generated name, so cosine order between them is noise; a progress
+    question was already resolved by the status mood marker before this point)."""
+    if not scored or not scored[0].label.startswith("status:"):
+        return tuple(scored)
+    twin = "workflow:" + scored[0].label.split(":", 1)[1]
+    run = next((c for c in scored if c.label == twin), None)
+    if run is None:
+        return tuple(scored)
+    return (run,) + tuple(c for c in scored if c.label != twin)
+
+
+def _rival(scored: Sequence[Scored]) -> Scored | None:
+    """The strongest label that is NOT the best label's run/status twin.
+
+    ``workflow:X`` and ``status:X`` are generated from the SAME name, so cosine cannot
+    separate them and they always sit inside the margin. Which of the two a turn means
+    is a MOOD question, already answered by the deterministic markers before the
+    margin test (:func:`router._mood_label` — "xong chưa" ⇒ status). The margin is
+    therefore measured against the nearest OTHER capability: that is the confusion a
+    clarify question (or Stage B) has to resolve.
+    """
+    if not scored:
+        return None
+    ref = twin_ref(scored[0].label)
+    for cand in scored[1:]:
+        if ref is not None and twin_ref(cand.label) == ref:
+            continue
+        return cand
+    return None
+
+
+def _as_candidates(short: Sequence[Scored]):
+    router = _router()
+    return tuple(router.Candidate(label=c.label, sim=c.score, source_ref=c.source_ref,
+                                  origin=c.origin) for c in short)
+
+
+def _to_kb(scored: Sequence[Scored], settings: IntentSettings, out, reason: str
+           ) -> Resolution:
+    """Hand a QUESTION to the KB: to the best-scoring ``kb:<scope>`` when it clears
+    ``tau_route`` on its nearest example (the scope matters to the cascade), else to
+    the default cascade. Never to an end-turn label (a canned reply on a coin flip)."""
+    kb = next((c for c in scored if c.label.startswith("kb:")), None)
+    if kb is not None and kb.best >= settings.tau_route:
+        return out(DECISION_ROUTE, kb.label, reason, FAMILY_QUESTION)
+    return out(DECISION_FALLBACK, FALLBACK_LABEL, reason, FAMILY_QUESTION)
+
+
+def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str = "",
+            names: Mapping[str, str] | None = None, tier_enabled: bool = False
+            ) -> Resolution:
+    """The deterministic Stage-A decision (see module docstring for the order)."""
+    router = _router()
+    if not scored:
+        return Resolution(DECISION_FALLBACK, FALLBACK_LABEL, 0.0, 0.0, (), "no_candidate",
+                          FAMILY_QUESTION)
+    if question and asks_for_work(question):
+        # A REQUEST ("… giúp em", "xin nghỉ …"): the family is decided by mood, the
+        # label within it by Stage A. Question-family labels stop competing (they
+        # stay a clarify chip), so a 2 000-row KB cannot out-vote a workflow on
+        # topic words it shares with the request (R-7, R-8).
+        work = tuple(c for c in scored if c.family != FAMILY_QUESTION)
+        if work:
+            scored = work + tuple(c for c in scored if c.family == FAMILY_QUESTION)
+        scored = _prefer_run_twin(scored)
+    short = shortlist(scored)
+    best = scored[0]
+    rival = _rival(scored)
+    runner_up = rival.score if rival is not None else -1.0
+    margin = best.score - runner_up
+
+    def out(decision: str, label: str, reason: str, family: str | None = None,
+            chips: tuple[str, ...] = ()) -> Resolution:
+        return Resolution(decision, label, best.score, margin, short, reason,
+                          family or best.family, chips)
+
+    def clarify(reason: str, family: str | None = None) -> Resolution:
+        fam = family or best.family
+        return out(DECISION_CLARIFY, best.label, reason, fam, chips_for(short, fam))
+
+    mood = router._mood_label(best.label, question, names)
+    if mood is not None:
+        return out(DECISION_ROUTE, mood, "mood_resolved",
+                   "teach" if mood == "teach" else "status")
+    grounded = router._command_target(question, names, _as_candidates(short))
+    if grounded is not None:
+        return out(DECISION_ROUTE, grounded, "name_grounded", "task")
+    if question and best.family in (FAMILY_TASK, FAMILY_STATUS) and asks_about(question):
+        # "… làm thế nào / ở đâu / ai duyệt …?": a question about the procedure — not a
+        # run, and not "show my runs" either (a progress question was resolved above
+        # by the status mood marker).
+        if tier_enabled:
+            return out(DECISION_T1, best.label, "mood_conflict")
+        return _to_kb(scored, settings, out, "mood_question")
+    # Absolute thresholds are read on the best label's NEAREST example (``best.best``,
+    # the quantity ``tau_route`` / ``tau_short_circuit`` were measured on); the
+    # balanced score ranks labels and sets the margin.
+    if best.best < settings.tau_route:
+        if best.family == FAMILY_QUESTION:
+            return out(DECISION_FALLBACK, FALLBACK_LABEL, "below_tau_route")
+        # R-8: a task/status turn the corpus cannot place is ASKED, not sent to KB.
+        return clarify(f"below_tau_{best.family}")
+    if margin < settings.margin_clarify:
+        if tier_enabled:
+            return out(DECISION_T1, best.label, "ambiguous")
+        second = rival
+        if best.family == FAMILY_QUESTION and second.family == FAMILY_QUESTION:
+            # two question labels (KB scopes / end-turn) — the cascade decides; never
+            # a canned end-turn reply on a coin flip.
+            return _to_kb(scored, settings, out, "ambiguous_question")
+        return clarify("ambiguous")
+    if best.label in END_TURN_LABELS and best.best < settings.tau_short_circuit:
+        return out(DECISION_FALLBACK, FALLBACK_LABEL, "short_circuit_guard")
+    if question and is_effectful_prefix(best.label):
+        if router.asks_to_teach(question):
+            if tier_enabled:
+                return out(DECISION_T1, best.label, "mood_teach")
+            return clarify("mood_teach")
+        if router.imperative_over_topic(question) and tier_enabled:
+            return out(DECISION_T1, best.label, "mood_imperative")
+    return out(DECISION_ROUTE, best.label, "")
+
+
+__all__ = [
+    "CLARIFY_CHIPS", "DECISION_CLARIFY", "DECISION_FALLBACK", "DECISION_ROUTE",
+    "DECISION_T1", "Resolution", "chips_for", "resolve",
+]

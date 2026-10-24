@@ -4,6 +4,7 @@ import { ScheduleEditor } from "@/components/workflows/ScheduleEditor";
 import { WorkflowNotifyRecipientsEditor } from "@/components/workflows/WorkflowNotifyRecipientsEditor";
 import { WorkflowParamSetsEditor } from "@/components/workflows/WorkflowParamSetsEditor";
 import { WorkflowInputSummary, WorkflowSteps } from "@/components/workflows/WorkflowStructure";
+import { WorkflowConnectionsPanel } from "@/components/connections/WorkflowConnectionsPanel";
 import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useCapability } from "@/lib/useCapability";
@@ -39,6 +40,8 @@ export function ActivatedWorkflowDetailPage() {
         }
       />
       <ScheduleEditor workflowId={workflowId} schedule={data.schedule} />
+      {/* mcp-enabler T-7: tab "Kết nối" của từng lượt dùng kỹ năng (chủ sở hữu / quản trị). */}
+      <WorkflowConnectionsPanel workflowId={workflowId} />
       {canEdit && (
         <>
           <WorkflowParamSetsEditor workflowId={workflowId}

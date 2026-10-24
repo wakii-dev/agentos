@@ -35,8 +35,12 @@ from __future__ import annotations
 # in-process Executor and the Temporal ``RunWorkflow`` body branch on exactly
 # these — ``build_workflow_definition`` must emit ONLY members of this set.
 EXECUTABLE_STEP_TYPES: frozenset[str] = frozenset(
-    {"ai_generated", "governance_gate", "approval", "noop", "activity"}
+    {"ai_generated", "governance_gate", "approval", "noop", "activity", "handoff"}
 )
+# ``handoff`` (ADR-0093, Proposed — B signs): start a published workflow of the same
+# tenant as a detached child run (``activities/handoff.py``). Never produced by
+# ``map_designer_kind``; compiled from an ``action`` skill's ``workflow_call`` op
+# (``activities/handoff_compile.py``) or authored as pack data.
 
 # Designer kinds that carry an executable skill_spec → run through the interpreter
 # (the ``ai_generated`` branch) when a spec is present, else they are honest noops.

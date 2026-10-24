@@ -15,7 +15,7 @@ rerun path in ``api/_run_lifecycle_service.py`` breaks the FK.
 
 Same shape as the ``__governance__`` sentinel (``phase4/phase4c_policy_extend.sql`` §7):
 ``status='archived'`` keeps it off the active roster; ``display_name=''`` is exempt from the
-partial ``uq_workers_display_name_ci`` index, so the seed can never collide with a persona.
+partial ``uq_workers_tenant_display_name_ci`` index, so the seed can never collide with a persona.
 Idempotent (``WHERE NOT EXISTS``): a second pass inserts nothing.
 
 Tenant: a platform sentinel, so the head office owns it (``tenant_stamp``, TD-1207 —

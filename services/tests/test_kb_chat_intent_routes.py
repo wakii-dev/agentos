@@ -24,6 +24,7 @@ from services.api._kb_db import kb_connection
 from services.api.app import app
 from services.api.auth import make_dev_token
 from services.runtime.intent import decision as t1
+from services.runtime.intent import stage_b
 from services.runtime.intent import examples
 
 USER = "finance.lead"
@@ -75,6 +76,7 @@ def decision_tier(monkeypatch):
 
     monkeypatch.setattr(t1, "choose_label", _choose)
     monkeypatch.setattr(t1, "wants_action", _noul)
+    monkeypatch.setattr(stage_b, "tier_enabled", lambda: True)  # a deployed tier (R-0)
     return state
 
 

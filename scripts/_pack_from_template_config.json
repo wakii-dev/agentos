@@ -1,0 +1,71 @@
+{
+  "_comment": [
+    "DATA for scripts/pack_from_template.py (rules §3.2: template- and use-case-specific values live in data, never in code).",
+    "templates[]: one entry per use-case workbook, keyed by `team` (pack prefix, ASCII lowercase); `label` is the short name used in every source_ref.",
+    "tenants: `fixed` = every workflow of the workbook installs into these tenants (HO-shared); `lookup` = per-workflow tenant from a sheet column of codes mapped by `codes`, else `fallback: worker_cell` (the worker's tenant cell).",
+    "trigger (optional): per-workflow trigger text copied into the workflow description; key = workflow id without `workflow_prefix`.",
+    "slugs: English kebab slug of each worker code (rules §13.1); pack file = <team>-<code>-<slug>.json."
+  ],
+  "templates": [
+    {
+      "team": "ams",
+      "label": "AMS-Top20-v02",
+      "tenants": {
+        "lookup": {
+          "sheet": "Use case",
+          "key": "Mã sub",
+          "value": "Project"
+        },
+        "codes": {
+          "FADS": "fptshop",
+          "TADS": "long_chau",
+          "VADS": "long_chau",
+          "LADS": "long_chau",
+          "ADS247": "long_chau"
+        },
+        "fallback": "worker_cell"
+      }
+    },
+    {
+      "team": "hr",
+      "label": "HR-Workflow-AI-v02",
+      "tenants": {
+        "fixed": [
+          "fptshop",
+          "long_chau"
+        ]
+      },
+      "trigger": {
+        "sheet": "Use case",
+        "key": "ID",
+        "value": "Kích hoạt",
+        "workflow_prefix": "WF-"
+      }
+    }
+  ],
+  "slugs": {
+    "W1": "ticket-coordination",
+    "W2": "order-payment-investigation",
+    "W3": "finance-reconciliation",
+    "W4": "channel-integration-check",
+    "W5": "customer-vaccination-data",
+    "W6": "access-config-admin",
+    "W7": "data-export",
+    "H1": "recruitment-data",
+    "H2": "candidate-screening",
+    "H3": "candidate-advisor",
+    "H4": "payroll-data-control",
+    "H5": "labor-contract-review",
+    "H6": "social-insurance",
+    "H7": "employee-support",
+    "H8": "hr-analytics"
+  },
+  "approver_hints": {
+    "AMS xác nhận": "AMS xác nhận trên AgentOS",
+    "Người duyệt (AMS trên AgentOS)": "AMS xác nhận trên AgentOS",
+    "Người duyệt (agent gửi yêu cầu)": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+    "Người (agent chuẩn bị)": "Người thực hiện (hệ thống chuẩn bị dữ liệu)",
+    "HR xác nhận": "HR xác nhận trên AgentOS",
+    "HR làm": "HR thực hiện"
+  }
+}

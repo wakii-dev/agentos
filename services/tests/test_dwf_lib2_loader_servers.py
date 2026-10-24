@@ -1,0 +1,177 @@
+"""Factory loader ``_seed_servers`` — R-12 (mcp-enabler) on the seed door (Stage 0B, B-lib2).
+
+* every URL the loader writes passes ``assert_safe_mcp_base_url`` (same guard as the
+  admin door): a pack cannot aim a credential at loopback / metadata / a private IP;
+* a v2 pack names ``server_key`` only — a ``base_url`` is refused; the URL comes from
+  the registry (an operator-written row is kept; a new row gets the MCP gateway);
+* ``credential_headers`` (header NAMES → "secret") is seeded and checked by the ONE
+  allow-list rule the hub applies.
+Real PostgreSQL; the shipped ``hr-leave-request`` pack is the template (synthetic data).
+"""
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from services.runtime.workforce_seed import PackValidationError, load_pack, seed_worker_pack
+from services.tests._dwf_lib_support import (  # noqa: F401 — store is a fixture
+    GATEWAY_URL, TENANT, fetch, store,
+)
+
+OPERATOR_URL = "https://inside-real.example.com/mcp"
+
+
+def v1_pack() -> dict:
+    return copy.deepcopy(load_pack("hr-leave-request"))
+
+
+def v2_pack() -> dict:
+    pack = v1_pack()
+    pack["schema"] = 2
+    for server in pack["mcp_servers"]:
+        server.pop("base_url")
+        server.pop("tools")
+    return pack
+
+
+def _server(store, key: str = "inside") -> dict | None:
+    rows = fetch(store, "SELECT base_url, credential_headers, token_strategy FROM mcp_servers "
+                        "WHERE tenant_id = %s AND server_key = %s", (TENANT, key))
+    return rows[0] if rows else None
+
+
+@pytest.mark.parametrize("url", [
+    "http://169.254.169.254/latest",          # cloud metadata
+    "http://localhost:8000",                  # loopback by name
+    "https://127.0.0.1/mcp",                  # loopback literal
+    "https://10.1.2.3/mcp",                   # private
+    "https://[::ffff:127.0.0.1]/mcp",         # IPv4-mapped IPv6
+    "http://inside.example.com/mcp",          # plain http outside the cluster
+    "https://user:pw@inside.example.com/mcp",  # credentials in the URL
+])
+def test_v1_pack_with_a_dangerous_base_url_is_refused_and_writes_nothing(store, url):
+    pack = v1_pack()
+    pack["mcp_servers"][0]["base_url"] = url
+    with pytest.raises(PackValidationError, match="base_url refused"):
+        seed_worker_pack(store, pack)
+    assert _server(store) is None
+    assert not fetch(store, "SELECT 1 FROM workers WHERE worker_id = %s",
+                     (pack["worker"]["worker_id"],))
+
+
+def test_v1_pack_with_an_in_cluster_url_still_installs(store):
+    seed_worker_pack(store, v1_pack())
+    assert _server(store)["base_url"] == "http://mcp-mock-inside.agentos.svc.cluster.local:8000"
+
+
+def test_v2_pack_that_carries_a_base_url_is_refused(store):
+    pack = v2_pack()
+    pack["mcp_servers"][0]["base_url"] = "https://inside.example.com/mcp"
+    with pytest.raises(PackValidationError, match="server_key only"):
+        seed_worker_pack(store, pack)
+    assert _server(store) is None
+
+
+def test_v2_new_server_row_points_at_the_gateway(store):
+    seed_worker_pack(store, v2_pack())
+    assert _server(store)["base_url"] == GATEWAY_URL
+    assert _server(store, "ssc")["base_url"] == GATEWAY_URL
+
+
+def test_v2_keeps_the_operator_written_url(store):
+    with store._conn() as conn:
+        conn.execute("INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, base_url, "
+                     "token_strategy, delegation_level, source, updated_by) VALUES "
+                     "('mcps_lib2', %s, 'inside', 'Inside', %s, 'user', 'L1', 'seed', 'admin')",
+                     (TENANT, OPERATOR_URL))
+        conn.commit()
+    seed_worker_pack(store, v2_pack())
+    seed_worker_pack(store, v2_pack())
+    assert _server(store)["base_url"] == OPERATOR_URL
+
+
+def test_v2_unregistered_server_without_a_gateway_fails_loud(store, monkeypatch):
+    monkeypatch.delenv("AGENTOS_MCP_GATEWAY_URL", raising=False)
+    with pytest.raises(PackValidationError, match="not registered"):
+        seed_worker_pack(store, v2_pack())
+    assert _server(store) is None
+
+
+def test_credential_headers_are_seeded_and_kept_when_undeclared(store):
+    pack = v2_pack()
+    pack["mcp_servers"][0]["credential_headers"] = {"X-Inside-Token": "secret"}
+    seed_worker_pack(store, pack)
+    assert _server(store)["credential_headers"] == {"X-Inside-Token": "secret"}
+    seed_worker_pack(store, v2_pack())  # the same pack without the key: row value kept
+    assert _server(store)["credential_headers"] == {"X-Inside-Token": "secret"}
+    assert _server(store, "ssc")["credential_headers"] == {}
+
+
+@pytest.mark.parametrize("headers", [
+    {"Authorization": "secret"},           # reserved: the caller JWT's header
+    {"X-Inside-Token": "a-literal-value"},   # a value, not the "secret" template
+    {"bad header": "secret"},              # not a header name
+    ["X-Inside-Token"],                    # not an object
+])
+def test_invalid_credential_headers_are_refused(store, headers):
+    pack = v2_pack()
+    pack["mcp_servers"][0]["credential_headers"] = headers
+    with pytest.raises(PackValidationError):
+        seed_worker_pack(store, pack)
+    assert _server(store) is None
+
+
+# ── tool schemas: platform catalog, then the server's contract — never the pack ──
+
+
+def _tool(store, server: str, tool: str) -> dict | None:
+    rows = fetch(store, "SELECT input_schema, effects, delegation_level, enabled, description "
+                        "FROM mcp_server_tools WHERE tenant_id = %s AND server_key = %s "
+                        "AND tool_name = %s", (TENANT, server, tool))
+    return rows[0] if rows else None
+
+
+def test_v2_tool_rows_come_from_the_servers_contract(store):
+    from services.runtime.workforce_seed.pack_tools import contract_tools
+
+    seed_worker_pack(store, v2_pack())
+    contract = contract_tools("inside")["leave_balance"]
+    row = _tool(store, "inside", "leave_balance")
+    assert row["input_schema"] == contract["input_schema"]
+    assert row["effects"] == contract["effects"]
+    assert _tool(store, "inside", "new_hires") is None  # not in allow_tools ⇒ not installed
+
+
+def test_v2_allowed_tool_unknown_to_the_contract_fails_loud(store):
+    pack = v2_pack()
+    pack["mcp_servers"][0]["allow_tools"].append("no_such_tool")
+    with pytest.raises(PackValidationError, match="'inside' tool 'no_such_tool' is unknown"):
+        seed_worker_pack(store, pack)
+    assert _server(store) is None
+
+
+def test_v2_server_without_any_contract_fails_loud(store):
+    pack = v2_pack()
+    pack["mcp_servers"][0]["server_key"] = "not-a-platform-server"
+    with pytest.raises(PackValidationError, match="'not-a-platform-server' tool"):
+        seed_worker_pack(store, pack)
+
+
+def test_v2_inline_tool_declarations_are_refused(store):
+    pack = v2_pack()
+    pack["mcp_servers"][0]["tools"] = v1_pack()["mcp_servers"][0]["tools"]
+    with pytest.raises(PackValidationError, match="declares tools inline"):
+        seed_worker_pack(store, pack)
+
+
+def test_v2_keeps_the_tenant_catalog_row_including_an_admin_disable(store):
+    seed_worker_pack(store, v2_pack())
+    with store._conn() as conn:
+        conn.execute("UPDATE mcp_server_tools SET enabled = FALSE, description = 'admin' "
+                     "WHERE tenant_id = %s AND server_key = 'inside' "
+                     "AND tool_name = 'manager_of'", (TENANT,))
+        conn.commit()
+    seed_worker_pack(store, v2_pack())
+    row = _tool(store, "inside", "manager_of")
+    assert (row["enabled"], row["description"]) == (False, "admin")

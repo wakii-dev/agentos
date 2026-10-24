@@ -10,6 +10,7 @@
       "effects": "read",
       "delegation_level": "L1",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": ["employee_id"],
@@ -42,6 +43,7 @@
       "effects": "read",
       "delegation_level": "L1",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": ["employee_id"],
@@ -78,6 +80,7 @@
       "effects": "read",
       "delegation_level": "L1",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": ["from", "to"],
@@ -139,6 +142,7 @@
       "effects": "write",
       "delegation_level": "L3",
       "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": ["employee_id", "status"],
@@ -173,6 +177,7 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [
@@ -232,6 +237,7 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [
@@ -359,6 +365,7 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [
@@ -442,6 +449,7 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [
@@ -514,6 +522,7 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [
@@ -559,6 +568,7 @@
       "effects": "write",
       "delegation_level": "L3",
       "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [
@@ -605,6 +615,7 @@
       "effects": "write",
       "delegation_level": "L3",
       "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [
@@ -707,6 +718,7 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [

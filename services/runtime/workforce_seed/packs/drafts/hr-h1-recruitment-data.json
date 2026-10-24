@@ -1,0 +1,452 @@
+{
+  "_comment": [
+    "DRAFT generated from HR-Workflow-AI-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
+    "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_hr_01",
+    "workflow:wf_hr_03",
+    "workflow:wf_hr_15"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "export_candidates"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Bapp (nguồn ứng viên nội bộ)",
+      "server_key": "bapp",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_headcount"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Inside (HR) + insidepharmacy",
+      "server_key": "inside",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "list_rows"
+      ],
+      "delegation_level": "L0",
+      "display_name": "SharePoint (M365 công ty)",
+      "server_key": "sharepoint",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_ticket",
+        "search_tickets"
+      ],
+      "delegation_level": "L0",
+      "display_name": "SSC (ticket HR)",
+      "server_key": "ssc",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "hr-h1-recruitment-data",
+  "pack_version": "0.1.0",
+  "requested_by": "TODO_AUTHOR",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 3,
+    "description": "Gom nguồn ứng viên, OCR, chuẩn hoá; báo cáo nguồn, blacklist; headcount + SLA tuyển dụng",
+    "display_name": "An Dữ Liệu TuyểnDụngTA",
+    "owner_sub": "TODO_AUTHOR",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_hr_h1",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "hr",
+        "name": "Tuyển dụng",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_list_rows",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:sharepoint.list_rows",
+                  "mcp:bapp.export_candidates"
+                ],
+                "mcp": {
+                  "bapp": [
+                    "export_candidates"
+                  ],
+                  "sharepoint": [
+                    "list_rows"
+                  ]
+                },
+                "proposed_skill_id": "sk_sharepoint_list_rows",
+                "skill_type": "dataset_source",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#1",
+            "title": "Lấy dữ liệu ứng viên từ từng nguồn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_list_rows"
+            ],
+            "id": "s02_extractor",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "extractor:ocr cv dạng ảnh"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_extractor_9b8ad027",
+                "skill_type": "extractor"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#2",
+            "title": "OCR CV dạng ảnh → text",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_extractor"
+            ],
+            "id": "s03_transform",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "transform:chuẩn hoá email, sđt"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_transform_94555b79",
+                "skill_type": "transform"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#3",
+            "title": "Chuẩn hoá email, SĐT",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_transform"
+            ],
+            "id": "s04_detect",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "detect:phát hiện ứng viên"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_detect_06e95023",
+                "skill_type": "detect"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#4",
+            "title": "Phát hiện ứng viên trùng giữa các nguồn",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s04_detect"
+            ],
+            "guard": "True",
+            "id": "s05_approval",
+            "payload": {
+              "approver_hint": "HR xác nhận trên AgentOS",
+              "summary": "HR xác nhận bản ghi lỗi/trùng"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#5",
+            "title": "HR xác nhận bản ghi lỗi/trùng",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s05_approval"
+            ],
+            "id": "s06_dataset_sink",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "dataset_sink:ghi ứng viên vào"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_dataset_sink_2a5e56c6",
+                "skill_type": "dataset_sink"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#6",
+            "title": "Ghi ứng viên vào kho chung",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_01"
+      },
+      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Lịch định kỳ gom dữ liệu (tần suất chưa nêu – HR xác nhận) hoặc khi nguồn có ứng viên mới",
+      "domain": "hr",
+      "id": "wf_hr_01",
+      "name": "Tuyển dụng",
+      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "hr",
+        "name": "TA Nguồn_Báo cáo nguồn dữ liệu và phân tích",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_dataset_source",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "dataset_source:lấy dữ liệu nguồn"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_dataset_source_ccdc1b00",
+                "skill_type": "dataset_source"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-03#1",
+            "title": "Lấy dữ liệu nguồn từ pool + Iviec",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_dataset_source"
+            ],
+            "id": "s02_detect",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "detect:cảnh báo trùng +"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_detect_372ef718",
+                "skill_type": "detect"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-03#2",
+            "title": "Cảnh báo trùng + đối chiếu blacklist",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_detect"
+            ],
+            "id": "s03_report",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "report:báo cáo tình trạng"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_report_6bd0433a",
+                "skill_type": "report"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-03#3",
+            "title": "Báo cáo tình trạng khai thác nguồn",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s03_report"
+            ],
+            "guard": "True",
+            "id": "s04_approval",
+            "payload": {
+              "approver_hint": "HR xác nhận trên AgentOS",
+              "summary": "TA xác nhận báo cáo nguồn"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-03#4",
+            "title": "TA xác nhận báo cáo nguồn",
+            "type": "approval"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_03"
+      },
+      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Lịch hằng tuần (E5 'Hàng tuần nộp các báo cáo nguồn')",
+      "domain": "hr",
+      "id": "wf_hr_03",
+      "name": "TA Nguồn_Báo cáo nguồn dữ liệu và phân tích",
+      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-03",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "hr",
+        "name": "TA_Báo Cáo Headcount BO và cảnh báo SLA tuyển dụng",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_search_tickets",
+            "params": {
+              "category": "TODO_AUTHOR",
+              "updated_since": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ssc_search_tickets",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#1",
+            "title": "Lấy ticket nghỉ việc + tuyển dụng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_search_tickets"
+            ],
+            "id": "s02_get_ticket",
+            "params": {
+              "ticket_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ssc_get_ticket",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#2",
+            "title": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_ticket"
+            ],
+            "id": "s03_search_tickets",
+            "params": {
+              "category": "TODO_AUTHOR",
+              "updated_since": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ssc_search_tickets",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#3",
+            "title": "Theo dõi SLA ticket tuyển dụng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_search_tickets"
+            ],
+            "id": "s04_get_headcount",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:inside.get_headcount"
+                ],
+                "mcp": {
+                  "inside": [
+                    "get_headcount"
+                  ]
+                },
+                "proposed_skill_id": "sk_inside_get_headcount",
+                "skill_type": "report",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#4",
+            "title": "Báo cáo headcount",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_15"
+      },
+      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Liên tục ('realtime' – H17): ticket SSC tuyển dụng/nghỉ việc mới",
+      "domain": "hr",
+      "id": "wf_hr_15",
+      "name": "TA_Báo Cáo Headcount BO và cảnh báo SLA tuyển dụng",
+      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

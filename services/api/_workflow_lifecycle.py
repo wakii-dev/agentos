@@ -111,6 +111,10 @@ async def archive_workflow(workflow_id: str, *, tenant_id: str) -> ArchiveWorkfl
                 store._exec(c, "DELETE FROM workflow_schedules WHERE id=%s", (srow.get("id"),))
             schedules_cancelled += 1
 
+    # 4b. Disarm the workflow's declared pack triggers (ticket polls; factory T-5).
+    from services.runtime.triggers.arming import sync_after_transition
+    await sync_after_transition(await _get_temporal_client(), store, workflow_id)
+
     # 5. Deactivate the originating team session if it still exists (missing/other
     #    tenant/wrong-status are all non-errors — the session may have been deleted
     #    at /teach already).

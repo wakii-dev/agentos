@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from ._fk import Fk
 from ._status_vocab import check_clause as _chk
+from .worker_persona_per_tenant import CREATE_PER_TENANT_INDEX
 
 # ── Real organisation tree (replaces v2's flat, global-PK ``departments``) ────
 # fact-fix #7: v2 ``departments.slug`` is a GLOBAL primary key with no tenant, so a
@@ -126,9 +127,10 @@ WORKERS: list[str] = [
     "ON workers(tenant_id, org_unit_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_workers_status ON workers(status)",
     "CREATE INDEX IF NOT EXISTS idx_workers_job_role ON workers(job_role_id)",
-    # Case-insensitive persona uniqueness; '' (unnamed) may repeat.
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_workers_display_name_ci "
-    "ON workers (LOWER(display_name)) WHERE display_name != ''",
+    # Case-insensitive persona uniqueness PER TENANT; '' (unnamed/sentinel) may repeat.
+    # Single owner of the text: migrations/worker_persona_per_tenant (OQ-1b), which
+    # also drops the old GLOBAL ``uq_workers_display_name_ci`` on existing databases.
+    CREATE_PER_TENANT_INDEX,
     # ── Capability catalog + grants ──────────────────────────────────────────
     """
     CREATE TABLE IF NOT EXISTS capabilities (

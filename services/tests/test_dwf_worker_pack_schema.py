@@ -74,6 +74,7 @@ def _v2_pack() -> dict[str, Any]:
                    "delegation_level": 3, "version": "1.0.0"},
         "mcp_servers": [{"server_key": "jira-confluence",
                          "token_strategy": "skill_owner_secret",
+                         "credential_headers": ["X-Jira-Token", "X-Confluence-Token"],
                          "allow_tools": ["jira_get_issue", "jira_add_comment"]}],
         "workflows": [{
             "id": "wf_sample_triage", "name": "Phân loại mẫu", "version": "1.0.0",
@@ -172,6 +173,22 @@ def _ticket_trigger_without_query(doc):
     doc["workflows"][0]["triggers"][3].pop("query")
 
 
+def _malformed_credential_header(doc):
+    doc["mcp_servers"][0]["credential_headers"] = ["X Jira Token"]
+
+
+def _credential_header_with_value(doc):
+    doc["mcp_servers"][0]["credential_headers"] = {"X-Jira-Token": "secret"}
+
+
+def _too_many_credential_headers(doc):
+    doc["mcp_servers"][0]["credential_headers"] = [f"X-H{i}" for i in range(5)]
+
+
+def _base_url_on_v2_server(doc):
+    doc["mcp_servers"][0]["base_url"] = "http://mcp-mock.agentos.svc.cluster.local:8000"
+
+
 def _v2_with_v1_workflow(doc):
     doc["workflow"] = {"id": "wf_x", "definition": {"steps": [{"id": "a"}]}}
 
@@ -187,6 +204,10 @@ INVALID = {
     "ticket_trigger_carries_cursor": _ticket_trigger_with_cursor,
     "ticket_trigger_interval_out_of_range": _ticket_trigger_bad_interval,
     "ticket_trigger_without_query": _ticket_trigger_without_query,
+    "credential_header_malformed_name": _malformed_credential_header,
+    "credential_headers_carry_values": _credential_header_with_value,
+    "credential_headers_over_max": _too_many_credential_headers,
+    "base_url_on_v2_server": _base_url_on_v2_server,
 }
 
 
@@ -201,6 +222,18 @@ def test_library_skill_needs_a_skill_spec(validator):
     doc = _library_pack()
     doc["skills"][0]["spec"].pop("operations")
     assert _errors(validator, doc)
+
+
+def test_credential_header_rule_matches_the_hub_rule():
+    """One rule, two readers: the schema mirrors ``credential_header_rules`` (the data the
+    admin form also reads); the reserved-name check stays in ``check_credential_headers``."""
+    from services.runtime.tools.mcp_credentials_resolve import credential_header_rules
+
+    rules = credential_header_rules()
+    defs = _load(PACK_SCHEMA)["$defs"]
+    headers = defs["WorkerPackV2McpServer"]["properties"]["credential_headers"]
+    assert defs["WorkerPackCredentialHeader"]["pattern"] == rules["pattern"]
+    assert headers["maxItems"] == rules["max"]
 
 
 def _walk(node: Any) -> Iterator[dict[str, Any]]:

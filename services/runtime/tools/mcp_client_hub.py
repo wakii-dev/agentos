@@ -254,9 +254,9 @@ async def _resolve_token(
                 reason="auth")
         return CallIdentity(kind="service", sub=grant.accountable_sub,
                             grant_id=grant.id, token=secret)
-    if policy.token_strategy == "skill_owner_secret":
-        from .mcp_credentials_call import resolve_owner_identity
-        return resolve_owner_identity(
+    if policy.token_strategy == "skill_owner_secret":  # gateway: service JWT (OQ-A)
+        from .mcp_gateway_identity import owner_identity
+        return await owner_identity(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, usage=usage or {})
     raise McpCallError(

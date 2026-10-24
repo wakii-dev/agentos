@@ -37,6 +37,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { to: "/admin/domains", label: "Lĩnh vực & tuân thủ", capability: "domains.admin" },
   { to: "/admin/settings", label: "Cấu hình nền tảng", capability: "admin_flags.manage" },
   { to: "/admin/mcp-servers", label: "Kết nối hệ thống", capability: "mcp.admin" },
+  // capability-registry T-4b / R-3: duyệt thẻ năng lực + câu ví dụ (cùng khu quản trị).
+  { to: "/admin/capabilities", label: "Năng lực & thẻ mô tả", capability: "capabilities.admin" },
 ];
 
 function AdminSectionNav() {

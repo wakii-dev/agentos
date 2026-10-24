@@ -83,7 +83,7 @@ def install_library(store, *, tested: bool = True, publish: bool = True, **kw) -
     from services.runtime.workforce_seed.skill_library import library_row_id
 
     pack = library_pack(**kw)
-    summary = seed_worker_pack(store, pack)
+    summary = seed_worker_pack(store, pack, owner_sub=MAINTAINER)
     if not tested:
         return summary
     for entry in pack["skills"]:
@@ -131,13 +131,24 @@ def worker_pack_v2(*, version: str = "2.0.0", params: dict | None = None,
     base.update({"pack_id": "dwf-lib-demo", "pack_version": version, "schema": 2,
                  "workflows": workflows,
                  "intent_labels": [f"workflow:{w['id']}" for w in workflows]})
+    # R-12: a v2 pack names the server_key only; the URL is the registry's (the gateway
+    # endpoint the ``store`` fixture configures, or an operator-written row).
+    # The tool schemas come from the server's contract (pack_tools), never inline.
+    for server in base.get("mcp_servers") or []:
+        server.pop("base_url", None)
+        server.pop("tools", None)
     base["worker"]["worker_id"] = "wk_dwf_lib_demo"
     base["worker"]["owner_sub"] = "owner.sub-0001"
     return base
 
 
+#: The one MCP gateway endpoint a v2 pack's new server rows point at (in-cluster name).
+GATEWAY_URL = "http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp"
+
+
 @pytest.fixture
-def store(pg_store):
+def store(pg_store, monkeypatch):
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GATEWAY_URL)
     with pg_store._conn() as conn:
         apply_to(conn)
     from services.runtime.tools import mcp_policy

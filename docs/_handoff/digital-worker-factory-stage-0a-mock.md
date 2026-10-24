@@ -59,3 +59,37 @@ Fixtures were authored by a scratch generator (not tracked). It takes `effects` 
 - **Debt P3:** new write tools are declared `run_step`, which is conservative. The mock honours keys anyway. When a system is swapped to the real server, confirm upstream key support before declaring `key`, and add that to the swap checklist (OQ-1).
 - **Not done here:** spec §Tasks T-1/T-2 status, tracker and the protocol doc are not updated; the orchestrator owns those files. The image needs a rebuild, and kind apply + gateway "Làm mới" are Stage-cuối E2E.
 - **Disclosure:** I ran `kubectl apply --dry-run=client` once to validate the manifest. It does read-only API discovery against the current kube context. Nothing was applied, and kind was not otherwise used.
+
+## Follow-up 2026-10-24 — levels and annotations come from `dwf_catalog` (orchestrator request)
+This section supersedes the "level ≥ catalog" rule and the jira L2/L3 note above.
+
+- **Fixtures:** every tool in all 34 files now DECLARES `annotations`. Jira is included: `tools/mcp_mock/fixtures/jira-confluence.json` and `connectors/.../jira-confluence/catalog.json` were both edited and are still byte-equal.
+  - Reads: `readOnly: true`, `destructive: false`.
+  - L0–L2 writes: `readOnly: false`, `destructive: false`. These are jira_add_comment, add_attachment, jira_create_issue, send_mail and send_employee_message.
+  - L3/L4 writes: `destructive: true`.
+  - All tools: `idempotentHint` = read or `idempotency == "key"`; `openWorldHint: true`.
+- **Validation:** `tools/mcp_mock/contract.expected_annotations` is the rule. `validate_fixture` requires the declared hints to equal it, and the mock serves the declared ones.
+- **`dwf_catalog.py` (minimal edit):** `inside.leave_balance` and `inside.manager_of` go L0 → **L1**, the level the shipped pack `hr-leave-request.json` declares. This makes catalog = fixture = pack exact. The alternative is to change the pack to L0; that is B's call.
+- **SDK `agentos_mcp_sdk/contract.py` (outside my list, additive):**
+  - `load_catalog` reads optional `annotations`: exactly the 4 hints as booleans, with `readOnlyHint` = effects.
+  - `ToolSpec.annotations()` returns them. Without them it falls back to the old rule.
+  - Effect: the real jira-confluence server serves `destructiveHint: false` for its L2 writes.
+- **Tests:**
+  - `test_mcp_mock_catalog.py::test_every_catalog_tool_is_served_with_the_catalog_governance` now checks, per tool, EXACT effects + level + declared and served annotations. The expected hints are restated in the test, not imported from the mock.
+  - New `test_every_fixture_tool_is_in_the_catalog`: the set of fixture tools missing from the catalog must equal the onboarding-lane pair.
+  - Contract-break cases added: wrong `destructiveHint`, missing `annotations`.
+- **Red-on-revert:**
+  - `mail.send_mail` L2→L3: 1 failed.
+  - `destructiveHint: true` on an L2 write: 1 failed.
+  - Mock rule changed to destructive=not read: `test_every_fixture_meets_the_contract` 3 failed (jira-confluence, mail, long-chill).
+  - All restored.
+- **Runs:**
+  - Mock + conformance + bind + transport suites: **436 passed**.
+  - Docker `--selftest`: all 34 OK.
+  - Live `--server all` `--strict --probe-writes`: **0 fails / 34**. `mail` serves `send_mail` with `destructiveHint: false`.
+  - Template tests in an offline uv venv: jira-confluence **43 passed** (A-port's level test included), example-hr **14 passed**. They must run as separate commands, because the two `server.py` modules collide in one pytest run; that is a harness quirk, not a regression.
+- **`pack_lint.py drafts/*.json --json`:**
+  - 32 `loader` findings. **4 are `ERR_MCP_APPROVAL_REQUIRED`**, all on `jira_add_comment`, which the gate still treats as L3. The other 28 are `TODO_AUTHOR` placeholders in skill_spec.
+  - Root cause, not in my files: `services/runtime/workforce_seed/pack_tools._from_contract` does not copy `annotations`, and `loader._pack_tool` does not pass `destructive`. So the gate defaults to destructive=True.
+  - Fix, for the owner of those files (uncommitted work by another agent): carry `annotations` through, then set `destructive = mcp_catalog_levels.is_destructive(annotations)`.
+  - Other findings: rai 8, mcp_tools 19 (TODO args), intent 136, golden 68, skill_ref 174, todo 440.

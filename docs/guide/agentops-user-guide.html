@@ -120,11 +120,11 @@
       <ul><li><a href="#s5-runs">Runs</a></li><li><a href="#s5-detail">Run detail</a></li><li><a href="#s5-approvals">Phê duyệt</a></li><li><a href="#s5-inbox">Hộp thư công việc</a></li></ul></li>
     <li><a href="#s6">Agents</a></li>
     <li><a href="#s6b">Digital workers &amp; devices (v3)</a>
-      <ul><li><a href="#s6b-workforce">Digital workers</a></li><li><a href="#s6b-devices">Devices</a></li></ul></li>
+      <ul><li><a href="#s6b-workforce">Digital workers</a></li><li><a href="#s6b-devices">Devices</a></li><li><a href="#s6b-connections">My connections</a></li></ul></li>
     <li><a href="#s6c">Policy Q&amp;A &amp; knowledge base</a>
       <ul><li><a href="#s6c-chat">Policy Q&amp;A</a></li><li><a href="#s6c-admin">Knowledge base admin</a></li></ul></li>
     <li><a href="#s7">Quản trị (Admin)</a>
-      <ul><li><a href="#s7-tenants">Tenants</a></li><li><a href="#s7-domains">Domains &amp; governance</a></li><li><a href="#s7-depts">Departments</a></li><li><a href="#s7-rbac">RBAC matrix</a></li><li><a href="#s7-flags">Feature flags</a></li><li><a href="#s7-mcp">System connections (MCP)</a></li><li><a href="#s7-agents">Agents</a></li><li><a href="#s7-users">Users / Runners / Policies</a></li></ul></li>
+      <ul><li><a href="#s7-tenants">Tenants</a></li><li><a href="#s7-domains">Domains &amp; governance</a></li><li><a href="#s7-depts">Departments</a></li><li><a href="#s7-rbac">RBAC matrix</a></li><li><a href="#s7-flags">Feature flags</a></li><li><a href="#s7-mcp">System connections (MCP)</a></li><li><a href="#s7-capabilities">Capabilities &amp; cards</a></li><li><a href="#s7-agents">Agents</a></li><li><a href="#s7-users">Users / Runners / Policies</a></li></ul></li>
     <li><a href="#s8">RBAC &amp; multi-tenant</a>
       <ul><li><a href="#s8-roles">Danh mục vai trò</a></li><li><a href="#s8-matrix">Ma trận quyền</a></li><li><a href="#s8-tenant">Cô lập tenant</a></li></ul></li>
     <li><a href="#s9">Onboarding phòng ban / domain mới</a></li>
@@ -388,6 +388,18 @@
   <li><b>Unlink from Cowork</b> — <b>Huỷ liên kết</b> in the Cowork app now also revokes the machine on the platform, closes its connection and clears unfinished local work. If the platform returns an error, nothing changes locally and the error is shown.</li>
 </ul>
 
+<h3 id="s6b-connections">My connections (<code>/my-connections</code>)</h3>
+<div class="who"><b>Who can use it</b> · every signed-in user registers their own connection (<code>mcp.credential.manage</code>, self-service). Only the <b>owner</b> of a workflow/digital worker (or an admin) sees and binds its steps. Admins view metadata and revoke with a reason (<code>mcp.credential.admin</code>, <b>Quản trị hệ thống → Kết nối hệ thống</b>). Nobody can read a token value back.</div>
+<p>Some systems (e.g. Jira/Confluence) take a <b>personal access token (PAT)</b> instead of the company login. As the owner of a digital worker you register your own token here (<b>Kết nối của tôi</b>, right after <b>Phiên đăng nhập</b> in the menu) and <b>bind it to each step</b> that calls that system. The token is encrypted in the vault, never shown again, and every call is audited with the requester and whose connection was used.</p>
+<ul class="steps">
+  <li><b>Register</b> — <b>Đăng ký kết nối mới</b>: pick <b>Hệ thống</b> (system; only systems an admin set to owner tokens), an optional <b>Tên gợi nhớ</b> (label), paste <b>Mã truy cập cá nhân (PAT)</b>, choose <b>Hạn dùng</b> (last day, at most 365 days), tick the <b>consent</b> sentence shown, then <b>Lưu kết nối</b>. No consent, no save. You get an FPT Chat reminder 7 days before expiry; an expired connection stops the steps that use it.</li>
+  <li><b>Replace / revoke</b> — <b>Thay mã</b> keeps the same connection (bound steps keep working with the new token). <b>Thu hồi</b> then <b>Xác nhận thu hồi</b> stops it and <b>unbinds it from every step</b>.</li>
+  <li><b>Bind per step</b> — on the workflow settings page (<code>/workflows/…/detail</code>), <b>Kết nối hệ thống của từng bước</b> lists each step that calls a system with an owner token: <b>✓ Đã có kết nối</b> (bound), <b>Thiếu kết nối</b> (missing) or <b>Hết hạn</b> (expired), with a sentence naming the skill and system. Click <b>Kết nối</b>, choose a connection, <b>Gắn kết nối</b>; <b>Gỡ kết nối</b> unbinds.</li>
+  <li><b>Admin: servers that take owner tokens</b> — in <b>Kết nối hệ thống</b>, auth mode <b>Mã truy cập cá nhân của chủ sở hữu nhân viên số</b> requires <b>Header nhận mã truy cập</b> (header names the server reads the token from, e.g. <code>X-Jira-Token</code>, comma-separated, at most 4). System headers (<code>Authorization</code>, <code>Cookie</code>, <code>Host</code>…) are refused on the form and by the server.</li>
+  <li><b>Bind for the whole worker</b> — on a digital worker's profile, <b>Kết nối hệ thống</b> → <b>Gắn cho mọi bước</b> binds one connection to every step calling that system (still recorded step by step).</li>
+</ul>
+<div class="callout warn"><b>Note.</b> Each step has its own binding: the same skill used in two workflows (or two steps) is bound separately, never borrowed, and never falls back to the token of the person who asked for the run. A workflow with a missing connection <b>cannot be published or run</b>; its run page shows <b>Kết nối hệ thống: Thiếu kết nối</b>. Changing a worker's owner unbinds every step — the new owner binds their own connection.</div>
+
 <h2 id="s6c">Policy Q&amp;A &amp; knowledge base</h2>
 <p>Menu items <b>Hỏi đáp quy định</b> (Policy Q&amp;A, <code>/kb-chat</code>) and <b>Quản trị kho văn bản</b> (Knowledge base admin, <code>/kb-admin</code>). Labels are the on-screen Vietnamese labels with an English gloss.</p>
 
@@ -486,6 +498,19 @@
 </table>
 <p><b>How to use:</b> pick the tenant → <b>Refresh catalog</b> → review each tool's label (a tool without MCP annotations defaults to <em>write</em> at L3 and is flagged "safe default" until an admin confirms it; a write tool can never go below L3) → optionally narrow the tools the tenant may use and save with a reason. <b>Disable server</b> is the kill-switch: every call to that server for that tenant is refused until it is re-enabled.</p>
 <p>A refresh never relabels a <em>write</em> tool as read-only just because the upstream now says so: it stays write (approval still required) and is listed in the refresh summary as label drift until an admin overrides the label with a reason. A server's endpoint can only be edited while AgentOS calls MCP through the gateway.</p>
+
+<h3 id="s7-capabilities">Capabilities &amp; cards (<code>/admin/capabilities</code>)</h3>
+<p><b>What it does:</b> review the bilingual <b>capability cards</b> the intent router reads (one per published workflow plus the system cards <code>kb:default</code>, <code>status</code>, <code>teach</code>, <code>smalltalk</code>, <code>out_of_scope</code>), edit their vi/en text, and curate confirmed chat turns into shared examples. Permission <code>capabilities.admin</code> (admin floor); entry is the admin area bar, item <b>Năng lực &amp; thẻ mô tả</b>. Every decision is audited (<code>capability_card.*</code>, <code>intent_example.curated</code> / <code>intent_example.curate_rejected</code>).</p>
+<table><tr><th>Action</th><th>API</th></tr>
+<tr><td>List cards by status (cursor)</td><td><code>GET /capabilities/cards?status=</code></td></tr>
+<tr><td>Generate missing / changed drafts (+ system cards)</td><td><code>POST /capabilities/cards/generate</code></td></tr>
+<tr><td>Approve / reject with reason</td><td><code>POST /capabilities/cards/{id}/approve</code> · <code>…/retire</code></td></tr>
+<tr><td>Edit vi/en text → next draft</td><td><code>PUT /capabilities/cards/{id}</code></td></tr>
+<tr><td>Coverage banner</td><td><code>GET /capabilities/coverage</code></td></tr>
+<tr><td>Suggested examples queue · add · reject</td><td><code>GET /capabilities/curation</code> · <code>POST …/{event_id}/approve</code> · <code>…/reject</code></td></tr>
+<tr><td>Capability registry (read-only, filter by kind)</td><td><code>GET /capabilities/registry?kind=</code></td></tr></table>
+<p><b>How to use:</b> <b>Thẻ năng lực</b> tab → check the coverage banner → <b>Sinh thẻ còn thiếu</b> → filter <b>Chờ duyệt</b> → read the vi and en halves side by side (card version + hash, the workflow version it describes, the slots) → <b>Duyệt</b>, or <b>Sửa</b> then <b>Lưu thành bản nháp</b> (the edit becomes a NEW draft; the live card stays until you approve it), or <b>Từ chối</b> with a reason (≥3 characters). If the workflow got a new version since the card was generated, approval is refused (409) and <b>Sinh lại thẻ theo phiên bản đang chạy</b> appears. Writing the EN half stamps <i>EN reviewed by &lt;you&gt;</i> (T-19b). Slots and source are not editable: they come from the running version.</p>
+<p><b>Suggested examples</b> (<b>Câu ví dụ đề xuất</b>): a user confirming a chip only teaches the router for THAT user; here a reviewer promotes the (already redacted) sentence to a tenant-wide <code>origin='curated'</code> example, or rejects it — a rejected sentence never returns to the queue, and a label whose workflow is no longer published cannot be added.</p>
 
 <h3 id="s7-kb-settings">Document store settings (<code>/admin/settings</code>)</h3>
 <p><b>What it does:</b> the <b>Kho văn bản</b> panel tunes ingest, OCR, rerank and answer settings; a save is live without a redeploy and audited. Permission <code>admin_flags.manage</code>. API <code>GET /admin/kb-settings</code>, <code>PUT /admin/kb-settings/{key}</code>.</p>

@@ -77,6 +77,39 @@ def unregister_pre_publish_hook(name: str) -> None:
     _HOOKS.pop(name, None)
 
 
+#: Post-commit hooks: ``hook(published: list[Published], connection)``; run by
+#: :func:`refresh_published_examples` after the corpus. Each is degrade-to-resolvable
+#: (it must not raise; an escaping error is logged and the next hook still runs).
+PostPublishHook = Callable[[list, Callable[[], Any]], None]
+_POST_HOOKS: dict[str, PostPublishHook] = {}
+
+
+def register_post_publish_hook(name: str, hook: PostPublishHook) -> None:
+    """Register work that needs the COMMITTED published row (idempotent by ``name``) —
+    e.g. arming the workflow's declared triggers (``triggers.arming``)."""
+    if not name or not callable(hook):
+        raise ValueError("a post-publish hook needs a name and a callable")
+    _POST_HOOKS[name] = hook
+
+
+def unregister_post_publish_hook(name: str) -> None:
+    _POST_HOOKS.pop(name, None)
+
+
+_DEFAULT_HOOKS_LOADED = False
+
+
+def _load_default_hooks() -> None:
+    """Import the platform's own gates once (mcp-enabler T-6: the credential readiness
+    gate registers itself on import). Done HERE, not at each process's boot, so no
+    caller — api, worker or a seed CLI — can publish without them."""
+    global _DEFAULT_HOOKS_LOADED
+    if not _DEFAULT_HOOKS_LOADED:  # an import error propagates: never publish ungated
+        from ..tools import mcp_credential_gate  # noqa: F401 - registers on import
+        from ..triggers import arming  # noqa: F401 - post-publish trigger arming
+        _DEFAULT_HOOKS_LOADED = True
+
+
 def pre_publish_hooks() -> tuple[str, ...]:
     return tuple(_HOOKS)
 
@@ -110,6 +143,7 @@ def set_published(
     in ``tenant_id`` is a :class:`PublishRefused` (``workflow_missing``) — never a
     silent zero-row UPDATE that a caller reports as success.
     """
+    _load_default_hooks()
     ctx = PublishContext(workflow_id=workflow_id, tenant_id=tenant_id,
                          version_id=version_id, version=version,
                          definition=definition, actor=actor, source=source)
@@ -154,6 +188,7 @@ def refresh_published_examples(published: Published | Iterable[Published],
     """
     from ..intent.examples import refresh_workflow_examples_safely
 
+    _load_default_hooks()
     items = [published] if isinstance(published, Published) else list(published)
     for item in items:
         if not item.tenant_id:  # the corpus is tenant-scoped; a NULL-tenant row has none
@@ -162,10 +197,17 @@ def refresh_published_examples(published: Published | Iterable[Published],
         refresh_workflow_examples_safely(tenant_id=item.tenant_id,
                                          workflow_id=item.workflow_id,
                                          connection=connection)
+    for name, hook in list(_POST_HOOKS.items()) if items else ():
+        try:
+            hook(items, connection)
+        except Exception as exc:  # noqa: BLE001 - post-commit: never undo a publish
+            logger.error("post-publish hook %s failed for %s: %s", name,
+                         [i.workflow_id for i in items], exc)
 
 
 __all__ = [
     "PUBLISHED", "PrePublishHook", "PublishContext", "Published",
-    "pre_publish_hooks", "refresh_published_examples", "register_pre_publish_hook",
-    "set_published", "unregister_pre_publish_hook",
+    "pre_publish_hooks", "refresh_published_examples", "register_post_publish_hook",
+    "register_pre_publish_hook", "set_published", "unregister_post_publish_hook",
+    "unregister_pre_publish_hook",
 ]

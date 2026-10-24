@@ -12,8 +12,10 @@ server copies this file as its ``catalog.json`` (R-2). They are restated here, n
 the template is its own repo and the services venv cannot import its SDK. The test pins the
 two together.
 
-``tool_annotations`` derives the MCP hints exactly as the template SDK does
-(``ToolSpec.annotations``), so ``conformance --strict`` judges mock and real server the same way.
+Every tool DECLARES its MCP ``annotations`` in the fixture (so a real server that copies the
+file serves the same hints); ``validate_fixture`` requires them to equal
+``expected_annotations`` — derived from ``effects`` + ``delegation_level``, which in turn
+equal the factory catalog (``dwf_catalog.py``, pinned by ``test_mcp_mock_catalog.py``).
 """
 from __future__ import annotations
 
@@ -94,6 +96,10 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
         if name.startswith(DRY_RUN_PREFIX) and tool["effects"] != "read":
             raise FixtureContractError(f"{where}: a {DRY_RUN_PREFIX}* dry-run tool must be "
                                        "effects=read (it never mutates)")
+        if tool.get("annotations") != expected_annotations(tool):
+            raise FixtureContractError(
+                f"{where}: annotations must be {expected_annotations(tool)} (from effects + "
+                f"delegation_level + idempotency), got {tool.get('annotations')!r}")
         _check_schema(tool.get("input_schema"), f"{where}.input_schema")
         if tool["input_schema"].get("additionalProperties") is not False:
             raise FixtureContractError(f'{where}.input_schema: set "additionalProperties": false')
@@ -115,15 +121,40 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
                     f"{where}: {label} violates output_schema: {exc.message}") from exc
 
 
-def tool_annotations(tool: dict[str, Any]) -> dict[str, bool]:
-    """MCP ``ToolAnnotations`` (camelCase wire form), every hint explicit — the template SDK rule."""
+#: Lowest delegation level whose WRITE is destructive (changes or removes existing data).
+#: Below it (L2) a write only adds something new from a template — a comment, a mail,
+#: an attachment, a new ticket — so it is published ``destructiveHint: false``. Levels
+#: come from ``docs/specs/_tools/dwf_catalog.py`` (pinned by test_mcp_mock_catalog.py).
+DESTRUCTIVE_FROM_LEVEL = 3
+
+
+def expected_annotations(tool: dict[str, Any]) -> dict[str, bool]:
+    """The MCP hints a tool MUST publish, from its ``effects`` + ``delegation_level`` +
+    ``idempotency`` (camelCase wire form, every hint explicit):
+
+    * read            → ``readOnlyHint: true,  destructiveHint: false``
+    * write, L0–L2    → ``readOnlyHint: false, destructiveHint: false``
+    * write, L3+      → ``readOnlyHint: false, destructiveHint: true``
+
+    ``idempotentHint`` = read or ``idempotency == "key"``; ``openWorldHint`` = true (the
+    agentos-mcps SDK rule). The platform's effective level honours a declared level only
+    for a write that says ``destructiveHint: false``; any other write counts as L3.
+    """
     read = tool.get("effects") == "read"
+    level = str(tool.get("delegation_level") or "L5")
+    rank = int(level[1]) if level[1:].isdigit() else 5
     return {
         "readOnlyHint": read,
-        "destructiveHint": not read,
+        "destructiveHint": (not read) and rank >= DESTRUCTIVE_FROM_LEVEL,
         "idempotentHint": read or tool.get("idempotency") == "key",
         "openWorldHint": True,
     }
+
+
+def tool_annotations(tool: dict[str, Any]) -> dict[str, bool]:
+    """The hints the mock serves: the fixture's declared ``annotations`` (which
+    ``validate_fixture`` requires to equal :func:`expected_annotations`)."""
+    return dict(tool.get("annotations") or expected_annotations(tool))
 
 
 def wire_tool(tool: dict[str, Any]) -> dict[str, Any]:
@@ -139,6 +170,7 @@ def declares_audit_ref(tool: dict[str, Any]) -> bool:
 
 
 __all__ = [
-    "DRY_RUN_PREFIX", "FixtureContractError", "declares_audit_ref", "tool_annotations",
+    "DRY_RUN_PREFIX", "FixtureContractError", "declares_audit_ref", "expected_annotations",
+    "tool_annotations",
     "validate_fixture", "wire_tool",
 ]

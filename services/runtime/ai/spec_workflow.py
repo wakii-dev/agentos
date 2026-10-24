@@ -756,16 +756,16 @@ def build_workflow_definition(
             step["depends_on"] = depends_on
         steps.append(step)
 
-    # MCP op → mcp_call, recorded submit → edge_dispatch (mcp R-1/R-8); map fold (R-7/R-20).
+    # MCP op→mcp_call, submit→edge_dispatch (R-1/R-8), workflow_call→handoff (T-6); map fold
+    from services.runtime.activities.handoff_compile import compile_handoff_steps
     from services.runtime.ai import device_step, mcp_step
-    steps = _map_step.compile_map_steps(
-        device_step.compile_device_action_steps(mcp_step.compile_mcp_steps(steps)), nodes, deps)
+    steps = _map_step.compile_map_steps(device_step.compile_device_action_steps(
+        compile_handoff_steps(mcp_step.compile_mcp_steps(steps))), nodes, deps)
 
-    # P1-3 (MR-G / MR-N): the Temporal prod engine schedules ``steps`` on the
-    # ``depends_on`` FRONTIER — independent steps run CONCURRENTLY and a fan-in step runs
-    # only AFTER its producers (array order is not correctness). We STILL topo-sort here
-    # (defence-in-depth) for (a) an in-flight run replaying the LEGACY linear loop and
-    # (b) the barrier-edge check below, which needs a stable "ordered after" relation.
+    # P1-3 (MR-G / MR-N): Temporal schedules ``steps`` on the ``depends_on`` FRONTIER —
+    # independent steps run CONCURRENTLY, a fan-in step only AFTER its producers (array
+    # order is not correctness). We STILL topo-sort here (defence-in-depth) for (a) an
+    # in-flight run replaying the LEGACY linear loop and (b) the barrier-edge check below.
     # Activate-time, so determinism-safe; a topo-ordered graph is returned UNCHANGED
     # (stable Kahn); a cycle raises ValueError → GRAPH_INVALID (no edge silently dropped).
     steps = _topo_sort_steps(steps, workflow_id=workflow_id)

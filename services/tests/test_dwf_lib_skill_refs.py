@@ -106,14 +106,15 @@ def test_same_version_with_a_different_definition_is_refused(store):
     edited = library_spec()
     edited["mission"] = "Một mô tả khác."
     with pytest.raises(PackValidationError, match="DIFFERENT definition"):
-        seed_worker_pack(store, library_pack(spec=edited))
+        seed_worker_pack(store, library_pack(spec=edited), owner_sub=MAINTAINER)
 
 
 def test_a_breaking_change_needs_a_new_skill_id(store):
     _install_library(store)
     with pytest.raises(PackValidationError, match="NEW skill_id"):
         seed_worker_pack(store, library_pack(version="1.1.0",
-                                             spec=library_spec(inputs_type="integer")))
+                                             spec=library_spec(inputs_type="integer")),
+                         owner_sub=MAINTAINER)
 
 
 def test_a_compatible_new_version_publishes_and_offers_the_upgrade(store):

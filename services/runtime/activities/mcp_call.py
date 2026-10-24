@@ -317,13 +317,20 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
         except McpCallError as exc:
             _finish(store, connection, key=key, status="failed",
                     error_reason=exc.reason)
+            # mcp-enabler T-5/T-7: a refusal answers "who asked, as whom" too — no
+            # identity was resolved, so record whom the call WOULD act as (no secret).
+            from ..tools.mcp_credential_gate import acting_identity
+            acting = acting_identity(connection, tenant_id=tenant_id, server_key=server_key,
+                                     run_id=run_id, requester=principal_sub)
             activity_audit(
                 ctx, store, connection=connection, run_id=run_id,
                 actor=principal_sub, event_type="tool.call.failed",
                 tenant_id=tenant_id,
                 payload={"server": server_key, "tool": tool_name,
                          "reason": exc.reason, "idempotency_key": key,
-                         "worker_id": worker_id},
+                         "worker_id": worker_id, "requester": principal_sub,
+                         "acting_as": acting["acting_as"],
+                         "token_strategy": acting["token_strategy"]},
             )
             connection.commit()
             # The message may quote upstream text (a JSON-RPC error, an isError block):

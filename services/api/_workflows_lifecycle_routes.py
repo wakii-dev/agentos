@@ -76,12 +76,17 @@ def _actor(p: Principal) -> tuple[str, str, bool]:
 def _errors() -> Iterator[None]:
     """Map the typed lifecycle failures onto the platform error contract.
 
-    404 not-found · 403 not-the-owner · 409 illegal transition / still referenced ·
-    422 bad field. The envelope is the platform's existing ``{"detail": …}``
-    (api-contract §4) — deliberately not a new shape.
+    404 not-found · 403 not-the-owner · 409 illegal transition / still referenced /
+    publish refused by a pre-publish gate (``PublishRefused``, e.g. a missing owner
+    credential — mcp-enabler T-6; the row stays where it was) · 422 bad field. The
+    envelope is the platform's existing ``{"detail": …}`` (api-contract §4).
     """
+    from services.runtime.workflow_versions import PublishRefused
+
     try:
         yield
+    except PublishRefused as exc:
+        raise HTTPException(409, f"publish refused ({exc.reason}): {exc}") from exc
     except WorkflowNotFound as exc:
         raise HTTPException(404, str(exc)) from exc
     except PermissionError as exc:
@@ -244,7 +249,7 @@ async def restore_workflow_version(
                     definition=definition if isinstance(definition, dict) else {},
                     actor=actor_sub, source="restore", published_at=now)
     except PublishRefused as exc:
-        raise HTTPException(409, f"restore refused: {exc.reason}") from exc
+        raise HTTPException(409, f"restore refused ({exc.reason}): {exc}") from exc
     refresh_published_examples(published, store._conn)
     store.audit(event_type="workflow.version_restored", actor=actor_sub,
                 tenant_id=row["tenant_id"],

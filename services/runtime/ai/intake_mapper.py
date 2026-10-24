@@ -98,12 +98,12 @@ _OP_KIND_TO_SKILL_TYPE: dict[str, str] = {
     "pivot": "transform",         # cross-tab → transform skill_type
     "unpivot": "transform",       # wide-to-long (pandas melt) → transform skill_type
     "reconcile": "reconcile",     # keyed-tolerant 3-bucket diff → reconcile skill_type
-    "fetch": "fetch",
-    "detect": "detect",
+    "fetch": "fetch", "detect": "detect",
     "report": "report",
     "llm_generate": "narrative",
     "extract": "extractor",
     "tool_call": "action",        # MCP write tool → action skill_type (ADR-0073)
+    "workflow_call": "action",    # hand off to another workflow → handoff step (ADR-0093)
 }
 
 # Confidence tiers (deterministic constants — no fuzzy scoring at authoring time).

@@ -70,6 +70,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/mcp/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner credentials of a tenant (metadata only).
+         * @description Requires `mcp.credential.admin` (admin floor); cross-tenant, target tenant from the query.
+         */
+        get: operations["admin_list_mcp_credentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/credentials/{credential_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke someone's owner credential with a reason (audited).
+         * @description Requires `mcp.credential.admin`; audit `admin.mcp.credential_revoke`.
+         */
+        post: operations["admin_revoke_mcp_credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/mcp/refresh": {
         parameters: {
             query?: never;
@@ -2830,6 +2872,154 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My owner credentials, the servers that take one, and the consent text.
+         * @description Requires `mcp.credential.manage` (self-service, owner-scoped).
+         */
+        get: operations["list_my_mcp_credentials"];
+        put?: never;
+        /**
+         * Register a personal access token for a `skill_owner_secret` server.
+         * @description Requires `mcp.credential.manage`. Stored in the vault; the consent version
+         *     must be the one `GET /mcp/credentials` returned. The body is validated by
+         *     the route so a 422 never echoes the token.
+         */
+        post: operations["register_my_mcp_credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/{credential_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the token (same id, every binding keeps working).
+         * @description Requires `mcp.credential.manage`; owner (or admin) only.
+         */
+        put: operations["rotate_my_mcp_credential"];
+        post?: never;
+        /**
+         * Revoke the credential and every binding that uses it.
+         * @description Requires `mcp.credential.manage`; owner (or admin) only.
+         */
+        delete: operations["revoke_my_mcp_credential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/workers/{worker_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                worker_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Readiness of every workflow of a digital worker that uses owner credentials.
+         * @description Requires `mcp.credential.manage`; worker owner or admin (else 404).
+         */
+        get: operations["get_worker_mcp_credential_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/workers/{worker_id}/servers/{server_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+                worker_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bind one credential to every usage of a server in the worker (one row per usage).
+         * @description Requires `mcp.credential.manage`; all-or-nothing; a worker with no usage of the server is 422.
+         */
+        put: operations["bind_mcp_credential_for_worker_server"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/workflows/{workflow_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Readiness of every owner-credential skill usage of a workflow.
+         * @description Requires `mcp.credential.manage`; workflow owner or admin (else 404).
+         *     `status` per usage is `missing_credentials` — the rule the publish gate uses.
+         */
+        get: operations["get_workflow_mcp_credential_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/workflows/{workflow_id}/usages/{usage_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Step id of the usage. */
+                usage_id: string;
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bind one owner credential to ONE skill usage.
+         * @description Requires `mcp.credential.manage`; the credential must be the workflow owner's, for the same server, active.
+         */
+        put: operations["bind_mcp_credential_to_usage"];
+        post?: never;
+        /**
+         * Unbind one skill usage (soft delete).
+         * @description Requires `mcp.credential.manage`; workflow owner or admin.
+         */
+        delete: operations["unbind_mcp_credential_from_usage"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7091,6 +7281,14 @@ export interface components {
             sources: string[];
             step_ids: string[];
         };
+        McpAdminCredentialList: {
+            items: components["schemas"]["McpCredential"][];
+            tenant_id: string;
+        };
+        McpAdminRevokeRequest: {
+            reason: string;
+            tenant_id: string;
+        };
         McpAllowTools: {
             allow_tools: string[] | null;
             server_key: string;
@@ -7101,10 +7299,82 @@ export interface components {
             tenant_id: string;
             tools: string[] | null;
         };
+        /** @description Owner credential METADATA — no value, no vault reference. */
+        McpCredential: {
+            /** Format: date-time */
+            consent_at: string;
+            consent_text_version: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            label: string;
+            owner_sub: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+            revoked_by: string | null;
+            /** Format: date-time */
+            rotation_reminded_at: string | null;
+            server_key: string;
+            status: components["schemas"]["McpCredentialStatus"];
+            tenant_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        McpCredentialBindRequest: {
+            credential_id: string;
+            server_key: string;
+        };
+        McpCredentialBulkBindRequest: {
+            credential_id: string;
+        };
+        /** @description The `credential_headers` rule the hub applies (published for the admin form). */
+        McpCredentialHeaderRules: {
+            max: number;
+            pattern: string;
+            reserved: string[];
+        };
+        McpCredentialRegisterRequest: {
+            consent_text_version: string;
+            /** Format: date-time */
+            expires_at: string;
+            label?: string;
+            secret: string;
+            server_key: string;
+        };
+        McpCredentialRevokeResult: {
+            bindings_revoked: number;
+            credential_id: string;
+            /** @enum {string} */
+            status: "revoked";
+        };
+        McpCredentialRotateRequest: {
+            /** Format: date-time */
+            expires_at: string;
+            secret: string;
+        };
+        /** @enum {string} */
+        McpCredentialStatus: "active" | "expired" | "revoked";
         /** @enum {string} */
         McpDelegationLevel: "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
         /** @enum {string} */
         McpEffects: "read" | "write";
+        McpMyCredentials: {
+            consent: {
+                text: string;
+                version: string;
+            };
+            items: components["schemas"]["McpCredential"][];
+            max_days: number;
+            servers: components["schemas"]["McpOwnerSecretServer"][];
+        };
+        McpOwnerSecretServer: {
+            display_name: string;
+            enabled: boolean;
+            server_key: string;
+        };
         McpRefreshReport: {
             disabled: string[];
             /**
@@ -7127,6 +7397,8 @@ export interface components {
         McpServer: {
             allow_tools: string[] | null;
             base_url: string;
+            /** @description Header names an owner credential is sent in (`skill_owner_secret`). */
+            credential_headers: string[];
             display_name: string;
             enabled: boolean;
             server_key: string;
@@ -7134,11 +7406,13 @@ export interface components {
             source: "seed" | "gateway";
             timeout_s: number;
             /** @enum {string} */
-            token_strategy: "user" | "client_credentials";
+            token_strategy: "user" | "client_credentials" | "skill_owner_secret";
             tools: components["schemas"]["McpTool"][];
         };
         McpServerCreateRequest: {
             base_url: string;
+            /** @description Required (≥1) for `skill_owner_secret`; validated by the hub's rule (`McpCredentialHeaderRules`). */
+            credential_headers?: string[];
             display_name: string;
             reason: string;
             server_key: string;
@@ -7149,9 +7423,10 @@ export interface components {
              * @default user
              * @enum {string}
              */
-            token_strategy: "user" | "client_credentials";
+            token_strategy: "user" | "client_credentials" | "skill_owner_secret";
         };
         McpServerList: {
+            credential_header_rules: components["schemas"]["McpCredentialHeaderRules"];
             gateway: {
                 configured: boolean;
                 /** @enum {string} */
@@ -7162,12 +7437,25 @@ export interface components {
         };
         McpServerUpdateRequest: {
             base_url?: string | null;
+            credential_headers?: string[] | null;
             display_name?: string | null;
             enabled?: boolean | null;
             reason: string;
             tenant_id: string;
             timeout_s?: number | null;
-            token_strategy?: ("user" | "client_credentials") | null;
+            token_strategy?: ("user" | "client_credentials" | "skill_owner_secret") | null;
+        };
+        McpSkillUsage: {
+            /** Format: date-time */
+            bound_at: string | null;
+            credential_id: string | null;
+            /** @description Names the skill and the system when not ready. */
+            message: string | null;
+            server_key: string;
+            server_name: string;
+            skill_id: string | null;
+            status: components["schemas"]["McpUsageStatus"];
+            usage_id: string;
         };
         McpTool: {
             /** @description MCP ToolAnnotations as the gateway reported them (untrusted). */
@@ -7206,6 +7494,27 @@ export interface components {
             delegation_level: components["schemas"]["McpDelegationLevel"] | null;
             effects: components["schemas"]["McpEffects"] | null;
             reason: string | null;
+        };
+        /** @enum {string} */
+        McpUsageStatus: "ready" | "missing" | "binding_revoked" | "credential_revoked" | "expired" | "owner_changed" | "server_mismatch" | "no_credential_headers";
+        McpWorkerReadiness: {
+            /** @description Only on the bulk bind response. */
+            bound?: number;
+            ready: boolean;
+            servers: components["schemas"]["McpOwnerSecretServer"][];
+            worker_id: string;
+            worker_name: string | null;
+            workflows: components["schemas"]["McpWorkflowReadiness"][];
+        };
+        McpWorkflowReadiness: {
+            /** @description Only on GET — the owner's active credentials for the servers used. */
+            candidates?: components["schemas"]["McpCredential"][];
+            owner_sub: string | null;
+            ready: boolean;
+            usages: components["schemas"]["McpSkillUsage"][];
+            worker_id: string | null;
+            workflow_id: string;
+            workflow_name: string;
         };
         NotifyRecipient: {
             /** Format: date-time */
@@ -8878,19 +9187,35 @@ export type SchemaKbUploadAccepted = components['schemas']['KbUploadAccepted'];
 export type SchemaKbUploadForm = components['schemas']['KbUploadForm'];
 export type SchemaKbWorklistCounts = components['schemas']['KbWorklistCounts'];
 export type SchemaMapFoldProposal = components['schemas']['MapFoldProposal'];
+export type SchemaMcpAdminCredentialList = components['schemas']['McpAdminCredentialList'];
+export type SchemaMcpAdminRevokeRequest = components['schemas']['McpAdminRevokeRequest'];
 export type SchemaMcpAllowTools = components['schemas']['McpAllowTools'];
 export type SchemaMcpAllowToolsRequest = components['schemas']['McpAllowToolsRequest'];
+export type SchemaMcpCredential = components['schemas']['McpCredential'];
+export type SchemaMcpCredentialBindRequest = components['schemas']['McpCredentialBindRequest'];
+export type SchemaMcpCredentialBulkBindRequest = components['schemas']['McpCredentialBulkBindRequest'];
+export type SchemaMcpCredentialHeaderRules = components['schemas']['McpCredentialHeaderRules'];
+export type SchemaMcpCredentialRegisterRequest = components['schemas']['McpCredentialRegisterRequest'];
+export type SchemaMcpCredentialRevokeResult = components['schemas']['McpCredentialRevokeResult'];
+export type SchemaMcpCredentialRotateRequest = components['schemas']['McpCredentialRotateRequest'];
+export type SchemaMcpCredentialStatus = components['schemas']['McpCredentialStatus'];
 export type SchemaMcpDelegationLevel = components['schemas']['McpDelegationLevel'];
 export type SchemaMcpEffects = components['schemas']['McpEffects'];
+export type SchemaMcpMyCredentials = components['schemas']['McpMyCredentials'];
+export type SchemaMcpOwnerSecretServer = components['schemas']['McpOwnerSecretServer'];
 export type SchemaMcpRefreshReport = components['schemas']['McpRefreshReport'];
 export type SchemaMcpRefreshRequest = components['schemas']['McpRefreshRequest'];
 export type SchemaMcpServer = components['schemas']['McpServer'];
 export type SchemaMcpServerCreateRequest = components['schemas']['McpServerCreateRequest'];
 export type SchemaMcpServerList = components['schemas']['McpServerList'];
 export type SchemaMcpServerUpdateRequest = components['schemas']['McpServerUpdateRequest'];
+export type SchemaMcpSkillUsage = components['schemas']['McpSkillUsage'];
 export type SchemaMcpTool = components['schemas']['McpTool'];
 export type SchemaMcpToolLabelRequest = components['schemas']['McpToolLabelRequest'];
 export type SchemaMcpToolOverride = components['schemas']['McpToolOverride'];
+export type SchemaMcpUsageStatus = components['schemas']['McpUsageStatus'];
+export type SchemaMcpWorkerReadiness = components['schemas']['McpWorkerReadiness'];
+export type SchemaMcpWorkflowReadiness = components['schemas']['McpWorkflowReadiness'];
 export type SchemaNotifyRecipient = components['schemas']['NotifyRecipient'];
 export type SchemaNotifyRecipientDomains = components['schemas']['NotifyRecipientDomains'];
 export type SchemaNotifyRecipientDomainsPut = components['schemas']['NotifyRecipientDomainsPut'];
@@ -9107,6 +9432,61 @@ export interface operations {
                     "application/problem+json": components["schemas"]["KbProblem"];
                 };
             };
+        };
+    };
+    admin_list_mcp_credentials: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Credentials of the tenant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAdminCredentialList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    admin_revoke_mcp_credential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpAdminRevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description Revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCredentialRevokeResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     refresh_mcp_catalog: {
@@ -12403,6 +12783,251 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
+        };
+    };
+    list_my_mcp_credentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metadata only — never the value. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpMyCredentials"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    register_my_mcp_credential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpCredentialRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored credential (metadata). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCredential"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    rotate_my_mcp_credential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpCredentialRotateRequest"];
+            };
+        };
+        responses: {
+            /** @description The credential (metadata). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCredential"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    revoke_my_mcp_credential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCredentialRevokeResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    get_worker_mcp_credential_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                worker_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-workflow readiness and the servers used. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkerReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    bind_mcp_credential_for_worker_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+                worker_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpCredentialBulkBindRequest"];
+            };
+        };
+        responses: {
+            /** @description Worker readiness after the bind, with `bound`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkerReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_workflow_mcp_credential_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-usage state + the owner's active credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkflowReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    bind_mcp_credential_to_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Step id of the usage. */
+                usage_id: string;
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpCredentialBindRequest"];
+            };
+        };
+        responses: {
+            /** @description The workflow readiness after the bind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkflowReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    unbind_mcp_credential_from_usage: {
+        parameters: {
+            query: {
+                server_key: string;
+            };
+            header?: never;
+            path: {
+                /** @description Step id of the usage. */
+                usage_id: string;
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workflow readiness after the unbind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkflowReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     get_recording_params: {

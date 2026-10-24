@@ -1,0 +1,173 @@
+{
+  "_comment": [
+    "DRAFT generated from HR-Workflow-AI-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
+    "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_hr_09"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "send_mail"
+      ],
+      "delegation_level": "L2",
+      "display_name": "Outlook / Mail công ty",
+      "server_key": "mail",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "hr-h3-candidate-advisor",
+  "pack_version": "0.1.0",
+  "requested_by": "TODO_AUTHOR",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 1,
+    "description": "Trả lời câu hỏi ứng viên 24/7 về quy trình, phúc lợi, JD",
+    "display_name": "An Tư Vấn ỨngViênChatbot",
+    "owner_sub": "TODO_AUTHOR",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_hr_h3",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "hr",
+        "name": "Tuyển dụng - Chatbot hỏi đáp ứng viên",
+        "steps": [
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [],
+            "guard": "True",
+            "id": "s01_approval",
+            "payload": {
+              "approver_hint": "HR xác nhận trên AgentOS",
+              "summary": "TA duyệt nguồn FAQ/chính sách/JD"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-09#1",
+            "title": "TA duyệt nguồn FAQ/chính sách/JD",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s01_approval"
+            ],
+            "id": "s02_evaluator",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "evaluator:kiểm tra câu hỏi"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_evaluator_464d7892",
+                "skill_type": "evaluator"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-09#2",
+            "title": "Kiểm tra câu hỏi vào (guard, fail-closed)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_evaluator"
+            ],
+            "id": "s03_narrative",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "narrative:trả lời từ faq/chính"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_narrative_f8784a19",
+                "skill_type": "narrative"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-09#3",
+            "title": "Trả lời từ FAQ/chính sách/JD",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_narrative"
+            ],
+            "id": "s04_evaluator",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "evaluator:kiểm câu trả lời"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_evaluator_a1d355d5",
+                "skill_type": "evaluator"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-09#4",
+            "title": "Kiểm câu trả lời (verifier + guard ra, fail-closed)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_evaluator"
+            ],
+            "id": "s05_send_mail",
+            "params": {
+              "body_ref": "TODO_AUTHOR",
+              "subject": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_mail_send_mail",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-09#5",
+            "title": "Chuyển câu hỏi cho TA",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_09"
+      },
+      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Ứng viên nhắn tin hỏi (kênh chưa nêu – hiện qua email/điện thoại)",
+      "domain": "hr",
+      "id": "wf_hr_09",
+      "name": "Tuyển dụng - Chatbot hỏi đáp ứng viên",
+      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-09",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

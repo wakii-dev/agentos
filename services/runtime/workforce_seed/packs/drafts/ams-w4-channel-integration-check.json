@@ -1,0 +1,1054 @@
+{
+  "_comment": [
+    "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
+    "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_ams_inc_02_1",
+    "workflow:wf_ams_inc_02_2",
+    "workflow:wf_ams_inc_02_3",
+    "workflow:wf_ams_inc_04_1",
+    "workflow:wf_ams_inc_04_2",
+    "workflow:wf_ams_inc_06_1",
+    "workflow:wf_ams_inc_09_1",
+    "workflow:wf_ams_inc_18_1"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "get_product_config"
+      ],
+      "delegation_level": "L0",
+      "display_name": "CMS FPTShop",
+      "server_key": "cms",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "search_comments"
+      ],
+      "delegation_level": "L0",
+      "display_name": "OmniSupport",
+      "server_key": "omni",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_order"
+      ],
+      "delegation_level": "L0",
+      "display_name": "POS",
+      "server_key": "pos",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_promotion"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Promotion / Web Promotion",
+      "server_key": "promotion",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_order",
+        "get_return_order"
+      ],
+      "delegation_level": "L0",
+      "display_name": "RSA theo project của ticket (alias: dispatch sang 1 trong 4 server trên, cùng hợp đồng)",
+      "server_key": "rsa-by-project",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "check_return",
+        "get_order_lines"
+      ],
+      "delegation_level": "L0",
+      "display_name": "RSA ICT / mRSA ICT (FPTShop)",
+      "server_key": "rsa-ict",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "ams-w4-channel-integration-check",
+  "pack_version": "0.1.0",
+  "requested_by": "TODO_AUTHOR",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 1,
+    "description": "So NVC/POS/Omni-Facebook; tái hiện lỗi Web/App FPTShop",
+    "display_name": "An Kiểm Tra KênhTíchHợp",
+    "owner_sub": "TODO_AUTHOR",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_ams_w4",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_fetch",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "fetch:tra web/app fptshop"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_fetch_4fd62b00",
+                "skill_type": "fetch"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#1",
+            "title": "Tra Web/App FPTShop: Thông tin theo mô tả của Requester",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s01_fetch"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#2",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02_approval"
+            ],
+            "id": "s03_action",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "action:thực hiện"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_action_ad69617a",
+                "skill_type": "action"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#3",
+            "title": "Thực hiện: Sản phẩm, luồng mua theo ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_action"
+            ],
+            "id": "s04_fetch",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "fetch:tra web/app fptshop"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_fetch_4fd62b00",
+                "skill_type": "fetch"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#4",
+            "title": "Tra Web/App FPTShop: Trang chi tiết sản phẩm → Mua ngay",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_fetch"
+            ],
+            "id": "s05_fetch",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "fetch:tra web/app fptshop"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_fetch_4fd62b00",
+                "skill_type": "fetch"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#5",
+            "title": "Tra Web/App FPTShop: Danh sách khuyến mãi hiển thị cho sản phẩm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_fetch"
+            ],
+            "id": "s06_get_promotion",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:promotion.get_promotion"
+                ],
+                "mcp": {
+                  "promotion": [
+                    "get_promotion"
+                  ]
+                },
+                "proposed_skill_id": "sk_promotion_get_promotion",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#6",
+            "title": "Tra Promotion: Cơ cấu KM: kênh áp dụng, điều kiện input, điều kiện output, thời gian hiệu lực",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06_get_promotion"
+            ],
+            "id": "s07_fetch",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "fetch:tra web/app fptshop"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_fetch_4fd62b00",
+                "skill_type": "fetch"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7",
+            "title": "Tra Web/App FPTShop: Phương thức thanh toán; thông báo lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07_fetch"
+            ],
+            "id": "s08_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_02_1"
+      },
+      "description": "Tenant theo template: fptshop.",
+      "domain": "ams",
+      "id": "wf_ams_inc_02_1",
+      "name": "Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_fetch",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "fetch:tra web/app fptshop"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_fetch_4fd62b00",
+                "skill_type": "fetch"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1",
+            "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_fetch"
+            ],
+            "id": "s02_get_product_config",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:cms.get_product_config"
+                ],
+                "mcp": {
+                  "cms": [
+                    "get_product_config"
+                  ]
+                },
+                "proposed_skill_id": "sk_cms_get_product_config",
+                "skill_type": "reconcile",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#2",
+            "title": "Đối chiếu: Cấu hình chi tiết sản phẩm trên CMS",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_product_config"
+            ],
+            "id": "s03_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_02_2"
+      },
+      "description": "Tenant theo template: fptshop.",
+      "domain": "ams",
+      "id": "wf_ams_inc_02_2",
+      "name": "Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_fetch",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "fetch:tra web/app fptshop"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_fetch_4fd62b00",
+                "skill_type": "fetch"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#1",
+            "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; giao diện hiển thị trên UI",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_fetch"
+            ],
+            "id": "s02_get_product_config",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:cms.get_product_config"
+                ],
+                "mcp": {
+                  "cms": [
+                    "get_product_config"
+                  ]
+                },
+                "proposed_skill_id": "sk_cms_get_product_config",
+                "skill_type": "reconcile",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2",
+            "title": "Đối chiếu: Config hình ảnh sản phẩm trên CMS",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_product_config"
+            ],
+            "id": "s03_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_02_3"
+      },
+      "description": "Tenant theo template: fptshop.",
+      "domain": "ams",
+      "id": "wf_ams_inc_02_3",
+      "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_search_comments",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:omni.search_comments"
+                ],
+                "mcp": {
+                  "omni": [
+                    "search_comments"
+                  ]
+                },
+                "proposed_skill_id": "sk_omni_search_comments",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#1",
+            "title": "Tra OmniSupport: Link Omni; comment cần tìm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_search_comments"
+            ],
+            "id": "s02_fetch",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "fetch:tra facebook"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_fetch_efe5d5ac",
+                "skill_type": "fetch"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#2",
+            "title": "Tra Facebook: Comment trên bài viết Facebook",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_fetch"
+            ],
+            "id": "s03_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#3",
+            "title": "Quyết định: Kết quả tìm comment ở Bước 4.1–4.2",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_detect"
+            ],
+            "id": "s04_mapping",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "mapping:gắn"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_mapping_e0f18909",
+                "skill_type": "mapping"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#4",
+            "title": "Gắn: Label: Omni_ICT",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_mapping"
+            ],
+            "id": "s05_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_04_1"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_inc_04_1",
+      "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_search_comments",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:omni.search_comments"
+                ],
+                "mcp": {
+                  "omni": [
+                    "search_comments"
+                  ]
+                },
+                "proposed_skill_id": "sk_omni_search_comments",
+                "skill_type": "fetch",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#1",
+            "title": "Tra OmniSupport: Link Omni; comment cần tìm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_search_comments"
+            ],
+            "id": "s02_fetch",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "fetch:tra facebook"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_fetch_efe5d5ac",
+                "skill_type": "fetch"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#2",
+            "title": "Tra Facebook: Comment trên bài viết Facebook; thời điểm comment",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_fetch"
+            ],
+            "id": "s03_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#3",
+            "title": "Quyết định: Thời điểm comment",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_detect"
+            ],
+            "id": "s04_mapping",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "mapping:gắn"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_mapping_e0f18909",
+                "skill_type": "mapping"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#4",
+            "title": "Gắn: Label: Omni_ICT",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_mapping"
+            ],
+            "id": "s05_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_04_2"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_inc_04_2",
+      "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Lỗi lệch trạng thái giao hàng giữa ĐH và NVC",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_order",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#1",
+            "title": "Tra RSA Thuốc: Mã đơn hàng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_order"
+            ],
+            "id": "s02_get_order",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#2",
+            "title": "Tra RSA Thuốc: Trạng thái đơn; trạng thái giao hàng trên thanh tiến trình",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_order"
+            ],
+            "id": "s03_reconcile",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "reconcile:đối chiếu"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_reconcile_f5bbb8fe",
+                "skill_type": "reconcile"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#3",
+            "title": "Đối chiếu: Trạng thái vận đơn trên portal NVC",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_reconcile"
+            ],
+            "id": "s04_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_06_1"
+      },
+      "description": "Tenant theo template: long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_inc_06_1",
+      "name": "Lỗi lệch trạng thái giao hàng giữa ĐH và NVC",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_order",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:rsa.get_order_lines — tách bước hoặc dùng định nghĩa gộp",
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1",
+            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_order"
+            ],
+            "id": "s02_get_return_order",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_return_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#2",
+            "title": "Tra mRSA ICT: Mã đơn hàng trả",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_return_order"
+            ],
+            "id": "s03_get_return_order",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_return_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3",
+            "title": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s03_get_return_order"
+            ],
+            "guard": "True",
+            "id": "s04_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#4",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s04_approval"
+            ],
+            "id": "s05_check_return",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:rsa.check_return"
+                ],
+                "mcp": {
+                  "rsa-ict": [
+                    "check_return"
+                  ]
+                },
+                "proposed_skill_id": "sk_rsa_check_return",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5",
+            "title": "Thực hiện: Thao tác Trả hàng; thông báo lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_check_return"
+            ],
+            "id": "s06_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_09_1"
+      },
+      "description": "Tenant theo template: fptshop.",
+      "domain": "ams",
+      "id": "wf_ams_inc_09_1",
+      "name": "Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Lỗi lệch trạng thái đơn hàng RSA và POS",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_order",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#1",
+            "title": "Tra Web RSA/ App mRSA: Trạng thái đơn; thời gian tạo, thời gian hoàn tất",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_order"
+            ],
+            "id": "s02_get_order",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:pos.get_order"
+                ],
+                "mcp": {
+                  "pos": [
+                    "get_order"
+                  ]
+                },
+                "proposed_skill_id": "sk_pos_get_order",
+                "skill_type": "reconcile",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2",
+            "title": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_order"
+            ],
+            "id": "s03_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_18_1"
+      },
+      "description": "Tenant theo template: fptshop.",
+      "domain": "ams",
+      "id": "wf_ams_inc_18_1",
+      "name": "Lỗi lệch trạng thái đơn hàng RSA và POS",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

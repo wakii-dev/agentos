@@ -53,6 +53,40 @@ INTENT_ERRORS = Counter(
 )
 
 
+#: Spec capability-registry-orchestrator R-10. ``family`` is the card family of the
+#: label a turn ended on (question | task | status | teach — a closed set of four).
+INTENT_FAMILY = Counter(
+    "agentos_intent_family_total",
+    "Intent gateway turns by the family of the label they ended on",
+    ["family"],
+)
+
+#: Turns handed to the KB cascade, by WHY (closed vocabulary = the Stage-A / Stage-B
+#: reason codes: below_tau_route, mood_question, ambiguous_question, no_candidate,
+#: short_circuit_guard, stage_b_none, stage_b_low, route).
+INTENT_KB_FALLBACK = Counter(
+    "agentos_intent_kb_fallback_total",
+    "Intent gateway turns sent to the KB cascade, by reason",
+    ["reason"],
+)
+
+#: Signals that a route was wrong after the fact (``chip_other``: the user answered
+#: with a label other than the routed one).
+INTENT_WRONG_ROUTE = Counter(
+    "agentos_intent_wrong_route_total",
+    "Intent gateway routes later contradicted by the user",
+    ["signal"],
+)
+
+
+def count(counter: Counter, **labels: str) -> None:
+    """Increment ``counter``. Best-effort: metrics never break a user turn."""
+    try:
+        counter.labels(**labels).inc()
+    except Exception:  # noqa: BLE001 - observability must not fail the turn
+        pass
+
+
 def observe(stage: str, seconds: float) -> None:
     """Record stage latency. Best-effort: metrics never break a user turn."""
     try:
@@ -70,6 +104,7 @@ def count_error(stage: str, code: str) -> None:
 
 
 __all__ = [
-    "INTENT_BLOCKED", "INTENT_CLARIFY", "INTENT_ERRORS", "INTENT_LATENCY",
-    "INTENT_ROUTE", "count_error", "observe",
+    "INTENT_BLOCKED", "INTENT_CLARIFY", "INTENT_ERRORS", "INTENT_FAMILY",
+    "INTENT_KB_FALLBACK", "INTENT_LATENCY", "INTENT_ROUTE", "INTENT_WRONG_ROUTE",
+    "count", "count_error", "observe",
 ]

@@ -1,0 +1,169 @@
+{
+  "_comment": [
+    "DRAFT generated from HR-Workflow-AI-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
+    "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_hr_04"
+  ],
+  "mcp_servers": [],
+  "pack_id": "hr-h2-candidate-screening",
+  "pack_version": "0.1.0",
+  "requested_by": "TODO_AUTHOR",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 3,
+    "description": "Chấm điểm CV theo JD, đề xuất shortlist có giải thích",
+    "display_name": "An Sàng Lọc ỨngViên",
+    "owner_sub": "TODO_AUTHOR",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_hr_h2",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "hr",
+        "name": "Tuyển dụng - xử lý hình ảnh và Sàng lọc CV",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_fetch",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "fetch:lấy cv + jd"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_fetch_9f651967",
+                "skill_type": "fetch"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#1",
+            "title": "Lấy CV + JD + tiêu chí",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_fetch"
+            ],
+            "id": "s02_extractor",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "extractor:ocr cv dạng ảnh"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_extractor_9b8ad027",
+                "skill_type": "extractor"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#2",
+            "title": "OCR CV dạng ảnh",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_extractor"
+            ],
+            "id": "s03_evaluator",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "evaluator:chấm điểm cv theo"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_evaluator_c43aa921",
+                "skill_type": "evaluator"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3",
+            "title": "Chấm điểm CV theo tiêu chí JD",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_evaluator"
+            ],
+            "id": "s04_report",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "report:đề xuất shortlist"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_report_7e68318a",
+                "skill_type": "report"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#4",
+            "title": "Đề xuất shortlist",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s04_report"
+            ],
+            "guard": "True",
+            "id": "s05_approval",
+            "payload": {
+              "approver_hint": "HR xác nhận trên AgentOS",
+              "summary": "HR duyệt shortlist"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#5",
+            "title": "HR duyệt shortlist",
+            "type": "approval"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_04"
+      },
+      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Có CV mới cho một vị trí/JD đang tuyển",
+      "domain": "hr",
+      "id": "wf_hr_04",
+      "name": "Tuyển dụng - xử lý hình ảnh và Sàng lọc CV",
+      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

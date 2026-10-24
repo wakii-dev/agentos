@@ -28,8 +28,8 @@ KIND_LIBRARY = "library"
 DEPLOY_TENANT = "tenant"
 DEPLOY_HO_SHARED = "ho_shared"
 
-#: ``workflows[].triggers[].kind`` (factory R-6/R-12). The loader validates them;
-#: arming ``schedule`` / ``ticket`` is Stage 0C (T-5) — see handoff.
+#: ``workflows[].triggers[].kind`` (factory R-6/R-12). ``schedule`` / ``ticket`` are
+#: stored in the definition and armed on publish (``triggers.arming``).
 TRIGGER_KINDS = ("chat", "schedule", "ticket", "handoff")
 
 #: Statuses a pack may DECLARE for a workflow. ``published`` means "promote through
@@ -120,6 +120,24 @@ def _check_triggers(wf_id: str, triggers: Any) -> None:
                                  f"{TRIGGER_KINDS}")
         if kind == "handoff" and not str(trigger.get("from") or "").strip():
             raise PackShapeError(f"workflow {wf_id!r}: a handoff trigger names 'from'")
+        if kind == "ticket":
+            _check_ticket(wf_id, trigger)
+        if kind == "schedule" and len(str(trigger.get("cron") or "").split()) != 5:
+            raise PackShapeError(f"workflow {wf_id!r}: a schedule trigger needs a 5-field "
+                                 "'cron'")
+
+
+def _check_ticket(wf_id: str, trigger: dict) -> None:
+    """Same bounds the cursor table enforces (``chk_trigger_cursor_interval``) — fail at
+    load, not at the first publish."""
+    missing = [k for k in ("server", "tool", "query") if not str(trigger.get(k) or "").strip()]
+    if missing:
+        raise PackShapeError(f"workflow {wf_id!r}: ticket trigger misses {missing}")
+    interval = trigger.get("interval_s")
+    if interval is not None and (not isinstance(interval, int) or isinstance(interval, bool)
+                                 or not 120 <= interval <= 300):
+        raise PackShapeError(f"workflow {wf_id!r}: ticket trigger interval_s must be an "
+                             "integer 120–300")
 
 
 def intent_examples(workflow: dict) -> tuple[str, ...]:
@@ -192,11 +210,17 @@ def instance_id(pack_id: str, tenant_id: str, shared: bool) -> str:
     return f"{pack_id}.{tenant_id}" if shared else pack_id
 
 
-def _relabel(value: Any, labels: dict[str, str]) -> Any:
+#: Keys whose value NAMES a workflow (handoff target / source) — re-pointed at the
+#: tenant instance when the name is a workflow of the same shared pack.
+_WORKFLOW_REF_KEYS = ("target_workflow", "from")
+
+
+def _relabel(value: Any, labels: dict[str, str], ids: dict[str, str] | None = None) -> Any:
     if isinstance(value, dict):
-        return {k: _relabel(v, labels) for k, v in value.items()}
+        return {k: (ids.get(v, v) if ids and k in _WORKFLOW_REF_KEYS and isinstance(v, str)
+                    else _relabel(v, labels, ids)) for k, v in value.items()}
     if isinstance(value, list):
-        return [_relabel(v, labels) for v in value]
+        return [_relabel(v, labels, ids) for v in value]
     return labels.get(value, value) if isinstance(value, str) else value
 
 
@@ -204,10 +228,10 @@ def instance_view(pack: dict, tenant_id: str) -> dict:
     """The pack as ONE tenant instance sees it (pure; the input is not mutated).
 
     Shared pack: worker / workflow ids become :func:`instance_id`, the persona name is
-    made globally unique by the canonical ``disambiguate_persona_name`` (the
-    ``uq_workers_display_name_ci`` index is global), every ``workflow:<id>`` /
-    ``status:<id>`` label naming a workflow of this pack is re-pointed at the
-    instance, and the canonical identity is kept as metadata: ``_pack_ref`` in each
+    KEPT (persona names are unique per tenant — ``uq_workers_tenant_display_name_ci``,
+    OQ-1b — so every tenant's instance is the same "An X"), every ``workflow:<id>`` /
+    ``status:<id>`` label — and every handoff ``target_workflow`` / trigger ``from`` —
+    naming a workflow of this pack is re-pointed at the instance, and the canonical identity is kept as metadata: ``_pack_ref`` in each
     definition (no tenant inside, so every instance carries the same one) and
     ``pack_ref`` in ``workers.config_json``. A non-shared pack is returned as is.
     """
@@ -215,25 +239,25 @@ def instance_view(pack: dict, tenant_id: str) -> dict:
 
     if not is_shared(pack):
         return pack
-    from ..workers.persona_name import disambiguate_persona_name
-
     view = copy.deepcopy(pack)
     worker = view["worker"]
     canonical_worker = str(worker["worker_id"])
     worker["worker_id"] = instance_id(canonical_worker, tenant_id, True)
-    worker["display_name"] = disambiguate_persona_name(str(worker["display_name"]), tenant_id)
     worker["_pack_ref"] = {"pack_id": pack["pack_id"], "worker_id": canonical_worker,
                            "tenant_id": tenant_id}
     workflows = pack_workflows(view)
     labels: dict[str, str] = {}
+    ids = {str(wf["id"]): instance_id(str(wf["id"]), tenant_id, True) for wf in workflows}
     for wf in workflows:
-        new_id = instance_id(str(wf["id"]), tenant_id, True)
+        new_id = ids[str(wf["id"])]
         labels.update({f"workflow:{wf['id']}": f"workflow:{new_id}",
                        f"status:{wf['id']}": f"status:{new_id}"})
     for wf in workflows:
         canonical = str(wf["id"])
         wf["id"] = instance_id(canonical, tenant_id, True)
-        definition = _relabel(wf.get("definition") or {}, labels)
+        definition = _relabel(wf.get("definition") or {}, labels, ids)
+        if wf.get("triggers"):  # a handoff trigger's ``from`` names a pack workflow too
+            wf["triggers"] = _relabel(wf["triggers"], labels, ids)
         if definition.get("workflow_id") == canonical:
             definition["workflow_id"] = wf["id"]
         definition["_pack_ref"] = {"pack_id": pack["pack_id"], "workflow_id": canonical}

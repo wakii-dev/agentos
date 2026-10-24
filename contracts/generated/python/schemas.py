@@ -1912,6 +1912,15 @@ class WorkerPackComment(RootModel[list[str]]):
     """
 
 
+class WorkerPackCredentialHeader(RootModel[str]):
+    root: Annotated[
+        str, Field(pattern='^[A-Za-z0-9][A-Za-z0-9-]{0,63}$', title='WorkerPackCredentialHeader')
+    ]
+    """
+    One credential header name, e.g. X-Jira-Token. A name, never a value.
+    """
+
+
 class WorkerPackDegrade(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2204,6 +2213,29 @@ class WorkerPackTriggerTicket(BaseModel):
 
 class IntentLabel(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
+
+
+class WorkerPackV2McpServer(BaseModel):
+    """
+    An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: WorkerPackSlug
+    display_name: str | None = None
+    token_strategy: WorkerPackTokenStrategy | None = None
+    delegation_level: WorkerPackDelegationLevel | None = None
+    timeout_s: Annotated[int | None, Field(ge=1)] = None
+    allow_tools: list[AllowTool] | None = None
+    tools: list[WorkerPackMcpTool] | None = None
+    credential_headers: Annotated[
+        list[WorkerPackCredentialHeader] | None, Field(max_length=4, min_length=1)
+    ] = None
+    """
+    Header names that receive the owner's secret. Mirrors services/runtime/tools/mcp_credentials_resolve.py::credential_header_rules (pattern + max); the reserved-name check stays in check_credential_headers, which the seed writer calls.
+    """
 
 
 class WorkerPackWorker(BaseModel):
@@ -3485,7 +3517,7 @@ class WorkerPackV2(BaseModel):
     """
     field_comment: Annotated[WorkerPackComment | None, Field(alias='_comment')] = None
     worker: WorkerPackWorker
-    mcp_servers: list[WorkerPackMcpServer] | None = None
+    mcp_servers: list[WorkerPackV2McpServer] | None = None
     manager_overrides: list[WorkerPackManagerOverride] | None = None
     workflows: Annotated[list[WorkerPackWorkflow], Field(min_length=1)]
     intent_labels: list[IntentLabel] | None = None
@@ -3601,7 +3633,7 @@ class WorkerPackLibrary(BaseModel):
     requested_by: Annotated[str | None, Field(min_length=1)] = None
     built_by: Annotated[str | None, Field(min_length=1)] = None
     field_comment: Annotated[WorkerPackComment | None, Field(alias='_comment')] = None
-    mcp_servers: list[WorkerPackMcpServer] | None = None
+    mcp_servers: list[WorkerPackV2McpServer] | None = None
     skills: Annotated[list[WorkerPackSkillDefinition], Field(min_length=1)]
 
 

@@ -202,8 +202,9 @@ SERVERS += [
         ("attach_contract", W, "L3", "employee_id, contract_ref", "document_id"),
         ("import_dependents", W, "L3 (PII trẻ em)", "employee_id, records[]", "imported, errors[{row, reason}]"),
         ("get_headcount", R, "L0", "org_unit, as_of", "org_unit, headcount, by_position[]"),
-        ("leave_balance", R, "L0", "employee_id", "balance_days"),
-        ("manager_of", R, "L0", "employee_id", "manager_username"),
+        # L1 (not L0): the level the shipped pack hr-leave-request.json declares (wf_leave_request).
+        ("leave_balance", R, "L1", "employee_id", "balance_days"),
+        ("manager_of", R, "L1", "employee_id", "manager_username"),
     ]),
     ("ssc", "SSC (ticket HR)", "cả hai (HR = HO dùng chung)", "user; client_credentials chỉ đọc cho trigger", [
         ("search_tickets", R, "L0", "category: bhxh|resignation|recruitment, status?, updated_since", "tickets[{id, category, status, requester, employee_id?, created_at, sla_due}]"),
@@ -297,6 +298,20 @@ def check_coverage(skills: list[dict]) -> None:
         sys.exit(f"{BINDINGS.name}: bindings for rows no longer in the template: {orphan[:8]} — re-review")
 
 
+#: Template "who" value of a step that runs only after a human approval.
+AFTER_APPROVAL = "Agent sau duyệt"
+
+
+def gated_writes(tools: dict[str, list[str]]) -> list[str]:
+    """``server.tool`` of every catalog L3/L4 WRITE among ``tools`` ({server: [tool]}) —
+    the calls that need an approval of the same workflow before them. Shared by
+    :func:`check_approvals` (template rows) and ``scripts/pack_lint.py`` (pack steps), so
+    the two can never disagree. A tool unknown to the catalog is not gated here (callers
+    report unknown tools on their own)."""
+    return [f"{k}.{t}" for k, ts in tools.items() for t in ts
+            if TOOL_EFFECT.get((k, t)) == W and TOOL_LEVEL[(k, t)][:2] in ("L3", "L4")]
+
+
 def check_approvals(skills: list[dict]) -> None:
     """Governance gate (L3+ needs a human): in each workflow, a row that runs 'sau duyệt' or
     calls an L3/L4 write tool must come after an approval row of the SAME workflow."""
@@ -305,9 +320,8 @@ def check_approvals(skills: list[dict]) -> None:
         if s["type"] == "approval":
             approved.add(s["wf"])
             continue
-        gated = [f"{k}.{t}" for k, ts in bind(s).items() for t in ts
-                 if TOOL_EFFECT[(k, t)] == W and TOOL_LEVEL[(k, t)][:2] in ("L3", "L4")]
-        if (gated or s["who"] == "Agent sau duyệt") and s["wf"] not in approved:
+        gated = gated_writes(bind(s))
+        if (gated or s["who"] == AFTER_APPROVAL) and s["wf"] not in approved:
             bad.append(f"{s['wf']}#{s['tt']} {gated or s['who']}")
     if bad:
         sys.exit(f"write without a prior approval step in the same workflow: {bad[:10]} (+{max(len(bad) - 10, 0)})")

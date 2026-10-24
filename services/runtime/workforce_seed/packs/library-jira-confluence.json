@@ -1,0 +1,345 @@
+{
+  "pack_id": "library-jira-confluence",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory T-0c).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_dwf_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_jira_confluence_jira_get_issue",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_get_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã ticket Jira",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_jira_get_issue",
+        "name": "Đọc ticket Jira",
+        "skill_type": "fetch",
+        "mission": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã ticket Jira"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "key",
+            "type": "string"
+          },
+          {
+            "name": "fields",
+            "type": "object"
+          },
+          {
+            "name": "comments",
+            "type": "array"
+          },
+          {
+            "name": "attachments",
+            "type": "array"
+          },
+          {
+            "name": "links",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_issue",
+            "kind": "fetch",
+            "description": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "jira-confluence",
+              "tool": "jira_get_issue",
+              "idempotency": "none",
+              "arguments": {
+                "issue_key": "${issue_key}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.jira_get_issue"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_jira_get_attachment",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_get_attachment"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã ticket Jira",
+          "required": true
+        },
+        {
+          "name": "attachment_id",
+          "description": "Mã tệp đính kèm",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_jira_get_attachment",
+        "name": "Đọc tệp đính kèm Jira",
+        "skill_type": "fetch",
+        "mission": "Đọc một tệp đính kèm của ticket Jira qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã ticket Jira"
+          },
+          {
+            "name": "attachment_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã tệp đính kèm"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "attachment_id",
+            "type": "string"
+          },
+          {
+            "name": "filename",
+            "type": "string"
+          },
+          {
+            "name": "mime_type",
+            "type": "string"
+          },
+          {
+            "name": "size_bytes",
+            "type": "integer"
+          },
+          {
+            "name": "encoding",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_attachment",
+            "kind": "fetch",
+            "description": "Đọc một tệp đính kèm của ticket Jira qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "jira-confluence",
+              "tool": "jira_get_attachment",
+              "idempotency": "none",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "attachment_id": "${attachment_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.jira_get_attachment"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_jira_add_comment",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_add_comment"
+      ],
+      "credential": "required",
+      "delegation_level": "L2",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã ticket Jira",
+          "required": true
+        },
+        {
+          "name": "comment_body",
+          "description": "Nội dung bình luận",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_jira_add_comment",
+        "name": "Ghi bình luận Jira",
+        "skill_type": "action",
+        "mission": "Ghi một bình luận vào ticket Jira qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã ticket Jira"
+          },
+          {
+            "name": "comment_body",
+            "type": "string",
+            "required": true,
+            "description": "Nội dung bình luận"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "comment_id",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_add_comment",
+            "kind": "tool_call",
+            "description": "Ghi một bình luận vào ticket Jira qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-confluence",
+              "tool": "jira_add_comment",
+              "idempotency": "run_step",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "comment_body": "${comment_body}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.jira_add_comment"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_add_attachment",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "add_attachment"
+      ],
+      "credential": "required",
+      "delegation_level": "L2",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã ticket Jira",
+          "required": true
+        },
+        {
+          "name": "artifact_ref",
+          "description": "Link tải tạm của tệp trong kho artifact",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "description": "Tên tệp",
+          "required": true
+        },
+        {
+          "name": "mime_type",
+          "description": "Kiểu tệp",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_add_attachment",
+        "name": "Đính kèm tệp vào Jira",
+        "skill_type": "action",
+        "mission": "Đính kèm một tệp từ kho artifact vào ticket Jira qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã ticket Jira"
+          },
+          {
+            "name": "artifact_ref",
+            "type": "string",
+            "required": true,
+            "description": "Link tải tạm của tệp trong kho artifact"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "required": true,
+            "description": "Tên tệp"
+          },
+          {
+            "name": "mime_type",
+            "type": "string",
+            "required": true,
+            "description": "Kiểu tệp"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "attachment_id",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_add_attachment",
+            "kind": "tool_call",
+            "description": "Đính kèm một tệp từ kho artifact vào ticket Jira qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-confluence",
+              "tool": "add_attachment",
+              "idempotency": "run_step",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "artifact_ref": "${artifact_ref}",
+                "filename": "${filename}",
+                "mime_type": "${mime_type}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.add_attachment"
+        }
+      }
+    }
+  ]
+}

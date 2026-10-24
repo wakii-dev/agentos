@@ -1,0 +1,83 @@
+{
+  "pack_id": "library-rules",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definition (factory T-0c): decide by a rule table.",
+    "The rule table is the usage parameter `rules` (detect checks: id = decision, conditions, reason, severity);",
+    "it is schema-checked when a usage binds it (skill_library.resolve_step). No MCP, no credential.",
+    "Contract test: services/tests/test_dwf_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "rule_table_decision",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "rules",
+          "description": "Bảng luật: mỗi luật {id = kết luận, conditions[], match, reason, severity}",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "rule_table_decision",
+        "name": "Kết luận theo bảng luật",
+        "skill_type": "detect",
+        "mission": "Áp bảng luật lên từng dòng dữ kiện; mỗi dòng khớp luật nhận kết luận = mã luật (tất định, không dùng mô hình).",
+        "inputs": [
+          {
+            "name": "facts",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Dữ kiện cần kết luận (một dòng một đối tượng)"
+          },
+          {
+            "name": "rules",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng luật do lượt dùng khai"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "decisions",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "apply_rules",
+            "kind": "detect",
+            "description": "Áp bảng luật; dòng khớp nhận check_id = kết luận, reason = căn cứ.",
+            "input_ref": "facts",
+            "params": {
+              "emit": "exceptions",
+              "checks": "${rules}"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "detect:kết luận pl/label/hướng xử",
+          "library_keys": [
+            "detect:kết luận pl/label/hướng xử",
+            "detect:quyết định"
+          ]
+        }
+      }
+    }
+  ]
+}

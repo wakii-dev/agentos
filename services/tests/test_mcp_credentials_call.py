@@ -178,8 +178,12 @@ async def test_gateway_path_carries_the_credential_header(cred_db, vault, monkey
     monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
     monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gw.svc.cluster.local:8080/mcp")
     monkeypatch.setattr(mcp_wire, "_post_once", _post_once)
+    # OQ-A (Stage 0B B-gate): an owner call presents the platform service identity to
+    # the gateway, never the requester's JWT (test_dwf_gate_identity pins the rest).
+    from services.runtime.tools import mcp_gateway_identity
+    monkeypatch.setattr(mcp_gateway_identity, "service_bearer", lambda tenant: "svc-jwt")
     await _call(cred_db, vault)
-    assert seen[HEADER] == PAT and seen["Authorization"] == "Bearer requester-jwt"
+    assert seen[HEADER] == PAT and seen["Authorization"] == "Bearer svc-jwt"
 
 
 # ── through the activity: Temporal-visible output, ledger, audit, logs ───────

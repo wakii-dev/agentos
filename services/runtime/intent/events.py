@@ -177,6 +177,10 @@ def confirm(
         return {"updated": 0, "learned": None}
     routed_target = rows[0]["target"]
     text = rows[0]["text_redacted"]
+    if chosen_label is not None and chosen_label != routed_target:
+        from .metrics import INTENT_WRONG_ROUTE, count
+
+        count(INTENT_WRONG_ROUTE, signal="chip_other")
     label = chosen_label or routed_target
     learned = None
     if learn and label and text:

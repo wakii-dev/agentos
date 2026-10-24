@@ -87,17 +87,45 @@ def test_every_bound_tool_has_a_fixture(server_key, tool):
 # ── catalog ⇒ fixtures ──────────────────────────────────────────────────────
 
 
+#: Fixture tools that are deliberately NOT in the factory catalog: the mcp_onboarding E2E
+#: lane's own tools (spec mcp-enablement T-8). Exact set — a new uncatalogued tool is red.
+NOT_IN_CATALOG = {("inside", "new_hires"), ("inside", "onboarding_update")}
+
+
+def _catalog_annotations(effects: str, level: str) -> dict[str, bool]:
+    """The hints the catalog implies — restated here on purpose (NOT imported from the mock),
+    so a wrong rule in ``tools/mcp_mock/contract.py`` cannot also be the expectation."""
+    read = effects == "read"
+    return {"readOnlyHint": read, "destructiveHint": not read and _level(level) >= 3,
+            "idempotentHint": read, "openWorldHint": True}
+
+
 @pytest.mark.parametrize("server_key", [s[0] for s in CATALOG.SERVERS])
 def test_every_catalog_tool_is_served_with_the_catalog_governance(server_key):
+    """Source of truth = ``dwf_catalog.SERVERS``: same effects, the SAME delegation level,
+    and the MCP annotations that level implies (reads ``readOnlyHint``; L2 writes
+    ``destructiveHint: false``; L3/L4 writes ``destructiveHint: true``). Any mismatch is red.
+    The write tools here are ``run_step``, so ``idempotentHint`` is false for every write."""
     served = _served(server_key)
     assert served, f"catalog server {server_key!r} has no fixture"
     for name, effects, level, _inputs, _outputs in CATALOG.SERVER_INDEX[server_key][4]:
         tool = served.get(name)
         assert tool is not None, f"{server_key}.{name} is in the catalog but not served"
         assert tool["effects"] == effects, f"{server_key}.{name}: effects drifted"
-        assert _level(tool["delegation_level"]) >= _level(level), (
-            f"{server_key}.{name}: {tool['delegation_level']} is less strict than the "
-            f"catalog's {level}")
+        assert tool["delegation_level"] == f"L{_level(level)}", (
+            f"{server_key}.{name}: {tool['delegation_level']} != catalog {level}")
+        assert tool["idempotency"] in ("none", "run_step"), f"{server_key}.{name}"
+        want = _catalog_annotations(effects, level)
+        assert tool["annotations"] == want, f"{server_key}.{name}: annotations"
+        wire = next(w for w in mcp_mock.wire_tools(server_key) if w["name"] == name)
+        assert wire["annotations"] == want, f"{server_key}.{name}: served annotations"
+
+
+def test_every_fixture_tool_is_in_the_catalog():
+    catalog = {(s[0], t[0]) for s in CATALOG.SERVERS for t in s[4]}
+    served = {(k, n) for k in mcp_mock.server_keys() for n in _served(k)}
+    assert served - catalog == NOT_IN_CATALOG
+    assert {s[0] for s in CATALOG.SERVERS} == set(mcp_mock.server_keys())
 
 
 def test_rsa_servers_share_the_rsa_common_contract():

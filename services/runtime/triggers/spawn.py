@@ -1,0 +1,188 @@
+"""The ``run_spawns`` ledger — exactly one run per spawn key (T-5 / T-6).
+
+Every run the platform starts on its own (a new ticket, a handoff) goes through
+:func:`mint_spawned_run`. The guarantee, stated precisely:
+
+* **one run row per key** — the ledger row is claimed with ``INSERT … ON CONFLICT DO
+  NOTHING`` and locked (``FOR UPDATE``) while the run row is minted, so two attempts
+  serialize; a later attempt reuses ``run_id``. If a crash lands between the run
+  row's commit and the ledger's, the next attempt finds that run by its
+  ``inputs_json._spawn_key`` and adopts it instead of minting a second one.
+* **one dispatch per key** — ``dispatched_at`` is written by
+  :func:`mark_dispatched` only after the Temporal child start was accepted (or
+  proven already started, ``WorkflowAlreadyStartedError``, with
+  ``REJECT_DUPLICATE``). Rows minted but never dispatched come back from
+  :func:`pending_spawns` and are dispatched with their ORIGINAL ``run_id``.
+
+DB I/O only — called from activities, never from a workflow body.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from dataclasses import dataclass, field
+from typing import Any
+
+from temporalio import activity
+
+from ..migrations.trigger_cursor import SPAWN_ORIGINS, TABLE_SPAWNS
+
+logger = logging.getLogger("agentos.runtime.triggers.spawn")
+
+#: Run-input key carrying the spawn key (the orphan-adoption lookup reads it).
+SPAWN_KEY_INPUT = "_spawn_key"
+
+
+def spawn_key(origin: str, *parts: str) -> str:
+    """``sha256`` over ``origin`` + ``parts`` joined by ``\\x1f`` (no concat collision).
+
+    A missing part makes the key non-derivable — raise rather than hash ``None``.
+    """
+    if origin not in SPAWN_ORIGINS:
+        raise ValueError(f"unknown spawn origin {origin!r}")
+    if any(p is None for p in parts):
+        raise ValueError("spawn_key: every part is required")
+    raw = "\x1f".join((origin, *(str(p) for p in parts)))
+    return "sha256:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class SpawnedRun:
+    """One ledger row resolved to its run. ``inputs`` are the run's stored inputs."""
+
+    spawn_key: str
+    run_id: str
+    workflow_id: str
+    inputs: dict[str, Any] = field(default_factory=dict)
+    dispatched: bool = False
+    created: bool = False
+
+    def as_dispatch(self) -> dict[str, Any]:
+        """The shape ``workflows.dispatch_spawned`` consumes (JSON-safe)."""
+        return {"spawn_key": self.spawn_key, "run_id": self.run_id,
+                "workflow_id": self.workflow_id, "inputs": dict(self.inputs)}
+
+
+def _inputs_of(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw:
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+def _run_inputs(store: Any, conn: Any, run_id: str) -> dict[str, Any]:
+    row = store._fetchone(conn, "SELECT inputs_json FROM runs WHERE run_id = %s", (run_id,))
+    return _inputs_of((row or {}).get("inputs_json"))
+
+
+def _orphan_run(store: Any, conn: Any, *, key: str, tenant_id: str,
+                workflow_id: str) -> str | None:
+    """A run minted under ``key`` whose ledger write never committed (crash window)."""
+    row = store._fetchone(
+        conn,
+        "SELECT run_id FROM runs WHERE tenant_id = %s AND workflow_id = %s "
+        "AND inputs_json->>%s = %s ORDER BY started_at LIMIT 1",
+        (tenant_id, workflow_id, SPAWN_KEY_INPUT, key))
+    return (row or {}).get("run_id")
+
+
+def mint_spawned_run(
+    store: Any, *, key: str, tenant_id: str, origin: str, source_ref: str,
+    item_key: str, item_version: str, workflow_id: str, inputs: dict[str, Any],
+    initiator: str, workspace: str, parent_run_id: str | None = None,
+    workflow_version_id: str | None = None,
+) -> SpawnedRun:
+    """The run for ``key`` — minted on first call, reused on every later call.
+
+    ``inputs`` must already carry the server-authoritative ``chain`` (= ``tenant_id``)
+    and the acting identity; this function adds only :data:`SPAWN_KEY_INPUT`.
+    """
+    if (inputs or {}).get("chain") != tenant_id:
+        raise ValueError("spawned run inputs must carry chain == tenant_id")
+    with store._conn() as conn:
+        store._exec(
+            conn,
+            f"INSERT INTO {TABLE_SPAWNS} (spawn_key, tenant_id, origin, source_ref, "
+            "item_key, item_version, workflow_id, parent_run_id) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (spawn_key) DO NOTHING",
+            (key, tenant_id, origin, source_ref, item_key, item_version or "",
+             workflow_id, parent_run_id))
+        row = store._fetchone(
+            conn, f"SELECT tenant_id, workflow_id, run_id, dispatched_at FROM {TABLE_SPAWNS} "
+                  "WHERE spawn_key = %s FOR UPDATE", (key,))
+        if row is None or row["tenant_id"] != tenant_id or row["workflow_id"] != workflow_id:
+            # A key is a hash over (tenant, …): a mismatch is a bug, never a reuse.
+            raise RuntimeError(f"spawn ledger row {key} does not match its request")
+        if row["run_id"]:
+            return SpawnedRun(key, row["run_id"], workflow_id,
+                              _run_inputs(store, conn, row["run_id"]),
+                              dispatched=row["dispatched_at"] is not None)
+        run_inputs = {**inputs, SPAWN_KEY_INPUT: key}
+        run_id = _orphan_run(store, conn, key=key, tenant_id=tenant_id,
+                             workflow_id=workflow_id)
+        created = run_id is None
+        if created:
+            # Own connection (store.create_run is the ONLY runs writer); the ledger row
+            # lock above serializes a concurrent attempt behind this one.
+            run_id = store.create_run(
+                workflow_id=workflow_id, workflow_version="", inputs=run_inputs,
+                workspace=workspace, initiator=initiator,
+                workflow_version_id=workflow_version_id)
+        else:
+            run_inputs = _run_inputs(store, conn, run_id)
+            logger.warning("spawn %s adopted orphan run %s (crash-window recovery)",
+                           key, run_id)
+        if parent_run_id:
+            store._exec(conn, "UPDATE runs SET parent_run_id = %s WHERE run_id = %s "
+                              "AND parent_run_id IS NULL", (parent_run_id, run_id))
+        store._exec(conn, f"UPDATE {TABLE_SPAWNS} SET run_id = %s WHERE spawn_key = %s",
+                    (run_id, key))
+    return SpawnedRun(key, run_id, workflow_id, run_inputs, dispatched=False, created=created)
+
+
+def pending_spawns(store: Any, *, tenant_id: str, origin: str,
+                   source_ref: str) -> list[SpawnedRun]:
+    """Rows of this source with a run but no accepted dispatch (oldest first)."""
+    out: list[SpawnedRun] = []
+    with store._conn() as conn:
+        rows = store._fetchall(
+            conn,
+            f"SELECT s.spawn_key, s.run_id, s.workflow_id, r.inputs_json "
+            f"FROM {TABLE_SPAWNS} s JOIN runs r ON r.run_id = s.run_id "
+            "WHERE s.tenant_id = %s AND s.origin = %s AND s.source_ref = %s "
+            "AND s.dispatched_at IS NULL ORDER BY s.claimed_at, s.spawn_key",
+            (tenant_id, origin, source_ref))
+    for r in rows or []:
+        out.append(SpawnedRun(r["spawn_key"], r["run_id"], r["workflow_id"],
+                              _inputs_of(r.get("inputs_json"))))
+    return out
+
+
+def mark_dispatched(store: Any, keys: list[str]) -> int:
+    """Stamp ``dispatched_at`` once per key (a re-mark is a no-op). Returns rows changed."""
+    clean = [str(k) for k in keys or [] if k]
+    if not clean:
+        return 0
+    with store._conn() as conn:
+        cur = store._exec(
+            conn, f"UPDATE {TABLE_SPAWNS} SET dispatched_at = NOW() "
+                  "WHERE spawn_key = ANY(%s) AND dispatched_at IS NULL", (clean,))
+        return int(getattr(cur, "rowcount", 0) or 0)
+
+
+@activity.defn(name="mark_spawns_dispatched")
+async def mark_spawns_dispatched(keys: list[str]) -> dict:
+    """Workflow-side seam for :func:`mark_dispatched` (DB I/O lives in an activity)."""
+    from ..store import Store
+
+    return {"marked": mark_dispatched(Store(), list(keys or []))}
+
+
+__all__ = ["SPAWN_KEY_INPUT", "SpawnedRun", "mark_dispatched", "mark_spawns_dispatched",
+           "mint_spawned_run", "pending_spawns", "spawn_key"]

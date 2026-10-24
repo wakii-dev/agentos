@@ -22,6 +22,7 @@ import pytest
 
 from services.runtime.intent import grounding, router
 from services.runtime.intent import decision as t1
+from services.runtime.intent import stage_b
 from services.runtime.intent import gateway as intent_gateway
 from services.runtime.intent.config import IntentSettings
 from services.runtime.intent.schema_ddl import apply_to
@@ -214,6 +215,7 @@ def _turn(conn, text, monkeypatch, *, choose):
 
     monkeypatch.setattr(t1, "choose_label", _choose)
     monkeypatch.setattr(t1, "wants_action", lambda **kw: 1.0)
+    monkeypatch.setattr(stage_b, "tier_enabled", lambda: True)  # a deployed tier (R-0)
     return intent_gateway.gateway_turn(conn, principal=FakePrincipal(),
                                        surface="kb_chat", text=text, tenant_id=TENANT)
 
@@ -285,8 +287,13 @@ def test_an_effectful_pick_on_a_question_goes_through_the_mood_readout(monkeypat
     asked: list = []
     monkeypatch.setattr(t1, "wants_action",
                         lambda **kw: asked.append(kw) or 0.1)
-    verdict = router.RouterDecision(router.DECISION_T1, label, 0.9, 0.0,
-                                    (_c(label, 0.9), _c("kb:default", 0.89)), "ambiguous")
-    chosen, _src, _payload, clarify = intent_gateway._run_t1(
-        verdict, AllowedLabels(labels=()), "tồn kho cửa hàng xử lý ở khâu nào rồi?", S)
+    from services.runtime.intent import stage_a, stage_a_decide
+
+    short = (stage_a.Scored(label, 0.9, "task", 0.9, 0.9),
+             stage_a.Scored("kb:default", 0.89, "question", 0.89, 0.89))
+    resolution = stage_a_decide.Resolution(stage_a_decide.DECISION_T1, label, 0.9, 0.0,
+                                           short, "ambiguous", "task")
+    chosen, _src, _payload, clarify, _chips = intent_gateway._run_t1(
+        None, resolution, AllowedLabels(labels=()),
+        "tồn kho cửa hàng xử lý ở khâu nào rồi?", S, tenant_id="t")
     assert asked and chosen == "kb:default" and clarify is None

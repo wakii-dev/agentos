@@ -426,9 +426,13 @@ def test_every_shipped_pack_worker_passes_the_registry_naming_rule():
     Observed: ``wk_device_sample_v1`` "Trợ lý lấy dữ liệu trên máy" — in the DB and the
     owner picker, never in the runtime registry."""
     from services.runtime.workers.registry import _validate_display_name
+    from services.runtime.workforce_seed import pack_v2
 
     for name in available_packs():
-        _validate_display_name(load_pack(name)["worker"]["display_name"])
+        pack = load_pack(name)
+        if pack_v2.pack_kind(pack) == pack_v2.KIND_LIBRARY:
+            continue  # a library pack (skills[] only) installs no worker
+        _validate_display_name(pack["worker"]["display_name"])
 
 
 def test_a_pack_whose_worker_breaks_the_naming_rule_is_refused(store):
@@ -441,10 +445,12 @@ def test_a_pack_whose_worker_breaks_the_naming_rule_is_refused(store):
 # ── pack v2 (digital-worker-factory T-1): same loader, seed twice ─────────────
 
 
-def test_a_v2_pack_with_library_usages_seeds_twice_idempotently(store):
+def test_a_v2_pack_with_library_usages_seeds_twice_idempotently(store, monkeypatch):
     """``workflows[]`` + ``skill_ref`` usages: the second install is a no-op (same
     summary, no new version rows), exactly like a v1 pack."""
-    from services.tests._dwf_lib_support import install_library, worker_pack_v2
+    from services.tests._dwf_lib_support import GATEWAY_URL, install_library, worker_pack_v2
+
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GATEWAY_URL)  # v2 servers: registry URL
 
     install_library(store)
     first = seed_worker_pack(store, worker_pack_v2(), tenant_id=TENANT)

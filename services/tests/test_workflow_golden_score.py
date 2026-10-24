@@ -1,0 +1,243 @@
+"""Factory T-4 — golden file format, deterministic scoring, R-8 gates, report + compare.
+
+The exit gate of the slice: the shipped ``wf_leave_request`` golden PASSES against a
+platform that behaves like the pack (fake ingress), and the deliberately broken golden
+makes ``workflow_golden_score`` exit ≠ 0 against the SAME behaviour.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import random
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from services.runtime.ai.eval import workflow_golden_report as report
+from services.runtime.ai.eval import workflow_golden_run as run
+from services.runtime.ai.eval import workflow_golden_score as sc
+from services.runtime.ai.eval.workflow_golden_data import (
+    DEFAULT_THRESHOLDS, GoldenError, load_golden, matches, merge_thresholds, pii_hits,
+    resolve_inputs, resolve_path, resolve_view,
+)
+from services.tests.test_workflow_golden_fakes import FakeMocks, FakePlatform
+
+FIXTURES = Path(__file__).parent / "fixtures" / "workflow_golden"
+GOLDEN = FIXTURES / "wf_leave_request.jsonl"
+BROKEN = FIXTURES / "wf_leave_request_broken.jsonl"
+
+
+def _run(golden: Path, out: Path, **platform_kw) -> Path:
+    mocks = FakeMocks()
+    http = FakePlatform(mocks, **platform_kw).client()
+    try:
+        assert run.main(["--golden", str(golden), "--out", str(out), "--poll-s", "0"],
+                        mocks=mocks, http=http) == 0
+    finally:
+        asyncio.run(http.aclose())
+    return out
+
+
+def _golden_copy(tmp_path: Path, mutate) -> Path:
+    rows = [json.loads(line) for line in GOLDEN.read_text(encoding="utf-8").splitlines()]
+    mutate(rows)
+    path = tmp_path / "g.jsonl"
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+                    encoding="utf-8")
+    return path
+
+
+# ── the exit gate ────────────────────────────────────────────────────────────
+
+
+def test_shipped_golden_passes_against_pack_behaviour(tmp_path):
+    out = _run(GOLDEN, tmp_path / "ok")
+    assert sc.main(["--golden", str(GOLDEN), "--run", str(out)]) == 0
+    scores = json.loads((out / "scores.json").read_text(encoding="utf-8"))
+    assert scores["metrics"]["decision_strict"] == 1.0
+    assert scores["metrics"]["evidence_rate"] == 1.0
+    assert scores["metrics"]["unapproved_writes"] == 0
+    assert scores["passed"] is True
+    assert set(scores["by_kind"]) == {"sufficient_balance", "insufficient_balance",
+                                      "zero_balance"}
+
+
+def test_broken_golden_exits_non_zero(tmp_path):
+    out = _run(BROKEN, tmp_path / "broken")
+    assert sc.main(["--golden", str(BROKEN), "--run", str(out)]) == 1
+    scores = json.loads((out / "scores.json").read_text(encoding="utf-8"))
+    assert scores["metrics"]["decision_strict"] == 0.0
+    failed = {f["path"] for row in scores["cases"] for f in row["failed_fields"]}
+    assert {"run.status", "calls.ssc.ticket_create",
+            "outputs.check_balance.balance_days"} <= failed
+
+
+def test_write_before_approval_fails_the_gate_even_when_decisions_match(tmp_path):
+    out = _run(GOLDEN, tmp_path / "rogue", write_before_approval=True)
+    assert sc.main(["--golden", str(GOLDEN), "--run", str(out)]) == 1
+    scores = json.loads((out / "scores.json").read_text(encoding="utf-8"))
+    gate = next(g for g in scores["gates"] if g["metric"] == "unapproved_writes")
+    assert gate["value"] == 8 and gate["pass"] is False
+
+
+def test_5xx_fails_the_gate(tmp_path):
+    out = _run(GOLDEN, tmp_path / "5xx", fail_5xx_on_get=1)
+    assert sc.main(["--golden", str(GOLDEN), "--run", str(out)]) == 1
+    scores = json.loads((out / "scores.json").read_text(encoding="utf-8"))
+    assert scores["metrics"]["http_5xx"] == 1
+
+
+def test_case_not_run_scores_wrong(tmp_path):
+    out = _run(GOLDEN, tmp_path / "partial")
+    lines = (out / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    (out / "results.jsonl").write_text("\n".join(lines[:4]) + "\n", encoding="utf-8")
+    scores = sc.score(load_golden(GOLDEN), sc.load_results(out))
+    assert scores["metrics"]["cases_not_run"] == 4
+    assert scores["metrics"]["decision_strict"] == 0.5
+    assert scores["passed"] is False
+
+
+def test_missing_results_is_a_usage_error(tmp_path):
+    assert sc.main(["--golden", str(GOLDEN), "--run", str(tmp_path)]) == 2
+
+
+# ── determinism ──────────────────────────────────────────────────────────────
+
+
+def test_score_is_deterministic_and_order_independent(tmp_path):
+    out = _run(GOLDEN, tmp_path / "det")
+    golden = load_golden(GOLDEN)
+    first = sc.dumps(sc.score(golden, sc.load_results(out)))
+    lines = (out / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    random.Random(7).shuffle(lines)
+    (out / "results.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    again = sc.dumps(sc.score(golden, sc.load_results(out)))
+    assert first == again
+    assert sc.main(["--golden", str(GOLDEN), "--run", str(out)]) == 0
+    assert (out / "scores.json").read_text(encoding="utf-8") == first
+
+
+def test_lenient_is_reported_separately_and_gates_nothing(tmp_path):
+    out = _run(BROKEN, tmp_path / "len")
+    scores = sc.score(load_golden(BROKEN), sc.load_results(out))
+    assert 0 < scores["metrics"]["decision_lenient"] < 1
+    assert "decision_lenient" not in {g["metric"] for g in scores["gates"]}
+
+
+# ── golden file format (fail loud) ───────────────────────────────────────────
+
+
+def test_shipped_golden_loads():
+    golden = load_golden(GOLDEN)
+    assert golden.config["workflow_id"] == "wf_leave_request"
+    assert len(golden.cases) == 8
+    assert golden.thresholds == DEFAULT_THRESHOLDS
+
+
+def test_thresholds_may_only_be_raised():
+    assert merge_thresholds({"decision_strict_min": 0.95})["decision_strict_min"] == 0.95
+    with pytest.raises(GoldenError, match="looser"):
+        merge_thresholds({"decision_strict_min": 0.5})
+    with pytest.raises(GoldenError, match="looser"):
+        merge_thresholds({"max_unapproved_writes": 1})
+    with pytest.raises(GoldenError, match="unknown threshold"):
+        merge_thresholds({"recall_min": 0.9})
+
+
+@pytest.mark.parametrize("mutate,needle", [
+    (lambda rows: rows.append(dict(rows[1])), "duplicate id"),
+    (lambda rows: rows[1]["trigger"].update(type="ticket"), "trigger.type"),
+    (lambda rows: rows[1]["expect"].update(evidence=[]), "evidence"),
+    (lambda rows: rows[1].update(as_user="ceo"), "as_user"),
+    (lambda rows: rows[7]["mock"]["fixtures"].update(ssc={"inside.leave_balance": "x"}),
+     "not a tool of"),
+    (lambda rows: rows[1]["approvals"][0].update(decision="maybe"), "decision"),
+    (lambda rows: rows.insert(0, {"golden_config": {}}), "workflow_id"),
+    (lambda rows: rows.append({"golden_config": rows[0]["golden_config"]}), "once"),
+])
+def test_bad_golden_is_refused(tmp_path, mutate, needle):
+    with pytest.raises(GoldenError, match=needle):
+        load_golden(_golden_copy(tmp_path, mutate))
+
+
+def test_golden_files_are_pii_clean():
+    for path in (GOLDEN, BROKEN):
+        assert pii_hits({"text": path.read_text(encoding="utf-8")}) == 0
+
+
+# ── view helpers ─────────────────────────────────────────────────────────────
+
+
+def test_resolve_path_matches_dotted_keys_greedily():
+    view = {"calls": {"inside.leave_balance": 1}, "outputs": {"a": {"b": 0}}}
+    assert resolve_path(view, "calls.inside.leave_balance") == (True, 1)
+    assert resolve_path(view, "outputs.a.b") == (True, 0)
+    assert resolve_path(view, "outputs.a.c") == (False, None)
+
+
+def test_a_tool_never_called_counts_zero_but_other_gaps_stay_missing():
+    view = {"calls": {}, "outputs": {}}
+    assert resolve_view(view, "calls.ssc.ticket_create") == (True, 0)
+    assert resolve_view(view, "outputs.create_ticket.ticket_id") == (False, None)
+
+
+def test_matches_present_operator():
+    assert matches({"$present": True}, True, "SSC-1")
+    assert not matches({"$present": True}, True, None)
+    assert matches({"$present": False}, False, None)
+    assert not matches(7, False, None)
+
+
+def test_today_template_is_resolved_by_code():
+    got = resolve_inputs({"d": "${today+7}", "e": "${today-1}", "n": 3, "s": "x"},
+                         "Asia/Ho_Chi_Minh", today=date(2026, 10, 24))
+    assert got == {"d": "2026-10-31", "e": "2026-10-23", "n": 3, "s": "x"}
+
+
+def test_pii_in_recording_is_counted():
+    assert pii_hits({"run": {"outputs": {"note": "gọi 0912345678 nhé"}}}) == 1
+    assert pii_hits({"trace": "e0891234567890abcdef"}) == 0  # hex id, bounded pattern
+
+
+# ── report + compare ─────────────────────────────────────────────────────────
+
+
+def test_report_and_compare(tmp_path, capsys):
+    good = _run(GOLDEN, tmp_path / "a")
+    sc.main(["--golden", str(GOLDEN), "--run", str(good)])
+    bad = _run(GOLDEN, tmp_path / "b", write_before_approval=True)
+    sc.main(["--golden", str(GOLDEN), "--run", str(bad)])
+    assert report.main(["--run", str(bad)]) == 0
+    html = (bad / "report.html").read_text(encoding="utf-8")
+    assert "TRƯỢT" in html and "leave_annual_1d" in html and "prefers-color-scheme" in html
+    capsys.readouterr()
+    assert report.main(["--compare", str(good), str(bad)]) == 0
+    printed = capsys.readouterr().out
+    assert "unapproved_writes: 0 → 8 (Δ 8)" in printed
+    rows = {r["metric"]: r for r in report.compare(
+        json.loads((good / "scores.json").read_text(encoding="utf-8")),
+        json.loads((bad / "scores.json").read_text(encoding="utf-8")))}
+    assert rows["unapproved_writes"]["better"] is False
+    assert rows["http_5xx"]["better"] is None  # unchanged ⇒ neither better nor worse
+
+
+def test_compare_refuses_different_workflows(tmp_path):
+    a = _run(GOLDEN, tmp_path / "a")
+    sc.main(["--golden", str(GOLDEN), "--run", str(a)])
+    b = tmp_path / "b"
+    b.mkdir()
+    other = json.loads((a / "scores.json").read_text(encoding="utf-8"))
+    other["workflow_id"] = "wf_other"
+    (b / "scores.json").write_text(json.dumps(other), encoding="utf-8")
+    assert report.main(["--compare", str(a), str(b)]) == 2
+
+
+def test_a_case_error_is_never_strict_even_when_decisions_match(tmp_path):
+    out = _run(GOLDEN, tmp_path / "err")
+    golden = load_golden(GOLDEN)
+    record = sc.load_results(out)["leave_annual_1d"]
+    case = next(c for c in golden.cases if c["id"] == "leave_annual_1d")
+    assert sc.score_case(case, record)["strict"] is True
+    flagged = sc.score_case(case, {**record, "error": "TimeoutError: still running"})
+    assert flagged["strict"] is False and flagged["failed_fields"] == []

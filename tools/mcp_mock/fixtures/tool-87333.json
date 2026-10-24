@@ -9,6 +9,7 @@
       "effects": "write",
       "delegation_level": "L4",
       "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [
@@ -59,6 +60,7 @@
       "effects": "write",
       "delegation_level": "L4",
       "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [

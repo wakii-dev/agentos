@@ -48,34 +48,116 @@ def _seed_worker(store, conn, pack: dict, tenant_id: str) -> str:
     return worker_id
 
 
-def _seed_servers(store, conn, pack: dict, tenant_id: str) -> tuple[int, int]:
+def _server_base_url(store, conn, pack: dict, server: dict, tenant_id: str) -> str | None:
+    """The ``base_url`` this pack may write for ``server``, or ``None`` to keep the row's.
+
+    R-12 (mcp-enabler): the URL decides where a bound owner PAT / a caller's bearer is
+    sent, so it is never taken unchecked from a pack.
+
+    * v2 pack: a server entry declares ``server_key`` only — a ``base_url`` is refused.
+      The URL comes from the platform server registry: an existing ``mcp_servers`` row
+      of the tenant (operator-written) is kept as is (``None``); a new row gets the ONE
+      MCP gateway endpoint (``AGENTOS_MCP_GATEWAY_URL``), as ``mcp_catalog_sync``
+      creates rows. Neither ⇒ fail loud (no row pointing nowhere).
+    * v1 pack (legacy ``legacy_http`` seed path): ``base_url`` is required.
+    Every URL written passes ``assert_safe_mcp_base_url`` (same guard as the admin door).
+    """
+    from ..tools.mcp_credentials_url import UnsafeMcpUrl, assert_safe_mcp_base_url
+    from .pack_v2 import SCHEMA_V2
+
+    key = str(server["server_key"])
+    if pack.get("schema") == SCHEMA_V2:
+        if "base_url" in server:
+            raise _pack_error(
+                f"pack {pack.get('pack_id')!r}: server {key!r} declares base_url — a v2 pack "
+                "names the server_key only; the URL is the operator's (admin / overlay)")
+        existing = store._fetchone(
+            conn, "SELECT base_url FROM mcp_servers WHERE tenant_id = ? AND server_key = ?",
+            (tenant_id, key))
+        if existing is not None:
+            return None
+        from services.api.config_integrations import get_mcp_gateway_url
+
+        url = get_mcp_gateway_url()
+        if not url:
+            raise _pack_error(
+                f"pack {pack.get('pack_id')!r}: server {key!r} is not registered for tenant "
+                f"{tenant_id!r} and no MCP gateway is configured (AGENTOS_MCP_GATEWAY_URL) — "
+                "register the server first")
+    elif "base_url" not in server:
+        raise _pack_error(f"pack {pack.get('pack_id')!r}: server {key!r} has no base_url")
+    else:
+        url = str(server["base_url"])
+    try:
+        return assert_safe_mcp_base_url(url)
+    except UnsafeMcpUrl as exc:
+        raise _pack_error(
+            f"pack {pack.get('pack_id')!r}: server {key!r} base_url refused "
+            f"({exc.code}): {exc}") from exc
+
+
+def _check_credential_headers(store, conn, server_key: str, tenant_id: str) -> None:
+    """The written ``credential_headers`` pass the ONE allow-list rule the hub applies
+    (``mcp_credentials_resolve.credential_headers``) — inside the pack transaction."""
+    from ..tools.mcp_credentials_resolve import CredentialUnavailable, credential_headers
+
+    try:
+        credential_headers(conn, tenant_id=tenant_id, server_key=server_key)
+    except CredentialUnavailable as exc:
+        raise _pack_error(f"server {server_key!r}: {exc}") from exc
+
+
+def _seed_servers(store, conn, pack: dict, tenant_id: str,
+                  tools: dict[tuple[str, str], dict]) -> tuple[int, int]:
+    """Server rows, then the tool rows of ``tools`` (``loader._tool_index``) that do not
+    come from the tenant's catalog — a catalog row is the runtime authority, kept as is."""
+    from .pack_tools import SOURCE_CATALOG
+
     servers = pack.get("mcp_servers") or []
     tool_count = 0
     for server in servers:
         server_key = str(server["server_key"])
+        base_url = _server_base_url(store, conn, pack, server, tenant_id)
+        # ``credential_headers`` holds header NAMES → the template "secret", never a
+        # value (the PAT lives in the vault). Undeclared ⇒ the row's value is kept.
+        headers = server.get("credential_headers")
+        if headers is not None and not isinstance(headers, dict):
+            raise _pack_error(f"server {server_key!r}: credential_headers must be an object "
+                              '{"<Header-Name>": "secret"}')
+        headers_json = store._json(headers) if headers is not None else None
         store._exec(
             conn,
             "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, "
             " base_url, token_strategy, delegation_level, allow_tools, timeout_s, "
-            " enabled, updated_by) "
-            "VALUES (?,?,?,?,?,?,?,?,?,TRUE,'seed') "
+            " credential_headers, enabled, updated_by) "
+            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),TRUE,'seed') "
             "ON CONFLICT (tenant_id, server_key) DO UPDATE SET "
-            " display_name = EXCLUDED.display_name, base_url = EXCLUDED.base_url, "
+            " display_name = EXCLUDED.display_name, "
+            " base_url = CASE WHEN ?::text IS NULL THEN mcp_servers.base_url "
+            "                 ELSE EXCLUDED.base_url END, "
             " token_strategy = EXCLUDED.token_strategy, "
             " delegation_level = EXCLUDED.delegation_level, "
             " allow_tools = EXCLUDED.allow_tools, timeout_s = EXCLUDED.timeout_s, "
+            " credential_headers = CASE WHEN ?::jsonb IS NULL "
+            "                 THEN mcp_servers.credential_headers "
+            "                 ELSE EXCLUDED.credential_headers END, "
             " enabled = TRUE, updated_by = 'seed', updated_at = NOW()",
             (f"mcps_{uuid4().hex[:12]}", tenant_id, server_key,
-             server.get("display_name") or "", str(server["base_url"]),
+             server.get("display_name") or "", base_url or "",
              server.get("token_strategy") or "user",
              server.get("delegation_level") or "L3",
              store._json(server.get("allow_tools")) if server.get("allow_tools")
              is not None else None,
-             int(server.get("timeout_s") or 30)),
+             int(server.get("timeout_s") or 30), headers_json, base_url, headers_json),
         )
-        for tool in server.get("tools") or []:
-            _seed_tool(store, conn, tenant_id, server_key, tool)
-            tool_count += 1
+        if headers:
+            _check_credential_headers(store, conn, server_key, tenant_id)
+        for (key, _name), tool in tools.items():
+            if key != server_key:
+                continue
+            tool_count += 1  # the server's tools, wherever declared (a rerun is equal)
+            if tool.get("_source") != SOURCE_CATALOG:
+                _seed_tool(store, conn, tenant_id, server_key, tool)
     return len(servers), tool_count
 
 
@@ -96,14 +178,15 @@ def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None
         conn,
         "INSERT INTO mcp_server_tools (id, tenant_id, server_key, tool_name, "
         " description, input_schema, output_schema, effects, delegation_level, "
-        " idempotency, enabled, schema_hash, updated_by) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,TRUE,?,'seed') "
+        " idempotency, annotations, enabled, schema_hash, updated_by) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,TRUE,?,'seed') "
         "ON CONFLICT (tenant_id, server_key, tool_name) DO UPDATE SET "
         " description = EXCLUDED.description, "
         " input_schema = EXCLUDED.input_schema, "
         " output_schema = EXCLUDED.output_schema, effects = EXCLUDED.effects, "
         " delegation_level = EXCLUDED.delegation_level, "
-        " idempotency = EXCLUDED.idempotency, enabled = TRUE, "
+        " idempotency = EXCLUDED.idempotency, annotations = EXCLUDED.annotations, "
+        " enabled = TRUE, "
         " schema_hash = EXCLUDED.schema_hash, updated_by = 'seed', "
         " updated_at = NOW()",
         (f"mcpt_{uuid4().hex[:12]}", tenant_id, server_key, str(tool["name"]),
@@ -111,6 +194,8 @@ def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None
          store._json(output_schema), tool.get("effects") or "read",
          tool.get("delegation_level") or "L3",
          tool.get("idempotency") or "run_step",
+         store._json(tool["annotations"]) if isinstance(tool.get("annotations"), dict)
+         else None,
          hashlib.sha256(schemas.encode("utf-8")).hexdigest()),
     )
 

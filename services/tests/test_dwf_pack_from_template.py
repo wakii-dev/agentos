@@ -1,0 +1,327 @@
+"""Pack generator from the use-case templates (spec digital-worker-factory T-2, R-21).
+
+Pins:
+
+* the 15 checked-in drafts (``packs/drafts/``) — one per template worker, one step per
+  template skill row (AMS 220 + HR 85), every draft valid against
+  ``worker-pack.schema.json`` AND the loader's offline validation;
+* drafts are NOT seeded: the loader's discovery (``available_packs`` / ``pack_path``)
+  never sees them;
+* credential + governance: every MCP server is ``skill_owner_secret``; every MCP usage
+  declares ``credential: required`` (library definition or the TODO_NEW_SKILL spec);
+  every tool a step calls is declared by the pack; every L3+ write has an approval
+  ancestor; approval steps never reference a skill;
+* the pure builder is deterministic and its mapping rule is reuse-first
+  (exact > partial (never a definition calling an unapproved tool) > "cần skill mới"),
+  with a structural snapshot over rows taken from the reviewed bindings;
+* when the (local, gitignored) xlsx templates are present, ``--check`` proves the
+  checked-in drafts + report are byte-identical to a fresh run.
+
+No DB, no network, no model.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts"
+sys.path[:0] = [str(SCRIPTS)]
+
+import _pack_from_template_build as build  # noqa: E402
+import pack_from_template as cli  # noqa: E402
+from _pack_from_template_source import CATALOG, CONFIG  # noqa: E402
+
+from services.runtime.workforce_seed import loader  # noqa: E402
+
+DRAFTS = sorted(cli.DRAFT_DIR.glob("[!_]*.json"))
+# main checkout: <repo>/tmp/{ams,hr}; a worktree lives in <repo>/tmp/<wt>, so also look one up
+TEMPLATES = next((d for d in (ROOT / "tmp", ROOT.parent) if (d / "ams").is_dir()), ROOT / "tmp")
+AMS_XLSX = TEMPLATES / "ams" / "AMS-Top20-usecase-v02-template.xlsx"
+HR_XLSX = TEMPLATES / "hr" / "HR-Workflow-AI-v02-template.xlsx"
+
+
+def _load(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _steps(pack: dict):
+    for wf in pack["workflows"]:
+        steps = wf["definition"]["steps"]
+        yield wf, steps
+
+
+def _library() -> dict[tuple[str, str], dict]:
+    out = {}
+    for path in sorted(cli.PACK_DIR.glob("library-*.json")):
+        for e in _load(path)["skills"]:
+            out[(e["skill_id"], e["version"])] = e
+    return out
+
+
+@pytest.fixture(scope="module")
+def validator() -> Draft202012Validator:
+    schemas = ROOT / "contracts" / "schemas"
+    pack, skill = _load(schemas / "worker-pack.schema.json"), _load(schemas / "skill-spec.schema.json")
+    registry = Registry().with_resources((d["$id"], Resource.from_contents(d)) for d in (pack, skill))
+    return Draft202012Validator(pack, registry=registry)
+
+
+# ── checked-in drafts ────────────────────────────────────────────────────────
+
+
+def test_fifteen_drafts_one_step_per_template_row():
+    slugs = _load(CONFIG)["slugs"]
+    assert len(DRAFTS) == 15 == len(slugs)
+    per_team = {"ams": 0, "hr": 0}
+    for path in DRAFTS:
+        pack = _load(path)
+        assert pack["pack_id"] == path.stem
+        per_team[path.stem.split("-", 1)[0]] += sum(len(s) for _, s in _steps(pack))
+    assert per_team == {"ams": 220, "hr": 85}
+
+
+@pytest.mark.parametrize("path", DRAFTS, ids=lambda p: p.stem)
+def test_draft_is_schema_valid_and_passes_loader_offline_checks(path, validator):
+    pack = _load(path)
+    errors = sorted(validator.iter_errors(pack), key=lambda e: list(e.path))
+    assert not errors, [f"{list(e.path)}: {e.message}" for e in errors[:5]]
+    loader.load_pack(str(path))  # same offline validation the seed runs
+
+
+def test_drafts_are_not_discovered_by_the_loader():
+    shipped = set(loader.available_packs())
+    for path in DRAFTS:
+        assert path.stem not in shipped
+        with pytest.raises(loader.PackValidationError):
+            loader.pack_path(path.stem)
+
+
+@pytest.mark.parametrize("path", DRAFTS, ids=lambda p: p.stem)
+def test_mcp_usages_carry_the_owner_credential_requirement(path):
+    pack, library = _load(path), _library()
+    assert all(s["token_strategy"] == "skill_owner_secret" for s in pack["mcp_servers"])
+    declared = {(s["server_key"], t) for s in pack["mcp_servers"] for t in s["allow_tools"]}
+    for _, steps in _steps(pack):
+        for step in steps:
+            if step["type"] != "ai_generated":
+                continue
+            ref = step["skill_ref"]
+            if ref == build.PLACEHOLDER_REF:
+                spec = step["params"][build.TODO_NEW_SKILL]
+                calls = {(srv, t) for srv, tls in spec["mcp"].items() for t in tls}
+                assert spec["credential"] == ("required" if calls else "none"), step["id"]
+            else:
+                entry = library[(ref["skill_id"], ref["version"])]
+                calls = {(entry["mcp_server"], t) for t in entry.get("tools") or []}
+                assert not calls or entry["credential"] == "required", step["id"]
+            assert calls <= declared, (step["id"], calls - declared)
+
+
+def _write_tools(step: dict, library: dict) -> list[tuple[str, str]]:
+    if step["type"] != "ai_generated":
+        return []
+    ref = step["skill_ref"]
+    if ref == build.PLACEHOLDER_REF:
+        pairs = [(s, t) for s, ts in step["params"][build.TODO_NEW_SKILL]["mcp"].items() for t in ts]
+    else:
+        e = library[(ref["skill_id"], ref["version"])]
+        pairs = [(e["mcp_server"], t) for t in e.get("tools") or []]
+    return [(s, t) for s, t in pairs if CATALOG.TOOL_EFFECT[(s, t)] == CATALOG.W
+            and CATALOG.TOOL_LEVEL[(s, t)][:2] in ("L3", "L4")]
+
+
+@pytest.mark.parametrize("path", DRAFTS, ids=lambda p: p.stem)
+def test_approvals_stay_human_and_gate_every_l3_write(path):
+    pack, library = _load(path), _library()
+    for wf, steps in _steps(pack):
+        by_id = {s["id"]: s for s in steps}
+        for step in steps:
+            if step["type"] == "approval":
+                assert "skill_ref" not in step and step["approver_role"]
+            if not _write_tools(step, library):
+                continue
+            seen, todo = set(), list(step["depends_on"])
+            while todo:
+                sid = todo.pop()
+                if sid not in seen:
+                    seen.add(sid)
+                    todo += by_id[sid]["depends_on"]
+            assert any(by_id[s]["type"] == "approval" for s in seen), (wf["id"], step["id"])
+
+
+def _ancestors(by_id: dict, step: dict) -> set[str]:
+    seen, todo = set(), list(step["depends_on"])
+    while todo:
+        sid = todo.pop()
+        if sid not in seen:
+            seen.add(sid)
+            todo += by_id[sid]["depends_on"]
+    return seen
+
+
+@pytest.mark.parametrize("path", DRAFTS, ids=lambda p: p.stem)
+def test_every_approval_upstream_of_a_write_is_an_enforced_gate(path):
+    """The platform gate (tools/mcp_gate.assert_mcp_gate) proves an L3+ write only by a
+    GUARDED approval ancestor; a guardless one was auto-approved by the pre-TD-1216
+    engine. So every approval that is an ancestor of an MCP write carries a guard."""
+    pack, library = _load(path), _library()
+    for wf, steps in _steps(pack):
+        by_id = {s["id"]: s for s in steps}
+        for step in steps:
+            if not _writes(step, library):
+                continue
+            gates = [by_id[a] for a in _ancestors(by_id, step) if by_id[a]["type"] == "approval"]
+            assert all(str(g.get("guard") or "").strip() for g in gates), (wf["id"], step["id"])
+
+
+def _writes(step: dict, library: dict) -> list[tuple[str, str]]:
+    if step["type"] != "ai_generated":
+        return []
+    ref = step["skill_ref"]
+    if ref == build.PLACEHOLDER_REF:
+        pairs = [(s, t) for s, ts in step["params"][build.TODO_NEW_SKILL]["mcp"].items() for t in ts]
+    else:
+        e = library[(ref["skill_id"], ref["version"])]
+        pairs = [(e["mcp_server"], t) for t in e.get("tools") or []]
+    return [(s, t) for s, t in pairs if CATALOG.TOOL_EFFECT[(s, t)] == CATALOG.W]
+
+
+# ── pure builder ─────────────────────────────────────────────────────────────
+
+
+def _binding(key: str) -> str:
+    return _load(CATALOG.BINDINGS)["rows"][key]["skill"]
+
+
+def _rows() -> list[dict]:
+    common = {"worker": "W9", "wf_name": "Quy trình thử", "rw": "Đọc", "team": "ams"}
+    return [
+        {**common, "wf": "WF-W1-01", "tt": "1", "skill": _binding("WF-W1-01#1"),
+         "type": "fetch", "system": "Jira", "who": "Agent"},  # naming-ignore: template "Ai làm" value (external data)
+        {**common, "wf": "WF-W1-01", "tt": "4", "skill": _binding("WF-W1-01#4"),
+         "type": "approval", "system": "AgentOS Portal", "who": "AMS xác nhận"},
+        {**common, "wf": "WF-W1-01", "tt": "5", "skill": _binding("WF-W1-01#5"),
+         "type": "action", "system": "Jira", "who": "Agent sau duyệt"},  # naming-ignore: template "Ai làm" value (external data)
+        {**common, "wf": "INC-99.1", "tt": "2", "skill": "Kết luận: lỗi dữ liệu",
+         "type": "detect", "system": "—", "who": "Agent"},  # naming-ignore: template "Ai làm" value (external data)
+        {**common, "wf": "INC-99.1", "tt": "1", "skill": "Thực hiện: tool CSKH",
+         "type": "action", "system": "—", "who": "Người (agent chuẩn bị)"},  # naming-ignore: template "Ai làm" value (external data)
+    ]
+
+
+def _lib() -> list[build.LibDef]:
+    jira = "jira-confluence"
+    return [
+        build.LibDef("sk_get_issue", "1.0.0", frozenset({build.mcp_key(jira, "jira_get_issue")}),
+                     "required", ("issue_key",), "library-x", jira, ("jira_get_issue",)),
+        build.LibDef("sk_get_issue", "1.1.0", frozenset({build.mcp_key(jira, "jira_get_issue")}),
+                     "required", ("issue_key",), "library-x", jira, ("jira_get_issue",)),
+        build.LibDef("sk_add_comment", "1.0.0",
+                     frozenset({build.mcp_key(jira, "jira_add_comment")}),
+                     "required", (), "library-x", jira, ("jira_add_comment",)),
+    ]
+
+
+_HINTS = json.loads(CONFIG.read_text(encoding="utf-8"))["approver_hints"]
+
+
+def _build() -> tuple[dict, list[dict]]:
+    worker = {"code": "W9", "name": "Điều phối thử", "tenant": "fptshop, long_chau",
+              "level": "L2 – ghi", "team": "ams", "scope": ""}
+    tenants = {"WF-W1-01": ["fptshop", "long_chau"], "INC-99.1": ["long_chau"]}
+    _, pack, recs = build.build_pack(worker, _rows(), tenants, {}, _lib(), "sample", "Book-v1",
+                                     _HINTS)
+    return pack, recs
+
+
+def test_builder_is_deterministic_and_matches_snapshot():
+    first, recs = _build()
+    assert build.dump(first) == build.dump(_build()[0])
+    shape = [(wf["id"], s["id"], s["type"], s.get("skill_ref"), s["depends_on"])
+             for wf, steps in _steps(first) for s in steps]
+    assert shape == [
+        ("wf_ams_w1_01", "s01_jira_get_issue", "ai_generated",
+         {"skill_id": "sk_get_issue", "version": "1.1.0"}, []),
+        ("wf_ams_w1_01", "s04_approval", "approval", None, ["s01_jira_get_issue"]),
+        ("wf_ams_w1_01", "s05_jira_add_comment", "ai_generated",
+         {"skill_id": "sk_add_comment", "version": "1.0.0"}, ["s04_approval"]),
+        ("wf_ams_inc_99_1", "s01_human_task", "approval", None, []),
+        ("wf_ams_inc_99_1", "s02_detect", "ai_generated", build.PLACEHOLDER_REF,
+         ["s01_human_task"]),
+    ]
+    assert [r["status"] for r in recs] == [build.PARTIAL, build.APPROVAL, build.MAPPED,
+                                           build.HUMAN, build.NEW]
+    assert first["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
+    assert first["mcp_servers"] == [{
+        "server_key": "jira-confluence", "display_name": CATALOG.SERVER_INDEX["jira-confluence"][1],
+        "token_strategy": "skill_owner_secret", "delegation_level": "L2",
+        "allow_tools": ["jira_add_comment", "jira_get_attachment", "jira_get_issue",
+                        "jira_search"]}]
+    partial = first["workflows"][0]["definition"]["steps"][0]["params"]
+    assert partial["issue_key"] == build.TODO_AUTHOR and build.TODO_AUTHOR in partial
+    human = first["workflows"][1]["definition"]["steps"][0]
+    assert human["degrade_when_skipped"]["reason"] and human["guard"] == build.TODO_AUTHOR
+
+
+def test_match_never_reuses_a_definition_that_calls_an_unapproved_tool():
+    jira = "jira-confluence"
+    wide = build.LibDef("sk_wide", "1.0.0", frozenset({build.mcp_key(jira, "jira_get_issue"),
+                                                       build.mcp_key(jira, "jira_transition")}),
+                        "required", (), "x", jira, ("jira_get_issue", "jira_transition"))
+    status, d, left = build.match([build.mcp_key(jira, "jira_get_issue")], [wide])
+    assert (status, d, left) == (build.NEW, None, [build.mcp_key(jira, "jira_get_issue")])
+
+
+def test_rsa_family_definition_brings_its_own_server_into_the_pack():
+    """A family definition on the alias server must be declared by the pack it is used
+    in, else the seed fails ("calls … which this pack does not declare")."""
+    row = {"worker": "W9", "wf_name": "x", "rw": "Đọc", "team": "ams", "wf": "SR-01.1",
+           "tt": "1", "skill": _binding("SR-01.1#1"), "type": "fetch",
+           "system": "RSA Vaccine", "who": "Agent"}  # bound to rsa-vaccine.get_customer; naming-ignore: template "Ai làm" value (external data)
+    rsa = build.LibDef("sk_rsa_get_customer", "1.0.0", frozenset({"mcp:rsa.get_customer"}),
+                       "required", (), "x", "rsa-by-project", ("get_customer",))
+    worker = {"code": "W9", "name": "Điều tra thử", "tenant": "long_chau", "level": "L1",
+              "team": "ams", "scope": ""}
+    _, pack, recs = build.build_pack(worker, [row], {"SR-01.1": ["long_chau"]}, {}, [rsa],
+                                     "s", "Book-v1", _HINTS)
+    assert recs[0]["status"] == build.MAPPED
+    servers = {s["server_key"]: s["allow_tools"] for s in pack["mcp_servers"]}
+    assert servers == {"rsa-by-project": ["get_customer"]}
+
+
+# ── regeneration against the real templates (local only) ────────────────────
+
+
+@pytest.mark.skipif(not (AMS_XLSX.is_file() and HR_XLSX.is_file()),
+                    reason="use-case xlsx templates are local-only (gitignored tmp/)")
+def test_checked_in_drafts_match_a_fresh_run():
+    assert cli.main(["--template", f"ams={AMS_XLSX}", "--template", f"hr={HR_XLSX}",
+                     "--check"]) == 0
+
+
+def test_generator_code_names_no_use_case():
+    """R-3 (rules §3.2): template/use-case values live in the config DATA, not the code."""
+    pattern = re.compile(r"\bams\b|\bhr_|lệch quỹ|\bINC-[0-9]|\bSR-[0-9]", re.IGNORECASE)
+    files = [SCRIPTS / "pack_from_template.py", *sorted(SCRIPTS.glob("_pack_from_template_*.py"))]
+    hits = [f"{f.name}:{n}" for f in files
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+            if pattern.search(line)]
+    assert len(files) == 4 and hits == []
+
+
+def test_an_unmapped_who_value_fails_loud_instead_of_being_copied():
+    """The template's "Ai làm" text never reaches pack data raw (legacy tokens, T-20)."""
+    with pytest.raises(build.BuildError, match="approver_hints"):
+        build._approver_hint("Người lạ (agent làm hộ)", {"HR làm": "HR thực hiện"})  # naming-ignore: template "Ai làm" value (external data)
+
+
+def test_every_configured_who_hint_is_free_of_legacy_tokens():
+    hints = json.loads(CONFIG.read_text(encoding="utf-8"))["approver_hints"]
+    assert hints and not [v for v in hints.values() if re.search(r"\bagents?\b", v, re.I)]

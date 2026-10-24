@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "tenant": "long_chau",
+  "owner_sub": "ams.lead",
+  "source": "workforce_seed/packs (+drafts) — name/description copied verbatim from the factory packs",
+  "workflows": [
+    {
+      "id": "wf_ams_inc_01_1",
+      "name": "Đẩy thiếu phiếu thu qua Bravo",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w3-finance-reconciliation"
+    },
+    {
+      "id": "wf_ams_inc_05_1",
+      "name": "Không đẩy số phiếu thu/chi sang Bravo",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w3-finance-reconciliation"
+    },
+    {
+      "id": "wf_ams_inc_13_1",
+      "name": "Lệch quỹ (Monitor)",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w3-finance-reconciliation"
+    },
+    {
+      "id": "wf_ams_inc_16_1",
+      "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w3-finance-reconciliation"
+    },
+    {
+      "id": "wf_ams_inc_16_2",
+      "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w3-finance-reconciliation"
+    },
+    {
+      "id": "wf_ams_inc_19_1",
+      "name": "Đơn hàng hủy cọc không chi tiền",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w3-finance-reconciliation"
+    },
+    {
+      "id": "wf_ams_sr_06_1",
+      "name": "Hỗ trợ xuất data của chuỗi ICT",
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "pack": "ams-w7-data-export"
+    },
+    {
+      "id": "wf_ams_sr_07_1",
+      "name": "Hỗ trợ xuất data của chuỗi VACCINE",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w7-data-export"
+    },
+    {
+      "id": "wf_ams_sr_08_1",
+      "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w7-data-export"
+    },
+    {
+      "id": "wf_ams_sr_09_1",
+      "name": "Phân quyền IAM",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w6-access-config-admin"
+    },
+    {
+      "id": "wf_ams_sr_10_1",
+      "name": "Phân quyền Confluence, Jira, tailieu",
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "pack": "ams-w6-access-config-admin"
+    },
+    {
+      "id": "wf_ams_sr_13_1",
+      "name": "Kiểm tra SMS/ZNS/OTP",
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "pack": "ams-w2-order-payment-investigation"
+    },
+    {
+      "id": "wf_ams_inc_15_1",
+      "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
+      "description": "Tenant theo template: long_chau.",
+      "pack": "ams-w2-order-payment-investigation"
+    },
+    {
+      "id": "wf_hr_05",
+      "name": "Xử lý account email - Reset Pass / Authen",
+      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): CBNV gửi yêu cầu reset mật khẩu mail / reset Authen",
+      "pack": "hr-h7-employee-support"
+    },
+    {
+      "id": "wf_hr_12",
+      "name": "Nghiệp vụ tăng/ giảm BHXH",
+      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Lịch hằng tháng theo biến động tăng/giảm (E14), mỗi vùng (6 vùng – H14)",
+      "pack": "hr-h6-social-insurance"
+    },
+    {
+      "id": "wf_leave_request",
+      "name": "Xin nghỉ phép",
+      "description": "Tra số dư phép, trình quản lý duyệt, rồi mở phiếu nghỉ phép trong SSC.",
+      "pack": "hr-leave-request"
+    }
+  ]
+}

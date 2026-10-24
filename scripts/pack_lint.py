@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Lint worker / library packs before they reach a DB (factory T-3, spec Design §Bộ công cụ).
+
+Offline and deterministic: no DB, no network, no LLM. A pack is judged against the
+repo's own sources of truth — the pack contract, the loader, the MCP catalog
+(``docs/specs/_tools/dwf_catalog.py``), the MCP tool contracts (through the loader's ``pack_tools``), the
+skill library packs on disk, the tenant registry seed. Knows no use case (R-3).
+
+Checks (code → spec Design item):
+  schema (1) · loader (2) · approval (3) · mcp_tools / human_only (4, R-11) · guard (5) ·
+  intent (6, v2) · golden (7, v2) · secrets (7b) · todo (8) · skill_ref / embedded_skill /
+  raw_mcp_call / duplicate_definition (8b, R-19/R-21) · rai (9, v2) · tenants (R-14) ·
+  library_ids (§3.2: no use-case id in a shared definition)
+
+Usage:
+    python scripts/pack_lint.py services/runtime/workforce_seed/packs/hr-leave-request.json
+    python scripts/pack_lint.py <pack>... --library <library-pack.json> --json
+    python scripts/pack_lint.py <pack> --rai-checklist <checklist.json>
+
+Exit codes: 0 every pack clean · 1 at least one finding · 2 bad invocation / unreadable file.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
+for _p in (str(ROOT), str(SCRIPTS)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from _pack_lint_checks import (  # noqa: E402
+    Finding, check_human_only, check_library_ids, check_loader, check_schema,
+    check_secrets, check_step_shapes, check_tenants, check_todo, resolve_usages,
+)
+from _pack_lint_context import LintContext, build_context, load_json  # noqa: E402
+from _pack_lint_workflow import (  # noqa: E402
+    check_approvals, check_golden, check_guards, check_intent, check_rai, check_tool_levels,
+    check_tools, pack_tool_index,
+)
+
+from services.runtime.workforce_seed import loader, pack_v2  # noqa: E402
+
+_DOCUMENT_CHECKS = (check_schema, check_loader, check_tenants, check_secrets, check_todo,
+                    check_library_ids, check_human_only)
+
+
+def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
+    """Every finding for one pack document (empty list = clean)."""
+    if not isinstance(pack, dict):
+        return [Finding("schema", "$", "a pack must be a JSON object")]
+    findings: list[Finding] = []
+    for check in _DOCUMENT_CHECKS:
+        findings += check(pack, ctx)
+    if pack_v2.pack_kind(pack) == pack_v2.KIND_LIBRARY:
+        return _dedupe(findings)
+    try:
+        workflows = pack_v2.pack_workflows(pack)
+    except pack_v2.PackShapeError as exc:
+        return _dedupe(findings + [Finding("loader", "$.workflows", str(exc))])
+    tools, found = pack_tool_index(pack)
+    findings += found + check_tool_levels(tools, ctx)
+    definitions = []
+    for i, workflow in enumerate(workflows):
+        where = f"$.workflows[{i}]" if "workflows" in pack else "$.workflow"
+        findings += check_step_shapes(pack, workflow, ctx, where)
+        steps, found = resolve_usages(workflow, ctx, where)
+        findings += found
+        try:  # the seed's own validation, on the usages as the seed will resolve them
+            loader._validate_workflow(pack, workflow, steps)
+            definition = loader.published_definition(pack, workflow, steps)
+        except loader.PackValidationError as exc:
+            findings.append(Finding("loader", where, str(exc)))
+            try:
+                definition = loader.published_definition(pack, workflow, steps)
+            except loader.PackValidationError:
+                continue  # nothing compiles; the loader finding says why
+        definitions.append(definition)
+        findings += check_tools(pack, workflow, definition, tools, ctx, where)
+        findings += check_approvals(definition, ctx, where)
+        findings += check_guards(definition, ctx, where)
+        findings += check_intent(pack, workflow, ctx, where)
+        findings += check_golden(pack, workflow, ctx, where)
+    findings += check_rai(pack, definitions, ctx)
+    return _dedupe(findings)
+
+
+def _dedupe(findings: list[Finding]) -> list[Finding]:
+    return list(dict.fromkeys(findings))
+
+
+def _parse(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("packs", nargs="+", type=Path, help="pack JSON file(s)")
+    parser.add_argument("--library", action="append", type=Path, default=[],
+                        help="extra library pack(s) skill_ref may resolve against "
+                             "(every library pack in workforce_seed/packs is always read)")
+    parser.add_argument("--rai-checklist", type=Path,
+                        help="Responsible AI checklist JSON (10 items) or {\"waiver_adr\": "
+                             "\"docs/adr/<file>\"} for an effective L3+ worker")
+    parser.add_argument("--json", action="store_true", help="machine-readable output (CI)")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse(argv)
+    try:
+        rai = load_json(args.rai_checklist) if args.rai_checklist else None
+        docs = [(p, load_json(p)) for p in args.packs]
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"pack_lint: cannot read input: {exc}", file=sys.stderr)
+        return 2
+    ctx = build_context(library_paths=list(args.library) + list(args.packs),
+                        rai_checklist=rai)
+    report = []
+    for path, doc in docs:
+        found = lint_pack(doc, ctx)
+        report.append({"pack": str(path),
+                       "pack_id": doc.get("pack_id") if isinstance(doc, dict) else None,
+                       "ok": not found, "findings": [f.as_dict() for f in found]})
+    ok = all(r["ok"] for r in report)
+    if args.json:
+        print(json.dumps({"ok": ok, "packs": report}, ensure_ascii=False, indent=2))
+    else:
+        for r in report:
+            print(f"{'OK  ' if r['ok'] else 'FAIL'} {r['pack']} ({len(r['findings'])} finding(s))")
+            for f in r["findings"]:
+                print(f"  [{f['check']}] {f['where']}: {f['message']}")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -288,6 +288,16 @@ async def main() -> None:
     # skipped derivation while it sat in `ocr_review`, and nothing else ever
     # re-ran it (scanned documents stayed at zero FAQ forever).
     from .kb_derive_workflow import KB_DERIVE_WORKFLOWS
+    # Digital-worker factory T-5/T-6: ticket-trigger poll workflow + the activities that
+    # mint spawned runs (ticket, handoff) exactly once and mark them dispatched.
+    from .activities.handoff import start_handoff_run
+    from .triggers.spawn import mark_spawns_dispatched
+    from .triggers.ticket_poll import poll_ticket_trigger
+    from .triggers.workflows import TRIGGER_WORKFLOWS
+    # C-portal integration (mcp-enabler R-6): daily owner-credential expiry + reminder.
+    from .triggers.daily_jobs import DAILY_JOB_ACTIVITIES, arm_daily_jobs
+    # stage-0c-wire: declared pack triggers armed iff published (boot backstop).
+    from .triggers.arming import reconcile_all_triggers
 
     from services.api.config import (
         get_price_crawler_max_concurrent_activities,
@@ -357,7 +367,7 @@ async def main() -> None:
         task_queue="agentos-default",
         workflows=[RunWorkflow, ScheduledRunWorkflow, *RESOLUTION_WORKFLOWS,
                    *KB_INGEST_WORKFLOWS, *KB_SYNC_WORKFLOWS,
-                   *KB_DERIVE_WORKFLOWS],
+                   *KB_DERIVE_WORKFLOWS, *TRIGGER_WORKFLOWS],
         activities=all_activities(store=worker_store) + [
             load_workflow_def,
             record_approval_step,
@@ -369,6 +379,10 @@ async def main() -> None:
             create_scheduled_run,
             governance_decide,
             emit_pre_action_audit,
+            poll_ticket_trigger,
+            mark_spawns_dispatched,
+            start_handoff_run,
+            *DAILY_JOB_ACTIVITIES,
             *RESOLUTION_ACTIVITIES,
         ],
         max_concurrent_activities=max_acts,
@@ -381,6 +395,19 @@ async def main() -> None:
         "fetch_split=%s, graceful_shutdown=%ss)",
         max_acts, max_wf_tasks, fetch_split, int(grace.total_seconds()),
     )
+
+    # Arm the daily platform jobs (idempotent create-or-update of a deterministic id;
+    # the per-day claim in ``scheduled_job_days`` makes a double firing a no-op).
+    try:
+        logger.info("daily job schedules armed: %s", await arm_daily_jobs(client))
+    except Exception as exc:  # noqa: BLE001 - a Temporal blip must not stop the worker;
+        # logged at ERROR so the missing schedule is visible (re-armed on next boot).
+        logger.error("arming daily job schedules failed: %s", exc)
+    try:  # a publish with Temporal unreachable is armed here (degrade-to-resolvable)
+        logger.info("pack triggers reconciled: %d workflow(s)",
+                    len(await reconcile_all_triggers(client, worker_store)))
+    except Exception as exc:  # noqa: BLE001 - same rule as the daily jobs above
+        logger.error("reconciling pack triggers failed: %s", exc)
 
     # The /health server runs in its own daemon thread (started above), so the
     # asyncio runners are just the Temporal worker(s) + the resolution dispatcher.

@@ -80,6 +80,9 @@ class ToolSpec:
     fixtures: dict[str, Any] = field(default_factory=dict)
     fixture_by_argument: str | None = None
     fixture_overrides: dict[str, Any] = field(default_factory=dict)
+    #: Hints the catalog DECLARES (``annotations``), e.g. ``destructiveHint: false`` for a
+    #: templated L2 write. ``None`` ⇒ derived from ``effects`` (write ⇒ destructive).
+    declared_annotations: dict[str, bool] | None = None
 
     @property
     def read_only(self) -> bool:
@@ -87,6 +90,8 @@ class ToolSpec:
 
     def annotations(self) -> dict[str, bool]:
         """MCP ``ToolAnnotations`` (camelCase wire form). Every hint is explicit."""
+        if self.declared_annotations is not None:
+            return dict(self.declared_annotations)
         return {
             "readOnlyHint": self.read_only,
             "destructiveHint": not self.read_only,
@@ -121,6 +126,24 @@ def _check_schema(schema: Any, where: str) -> dict[str, Any]:
     return schema
 
 
+ANNOTATION_KEYS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
+
+
+def _declared_annotations(t: dict[str, Any], name: str, effects: str) -> dict[str, bool] | None:
+    """Optional ``annotations``: all four hints, booleans, consistent with ``effects``."""
+    ann = t.get("annotations")
+    if ann is None:
+        return None
+    if not isinstance(ann, dict) or set(ann) != set(ANNOTATION_KEYS) \
+            or not all(isinstance(v, bool) for v in ann.values()):
+        raise CatalogError(f"{name}: annotations must set exactly {ANNOTATION_KEYS} as booleans")
+    if ann["readOnlyHint"] != (effects == "read"):
+        raise CatalogError(f"{name}: annotations.readOnlyHint contradicts effects={effects!r}")
+    if ann["readOnlyHint"] and ann["destructiveHint"]:
+        raise CatalogError(f"{name}: a read tool cannot be destructiveHint=true")
+    return dict(ann)
+
+
 def load_catalog(path: str | Path) -> Catalog:
     """Read and validate a catalog file; any contract break raises :class:`CatalogError`."""
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -153,6 +176,7 @@ def load_catalog(path: str | Path) -> Catalog:
             fixtures=dict(t.get("fixtures") or {}),
             fixture_by_argument=t.get("fixture_by_argument"),
             fixture_overrides=dict(t.get("fixture_overrides") or {}),
+            declared_annotations=_declared_annotations(t, name, effects),
         )
     if not tools:
         raise CatalogError("catalog has no tools")

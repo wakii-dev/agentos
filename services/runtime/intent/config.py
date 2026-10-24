@@ -35,6 +35,10 @@ KEY_TAU_SHORT_CIRCUIT = "intent.tau_short_circuit"
 KEY_MARGIN_CLARIFY = "intent.margin_clarify"
 KEY_TOP_K = "intent.top_k"
 KEY_T1_MIN_PROB = "intent.t1_min_prob"
+#: Stage-B confidence below which the turn is NOT clarified among the shortlist but
+#: treated as "none of these" (KB for a question, a clarify card otherwise) — the
+#: lower edge of the middle band (spec capability-registry-orchestrator R-6b).
+KEY_T1_CLARIFY_FLOOR = "intent.t1_clarify_floor"
 KEY_T1_TEMPERATURE_CHOICE = "intent.t1_temperature.choice"
 KEY_T1_TEMPERATURE_NOUL = "intent.t1_temperature.noul"
 KEY_LEARN_FROM_CONFIRMED = "intent.learn_from_confirmed"
@@ -45,6 +49,9 @@ DEFAULT_TAU_SHORT_CIRCUIT = 0.88
 DEFAULT_MARGIN_CLARIFY = 0.02
 DEFAULT_TOP_K = 5
 DEFAULT_T1_MIN_PROB = 0.70
+#: Not measured yet (Stage 3 bake-off fits it with the temperature); 0.40 keeps the
+#: middle band wide so the default asks rather than guesses.
+DEFAULT_T1_CLARIFY_FLOOR = 0.40
 DEFAULT_T1_TEMPERATURE = 1.0
 DEFAULT_LEARN_FROM_CONFIRMED = True
 
@@ -109,6 +116,7 @@ class IntentSettings:
     margin_clarify: float = DEFAULT_MARGIN_CLARIFY
     top_k: int = DEFAULT_TOP_K
     t1_min_prob: float = DEFAULT_T1_MIN_PROB
+    t1_clarify_floor: float = DEFAULT_T1_CLARIFY_FLOOR
     t1_temperature_choice: float = DEFAULT_T1_TEMPERATURE
     t1_temperature_noul: float = DEFAULT_T1_TEMPERATURE
     learn_from_confirmed: bool = DEFAULT_LEARN_FROM_CONFIRMED
@@ -126,6 +134,8 @@ def load(tenant_id: str | None) -> IntentSettings:
             KEY_MARGIN_CLARIFY, tenant_id, DEFAULT_MARGIN_CLARIFY),
         top_k=max(MIN_TOP_K, min(MAX_TOP_K, top_k)),
         t1_min_prob=_tenant_float(KEY_T1_MIN_PROB, tenant_id, DEFAULT_T1_MIN_PROB),
+        t1_clarify_floor=_tenant_float(
+            KEY_T1_CLARIFY_FLOOR, tenant_id, DEFAULT_T1_CLARIFY_FLOOR),
         t1_temperature_choice=_tenant_float(
             KEY_T1_TEMPERATURE_CHOICE, tenant_id, DEFAULT_T1_TEMPERATURE),
         t1_temperature_noul=_tenant_float(
@@ -136,7 +146,8 @@ def load(tenant_id: str | None) -> IntentSettings:
 
 
 __all__ = [
-    "DEFAULT_LEARN_FROM_CONFIRMED", "DEFAULT_MARGIN_CLARIFY", "DEFAULT_TAU_ROUTE",
+    "DEFAULT_LEARN_FROM_CONFIRMED", "DEFAULT_MARGIN_CLARIFY", "DEFAULT_T1_CLARIFY_FLOOR",
+    "KEY_T1_CLARIFY_FLOOR", "DEFAULT_TAU_ROUTE",
     "DEFAULT_TAU_SHORT_CIRCUIT", "DEFAULT_TOP_K", "DEFAULT_T1_MIN_PROB",
     "DEFAULT_T1_TEMPERATURE", "IntentSettings", "KEY_LEARN_FROM_CONFIRMED",
     "KEY_MARGIN_CLARIFY", "KEY_TAU_ROUTE", "KEY_TAU_SHORT_CIRCUIT",

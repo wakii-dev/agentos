@@ -116,7 +116,8 @@ def _require_exam(session_id: str, sess: dict | None) -> None:
 
 @router.post("/{session_id}/activate")
 @canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID",
-                  "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED")
+                  "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED",
+                  "RESOURCE_CONFLICT")
 async def activate_taught_workflow(
     session_id: str, body: TeachActivateBody,
     p: Principal = Depends(current_principal),
@@ -149,7 +150,19 @@ async def activate_taught_workflow(
     # ``model_dump`` lọc ``worker_id`` ra vì ActivateBody không có field đó.
     team_body = ActivateBody(**body.model_dump(exclude={"worker_id", "draft_version"}))
     team_body.timezone = extras.activation_timezone(team_body.timezone, form_draft)
-    result = await _activate_team(session_id, team_body, p)
+    from services.runtime.workflow_versions import PublishRefused
+
+    try:
+        result = await _activate_team(session_id, team_body, p)
+    except PublishRefused as exc:  # a pre-publish gate (e.g. owner credential, T-6)
+        raise workflow_problem(
+            "RESOURCE_CONFLICT", detail=f"Chưa kích hoạt được: {exc}",
+            detail_en=f"Activation refused ({exc.reason}).",
+            resolution="Hoàn tất điều kiện nêu trên rồi kích hoạt lại.",
+            resolution_en="Resolve the condition above, then activate again.",
+            scope="team_creation", phase="activate", phase_label="Kích hoạt",
+            phase_label_en="Activate", resource_id=session_id,
+            extensions={"reason": exc.reason}) from exc
 
     data = dict(result.get("data") or {})
     workflow_id = str(data.get("workflow_id") or "")

@@ -257,6 +257,11 @@ class _FakeCursor:
     def __init__(self, store):
         self._store = store
 
+    def fetchone(self):
+        """The credential gate (mcp-enabler T-6) reads the definition through the door's
+        cursor; no row ⇒ nothing to check (the door itself answers for a missing row)."""
+        return None
+
     def execute(self, sql, params=()):
         if self._store is not None:
             self._store.calls.append((sql, params))

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ScheduleSummary } from "@/components/workflows/ScheduleSummary";
 import { WorkflowInputSummary } from "@/components/workflows/WorkflowStructure";
+import { WorkflowReadinessNote } from "@/components/connections/ConnectionReadiness";
 import { Card } from "@/components/ui";
 import { Badge, Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -31,6 +32,7 @@ export function WorkflowDetailPage() {
         {data.scheduled && <Badge className="bg-status-info-bg text-status-info">Tự động</Badge>}
         {data.updated_at && <span className="text-xs text-muted">Cập nhật: {fmtDateTime(data.updated_at)}</span>}
       </div>
+      <WorkflowReadinessNote workflowId={id} />
       <ScheduleSummary workflowId={id} schedule={data.schedule} />
       <WorkflowInputSummary inputs={data.inputs} />
       <Card>

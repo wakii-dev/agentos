@@ -1,0 +1,133 @@
+"""Poll arguments and ticket items, derived from the TOOL's own schemas (T-5).
+
+No server is special-cased: the ticket trigger names a server + search tool + query
+(pack schema ``WorkerPackTriggerTicket``) and the stored ``mcp_server_tools`` row
+says how that tool takes them. The rules, all read off ``input_schema`` /
+``output_schema``:
+
+Arguments
+  * the query goes to ``jql`` if the tool has it, else ``query``, else the ONLY other
+    required property (e.g. a ``category`` enum) — anything else is ambiguous ⇒ fail;
+  * the watermark goes to ``updated_since`` (ISO-8601) if the tool has it; else, for a
+    ``jql`` tool, into the JQL as ``AND updated >= "yyyy-MM-dd HH:mm" ORDER BY updated
+    ASC`` (minute floor, inclusive — re-fetched tickets are absorbed by the ledger);
+    a tool with neither cannot be polled incrementally ⇒ fail;
+  * ``top_k`` (when present) is set to its schema ``maximum``.
+
+Items
+  * the ONLY array-of-objects property of the output is the ticket list;
+  * a ticket's key is ``key`` else ``id``; its version is ``updated`` else
+    ``updated_at`` else ``created_at`` (``''`` ⇒ the ticket starts one run, ever).
+
+Pure functions — no I/O, no clock (the caller passes the initial watermark).
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
+
+from .targets import SpawnRefused
+
+_ORDER_BY = re.compile(r"\border\s+by\b", re.IGNORECASE)
+KEY_FIELDS = ("key", "id")
+VERSION_FIELDS = ("updated", "updated_at", "created_at")
+WATERMARK_ARG = "updated_since"
+
+
+@dataclass(frozen=True)
+class TicketItem:
+    key: str
+    version: str
+    item: dict[str, Any]
+
+
+def parse_ts(value: Any) -> datetime | None:
+    """ISO-8601 (incl. Jira's ``+0700`` offset) → aware datetime; ``None`` if not one."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _jql_with_watermark(jql: str, since: datetime) -> str:
+    """``(<jql>) AND updated >= "<minute>" ORDER BY updated ASC`` (user ORDER BY dropped)."""
+    head = _ORDER_BY.split(jql, maxsplit=1)[0].strip()
+    stamp = since.strftime("%Y-%m-%d %H:%M")
+    return f'({head}) AND updated >= "{stamp}" ORDER BY updated ASC'
+
+
+def _query_arg(props: dict[str, Any], required: list[str]) -> str:
+    for name in ("jql", "query"):
+        if name in props:
+            return name
+    others = [r for r in required if r != WATERMARK_ARG]
+    if len(others) == 1:
+        return others[0]
+    raise SpawnRefused(
+        "công cụ quét ticket không có tham số truy vấn rõ ràng (jql/query hoặc đúng một "
+        f"tham số bắt buộc) — có: {sorted(props)}", code="TicketToolUnsupported")
+
+
+def build_poll_arguments(input_schema: dict[str, Any], *, query: str,
+                         since: datetime) -> dict[str, Any]:
+    """The arguments for one poll call. ``since`` = watermark (or the arm time)."""
+    props = dict((input_schema or {}).get("properties") or {})
+    required = [str(r) for r in (input_schema or {}).get("required") or []]
+    arg = _query_arg(props, required)
+    args: dict[str, Any] = {}
+    if WATERMARK_ARG in props:
+        args[arg] = query
+        args[WATERMARK_ARG] = since.isoformat()
+    elif arg == "jql":
+        args[arg] = _jql_with_watermark(query, since)
+    else:
+        raise SpawnRefused(
+            f"công cụ quét ticket không nhận mốc thời gian ({WATERMARK_ARG}/jql) — "
+            "không quét gia tăng được", code="TicketToolUnsupported")
+    top = props.get("top_k")
+    if isinstance(top, dict) and isinstance(top.get("maximum"), int):
+        args["top_k"] = top["maximum"]
+    return args
+
+
+def _ticket_list(output: dict[str, Any]) -> list[Any]:
+    lists = [v for v in (output or {}).values()
+             if isinstance(v, list) and all(isinstance(x, dict) for x in v)]
+    if len(lists) != 1:
+        raise SpawnRefused(
+            f"kết quả quét ticket phải có đúng một danh sách ticket (có {len(lists)})",
+            code="TicketOutputUnsupported")
+    return lists[0]
+
+
+def extract_items(output: dict[str, Any]) -> list[TicketItem]:
+    """Tickets of one poll, oldest version first; a ticket without a key fails loud."""
+    items: list[TicketItem] = []
+    for raw in _ticket_list(output):
+        key = next((str(raw[f]) for f in KEY_FIELDS if raw.get(f)), "")
+        if not key:
+            raise SpawnRefused("ticket trong kết quả quét không có key/id",
+                               code="TicketOutputUnsupported")
+        version = next((str(raw[f]) for f in VERSION_FIELDS if raw.get(f)), "")
+        items.append(TicketItem(key=key, version=version, item=dict(raw)))
+    epoch = datetime.min.replace(tzinfo=timezone.utc)
+    return sorted(items, key=lambda t: (parse_ts(t.version) or epoch, t.key))
+
+
+def next_watermark(current: str | None, items: list[TicketItem]) -> str | None:
+    """The newest parseable version of the batch, never moving backwards."""
+    best_raw, best = current, parse_ts(current)
+    for item in items:
+        ts = parse_ts(item.version)
+        if ts is not None and (best is None or ts > best):
+            best_raw, best = item.version, ts
+    return best_raw
+
+
+__all__ = ["TicketItem", "build_poll_arguments", "extract_items", "next_watermark",
+           "parse_ts"]

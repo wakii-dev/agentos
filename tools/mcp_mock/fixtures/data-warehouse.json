@@ -9,6 +9,7 @@
       "effects": "read",
       "delegation_level": "L3",
       "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
       "input_schema": {
         "type": "object",
         "required": [

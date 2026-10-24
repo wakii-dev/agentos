@@ -1,0 +1,570 @@
+{
+  "_comment": [
+    "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
+    "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_ams_w1_01",
+    "workflow:wf_ams_w1_02",
+    "workflow:wf_ams_w1_03",
+    "workflow:wf_ams_w1_04"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "jira_add_comment",
+        "jira_get_attachment",
+        "jira_get_issue",
+        "jira_list_project_fields",
+        "jira_search",
+        "jira_transition",
+        "jira_update_issue"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
+      "server_key": "jira-confluence",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "ams-w1-ticket-coordination",
+  "pack_version": "0.1.0",
+  "requested_by": "TODO_AUTHOR",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 2,
+    "description": "Tiếp nhận, phân loại, hỏi lại, gắn 7 trường monitor, theo dõi SLA, phản hồi requester",
+    "display_name": "An Điều Phối TicketAMS",
+    "owner_sub": "TODO_AUTHOR",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_ams_w1",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_jira_get_attachment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_get_issue, mcp:jira-confluence.jira_search — tách bước hoặc dùng định nghĩa gộp",
+              "attachment_id": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#1",
+            "title": "Đọc ticket mới (tiêu đề, mô tả, đính kèm)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_jira_get_attachment"
+            ],
+            "id": "s02_detect",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "detect:nhận diện use case"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_detect_961e9cc4",
+                "skill_type": "detect"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#2",
+            "title": "Nhận diện use case + từ khoá",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_detect"
+            ],
+            "id": "s03_evaluator",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "evaluator:kiểm đủ thông tin"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_evaluator_cfe911f7",
+                "skill_type": "evaluator"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3",
+            "title": "Kiểm đủ thông tin đầu vào theo use case",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s03_evaluator"
+            ],
+            "guard": "True",
+            "id": "s04_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#4",
+            "title": "AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s04_approval"
+            ],
+            "id": "s05_jira_add_comment",
+            "params": {
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#5",
+            "title": "Hỏi lại requester khi thiếu thông tin",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_jira_add_comment"
+            ],
+            "id": "s06_jira_update_issue",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:jira-confluence.jira_update_issue"
+                ],
+                "mcp": {
+                  "jira-confluence": [
+                    "jira_update_issue"
+                  ]
+                },
+                "proposed_skill_id": "sk_jira_confluence_jira_update_issue",
+                "skill_type": "narrative",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#6",
+            "title": "Chuẩn hoá tiêu đề, mô tả ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06_jira_update_issue"
+            ],
+            "id": "s07_action",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "action:chuyển sang workflow use"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_action_30293d84",
+                "skill_type": "action"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7",
+            "title": "Chuyển sang workflow use case tương ứng",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_w1_01"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_w1_01",
+      "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_mapping",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "mapping:ánh xạ pl /"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_mapping_3eec274c",
+                "skill_type": "mapping"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#1",
+            "title": "Ánh xạ PL / Epic / Assignee theo Masterdata",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_mapping"
+            ],
+            "id": "s02_transform",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "transform:tính due date theo"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_transform_80230a32",
+                "skill_type": "transform"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2",
+            "title": "Tính Due date theo Priority",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_transform"
+            ],
+            "id": "s03_mapping",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "mapping:gắn monitor, chuỗi, label"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_mapping_aba13741",
+                "skill_type": "mapping"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#3",
+            "title": "Gắn Monitor, Chuỗi, Label",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_mapping"
+            ],
+            "id": "s04_narrative",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "narrative:tóm tắt yêu cầu"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_narrative_501975c2",
+                "skill_type": "narrative"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4",
+            "title": "Tóm tắt yêu cầu + bằng chứng cho team dự án",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s04_narrative"
+            ],
+            "guard": "True",
+            "id": "s05_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5",
+            "title": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s05_approval"
+            ],
+            "id": "s06_jira_add_comment",
+            "params": {
+              "TODO_AUTHOR": "bước còn dùng mcp:jira-confluence.jira_update_issue, mcp:jira-confluence.jira_list_project_fields — tách bước hoặc dùng định nghĩa gộp",
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6",
+            "title": "Cập nhật 7 trường + comment lên ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06_jira_add_comment"
+            ],
+            "id": "s07_jira_transition",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:jira-confluence.jira_transition"
+                ],
+                "mcp": {
+                  "jira-confluence": [
+                    "jira_transition"
+                  ]
+                },
+                "proposed_skill_id": "sk_jira_confluence_jira_transition",
+                "skill_type": "action",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7",
+            "title": "Chuyển trạng thái ticket sang team dự án",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_w1_02"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_w1_02",
+      "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Theo dõi SLA & nhắc assignee (bước 7)",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_jira_search",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "required",
+                "definition_keys": [
+                  "mcp:jira-confluence.jira_search"
+                ],
+                "mcp": {
+                  "jira-confluence": [
+                    "jira_search"
+                  ]
+                },
+                "proposed_skill_id": "sk_jira_confluence_jira_search",
+                "skill_type": "sentinel",
+                "token_strategy": "skill_owner_secret"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#1",
+            "title": "Quét ticket sắp/quá Due date",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_jira_search"
+            ],
+            "id": "s02_jira_add_comment",
+            "params": {
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2",
+            "title": "Nhắc assignee (comment + FPTChat)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_w1_03"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_w1_03",
+      "name": "Theo dõi SLA & nhắc assignee (bước 7)",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "name": "Phản hồi kết quả cho requester (bước 8)",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#1",
+            "title": "Đọc kết quả xử lý của team dự án",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_jira_get_issue"
+            ],
+            "id": "s02_narrative",
+            "params": {
+              "TODO_NEW_SKILL": {
+                "credential": "none",
+                "definition_keys": [
+                  "narrative:soạn phản hồi cho"
+                ],
+                "mcp": {},
+                "proposed_skill_id": "sk_narrative_3e833358",
+                "skill_type": "narrative"
+              }
+            },
+            "skill_ref": {
+              "skill_id": "todo_new_skill",
+              "version": "0.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#2",
+            "title": "Soạn phản hồi cho requester",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s02_narrative"
+            ],
+            "guard": "True",
+            "id": "s03_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "AMS xác nhận phản hồi trước khi gửi requester"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#3",
+            "title": "AMS xác nhận phản hồi trước khi gửi requester",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_approval"
+            ],
+            "id": "s04_jira_add_comment",
+            "params": {
+              "comment_body": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4",
+            "title": "Comment kết quả lên ticket",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_w1_04"
+      },
+      "description": "Tenant theo template: fptshop, long_chau.",
+      "domain": "ams",
+      "id": "wf_ams_w1_04",
+      "name": "Phản hồi kết quả cho requester (bước 8)",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

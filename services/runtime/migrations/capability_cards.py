@@ -1,12 +1,27 @@
-"""Migration stub for `capability_cards` (digital-worker-factory Stage 0B/0C/R1).
+"""Migration: ``capability_cards`` (spec capability-registry-orchestrator T-4b).
 
-Pre-registered by the orchestrator so parallel slices never edit
-``migrations/__init__.py`` at the same time; the owning slice replaces this body
-with its idempotent DDL.
+The DDL TEXT lives in ``services/runtime/capabilities/cards_ddl.py`` (one schema path
+for the migration and the tests). Idempotent (``IF NOT EXISTS`` + guarded policy).
+No FK to ``workflows``: a card also describes bare labels (``kb:default``, ``teach``…)
+that have no source row.
 """
 from __future__ import annotations
 
+import logging
+
+from ..capabilities.cards_ddl import statements
+
+logger = logging.getLogger(__name__)
+
 
 def apply_postgres(conn) -> None:
-    """No-op until the owning slice lands its DDL."""
-    return None
+    """Apply the capability-card schema. Idempotent."""
+    sqls = statements()
+    with conn.cursor() as cur:
+        for sql in sqls:
+            cur.execute(sql)
+    conn.commit()
+    logger.info("capability card schema applied (%d statements)", len(sqls))
+
+
+__all__ = ["apply_postgres"]
