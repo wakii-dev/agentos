@@ -353,7 +353,8 @@ def _check_param_types(params: dict, decls: dict, where: str) -> None:
                                f"{decls[name].get('type')}, got {type(value).__name__}")
 
 
-def resolve_step(store, conn, step: dict, tenant_id: str) -> tuple[dict, dict, str]:
+def resolve_step(store, conn, step: dict, tenant_id: str,
+                 table_versions: dict | None = None) -> tuple[dict, dict, str]:
     """``(embedded step, skill_refs entry, definition status)`` for one ``skill_ref`` step.
 
     The definition must be PUBLISHED at or above that version (a version the library
@@ -403,17 +404,27 @@ def resolve_step(store, conn, step: dict, tenant_id: str) -> tuple[dict, dict, s
     embedded["config"] = {**(step.get("config") or {}), "skill_spec": spec,
                           "skill_ref": {"skill_id": skill_id, "version": version,
                                         "row_id": row_id}}
-    tables = _bind_step_tables(store, conn, embedded, tenant_id, where)
+    tables = _bind_step_tables(store, conn, embedded, tenant_id, where, table_versions)
     if tables:
         embedded["config"]["tables"] = tables
     entry = {"skill_id": row_id, "version": version, "ref": f"{skill_id}@{version}"}
-    return embedded, entry, str(row["status"])
+    from ..skills.lifecycle import deprecated_versions
+
+    status = str(row["status"])
+    if status == "published" and version in deprecated_versions(store, conn, tenant_id,
+                                                                row_id):
+        status = "deprecated"  # TD-1975: a deprecated VERSION blocks new use like a skill
+    return embedded, entry, status
 
 
-def _bind_step_tables(store, conn, embedded: dict, tenant_id: str, where: str) -> list[dict]:
+def _bind_step_tables(store, conn, embedded: dict, tenant_id: str, where: str,
+                      table_versions: dict | None = None) -> list[dict]:
     """Bind every ``${table.<name>}`` of the step's ``inputs`` to the tenant's installed
     rows (``pack_tables``, read BY NAME) — the definition then carries the data it ran
-    on, and ``config.tables`` records ``{name, version, content_hash}`` (provenance)."""
+    on, and ``config.tables`` records ``{name, version, content_hash}`` (provenance).
+    ``table_versions`` (S1e TD-1976): the versions an ALREADY-published workflow version
+    was bound to — a re-install keeps them (immutable), a new version binds the newest
+    (e.g. a Portal edit)."""
     from .data_flow import bind_tables, table_refs
     from .pack_tables import PackTableError, read_table
 
@@ -421,7 +432,8 @@ def _bind_step_tables(store, conn, embedded: dict, tenant_id: str, where: str) -
     if not names:
         return []
     try:
-        read = {name: read_table(store, conn, tenant_id, name) for name in names}
+        read = {name: read_table(store, conn, tenant_id, name,
+                                 (table_versions or {}).get(name)) for name in names}
     except PackTableError as exc:
         raise LibraryError(f"{where}: {exc}") from exc
     embedded["inputs"] = bind_tables(embedded["inputs"],

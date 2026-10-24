@@ -5,7 +5,9 @@
   "pack": {
     "_comment": [
       "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-      "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 and INC-19.1 are deploy:false (todo_new_skill steps). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's."
+      "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 and INC-19.1 are deploy:false (todo_new_skill steps). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's.",
+      "S1e: INC-05.1 compares RSA ↔ Báo cáo quỹ ↔ Bravo (per-key totals of consecutive sources, folded by table_union — TD-1971); INC-16.1/16.2 count duplicated lines per key (key_duplicate_count — TD-1972) before the comparison; rule tables on rule_table_decision@1.1.0 (conditions only — TD-1975).",
+      "S1e TD-1977: every hand-back to WF-W1-02 looks its conclusion up in the generated table ams_conclusions (template 'Kết quả cuối có thể có' → masterdata PL code + label list) and carries pl + labels; decision ids are the generated conclusion ids (pl_<slug>/label_<slug>)."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -224,7 +226,18 @@
             ]
           }
         },
-        "s05b_handoff": {
+        "s05b_conclusion": {
+          "inputs": {
+            "reference": "${table.ams_conclusions}",
+            "rows": [
+              {
+                "use_case": "INC-01.1",
+                "conclusion": "${s05a_detect.decisions.0.check_id || 'pl_data'}"
+              }
+            ]
+          }
+        },
+        "s05c_handoff": {
           "degrade_when_skipped": {
             "reason": "Không tra được PL/Label của kết luận — AMS xác nhận trước khi chuyển WF-W1-02."
           },
@@ -233,8 +246,9 @@
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
-              "pl": "${s04_mapping.rows_mapped.0.pl}",
-              "project_key": "${project_key}"
+              "pl": "${s05b_conclusion.rows_mapped.0.pl || s04_mapping.rows_mapped.0.pl}",
+              "project_key": "${project_key}",
+              "labels": "${s05b_conclusion.rows_mapped.0.labels}"
             }
           }
         }
@@ -296,19 +310,17 @@
             "right": "${s02a_list_fund_lines.lines}"
           },
           "params": {
-            "compare_fields": [
-              "amount"
-            ],
             "keys": [
               "method"
             ],
+            "value_field": "amount",
             "tolerance": 0
           }
         },
         "s03_mapping": {
           "inputs": {
             "reference": "${table.inc_05_1_pl_label}",
-            "rows": "${s02d_compare.reconciled}"
+            "rows": "${s02f_union.rows}"
           },
           "params": {
             "left_on": [
@@ -334,7 +346,7 @@
                   }
                 ],
                 "id": "pl_pl1",
-                "reason": "Bước 4.2: line trên Báo cáo quỹ khác chi tiết đơn → Bước 5: PL=PL1 → WF-W1-02",
+                "reason": "Bước 4.2: Chi tiết đơn, Báo cáo quỹ và Bravo không khớp (một cặp nguồn lệch) → Bước 5: PL=PL1 → WF-W1-02",
                 "severity": "info"
               },
               {
@@ -352,17 +364,38 @@
             ]
           }
         },
-        "s04b_handoff": {
-          "degrade_when_skipped": {
-            "reason": "Bravo chưa có phiếu thu của đơn (báo cáo Bravo thiếu) — không tự kết luận; AMS xác nhận PL (Bước 5: PL1) trước khi chuyển WF-W1-02."
+        "s02e_compare": {
+          "inputs": {
+            "left": "${s02a_list_fund_lines.lines}",
+            "right": "${s02b_list_receipt_vouchers.vouchers}"
           },
-          "guard": "s02b_list_receipt_vouchers.vouchers.0.amount",
+          "params": {
+            "keys": [
+              "type"
+            ],
+            "value_field": "amount",
+            "tolerance": 0
+          }
+        },
+        "s04b_conclusion": {
+          "inputs": {
+            "reference": "${table.ams_conclusions}",
+            "rows": [
+              {
+                "use_case": "INC-05.1",
+                "conclusion": "${s04a_detect.decisions.0.check_id || 'pl_data'}"
+              }
+            ]
+          }
+        },
+        "s04c_handoff": {
           "params": {
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
-              "pl": "${s04a_detect.decisions.0.pl || 'Data'}",
-              "project_key": "${project_key}"
+              "pl": "${s04b_conclusion.rows_mapped.0.pl || s04a_detect.decisions.0.pl || 'Data'}",
+              "project_key": "${project_key}",
+              "labels": "${s04b_conclusion.rows_mapped.0.labels}"
             }
           }
         }
@@ -460,16 +493,26 @@
             ]
           }
         },
-        "s04b_handoff": {
+        "s04b_conclusion": {
+          "inputs": {
+            "reference": "${table.ams_conclusions}",
+            "rows": [
+              {
+                "use_case": "INC-13.1",
+                "conclusion": "${s04a_detect.decisions.0.check_id}"
+              }
+            ]
+          },
+          "guard": "s01b_get_daily_fund_compare.mismatch_count > 0"
+        },
+        "s04c_handoff": {
           "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
           "params": {
             "handoff_inputs": {
               "issue_key": "${s03_jira_create_issue.issue_key}",
               "issue_type": "Incident",
-              "labels": [
-                "Payment"
-              ],
-              "pl": "${s04a_detect.decisions.0.check_id}",
+              "labels": "${s04b_conclusion.rows_mapped.0.labels}",
+              "pl": "${s04b_conclusion.rows_mapped.0.pl || s04a_detect.decisions.0.check_id}",
               "project_key": "TADS"
             }
           }
@@ -519,9 +562,22 @@
         ]
       },
       "steps": {
-        "s01_get_order": {
+        "s01a_get_order": {
           "params": {
             "order_code": "${order_code}"
+          }
+        },
+        "s01b_duplicates": {
+          "inputs": {
+            "rows": "${s01a_get_order.payment_lines}"
+          },
+          "params": {
+            "keys": [
+              "method",
+              "amount"
+            ],
+            "finding": "pl_pl1_payment",
+            "reason": "Bước 4.1: line thanh toán bị double trên RSA → Bước 5: 'PL1 : Payment' → WF-W1-02"
           }
         },
         "s02a_list_fund_lines": {
@@ -529,9 +585,22 @@
             "order_code": "${order_code}"
           }
         },
-        "s02b_compare": {
+        "s02b_duplicates": {
           "inputs": {
-            "left": "${s01_get_order.payment_lines}",
+            "rows": "${s02a_list_fund_lines.lines}"
+          },
+          "params": {
+            "keys": [
+              "method",
+              "amount"
+            ],
+            "finding": "pl_1_payment",
+            "reason": "Bước 4.2 No: Báo cáo quỹ ghi double line, chi tiết đơn thì không → Bước 5: PL='1 Payment' → WF-W1-02"
+          }
+        },
+        "s02c_compare": {
+          "inputs": {
+            "left": "${s01a_get_order.payment_lines}",
             "right": "${s02a_list_fund_lines.lines}"
           },
           "params": {
@@ -546,7 +615,7 @@
         },
         "s03a_detect": {
           "inputs": {
-            "facts": "${s02b_compare.reconciled}"
+            "facts": "${s02c_compare.reconciled}"
           },
           "params": {
             "rules": [
@@ -558,20 +627,32 @@
                     "value": "match"
                   }
                 ],
-                "id": "one_payment",
+                "id": "pl_1_payment",
                 "reason": "Bước 4.2 No: Báo cáo quỹ khác chi tiết đơn → Bước 5: PL='1 Payment' → WF-W1-02",
                 "severity": "info"
               }
             ]
           }
         },
-        "s03b_handoff": {
+        "s03b_conclusion": {
+          "inputs": {
+            "reference": "${table.ams_conclusions}",
+            "rows": [
+              {
+                "use_case": "INC-16.1",
+                "conclusion": "${s01b_duplicates.duplicates.0.check_id || s02b_duplicates.duplicates.0.check_id || s03a_detect.decisions.0.check_id || 'pl_data'}"
+              }
+            ]
+          }
+        },
+        "s03c_handoff": {
           "params": {
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
-              "pl": "${s03a_detect.decisions.0.check_id || 'pl_data'}",
-              "project_key": "${project_key}"
+              "pl": "${s03b_conclusion.rows_mapped.0.pl || s03b_conclusion.rows_mapped.0.conclusion}",
+              "project_key": "${project_key}",
+              "labels": "${s03b_conclusion.rows_mapped.0.labels}"
             }
           }
         }
@@ -609,9 +690,22 @@
         ]
       },
       "steps": {
-        "s01_get_return_order": {
+        "s01a_get_return_order": {
           "params": {
             "order_code": "${return_order_code}"
+          }
+        },
+        "s01b_duplicates": {
+          "inputs": {
+            "rows": "${s01a_get_return_order.lines}"
+          },
+          "params": {
+            "keys": [
+              "sku",
+              "amount"
+            ],
+            "finding": "pl_pl1_tra_hang",
+            "reason": "Bước 4.1: line chi tiền của đơn trả bị double → Bước 5: 'PL1 : Trả hàng' → WF-W1-02"
           }
         },
         "s02a_list_fund_lines": {
@@ -621,7 +715,7 @@
         },
         "s02b_compare": {
           "inputs": {
-            "left": "${s01_get_return_order.lines}",
+            "left": "${s01a_get_return_order.lines}",
             "right": "${s02a_list_fund_lines.lines}"
           },
           "params": {
@@ -672,7 +766,7 @@
                     "value": "bcq_payout_differs"
                   }
                 ],
-                "id": "pl1_return",
+                "id": "pl_pl1_tra_hang",
                 "reason": "Bước 5: 'PL1 : Trả hàng' → WF-W1-02",
                 "severity": "info"
               },
@@ -684,20 +778,32 @@
                     "value": "none"
                   }
                 ],
-                "id": "one_payment",
+                "id": "pl_1_payment",
                 "reason": "Bước 5: PL='1 Payment' → WF-W1-02",
                 "severity": "info"
               }
             ]
           }
         },
-        "s04b_handoff": {
+        "s04b_conclusion": {
+          "inputs": {
+            "reference": "${table.ams_conclusions}",
+            "rows": [
+              {
+                "use_case": "INC-16.2",
+                "conclusion": "${s01b_duplicates.duplicates.0.check_id || s04a_detect.decisions.0.check_id}"
+              }
+            ]
+          }
+        },
+        "s04c_handoff": {
           "params": {
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
-              "pl": "${s04a_detect.decisions.0.check_id}",
-              "project_key": "${project_key}"
+              "pl": "${s04b_conclusion.rows_mapped.0.pl || s04b_conclusion.rows_mapped.0.conclusion}",
+              "project_key": "${project_key}",
+              "labels": "${s04b_conclusion.rows_mapped.0.labels}"
             }
           }
         }

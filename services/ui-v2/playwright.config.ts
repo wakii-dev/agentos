@@ -151,5 +151,7 @@ export default defineConfig({
     { name: "capability-review", testMatch: /capability-review\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
     // Admin "Định tuyến ý định" (TD-1964): save effectful_margin → audit row, reversible. Lane `intent_settings`.
     { name: "intent-settings", testMatch: /intent-settings\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    // Admin "Bảng tra cứu" (factory S1e TD-1976): edit a pack table → new version + audit + flagged workflows. Lane `reference_tables`.
+    { name: "reference-tables", testMatch: /reference-tables\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
   ],
 });

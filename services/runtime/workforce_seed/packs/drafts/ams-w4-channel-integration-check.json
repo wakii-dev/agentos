@@ -104,6 +104,61 @@
   "pack_version": "0.1.0",
   "requested_by": "TODO_AUTHOR",
   "schema": 2,
+  "tables": [
+    {
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "conclusion",
+          "type": "string"
+        },
+        {
+          "name": "pl",
+          "type": "string"
+        },
+        {
+          "name": "in_masterdata",
+          "type": "boolean"
+        },
+        {
+          "name": "labels",
+          "type": "array"
+        }
+      ],
+      "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)",
+      "name": "ams_conclusions",
+      "rows": [
+        {
+          "conclusion": "label_omni_ict",
+          "in_masterdata": false,
+          "labels": [
+            "Omni_ICT"
+          ],
+          "pl": null,
+          "project": "FADS, TADS",
+          "use_case": "INC-04.1"
+        },
+        {
+          "conclusion": "label_omni_ict",
+          "in_masterdata": false,
+          "labels": [
+            "Omni_ICT"
+          ],
+          "pl": null,
+          "project": "FADS, TADS",
+          "use_case": "INC-04.2"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ],
   "worker": {
     "delegation_level": 1,
     "description": "So NVC/POS/Omni-Facebook; tái hiện lỗi Web/App FPTShop",
@@ -343,7 +398,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (8.1)",
@@ -488,7 +543,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
@@ -633,7 +688,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
@@ -785,7 +840,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#3",
             "title": "Quyết định: Kết quả tìm comment ở Bước 4.1–4.2",
@@ -818,7 +873,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.1)",
@@ -828,7 +883,39 @@
             "depends_on": [
               "s05a_detect"
             ],
-            "id": "s05b_handoff",
+            "id": "s05b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "TODO_AUTHOR",
+                  "use_case": "INC-04.1"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_conclusion"
+            ],
+            "id": "s05c_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -840,8 +927,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.3)",
             "type": "ai_generated"
           }
         ],
@@ -970,7 +1057,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#3",
             "title": "Quyết định: Thời điểm comment",
@@ -1003,7 +1090,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.1)",
@@ -1013,7 +1100,39 @@
             "depends_on": [
               "s05a_detect"
             ],
-            "id": "s05b_handoff",
+            "id": "s05b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "TODO_AUTHOR",
+                  "use_case": "INC-04.2"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_conclusion"
+            ],
+            "id": "s05c_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -1025,8 +1144,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.3)",
             "type": "ai_generated"
           }
         ],
@@ -1151,7 +1270,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
@@ -1350,7 +1469,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.1)",
@@ -1497,7 +1616,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",

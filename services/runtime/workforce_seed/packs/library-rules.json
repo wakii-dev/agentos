@@ -1,6 +1,6 @@
 {
   "pack_id": "library-rules",
-  "pack_version": "1.2.0",
+  "pack_version": "1.3.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definition (factory T-0c): decide by a rule table.",
@@ -8,7 +8,8 @@
     "it is schema-checked when a usage binds it (skill_library.resolve_step). No MCP, no credential.",
     "Contract test: services/tests/test_dwf_library_defs.py.",
     "1.1.0: rule_check_summary (factory Stage 1) — the verdict view of the same rule vocabulary; contract case packs/trials/library-rules.json.",
-    "1.2.0: rule_check_summary@1.1.0 (S1c-fix F-2) — checks are conditions[] only (detect check_form), so null / '' / a missing value are one empty cell; 1.0.0 kept for pins."
+    "1.2.0: rule_check_summary@1.1.0 (S1c-fix F-2) — checks are conditions[] only (detect check_form), so null / '' / a missing value are one empty cell; 1.0.0 kept for pins.",
+    "1.3.0: rule_table_decision@1.1.0 (S1e TD-1975) — rules are conditions[] only (detect check_form); W3 moved to it; 1.0.0 kept (immutable) and deprecated per version through skills.lifecycle.deprecate_version once no pin uses it."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -67,6 +68,70 @@
             "params": {
               "emit": "exceptions",
               "checks": "${rules}"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "detect:kết luận pl/label/hướng xử",
+          "library_keys": [
+            "detect:kết luận pl/label/hướng xử",
+            "detect:quyết định"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "rule_table_decision",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "rules",
+          "description": "Bảng luật: mỗi luật {id = kết luận, conditions[], match, reason, severity} — chỉ conditions (ô trống = null / rỗng / thiếu, một luật chung)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "rule_table_decision",
+        "name": "Kết luận theo bảng luật",
+        "skill_type": "detect",
+        "mission": "Áp bảng luật lên từng dòng dữ kiện; mỗi dòng khớp luật nhận kết luận = mã luật (tất định, không dùng mô hình).",
+        "inputs": [
+          {
+            "name": "facts",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Dữ kiện cần kết luận (một dòng một đối tượng)"
+          },
+          {
+            "name": "rules",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng luật do lượt dùng khai (chỉ conditions[])"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "decisions",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "apply_rules",
+            "kind": "detect",
+            "description": "Áp bảng luật; dòng khớp nhận check_id = kết luận, reason = căn cứ.",
+            "input_ref": "facts",
+            "params": {
+              "emit": "exceptions",
+              "checks": "${rules}",
+              "check_form": "conditions"
             }
           }
         ],

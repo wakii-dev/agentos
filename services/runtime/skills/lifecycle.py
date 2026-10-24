@@ -185,6 +185,74 @@ def deprecate_skill(store, tenant_id: str, skill_id: str, *, reason: str, actor_
             "upgrade_proposals": proposals}
 
 
+#: Audit event of a per-VERSION deprecation (S1e TD-1975). The skill row keeps its status:
+#: its current version stays in use; only NEW pins of the deprecated version are refused.
+VERSION_DEPRECATED_EVENT = "skill.version_deprecated"
+
+DEPRECATED_VERSIONS_SQL = (
+    "SELECT DISTINCT payload_json->>'version' AS version FROM audit_events "
+    "WHERE event_type=%s AND tenant_id=%s AND payload_json->>'skill_id'=%s")
+
+
+#: Workflows whose CURRENT version pins ``skill_id@version`` (any non-archived status: a
+#: tested workflow would publish the pin later). Older versions of a workflow do not run.
+CURRENT_PINS_SQL = """
+SELECT DISTINCT w.id FROM workflows w
+  JOIN workflow_versions wv ON wv.id = w.current_version_id
+  CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(wv.skill_refs) = 'array' THEN wv.skill_refs
+           ELSE '[]'::jsonb END) AS ref
+ WHERE w.tenant_id = %s AND w.status <> 'archived'
+   AND ref->>'skill_id' = %s AND ref->>'version' = %s
+"""
+
+
+def deprecated_versions(store, conn, tenant_id: str, skill_id: str) -> set[str]:
+    """Versions of ``skill_id`` deprecated by :func:`deprecate_version` — read from the
+    AUDIT LOG like :func:`deprecated_at` (the decision record; no second column)."""
+    rows = store._fetchall(conn, DEPRECATED_VERSIONS_SQL,
+                           (VERSION_DEPRECATED_EVENT, tenant_id, skill_id))
+    return {str(dict(r)["version"]) for r in rows}
+
+
+def deprecate_version(store, tenant_id: str, skill_id: str, *, version: str, reason: str,
+                      actor_sub: str, is_admin: bool = False) -> dict:
+    """Deprecate ONE published, superseded version (no new pin of it; running pins stay).
+
+    Refused (``SkillConflict``) for the CURRENT version (deprecate the skill instead) and
+    while a published workflow still pins the version — the pins are verified here, from
+    ``workflow_versions.skill_refs``, never assumed. Idempotent: a second call returns the
+    same result without a second audit row.
+    """
+    row = get_skill_for_write(store, tenant_id, skill_id, actor_sub=actor_sub,
+                              is_admin=is_admin)
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise SkillValidationError("reason must not be empty")
+    version_row = get_version_row(store, tenant_id, skill_id, version)
+    if not version_row.get("gate_signature"):
+        raise SkillConflict(f"version {version} was never published — delete the draft")
+    current = row.get("current_version")
+    if version == current:
+        raise SkillConflict(
+            f"{version} is the current version — deprecate the skill (deprecate_skill) "
+            "or publish its replacement first")
+    with store._conn() as c:
+        pins = sorted(str(dict(r)["id"]) for r in store._fetchall(
+            c, CURRENT_PINS_SQL, (tenant_id, skill_id, version)))
+        already = version in deprecated_versions(store, c, tenant_id, skill_id)
+    if pins:
+        raise SkillConflict(f"{skill_id}@{version} is still pinned by workflow(s) {pins} "
+                            f"— move them to {current} first")
+    if not already:
+        store.audit(event_type=VERSION_DEPRECATED_EVENT, actor=actor_sub,
+                    tenant_id=tenant_id,
+                    payload={"skill_id": skill_id, "version": version,
+                             "reason": clean_reason, "replaced_by_version": current})
+    return {"status": "deprecated", "skill_id": skill_id, "version": version,
+            "replaced_by_version": current, "already": already}
+
+
 def _propose_replacement(store, tenant_id: str, skill_id: str, replaced_by: str,
                          actor_sub: str) -> list[dict]:
     """Deprecate ⇒ one upgrade proposal per workflow that uses the skill (R-20).
@@ -362,7 +430,9 @@ __all__ = [
     "archive_skill",
     "clone_skill",
     "deprecate_skill",
+    "deprecate_version",
     "deprecated_at",
+    "deprecated_versions",
     "needs_approver",
     "publish_skill",
     "unarchive_skill",

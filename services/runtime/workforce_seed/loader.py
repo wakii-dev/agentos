@@ -245,15 +245,17 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
 
 def _resolve_steps(store, conn, workflow: dict, tenant_id: str) -> tuple[list, list, list]:
     """``(steps, skill_refs, deprecated refs)``: every ``skill_ref`` usage resolved."""
+    from .pack_tables import pinned_versions
     from .skill_library import resolve_step
 
+    pins = pinned_versions(store, conn, workflow, pack_version=None)  # S1e TD-1976
     steps, refs, deprecated = [], [], []
     for step in (workflow.get("definition") or {}).get("steps") or []:
         if not (isinstance(step, dict) and "skill_ref" in step):
             steps.append(step)
             continue
         try:
-            embedded, ref, status = resolve_step(store, conn, step, tenant_id)
+            embedded, ref, status = resolve_step(store, conn, step, tenant_id, pins)
         except LibraryError as exc:
             raise PackValidationError(f"workflow {workflow.get('id')!r}: {exc}") from exc
         steps.append(embedded)

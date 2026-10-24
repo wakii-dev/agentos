@@ -41,6 +41,7 @@ import { AdminDomainsPage } from "@/pages/admin/AdminDomains";
 import { AdminSettingsPage } from "@/pages/admin/AdminSettings";
 import { AdminMcpServersPage } from "@/pages/admin/AdminMcpServers";
 import { AdminCapabilitiesPage } from "@/pages/admin/AdminCapabilities";
+import { AdminReferenceTablesPage } from "@/pages/admin/AdminReferenceTables";
 
 /** Chặn truy cập khi chưa đăng nhập (auth default-DENY — spec R-8). */
 /** O-7: link cũ `/teams/...` → đường mới, giữ nguyên mã trong URL. */
@@ -118,6 +119,8 @@ export default function App() {
       <Route path="/admin/mcp-servers" element={<RequireAuth><AdminMcpServersPage /></RequireAuth>} />
       {/* Năng lực & thẻ mô tả (capability-registry T-4b/R-3): quyền capabilities.admin. */}
       <Route path="/admin/capabilities" element={<RequireAuth><AdminCapabilitiesPage /></RequireAuth>} />
+      {/* Bảng tra cứu (factory S1e TD-1976): masterdata gói nhân viên số, quyền admin_flags.manage. */}
+      <Route path="/admin/reference-tables" element={<RequireAuth><AdminReferenceTablesPage /></RequireAuth>} />
       <Route path="*" element={<Navigate to="/workflows" replace />} />
     </Routes>
   );

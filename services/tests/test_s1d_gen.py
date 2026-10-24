@@ -208,7 +208,8 @@ def test_a_condition_word_also_asks_for_a_match(library):
     assert "compare" not in " ".join(_ids(plain, "wf_ams_inc_05_1"))
     asked, _ = _build(rows, library, _flow(wf_conditions={"INC-05.1": {
         2: "Báo cáo Bravo khớp Chi tiết đơn hàng và Báo cáo quỹ?"}}))
-    assert _ids(asked, "wf_ams_inc_05_1")[-1] == "s02d_compare"
+    # three table sources (RSA, BCQ, Bravo) ⇒ the N-way comparison (S1e TD-1971)
+    assert _ids(asked, "wf_ams_inc_05_1")[-3:] == ["s02d_compare", "s02e_compare", "s02f_union"]
 
 
 def test_a_one_system_read_phase_gets_no_comparison(library):

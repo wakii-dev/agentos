@@ -32,7 +32,10 @@ from typing import Any
 TABLE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 #: Root of a binding that names a pack table (resolved at install, never at run).
 TABLE_REF_ROOT = "table"
-COLUMN_TYPES = ("string", "number", "integer", "boolean")
+COLUMN_TYPES = ("string", "number", "integer", "boolean", "array")
+#: An ``array`` cell (S1e TD-1977) is a list of short texts (e.g. Jira labels) — the shape a
+#: list-typed workflow input expects, never a nested table.
+MAX_ARRAY_ITEMS = 20
 #: "Small" is part of the contract: a reference table, not a dataset.
 MAX_ROWS = 500
 MAX_COLUMNS = 30
@@ -79,6 +82,9 @@ def _type_ok(kind: str, value: Any) -> bool:
         return isinstance(value, int)
     if kind == "number":
         return isinstance(value, (int, float))
+    if kind == "array":
+        return (isinstance(value, list) and len(value) <= MAX_ARRAY_ITEMS
+                and all(isinstance(v, str) for v in value))
     return isinstance(value, str)
 
 
@@ -113,11 +119,15 @@ def _one_table(table: Any, i: int) -> list[str]:
             continue
         for cname, value in row.items():
             if not _type_ok(kinds[cname], value):
-                out.append(f"{where}: row {r}.{cname} = {value!r} is not a {kinds[cname]}")
-            elif isinstance(value, str):
-                if len(value) > MAX_CELL_CHARS:
+                want = ("list of ≤ %d texts" % MAX_ARRAY_ITEMS if kinds[cname] == "array"
+                        else kinds[cname])
+                out.append(f"{where}: row {r}.{cname} = {value!r} is not a {want}")
+            elif isinstance(value, (str, list)):
+                text = value if isinstance(value, str) else "\n".join(value)
+                if len(text) > MAX_CELL_CHARS:
                     out.append(f"{where}: row {r}.{cname} is longer than {MAX_CELL_CHARS}")
-                hits = person_like(value)
+                hits = [h for v in ([value] if isinstance(value, str) else value)
+                        for h in person_like(v)]
                 if hits:
                     out.append(f"{where}: row {r}.{cname} looks like a person or contact "
                                f"({len(hits)} span(s)) — a table holds roles / groups only")
@@ -167,6 +177,25 @@ def install_tables(store, conn, pack: dict, tenant_id: str,
         raise error(f"pack {pack.get('pack_id')!r}: {exc}") from exc
 
 
+def pinned_versions(store, conn, workflow: dict, pack_version: str | None = None) -> dict:
+    """``{table name: version}`` an ALREADY-installed workflow version was bound to
+    (``config.tables`` of its published definition) — ``{}`` for a new version. Keeps a
+    re-install idempotent after a Portal edit created a newer table version (TD-1976)."""
+    version = str(workflow.get("version") or pack_version or "")
+    row = store._fetchone(
+        conn, "SELECT definition_json FROM workflow_versions WHERE workflow_id = %s "
+              "AND version = %s", (str(workflow.get("id") or ""), version))
+    definition = (row or {}).get("definition_json") if row else None
+    if isinstance(definition, str):
+        definition = json.loads(definition)
+    out: dict[str, str] = {}
+    for step in (definition or {}).get("steps") or []:
+        for t in ((step or {}).get("config") or {}).get("tables") or []:
+            if isinstance(t, dict) and t.get("name"):
+                out[str(t["name"])] = str(t.get("version") or "")
+    return out
+
+
 def _install(store, conn, pack: dict, tenant_id: str) -> list[str]:
     assert_tables(pack, f"pack {pack.get('pack_id')!r}")
     pack_id = str(pack["pack_id"])
@@ -183,13 +212,15 @@ def _install(store, conn, pack: dict, tenant_id: str) -> list[str]:
             conn, "SELECT version FROM pack_tables WHERE tenant_id = %s AND name = %s",
             (tenant_id, name))]
         newest = max(versions, key=_semver_key) if versions else None
-        if newest and _semver_key(version) < _semver_key(newest):
-            # read_table binds the NEWEST version: an older one would never be read.
-            raise PackTableError(f"table {name}@{version}: {newest} is already installed "
-                                 "— a table version only moves forward")
         row = store._fetchone(
             conn, "SELECT content_hash FROM pack_tables WHERE tenant_id = %s AND name = %s "
                   "AND version = %s", (tenant_id, name, version))
+        if row is None and newest and _semver_key(version) < _semver_key(newest):
+            # read_table binds the NEWEST version: an older NEW one would never be read.
+            # (An already-installed identical version — e.g. re-seeding after a Portal
+            # edit made a newer one, TD-1976 — is idempotent, checked below.)
+            raise PackTableError(f"table {name}@{version}: {newest} is already installed "
+                                 "— a table version only moves forward")
         if row is not None:
             if row["content_hash"] != digest:
                 raise PackTableError(f"table {name}@{version}: already installed with "
@@ -232,6 +263,7 @@ def read_table(store, conn, tenant_id: str, name: str, version: str | None = Non
 
 __all__ = [
     "COLUMN_TYPES", "MAX_ROWS", "PackTableError", "TABLE_NAME_RE", "TABLE_REF_ROOT",
-    "assert_tables", "content_hash", "install_tables", "pack_tables", "person_like", "read_table",
+    "assert_tables", "content_hash", "install_tables", "pack_tables", "person_like",
+    "pinned_versions", "read_table",
     "table_problems",
 ]

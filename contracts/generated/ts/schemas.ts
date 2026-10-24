@@ -2810,11 +2810,17 @@ export interface WorkerPackTable {
   columns: [
     {
       name: string;
-      type: "string" | "number" | "integer" | "boolean";
+      /**
+       * array = a list of short texts (e.g. Jira labels)
+       */
+      type: "string" | "number" | "integer" | "boolean" | "array";
     },
     ...{
       name: string;
-      type: "string" | "number" | "integer" | "boolean";
+      /**
+       * array = a list of short texts (e.g. Jira labels)
+       */
+      type: "string" | "number" | "integer" | "boolean" | "array";
     }[]
   ];
   /**

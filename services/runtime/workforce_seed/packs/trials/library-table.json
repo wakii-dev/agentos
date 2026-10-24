@@ -129,6 +129,45 @@
           "match": "operations/0/params/derivations/0"
         }
       ]
+    },
+    {
+      "skill_id": "table_union",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "first": [
+          {
+            "method": "cash",
+            "_match": "match"
+          }
+        ],
+        "second": [
+          {
+            "type": "thu",
+            "_match": "mismatch"
+          },
+          {
+            "type": "chi",
+            "_match": "missing_right"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "method": "cash",
+            "_match": "match"
+          },
+          {
+            "type": "thu",
+            "_match": "mismatch"
+          },
+          {
+            "type": "chi",
+            "_match": "missing_right"
+          }
+        ]
+      }
     }
   ]
 }

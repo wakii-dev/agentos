@@ -14008,6 +14008,7 @@ pub struct WorkerPackTable {
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackTableColumnsItem {
     pub name: WorkerPackTableColumnsItemName,
+    #[doc = "array = a list of short texts (e.g. Jira labels)"]
     #[serde(rename = "type")]
     pub type_: WorkerPackTableColumnsItemType,
 }
@@ -14063,7 +14064,7 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackTableColumnsItemName {
             })
     }
 }
-#[doc = "`WorkerPackTableColumnsItemType`"]
+#[doc = "array = a list of short texts (e.g. Jira labels)"]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -14085,6 +14086,8 @@ pub enum WorkerPackTableColumnsItemType {
     Integer,
     #[serde(rename = "boolean")]
     Boolean,
+    #[serde(rename = "array")]
+    Array,
 }
 impl ::std::fmt::Display for WorkerPackTableColumnsItemType {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -14093,6 +14096,7 @@ impl ::std::fmt::Display for WorkerPackTableColumnsItemType {
             Self::Number => f.write_str("number"),
             Self::Integer => f.write_str("integer"),
             Self::Boolean => f.write_str("boolean"),
+            Self::Array => f.write_str("array"),
         }
     }
 }
@@ -14104,6 +14108,7 @@ impl ::std::str::FromStr for WorkerPackTableColumnsItemType {
             "number" => Ok(Self::Number),
             "integer" => Ok(Self::Integer),
             "boolean" => Ok(Self::Boolean),
+            "array" => Ok(Self::Array),
             _ => Err("invalid value".into()),
         }
     }

@@ -1,10 +1,11 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
-    "Contract cases: packs/trials/library-table.json · test: services/tests/test_dwf_s1_library_generic.py."
+    "Contract cases: packs/trials/library-table.json · test: services/tests/test_dwf_s1_library_generic.py.",
+    "1.1.0 (factory S1e TD-1971): table_union — stack two tables of the same kind (e.g. the pairwise comparisons of an N-way comparison) into one; contract case packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -186,6 +187,67 @@
         "version": 1,
         "provenance": {
           "library_key": "transform:tính due date theo"
+        }
+      }
+    },
+    {
+      "skill_id": "table_union",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "table_union",
+        "name": "Gộp hai bảng cùng loại",
+        "skill_type": "transform",
+        "mission": "Xếp nối các dòng của hai bảng cùng loại thành một bảng (cột thiếu ở một bên để trống), giữ đủ mọi dòng theo đúng thứ tự — dùng để gộp kết quả các phép đối chiếu từng cặp nguồn trước khi kết luận.",
+        "inputs": [
+          {
+            "name": "first",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng thứ nhất"
+          },
+          {
+            "name": "second",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng thứ hai"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "stack",
+            "kind": "merge",
+            "input_ref": [
+              "first",
+              "second"
+            ],
+            "description": "Nối dọc hai bảng, không bỏ dòng.",
+            "params": {
+              "mode": "concat"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_row_lost",
+            "kind": "row_count",
+            "expect": "Số dòng ra = tổng số dòng hai bảng vào."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:gộp bảng cùng loại"
         }
       }
     }

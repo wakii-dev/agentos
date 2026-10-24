@@ -78,6 +78,16 @@
         },
         "__missing__": {
           "vouchers": []
+        },
+        "__amount_differs__": {
+          "vouchers": [
+            {
+              "no": "BRV-MOCK-0001",
+              "type": "thu",
+              "amount": 1150000,
+              "pushed_at": "2026-10-20T23:00:00+07:00"
+            }
+          ]
         }
       },
       "fixture_by_argument": null,

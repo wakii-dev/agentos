@@ -73,6 +73,7 @@ class LibDef:
     mcp_server: str = ""
     tools: tuple = ()
     outputs: tuple = ()
+    output_types: tuple = ()
 
 
 def _snake(text: str) -> str:
@@ -124,6 +125,8 @@ def load_library(lib_dir: Path) -> list[LibDef]:
                            str(pack["pack_id"]), str(entry.get("mcp_server") or ""),
                            tuple(sorted(entry.get("tools") or ())),
                            tuple(str(o.get("name")) for o in
+                                 (entry.get("spec") or {}).get("outputs") or []),
+                           tuple(str(o.get("type")) for o in
                                  (entry.get("spec") or {}).get("outputs") or []))
                     for keys in answers]
     return out
@@ -352,6 +355,7 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
         by_wf.setdefault(r["wf"], []).append(r)
     flow = flow or FLOW.Flow(team=team)
     workflows, records, tenants, uses_routes = [], [], set(), False
+    concluding: list[str] = []
     for wf, wf_rows in by_wf.items():
         wf_rows = sorted(wf_rows, key=lambda r: int(r["tt"]))
         tts = [int(r["tt"]) for r in wf_rows]
@@ -369,6 +373,7 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
                 records.append(rec)
                 prev = step["id"]
         uses_routes = uses_routes or bool(wf_ctx.get("uses_routes"))
+        concluding += [wf] if wf_ctx.get("uses_conclusions") else []
         tenants.update(wf_tenants[wf])
         desc = describe_workflow(wf_rows[0]["wf_name"], wf_rows, (wf_text or {}).get(wf),
                                  wf_trigger.get(wf, ""))
@@ -405,6 +410,8 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
     }
     if uses_routes:
         pack["tables"] = [FLOW.route_table(flow)]
+    if concluding:
+        pack["tables"] = [*(pack.get("tables") or []), FLOW.conclusion_table(flow, concluding)]
     tenants = sorted(tenants)
     if len(tenants) > 1:
         pack["deployment"] = {"kind": "ho_shared", "tenants": tenants}
@@ -450,11 +457,20 @@ def _flow(team: str, data: dict, cfg: dict) -> FLOW.Flow:
     """The S1d workflow rules of one template: its input cells, step conditions and the
     dispatch routes (every ticket-started use-case workflow, template order)."""
     codes = list(dict.fromkeys(s["wf"] for s in data["skills"] if s["team"] == team))
+    codes_set = set(codes)
     base = FLOW.Flow(team=team, cfg=cfg, wf_inputs=dict(data.get("wf_inputs") or {}),
                      wf_conditions=dict(data.get("wf_conditions") or {}))
     routes = tuple((c, workflow_id(team, c)) for c in codes if FLOW.is_ticket_started(base, c))
+    import _pack_from_template_conclusions as CONC
+
+    spec = cfg.get("conclusions") or {}
+    codes = (data.get("pl_codes") or {}).get(team) or {}
+    conclusions = {wf: CONC.rows(wf, project, cell, codes, spec)
+                   for wf, (project, cell) in (data.get("wf_conclusions") or {}).items()
+                   if wf in codes_set} if spec else {}
     return FLOW.Flow(team=team, cfg=cfg, wf_inputs=base.wf_inputs,
-                     wf_conditions=base.wf_conditions, routes=routes)
+                     wf_conditions=base.wf_conditions, routes=routes,
+                     conclusions={wf: r for wf, r in conclusions.items() if r})
 
 
 def _check_distinct_descriptions(packs: dict) -> None:

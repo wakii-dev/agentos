@@ -56,6 +56,11 @@ class UnresolvedReferenceError(Exception):
         )
 
 
+#: ``perf.table_transport.FRAME_ENVELOPE_KIND`` (literal here: ``refs`` stays import-free —
+#: it runs inside the Temporal sandbox; ``test_s1e_conclusions`` pins the two equal).
+FRAME_ENVELOPE_KIND = "agentos.frame_envelope/v1"
+
+
 def walk_path(cur: Any, parts: list[str], *, index_lists: bool = True) -> Any:
     """Follow a dotted path's segments from ``cur`` — the ONE path walk of every
     ``${ref}`` / guard resolver (Temporal body, dev executor, shared guard).
@@ -65,11 +70,21 @@ def walk_path(cur: Any, parts: list[str], *, index_lists: bool = True) -> Any:
     value (``iloc`` + ``columns``, the in-process engine keeps tables as DataFrames
     where the Temporal engine has ``list[dict]``) indexes to that row as a dict, so
     both engines resolve the same path to the same value. A missing key, an index out
-    of range or a ``None`` on the way resolves to ``None`` — the callers' fail-loud
+    of range or a ``None`` on the way resolves to ``None``; a frame ENVELOPE indexes its
+    ``records`` like the list form — the callers' fail-loud
     rules (``UnresolvedReferenceError``) apply unchanged. ``index_lists=False`` (a
     pre-:data:`LIST_INDEX_PATCH` run) keeps the legacy walk: a digit on a list is ``None``."""
     for p in parts:
-        if isinstance(cur, dict):
+        if isinstance(cur, dict) and p.isdigit() and index_lists \
+                and cur.get("__kind__") == FRAME_ENVELOPE_KIND:
+            # A table that crossed the activity boundary as a frame ENVELOPE (it carries
+            # column lineage, perf.table_transport.frame_to_inline) indexes its records
+            # exactly like the plain list form — else ``${s.rows.0.col}`` silently
+            # resolved to None (and a ``|| default`` fallback won) (S1e).
+            records = cur.get("records") or []
+            i = int(p)
+            cur = records[i] if i < len(records) else None
+        elif isinstance(cur, dict):
             cur = cur.get(p)
         elif isinstance(cur, (list, tuple)) and p.isdigit() and index_lists:
             i = int(p)

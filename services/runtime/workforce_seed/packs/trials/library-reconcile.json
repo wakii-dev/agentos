@@ -90,6 +90,134 @@
           "match": "operations/0/params/tolerance"
         }
       ]
+    },
+    {
+      "skill_id": "keyed_totals_reconcile",
+      "version": "1.0.0",
+      "params": {
+        "keys": [
+          "type"
+        ],
+        "value_field": "amount",
+        "tolerance": 0
+      },
+      "inputs": {
+        "left": [
+          {
+            "type": "thu",
+            "method": "cash",
+            "amount": 1150000
+          },
+          {
+            "type": "thu",
+            "method": "voucher",
+            "amount": 100000
+          },
+          {
+            "type": "chi",
+            "method": "cash",
+            "amount": 50000
+          }
+        ],
+        "right": [
+          {
+            "type": "thu",
+            "no": "BRV-1",
+            "amount": 1250000
+          },
+          {
+            "type": "chi",
+            "no": "BRV-2",
+            "amount": 40000
+          },
+          {
+            "type": "hoan",
+            "no": "BRV-3",
+            "amount": 1
+          }
+        ]
+      },
+      "expect": {
+        "reconciled": [
+          {
+            "type": "chi",
+            "amount_left": 50000,
+            "amount_right": 40000,
+            "_match": "mismatch"
+          },
+          {
+            "type": "hoan",
+            "_match": "missing_left"
+          },
+          {
+            "type": "thu",
+            "amount_left": 1250000,
+            "amount_right": 1250000,
+            "_match": "match"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "keys": "type",
+            "value_field": "amount",
+            "tolerance": 0
+          },
+          "match": "operations/0/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "key_duplicate_count",
+      "version": "1.0.0",
+      "params": {
+        "keys": [
+          "method",
+          "amount"
+        ],
+        "finding": "line_double"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "method": "cash",
+            "amount": 1150000
+          },
+          {
+            "method": "voucher",
+            "amount": 100000
+          },
+          {
+            "method": "cash",
+            "amount": 1150000
+          },
+          {
+            "method": "cash",
+            "amount": 5
+          }
+        ]
+      },
+      "expect": {
+        "duplicates": [
+          {
+            "method": "cash",
+            "amount": 1150000,
+            "_rows": 2,
+            "check_id": "line_double",
+            "reason": "Khoá xuất hiện nhiều hơn một dòng"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "keys": "method",
+            "finding": "x"
+          },
+          "match": "operations/1/params/group_by"
+        }
+      ]
     }
   ]
 }

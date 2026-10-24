@@ -27,12 +27,11 @@ from typing import Any
 # Both the run-time op (operations/transform.py) AND this intake builder import it from
 # there. Aliased to the historical underscore names so existing importers
 # (``_intake_build_transforms``, tests) that read ``_intake_filter_rules._col_ref`` keep
-# working unchanged. ``compose_one`` gates buildability; ``quote_filter_value`` is reused
-# by the guided ``{column, predicate}`` composer below.
+# working unchanged. ``compose_one`` gates buildability AND composes every guided
+# ``{column, predicate}`` form below (TD-1973: one composer, ``col_ref`` included).
 from services.runtime.operations._conditions import (
     col_ref as _col_ref,
     compose_one as _compose_one,
-    quote_filter_value as _quote_filter_value,
     is_empty_cell_test as _is_empty_cell_test,
 )
 from ._intake_column_refs import numeric_literal
@@ -177,68 +176,53 @@ _COMPLEX_PREDICATE_RE = re.compile(
 def _compose_filter_predicate(column: str, predicate: str) -> str | None:
     """Compose a guided ``{column, predicate}`` into a full expr-engine predicate.
 
-    ``predicate`` may be: empty (``""``) → the đối-soát default ``<column> != 0``;
-    ``==``/``!=`` with an EMPTY value (``"!="``, ``"== ''"``, ``"khác null"``) or a bare
-    empty literal (``"''"``/``"null"``) → the shared empty-cell test (composed by
-    ``compose_one``, never a second spelling); an ordering comparator with no value →
-    ``<column> <op> 0``; ``"<cmp> <value>"`` → ``<column> <op> <value>`` with the
-    value quoted as needed; ``"contains v"`` → ``"'v' in <column>"``; or already a full
-    expression that names the column → kept as-is. Never drops the column choice (the
-    silent-drop defect) and never emits a bare comparator the engine cannot parse.
+    Every guided form is translated to ONE structured condition and composed by the
+    shared ``operations/_conditions.compose_one`` (TD-1973) — so the guided string path
+    and the structured path cannot mean two things: the column is referenced through
+    ``col_ref`` (a header with spaces, ``"Trạng thái"``, becomes ``col['Trạng thái']``),
+    an ``==``/``!=`` with an EMPTY value follows the ONE empty-cell rule, an ordering
+    comparator with no value keeps the documented đối-soát ``0``.
+
+    Forms: empty (``""``) → the đối-soát default ``<column> != 0`` (no comparator, so no
+    condition — a discrepancy filter); ``"contains v"`` / ``"startswith v"`` /
+    ``"in a, b"`` → the case-SENSITIVE structured op (``ci: false`` — the guided text
+    form never folded case); ``"<cmp> <value>"`` → ``{op, value}``; a bare literal
+    (``'Hủy'``) → ``==``; a full expression that already names the column → kept as-is.
 
     Returns ``None`` (REFUSE) for a leftover predicate that still looks like an
     EXPRESSION the guided path could not parse (boolean/parenthesised/function-call) —
     so the caller maps-or-refuses instead of the silent string-equality fallback."""
     pred = predicate.strip()
 
-    contains_match = re.match(r"^contains\s+(.+)$", pred, flags=re.IGNORECASE)
-    if contains_match:
-        return f"{_quote_filter_value(contains_match.group(1), force=True)} in {column}"
+    def one(op: str, value: Any, **extra: Any) -> str | None:
+        return _compose_one({"column": column, "op": op, "value": value, **extra})
 
-    startswith_match = re.match(r"^startswith\s+(.+)$", pred, flags=re.IGNORECASE)
-    if startswith_match:
-        return f"{column}.startswith({_quote_filter_value(startswith_match.group(1), force=True)})"
-
-    # Membership ("in a, b, c") → ``column in ['a','b','c']`` — the in-set / lookup-set filter
-    # (the validated BR-05 Tích-hợp case: keep rows whose key is in a fixed value set the
-    # user/extractor lists). Values are comma/semicolon-separated.
-    inset_match = re.match(r"^in\s+(.+)$", pred, flags=re.IGNORECASE)
-    if inset_match:
-        items = [v.strip() for v in re.split(r"[;,]", inset_match.group(1)) if v.strip()]
-        quoted = ", ".join(_quote_filter_value(v, force=True) for v in items)
-        return f"{column} in [{quoted}]"
+    for word, op in (("contains", "contains"), ("startswith", "startswith"), ("in", "in")):
+        m = re.match(rf"^{word}\s+(.+)$", pred, flags=re.IGNORECASE)
+        if m:
+            return one(op, m.group(1).strip(), ci=False)
 
     # Empty predicate → the đối-soát default: keep the discrepancy (non-zero) rows.
     if not pred:
-        return f"{column} != 0"
+        return one("!=", "0")
 
     op, rest = _split_comparator(pred)
     if op is not None:
-        value = rest.strip()
-        if _is_empty_cell_test(op, value):
-            # ONE empty-cell rule (``operations/_conditions``): the same condition the
-            # structured form stores, composed by the same composer.
-            return _compose_one({"column": column, "op": op, "value": value})
-        # An ordering comparator with no value → the đối-soát 0 (compose_one's default).
-        if not value:
-            value = "0"
-        return f"{column} {op} {_quote_filter_value(value)}"
+        # compose_one owns the empty value: ``==``/``!=`` ⇒ empty-cell test, ordering ⇒ 0.
+        return one(op, rest.strip())
 
     # No recognizable comparator/form. A predicate that already NAMES the column is a
     # deliberate full expression (the free-text escape hatch) → keep it. A leftover that
     # still carries expression STRUCTURE (parens / NOT·AND·OR / a ``contains(…)`` call)
     # is something the guided path failed to parse — REFUSE (return None) so the caller
     # routes to the structured builder, instead of the old ``column == '<whole prose>'``
-    # fallback that SILENTLY keeps 0 rows. Only a plain literal value (``'Hủy'``) is safe
-    # to keep-equal.
-    if re.search(rf"\b{re.escape(column)}\b", pred):
+    # fallback that SILENTLY keeps 0 rows. A plain literal value (``'Hủy'``, or a bare
+    # ``''``/``null`` = "cell is empty") is an equality condition.
+    if re.search(rf"(?<!\w){re.escape(column)}(?!\w)", pred):
         return pred
-    if _is_empty_cell_test("==", pred):
-        # A bare empty literal (``''`` / ``null``) is "cell is empty" — the shared rule.
-        return _compose_one({"column": column, "op": "==", "value": pred})
-    if _COMPLEX_PREDICATE_RE.search(pred):
+    if not _is_empty_cell_test("==", pred) and _COMPLEX_PREDICATE_RE.search(pred):
         return None
-    return f"{column} == {_quote_filter_value(pred)}"
+    return one("==", pred)
 
 
 def _split_comparator(pred: str) -> tuple[str | None, str]:

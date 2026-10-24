@@ -83,7 +83,8 @@ def test_inc13_starts_from_the_08h_schedule_and_writes_only_on_a_mismatch():
             "inputs": {"report_date": {"relative": "D", "format": "yyyy-MM-dd"}}} \
         in wf["triggers"]
     guards = {s["id"]: s.get("guard") for s in wf["definition"]["steps"]}
-    after_compare = ("s02_notify", "s03_jira_create_issue", "s04a_detect", "s04b_handoff")
+    after_compare = ("s02_notify", "s03_jira_create_issue", "s04a_detect", "s04b_conclusion",
+                     "s04c_handoff")
     assert {guards[s] for s in after_compare} == {
         "s01b_get_daily_fund_compare.mismatch_count > 0"}
 

@@ -95,7 +95,7 @@ class TestNegOpInvolution:
 class TestCanonValue:
     @pytest.mark.parametrize("raw,expected", [
         (0, "0"), (0.0, "0"), ("0", "0"), ("0.0", "0"), (-3, "-3"),
-        (None, "null"), ("null", "null"), ("NULL", "null"), ("None", "null"),
+        (None, "null"), ("null", "null"), ("NULL", "null"), ("None", "None"), ("nan", "nan"),
         (True, "true"), (False, "false"), ("true", "true"),
         ("Hủy", "Hủy"), ("2.5", "2.5"),
     ])

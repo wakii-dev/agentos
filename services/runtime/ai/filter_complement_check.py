@@ -43,7 +43,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from services.runtime.operations._conditions import is_empty_cell_test
+from services.runtime.operations._conditions import ORDERING_OPS, is_empty_cell_test
 
 logger = logging.getLogger("agentos.runtime.ai.filter_complement_check")
 
@@ -116,7 +116,10 @@ def _canon_value(value: Any) -> str:
         return str(int(f)) if f.is_integer() else repr(f)
     s = str(value).strip()
     low = s.casefold()
-    if low in ("null", "none", "nan"):
+    # Only ``null`` is the engine's null literal (``quote_filter_value``); the texts
+    # ``None``/``nan`` are compared as literal text by both executors (TD-1973), so they
+    # must not pair with a null test here.
+    if low == "null":
         return "null"
     if low in ("true", "false"):
         return low
@@ -141,6 +144,9 @@ def _canon_condition(cond: Any) -> tuple[str, str, str] | None:
     value = cond.get("value")
     if is_empty_cell_test(op, value):
         return (column, op, _EMPTY_CELL)
+    if op in ORDERING_OPS and (value is None or not str(value).strip()):
+        # Ordering comparator with no value = the đối-soát 0 in ``compose_one`` (one rule).
+        return (column, op, "0")
     return (column, op, _canon_value(value))
 
 

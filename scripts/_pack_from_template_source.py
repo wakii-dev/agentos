@@ -138,6 +138,26 @@ def _condition_rows(path: Path, spec: dict | None) -> dict[str, dict[int, str]]:
     return out
 
 
+def _conclusion_rows(path: Path, spec: dict | None) -> tuple[dict, dict]:
+    """``({workflow code: (project, "kết quả" cell)}, {project: [masterdata PL codes]})``
+    of the ``conclusions`` config (S1e TD-1977); ``({}, {})`` when none."""
+    if not spec:
+        return {}, {}
+    where = f"{path.name} sheet {spec['sheet']}"
+    prefix = spec.get("workflow_prefix", "")
+    cells = {prefix + _col(r, spec["key"], where): (_col(r, spec["project"], where),
+                                                    _col(r, spec["column"], where))
+             for r in _sheet(path, spec["sheet"])}
+    md = spec["masterdata"]
+    codes: dict[str, list[str]] = {}
+    for r in _sheet(path, md["sheet"]):
+        project, code = (_col(r, md[k], f"{path.name} sheet {md['sheet']}").strip()
+                         for k in ("project", "code"))
+        if project and code:
+            codes.setdefault(project, []).append(code)
+    return cells, codes
+
+
 def read_template(path: Path, tcfg: dict, known: frozenset) -> dict:
     """``{workers, skills, wf_tenants, wf_trigger, wf_text}`` for one template (``tcfg`` =
     its ``templates[]`` entry).
@@ -190,10 +210,13 @@ def read_template(path: Path, tcfg: dict, known: frozenset) -> dict:
         "sheet": tcfg["inputs"]["sheet"], "key": tcfg["inputs"]["key"],
         "value": tcfg["inputs"]["column"],
         "workflow_prefix": tcfg["inputs"].get("workflow_prefix", "")})
+    conclusions, pl_codes = _conclusion_rows(path, tcfg.get("conclusions"))
     return {"workers": workers, "skills": skills, "wf_tenants": wf_tenants,
             "wf_trigger": wf_trigger, "wf_text": wf_text,
             "wf_inputs": {wf: c for wf, c in cells.items() if wf in wf_tenants},
-            "wf_conditions": _condition_rows(path, tcfg.get("conditions"))}
+            "wf_conditions": _condition_rows(path, tcfg.get("conditions")),
+            "wf_conclusions": {wf: c for wf, c in conclusions.items() if wf in wf_tenants},
+            "pl_codes": {team: pl_codes}}
 
 
 def read_templates(paths: dict[str, Path], cfg: dict) -> dict:
@@ -205,7 +228,7 @@ def read_templates(paths: dict[str, Path], cfg: dict) -> dict:
     if missing or extra:
         raise TemplateError(f"templates: missing {missing}, unknown {extra}")
     out = {"workers": [], "skills": [], "wf_tenants": {}, "wf_trigger": {}, "wf_text": {},
-           "wf_inputs": {}, "wf_conditions": {}}
+           "wf_inputs": {}, "wf_conditions": {}, "wf_conclusions": {}, "pl_codes": {}}
     for tcfg in cfg["templates"]:
         one = read_template(paths[tcfg["team"]], tcfg, known)
         out["workers"] += one["workers"]
@@ -215,6 +238,8 @@ def read_templates(paths: dict[str, Path], cfg: dict) -> dict:
         out["wf_text"].update(one["wf_text"])
         out["wf_inputs"].update(one["wf_inputs"])
         out["wf_conditions"].update(one["wf_conditions"])
+        out["wf_conclusions"].update(one["wf_conclusions"])
+        out["pl_codes"].update(one["pl_codes"])
     CATALOG.check_coverage(out["skills"])
     CATALOG.check_approvals(out["skills"])
     return out

@@ -63,6 +63,18 @@
         "tt": "TT",
         "column": "Điều kiện",
         "workflow_prefix": ""
+      },
+      "conclusions": {
+        "sheet": "Use case",
+        "key": "Mã sub",
+        "project": "Project",
+        "column": "Kết quả cuối có thể có",
+        "workflow_prefix": "",
+        "masterdata": {
+          "sheet": "Masterdata PL",
+          "project": "Project",
+          "code": "PL"
+        }
       }
     },
     {
@@ -236,6 +248,15 @@
     ],
     "condition_words": [
       "khớp"
+    ],
+    "multi_definition": "keyed_totals_reconcile",
+    "union_definition": "table_union",
+    "union_suffix": "union",
+    "output": "reconciled",
+    "union_output": "rows",
+    "source_output_types": [
+      "array",
+      "table"
     ]
   },
   "handback": {
@@ -251,5 +272,29 @@
     "value_column": "workflow_id",
     "suffix": "route",
     "description": "Use case (mã sub của template) → workflow xử lý — sinh từ template, chỉ các workflow bắt đầu từ ticket"
+  },
+  "duplicates": {
+    "definition": "key_duplicate_count",
+    "suffix": "duplicates",
+    "row_types": [
+      "fetch",
+      "reconcile"
+    ],
+    "condition_words": [
+      "double",
+      "trùng"
+    ]
+  },
+  "conclusions": {
+    "definition": "table_lookup",
+    "table": "conclusions",
+    "suffix": "conclusion",
+    "key_columns": [
+      "use_case",
+      "conclusion"
+    ],
+    "separator": ";",
+    "aliases": {},
+    "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)"
   }
 }

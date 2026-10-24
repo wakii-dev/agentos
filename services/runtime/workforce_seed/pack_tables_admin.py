@@ -1,0 +1,166 @@
+"""Portal administration of pack tables (factory S1e TD-1976) — view + versioned edit.
+
+A pack table (``pack_tables``, S1c-data) is masterdata a worker pack SEEDS ("PL →
+assignee role", "use case → workflow", "conclusion → PL code + labels"). The pack is
+only the seed: an administrator edits the rows here, and an edit is never in place —
+it is a NEW version (patch bump) of the same table, owned by the same pack, validated
+by the ONE table rule (``pack_tables.table_problems``: types, size, no person-like
+cell), audited (``pack_table.version_created``).
+
+Published workflow versions are immutable and carry the rows they were installed with
+(``config.tables`` provenance), so an edit does not change a running workflow: every
+workflow whose CURRENT version binds an older version of the table is FLAGGED for
+re-publish through the one "a dependency moved on" path
+(``skills.dependents.propose_upgrades``, ``dep_kind='pack_table'``). Re-installing an
+unchanged workflow version keeps its bound version (``pack_tables.pinned_versions``);
+a new workflow version binds the newest one.
+
+Optimistic concurrency: a save names the version it was edited from (``base_version``);
+if a newer one exists the save is refused (:class:`PackTableConflict`), nothing written.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from .pack_tables import PackTableError, _semver_key, content_hash, table_problems
+
+AUDIT_EVENT = "pack_table.version_created"
+DEP_KIND = "pack_table"
+
+_BOUND_SQL = """
+SELECT DISTINCT w.id AS workflow_id, w.name AS workflow_name, w.status AS workflow_status,
+       t->>'version' AS bound_version
+  FROM workflows w
+  JOIN workflow_versions wv ON wv.id = w.current_version_id
+  CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(wv.definition_json->'steps') = 'array'
+           THEN wv.definition_json->'steps' ELSE '[]'::jsonb END) AS s
+  CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(s->'config'->'tables') = 'array'
+           THEN s->'config'->'tables' ELSE '[]'::jsonb END) AS t
+ WHERE w.tenant_id = %s AND w.status <> 'archived' AND t->>'name' = %s
+ ORDER BY w.id
+"""
+
+
+class PackTableNotFound(LookupError):
+    """No active table of that name in the tenant."""
+
+
+class PackTableConflict(RuntimeError):
+    """The edit is based on a version that is no longer the newest (or changes nothing)."""
+
+
+def _json(value: Any) -> Any:
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def _versions(store, conn, tenant_id: str, name: str) -> list[dict]:
+    rows = store._fetchall(
+        conn, "SELECT name, version, pack_id, description, columns_json, rows_json, "
+              "content_hash, installed_at FROM pack_tables WHERE tenant_id = %s "
+              "AND name = %s AND status = 'active'", (tenant_id, name))
+    return sorted((dict(r) for r in rows), key=lambda r: _semver_key(str(r["version"])))
+
+
+def _stamp(value: Any) -> Any:
+    return value.isoformat() if hasattr(value, "isoformat") else value
+
+
+def bound_workflows(store, conn, tenant_id: str, name: str) -> list[dict]:
+    """Workflows whose CURRENT version binds ``name`` (any version), with that version."""
+    return [dict(r) for r in store._fetchall(conn, _BOUND_SQL, (tenant_id, name))]
+
+
+def list_tables(store, tenant_id: str) -> list[dict]:
+    """Every active table of the tenant: newest version, owning pack, row count."""
+    with store._conn() as conn:
+        rows = store._fetchall(
+            conn, "SELECT name, version, pack_id, description, rows_json FROM pack_tables "
+                  "WHERE tenant_id = %s AND status = 'active'", (tenant_id,))
+    newest: dict[str, dict] = {}
+    for r in (dict(x) for x in rows):
+        cur = newest.get(r["name"])
+        if cur is None or _semver_key(str(r["version"])) > _semver_key(str(cur["version"])):
+            newest[r["name"]] = r
+    return [{"name": n, "version": str(r["version"]), "pack_id": r["pack_id"],
+             "description": r["description"], "row_count": len(_json(r["rows_json"]) or [])}
+            for n, r in sorted(newest.items())]
+
+
+def table_view(store, tenant_id: str, name: str) -> dict:
+    """The newest version (columns + rows), its history and the workflows bound to it."""
+    with store._conn() as conn:
+        versions = _versions(store, conn, tenant_id, name)
+        if not versions:
+            raise PackTableNotFound(f"table {name!r} is not installed in tenant {tenant_id}")
+        bound = bound_workflows(store, conn, tenant_id, name)
+    top = versions[-1]
+    return {"tenant_id": tenant_id, "name": name, "version": str(top["version"]),
+            "pack_id": top["pack_id"], "description": top["description"],
+            "columns": _json(top["columns_json"]), "rows": _json(top["rows_json"]),
+            "content_hash": top["content_hash"],
+            "versions": [{"version": str(v["version"]), "content_hash": v["content_hash"],
+                          "installed_at": _stamp(v["installed_at"])}
+                         for v in reversed(versions)],
+            "bound_workflows": [{**b, "stale": b["bound_version"] != str(top["version"])}
+                                for b in bound]}
+
+
+def _next_version(version: str) -> str:
+    major, minor, patch = _semver_key(version)
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def save_version(store, tenant_id: str, name: str, *, base_version: str, rows: Any,
+                 actor_sub: str) -> dict:
+    """Create the next version of ``name`` with ``rows`` (same columns). Returns the new
+    view + ``flagged`` (the re-publish proposals). Fail loud, nothing written, on: an
+    unknown table, a stale ``base_version``, no change, or rows the table rule refuses
+    (:class:`~.pack_tables.PackTableError`, message names every problem)."""
+    from ..skills.dependents import propose_upgrades
+
+    with store._conn() as conn:
+        versions = _versions(store, conn, tenant_id, name)
+        if not versions:
+            raise PackTableNotFound(f"table {name!r} is not installed in tenant {tenant_id}")
+        top = versions[-1]
+        if str(base_version) != str(top["version"]):
+            raise PackTableConflict(f"table {name!r} is at {top['version']}, the edit was "
+                                    f"made on {base_version} — reload and edit again")
+        candidate = {"name": name, "version": _next_version(str(top["version"])),
+                     "description": top["description"],
+                     "columns": _json(top["columns_json"]), "rows": rows}
+        problems = table_problems({"tables": [candidate]})
+        if problems:
+            raise PackTableError("; ".join(problems))
+        digest = content_hash(candidate)
+        if digest == top["content_hash"]:
+            raise PackTableConflict(f"table {name!r}: the rows are unchanged — nothing saved")
+        store._exec(
+            conn, "INSERT INTO pack_tables (tenant_id, name, version, pack_id, description, "
+                  "columns_json, rows_json, content_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+            (tenant_id, name, candidate["version"], top["pack_id"], top["description"],
+             store._json(candidate["columns"]), store._json(rows), digest))
+        bound = bound_workflows(store, conn, tenant_id, name)
+    store.audit(event_type=AUDIT_EVENT, actor=actor_sub, tenant_id=tenant_id,
+                payload={"name": name, "pack_id": top["pack_id"],
+                         "from_version": str(top["version"]),
+                         "to_version": candidate["version"], "content_hash": digest,
+                         "row_count": len(rows)})
+    by_pin: dict[str, list[str]] = {}
+    for b in bound:
+        if b["bound_version"] != candidate["version"]:
+            by_pin.setdefault(str(b["bound_version"]), []).append(str(b["workflow_id"]))
+    flagged: list[dict] = []
+    for pinned, workflows in sorted(by_pin.items()):
+        flagged += propose_upgrades(store, tenant_id, dep_kind=DEP_KIND, dep_id=name,
+                                    from_version=pinned, to_version=candidate["version"],
+                                    targets=[("workflow", w) for w in sorted(workflows)],
+                                    actor_sub=actor_sub)
+    return {**table_view(store, tenant_id, name), "flagged": flagged}
+
+
+__all__ = ["AUDIT_EVENT", "DEP_KIND", "PackTableConflict", "PackTableNotFound",
+           "bound_workflows", "list_tables", "save_version", "table_view"]

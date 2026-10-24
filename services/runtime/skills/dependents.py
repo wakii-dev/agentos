@@ -26,7 +26,7 @@ logger = logging.getLogger("agentos.runtime.skills.dependents")
 TARGET_KINDS = ("workflow", "skill")
 
 #: ``dep_kind`` is free text in the schema; these are the values v3 writes.
-DEP_KINDS = ("skill", "recording")
+DEP_KINDS = ("skill", "recording", "pack_table")  # pack_table: S1e TD-1976 Portal edit
 
 _DEPENDENTS_SQL = """
 SELECT wv.workflow_id, wv.id AS workflow_version_id, wv.version AS workflow_version,

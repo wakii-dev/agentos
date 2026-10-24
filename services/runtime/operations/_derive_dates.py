@@ -44,6 +44,25 @@ _DT_PREFIX = "dt_"
 _NON_COLUMN_NAMES = frozenset({"null", "true", "false", "None", "True", "False"})
 
 
+#: TD-1974 — which arguments of each ``dt_*`` primitive (``expr_engine.SAFE_FUNCTIONS``)
+#: are read as a MOMENT: ``(positional indexes, keyword names)``. Offsets (``days``,
+#: ``hours`` …), clock values and format literals are not dates. A primitive missing here
+#: falls back to "every argument is a moment" (the safe, refusing direction);
+#: ``test_s1e_derive_dates`` pins this table against SAFE_FUNCTIONS.
+_ONE = (frozenset({0}), frozenset({"value"}))
+_TWO = (frozenset({0, 1}), frozenset({"a", "b", "left", "right"}))
+_MOMENT_ARGS: dict[str, tuple[frozenset[int], frozenset[str]]] = {
+    "dt_parse": _ONE, "dt_of": (frozenset(), frozenset()),
+    "dt_year": _ONE, "dt_month": _ONE, "dt_day": _ONE, "dt_hour": _ONE,
+    "dt_minute": _ONE, "dt_second": _ONE, "dt_weekday": _ONE,
+    "dt_seconds_between": _TWO, "dt_minutes_between": _TWO,
+    "dt_hours_between": _TWO, "dt_days_between": _TWO,
+    "dt_add_days": _ONE, "dt_add": _ONE, "dt_at_time": _ONE, "dt_time_in_window": _ONE,
+    "dt_le": _TWO, "dt_lt": _TWO, "dt_ge": _TWO, "dt_gt": _TWO, "dt_eq": _TWO,
+    "dt_text": _ONE,
+}
+
+
 class MissingDateFormats(OperationError):
     """Raised when a TEXT column read by a ``dt_*`` call has no declared date format.
 
@@ -80,36 +99,45 @@ def date_columns_in_expr(expr: str) -> list[str]:
             seen.add(name)
             found.append(name)
 
+    def _refs(node: ast.AST) -> None:
+        """Columns a MOMENT argument reads. A nested ``dt_*`` call is not entered here — the
+        outer walk visits it and applies ITS signature (``dt_add(col['a'], hours=col['h'])``
+        inside a moment slot reads ``a`` as a date, never ``h``)."""
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id.startswith(_DT_PREFIX):
+                return
+            for arg in [*node.args, *(kw.value for kw in node.keywords)]:
+                _refs(arg)
+            if not isinstance(node.func, ast.Name):
+                _refs(node.func)  # ``col['x'].strip()`` — the receiver is read
+            return
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            sl = node.slice
+            if isinstance(sl, ast.Constant) and isinstance(sl.value, str):
+                _add(sl.value)
+            return
+        if isinstance(node, ast.Name):
+            _add(node.id)
+            return
+        for child in ast.iter_child_nodes(node):
+            _refs(child)
+
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         func = node.func
         if not (isinstance(func, ast.Name) and func.id.startswith(_DT_PREFIX)):
             continue
-        # Walk every argument subtree of this dt_* call for column references.
-        args = list(node.args) + [kw.value for kw in node.keywords]
-        # Names that are NOT columns: a subscript BASE (the ``col`` of ``col['x']``) is the
-        # row dict, and a CALL target (the ``dt_add_days`` of a nested call) is a function.
-        # Collected first so the bare-identifier pass below skips both.
-        bases: set[str] = set()
-        for arg in args:
-            for inner in ast.walk(arg):
-                if isinstance(inner, ast.Subscript) and isinstance(inner.value, ast.Name):
-                    bases.add(inner.value.id)
-                elif isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name):
-                    bases.add(inner.func.id)
-        for arg in args:
-            for inner in ast.walk(arg):
-                if isinstance(inner, ast.Subscript):
-                    value, sl = inner.value, inner.slice
-                    if (
-                        isinstance(value, ast.Name)
-                        and isinstance(sl, ast.Constant)
-                        and isinstance(sl.value, str)
-                    ):
-                        _add(sl.value)
-                elif isinstance(inner, ast.Name) and inner.id not in bases:
-                    _add(inner.id)
+        # TD-1974: only the arguments the primitive reads as a MOMENT are date columns; a
+        # numeric offset (``hours=col['h']``) or a clock literal is not. An unknown ``dt_*``
+        # primitive keeps the fail-closed default (every argument is a moment).
+        positions, keywords = _MOMENT_ARGS.get(func.id, (None, None))
+        for i, arg in enumerate(node.args):
+            if positions is None or i in positions:
+                _refs(arg)
+        for kw in node.keywords:
+            if keywords is None or kw.arg in keywords:
+                _refs(kw.value)
     return found
 
 

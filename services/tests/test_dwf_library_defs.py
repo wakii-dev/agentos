@@ -254,7 +254,8 @@ def _rows(store) -> list[dict]:
                   "v.definition_hash, v.gate_signature, cv.version AS current "
                   "FROM skills s JOIN skill_versions v ON v.skill_id = s.id "
                   "LEFT JOIN skill_versions cv ON cv.id = s.current_version_id "
-                  "WHERE s.id = ANY(%s) ORDER BY s.id, v.version",
+                  # the T-0c versions (later stages add versions, e.g. S1e 1.1.0)
+                  "WHERE s.id = ANY(%s) AND v.version = '1.0.0' ORDER BY s.id, v.version",
             ([library_row_id(i, t) for i in LIB_IDS for t in TENANTS],))]
 
 
@@ -287,11 +288,17 @@ def test_trial_then_maintainer_review_publishes_the_18_definitions(pg_store, moc
     assert {r["status"] for r in _rows(pg_store)} == {"tested"}
     summaries = _install_all(pg_store, maintainer=MAINTAINER)
     published = [p for s in summaries for i in s["instances"] for p in i["published"]
-                 if p.split("@")[0].rsplit(".", 1)[0] in LIB_IDS]
+                 if p.split("@")[0].rsplit(".", 1)[0] in LIB_IDS and p.endswith("@1.0.0")]
     assert len(published) == N_ROWS
     rows = _rows(pg_store)
-    assert {(r["status"], r["visibility"], r["current"], r["owner_sub"]) for r in rows} == \
-        {("published", "ho", "1.0.0", MAINTAINER)}
+    assert {(r["status"], r["visibility"], r["owner_sub"]) for r in rows} == \
+        {("published", "ho", MAINTAINER)}
+    newest = {}  # current = the newest shipped version of each id (S1e adds 1.1.0s)
+    for _, e in library_entries():
+        v = tuple(int(x) for x in e["version"].split("."))
+        newest[e["skill_id"]] = max(newest.get(e["skill_id"], v), v)
+    assert all(tuple(int(x) for x in r["current"].split(".")) ==
+               newest[r["id"].rsplit(".", 1)[0]] for r in rows)
     by_id: dict[str, set] = {}
     for r in rows:  # one definition, same hash in every tenant (R-19)
         by_id.setdefault(r["id"].rsplit(".", 1)[0], set()).add(r["definition_hash"])

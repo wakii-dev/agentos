@@ -2202,10 +2202,15 @@ class WorkerPackStep(RootModel[WorkerPackSkillUsageStep | WorkerPackOtherStep]):
 
 
 class Type3(StrEnum):
+    """
+    array = a list of short texts (e.g. Jira labels)
+    """
+
     string = 'string'
     number = 'number'
     integer = 'integer'
     boolean = 'boolean'
+    array = 'array'
 
 
 class Column(BaseModel):
@@ -2214,6 +2219,9 @@ class Column(BaseModel):
     )
     name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
     type: Type3
+    """
+    array = a list of short texts (e.g. Jira labels)
+    """
 
 
 class WorkerPackTable(BaseModel):

@@ -125,6 +125,137 @@
   "pack_version": "0.1.0",
   "requested_by": "TODO_AUTHOR",
   "schema": 2,
+  "tables": [
+    {
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "conclusion",
+          "type": "string"
+        },
+        {
+          "name": "pl",
+          "type": "string"
+        },
+        {
+          "name": "in_masterdata",
+          "type": "boolean"
+        },
+        {
+          "name": "labels",
+          "type": "array"
+        }
+      ],
+      "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)",
+      "name": "ams_conclusions",
+      "rows": [
+        {
+          "conclusion": "pl_data",
+          "in_masterdata": true,
+          "labels": [
+            "Data_Bravo",
+            "DataPlatform"
+          ],
+          "pl": "Data",
+          "project": "TADS, VADS",
+          "use_case": "INC-01.1"
+        },
+        {
+          "conclusion": "pl_pl1",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "PL1",
+          "project": "TADS, VADS",
+          "use_case": "INC-01.1"
+        },
+        {
+          "conclusion": "pl_data",
+          "in_masterdata": false,
+          "labels": [
+            "Data_Bravo",
+            "Data_Platform"
+          ],
+          "pl": "Data",
+          "project": "VADS",
+          "use_case": "INC-05.1"
+        },
+        {
+          "conclusion": "pl_pl1",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "PL1",
+          "project": "VADS",
+          "use_case": "INC-05.1"
+        },
+        {
+          "conclusion": "label_payment",
+          "in_masterdata": false,
+          "labels": [
+            "Payment"
+          ],
+          "pl": null,
+          "project": "TADS",
+          "use_case": "INC-13.1"
+        },
+        {
+          "conclusion": "pl_pl1_payment",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "PL1 : Payment",
+          "project": "VADS",
+          "use_case": "INC-16.1"
+        },
+        {
+          "conclusion": "pl_data",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "Data",
+          "project": "VADS",
+          "use_case": "INC-16.1"
+        },
+        {
+          "conclusion": "pl_1_payment",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "1 Payment",
+          "project": "VADS",
+          "use_case": "INC-16.1"
+        },
+        {
+          "conclusion": "pl_pl1_tra_hang",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "PL1 : Trả hàng",
+          "project": "VADS",
+          "use_case": "INC-16.2"
+        },
+        {
+          "conclusion": "pl_1_payment",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "1 Payment",
+          "project": "VADS",
+          "use_case": "INC-16.2"
+        },
+        {
+          "conclusion": "pl_data",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "Data",
+          "project": "VADS",
+          "use_case": "INC-16.2"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ],
   "worker": {
     "delegation_level": 1,
     "description": "Đối chiếu RSA ↔ Báo cáo quỹ ↔ Bravo/PIM/AR; giám sát lệch quỹ",
@@ -234,7 +365,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-01.1#3",
             "title": "Quyết định: Kết quả so khớp Bước 4.2",
@@ -267,7 +398,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-01.1#5.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.1)",
@@ -277,7 +408,39 @@
             "depends_on": [
               "s05a_detect"
             ],
-            "id": "s05b_handoff",
+            "id": "s05b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "TODO_AUTHOR",
+                  "use_case": "INC-01.1"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-01.1#5.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_conclusion"
+            ],
+            "id": "s05c_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -289,8 +452,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-01.1#5.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-01.1#5.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.3)",
             "type": "ai_generated"
           }
         ],
@@ -418,12 +581,12 @@
             ],
             "id": "s02d_compare",
             "params": {
-              "compare_fields": "TODO_AUTHOR",
               "keys": "TODO_AUTHOR",
-              "tolerance": "TODO_AUTHOR"
+              "tolerance": "TODO_AUTHOR",
+              "value_field": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "keyed_reconcile",
+              "skill_id": "keyed_totals_reconcile",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-05.1#2.4",
@@ -433,6 +596,42 @@
           {
             "depends_on": [
               "s02d_compare"
+            ],
+            "id": "s02e_compare",
+            "params": {
+              "keys": "TODO_AUTHOR",
+              "tolerance": "TODO_AUTHOR",
+              "value_field": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "keyed_totals_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-05.1#2.5",
+            "title": "Tra RSA Thuốc: Số line thu/chi trên Báo cáo quỹ; báo cáo Bravo do Requester gửi (2.5)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02e_compare"
+            ],
+            "id": "s02f_union",
+            "inputs": {
+              "first": "${s02d_compare.reconciled}",
+              "second": "${s02e_compare.reconciled}"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "table_union",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-05.1#2.6",
+            "title": "Tra RSA Thuốc: Số line thu/chi trên Báo cáo quỹ; báo cáo Bravo do Requester gửi (2.6)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02f_union"
             ],
             "id": "s03_mapping",
             "params": {
@@ -457,7 +656,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-05.1#4.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
@@ -467,7 +666,39 @@
             "depends_on": [
               "s04a_detect"
             ],
-            "id": "s04b_handoff",
+            "id": "s04b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "TODO_AUTHOR",
+                  "use_case": "INC-05.1"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-05.1#4.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_conclusion"
+            ],
+            "id": "s04c_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -479,8 +710,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-05.1#4.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-05.1#4.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
             "type": "ai_generated"
           }
         ],
@@ -631,7 +862,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
@@ -760,7 +991,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#4.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
@@ -770,7 +1001,39 @@
             "depends_on": [
               "s04a_detect"
             ],
-            "id": "s04b_handoff",
+            "id": "s04b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "TODO_AUTHOR",
+                  "use_case": "INC-13.1"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#4.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_conclusion"
+            ],
+            "id": "s04c_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -782,8 +1045,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#4.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#4.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
             "type": "ai_generated"
           }
         ],
@@ -838,7 +1101,7 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_order",
+            "id": "s01a_get_order",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
@@ -846,13 +1109,30 @@
               "skill_id": "mcp_rsa_get_order",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#1",
-            "title": "Đối chiếu: Các line hình thức thanh toán trên RSA",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#1.1",
+            "title": "Đối chiếu: Các line hình thức thanh toán trên RSA (1.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_order"
+              "s01a_get_order"
+            ],
+            "id": "s01b_duplicates",
+            "params": {
+              "finding": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "key_duplicate_count",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#1.2",
+            "title": "Đối chiếu: Các line hình thức thanh toán trên RSA (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_duplicates"
             ],
             "id": "s02a_list_fund_lines",
             "params": {
@@ -870,7 +1150,24 @@
             "depends_on": [
               "s02a_list_fund_lines"
             ],
-            "id": "s02b_compare",
+            "id": "s02b_duplicates",
+            "params": {
+              "finding": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "key_duplicate_count",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#2.2",
+            "title": "Đối chiếu: Line thanh toán trên Báo cáo quỹ (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_duplicates"
+            ],
+            "id": "s02c_compare",
             "params": {
               "compare_fields": "TODO_AUTHOR",
               "keys": "TODO_AUTHOR",
@@ -880,13 +1177,13 @@
               "skill_id": "keyed_reconcile",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#2.2",
-            "title": "Đối chiếu: Line thanh toán trên Báo cáo quỹ (2.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#2.3",
+            "title": "Đối chiếu: Line thanh toán trên Báo cáo quỹ (2.3)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02b_compare"
+              "s02c_compare"
             ],
             "id": "s03a_detect",
             "params": {
@@ -894,7 +1191,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#3.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
@@ -904,7 +1201,39 @@
             "depends_on": [
               "s03a_detect"
             ],
-            "id": "s03b_handoff",
+            "id": "s03b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "TODO_AUTHOR",
+                  "use_case": "INC-16.1"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#3.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "id": "s03c_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -916,8 +1245,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1#3.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
             "type": "ai_generated"
           }
         ],
@@ -972,7 +1301,7 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_return_order",
+            "id": "s01a_get_return_order",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
@@ -980,13 +1309,30 @@
               "skill_id": "mcp_rsa_get_return_order",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2#1",
-            "title": "Đối chiếu: Trạng thái đơn trả; phương thức trả hàng; số tiền trả",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2#1.1",
+            "title": "Đối chiếu: Trạng thái đơn trả; phương thức trả hàng; số tiền trả (1.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_return_order"
+              "s01a_get_return_order"
+            ],
+            "id": "s01b_duplicates",
+            "params": {
+              "finding": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "key_duplicate_count",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2#1.2",
+            "title": "Đối chiếu: Trạng thái đơn trả; phương thức trả hàng; số tiền trả (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_duplicates"
             ],
             "id": "s02a_list_fund_lines",
             "params": {
@@ -1028,7 +1374,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2#3",
             "title": "Quyết định: Kết quả Bước 4.1–4.2",
@@ -1044,7 +1390,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2#4.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
@@ -1054,7 +1400,39 @@
             "depends_on": [
               "s04a_detect"
             ],
-            "id": "s04b_handoff",
+            "id": "s04b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "TODO_AUTHOR",
+                  "use_case": "INC-16.2"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2#4.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_conclusion"
+            ],
+            "id": "s04c_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -1066,8 +1444,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2#4.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2#4.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
             "type": "ai_generated"
           }
         ],
@@ -1189,7 +1567,7 @@
             },
             "skill_ref": {
               "skill_id": "rule_table_decision",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#3.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",

@@ -18,8 +18,19 @@ the config tables only (rules §3.2 — no use case, no team in code):
 * **comparison** (W3 G-2) — a workflow whose leading read rows span ≥ 2 systems and
   ask for a match (a ``reconcile`` row, or a step condition with a configured word)
   gets ONE comparison part (config ``compare.definition``) after its last read row;
+  when the read phase has ≥ 3 TABLE sources (parts whose definition outputs a table /
+  list), it is an N-way comparison (S1e TD-1971): one per-key TOTALS comparison per
+  consecutive pair of sources (``compare.multi_definition`` — sources of different grain
+  only agree on per-key sums) folded into one table by ``compare.union_definition``;
+* **duplicates** (S1e TD-1972) — a read row whose step condition carries a configured
+  word ("double", "trùng") gets a duplicate-count part (``duplicates.definition``) after
+  its table source;
 * **hand-back** (G-f) — a row naming a workflow (``→ WF-…``, config ``handback``)
   gets a handoff part to it;
+* **conclusion** (S1e TD-1977) — a hand-back from a use case whose template states its
+  conclusions ("Kết quả cuối có thể có") first looks the decision up in the team table
+  ``<team>_conclusions`` (config ``conclusions``): the hand-back then carries the
+  masterdata PL code and the label LIST of that conclusion, not a rule id;
 * **dispatch** (G-g) — a handoff part with no named target routes through a pack table
   "use case → workflow" generated from the template's use-case ids (config
   ``dispatch``): a lookup part first, the handoff target bound to its result.
@@ -32,6 +43,7 @@ from dataclasses import dataclass, field
 
 TODO_AUTHOR = "TODO_AUTHOR"
 COMPARE, ROUTE, HANDBACK = "compare", "route", "handback"
+UNION, DUPLICATES, CONCLUSION = "union", "duplicates", "conclusion"
 
 
 @dataclass(frozen=True)
@@ -44,6 +56,7 @@ class Flow:
     wf_inputs: dict = field(default_factory=dict)    # workflow code -> "đầu vào" cell
     wf_conditions: dict = field(default_factory=dict)  # workflow code -> {tt: condition}
     routes: tuple = ()                                # ((use-case code, workflow id), …)
+    conclusions: dict = field(default_factory=dict)   # workflow code -> table rows (S1e)
 
     def section(self, name: str) -> dict:
         return dict(self.cfg.get(name) or {})
@@ -168,6 +181,42 @@ def compare_row(flow: Flow, wf: str, rows: list[dict], keys_of) -> int | None:
     return int(phase[-1]["tt"]) if asks else None
 
 
+def is_table_source(d, flow: Flow) -> bool:
+    """A part whose definition outputs a table / list (a source a comparison can read)."""
+    types = set(flow.section(COMPARE).get("source_output_types") or ("array", "table"))
+    return d is not None and bool(types & set(getattr(d, "output_types", ()) or ()))
+
+
+def asks_duplicates(flow: Flow, row: dict) -> bool:
+    """A read row whose Bước condition asks whether a line is duplicated (config words)."""
+    spec = flow.section(DUPLICATES)
+    if not spec or row["type"] not in set(spec.get("row_types") or []):
+        return False
+    condition = _norm((flow.wf_conditions.get(row["wf"]) or {}).get(int(row["tt"]), ""))
+    return any(_norm(w) in condition for w in spec.get("condition_words") or [])
+
+
+def comparison_plan(sources: int, flow: Flow) -> list[tuple[str, str, int]]:
+    """``[(special kind, definition id, index)]`` of the comparison parts for a read phase
+    with ``sources`` table sources: 1 pairwise comparison, or (N-way, N ≥ 3) N-1 per-key
+    totals comparisons of consecutive sources + N-2 unions folding them into one table."""
+    spec = flow.section(COMPARE)
+    multi, union = spec.get("multi_definition"), spec.get("union_definition")
+    if sources < 3 or not (multi and union):
+        return [(COMPARE, spec["definition"], 0)]
+    return ([(COMPARE, multi, i) for i in range(sources - 1)]
+            + [(UNION, union, i) for i in range(sources - 2)])
+
+
+def union_inputs(flow: Flow, compares: list[str], unions: list[str], index: int) -> dict:
+    """The generated inputs of union ``index``: the previous fold (or the first
+    comparison) + the next comparison — structure the generator knows, not authored."""
+    spec = flow.section(COMPARE)
+    out, union_out = spec.get("output") or "reconciled", spec.get("union_output") or "rows"
+    first = f"${{{compares[0]}.{out}}}" if index == 0 else f"${{{unions[index - 1]}.{union_out}}}"
+    return {"first": first, "second": f"${{{compares[index + 1]}.{out}}}"}
+
+
 def handback_target(row: dict, flow: Flow) -> str | None:
     """The workflow code a row hands back to (``… → WF-…`` in its text), else ``None``."""
     spec = flow.section("handback")
@@ -175,6 +224,18 @@ def handback_target(row: dict, flow: Flow) -> str | None:
         return None
     m = re.search(spec["marker"], str(row.get("skill") or ""))
     return m.group(1) if m else None
+
+
+def conclusion_table_name(flow: Flow) -> str:
+    return f"{flow.team.lower()}_{flow.section('conclusions')['table']}"
+
+
+def conclusion_table(flow: Flow, wfs: list[str]) -> dict:
+    """The team table ``<team>_conclusions`` restricted to the pack's workflows ``wfs``."""
+    from _pack_from_template_conclusions import table
+
+    rows = [r for wf in wfs for r in flow.conclusions.get(wf) or []]
+    return table(conclusion_table_name(flow), rows, flow.section("conclusions"))
 
 
 def route_table_name(flow: Flow) -> str:
@@ -194,7 +255,9 @@ def route_binding(flow: Flow, route_step_id: str) -> str:
     return f"${{{route_step_id}.rows_mapped.0.{flow.section('dispatch')['value_column']}}}"
 
 
-__all__ = ["COMPARE", "Flow", "HANDBACK", "ROUTE", "TODO_AUTHOR", "compare_row",
+__all__ = ["COMPARE", "CONCLUSION", "DUPLICATES", "conclusion_table", "conclusion_table_name", "Flow", "HANDBACK", "ROUTE", "TODO_AUTHOR", "UNION",
+           "asks_duplicates", "compare_row", "comparison_plan", "is_table_source",
+           "union_inputs",
            "handback_target", "is_attachment", "is_ticket_started", "order_parts",
            "produces_evidence", "route_binding", "route_table", "route_table_name",
            "with_notify_key", "workflow_inputs"]

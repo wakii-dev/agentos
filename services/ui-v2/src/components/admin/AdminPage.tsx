@@ -39,6 +39,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { to: "/admin/mcp-servers", label: "Kết nối hệ thống", capability: "mcp.admin" },
   // capability-registry T-4b / R-3: duyệt thẻ năng lực + câu ví dụ (cùng khu quản trị).
   { to: "/admin/capabilities", label: "Năng lực & thẻ mô tả", capability: "capabilities.admin" },
+  // factory S1e TD-1976: masterdata của gói nhân viên số (pack tables), sửa theo phiên bản.
+  { to: "/admin/reference-tables", label: "Bảng tra cứu", capability: "admin_flags.manage" },
 ];
 
 function AdminSectionNav() {

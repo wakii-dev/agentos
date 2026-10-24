@@ -5,15 +5,15 @@
 ## Nguồn
 
 - Template: `ams` = AMS-Top20-usecase-v02-template.xlsx, `hr` = HR-Workflow-AI-v02-template.xlsx
-- Thư viện: 36 định nghĩa published có khoá (library-bravo, library-data-warehouse, library-fund-report, library-iam, library-jira-confluence, library-mail, library-promotion, library-ptt-notify, library-reconcile, library-rsa, library-rules, library-ssc, library-table, library-text, library-workflow)
+- Thư viện: 40 định nghĩa published có khoá (library-bravo, library-data-warehouse, library-fund-report, library-iam, library-jira-confluence, library-mail, library-promotion, library-ptt-notify, library-reconcile, library-rsa, library-rules, library-ssc, library-table, library-text, library-workflow)
 
 ## Tổng
 
-- Pack: **15** · workflow: **68** · step: **412** (ams 323, hr 89) từ **305** dòng skill
+- Pack: **15** · workflow: **68** · step: **425** (ams 336, hr 89) từ **305** dòng skill
 
 | Trạng thái | Số step |
 |---|---|
-| đã ánh xạ | 255 |
+| đã ánh xạ | 268 |
 | ánh xạ một phần | 0 |
 | cần skill mới | 109 |
 | bước thông báo (notify_send) | 5 |
@@ -25,9 +25,9 @@
 | Pack | Triển khai | WF | Step | đã ánh xạ | một phần | cần skill mới | thông báo | duyệt | người làm | MCP server |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `ams-w1-ticket-coordination` | ho_shared: fptshop, long_chau | 4 | 26 | 22 | 0 | 0 | 1 | 3 | 0 | jira-confluence |
-| `ams-w2-order-payment-investigation` | ho_shared: fptshop, long_chau | 13 | 75 | 68 | 0 | 6 | 0 | 1 | 0 | jira-confluence, outbound-fsell, promotion, ptt-notify, rsa-by-project, rsa-ecom, rsa-pharmacy |
-| `ams-w3-finance-reconciliation` | ho_shared: fptshop, long_chau | 7 | 42 | 38 | 0 | 3 | 1 | 0 | 0 | ar, bravo, fund-report, jira-confluence, mail, pim, rsa-by-project, rsa-ecom |
-| `ams-w4-channel-integration-check` | ho_shared: fptshop, long_chau | 8 | 47 | 29 | 0 | 16 | 0 | 2 | 0 | cms, omni, pos, promotion, rsa-by-project, rsa-ict |
+| `ams-w2-order-payment-investigation` | ho_shared: fptshop, long_chau | 13 | 76 | 69 | 0 | 6 | 0 | 1 | 0 | jira-confluence, outbound-fsell, promotion, ptt-notify, rsa-by-project, rsa-ecom, rsa-pharmacy |
+| `ams-w3-finance-reconciliation` | ho_shared: fptshop, long_chau | 7 | 52 | 48 | 0 | 3 | 1 | 0 | 0 | ar, bravo, fund-report, jira-confluence, mail, pim, rsa-by-project, rsa-ecom |
+| `ams-w4-channel-integration-check` | ho_shared: fptshop, long_chau | 8 | 49 | 31 | 0 | 16 | 0 | 2 | 0 | cms, omni, pos, promotion, rsa-by-project, rsa-ict |
 | `ams-w5-customer-vaccination-data` | tenant: long_chau | 11 | 60 | 45 | 0 | 6 | 0 | 4 | 5 | jira-confluence, ptt-notify, rsa-by-project, rsa-vaccine |
 | `ams-w6-access-config-admin` | ho_shared: fptshop, long_chau | 7 | 49 | 25 | 0 | 18 | 0 | 5 | 1 | doc-library, dsms, epayment, iam, jira-confluence, mrp, outside, uservices |
 | `ams-w7-data-export` | ho_shared: fptshop, long_chau | 3 | 24 | 18 | 0 | 0 | 0 | 6 | 0 | data-warehouse, jira-confluence, mail |
@@ -136,7 +136,9 @@
 |---|---|---|
 | `column_derive@1.0.0` | 1 | WF-W1-02#2 |
 | `document_field_extract@1.0.0` | 1 | WF-W1-01#2 |
-| `keyed_reconcile@1.0.0` | 9 | INC-07.1#2.2, INC-01.1#2.2, INC-05.1#2.4, INC-16.1#2.2, INC-16.2#2.2, INC-06.1#3, INC-18.1#2.2, SR-01.1#2.3, SR-01.2#2.3 |
+| `key_duplicate_count@1.0.0` | 3 | INC-16.1#1.2, INC-16.1#2.2, INC-16.2#1.2 |
+| `keyed_reconcile@1.0.0` | 8 | INC-07.1#2.2, INC-01.1#2.2, INC-16.1#2.3, INC-16.2#2.2, INC-06.1#3, INC-18.1#2.2, SR-01.1#2.3, SR-01.2#2.3 |
+| `keyed_totals_reconcile@1.0.0` | 2 | INC-05.1#2.4, INC-05.1#2.5 |
 | `mcp_bravo_list_receipt_vouchers@1.0.0` | 1 | INC-05.1#2.2 |
 | `mcp_data_warehouse_export_by_template@1.0.0` | 3 | SR-06.1#4.1, SR-07.1#4.1, SR-08.1#4.1 |
 | `mcp_fund_report_get_daily_fund_compare@1.0.0` | 1 | INC-13.1#1.2 |
@@ -157,14 +159,15 @@
 | `mcp_promotion_get_voucher_status@1.0.0` | 5 | INC-07.1#2.1, INC-10.1#3, INC-10.1#4.2, INC-15.1#2, INC-15.2#2 |
 | `mcp_ptt_notify_list_messages@1.0.0` | 3 | INC-10.1#4.1, SR-13.1#2, SR-15.1#2.1 |
 | `mcp_rsa_get_customer@1.0.0` | 8 | SR-01.1#1, SR-01.1#2.1, SR-01.2#1, SR-01.2#2.1, SR-11.1#1, SR-14.1#1.1, SR-18.1#1, SR-19.1#1.1 |
-| `mcp_rsa_get_order@1.0.0` | 27 | INC-03.1#2.1, INC-03.1#3, INC-03.1#4, INC-03.2#2.1, INC-03.2#3, INC-03.2#4.1, INC-07.1#1.1, INC-08.1#1, INC-08.1#2, INC-10.1#1, INC-11.1#1, INC-11.1#2, INC-14.1#1, INC-15.1#1, INC-15.2#1, INC-20.1#2.1, INC-20.1#3, INC-20.1#4, SR-02.1#1.1, INC-01.1#1, INC-05.1#1, INC-16.1#1, INC-19.1#1.1, INC-06.1#1, INC-06.1#2, INC-09.1#1.1, INC-18.1#1 |
+| `mcp_rsa_get_order@1.0.0` | 27 | INC-03.1#2.1, INC-03.1#3, INC-03.1#4, INC-03.2#2.1, INC-03.2#3, INC-03.2#4.1, INC-07.1#1.1, INC-08.1#1, INC-08.1#2, INC-10.1#1, INC-11.1#1, INC-11.1#2, INC-14.1#1, INC-15.1#1, INC-15.2#1, INC-20.1#2.1, INC-20.1#3, INC-20.1#4, SR-02.1#1.1, INC-01.1#1, INC-05.1#1, INC-16.1#1.1, INC-19.1#1.1, INC-06.1#1, INC-06.1#2, INC-09.1#1.1, INC-18.1#1 |
 | `mcp_rsa_get_order_lines@1.0.0` | 3 | SR-02.1#1.3, SR-03.1#1, INC-09.1#1.2 |
-| `mcp_rsa_get_return_order@1.0.0` | 3 | INC-16.2#1, INC-09.1#2, INC-09.1#3 |
+| `mcp_rsa_get_return_order@1.0.0` | 3 | INC-16.2#1.1, INC-09.1#2, INC-09.1#3 |
 | `mcp_rsa_get_vaccination_history@1.0.0` | 3 | SR-14.1#1.2, SR-18.2#1, SR-19.1#1.2 |
 | `mcp_ssc_get_ticket@1.0.0` | 3 | WF-HR-15#2, WF-HR-08#1.2, WF-HR-14#1.2 |
 | `mcp_ssc_search_tickets@1.0.0` | 4 | WF-HR-15#1, WF-HR-15#3, WF-HR-08#1.1, WF-HR-14#1.1 |
 | `rule_check_summary@1.1.0` | 1 | WF-W1-01#3 |
-| `rule_table_decision@1.0.0` | 33 | INC-03.1#6.1, INC-03.2#6.1, INC-07.1#3.1, INC-08.1#3.1, INC-10.1#5.1, INC-11.1#3.1, INC-14.1#4.1, INC-15.1#4.1, INC-15.2#4.1, INC-20.1#6.1, SR-02.1#2.1, SR-03.1#2.1, SR-13.1#3, SR-13.1#4.1, INC-01.1#3, INC-01.1#5.1, INC-05.1#4.1, INC-12.1#4.1, INC-13.1#4.1, INC-16.1#3.1, INC-16.2#3, INC-16.2#4.1, INC-19.1#3.1, INC-02.1#8.1, INC-02.2#3.1, INC-02.3#3.1, INC-04.1#3, INC-04.1#5.1, INC-04.2#3, INC-04.2#5.1, INC-06.1#4.1, INC-09.1#6.1, INC-18.1#3.1 |
-| `table_lookup@1.0.0` | 7 | WF-W1-01#7.1, WF-W1-02#1, WF-W1-02#3, INC-01.1#4, INC-05.1#3, INC-04.1#4, INC-04.2#4 |
+| `rule_table_decision@1.1.0` | 33 | INC-03.1#6.1, INC-03.2#6.1, INC-07.1#3.1, INC-08.1#3.1, INC-10.1#5.1, INC-11.1#3.1, INC-14.1#4.1, INC-15.1#4.1, INC-15.2#4.1, INC-20.1#6.1, SR-02.1#2.1, SR-03.1#2.1, SR-13.1#3, SR-13.1#4.1, INC-01.1#3, INC-01.1#5.1, INC-05.1#4.1, INC-12.1#4.1, INC-13.1#4.1, INC-16.1#3.1, INC-16.2#3, INC-16.2#4.1, INC-19.1#3.1, INC-02.1#8.1, INC-02.2#3.1, INC-02.3#3.1, INC-04.1#3, INC-04.1#5.1, INC-04.2#3, INC-04.2#5.1, INC-06.1#4.1, INC-09.1#6.1, INC-18.1#3.1 |
+| `table_lookup@1.0.0` | 15 | WF-W1-01#7.1, WF-W1-02#1, WF-W1-02#3, INC-07.1#3.2, INC-01.1#4, INC-01.1#5.2, INC-05.1#3, INC-05.1#4.2, INC-13.1#4.2, INC-16.1#3.2, INC-16.2#4.2, INC-04.1#4, INC-04.1#5.2, INC-04.2#4, INC-04.2#5.2 |
+| `table_union@1.0.0` | 1 | INC-05.1#2.6 |
 | `text_draft@1.0.0` | 2 | WF-W1-02#4, WF-W1-04#2 |
-| `workflow_handoff@1.0.0` | 50 | WF-W1-01#7.2, INC-03.1#6.2, INC-03.2#6.2, INC-07.1#3.2, INC-08.1#3.2, INC-10.1#5.2, INC-11.1#3.2, INC-14.1#4.2, INC-15.1#4.2, INC-15.2#4.2, INC-20.1#6.2, SR-02.1#2.2, SR-03.1#2.2, SR-13.1#4.2, INC-01.1#5.2, INC-05.1#4.2, INC-12.1#4.2, INC-13.1#4.2, INC-16.1#3.2, INC-16.2#4.2, INC-19.1#3.2, INC-02.1#8.2, INC-02.2#3.2, INC-02.3#3.2, INC-04.1#5.2, INC-04.2#5.2, INC-06.1#4.2, INC-09.1#6.2, INC-18.1#3.2, SR-01.1#6.3, SR-01.2#6.3, SR-04.1#4.2, SR-04.2#4.2, SR-11.1#2.2, SR-14.1#3.2, SR-15.1#4.3, SR-16.1#2.3, SR-18.1#2.2, SR-18.2#2.2, SR-19.1#3.2, INC-17.1#4.3, INC-17.2#4.3, SR-05.1#8.3, SR-09.1#5.2, SR-10.1#5.3, SR-12.1#3.3, SR-17.1#2.3, SR-06.1#5.2, SR-07.1#5.2, SR-08.1#5.2 |
+| `workflow_handoff@1.0.0` | 50 | WF-W1-01#7.2, INC-03.1#6.2, INC-03.2#6.2, INC-07.1#3.3, INC-08.1#3.2, INC-10.1#5.2, INC-11.1#3.2, INC-14.1#4.2, INC-15.1#4.2, INC-15.2#4.2, INC-20.1#6.2, SR-02.1#2.2, SR-03.1#2.2, SR-13.1#4.2, INC-01.1#5.3, INC-05.1#4.3, INC-12.1#4.2, INC-13.1#4.3, INC-16.1#3.3, INC-16.2#4.3, INC-19.1#3.2, INC-02.1#8.2, INC-02.2#3.2, INC-02.3#3.2, INC-04.1#5.3, INC-04.2#5.3, INC-06.1#4.2, INC-09.1#6.2, INC-18.1#3.2, SR-01.1#6.3, SR-01.2#6.3, SR-04.1#4.2, SR-04.2#4.2, SR-11.1#2.2, SR-14.1#3.2, SR-15.1#4.3, SR-16.1#2.3, SR-18.1#2.2, SR-18.2#2.2, SR-19.1#3.2, INC-17.1#4.3, INC-17.2#4.3, SR-05.1#8.3, SR-09.1#5.2, SR-10.1#5.3, SR-12.1#3.3, SR-17.1#2.3, SR-06.1#5.2, SR-07.1#5.2, SR-08.1#5.2 |

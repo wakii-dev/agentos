@@ -590,8 +590,10 @@
                   "string",
                   "number",
                   "integer",
-                  "boolean"
-                ]
+                  "boolean",
+                  "array"
+                ],
+                "description": "array = a list of short texts (e.g. Jira labels)"
               }
             }
           }
