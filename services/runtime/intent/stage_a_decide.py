@@ -24,7 +24,9 @@ from typing import Mapping, Sequence
 
 from .config import IntentSettings
 from .labels import END_TURN_LABELS, FALLBACK_LABEL, is_effectful_prefix
-from .stage_a import FAMILY_QUESTION, FAMILY_STATUS, FAMILY_TASK, Scored, shortlist
+from .stage_a import (
+    FAMILY_QUESTION, FAMILY_STATUS, FAMILY_TASK, Scored, family_top, shortlist,
+)
 
 DECISION_ROUTE = "route"
 DECISION_FALLBACK = "fallback"
@@ -33,6 +35,8 @@ DECISION_T1 = "t1"
 
 #: Chips offered on a clarify card: the top options of the leading family + KB.
 CLARIFY_CHIPS = 3
+#: The end-turn label a topic-free meta-turn is answered with (labels.END_TURN_LABELS).
+SMALLTALK_LABEL = "smalltalk"
 
 
 @dataclass(frozen=True)
@@ -54,12 +58,17 @@ def _router():
     return router
 
 
-def chips_for(short: Sequence[Scored], family: str, *, n: int = CLARIFY_CHIPS
+def chips_for(scored: Sequence[Scored], family: str, *, n: int = CLARIFY_CHIPS
               ) -> tuple[str, ...]:
-    """Top ``n`` labels of ``family`` from the shortlist, then the KB chip."""
-    picked = [c.label for c in short if c.family == family and c.label != FALLBACK_LABEL][:n]
+    """The ``n`` chips of ``family`` (:func:`.stage_a.family_top`), then the KB chip.
+
+    Read from the FULL ranked list, not the shortlist: the shortlist's own family cap
+    must not decide which in-family candidate the user is offered.
+    """
+    real = [c for c in scored if c.label != FALLBACK_LABEL]
+    picked = [c.label for c in family_top(real, family, n)]
     if not picked:
-        picked = [c.label for c in short if c.label != FALLBACK_LABEL][:n]
+        picked = [c.label for c in scored if c.label != FALLBACK_LABEL][:n]
     return tuple(picked) + (FALLBACK_LABEL,)
 
 
@@ -72,7 +81,7 @@ def asks_about(question: str) -> bool:
     request; "ai duyệt kết quả đối soát thuế?" is a question. Deterministic.
     """
     from .grounding import asks_wh
-    from .mood import has_request_marker
+    from .mood import asks_to_do, has_request_marker, request_object
 
     if _router().asks_how(question):
         # The measured marker set wins even inside a request: a false "question"
@@ -83,7 +92,17 @@ def asks_about(question: str) -> bool:
     # "rà hộ em xem hoá đơn nào sai": the WH word is EMBEDDED in a request — only a
     # request PARTICLE says so; an opening verb does not ("xuất data … thì cần cấp
     # nào duyệt?" opens with "xuất" and is a question — false run otherwise).
-    return asks_wh(question) and not has_request_marker(question)
+    if not asks_wh(question) or has_request_marker(question):
+        return False
+    # "check xem có văn bản nào về …": in a request the WH word may be an indefinite
+    # ("any") — read the request's object without those frames (mood.request_object).
+    return not asks_to_do(question) or asks_wh(request_object(question))
+
+
+def _topic_free(question: str) -> bool:
+    from .mood import topic_free
+
+    return topic_free(question)
 
 
 def asks_for_work(question: str) -> bool:
@@ -159,6 +178,19 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
     if not scored:
         return Resolution(DECISION_FALLBACK, FALLBACK_LABEL, 0.0, 0.0, (), "no_candidate",
                           FAMILY_QUESTION)
+    if question and _topic_free(question):
+        # OQ-R2-3 (decided, safest): a meta-turn with no topic ("cho em hỏi chút được
+        # ko ạ", "oke em nhé") is not a KB question and not work — it is answered as
+        # smalltalk (the persona invites the actual question), never by the KB
+        # cascade and never by a run that happened to sit nearest.
+        talk = next((c for c in scored if c.label == SMALLTALK_LABEL), None)
+        if talk is not None:
+            return Resolution(DECISION_ROUTE, talk.label, talk.score, 0.0,
+                              shortlist(scored), "topic_free", FAMILY_QUESTION)
+        return Resolution(DECISION_CLARIFY, scored[0].label, scored[0].score, 0.0,
+                          shortlist(scored), "topic_free", FAMILY_QUESTION,
+                          chips_for(scored, FAMILY_QUESTION))
+    ranked = tuple(scored)  # before any mood reordering: the effectful-margin rival
     if question and asks_for_work(question):
         # A REQUEST ("… giúp em", "xin nghỉ …"): the family is decided by mood, the
         # label within it by Stage A. Question-family labels stop competing (they
@@ -181,7 +213,7 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
 
     def clarify(reason: str, family: str | None = None) -> Resolution:
         fam = family or best.family
-        return out(DECISION_CLARIFY, best.label, reason, fam, chips_for(short, fam))
+        return out(DECISION_CLARIFY, best.label, reason, fam, chips_for(scored, fam))
 
     mood = router._mood_label(best.label, question, names)
     if mood is not None:
@@ -223,6 +255,20 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
             return clarify("mood_teach")
         if router.imperative_over_topic(question) and tier_enabled:
             return out(DECISION_T1, best.label, "mood_imperative")
+    if is_effectful_prefix(best.label):
+        ref = twin_ref(best.label)  # the run's own status twin is the same capability
+        safe = next((c for c in ranked if not is_effectful_prefix(c.label)
+                     and (ref is None or twin_ref(c.label) != ref)), None)
+        if safe is not None and best.score - safe.score < settings.effectful_margin:
+            # A run must win against the best non-run reading by a margin; the request
+            # mood demotion alone must not manufacture one (g-0221: kb:hr 0.891 vs a
+            # workflow 0.892). Ask, showing both readings.
+            if tier_enabled:
+                return out(DECISION_T1, best.label, "effectful_margin")
+            chips = chips_for(scored, best.family, n=CLARIFY_CHIPS - 1)[:-1]
+            extra = () if safe.label == FALLBACK_LABEL else (safe.label,)
+            return out(DECISION_CLARIFY, best.label, "effectful_margin", best.family,
+                       chips + extra + (FALLBACK_LABEL,))
     return out(DECISION_ROUTE, best.label, "")
 
 

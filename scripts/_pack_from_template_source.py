@@ -6,7 +6,8 @@ Reuses — never copies — the inventory generator's reader and catalog
 generated pack skeletons can never cluster or bind a row differently.
 
 Adds only what a pack needs and the inventory does not read: the worker's scope
-text, the tenants of each workflow and an optional trigger text — WHERE to read them
+text, the tenants of each workflow, an optional trigger text and the use-case columns
+that describe each workflow — WHERE to read them
 (sheet, column, code table) is data in ``_pack_from_template_config.json`` (rules §3.2:
 no template- or use-case-specific value in code). Every lookup is by header name and
 fails loud when a header or a code is missing.
@@ -99,14 +100,32 @@ def _lookup(path: Path, spec: dict) -> dict[str, str]:
             for r in _sheet(path, spec["sheet"])}
 
 
+def _describe_rows(path: Path, spec: dict | None) -> dict[str, dict]:
+    """``{use-case key: {"summary": [..], "details": [(label, text), ..]}}`` from the
+    ``description`` config (sheet + key + summary/detail columns); ``{}`` when none."""
+    if not spec:
+        return {}
+    out = {}
+    for row in _sheet(path, spec["sheet"]):
+        where = f"{path.name} sheet {spec['sheet']}"
+        out[_col(row, spec["key"], where)] = {
+            "summary": [_col(row, c, where) for c in spec["summary"]],
+            "details": [(d["label"], _col(row, d["column"], where))
+                        for d in spec.get("details") or []]}
+    return out
+
+
 def read_template(path: Path, tcfg: dict, known: frozenset) -> dict:
-    """``{workers, skills, wf_tenants, wf_trigger}`` for one template (``tcfg`` = its
-    ``templates[]`` entry).
+    """``{workers, skills, wf_tenants, wf_trigger, wf_text}`` for one template (``tcfg`` =
+    its ``templates[]`` entry).
 
     * ``workers`` / ``skills``: exactly ``gen-dwf-inventory.read_book`` (+ ``scope``);
     * ``wf_tenants``: workflow id -> sorted tenants (``tenants.fixed``, or the code
       column of ``tenants.lookup`` mapped by ``tenants.codes``, else the worker's cell);
-    * ``wf_trigger``: workflow id -> the configured trigger text ("" when none).
+    * ``wf_trigger``: workflow id -> the configured trigger text ("" when none);
+    * ``wf_text``: workflow id -> its use-case row's ``description`` columns (absent
+      when the workflow has no use-case row — the builder then describes it from its
+      own steps).
     """
     team, rule = tcfg["team"], tcfg["tenants"]
     workers, skills = INVENTORY.read_book(path, team)
@@ -118,8 +137,11 @@ def read_template(path: Path, tcfg: dict, known: frozenset) -> dict:
     codes_of = _lookup(path, rule["lookup"]) if rule.get("lookup") else {}
     trig = tcfg.get("trigger")
     trigger_of = _lookup(path, trig) if trig else {}
+    desc = tcfg.get("description")
+    text_of = _describe_rows(path, desc)
     wf_tenants: dict[str, list[str]] = {}
     wf_trigger: dict[str, str] = {}
+    wf_text: dict[str, dict] = {}
     for s in skills:
         wf = s["wf"]
         if wf in wf_tenants:
@@ -138,8 +160,11 @@ def read_template(path: Path, tcfg: dict, known: frozenset) -> dict:
             raise TemplateError(f"{where}: no tenant rule matches")
         wf_trigger[wf] = trigger_of.get(wf.removeprefix(trig["workflow_prefix"]), "") \
             if trig else ""
+        text = text_of.get(wf.removeprefix(desc.get("workflow_prefix", ""))) if desc else None
+        if text is not None:
+            wf_text[wf] = text
     return {"workers": workers, "skills": skills, "wf_tenants": wf_tenants,
-            "wf_trigger": wf_trigger}
+            "wf_trigger": wf_trigger, "wf_text": wf_text}
 
 
 def read_templates(paths: dict[str, Path], cfg: dict) -> dict:
@@ -150,13 +175,14 @@ def read_templates(paths: dict[str, Path], cfg: dict) -> dict:
     extra = sorted(set(paths) - {t["team"] for t in cfg["templates"]})
     if missing or extra:
         raise TemplateError(f"templates: missing {missing}, unknown {extra}")
-    out = {"workers": [], "skills": [], "wf_tenants": {}, "wf_trigger": {}}
+    out = {"workers": [], "skills": [], "wf_tenants": {}, "wf_trigger": {}, "wf_text": {}}
     for tcfg in cfg["templates"]:
         one = read_template(paths[tcfg["team"]], tcfg, known)
         out["workers"] += one["workers"]
         out["skills"] += one["skills"]
         out["wf_tenants"].update(one["wf_tenants"])
         out["wf_trigger"].update(one["wf_trigger"])
+        out["wf_text"].update(one["wf_text"])
     CATALOG.check_coverage(out["skills"])
     CATALOG.check_approvals(out["skills"])
     return out

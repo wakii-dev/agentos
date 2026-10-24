@@ -7,91 +7,91 @@
     {
       "id": "wf_ams_inc_01_1",
       "name": "Đẩy thiếu phiếu thu qua Bravo",
-      "description": "Tenant theo template: long_chau.",
+      "description": "Các loại thiếu phiếu thu của các hình thức thanh toán: COD, Chuyển khoản / Thẻ, Ví điện tử, Voucher – thiếu phiếu thu, Bravo, báo cáo quỹ, COD, chuyển khoản, thẻ, ví điện tử, voucher. Đầu vào: Mã đơn hàng; hình thức thanh toán; ảnh/báo cáo Bravo thiếu phiếu thu. Kết quả: Bước 5: PL=Data, Label=Data_Bravo, DataPlatform; Bước 5: PL=PL1.",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_inc_05_1",
       "name": "Không đẩy số phiếu thu/chi sang Bravo",
-      "description": "Tenant theo template: long_chau.",
+      "description": "Các hình thức thanh toán: COD, Chuyển khoản, Ví điện tử, Voucher – phiếu thu, phiếu chi, Bravo, không đẩy, báo cáo quỹ, Vaccine. Đầu vào: Mã đơn hàng; ảnh báo cáo Bravo. Kết quả: Bước 5: PL=Data, Label=Data_Bravo, Data_Platform; Bước 5: PL=PL1.",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_inc_13_1",
       "name": "Lệch quỹ (Monitor)",
-      "description": "Tenant theo template: long_chau.",
+      "description": "Compare Báo cáo quỹ Long Châu, lệch quỹ, giao dịch lệch. Đầu vào: Mail monitor hằng ngày (không phải ticket). Kết quả: Báo group monitor BCQ + tag DEV trực Payment; Bước 5: Label Payment.",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_inc_16_1",
       "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
-      "description": "Tenant theo template: long_chau.",
+      "description": "Double phiếu thu sang Bravo – double phiếu thu, Bravo, báo cáo quỹ. Đầu vào: Mã đơn hàng; ảnh Bravo. Kết quả: Bước 5: 'PL1: Payment'; Bước 5: PL=Data; Bước 5: '1 Payment'.",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_inc_16_2",
       "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
-      "description": "Tenant theo template: long_chau.",
+      "description": "Double phiếu chi sang Bravo – double phiếu chi, trả hàng, Bravo, báo cáo quỹ. Đầu vào: Mã đơn trả hàng; ảnh Bravo. Kết quả: Bước 5: 'PL1: Trả hàng'; Bước 5: '1 Payment'; Bước 5: PL=Data (chỉ double ở Bravo).",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_inc_19_1",
       "name": "Đơn hàng hủy cọc không chi tiền",
-      "description": "Tenant theo template: long_chau.",
+      "description": "huỷ cọc, không chi tiền, AR. Đầu vào: Mã đơn hàng. Kết quả: Chưa nêu trong v01.",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_sr_06_1",
       "name": "Hỗ trợ xuất data của chuỗi ICT",
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "xuất data, export, chuỗi ICT, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_07_1",
       "name": "Hỗ trợ xuất data của chuỗi VACCINE",
-      "description": "Tenant theo template: long_chau.",
+      "description": "xuất data, export, chuỗi Vaccine, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_08_1",
       "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
-      "description": "Tenant theo template: long_chau.",
+      "description": "xuất data, export, chuỗi Nhà thuốc, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_09_1",
       "name": "Phân quyền IAM",
-      "description": "Tenant theo template: long_chau.",
+      "description": "phân quyền IAM, role, permission. Đầu vào: User cần phân quyền; quyền/role yêu cầu; confirm trưởng bộ phận/owner hệ thống. Kết quả: Tài liệu phân quyền được cập nhật + quyền IAM được cấp.",
       "pack": "ams-w6-access-config-admin"
     },
     {
       "id": "wf_ams_sr_10_1",
       "name": "Phân quyền Confluence, Jira, tailieu",
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "phân quyền Confluence, Jira, tailieu, space, project. Đầu vào: User; link/space/project cần phân quyền. Kết quả: User được add group vào Space/Project.",
       "pack": "ams-w6-access-config-admin"
     },
     {
       "id": "wf_ams_sr_13_1",
       "name": "Kiểm tra SMS/ZNS/OTP",
-      "description": "Tenant theo template: fptshop, long_chau.",
+      "description": "SMS, ZNS, OTP, không nhận tin nhắn. Đầu vào: SĐT KH; thời gian nhận tin; kênh; nội dung tin. Kết quả: Bước 8: báo user tin đến từ thao tác nào; Bước 5: chuyển dự án kiểm tra.",
       "pack": "ams-w2-order-payment-investigation"
     },
     {
       "id": "wf_ams_inc_15_1",
       "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
-      "description": "Tenant theo template: long_chau.",
+      "description": "Đơn hàng đã hủy nhưng điểm không hoàn – Fsell, hoàn điểm, đơn huỷ, voucher đổi điểm, Outbound. Đầu vào: Mã đơn hàng; SĐT KH. Kết quả: Bước 8: phản hồi Requester (voucher đã Huỷ); Bước 5: gán PL (trạng thái khác).",
       "pack": "ams-w2-order-payment-investigation"
     },
     {
       "id": "wf_hr_05",
       "name": "Xử lý account email - Reset Pass / Authen",
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): CBNV gửi yêu cầu reset mật khẩu mail / reset Authen",
+      "description": "Xử lý account email, Reset Pass / Authen – Chuyển sang nhân viên tạo yêu cầu trực tiếp đến hệ thống và hệ thống phản hồi lại cho nhân viên. Kết quả: HR không còn phụ trách phần xử lý account email, Reset Pass / Authen của nhân viên. Kích hoạt: CBNV gửi yêu cầu reset mật khẩu mail / reset Authen.",
       "pack": "hr-h7-employee-support"
     },
     {
       "id": "wf_hr_12",
       "name": "Nghiệp vụ tăng/ giảm BHXH",
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Lịch hằng tháng theo biến động tăng/giảm (E14), mỗi vùng (6 vùng – H14)",
+      "description": "Nghiệp vụ tăng/ giảm BHXH – AI chuyển đổi dữ liệu từ nội bộ qua Template BHXH xây dựng sẵn theo quá trình công việc khi kí HĐLĐ (tăng)/ nghỉ việc, thai sản, nghỉ không lương (giảm) HR kiểm tra, xuất báo cáo, sau đó thực hiện nghiệp vụ trên phần mềm BHXH. Kết quả: Rút ngắn được thời gian xử lý dữ liệu (hiệu quả x 6 vùng). Kích hoạt: Lịch hằng tháng theo biến động tăng/giảm (E14), mỗi vùng (6 vùng – H14).",
       "pack": "hr-h6-social-insurance"
     },
     {

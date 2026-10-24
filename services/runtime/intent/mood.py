@@ -30,8 +30,10 @@ from __future__ import annotations
 
 import re
 
-#: Folded nouns that NAME a procedure rather than ask about one.
-TOPIC_NOUNS: tuple[str, ...] = ("quy trinh", "thu tuc")
+#: Folded nouns that NAME a procedure (or the document describing one) rather than
+#: ask about one: "tìm file HƯỚNG DẪN nhập kho" names a document; "hướng dẫn em
+#: cách …" opens with it and stays a question (only a leading verb makes it an object).
+TOPIC_NOUNS: tuple[str, ...] = ("quy trinh", "thu tuc", "huong dan")
 
 #: Folded verbs that open a command ("chạy …", "thực hiện …", "run …").
 IMPERATIVE_HEADS: tuple[str, ...] = (
@@ -127,12 +129,15 @@ def leads_with_imperative(text: str) -> bool:
 
 def imperative_over_topic(text: str) -> bool:
     """``True`` when the ONLY informational marker is a procedure noun and the
-    turn opens with an imperative verb — a command naming a procedure."""
+    turn opens with an imperative or request verb ("chạy quy trình …", "tìm văn bản
+    quy trình …") — a command naming a procedure, the noun is its object."""
     folded = _fold(text)
     if not _has_marker(folded):
         return False
     without_topic = _TOPIC_RE.sub(" ", folded)
-    return not _has_marker(without_topic) and leads_with_imperative(folded)
+    if _has_marker(without_topic):
+        return False
+    return leads_with_imperative(folded) or bool(_REQUEST_HEAD_RE.match(strip_leads(folded)))
 
 
 def asks_to_teach(text: str) -> bool:
@@ -165,16 +170,37 @@ def asks_status(text: str) -> bool:
                 or (_RUN_NOUN_RE.search(folded) and is_question(text)))
 
 
+#: Vietnamese INDEFINITE frames inside a request: "gì"/"nào" after "có" mean "any"
+#: ("check sao kê xem CÓ LỖI GÌ không" = any error), and a closing "xem nào"/"đi nào" is a
+#: hortative particle ("kéo dữ liệu về xem nào" = let's see). Neither asks the KB
+#: anything; in a turn that is a REQUEST they are part of the work's object.
+_INDEFINITE_RE = re.compile(r"\bco\b(?:\s+\w+){0,4}?\s+(?:gi|nao)\b")
+_HORTATIVE_END_RE = re.compile(r"\b(?:xem|di)\s+nao(?:\s+(?:a|nhe|nha))*$")
+
+
+def request_object(text: str) -> str:
+    """The folded turn with its indefinite / hortative frames removed (pure)."""
+    folded = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _fold(text))).strip()
+    return _HORTATIVE_END_RE.sub(" ", _INDEFINITE_RE.sub(" ", folded)).strip()
+
+
 def asks_how(text: str) -> bool:
     """``True`` when the turn asks HOW/WHERE/WHEN something works.
 
     The gateway's reading of the shared marker set: identical to
-    ``asks_for_information`` except that a command naming a procedure
-    (:func:`imperative_over_topic`) is NOT a question.
+    ``asks_for_information`` except that (1) a command naming a procedure
+    (:func:`imperative_over_topic`) is NOT a question, and (2) in a turn that is a
+    REQUEST (:func:`asks_to_do`) the indefinite "có … gì/nào" and hortative "… nào"
+    frames are read as the object of the request, not as a question
+    (:func:`request_object`) — "rà lại hoá đơn xem có sai sót gì ko" is work.
     """
     if not _has_marker(text):
         return False
-    return not imperative_over_topic(text)
+    if imperative_over_topic(text):
+        return False
+    if asks_to_do(text):
+        return _has_marker(request_object(text))
+    return True
 
 
 #: Folded words that make a turn a REQUEST to have something done, anywhere in the
@@ -189,7 +215,7 @@ _FINAL_RE = re.compile(r"\b(?:" + "|".join(REQUEST_FINALS) + r")" + _TRAILING)
 #: Folded verbs that OPEN a request for work beyond :data:`.grounding.WORK_VERBS`
 #: (chat shorthand and loan words: "check …", "kéo data …", "xuất file …").
 REQUEST_HEADS: tuple[str, ...] = (
-    "check", "ra soat", "soat", "keo", "lay", "tai", "load", "xuat", "ket xuat",
+    "check", "ra soat", "ra lai", "soat", "keo", "lay", "tai", "load", "xuat", "ket xuat",
     "tim", "search", "cap quyen", "mo quyen", "thu hoi", "reset", "huy", "day",
 )
 _REQUEST_HEAD_RE = re.compile(r"^(?:" + "|".join(re.escape(h) for h in REQUEST_HEADS) + r")\b")
@@ -224,7 +250,45 @@ def asks_to_do(text: str) -> bool:
     return has_request_marker(text)
 
 
+#: Closed classes of folded words that carry NO topic: greetings, acknowledgements,
+#: address terms, closing particles, meta verbs about the conversation itself ("hỏi",
+#: "giải thích"), deictics ("cái này", "vụ đó"), bare interrogatives and degree words
+#: ("chút", "tí"). Word classes of Vietnamese chat, not phrasings of any capability.
+CONTENTLESS_WORDS: dict[str, tuple[str, ...]] = {
+    "greeting": ("chao", "alo", "oi", "hello", "hi"),
+    "ack": ("ok", "oke", "okay", "okela", "vang", "da", "u", "uh", "uhm", "um", "duoc",
+            "roi", "cam", "on", "thanks"),
+    "address": ("anh", "chi", "em", "ban", "sep", "minh", "tui", "toi", "tao", "may",
+                "moi", "nguoi", "ca", "nha", "ad", "admin", "he", "thong"),
+    "particle": ("a", "nhe", "nha", "nhi", "ha", "vay", "the", "ak", "ah", "hen", "voi",
+                 "di", "nao", "ta", "ma", "thi", "la", "ve"),
+    "meta_verb": ("hoi", "giai", "thich", "noi", "biet", "luu", "y", "xem", "giup", "cho"),
+    "deictic": ("cai", "nay", "vu", "chuyen", "do", "day", "kia"),
+    "interrogative": ("sao", "gi", "khong", "ko", "k", "co", "can"),
+    "degree": ("chut", "xiu", "ti", "teo"),
+}
+_CONTENTLESS = frozenset(w for words in CONTENTLESS_WORDS.values() for w in words)
+
+
+def topic_free(text: str) -> bool:
+    """``True`` when EVERY folded word of the turn is in :data:`CONTENTLESS_WORDS`.
+
+    "anh ơi cho em hỏi chút được ko ạ", "chị giải thích giúp em cái này với?", "oke em
+    nhé": a meta-turn about the conversation, with nothing a KB passage or a capability
+    could match — the embedding still lands near SOME example (often a seed row of the
+    same shape), so the decision must not come from cosine (OQ-R2-3). Pure.
+
+    A turn the mood markers already read ("sao rồi?" = progress, a teach verb) is not
+    topic-free: those markers name the topic by themselves.
+    """
+    words = re.sub(r"[^\w\s]", " ", _fold(text)).split()
+    if not words or not all(w in _CONTENTLESS for w in words):
+        return False
+    return not (asks_status(text) or asks_to_teach(text))
+
+
 __all__ = [
+    "CONTENTLESS_WORDS", "request_object", "topic_free",
     "AUTOMATION_NOUNS", "INFO_VERBS", "REQUEST_FINALS", "REQUEST_HEADS",
     "REQUEST_MARKERS", "asks_to_do", "has_request_marker", "CREATE_VERBS", "IMPERATIVE_HEADS", "STATUS_MARKERS",
     "TEACH_MARKERS", "TOPIC_NOUNS", "asks_beyond_topic", "asks_how",

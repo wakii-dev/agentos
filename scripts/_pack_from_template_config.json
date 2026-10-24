@@ -4,6 +4,7 @@
     "templates[]: one entry per use-case workbook, keyed by `team` (pack prefix, ASCII lowercase); `label` is the short name used in every source_ref.",
     "tenants: `fixed` = every workflow of the workbook installs into these tenants (HO-shared); `lookup` = per-workflow tenant from a sheet column of codes mapped by `codes`, else `fallback: worker_cell` (the worker's tenant cell).",
     "trigger (optional): per-workflow trigger text copied into the workflow description; key = workflow id without `workflow_prefix`.",
+    "description: which use-case columns describe each workflow — `sheet` + `key` (the use-case id; workflow id without `workflow_prefix`); `summary` columns form the first sentence (it becomes a generated intent example, so it must distinguish the workflow), `details` add `label: text.`. A workflow with no use-case row is described by its name + its steps. Two workflows with the same description fail the build.",
     "slugs: English kebab slug of each worker code (rules §13.1); pack file = <team>-<code>-<slug>.json."
   ],
   "templates": [
@@ -24,6 +25,25 @@
           "ADS247": "long_chau"
         },
         "fallback": "worker_cell"
+      },
+      "description": {
+        "sheet": "Use case",
+        "key": "Mã sub",
+        "workflow_prefix": "",
+        "summary": [
+          "Sub use case",
+          "Từ khoá nhận diện trên ticket"
+        ],
+        "details": [
+          {
+            "column": "Thông tin đầu vào cần có trên ticket",
+            "label": "Đầu vào"
+          },
+          {
+            "column": "Kết quả cuối có thể có",
+            "label": "Kết quả"
+          }
+        ]
       }
     },
     {
@@ -40,6 +60,21 @@
         "key": "ID",
         "value": "Kích hoạt",
         "workflow_prefix": "WF-"
+      },
+      "description": {
+        "sheet": "Use case",
+        "key": "ID",
+        "workflow_prefix": "WF-",
+        "summary": [
+          "Nghiệp vụ / Quy trình HR",
+          "Đề xuất ứng dụng AI"
+        ],
+        "details": [
+          {
+            "column": "Kết quả mong đợi",
+            "label": "Kết quả"
+          }
+        ]
       }
     }
   ],

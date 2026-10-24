@@ -187,7 +187,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_13"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Lịch hằng tháng (suy từ 'NV có mặt trong tháng' – HR xác nhận)",
+      "description": "Báo cáo, Luân chuyển (Dược) – Sử dụng AI để phân tích dữ liệu dựa trên dữ liệu gốc. Kết quả: Đưa ra được các con số: 1. Tần xuất thay đổi shop toàn bộ nhân viên 2. Thâm niên dưới 6 tháng 3. Thống kê Luân chuyển theo vùng / Chức danh khi luân chuyển / Thâm niên tại thời điểm chuyển 4. Xuất được danh sách luân chuyển chi tiết Lưu ý: Tỷ lệ = lượt chuyển / NV có mặt trong tháng · Không tính báo hồng (NV bán thuốc báo hồng, Trưởng nhóm Báo hồng) · Đã loại các lượt hỗ trợ ngắn ngày (A → B ≤5 ngày → về lại A). Kích hoạt: Lịch hằng tháng (suy từ 'NV có mặt trong tháng' – HR xác nhận).",
       "domain": "hr",
       "id": "wf_hr_13",
       "name": "Báo cáo - Luân chuyển (Dược)",
@@ -289,7 +289,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_14"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Lịch định kỳ (chưa nêu) trên ticket nghỉ việc SSC",
+      "description": "Báo cáo, Nghỉ việc (Dược) – Sử dụng AI để phân tích dữ liệu dựa trên dữ liệu gốc. Áp dụng AI để đọc hiển và phân loại đúng lý do nghỉ việc dựa trên lý do được nhân viên điền trên ticket nghỉ việc SSC. Kết quả: Thống kê đúng và chính xác tình hình nghỉ việc. Phân nhóm lý do nghỉ việc. Kích hoạt: Lịch định kỳ (chưa nêu) trên ticket nghỉ việc SSC.",
       "domain": "hr",
       "id": "wf_hr_14",
       "name": "Báo cáo - Nghỉ việc (Dược)",

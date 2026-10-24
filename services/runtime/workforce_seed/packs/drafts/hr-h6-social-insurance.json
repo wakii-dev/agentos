@@ -235,7 +235,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_08"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Ticket SSC chế độ BHXH mới",
+      "description": "Quy trình kiểm tra, xử lý ticket chế độ BHXH – AI quét chứng từ (OCR) kết xuất những thông tin về họ tên, ngày nghỉ, loại nghỉ, kiểm tra, đối chiếu với dữ liệu nghỉ trên inside (có/ không, đúng loại nghỉ, đúng ngày nghỉ, nghỉ xuyên suốt hay đứt quãng, …) => Xuất báo cáo => HR kiểm tra, xác nhận thông tin => AI nhắn tin Fchat CBNV về tình trạng ticket (sai chứng từ, bổ sung chứng từ, đã được xử lý ticket) Những CBNV nộp chứng từ đúng, chính xác => AI xuất báo cáo theo template nộp chế độ chính sách cho BHXH => HR kiểm tra, xác nhận thông tin, xuất báo cáo nộp BHXH. Kết quả: rút ngắn tối đa thời gian xử lý dữ liệu, tương tác với Nhân viên & HR luôn trong trạng thái chủ động cho mọi quy trình. Kích hoạt: Ticket SSC chế độ BHXH mới.",
       "domain": "hr",
       "id": "wf_hr_08",
       "name": "Quy trình kiểm tra, xử lý ticket chế độ BHXH",
@@ -349,7 +349,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_12"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Lịch hằng tháng theo biến động tăng/giảm (E14), mỗi vùng (6 vùng – H14)",
+      "description": "Nghiệp vụ tăng/ giảm BHXH – AI chuyển đổi dữ liệu từ nội bộ qua Template BHXH xây dựng sẵn theo quá trình công việc khi kí HĐLĐ (tăng)/ nghỉ việc, thai sản, nghỉ không lương (giảm) HR kiểm tra, xuất báo cáo, sau đó thực hiện nghiệp vụ trên phần mềm BHXH. Kết quả: Rút ngắn được thời gian xử lý dữ liệu (hiệu quả x 6 vùng). Kích hoạt: Lịch hằng tháng theo biến động tăng/giảm (E14), mỗi vùng (6 vùng – H14).",
       "domain": "hr",
       "id": "wf_hr_12",
       "name": "Nghiệp vụ tăng/ giảm BHXH",

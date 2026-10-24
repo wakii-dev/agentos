@@ -3892,6 +3892,63 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  /admin/intent-settings:
+    get:
+      operationId: list_intent_settings
+      summary: A tenant's intent-routing settings with effective values and sources.
+      description: |
+        Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+        names the TARGET tenant). Rows of `runtime.intent_admin_settings`:
+        `intent.card_language_mode` (enum `vi|en|bilingual` — which reviewed text of
+        a capability card the decision tier reads) and `intent.effectful_margin`
+        (float 0–0.5 — how far a run-starting label must beat the best
+        non-effectful candidate before the router runs it instead of asking).
+        TD-1964 / capability-registry R2b.
+      tags: [admin-intent-settings]
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The tenant's settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntentSettings'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    put:
+      operationId: set_intent_setting
+      summary: Set (or remove) one intent-routing override of a tenant.
+      description: |
+        Requires `admin_flags.manage`. `value` is a strict string (enum settings) or
+        number (bounded settings); `null` removes the override (the code default
+        applies again). `400 UNKNOWN_FLAG` for a key not in the registry; `422
+        VALIDATION_ERROR` for a wrong type, an out-of-range number or a value that is
+        not a listed choice — nothing is saved. Audited as `admin.intent_setting.set`
+        with before/after and their sources.
+      tags: [admin-intent-settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntentSettingWrite'
+      responses:
+        '200':
+          description: The tenant's settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntentSettings'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   # ── knowledge base (kb-v2-port T-15 / R-21) ──────────────────────────────
   /admin/kb-settings:
     get:
@@ -12372,6 +12429,24 @@ components:
         tenant_id: { type: string, minLength: 1 }
         key: { type: string, description: 'Registry key, e.g. `teach.lesson.token_budget`.' }
         value: { type: [integer, 'null'], description: '`null` removes the override.' }
+      additionalProperties: false
+    IntentSettings:
+      type: object
+      description: A tenant's intent-routing settings; each row has the typed-setting shape of `KbSetting`.
+      required: [tenant_id, settings]
+      properties:
+        tenant_id: { type: string }
+        settings:
+          type: array
+          items: { $ref: '#/components/schemas/KbSetting' }
+      additionalProperties: false
+    IntentSettingWrite:
+      type: object
+      required: [tenant_id, key, value]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        key: { type: string, description: 'Registry key, e.g. `intent.card_language_mode`.' }
+        value: { type: [string, number, 'null'], description: '`null` removes the override.' }
       additionalProperties: false
     KbSettingList:
       type: object

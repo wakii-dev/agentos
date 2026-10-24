@@ -213,7 +213,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_01_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng – mã TCQG, tiêm chủng quốc gia, cập nhật profile, gỡ mã. Đầu vào: 2 mã KH; mã TCQG; ảnh minh chứng. Kết quả: Chưa nêu (không có bước thực hiện cập nhật).",
       "domain": "ams",
       "id": "wf_ams_sr_01_1",
       "name": "Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
@@ -357,7 +357,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_01_2"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Inactive Khách hàng – inactive khách hàng, gộp mã KH. Đầu vào: 2 mã KH; ảnh minh chứng. Kết quả: Chưa nêu (không có bước inactive).",
       "domain": "ams",
       "id": "wf_ams_sr_01_2",
       "name": "Hỗ trợ cập nhật thông tin khách hàng – Inactive Khách hàng",
@@ -449,7 +449,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_04_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Ẩn/xóa lịch sử mua hàng của khách hàng – ẩn lịch sử mua hàng, xoá lịch sử, khiếu nại, SĐT. Đầu vào: SĐT KH; xác nhận đồng ý của KH; confirm của Trưởng bộ phận CSKH. Kết quả: Lịch sử mua hàng của SĐT bị xoá (không khôi phục).",
       "domain": "ams",
       "id": "wf_ams_sr_04_1",
       "name": "Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Ẩn/xóa lịch sử mua hàng của khách hàng",
@@ -541,7 +541,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_04_2"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Xóa tài khoản gia đình – xoá tài khoản gia đình, family, huỷ tài khoản. Đầu vào: SĐT KH; xác nhận đồng ý của KH; confirm của Trưởng bộ phận CSKH. Kết quả: Tài khoản gia đình bị huỷ (lý do gắn mã ticket).",
       "domain": "ams",
       "id": "wf_ams_sr_04_2",
       "name": "Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Xóa tài khoản gia đình",
@@ -599,7 +599,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_11_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Lỗi đẩy tiêm TCQG, đẩy mũi tiêm, cổng TCQG. Đầu vào: Mã KH; mã TCQG; ảnh lỗi. Kết quả: Chưa nêu trong v01.",
       "domain": "ams",
       "id": "wf_ams_sr_11_1",
       "name": "Lỗi đẩy mũi tiêm lên cổng báo lỗi \"Lỗi đẩy tiêm TCQG\"",
@@ -676,7 +676,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_14_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Kiểm tra các thông tin: Mã KH, Mã LCV, Lịch sử tiêm KH, Lịch hẹn tiêm – kiểm tra thông tin KH, mã LCV, lịch sử tiêm, lịch hẹn tiêm. Đầu vào: Mã KH / mã LCV / mã TCQG. Kết quả: Bước 8: phản hồi kết quả; Bước 6: dự án lấy log thao tác.",
       "domain": "ams",
       "id": "wf_ams_sr_14_1",
       "name": "Hỗ trợ kiểm tra thông tin KH",
@@ -772,7 +772,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_15_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Lịch nhắc hẹn của KH ( SMS, Call) – lịch nhắc hẹn, ZNS, SMS, cuộc gọi. Đầu vào: SĐT KH; thời gian; kênh; nội dung. Kết quả: Bước 8: phản hồi (có log gửi); Bước 6: dự án check log (Step 4 NOT OK).",
       "domain": "ams",
       "id": "wf_ams_sr_15_1",
       "name": "Hỗ trợ kiểm tra thông tin ZNS/SMS",
@@ -843,7 +843,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_16_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "account tiêm chủng quốc gia, account shop, TCQG. Đầu vào: Mã shop; địa chỉ; account shop. Kết quả: Chưa nêu trong v01.",
       "domain": "ams",
       "id": "wf_ams_sr_16_1",
       "name": "Cập nhật Account tiêm chủng quốc gia",
@@ -901,7 +901,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_18_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Cập nhật thông tin – cập nhật mũi tiêm. Đầu vào: Mã KH/mã LCV/mã TCQG; thông tin mũi tiêm. Kết quả: Chưa nêu trong v01.",
       "domain": "ams",
       "id": "wf_ams_sr_18_1",
       "name": "Hỗ trợ cập nhật mũi tiêm – Cập nhật thông tin",
@@ -959,7 +959,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_18_2"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Xoá lịch sử mũi tiêm – xoá lịch sử mũi tiêm. Đầu vào: Mã KH/mã LCV/mã TCQG; mũi tiêm cần xoá. Kết quả: Chưa nêu trong v01.",
       "domain": "ams",
       "id": "wf_ams_sr_18_2",
       "name": "Hỗ trợ cập nhật mũi tiêm – Xoá lịch sử mũi tiêm",
@@ -1036,7 +1036,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_19_1"
       },
-      "description": "Tenant theo template: long_chau.",
+      "description": "Yêu cầu không hợp lệ, đồng bộ mũi tiêm, cổng TCQG. Đầu vào: Mã KH/mã LCV/mã TCQG; ảnh lỗi. Kết quả: Bước 6: đẩy thông tin KH qua cổng TCQG.",
       "domain": "ams",
       "id": "wf_ams_sr_19_1",
       "name": "Đồng bộ mũi tiêm lên Cổng TCQG báo lỗi \"Yêu cầu không hợp lệ\"",

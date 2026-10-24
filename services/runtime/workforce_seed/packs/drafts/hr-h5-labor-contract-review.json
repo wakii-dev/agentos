@@ -314,7 +314,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_06"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): HR import danh sách CBNV đến hạn đánh giá (mỗi đợt đánh giá bổ nhiệm)",
+      "description": "Đánh giá bổ nhiệm 360 – HR lấy được danh sách người đánh giá theo chuẩn, rule của đợt đánh giá, Danh sách câu hỏi đánh giá. AI xử lý thông tin theo rule, tạo danh sách NV thực hiện đánh giá theo Đối tượng được đánh giá => HR xem xét lại DS và xác nhận => AI gửi tin nhắn, email đến NV đánh giá => AI thống kê, tổng hợp kết quả đánh giá => HR xem xét kết quả, check dữ liệu thực tế, xác nhận kết quả đánh giá, xuất báo cáo. Kết quả: HR import danh sách CBNV đến hạn đánh giá, hệ thống tự động lấy được danh sách người sẽ thực hiện đánh giá, gửi thông báo tự động, thống kê kết quả theo từng đối tượng. HR kiểm tra và xác nhận từng công đoạn. Kích hoạt: HR import danh sách CBNV đến hạn đánh giá (mỗi đợt đánh giá bổ nhiệm).",
       "domain": "hr",
       "id": "wf_hr_06",
       "name": "Đánh giá bổ nhiệm 360",
@@ -631,7 +631,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_07"
       },
-      "description": "Tenant theo template: fptshop, long_chau. Kích hoạt (template): Có CBNV mới (HĐTV), CBNV đến hạn tái kí HĐLĐ, biến động vị trí/chức vụ (PLHĐ) – lịch quét chưa nêu",
+      "description": "Thực hiện chạy Hợp đồng thử việc, HĐ lao động với CBNV – Hệ thống Inside, eContract đồng bộ template. AI xử lý dữ liệu CBNV mới chạy HĐTV, dữ liệu CBNV đến hạn HĐLĐ tái kí, tạo Danh sách CBNV theo template của Econtract HR kiểm tra báo cáo, danh sách, dữ liệu CBNV => xác nhận dữ liệu => AI chạy HĐTV/ HĐLĐ/ PLHĐ theo mẫu có sẵn, QHLĐ kiểm tra lần nữa, xác nhận => AI chuyển HĐ CBNV qua trình ký , đóng dấu=> AI gửi tin nhắn nhắc CBNV kí HĐLĐ, nhắc lại (nếu sau 2-3 ngày CBNV chưa kí) => AI tổng hợp, báo cáo HR kiểm tra danh sách, kết quả kí, HĐ của từng CBNV đã kí, xác nhận => AI up lưu file lên Inside từng CBNV => AI nhắn tin CBNV lên Inside kiểm tra và lấy HĐ khi cần. Kết quả: Giảm tải quy trình process ký kết Hợp đồng, tăng hiệu suất làm việc. Kích hoạt: Có CBNV mới (HĐTV), CBNV đến hạn tái kí HĐLĐ, biến động vị trí/chức vụ (PLHĐ) – lịch quét chưa nêu.",
       "domain": "hr",
       "id": "wf_hr_07",
       "name": "Thực hiện chạy Hợp đồng thử việc, HĐ lao động với CBNV",

@@ -106,6 +106,16 @@ def card_titles(conn: Any, *, tenant_id: str, labels: Sequence[str],
     return out
 
 
+def none_title(mode: str = "vi") -> str:
+    """The reserved "none of these" line in the tenant's card language (same text the
+    card renderer ends a shortlist with)."""
+    from services.runtime.capabilities.card_render import NONE_TEXT
+
+    if mode == "bilingual":
+        return f"{NONE_TEXT['vi']} / {NONE_TEXT['en']}"
+    return NONE_TEXT.get(mode, NONE_TITLE)
+
+
 def band(probs: Mapping[str, float], settings: IntentSettings, *, calibrated: bool = True
          ) -> tuple[str, str]:
     """``(band, label)`` for a calibrated readout (pure). ``label`` = the argmax."""
@@ -136,8 +146,10 @@ def run(conn: Any, *, tenant_id: str, text_redacted: str, short: Sequence[Scored
     from . import decision as t1
 
     labels = option_labels(short, drop_status=drop_status)
-    merged = {**dict(titles), **card_titles(conn, tenant_id=tenant_id, labels=labels)}
-    merged[NONE_LABEL] = NONE_TITLE
+    mode = settings.card_language_mode
+    merged = {**dict(titles), **card_titles(conn, tenant_id=tenant_id, labels=labels,
+                                            mode=mode)}
+    merged[NONE_LABEL] = none_title(mode)
     options = t1.letter_options(labels + [NONE_LABEL])
     prompt = t1.build_state(text_redacted, options, merged)
     choice = t1.choose_label(text_redacted=text_redacted, options=options,
@@ -166,6 +178,7 @@ def run(conn: Any, *, tenant_id: str, text_redacted: str, short: Sequence[Scored
 
 __all__ = [
     "BAND_CLARIFY", "BAND_LOW", "BAND_ROUTE", "MAX_OPTIONS", "NONE_LABEL", "NONE_TITLE",
-    "StageBResult", "band", "card_titles", "option_labels", "run", "tier_enabled",
+    "StageBResult", "band", "card_titles", "none_title", "option_labels", "run",
+    "tier_enabled",
     "top_chips",
 ]

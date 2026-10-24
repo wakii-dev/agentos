@@ -119,8 +119,22 @@ def _since(cursor: dict[str, Any]):
     return armed.astimezone(ZoneInfo(DEFAULT_SCHEDULE_TZ))
 
 
+def poll_invocation_key(trigger_key: str) -> str:
+    """The ``tool_invocations`` key of ONE poll call: scoped to the trigger (prefix
+    ``trigger:<trigger_key>:``, queryable per trigger) and unique per call — a read is
+    never collapsed into an earlier answer (a retried firing must read again)."""
+    import uuid
+
+    return f"trigger:{trigger_key}:{uuid.uuid4().hex}"
+
+
 async def _search(store: Any, cursor: dict[str, Any], target: Any) -> tuple[dict, Any]:
-    """One READ call through the hub as the worker owner. Returns ``(output, identity)``."""
+    """One READ call through the hub as the worker owner. Returns ``(output, identity)``.
+
+    Ledgered in ``tool_invocations`` like every step call (claimed BEFORE the call,
+    closed after it with the identity it ran as): ``run_id`` NULL (no run yet),
+    ``step_id`` = the trigger key, key = :func:`poll_invocation_key`."""
+    from ..activities.mcp_call import _claim_or_reuse, _finish, _redact
     from ..session_vault import SessionVault
     from ..tools.mcp_client_hub import McpCallError, call_tool
     from ..tools.mcp_policy import McpPolicyDenied, resolve_tool_policy
@@ -138,6 +152,11 @@ async def _search(store: Any, cursor: dict[str, Any], target: Any) -> tuple[dict
                                code="TicketPollForbidden")
         arguments = build_poll_arguments(policy.input_schema, query=cursor["query"],
                                          since=_since(cursor))
+        key = poll_invocation_key(cursor["trigger_key"])
+        _claim_or_reuse(store, conn, key=key, tenant_id=tenant, run_id=None,
+                        step_id=cursor["trigger_key"], server_key=server, tool_name=tool,
+                        principal_sub=target.owner_sub,
+                        request_redacted=_redact(dict(arguments), tenant))
         try:
             outcome = await call_tool(
                 conn, tenant_id=tenant, server_key=server, tool_name=tool,
@@ -145,9 +164,14 @@ async def _search(store: Any, cursor: dict[str, Any], target: Any) -> tuple[dict
                 principal_sub=target.owner_sub, compiled_effects="read",
                 workflow_id=target.id, usage_id=usage_id)
         except McpCallError as exc:
+            _finish(store, conn, key=key, status="failed", error_reason=exc.reason)
+            conn.commit()  # the failed row survives the raise below
             if exc.reason in ("auth", "policy", "not_permitted", "schema", "ssrf"):
                 raise SpawnRefused(str(exc), code="TicketPollRefused") from exc
             raise  # transient (http/timeout): the activity retry policy retries it
+        _finish(store, conn, key=key, status="succeeded",
+                response_redacted=_redact(dict(outcome.output), tenant),
+                latency_ms=getattr(outcome, "latency_ms", None), identity=outcome.identity)
     return dict(outcome.output), outcome.identity
 
 
@@ -232,5 +256,5 @@ async def poll_ticket_trigger(tenant_id: str, trigger_key: str) -> dict:
         raise application_error(exc) from exc
 
 
-__all__ = ["INITIATOR", "ORIGIN", "TICKET_INPUT", "poll_once", "poll_ticket_trigger",
-           "poll_usage", "register_ticket_trigger", "trigger_key"]
+__all__ = ["INITIATOR", "ORIGIN", "TICKET_INPUT", "poll_invocation_key", "poll_once",
+           "poll_ticket_trigger", "poll_usage", "register_ticket_trigger", "trigger_key"]

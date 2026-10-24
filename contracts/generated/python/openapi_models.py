@@ -6499,6 +6499,33 @@ class TeachLessonSettingWrite(BaseModel):
     """
 
 
+class IntentSettings(BaseModel):
+    """
+    A tenant's intent-routing settings; each row has the typed-setting shape of `KbSetting`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    settings: list[KbSetting]
+
+
+class IntentSettingWrite(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    key: str
+    """
+    Registry key, e.g. `intent.card_language_mode`.
+    """
+    value: str | float | None
+    """
+    `null` removes the override.
+    """
+
+
 class KbSettingList(BaseModel):
     settings: list[KbSetting]
 

@@ -95,10 +95,15 @@ def test_the_measured_how_markers_win_over_a_request_particle():
 
 def test_a_request_is_not_out_voted_by_question_labels():
     """R-7 / R-8: on a REQUEST the question family stops competing — RED when a big KB
-    label with a slightly higher balanced score takes the turn."""
+    label with a slightly higher balanced score takes the turn. Since R2b (orchestrator
+    decision on OQ-R2b-1) a run that does not beat the best non-run reading by
+    ``effectful_margin`` is ASKED with both readings, not started: the KB still never
+    takes the turn, the run label leads the card."""
     res = _resolve(("kb:default", 0.930), ("workflow:wf_leave", 0.925),
                    ("workflow:wf_tax", 0.80), text="xin nghỉ phép 2 ngày giúp em nhé")
-    assert (res.decision, res.label) == ("route", "workflow:wf_leave")
+    assert (res.decision, res.label, res.reason) == ("clarify", "workflow:wf_leave",
+                                                     "effectful_margin")
+    assert res.chips[0] == "workflow:wf_leave" and res.chips[-1] == "kb:default"
 
 
 def test_asking_for_information_is_not_a_work_request():
@@ -114,9 +119,13 @@ def test_a_progress_question_resolves_to_the_status_twin():
 
 
 def test_an_end_turn_label_needs_the_short_circuit_bar_on_its_nearest_example():
-    res = _resolve(("smalltalk", 0.86, 0.85), ("kb:default", 0.70), text="chào em")
+    # A turn WITH a topic word: only cosine says "smalltalk", so the bar applies. (A
+    # topic-free turn such as a bare "chào em" is decided by the deterministic
+    # mood.topic_free rule instead — test_intent_router_r2b, OQ-R2-3.)
+    text = "chào em, phép năm"
+    res = _resolve(("smalltalk", 0.86, 0.85), ("kb:default", 0.70), text=text)
     assert (res.decision, res.reason) == ("fallback", "short_circuit_guard")
-    sure = _resolve(("smalltalk", 0.90, 0.95), ("kb:default", 0.70), text="chào em")
+    sure = _resolve(("smalltalk", 0.90, 0.95), ("kb:default", 0.70), text=text)
     assert (sure.decision, sure.label) == ("route", "smalltalk")
 
 

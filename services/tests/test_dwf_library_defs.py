@@ -39,8 +39,8 @@ from services.runtime.workforce_seed.skill_library import (
 )
 from services.tests._dwf_library_support import (
     LIBRARY_PACKS, MAINTAINER, TENANTS, TRIAL_DECISIONS, TRIAL_FACTS, TRIAL_RULES,
-    bind_usage, contract_trial, decide, entry_by_id, library_entries, mark_tested_everywhere,
-    rule_trial,
+    ContractTrialError, bind_usage, contract_trial, decide, entry_by_id, library_entries,
+    mark_tested_everywhere, rule_trial,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -177,11 +177,11 @@ def test_the_trial_catches_a_definition_that_drifts_from_the_tool(mock):
     """A promised output the tool does not return, or a level below the tool's, fails."""
     entry = copy.deepcopy(entry_by_id("mcp_jira_confluence_jira_get_issue"))
     entry["spec"]["outputs"].append({"name": "not_in_the_tool", "type": "string"})
-    with pytest.raises(AssertionError, match="not_in_the_tool"):
+    with pytest.raises(ContractTrialError, match="not_in_the_tool"):
         contract_trial(mock, entry)
     entry = copy.deepcopy(entry_by_id("mcp_jira_confluence_jira_add_comment"))
     entry["delegation_level"] = "L0"
-    with pytest.raises(AssertionError):
+    with pytest.raises(ContractTrialError, match="delegation_level"):
         contract_trial(mock, entry)
 
 
