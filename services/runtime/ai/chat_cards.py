@@ -260,8 +260,17 @@ def form_from_definition(
     the SAME list to decide what is required), so form and plan cannot disagree
     about what the work needs. Fields flagged ``advanced`` in the data go to the
     ``advanced`` bucket — friendly-first (rules.md §3.5).
+
+    A ``source:"upload"`` input is reconciled to the FORM's file type through the
+    SAME helper the Portal run form uses (``spec_inputs.normalize_upload_input_types``),
+    so the two surfaces agree and there is no second upload→file rule here
+    (spec cowork-run-form-file-upload R-3). The skill_spec's runtime ``type``
+    (``table``/``file[]``) is left untouched — only the form contract is mapped.
     """
     inputs = (definition or {}).get("inputs")
+    if isinstance(inputs, list) and isinstance(definition, Mapping):
+        from .spec_inputs import normalize_upload_input_types
+        inputs = normalize_upload_input_types(dict(definition), inputs)
     fields: list[dict[str, Any]] = []
     advanced: list[dict[str, Any]] = []
     for spec in (inputs if isinstance(inputs, list) else []):

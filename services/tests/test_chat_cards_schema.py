@@ -260,11 +260,48 @@ def test_a_value_the_user_already_gave_wins_over_derivation():
 
 
 def test_an_unrenderable_field_type_degrades_to_text_instead_of_breaking_the_turn():
+    # A type the client genuinely cannot draw (``blob``) still degrades to text so
+    # the turn is not broken. ``file`` is NOT such a type any more (see below).
     card = cards.form_from_definition(
-        {"inputs": [{"name": "attachment", "type": "file", "label": "Tệp"}]},
+        {"inputs": [{"name": "attachment", "type": "blob", "label": "Tệp"}]},
         form_id="workflow:wf_x", turn_id="t", plan_hash="sha256:1",
         title="x", today=TODAY)
     assert card["fields"][0]["type"] == "text"
+
+
+def test_a_file_upload_input_keeps_its_file_type_not_degraded_to_text():
+    """spec cowork-run-form-file-upload: a run-form upload input renders a file
+    picker, so ``file`` must survive as ``file`` (RED when it degrades to text,
+    which drew a plain text box the user could not attach a file to)."""
+    card = cards.form_from_definition(
+        {"inputs": [{"name": "ct_upload", "type": "file", "source": "upload",
+                     "label": "Tệp"}]},
+        form_id="workflow:wf_x", turn_id="t", plan_hash="sha256:1",
+        title="x", today=TODAY)
+    field = card["fields"][0]
+    assert field["type"] == "file"
+    # No file chosen yet ⇒ empty value (a key is a string once uploaded).
+    assert field["value"] == ""
+
+
+def test_a_stored_table_upload_input_is_normalized_to_a_file_field():
+    """spec cowork-run-form-file-upload T-2: a STORED definition types a single-file
+    upload ``table`` (runtime coercion), but the run form must render a file picker.
+    ``form_from_definition`` reuses ``normalize_upload_input_types`` (the Portal's
+    helper) so the upload input surfaces as ``file`` — RED when the form shows a text
+    box for a stored upload definition."""
+    definition = {
+        "inputs": [{"name": "ct_upload", "type": "table", "source": "upload",
+                    "label": "Tệp chứng từ"}],
+        "steps": [{"config": {"skill_spec": {"inputs": [
+            {"name": "ct_upload", "type": "table", "source": "upload"}]}}}],
+    }
+    card = cards.form_from_definition(
+        definition, form_id="workflow:wf_x", turn_id="t", plan_hash="sha256:1",
+        title="x", today=TODAY)
+    field = card["fields"][0]
+    assert field["type"] == "file"
+    assert field["source"] == "upload" or field["value"] == ""
 
 
 

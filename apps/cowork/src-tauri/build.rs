@@ -72,6 +72,7 @@ fn main() {
             "teach_propose",
             "teach_trial",
             "artifact_download_url",
+            "run_pick_upload",
             "teach_sessions_mine",
             "teach_session_get",
             "teach_events_subscribe",

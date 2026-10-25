@@ -108,8 +108,13 @@ MANAGER_SOURCES: tuple[str, ...] = ("keycloak", "hrm", "user_override")
 #: render is worse than an advanced raw editor. ``number`` / ``datetime`` (spec
 #: teach-recorded-workflow-e2e R-5) = the typed recording-parameter vocabulary
 #: (``recording_params.PARAM_TYPES``), so a parameter typed once renders the same here.
+#: ``file`` (spec cowork-run-form-file-upload) = a run-form UPLOAD input
+#: (``source:"upload"``): the client renders a file picker and carries the uploaded
+#: MinIO object key as the field value. Single file only in this slice (``file[]`` is a
+#: follow-up); ``normalize_upload_input_types`` maps an upload input's runtime ``table``
+#: shape to ``file`` BEFORE a field is built, so ``_field_type`` never has to guess.
 FIELD_TYPES: tuple[str, ...] = (
-    "text", "number", "integer", "date", "datetime", "enum", "boolean")
+    "text", "number", "integer", "date", "datetime", "enum", "boolean", "file")
 #: Where a field's prefilled value came from. ``derived`` = computed by CODE
 #: (a date/number), ``user`` = the person typed it, ``default`` = the definition.
 FIELD_SOURCES: tuple[str, ...] = ("derived", "user", "default")

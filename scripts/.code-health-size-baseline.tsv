@@ -47,3 +47,4 @@ apps/cowork/src-tauri/src/ipc.rs	500	601
 apps/cowork/src-tauri/src/jobs.rs	500	706
 apps/cowork/src-tauri/src/lib.rs	500	520
 apps/cowork/src-tauri/src/runtime.rs	500	692
+apps/cowork/src/ipc.ts	500	517

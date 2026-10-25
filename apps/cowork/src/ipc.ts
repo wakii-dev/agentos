@@ -166,6 +166,7 @@ export const IPC_COMMANDS = [
   "teach_propose",
   "teach_trial",
   "artifact_download_url",
+  "run_pick_upload",
   "teach_sessions_mine",
   "teach_session_get",
   "teach_events_subscribe",
@@ -303,6 +304,22 @@ export async function portalOpen(path: string): Promise<void> {
 /** Opens the host's file picker; returns tokens, never paths. `kind` chooses the filter. */
 export async function teachPickFiles(kind?: "document" | "table"): Promise<OfferedFile[]> {
   return await invoke<OfferedFile[]>("teach_pick_files", { kind: kind ?? null });
+}
+
+/** A run-form upload the host stored: the MinIO object key the form value carries + its name. */
+export interface RunUpload {
+  readonly key: string;
+  readonly filename: string;
+  readonly bytes: number;
+}
+
+/**
+ * Picks ONE file for a run-form upload input and stores it (spec
+ * cowork-run-form-file-upload). The host opens the picker and uploads to MinIO;
+ * the webview learns a name and the returned object key, never a path.
+ */
+export async function runPickUpload(): Promise<RunUpload> {
+  return await invoke<RunUpload>("run_pick_upload");
 }
 
 /** Creates a teaching session from a requirement, optionally with a sample file. */
