@@ -783,24 +783,13 @@
             "depends_on": [],
             "id": "s01_list_bill_payments",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:rsa.list_bill_payments"
-                ],
-                "mcp": {
-                  "rsa-ecom": [
-                    "list_bill_payments"
-                  ]
-                },
-                "proposed_skill_id": "sk_rsa_list_bill_payments",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "from": "TODO_AUTHOR",
+              "phone": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_rsa_list_bill_payments",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#1",
             "title": "Tra Web RSA Ecom: SĐT KH; loại giao dịch; số tiền; trạng thái giao dịch",
@@ -812,24 +801,11 @@
             ],
             "id": "s02_get_transaction",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:pim.get_transaction"
-                ],
-                "mcp": {
-                  "pim": [
-                    "get_transaction"
-                  ]
-                },
-                "proposed_skill_id": "sk_pim_get_transaction",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_pim_get_transaction",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#2",
             "title": "Tra PIM: Mã đơn từ Bước 4.1; loại/số tiền/trạng thái giao dịch trên PIM",
@@ -1534,24 +1510,11 @@
             ],
             "id": "s02_get_deposit_refund",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:ar.get_deposit_refund"
-                ],
-                "mcp": {
-                  "ar": [
-                    "get_deposit_refund"
-                  ]
-                },
-                "proposed_skill_id": "sk_ar_get_deposit_refund",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_ar_get_deposit_refund",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#2",
             "title": "Tra AR: Đơn hàng trên AR (chi tiền huỷ cọc)",

@@ -35,7 +35,8 @@ FACTORY = ROOT / "docs/specs/digital-worker-factory.html"
 ENABLER = ROOT / "docs/specs/mcp-enabler.html"
 
 from dwf_catalog import (  # noqa: E402  (catalog + bindings live in one module)
-    EXT, EXTERNAL, MCP, PACK_TOOL_USE, SERVER_INDEX, SERVERS, SYSTEM_MAP, TOOL_EFFECT, W, bind,
+    EXT, EXTERNAL, MCP, PACK_TOOL_USE, PROVIDERS, SERVER_INDEX, SERVERS, SYSTEM_MAP, TOOL_EFFECT,
+    W, bind,
     check_approvals, check_coverage,
 )
 
@@ -220,7 +221,7 @@ def main() -> int:
         wr = sum(any(TOOL_EFFECT[(k, tl)] == W for tl in bind(r)[k]) for r in rows)
         wfs = sorted({w for (kk, _), ws in tool_use.items() if kk == k for w in ws})
         mock = ("có (tools/mcp_mock)" if k in ("inside", "ssc") else "port từ AI Context Engine (mock = fixture từ catalog.json của server port)" if k == "jira-confluence" else "alias" if k == "rsa-by-project" else "mới (generic)")
-        t.append(f"<tr><td>{i}</td><td><code>{k}</code></td><td>{_e(disp)}</td><td>B (pilot)</td><td>{_e(tenant)}</td>"
+        t.append(f"<tr><td>{i}</td><td><code>{k}</code></td><td>{_e(disp)}</td><td>{_e(PROVIDERS.get(k, "B (pilot)"))}</td><td>{_e(tenant)}</td>"
                  f"<td>{rd}</td><td>{wr}</td><td>{len(tools)}</td><td class=\"muted\">{_e(', '.join(wfs) or '—')}</td>"
                  f"<td>{_e(token)}</td><td>{mock}</td></tr>")
     t.append("</table>")

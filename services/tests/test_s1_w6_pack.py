@@ -83,9 +83,12 @@ def test_only_the_pilot_ships_and_the_others_stay_in_the_draft():
     assert _pack()["intent_labels"] == [f"workflow:{WF}"]
     held = [w for w in _draft()["workflows"] if w["id"] != WF]
     assert len(held) == 6
-    for wf in held:  # why they cannot ship: an unresolvable step each
-        refs = {(s.get("skill_ref") or {}).get("skill_id") for s in wf["definition"]["steps"]}
-        assert "todo_new_skill" in refs, wf["id"]
+    # Wave L mapped every system step of the held workflows; they stay held by the
+    # authoring overlay (deploy: false) until each is authored + has its golden.
+    overlay = json.loads((PACKS / "authoring" / f"{_pack()['pack_id']}.json").read_text(
+        encoding="utf-8"))["workflows"]
+    for wf in held:
+        assert overlay[wf["id"]].get("deploy") is False, wf["id"]
 
 
 def test_servers_are_cut_to_the_tools_the_pilot_calls():

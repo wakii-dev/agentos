@@ -274,6 +274,12 @@ agentgateway-standalone:
           policies:
             backendAuth:
               passthrough: {}
+        - name: survey-tool
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/survey-tool/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
         - name: tool-87333
           mcp:
             host: http://mcp-mock.agentos.svc.cluster.local:8000/tool-87333/mcp

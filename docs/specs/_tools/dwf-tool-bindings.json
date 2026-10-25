@@ -1,5 +1,5 @@
 {
- "_doc": "Reviewed skill-row -> MCP tool bindings (source of truth for gen-dwf-inventory.py and the MCP endpoint requirements). Key = '<Workflow ID>#<TT>'. 'skill' must equal the xlsx cell, else the generator fails loud (re-review the row). tools = {} means the step does not call an MCP system (reasoning, human-done, or a non-MCP channel). Pass 1: independent audit 2026-10-24.",
+ "_doc": "Reviewed skill-row -> MCP tool bindings (source of truth for gen-dwf-inventory.py and the MCP endpoint requirements). Key = '<Workflow ID>#<TT>'. 'skill' must equal the xlsx cell, else the generator fails loud (re-review the row). tools = {} means the step does not call an MCP system (reasoning, human-done, or a non-MCP channel). Pass 1: independent audit 2026-10-24. no_step = true (Wave L, WL-gen): the reviewer found NO work for the platform in this row (navigation only, or a duplicate of the workflow's final result + evidence step) — scripts/pack_from_template.py emits no step for it and lists it with the row's note in the mapping report; only allowed with tools = {}.",
  "rows": {
   "WF-W1-01#1": {
    "skill": "Đọc ticket mới (tiêu đề, mô tả, đính kèm)",
@@ -1087,7 +1087,8 @@
    "tools": {},
    "verdict_pass1": "wrong_tool",
    "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "no_step": true
   },
   "SR-01.1#6": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
@@ -1144,7 +1145,8 @@
    "tools": {},
    "verdict_pass1": "wrong_tool",
    "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "no_step": true
   },
   "SR-01.2#6": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
@@ -1513,7 +1515,8 @@
    "tools": {},
    "verdict_pass1": "ok",
    "note": "Chỉ điều hướng tới màn kho; tạo kho ở bước kho con (sau khi shop tồn tại)",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "no_step": true
   },
   "SR-05.1#4": {
    "skill": "Thực hiện: Mã shop; các trường cần cập nhật",
@@ -1552,7 +1555,8 @@
    "tools": {},
    "verdict_pass1": "missing_tool",
    "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "no_step": true
   },
   "SR-05.1#8": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",

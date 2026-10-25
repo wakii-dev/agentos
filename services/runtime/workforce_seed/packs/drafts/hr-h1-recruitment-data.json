@@ -83,24 +83,13 @@
             "depends_on": [],
             "id": "s01a_list_rows",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:sharepoint.list_rows"
-                ],
-                "mcp": {
-                  "sharepoint": [
-                    "list_rows"
-                  ]
-                },
-                "proposed_skill_id": "sk_sharepoint_list_rows",
-                "skill_type": "dataset_source",
-                "token_strategy": "skill_owner_secret"
-              }
+              "list": "TODO_AUTHOR",
+              "since": "TODO_AUTHOR",
+              "site": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_sharepoint_list_rows",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#1.1",
             "title": "Lấy dữ liệu ứng viên từ từng nguồn (1.1)",
@@ -112,24 +101,11 @@
             ],
             "id": "s01b_export_candidates",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:bapp.export_candidates"
-                ],
-                "mcp": {
-                  "bapp": [
-                    "export_candidates"
-                  ]
-                },
-                "proposed_skill_id": "sk_bapp_export_candidates",
-                "skill_type": "dataset_source",
-                "token_strategy": "skill_owner_secret"
-              }
+              "since": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_bapp_export_candidates",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#1.2",
             "title": "Lấy dữ liệu ứng viên từ từng nguồn (1.2)",
@@ -141,19 +117,12 @@
             ],
             "id": "s02_extractor",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "extractor:ocr cv dạng ảnh"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_extractor_9b8ad027",
-                "skill_type": "extractor"
-              }
+              "fields": "TODO_AUTHOR",
+              "required_fields": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "document_ocr_fields",
+              "version": "1.0.1"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#2",
             "title": "OCR CV dạng ảnh → text",
@@ -165,19 +134,12 @@
             ],
             "id": "s03_transform",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "transform:chuẩn hoá email, sđt"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_transform_94555b79",
-                "skill_type": "transform"
-              }
+              "email_column": "TODO_AUTHOR",
+              "phone_column": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "contact_fields_normalize",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#3",
             "title": "Chuẩn hoá email, SĐT",
@@ -189,19 +151,12 @@
             ],
             "id": "s04_detect",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "detect:phát hiện ứng viên"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_detect_06e95023",
-                "skill_type": "detect"
-              }
+              "finding": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "row_duplicate_flag",
+              "version": "1.0.1"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#4",
             "title": "Phát hiện ứng viên trùng giữa các nguồn",
@@ -223,28 +178,23 @@
             "type": "approval"
           },
           {
+            "activity": "dataset_store",
+            "config": {
+              "business_date_field": "TODO_AUTHOR",
+              "coverage_mode": "TODO_AUTHOR",
+              "date_format": "TODO_AUTHOR",
+              "natural_key": "TODO_AUTHOR"
+            },
             "depends_on": [
               "s05_approval"
             ],
             "id": "s06_dataset_sink",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "dataset_sink:ghi ứng viên vào"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_dataset_sink_2a5e56c6",
-                "skill_type": "dataset_sink"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+            "inputs": {
+              "rows": "TODO_AUTHOR"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#6",
             "title": "Ghi ứng viên vào kho chung",
-            "type": "ai_generated"
+            "type": "activity"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -271,26 +221,17 @@
         "name": "TA Nguồn_Báo cáo nguồn dữ liệu và phân tích",
         "steps": [
           {
+            "activity": "dataset_read",
+            "config": {
+              "dataset_ref": "TODO_AUTHOR",
+              "period": "TODO_AUTHOR"
+            },
             "depends_on": [],
             "id": "s01_dataset_source",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "dataset_source:lấy dữ liệu nguồn"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_dataset_source_ccdc1b00",
-                "skill_type": "dataset_source"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
-            },
+            "inputs": {},
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-03#1",
             "title": "Lấy dữ liệu nguồn từ pool + Iviec",
-            "type": "ai_generated"
+            "type": "activity"
           },
           {
             "depends_on": [
@@ -298,19 +239,12 @@
             ],
             "id": "s02_detect",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "detect:cảnh báo trùng +"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_detect_372ef718",
-                "skill_type": "detect"
-              }
+              "finding": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "reference_list_match",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-03#2",
             "title": "Cảnh báo trùng + đối chiếu blacklist",
@@ -322,19 +256,13 @@
             ],
             "id": "s03_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "report:báo cáo tình trạng"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_report_6bd0433a",
-                "skill_type": "report"
-              }
+              "aggregations": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "group_by": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "grouped_summary_report",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-03#3",
             "title": "Báo cáo tình trạng khai thác nguồn",
@@ -433,24 +361,12 @@
             ],
             "id": "s04_get_headcount",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:inside.get_headcount"
-                ],
-                "mcp": {
-                  "inside": [
-                    "get_headcount"
-                  ]
-                },
-                "proposed_skill_id": "sk_inside_get_headcount",
-                "skill_type": "report",
-                "token_strategy": "skill_owner_secret"
-              }
+              "as_of": "TODO_AUTHOR",
+              "org_unit": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_inside_get_headcount",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#4",
             "title": "Báo cáo headcount",

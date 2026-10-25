@@ -40,46 +40,30 @@
         "name": "Tuyển dụng - xử lý hình ảnh và Sàng lọc CV",
         "steps": [
           {
+            "activity": "dataset_read",
+            "config": {
+              "dataset_ref": "TODO_AUTHOR",
+              "period": "TODO_AUTHOR"
+            },
             "depends_on": [],
-            "id": "s01_fetch",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "fetch:lấy cv + jd"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_fetch_9f651967",
-                "skill_type": "fetch"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
-            },
+            "id": "s01_dataset_source",
+            "inputs": {},
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#1",
             "title": "Lấy CV + JD + tiêu chí",
-            "type": "ai_generated"
+            "type": "activity"
           },
           {
             "depends_on": [
-              "s01_fetch"
+              "s01_dataset_source"
             ],
             "id": "s02_extractor",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "extractor:ocr cv dạng ảnh"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_extractor_9b8ad027",
-                "skill_type": "extractor"
-              }
+              "fields": "TODO_AUTHOR",
+              "required_fields": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "document_ocr_fields",
+              "version": "1.0.1"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#2",
             "title": "OCR CV dạng ảnh",
@@ -91,19 +75,13 @@
             ],
             "id": "s03_evaluator",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "evaluator:chấm điểm cv theo"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_evaluator_c43aa921",
-                "skill_type": "evaluator"
-              }
+              "candidate_key": "TODO_AUTHOR",
+              "criteria": "TODO_AUTHOR",
+              "evidence_columns": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "criteria_evidence_score",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3",
             "title": "Chấm điểm CV theo tiêu chí JD",
@@ -115,19 +93,11 @@
             ],
             "id": "s04_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "report:đề xuất shortlist"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_report_7e68318a",
-                "skill_type": "report"
-              }
+              "filename": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#4",
             "title": "Đề xuất shortlist",

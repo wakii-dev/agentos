@@ -77,7 +77,8 @@ def validator() -> Draft202012Validator:
 
 
 def test_fifteen_drafts_cover_every_template_row():
-    """Every template row is a step, or consecutive parts ``#<TT>.<n>`` (S1b split)."""
+    """Every template row is a step, or consecutive parts ``#<TT>.<n>`` (S1b split), or —
+    Wave L ``platform_rows`` — a row with NO step, listed with its reason in the report."""
     slugs = _load(CONFIG)["slugs"]
     assert len(DRAFTS) == 15 == len(slugs)
     per_team = {"ams": set(), "hr": set()}
@@ -86,7 +87,15 @@ def test_fifteen_drafts_cover_every_template_row():
         assert pack["pack_id"] == path.stem
         for wf, steps in _steps(pack):
             per_team[path.stem.split("-", 1)[0]].update(
-                (wf["id"], s["source_ref"].rsplit("#", 1)[1].split(".")[0]) for s in steps)
+                (wf["source_ref"].rsplit(":", 1)[1],
+                 s["source_ref"].rsplit("#", 1)[1].split(".")[0]) for s in steps)
+    report = cli.REPORT.read_text(encoding="utf-8")
+    section = report.split("## Không sinh bước")[1].split("\n## ")[0]
+    for line in section.splitlines():
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if line.startswith("| ") and "#" in cells[0]:
+            wf, tt = cells[0].split("#")
+            per_team[cells[1].strip("`").split("-", 1)[0]].add((wf, tt))
     assert {k: len(v) for k, v in per_team.items()} == {"ams": 220, "hr": 85}
 
 

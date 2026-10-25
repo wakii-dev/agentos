@@ -106,6 +106,16 @@ def example_value(schema: dict) -> Any:
     return {k: example_value(v) for k, v in props.items() if k in want}
 
 
+def _other_branch_args(schema: dict) -> set[str]:
+    """Arguments only a NON-first ``oneOf`` branch requires: the trial call takes the first
+    branch (exactly one may hold), so an optional input feeding another branch stays out."""
+    branches = schema.get("oneOf") or []
+    if not branches:
+        return set()
+    first = set(branches[0].get("required") or [])
+    return {a for b in branches[1:] for a in b.get("required") or []} - first
+
+
 def _tool(mock: Any, server: str, tool: str) -> dict:
     for item in mock.load_fixture(server)["tools"]:
         if item["name"] == tool:
@@ -133,12 +143,15 @@ def contract_trial(mock: Any, entry: dict) -> str:
     _check(entry.get("delegation_level") == tool["delegation_level"], where,
            f"delegation_level {entry.get('delegation_level')!r} ≠ the tool's "
            f"{tool['delegation_level']!r}")
-    declared = {i["name"] for i in spec["inputs"]}
+    declared = {i["name"]: i for i in spec["inputs"]}
+    left_out = _other_branch_args(tool["input_schema"])
     arguments: dict[str, Any] = {}
     for arg, value in call["arguments"].items():
         match = _TOKEN.match(str(value))
         _check(bool(match and match.group(1) in declared), where,
                f"argument {arg!r} must bind a declared input, got {value!r}")
+        if arg in left_out and declared[match.group(1)].get("required", True) is False:
+            continue  # an absent optional parameter is left out of the call (S1c I-1)
         arguments[arg] = example_value(tool["input_schema"]["properties"][arg])
     state = mock.MockState(call["server"])  # the mock validates the call itself
     write = tool["effects"] == "write"

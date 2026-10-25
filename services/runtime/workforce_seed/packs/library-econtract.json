@@ -1,0 +1,290 @@
+{
+  "pack_id": "library-econtract",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L — HR): eContract.",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Writes are L3 (catalog): a usage runs only after an approval step of the same workflow (pack lint).",
+    "Contract test: services/tests/test_wl_hr_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_econtract_create_contract",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "econtract",
+      "tools": [
+        "create_contract"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "template",
+          "description": "Mẫu hợp đồng (hdtv | hdld | plhd)",
+          "required": true
+        },
+        {
+          "name": "employee_id",
+          "description": "Mã nhân viên",
+          "required": true
+        },
+        {
+          "name": "fields",
+          "description": "Giá trị các trường của mẫu",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_econtract_create_contract",
+        "name": "Tạo hợp đồng trên eContract",
+        "skill_type": "action",
+        "mission": "Tạo một hợp đồng (HĐTV / HĐLĐ / PLHĐ) theo mẫu có sẵn cho một nhân viên trên eContract qua MCP — ghi, L3: chỉ sau bước duyệt dữ liệu.",
+        "inputs": [
+          {
+            "name": "template",
+            "type": "string",
+            "required": true,
+            "description": "Mẫu hợp đồng (hdtv | hdld | plhd)"
+          },
+          {
+            "name": "employee_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên"
+          },
+          {
+            "name": "fields",
+            "type": "object",
+            "required": true,
+            "description": "Giá trị các trường của mẫu"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "contract_id",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_create_contract",
+            "kind": "tool_call",
+            "description": "Tạo một hợp đồng (HĐTV / HĐLĐ / PLHĐ) theo mẫu có sẵn cho một nhân viên trên eContract qua MCP — ghi, L3: chỉ sau bước duyệt dữ liệu.",
+            "params": {
+              "server": "econtract",
+              "tool": "create_contract",
+              "idempotency": "run_step",
+              "arguments": {
+                "template": "${template}",
+                "employee_id": "${employee_id}",
+                "fields": "${fields}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:econtract.create_contract"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_econtract_submit_contract_signing",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "econtract",
+      "tools": [
+        "submit_contract_signing"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "contract_id",
+          "description": "Mã hợp đồng",
+          "required": true
+        },
+        {
+          "name": "signers",
+          "description": "Người ký",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_econtract_submit_contract_signing",
+        "name": "Chuyển hợp đồng sang trình ký",
+        "skill_type": "action",
+        "mission": "Chuyển một hợp đồng đã tạo sang trình ký cho các người ký trên eContract qua MCP — ghi, L3: chỉ sau bước duyệt hợp đồng.",
+        "inputs": [
+          {
+            "name": "contract_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã hợp đồng"
+          },
+          {
+            "name": "signers",
+            "type": "array",
+            "required": true,
+            "description": "Người ký"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "envelope_id",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_submit_contract_signing",
+            "kind": "tool_call",
+            "description": "Chuyển một hợp đồng đã tạo sang trình ký cho các người ký trên eContract qua MCP — ghi, L3: chỉ sau bước duyệt hợp đồng.",
+            "params": {
+              "server": "econtract",
+              "tool": "submit_contract_signing",
+              "idempotency": "run_step",
+              "arguments": {
+                "contract_id": "${contract_id}",
+                "signers": "${signers}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:econtract.submit_contract_signing"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_econtract_list_signing_status",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "econtract",
+      "tools": [
+        "list_signing_status"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "period",
+          "description": "Kỳ (YYYY-MM)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_econtract_list_signing_status",
+        "name": "Đọc trạng thái ký hợp đồng theo kỳ",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái ký của các hợp đồng trong một kỳ trên eContract qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "period",
+            "type": "string",
+            "required": true,
+            "description": "Kỳ (YYYY-MM)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_signing_status",
+            "kind": "fetch",
+            "description": "Đọc trạng thái ký của các hợp đồng trong một kỳ trên eContract qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "econtract",
+              "tool": "list_signing_status",
+              "idempotency": "none",
+              "arguments": {
+                "period": "${period}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:econtract.list_signing_status"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_econtract_get_signed_file",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "econtract",
+      "tools": [
+        "get_signed_file"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "contract_id",
+          "description": "Mã hợp đồng",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_econtract_get_signed_file",
+        "name": "Lấy tệp hợp đồng đã ký",
+        "skill_type": "fetch",
+        "mission": "Lấy ref tệp của một hợp đồng đã ký trên eContract qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "contract_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã hợp đồng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "file_ref",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_signed_file",
+            "kind": "fetch",
+            "description": "Lấy ref tệp của một hợp đồng đã ký trên eContract qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "econtract",
+              "tool": "get_signed_file",
+              "idempotency": "none",
+              "arguments": {
+                "contract_id": "${contract_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:econtract.get_signed_file"
+        }
+      }
+    }
+  ]
+}

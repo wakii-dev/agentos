@@ -13,7 +13,6 @@
     ]
   },
   "intent_labels": [
-    "workflow:wf_hr_05",
     "workflow:wf_hr_10",
     "workflow:wf_hr_11"
   ],
@@ -69,76 +68,18 @@
       "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
       "definition": {
         "domain": "hr",
-        "name": "Xử lý account email - Reset Pass / Authen",
-        "steps": [
-          {
-            "depends_on": [],
-            "id": "s01_narrative",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "narrative:hướng dẫn cbnv dùng"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_narrative_3d75c083",
-                "skill_type": "narrative"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
-            },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-05#1",
-            "title": "Hướng dẫn CBNV dùng kênh tự phục vụ",
-            "type": "ai_generated"
-          }
-        ],
-        "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_hr_05"
-      },
-      "description": "Xử lý account email, Reset Pass / Authen – Chuyển sang nhân viên tạo yêu cầu trực tiếp đến hệ thống và hệ thống phản hồi lại cho nhân viên. Kết quả: HR không còn phụ trách phần xử lý account email, Reset Pass / Authen của nhân viên. Kích hoạt: CBNV gửi yêu cầu reset mật khẩu mail / reset Authen.",
-      "domain": "hr",
-      "id": "wf_hr_05",
-      "name": "Xử lý account email - Reset Pass / Authen",
-      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-05",
-      "status": "tested",
-      "triggers": [
-        {
-          "kind": "chat"
-        }
-      ],
-      "version": "1.0.0"
-    },
-    {
-      "data_classes": [],
-      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
-      "definition": {
-        "domain": "hr",
         "name": "Thông tin Fsmall",
         "steps": [
           {
             "depends_on": [],
             "id": "s01_list_uploads",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:long-chill.list_uploads"
-                ],
-                "mcp": {
-                  "long-chill": [
-                    "list_uploads"
-                  ]
-                },
-                "proposed_skill_id": "sk_long_chill_list_uploads",
-                "skill_type": "extractor",
-                "token_strategy": "skill_owner_secret"
-              }
+              "campaign": "TODO_AUTHOR",
+              "since": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_long_chill_list_uploads",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#1",
             "title": "OCR giấy khai sinh",
@@ -148,50 +89,47 @@
             "depends_on": [
               "s01_list_uploads"
             ],
-            "id": "s02_get_dependents",
+            "id": "s02a_get_dependents",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:inside.get_dependents"
-                ],
-                "mcp": {
-                  "inside": [
-                    "get_dependents"
-                  ]
-                },
-                "proposed_skill_id": "sk_inside_get_dependents",
-                "skill_type": "reconcile",
-                "token_strategy": "skill_owner_secret"
-              }
+              "employee_id": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_inside_get_dependents",
+              "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#2",
-            "title": "Đối chiếu giấy khai sinh với thông tin CBNV khai",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#2.1",
+            "title": "Đối chiếu giấy khai sinh với thông tin CBNV khai (2.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_get_dependents"
+              "s02a_get_dependents"
+            ],
+            "id": "s02b_compare",
+            "params": {
+              "compare_fields": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR",
+              "tolerance": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#2.2",
+            "title": "Đối chiếu giấy khai sinh với thông tin CBNV khai (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_compare"
             ],
             "id": "s03_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "report:xuất ds hợp lệ/không"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_report_19d1a665",
-                "skill_type": "report"
-              }
+              "filename": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#3",
             "title": "Xuất DS hợp lệ/không hợp lệ",
@@ -235,24 +173,12 @@
             ],
             "id": "s06_import_dependents",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:inside.import_dependents"
-                ],
-                "mcp": {
-                  "inside": [
-                    "import_dependents"
-                  ]
-                },
-                "proposed_skill_id": "sk_inside_import_dependents",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "employee_id": "TODO_AUTHOR",
+              "records": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_inside_import_dependents",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#6",
             "title": "Import người phụ thuộc hợp lệ vào Inside",
@@ -300,19 +226,12 @@
             ],
             "id": "s02_transform",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "transform:trộn nội dung cá"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_transform_6ad8e3c1",
-                "skill_type": "transform"
-              }
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-11#2",
             "title": "Trộn nội dung cá nhân hoá (mail merge)",
@@ -339,24 +258,12 @@
             ],
             "id": "s04_upload_content",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:eho.upload_content"
-                ],
-                "mcp": {
-                  "eho": [
-                    "upload_content"
-                  ]
-                },
-                "proposed_skill_id": "sk_eho_upload_content",
-                "skill_type": "dataset_sink",
-                "token_strategy": "skill_owner_secret"
-              }
+              "audience_ref": "TODO_AUTHOR",
+              "content_ref": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_eho_upload_content",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-11#4",
             "title": "Xuất nội dung đã trộn cho EHO",

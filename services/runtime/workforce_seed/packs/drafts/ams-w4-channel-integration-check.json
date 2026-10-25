@@ -341,24 +341,11 @@
             ],
             "id": "s06_get_promotion",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:promotion.get_promotion"
-                ],
-                "mcp": {
-                  "promotion": [
-                    "get_promotion"
-                  ]
-                },
-                "proposed_skill_id": "sk_promotion_get_promotion",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "promotion_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_promotion_get_promotion",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#6",
             "title": "Tra Promotion: Cơ cấu KM: kênh áp dụng, điều kiện input, điều kiện output, thời gian hiệu lực",
@@ -510,24 +497,11 @@
             ],
             "id": "s02_get_product_config",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:cms.get_product_config"
-                ],
-                "mcp": {
-                  "cms": [
-                    "get_product_config"
-                  ]
-                },
-                "proposed_skill_id": "sk_cms_get_product_config",
-                "skill_type": "reconcile",
-                "token_strategy": "skill_owner_secret"
-              }
+              "sku": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_cms_get_product_config",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#2",
             "title": "Đối chiếu: Cấu hình chi tiết sản phẩm trên CMS",
@@ -655,24 +629,11 @@
             ],
             "id": "s02_get_product_config",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:cms.get_product_config"
-                ],
-                "mcp": {
-                  "cms": [
-                    "get_product_config"
-                  ]
-                },
-                "proposed_skill_id": "sk_cms_get_product_config",
-                "skill_type": "reconcile",
-                "token_strategy": "skill_owner_secret"
-              }
+              "sku": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_cms_get_product_config",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2",
             "title": "Đối chiếu: Config hình ảnh sản phẩm trên CMS",
@@ -783,24 +744,13 @@
             "depends_on": [],
             "id": "s01_search_comments",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:omni.search_comments"
-                ],
-                "mcp": {
-                  "omni": [
-                    "search_comments"
-                  ]
-                },
-                "proposed_skill_id": "sk_omni_search_comments",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "from": "TODO_AUTHOR",
+              "omni_link": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_omni_search_comments",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#1",
             "title": "Tra OmniSupport: Link Omni; comment cần tìm",
@@ -1000,24 +950,13 @@
             "depends_on": [],
             "id": "s01_search_comments",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:omni.search_comments"
-                ],
-                "mcp": {
-                  "omni": [
-                    "search_comments"
-                  ]
-                },
-                "proposed_skill_id": "sk_omni_search_comments",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "from": "TODO_AUTHOR",
+              "omni_link": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_omni_search_comments",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#1",
             "title": "Tra OmniSupport: Link Omni; comment cần tìm",
@@ -1436,24 +1375,12 @@
             ],
             "id": "s05_check_return",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:rsa.check_return"
-                ],
-                "mcp": {
-                  "rsa-ict": [
-                    "check_return"
-                  ]
-                },
-                "proposed_skill_id": "sk_rsa_check_return",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "lines": "TODO_AUTHOR",
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_rsa_check_return",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5",
             "title": "Thực hiện: Thao tác Trả hàng; thông báo lỗi",
@@ -1565,24 +1492,11 @@
             ],
             "id": "s02a_get_order",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:pos.get_order"
-                ],
-                "mcp": {
-                  "pos": [
-                    "get_order"
-                  ]
-                },
-                "proposed_skill_id": "sk_pos_get_order",
-                "skill_type": "reconcile",
-                "token_strategy": "skill_owner_secret"
-              }
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_pos_get_order",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2.1",
             "title": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS (2.1)",

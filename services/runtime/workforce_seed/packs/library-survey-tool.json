@@ -1,0 +1,88 @@
+{
+  "pack_id": "library-survey-tool",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L — HR): công cụ survey (chưa nêu tên — hợp đồng chung, planned).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Read only (L0); personal data in the answer stays in the workflow (no log, redacted before any model).",
+    "PLANNED contract (dwf_catalog.PLANNED_SERVERS): the HR template names no survey system yet; the template row stays unbound (SYSTEM_MAP channel tbd) until B names it.",
+    "Contract test: services/tests/test_wl_hr_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_survey_tool_list_responses",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "survey-tool",
+      "tools": [
+        "list_responses"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "campaign_id",
+          "description": "Mã đợt khảo sát",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_survey_tool_list_responses",
+        "name": "Đọc kết quả đợt khảo sát",
+        "skill_type": "fetch",
+        "mission": "Đọc kết quả một đợt khảo sát qua MCP (ref tệp câu trả lời + danh sách người chưa trả lời) — chỉ đọc. Hợp đồng chung (planned): hệ thống survey chưa được nêu tên.",
+        "inputs": [
+          {
+            "name": "campaign_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã đợt khảo sát"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_ref",
+            "type": "string"
+          },
+          {
+            "name": "count",
+            "type": "integer"
+          },
+          {
+            "name": "pending",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_responses",
+            "kind": "fetch",
+            "description": "Đọc kết quả một đợt khảo sát qua MCP (ref tệp câu trả lời + danh sách người chưa trả lời) — chỉ đọc. Hợp đồng chung (planned): hệ thống survey chưa được nêu tên.",
+            "params": {
+              "source": "mcp",
+              "server": "survey-tool",
+              "tool": "list_responses",
+              "idempotency": "none",
+              "arguments": {
+                "campaign_id": "${campaign_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:survey-tool.list_responses"
+        }
+      }
+    }
+  ]
+}

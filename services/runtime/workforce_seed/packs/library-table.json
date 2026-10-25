@@ -1,13 +1,14 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.3.0",
+  "pack_version": "1.4.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
     "Contract cases: packs/trials/library-table.json · test: services/tests/test_dwf_s1_library_generic.py.",
     "1.1.0 (factory S1e TD-1971): table_union — stack two tables of the same kind (e.g. the pairwise comparisons of an N-way comparison) into one; contract case packs/trials/library-table.json.",
     "1.2.0 (factory S2a): uploaded_table_intake — the file a person uploads to the run (platform form_upload shape: one upload input, identity concat); template_columns_select — keep and rename columns into a template's column names (transform select, absent column fails loud). Contract cases: packs/trials/library-table.json.",
-    "1.3.0 (factory S2b): ref_table_read — a table an MCP tool wrote into the platform object store and returned as a ref (rows_ref / dataset_ref) → a real table (read_ref op: csv_io reader, platform bucket only, size/row caps, schema check); interval_continuity — per key, sorted date intervals → continuous or the gap list (inclusive/exclusive rule in operations/interval_continuity.py). Contract cases: packs/trials/library-table.json."
+    "1.3.0 (factory S2b): ref_table_read — a table an MCP tool wrote into the platform object store and returned as a ref (rows_ref / dataset_ref) → a real table (read_ref op: csv_io reader, platform bucket only, size/row caps, schema check); interval_continuity — per key, sorted date intervals → continuous or the gap list (inclusive/exclusive rule in operations/interval_continuity.py). Contract cases: packs/trials/library-table.json.",
+    "1.4.0 (factory Wave L, WL-gen): template_columns_select@1.0.1, column_derive@1.0.1 — the SAME definition (op-chain, params, outputs unchanged) published for MORE template phrases: 1.0.1 declares only the alias phrases (provenance.library_keys), so the generator reuses this definition instead of a copy, while 1.0.0 keeps answering its own phrase and every finished pack pinned to it stays byte-identical (a published workflow version is immutable); 1.0.0 unchanged; contract case copied."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -193,6 +194,86 @@
       }
     },
     {
+      "skill_id": "column_derive",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "derivations",
+          "description": "Cột cần tính: {as, expr} (biểu thức an toàn của expr_engine)",
+          "required": true
+        },
+        {
+          "name": "column_formats",
+          "description": "Định dạng ngày của từng cột ngày dạng chữ mà công thức đọc ({} nếu không có)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "column_derive",
+        "name": "Tính cột theo công thức",
+        "skill_type": "transform",
+        "mission": "Thêm cột tính từ các cột có sẵn bằng biểu thức an toàn (vd hạn xử lý = ngày tạo + số giờ SLA).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dữ kiện"
+          },
+          {
+            "name": "derivations",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột cần tính (do lượt dùng khai)"
+          },
+          {
+            "name": "column_formats",
+            "type": "object",
+            "source": "const",
+            "required": true,
+            "description": "Định dạng ngày của cột ngày dạng chữ (không đoán định dạng)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính từng cột theo thứ tự khai; biểu thức lỗi ⇒ dừng, không ghi cột sai.",
+            "params": {
+              "derivations": "${derivations}",
+              "column_formats": "${column_formats}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:trộn nội dung cá",
+          "library_keys": [
+            "transform:trộn nội dung cá"
+          ]
+        }
+      }
+    },
+    {
       "skill_id": "table_union",
       "version": "1.0.0",
       "status": "published",
@@ -370,6 +451,78 @@
         "version": 1,
         "provenance": {
           "library_key": "transform:chuyển đổi sang template"
+        }
+      }
+    },
+    {
+      "skill_id": "template_columns_select",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "columns",
+          "description": "Cột của mẫu theo thứ tự: tên cột nguồn hoặc {field, as}",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "template_columns_select",
+        "name": "Chuyển bảng sang cột của mẫu",
+        "skill_type": "transform",
+        "mission": "Giữ và đổi tên các cột của bảng theo đúng tên cột của mẫu (do lượt dùng khai); cột nguồn không có ⇒ dừng, không đoán.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dữ liệu nguồn"
+          },
+          {
+            "name": "columns",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột của mẫu: {field, as} (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_templated",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "select_columns",
+            "kind": "transform",
+            "input_ref": "rows",
+            "description": "Chỉ giữ cột khai, đúng thứ tự, đổi tên theo mẫu.",
+            "params": {
+              "rules": [
+                {
+                  "type": "select",
+                  "columns": "${columns}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "template_shape",
+            "kind": "invariant",
+            "expect": "Bảng ra có đúng các cột của mẫu, đúng thứ tự, đủ dòng."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:lập ds theo template",
+          "library_keys": [
+            "transform:lập ds theo template"
+          ]
         }
       }
     },

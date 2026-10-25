@@ -65,7 +65,6 @@
   "mcp_servers": [
     {
       "allow_tools": [
-        "add_attachment",
         "jira_add_comment",
         "jira_get_attachment"
       ],
@@ -594,24 +593,11 @@
             ],
             "id": "s04b_get_voucher_state",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:rsa.get_voucher_state"
-                ],
-                "mcp": {
-                  "rsa-ecom": [
-                    "get_voucher_state"
-                  ]
-                },
-                "proposed_skill_id": "sk_rsa_get_voucher_state",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_rsa_get_voucher_state",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4.2",
             "title": "Tra RSAECOM: isPayment (true/false); trạng thái voucher (unused/used) (4.2)",
@@ -621,7 +607,7 @@
             "depends_on": [
               "s04b_get_voucher_state"
             ],
-            "id": "s05a_jira_add_comment",
+            "id": "s05_jira_add_comment",
             "params": {
               "comment_body": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
@@ -630,32 +616,13 @@
               "skill_id": "mcp_jira_confluence_jira_add_comment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5.1",
-            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.1)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5",
+            "title": "Báo: Ảnh chụp kết quả kiểm tra",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05a_jira_add_comment"
-            ],
-            "id": "s05b_add_attachment",
-            "params": {
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5.2",
-            "title": "Báo: Ảnh chụp kết quả kiểm tra (5.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s05b_add_attachment"
+              "s05_jira_add_comment"
             ],
             "id": "s06a_detect",
             "params": {
@@ -1086,24 +1053,11 @@
             ],
             "id": "s02_get_promotion",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:promotion.get_promotion"
-                ],
-                "mcp": {
-                  "promotion": [
-                    "get_promotion"
-                  ]
-                },
-                "proposed_skill_id": "sk_promotion_get_promotion",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "promotion_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_promotion_get_promotion",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#2",
             "title": "Tra Promotion: Cơ cấu KM voucher ORCA – thời gian hiệu lực",
@@ -1410,24 +1364,11 @@
             ],
             "id": "s03_check_order_payment",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:rsa.check_order_payment"
-                ],
-                "mcp": {
-                  "rsa-pharmacy": [
-                    "check_order_payment"
-                  ]
-                },
-                "proposed_skill_id": "sk_rsa_check_order_payment",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_rsa_check_order_payment",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#3",
             "title": "Thực hiện: Thao tác Thanh toán trên đơn; thông báo lỗi",
@@ -1562,24 +1503,11 @@
             ],
             "id": "s03_list_points_history",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:outbound-fsell.list_points_history"
-                ],
-                "mcp": {
-                  "outbound-fsell": [
-                    "list_points_history"
-                  ]
-                },
-                "proposed_skill_id": "sk_outbound_fsell_list_points_history",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_outbound_fsell_list_points_history",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3",
             "title": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
@@ -1714,24 +1642,11 @@
             ],
             "id": "s03_list_points_history",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:outbound-fsell.list_points_history"
-                ],
-                "mcp": {
-                  "outbound-fsell": [
-                    "list_points_history"
-                  ]
-                },
-                "proposed_skill_id": "sk_outbound_fsell_list_points_history",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_outbound_fsell_list_points_history",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#3",
             "title": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
@@ -2083,24 +1998,13 @@
             ],
             "id": "s01b_list_user_actions",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:rsa.list_user_actions"
-                ],
-                "mcp": {
-                  "rsa-by-project": [
-                    "list_user_actions"
-                  ]
-                },
-                "proposed_skill_id": "sk_rsa_list_user_actions",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "from": "TODO_AUTHOR",
+              "order_code": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_rsa_list_user_actions",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.2",
             "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.2)",

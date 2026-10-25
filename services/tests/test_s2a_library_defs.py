@@ -244,14 +244,19 @@ def test_s2a_definitions_are_trialled_and_published_in_both_tenants(db):
         seed_worker_pack(db, pack_id, maintainer_sub=MAINTAINER)
     # S2-H4: row_rule_check@1.1.0 (optional rule-table input) is the current version; the
     # S2a 1.0.0 rows are pinned unchanged.
+    # Wave L (WL-gen, hr IR-1): alias patch versions 1.0.1 of four S2a definitions.
+    newer = {"row_rule_check": "1.1.0", "document_ocr_fields": "1.0.1",
+             "row_duplicate_flag": "1.0.1", "table_report_file": "1.0.1",
+             "template_columns_select": "1.0.1"}
     later = {r["id"] for r in _rows(db) if r["version"] != "1.0.0"}
-    assert later == {library_row_id("row_rule_check", t) for t in TENANTS}
+    assert later == {library_row_id(i, t) for i in newer for t in TENANTS}
     rows = [r for r in _rows(db) if r["version"] == "1.0.0"]
     assert len(rows) == len(S2A_IDS) * len(TENANTS)
     assert {(r["status"], r["visibility"], r["owner_sub"], r["version"],
              "1.0.0" if r["id"] in later else r["current"])
             for r in rows} == {("published", "ho", MAINTAINER, "1.0.0", "1.0.0")}
-    assert {r["current"] for r in _rows(db) if r["id"] in later} == {"1.1.0"}
+    assert {(r["id"].rsplit(".", 1)[0], r["current"]) for r in _rows(db)
+            if r["id"] in later} == set(newer.items())
     by_id: dict[str, set] = {}
     for r in rows:
         by_id.setdefault(r["id"].rsplit(".", 1)[0], set()).add(r["definition_hash"])

@@ -131,6 +131,66 @@
       ]
     },
     {
+      "skill_id": "column_derive",
+      "version": "1.0.1",
+      "params": {
+        "derivations": [
+          {
+            "as": "sla_hours",
+            "expr": "4 if col['priority'] == 'High' else 24"
+          },
+          {
+            "as": "due",
+            "expr": "dt_add(col['created'], hours=col['sla_hours'])"
+          }
+        ],
+        "column_formats": {
+          "created": "yyyy-MM-dd HH:mm:ss"
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "priority": "High",
+            "created": "2026-10-01 08:00:00"
+          },
+          {
+            "ref": "B",
+            "priority": "Low",
+            "created": "2026-10-01 08:00:00"
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "ref": "A",
+            "sla_hours": 4,
+            "due": "2026-10-01T12:00:00"
+          },
+          {
+            "ref": "B",
+            "sla_hours": 24,
+            "due": "2026-10-02T08:00:00"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "derivations": [
+              {
+                "as": "x"
+              }
+            ],
+            "column_formats": {}
+          },
+          "match": "operations/0/params/derivations/0"
+        }
+      ]
+    },
+    {
       "skill_id": "table_union",
       "version": "1.0.0",
       "params": {},
@@ -207,6 +267,53 @@
     {
       "skill_id": "template_columns_select",
       "version": "1.0.0",
+      "params": {
+        "columns": [
+          {
+            "field": "employee_id",
+            "as": "Mã NV"
+          },
+          {
+            "field": "change_type",
+            "as": "Loại biến động"
+          },
+          {
+            "field": "effective_date",
+            "as": "Từ ngày"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "employee_id": "NV-MOCK-0001",
+            "full_name": "Nhân Viên Mẫu Một",
+            "change_type": "new_hire",
+            "effective_date": "2026-10-01"
+          }
+        ]
+      },
+      "expect": {
+        "rows_templated": [
+          {
+            "Mã NV": "NV-MOCK-0001",
+            "Loại biến động": "new_hire",
+            "Từ ngày": "2026-10-01"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "columns": "employee_id"
+          },
+          "match": "operations/0/params/rules/0/columns"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_columns_select",
+      "version": "1.0.1",
       "params": {
         "columns": [
           {

@@ -1,12 +1,13 @@
 {
   "pack_id": "library-inside",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory S2a — HR quick wins): Inside (HR).",
     "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
     "Read only (L0); PII in the answer stays in the workflow (no log, redacted before any model).",
-    "Contract test: services/tests/test_s2a_library_defs.py."
+    "Contract test: services/tests/test_s2a_library_defs.py.",
+    "Factory Wave L (HR H1/H5/H7/H8): + mcp_inside_get_headcount, mcp_inside_get_employee_relations, mcp_inside_get_dependents, mcp_inside_fetch_report, mcp_inside_attach_contract, mcp_inside_import_dependents — contract test services/tests/test_wl_hr_library_defs.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -155,6 +156,426 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:inside.list_employee_changes"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_inside_get_headcount",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "inside",
+      "tools": [
+        "get_headcount"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "org_unit",
+          "description": "Mã đơn vị",
+          "required": true
+        },
+        {
+          "name": "as_of",
+          "description": "Tại ngày (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_inside_get_headcount",
+        "name": "Đọc định biên thực tế của đơn vị",
+        "skill_type": "fetch",
+        "mission": "Đọc số nhân sự thực tế của một đơn vị tại một ngày (tổng + theo chức danh) trên Inside qua MCP — chỉ đọc, số liệu tổng hợp.",
+        "inputs": [
+          {
+            "name": "org_unit",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn vị"
+          },
+          {
+            "name": "as_of",
+            "type": "string",
+            "required": true,
+            "description": "Tại ngày (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "org_unit",
+            "type": "string"
+          },
+          {
+            "name": "headcount",
+            "type": "integer"
+          },
+          {
+            "name": "by_position",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_headcount",
+            "kind": "fetch",
+            "description": "Đọc số nhân sự thực tế của một đơn vị tại một ngày (tổng + theo chức danh) trên Inside qua MCP — chỉ đọc, số liệu tổng hợp.",
+            "params": {
+              "source": "mcp",
+              "server": "inside",
+              "tool": "get_headcount",
+              "idempotency": "none",
+              "arguments": {
+                "org_unit": "${org_unit}",
+                "as_of": "${as_of}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:inside.get_headcount"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_inside_get_employee_relations",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "inside",
+      "tools": [
+        "get_employee_relations"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_id",
+          "description": "Mã nhân viên",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_inside_get_employee_relations",
+        "name": "Đọc quan hệ báo cáo của nhân viên",
+        "skill_type": "fetch",
+        "mission": "Đọc cấp trên, đồng cấp và cấp dưới của một nhân viên trên Inside qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "employee_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "manager",
+            "type": "string"
+          },
+          {
+            "name": "peers",
+            "type": "array"
+          },
+          {
+            "name": "reports",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_employee_relations",
+            "kind": "fetch",
+            "description": "Đọc cấp trên, đồng cấp và cấp dưới của một nhân viên trên Inside qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "inside",
+              "tool": "get_employee_relations",
+              "idempotency": "none",
+              "arguments": {
+                "employee_id": "${employee_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:inside.get_employee_relations"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_inside_get_dependents",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "inside",
+      "tools": [
+        "get_dependents"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_id",
+          "description": "Mã nhân viên",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_inside_get_dependents",
+        "name": "Đọc thông tin con đã khai của nhân viên",
+        "skill_type": "fetch",
+        "mission": "Đọc thông tin con mà nhân viên đã khai trên Inside qua MCP để đối chiếu — chỉ đọc; dữ liệu trẻ em (nhạy cảm) chỉ dùng cho bước đối chiếu, không ghi log, không gửi tới mô hình ngoài.",
+        "inputs": [
+          {
+            "name": "employee_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "children",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_dependents",
+            "kind": "fetch",
+            "description": "Đọc thông tin con mà nhân viên đã khai trên Inside qua MCP để đối chiếu — chỉ đọc; dữ liệu trẻ em (nhạy cảm) chỉ dùng cho bước đối chiếu, không ghi log, không gửi tới mô hình ngoài.",
+            "params": {
+              "source": "mcp",
+              "server": "inside",
+              "tool": "get_dependents",
+              "idempotency": "none",
+              "arguments": {
+                "employee_id": "${employee_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:inside.get_dependents"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_inside_fetch_report",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "inside",
+      "tools": [
+        "fetch_report"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "report_id",
+          "description": "Mã báo cáo Inside",
+          "required": true
+        },
+        {
+          "name": "period",
+          "description": "Kỳ (YYYY-MM)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_inside_fetch_report",
+        "name": "Xuất báo cáo Inside theo kỳ",
+        "skill_type": "fetch",
+        "mission": "Chạy một báo cáo có sẵn của Inside cho một kỳ qua MCP (trả ref tệp dữ liệu) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "report_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã báo cáo Inside"
+          },
+          {
+            "name": "period",
+            "type": "string",
+            "required": true,
+            "description": "Kỳ (YYYY-MM)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dataset_ref",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_fetch_report",
+            "kind": "fetch",
+            "description": "Chạy một báo cáo có sẵn của Inside cho một kỳ qua MCP (trả ref tệp dữ liệu) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "inside",
+              "tool": "fetch_report",
+              "idempotency": "none",
+              "arguments": {
+                "report_id": "${report_id}",
+                "period": "${period}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:inside.fetch_report"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_inside_attach_contract",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "inside",
+      "tools": [
+        "attach_contract"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "employee_id",
+          "description": "Mã nhân viên",
+          "required": true
+        },
+        {
+          "name": "contract_ref",
+          "description": "Ref tệp hợp đồng đã ký",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_inside_attach_contract",
+        "name": "Lưu hợp đồng vào hồ sơ nhân viên",
+        "skill_type": "action",
+        "mission": "Gắn tệp hợp đồng đã ký vào hồ sơ một nhân viên trên Inside qua MCP — ghi, L3: chỉ chạy sau bước duyệt của quy trình; không ghi đè tài liệu có sẵn.",
+        "inputs": [
+          {
+            "name": "employee_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên"
+          },
+          {
+            "name": "contract_ref",
+            "type": "string",
+            "required": true,
+            "description": "Ref tệp hợp đồng đã ký"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "document_id",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_attach_contract",
+            "kind": "tool_call",
+            "description": "Gắn tệp hợp đồng đã ký vào hồ sơ một nhân viên trên Inside qua MCP — ghi, L3: chỉ chạy sau bước duyệt của quy trình; không ghi đè tài liệu có sẵn.",
+            "params": {
+              "server": "inside",
+              "tool": "attach_contract",
+              "idempotency": "run_step",
+              "arguments": {
+                "employee_id": "${employee_id}",
+                "contract_ref": "${contract_ref}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:inside.attach_contract"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_inside_import_dependents",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "inside",
+      "tools": [
+        "import_dependents"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "employee_id",
+          "description": "Mã nhân viên",
+          "required": true
+        },
+        {
+          "name": "records",
+          "description": "Các dòng đã duyệt {full_name, birth_date, relation?}",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_inside_import_dependents",
+        "name": "Nhập thông tin con hợp lệ vào Inside",
+        "skill_type": "action",
+        "mission": "Nhập các dòng thông tin con ĐÃ DUYỆT của một nhân viên vào Inside qua MCP — ghi, L3: chỉ sau bước duyệt; dòng lỗi được trả lại từng dòng kèm lý do, không bỏ qua im lặng.",
+        "inputs": [
+          {
+            "name": "employee_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên"
+          },
+          {
+            "name": "records",
+            "type": "array",
+            "required": true,
+            "description": "Các dòng đã duyệt {full_name, birth_date, relation?}"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "imported",
+            "type": "integer"
+          },
+          {
+            "name": "errors",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_import_dependents",
+            "kind": "tool_call",
+            "description": "Nhập các dòng thông tin con ĐÃ DUYỆT của một nhân viên vào Inside qua MCP — ghi, L3: chỉ sau bước duyệt; dòng lỗi được trả lại từng dòng kèm lý do, không bỏ qua im lặng.",
+            "params": {
+              "server": "inside",
+              "tool": "import_dependents",
+              "idempotency": "run_step",
+              "arguments": {
+                "employee_id": "${employee_id}",
+                "records": "${records}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:inside.import_dependents"
         }
       }
     }

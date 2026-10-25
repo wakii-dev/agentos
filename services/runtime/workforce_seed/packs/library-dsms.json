@@ -1,0 +1,357 @@
+{
+  "pack_id": "library-dsms",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L, configuration/access systems).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_wl_config_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_dsms_get_shop",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms",
+      "tools": [
+        "get_shop"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop (một trong hai: mã shop hoặc pháp nhân)",
+          "required": false
+        },
+        {
+          "name": "legal_entity",
+          "description": "Pháp nhân (một trong hai: mã shop hoặc pháp nhân)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_get_shop",
+        "name": "Đọc thông tin shop trên DSMS",
+        "skill_type": "fetch",
+        "mission": "Đọc thông tin shop (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM, vùng bán hàng, loại shop) trên DSMS qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": false,
+            "description": "Mã shop (một trong hai: mã shop hoặc pháp nhân)"
+          },
+          {
+            "name": "legal_entity",
+            "type": "string",
+            "required": false,
+            "description": "Pháp nhân (một trong hai: mã shop hoặc pháp nhân)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "legal_entity",
+            "type": "string"
+          },
+          {
+            "name": "region",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "address",
+            "type": "string"
+          },
+          {
+            "name": "main_warehouse",
+            "type": "string"
+          },
+          {
+            "name": "sales_zone",
+            "type": "string"
+          },
+          {
+            "name": "tm_account",
+            "type": "string"
+          },
+          {
+            "name": "business_type",
+            "type": "string"
+          },
+          {
+            "name": "shop_type",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_shop",
+            "kind": "fetch",
+            "description": "Đọc thông tin shop (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM, vùng bán hàng, loại shop) trên DSMS qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "dsms",
+              "tool": "get_shop",
+              "idempotency": "none",
+              "arguments": {
+                "shop_code": "${shop_code}",
+                "legal_entity": "${legal_entity}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms.get_shop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_get_region",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms",
+      "tools": [
+        "get_region"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop (một trong hai: mã shop hoặc khu vực)",
+          "required": false
+        },
+        {
+          "name": "region",
+          "description": "Khu vực (một trong hai: mã shop hoặc khu vực)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_get_region",
+        "name": "Đọc khu vực và tỉnh thành trên DSMS",
+        "skill_type": "fetch",
+        "mission": "Đọc khu vực, tỉnh thành của shop và danh sách tỉnh thuộc khu vực trên DSMS qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": false,
+            "description": "Mã shop (một trong hai: mã shop hoặc khu vực)"
+          },
+          {
+            "name": "region",
+            "type": "string",
+            "required": false,
+            "description": "Khu vực (một trong hai: mã shop hoặc khu vực)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "region",
+            "type": "string"
+          },
+          {
+            "name": "province",
+            "type": "string"
+          },
+          {
+            "name": "region_provinces",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_region",
+            "kind": "fetch",
+            "description": "Đọc khu vực, tỉnh thành của shop và danh sách tỉnh thuộc khu vực trên DSMS qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "dsms",
+              "tool": "get_region",
+              "idempotency": "none",
+              "arguments": {
+                "shop_code": "${shop_code}",
+                "region": "${region}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms.get_region"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_create_warehouses",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms",
+      "tools": [
+        "create_warehouses"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop",
+          "required": true
+        },
+        {
+          "name": "connector_code",
+          "description": "Mã kết nối của kho",
+          "required": true
+        },
+        {
+          "name": "sub_warehouses",
+          "description": "Danh sách mã kho con",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_create_warehouses",
+        "name": "Tạo kho hàng của shop trên DSMS",
+        "skill_type": "action",
+        "mission": "Tạo kho hàng và các kho con của một shop trên DSMS qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop"
+          },
+          {
+            "name": "connector_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã kết nối của kho"
+          },
+          {
+            "name": "sub_warehouses",
+            "type": "array",
+            "required": true,
+            "description": "Danh sách mã kho con"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "warehouse_ids",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_create_warehouses",
+            "kind": "tool_call",
+            "description": "Tạo kho hàng và các kho con của một shop trên DSMS qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "dsms",
+              "tool": "create_warehouses",
+              "idempotency": "run_step",
+              "arguments": {
+                "shop_code": "${shop_code}",
+                "connector_code": "${connector_code}",
+                "sub_warehouses": "${sub_warehouses}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms.create_warehouses"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_upsert_shop",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms",
+      "tools": [
+        "upsert_shop"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop",
+          "required": true
+        },
+        {
+          "name": "fields",
+          "description": "Các trường cần ghi (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM, vùng bán hàng, đặc điểm kinh doanh)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_upsert_shop",
+        "name": "Tạo mới hoặc cập nhật shop trên DSMS",
+        "skill_type": "action",
+        "mission": "Tạo mới hoặc cập nhật các trường thông tin của một shop trên DSMS qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop"
+          },
+          {
+            "name": "fields",
+            "type": "object",
+            "required": true,
+            "description": "Các trường cần ghi (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM, vùng bán hàng, đặc điểm kinh doanh)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "shop_id",
+            "type": "string"
+          },
+          {
+            "name": "updated_fields",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_upsert_shop",
+            "kind": "tool_call",
+            "description": "Tạo mới hoặc cập nhật các trường thông tin của một shop trên DSMS qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "dsms",
+              "tool": "upsert_shop",
+              "idempotency": "run_step",
+              "arguments": {
+                "shop_code": "${shop_code}",
+                "fields": "${fields}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms.upsert_shop"
+        }
+      }
+    }
+  ]
+}

@@ -181,6 +181,96 @@
       ]
     },
     {
+      "skill_id": "document_ocr_fields",
+      "version": "1.0.1",
+      "params": {
+        "fields": [
+          {
+            "name": "ho_ten",
+            "type": "string",
+            "instruction": "Họ tên người lao động ghi trên chứng từ"
+          },
+          {
+            "name": "ngay_nghi",
+            "type": "date",
+            "instruction": "Ngày bắt đầu nghỉ ghi trên chứng từ"
+          },
+          {
+            "name": "loai_nghi",
+            "type": "string",
+            "instruction": "Loại nghỉ (ốm, thai sản…) ghi trên chứng từ"
+          }
+        ],
+        "required_fields": [
+          "ho_ten",
+          "ngay_nghi",
+          "loai_nghi"
+        ]
+      },
+      "inputs": {
+        "document": "Giấy chứng nhận nghỉ việc hưởng BHXH (mẫu): Nhân Viên Mẫu Một, nghỉ ốm từ 05/10/2026."
+      },
+      "expect": {
+        "extraction": {
+          "data": {
+            "ho_ten": null,
+            "ngay_nghi": null,
+            "loai_nghi": null
+          },
+          "confidence": {
+            "ho_ten": 0.0,
+            "ngay_nghi": 0.0,
+            "loai_nghi": 0.0
+          },
+          "review": {
+            "min_confidence": 0.95,
+            "required": [
+              "ho_ten",
+              "ngay_nghi",
+              "loai_nghi"
+            ],
+            "below": [
+              "ho_ten",
+              "ngay_nghi",
+              "loai_nghi"
+            ],
+            "route": "human"
+          }
+        }
+      },
+      "simulated": [
+        "read_fields"
+      ],
+      "refuse": [
+        {
+          "params": {
+            "fields": [
+              {
+                "name": "ho_ten",
+                "type": "string",
+                "instruction": "x"
+              }
+            ],
+            "required_fields": "ho_ten"
+          },
+          "match": "operations/0/params/review/required"
+        },
+        {
+          "params": {
+            "fields": [
+              {
+                "name": "ho_ten",
+                "type": "string",
+                "instruction": "x"
+              }
+            ],
+            "required_fields": []
+          },
+          "match": "operations/0/params/review/required"
+        }
+      ]
+    },
+    {
       "skill_id": "document_text_extract",
       "version": "1.0.0",
       "params": {},

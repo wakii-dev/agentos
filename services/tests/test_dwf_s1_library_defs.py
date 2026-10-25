@@ -114,9 +114,24 @@ S2A_PACKS = ("library-inside", "library-payroll", "library-report")
 S2C_PACKS = ("library-long-chill",)
 
 
-def test_the_library_directory_is_t0c_plus_stage1():
-    assert {p.stem for p in PACK_DIR.glob("library-*.json")} == \
-        set(T0C_PACKS) | set(S1_DEFS) | set(S1C_PACKS) | set(S2A_PACKS) | set(S2C_PACKS)
+#: Library packs added by factory Wave L (one per server + the generic HR pack), per slice:
+#: WL-config, WL-orders, WL-hr (handoffs digital-worker-factory-wave-l-*.md).
+WL_CONFIG_PACKS = ("library-cms", "library-doc-library", "library-dsms", "library-epayment",
+                   "library-mrp", "library-outside", "library-uservices")
+WL_ORDERS_PACKS = ("library-ar", "library-omni", "library-outbound-fsell", "library-pim",
+                   "library-pos")
+WL_HR_PACKS = ("library-bapp", "library-econtract", "library-eho", "library-hr",
+               "library-sharepoint", "library-survey-tool")
+WAVE_L_PACKS = WL_CONFIG_PACKS + WL_ORDERS_PACKS + WL_HR_PACKS
+
+
+def test_the_library_directory_includes_t0c_stage1_and_wave_l():
+    """Every shipped stage keeps its packs (a later wave may add more: ⊇, not ==)."""
+    shipped = {p.stem for p in PACK_DIR.glob("library-*.json")}
+    expected = (set(T0C_PACKS) | set(S1_DEFS) | set(S1C_PACKS) | set(S2A_PACKS)
+                | set(S2C_PACKS) | set(WAVE_L_PACKS))
+    assert len(WAVE_L_PACKS) == len(set(WAVE_L_PACKS)) == 18
+    assert expected <= shipped, sorted(expected - shipped)
 
 
 def test_every_stage1_definition_is_generic_and_declares_its_keys():

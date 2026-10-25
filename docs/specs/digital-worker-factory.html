@@ -456,7 +456,28 @@
       <li>Ngưỡng golden mặc định (R-8) và câu intent tối thiểu (R-7) do M đề xuất, B có thể đổi theo workflow trong pack.</li>
       <li>Ticket poll là workflow + bảng cursor, không phải engine trigger mới (ít đường nhất).</li>
       <li>"RSA" không rõ chuỗi trong template → server chọn theo project của ticket (bảng ánh xạ project → server là dữ liệu của pack W1).</li>
+      <li><b>Wave L (WL-gen, 2026-10-25, orchestrator theo uỷ quyền của B):</b>
+        <ul>
+          <li><b>OQ-WLhr-2</b>: HR-05 "Hướng dẫn CBNV dùng kênh tự phục vụ" là câu trả lời trên bề mặt hội thoại có sẵn <code>kb_chat</code> (guard vào/ra, §4.5) — <b>không có skill mới</b>. Generator (config <code>platform_rows.surface_systems</code>) không sinh bước cho dòng đó; workflow không còn bước nào thì không sinh (HR-05 rời pack H7, báo cáo ánh xạ ghi lý do).</li>
+          <li><b>OQ-WLhr-3</b>: luật "hỗ trợ ≤ 5 ngày rồi về lại" = định nghĩa chung <code>short_return_flag@1.0.0</code> (<code>library-hr</code> 1.1.0) với <b>tham số định nghĩa <code>max_days</code> mặc định 5</b> — lượt dùng (quản trị) đổi được; báo cáo nguồn phải có cột số ngày + cờ về lại (không dựng lại chuỗi A→B→A từ dòng chuyển thô). Generator (config <code>short_return</code>) đặt nó ngay sau phần giữ dòng của <code>rule_partition</code>.</li>
+          <li>Dòng có binding đã duyệt <code>no_step</code> (chỉ điều hướng / trùng bước kết quả cuối) ⇒ không sinh bước, ghi lý do của người duyệt vào báo cáo (đóng config IR-1); dòng <code>dataset_source/sink</code> hoặc đọc trên kênh nền tảng (pool ứng viên) ⇒ bước activity <code>dataset_read</code> / <code>dataset_store</code> của nền tảng (đóng hr IR-2).</li>
+          <li>Khoá alias (hr IR-1) = <b>phiên bản patch mới</b> (1.0.1) của định nghĩa có sẵn, chỉ khai cụm mới; 1.0.0 giữ nguyên và vẫn trả lời cụm cũ ⇒ pack đã hoàn thiện (W1/H4/H6) không đổi byte (version workflow đã publish là bất biến).</li>
+          <li>Lint <code>sensitive_attribute</code> (hr IR-5): lượt dùng <code>criteria_evidence_score</code> không được nêu thuộc tính nhạy cảm (giới tính, tuổi, năm sinh, dân tộc, tôn giáo, hôn nhân, mang thai, sức khoẻ, quê quán, ảnh) trong cột bằng chứng / tiêu chí; danh sách là dữ liệu <code>scripts/_pack_lint_sensitive.json</code>.</li>
+        </ul>
+      </li>
     </ul>
+    <h3>Quyết định của owner (B)</h3>
+    <ul>
+      <li><b>OQ-WLhr-1 — 2026-10-25, B: khoipd</b>: FRT <b>không có hệ thống khảo sát</b>. Khảo sát sẽ là <b>sub-system tương lai của chính AgentOS</b>. Giữ nguyên hợp đồng chung <code>survey-tool.list_responses</code> + pack <code>library-survey-tool</code>; catalog ghi provider <code>AgentOS (planned sub-system)</code> (<code>dwf_catalog.PROVIDERS</code>), <b>không</b> đưa vào yêu cầu MCP gửi team ngoài (danh sách "Không làm đợt này" / tương lai). Dòng cần nó (HR-06#8) vẫn "cần skill mới", lý do "chờ sub-system khảo sát của AgentOS" (config <code>platform_rows.pending_channels</code>).</li>
+    </ul>
+    <h3>Thứ tự nạp thư viện lên CI (T-14) — mỗi pack: <code>seed --owner-sub</code> → <code>maintainer_cli trial</code> → <code>seed --maintainer-sub</code></h3>
+    <ol>
+      <li>Thư viện chung đã có (S1e): <code>library-rules</code> 1.3.0, <code>library-reconcile</code> 1.1.0 → nay <b>1.3.0</b>, <code>library-table</code> 1.1.0 → nay <b>1.4.0</b>; rồi <code>library-text</code> <b>1.3.0</b>, <code>library-report</code> <b>1.1.0</b> (alias 1.0.1, Wave L).</li>
+      <li>Wave L — WL-config: <code>library-epayment</code>, <code>library-uservices</code>, <code>library-dsms</code>, <code>library-doc-library</code>, <code>library-outside</code>, <code>library-mrp</code>, <code>library-cms</code> (1.0.0), <code>library-jira-confluence</code> <b>1.3.0</b>.</li>
+      <li>Wave L — WL-orders: <code>library-rsa</code> <b>1.1.0</b>, <code>library-promotion</code> <b>1.1.0</b>, <code>library-outbound-fsell</code>, <code>library-omni</code>, <code>library-pos</code>, <code>library-pim</code>, <code>library-ar</code> (1.0.0).</li>
+      <li>Wave L — WL-hr: <code>library-sharepoint</code>, <code>library-bapp</code>, <code>library-econtract</code>, <code>library-eho</code>, <code>library-survey-tool</code> (1.0.0, planned — không có server thật), <code>library-inside</code> <b>1.1.0</b>, <code>library-long-chill</code> <b>1.1.0</b>, <code>library-hr</code> <b>1.1.0</b>.</li>
+      <li>Sau cùng: pack worker đã hoàn thiện (W1, W3, W6, W7, H4, H6 — không đổi trong Wave L); chạy lại <code>pack_from_template.py --finish</code> trước khi nạp pack worker mới.</li>
+    </ol>
   </section>
 
   <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
@@ -531,6 +552,9 @@
       <tr><td>OQ-6</td><td>Bộ ticket đã đóng làm golden pilot AMS (20–30 / use case, AMS-50): chọn ticket nào, ẩn danh thế nào? Giữ ngưỡng mặc định R-8?</td><td>Chặn T-10..T-13</td><td>—</td></tr>
       <tr><td>OQ-7</td><td>Hạn lưu ảnh chứng từ HR (đề xuất ≤ 30 ngày) và người ký DPIA NĐ 13.</td><td>✅ Đã chốt: ảnh OCR <b>30 ngày mặc định</b> (<code>workflow.ocr.retention_days</code>, job xoá hằng ngày); người ký DPIA = khoipd (theo B 2026-10-25). DPIA: <code>docs/governance/dpia/hr-pilot-2026-10.md</code> — dữ liệu thật chỉ khi đạt §9 (C-1..C-6).</td><td>2026-10-25</td></tr>
       <tr><td>OQ-4</td><td>Thông tin hệ thống thật (base URL, auth, API docs, tài khoản, rate limit, độ nhạy): checklist ở <code>mcp-enabler</code> OQ-1.</td><td>B cung cấp sau; mock tới khi có</td><td>2026-10-24</td></tr>
+      <tr><td>OQ-WLhr-1</td><td>Hệ thống khảo sát HR-06#7/#8?</td><td>✅ B (khoipd): FRT không có — sub-system tương lai của AgentOS; giữ hợp đồng chung, không gửi team ngoài (§Design "Quyết định của owner")</td><td>2026-10-25</td></tr>
+      <tr><td>OQ-WLhr-2</td><td>HR-05 là trả lời KB chat hay workflow?</td><td>✅ Orchestrator (uỷ quyền B): KB chat (<code>kb_chat</code>), không skill mới</td><td>2026-10-25</td></tr>
+      <tr><td>OQ-WLhr-3</td><td>Luật "hỗ trợ ≤ 5 ngày rồi về lại" HR-13?</td><td>✅ Orchestrator (uỷ quyền B): tham số định nghĩa <code>max_days</code> mặc định 5 (<code>short_return_flag</code>)</td><td>2026-10-25</td></tr>
       <tr><td>OQ-3</td><td>H8 (báo cáo Dược) chỉ bật ở <code>long_chau</code>?</td><td>—</td><td>—</td></tr>
       <tr><td>OQ-8</td><td>Cổng TCQG: hệ thống ngoài (Cowork extension) hay đọc qua tích hợp của RSA Vaccine? (= <code>mcp-enabler</code> OQ-6)</td><td>—</td><td>—</td></tr>
       <tr><td>OQ-9</td><td>Web/App FPTShop (tái hiện lỗi UI như khách): Cowork extension như đề xuất, hay có API nội bộ? (= <code>mcp-enabler</code> OQ-6)</td><td>—</td><td>—</td></tr>

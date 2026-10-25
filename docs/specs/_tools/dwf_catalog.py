@@ -237,7 +237,19 @@ SERVERS += [
     ("data-warehouse", "Nguồn dữ liệu chuỗi (xuất data ICT/Vaccine/Nhà thuốc; tên chưa nêu)", "cả hai", "client_credentials chỉ đọc, sau duyệt", [
         ("export_by_template", R, "L3 (PII)", "chain, template_ref, period, approval_ref", "file_ref (MinIO), signed_link (hết hạn), row_count"),
     ]),
+    # PLANNED (factory Wave L). B 2026-10-25 (OQ-WLhr-1): FRT has NO survey system — the
+    # survey becomes a future AgentOS sub-system of our own, which will serve this generic
+    # survey-result contract. Provider = AgentOS (PROVIDERS): NOT an external team's MCP
+    # endpoint (the MCP requirements for external teams leave it out, future list).
+    ("survey-tool", "Khảo sát AgentOS (sub-system dự kiến của AgentOS — hợp đồng chung, planned)", "cả hai (HR = HO dùng chung)", "user", [
+        ("list_responses", R, "L0 (PII)", "campaign_id, since?", "rows_ref (MinIO; người đánh giá × người được đánh giá × câu hỏi × điểm), count, pending[{respondent_id, ratee_id}]"),
+    ]),
 ]
+#: Servers whose contract is designed ahead of a named system (not bound in the template yet).
+PLANNED_SERVERS = frozenset({"survey-tool"})
+#: Owner/provider of a server when it is NOT an external team (default: the system's team).
+#: An AgentOS-provided server is never asked of an external team (MCP requirements list).
+PROVIDERS = {"survey-tool": "AgentOS (planned sub-system)"}
 SERVER_INDEX = {s[0]: s for s in SERVERS}
 
 # External systems -> Cowork browser extension (record/replay on the user's machine).
@@ -287,6 +299,11 @@ def bind(skill: dict) -> dict[str, list[str]]:
     if row["skill"] != skill["skill"]:
         sys.exit(f"{BINDINGS.name}: {key} skill text changed in the template — re-review the binding")
     return row["tools"]
+
+
+def reviewed(skill: dict) -> dict | None:
+    """The reviewed binding row of a skill row (``bind`` checks it first), else ``None``."""
+    return _rows().get(f"{skill['wf']}#{skill['tt']}")
 
 
 def check_coverage(skills: list[dict]) -> None:

@@ -15,6 +15,19 @@ So a row is covered by consecutive PARTS, each one step:
 Cover rule (deterministic): the row's whole key set if one definition answers it, else
 greedily the definition with the most keys inside what is left (``match``'s own pick),
 notify keys first taken out. Parts keep the row's key order (by each part's first key).
+
+Platform rows (Wave L, config ``platform_rows``), decided BEFORE the cover and only for a
+row that calls no MCP tool and that no library definition answers:
+
+* **dropped** — the reviewed binding says ``no_step`` (the reviewer found no work for the
+  platform: navigation only, or a duplicate of the workflow's final result step), or the
+  row's system + type is a conversational surface (``surface_systems``: answered there,
+  guarded, never a workflow step): no step, the row and the reason go to the mapping
+  report (never a silent drop); a workflow left with no step is not generated;
+* **platform** — a row of an activity-backed skill type (``activity_types``), or a row of a
+  mapped type on a platform channel (``channel_types``: channel -> {row type: skill type}),
+  becomes the platform's own activity step (``activity_graph.ACTIVITY_BY_SKILL_TYPE`` — the
+  dataset store/read the composer emits), its config keys ``TODO_AUTHOR`` for the author.
 """
 from __future__ import annotations
 
@@ -23,6 +36,8 @@ from services.runtime.ai.activity_graph import ACTIVITY_BY_SKILL_TYPE
 
 NOTIFY = "notify"
 NOTIFY_ACTIVITY = ACTIVITY_BY_SKILL_TYPE["notify"]
+DROPPED, PLATFORM = "dropped", "platform"
+PLATFORM_ROWS = "platform_rows"
 
 
 def notify_channel(key: str, channels: dict, error: type[Exception]) -> str | None:
@@ -76,4 +91,63 @@ def part_ids(tt: int, n_parts: int) -> list[tuple[str, str]]:
     return [(f"s{tt:02d}{chr(97 + i)}", f"{tt}.{i + 1}") for i in range(n_parts)]
 
 
-__all__ = ["NOTIFY", "NOTIFY_ACTIVITY", "cover", "notify_channel", "notify_step", "part_ids"]
+def platform_row(row: dict, reviewed: dict | None, channels: list, answered: bool,
+                 cfg: dict, error: type[Exception]) -> tuple[str, str] | None:
+    """``(DROPPED, reason)`` / ``(PLATFORM, skill type)`` for a row the platform handles
+    itself (module docstring), else ``None``. ``channels``: the row system's
+    ``[(channel, kind)]``; ``answered``: a library definition answers the row's keys."""
+    rule = cfg.get(PLATFORM_ROWS) or {}
+    if reviewed and reviewed.get(rule.get("no_step_field") or "no_step"):
+        if reviewed.get("tools") or not str(reviewed.get("note") or "").strip():
+            raise error(f"{row['wf']}#{row['tt']}: a no_step binding needs tools = {{}} and "
+                        "the reviewer's note")
+        return DROPPED, " ".join(str(reviewed["note"]).split())
+    if answered or (reviewed and reviewed.get("tools")):
+        return None
+    surface = ((rule.get("surface_systems") or {}).get(row["system"]) or {}).get(row["type"])
+    if surface:
+        return DROPPED, (f"trả lời trên bề mặt hội thoại {surface} (guard vào/ra, có trích "
+                         "dẫn) — không phải bước workflow")
+    kind = row["type"] if row["type"] in (rule.get("activity_types") or ()) else None
+    for channel, _ in channels:
+        kind = kind or ((rule.get("channel_types") or {}).get(channel) or {}).get(row["type"])
+    if kind is None:
+        return None
+    if kind not in ACTIVITY_BY_SKILL_TYPE or kind == NOTIFY:
+        raise error(f"config {PLATFORM_ROWS}: {kind!r} is not a platform activity skill type "
+                    f"({sorted(set(ACTIVITY_BY_SKILL_TYPE) - {NOTIFY})})")
+    return PLATFORM, kind
+
+
+def platform_steps(row: dict, catalog, answered: bool, cfg: dict, prev: str | None,
+                   src: str, rec0: dict, error: type[Exception], marker: str) -> list | None:
+    """``[(step, mapping record)]`` of a platform row (``[]`` when dropped), else ``None``
+    — the row goes through the cover. ``catalog``: ``dwf_catalog`` (reviewed binding +
+    the system's channels)."""
+    channels = catalog.SYSTEM_MAP.get(row["system"], [])
+    found = platform_row(row, catalog.reviewed(row), channels, answered, cfg, error)
+    if found is None:
+        # a row on a channel still waiting for its system keeps the reason in its records
+        pending = (cfg.get(PLATFORM_ROWS) or {}).get("pending_channels") or {}
+        reasons = [pending[ch] for ch, _ in channels if ch in pending]
+        if reasons:
+            rec0["pending"] = "; ".join(reasons)
+        return None
+    status, what = found
+    tt = int(row["tt"])
+    rec = {**rec0, "keys": rec0["row_keys"], "part": None, "status": status, "ref": None,
+           "uncovered": [], "servers": {}, "reason": what if status == DROPPED else None}
+    if status == DROPPED:
+        rec["dropped"] = True
+        return [(None, rec)]
+    shape = ((cfg.get(PLATFORM_ROWS) or {}).get("activity_config") or {}).get(what) or {}
+    step = {"title": row["skill"], "depends_on": [prev] if prev else [],
+            "source_ref": f"{src}#{tt}", "id": f"s{tt:02d}_{what}", "type": "activity",
+            "activity": ACTIVITY_BY_SKILL_TYPE[what],
+            "inputs": {k: marker for k in shape.get("inputs") or []},
+            "config": {k: marker for k in shape.get("config") or []}}
+    return [(step, {**rec, "skill_type": what})]
+
+
+__all__ = ["DROPPED", "NOTIFY", "NOTIFY_ACTIVITY", "PLATFORM", "cover", "notify_channel",
+           "notify_step", "part_ids", "platform_row", "platform_steps"]

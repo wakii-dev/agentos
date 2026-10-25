@@ -1,13 +1,14 @@
 {
   "pack_id": "library-jira-confluence",
-  "pack_version": "1.2.0",
+  "pack_version": "1.3.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory T-0c).",
     "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
     "Contract test: services/tests/test_dwf_library_defs.py.",
     "1.1.0: definitions added by factory Stage 1 (AMS pilot); contract test: services/tests/test_dwf_s1_library_mcp.py.",
-    "1.2.0: mcp_jira_confluence_jira_create_issue@1.1.0 — optional `labels` (S1c I-1: an absent optional parameter is left out of the call); 1.0.0 kept for existing pins."
+    "1.2.0: mcp_jira_confluence_jira_create_issue@1.1.0 — optional `labels` (S1c I-1: an absent optional parameter is left out of the call); 1.0.0 kept for existing pins.",
+    "1.3.0: get_user_access, grant_user_access, update_page added by factory Wave L (configuration/access systems); contract test: services/tests/test_wl_config_library_defs.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -798,6 +799,273 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira-confluence.jira_create_issue"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_get_user_access",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "get_user_access"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Tên đăng nhập",
+          "required": true
+        },
+        {
+          "name": "project_key",
+          "description": "Mã dự án Jira (một trong hai: dự án Jira hoặc không gian Confluence)",
+          "required": false
+        },
+        {
+          "name": "space_key",
+          "description": "Mã không gian Confluence (một trong hai: dự án Jira hoặc không gian Confluence)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_get_user_access",
+        "name": "Đọc quyền người dùng trên Jira/Confluence",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái tài khoản, lần đăng nhập đầu và các nhóm quyền của người dùng trên Jira (theo dự án) hoặc Confluence (theo không gian) qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Tên đăng nhập"
+          },
+          {
+            "name": "project_key",
+            "type": "string",
+            "required": false,
+            "description": "Mã dự án Jira (một trong hai: dự án Jira hoặc không gian Confluence)"
+          },
+          {
+            "name": "space_key",
+            "type": "string",
+            "required": false,
+            "description": "Mã không gian Confluence (một trong hai: dự án Jira hoặc không gian Confluence)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "system",
+            "type": "string"
+          },
+          {
+            "name": "account_status",
+            "type": "string"
+          },
+          {
+            "name": "groups",
+            "type": "array"
+          },
+          {
+            "name": "first_login_at",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_user_access",
+            "kind": "fetch",
+            "description": "Đọc trạng thái tài khoản, lần đăng nhập đầu và các nhóm quyền của người dùng trên Jira (theo dự án) hoặc Confluence (theo không gian) qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "jira-confluence",
+              "tool": "get_user_access",
+              "idempotency": "none",
+              "arguments": {
+                "username": "${username}",
+                "project_key": "${project_key}",
+                "space_key": "${space_key}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.get_user_access"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_grant_user_access",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "grant_user_access"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Tên đăng nhập",
+          "required": true
+        },
+        {
+          "name": "group",
+          "description": "Tên nhóm quyền",
+          "required": true
+        },
+        {
+          "name": "project_key",
+          "description": "Mã dự án Jira (một trong hai: dự án Jira hoặc không gian Confluence)",
+          "required": false
+        },
+        {
+          "name": "space_key",
+          "description": "Mã không gian Confluence (một trong hai: dự án Jira hoặc không gian Confluence)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_grant_user_access",
+        "name": "Thêm người dùng vào nhóm quyền Jira/Confluence",
+        "skill_type": "action",
+        "mission": "Thêm người dùng vào một nhóm quyền của dự án Jira hoặc không gian Confluence qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Tên đăng nhập"
+          },
+          {
+            "name": "group",
+            "type": "string",
+            "required": true,
+            "description": "Tên nhóm quyền"
+          },
+          {
+            "name": "project_key",
+            "type": "string",
+            "required": false,
+            "description": "Mã dự án Jira (một trong hai: dự án Jira hoặc không gian Confluence)"
+          },
+          {
+            "name": "space_key",
+            "type": "string",
+            "required": false,
+            "description": "Mã không gian Confluence (một trong hai: dự án Jira hoặc không gian Confluence)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "granted",
+            "type": "boolean"
+          },
+          {
+            "name": "audit_ref",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_grant_user_access",
+            "kind": "tool_call",
+            "description": "Thêm người dùng vào một nhóm quyền của dự án Jira hoặc không gian Confluence qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-confluence",
+              "tool": "grant_user_access",
+              "idempotency": "run_step",
+              "arguments": {
+                "username": "${username}",
+                "group": "${group}",
+                "project_key": "${project_key}",
+                "space_key": "${space_key}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.grant_user_access"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_confluence_update_page",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "update_page"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "page_id",
+          "description": "ID trang Confluence",
+          "required": true
+        },
+        {
+          "name": "body_ref",
+          "description": "Link tệp nội dung trong kho artifact AgentOS",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_confluence_update_page",
+        "name": "Cập nhật nội dung trang Confluence",
+        "skill_type": "action",
+        "mission": "Thay nội dung một trang Confluence bằng tệp nội dung trong kho artifact AgentOS qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "page_id",
+            "type": "string",
+            "required": true,
+            "description": "ID trang Confluence"
+          },
+          {
+            "name": "body_ref",
+            "type": "string",
+            "required": true,
+            "description": "Link tệp nội dung trong kho artifact AgentOS"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "page_id",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_update_page",
+            "kind": "tool_call",
+            "description": "Thay nội dung một trang Confluence bằng tệp nội dung trong kho artifact AgentOS qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-confluence",
+              "tool": "update_page",
+              "idempotency": "run_step",
+              "arguments": {
+                "page_id": "${page_id}",
+                "body_ref": "${body_ref}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-confluence.update_page"
         }
       }
     }

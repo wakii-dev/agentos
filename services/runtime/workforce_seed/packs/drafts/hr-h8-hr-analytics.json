@@ -64,24 +64,12 @@
             "depends_on": [],
             "id": "s01_fetch_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:inside.fetch_report"
-                ],
-                "mcp": {
-                  "inside": [
-                    "fetch_report"
-                  ]
-                },
-                "proposed_skill_id": "sk_inside_fetch_report",
-                "skill_type": "dataset_source",
-                "token_strategy": "skill_owner_secret"
-              }
+              "period": "TODO_AUTHOR",
+              "report_id": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_inside_fetch_report",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#1",
             "title": "Lấy dữ liệu luân chuyển gốc",
@@ -91,45 +79,69 @@
             "depends_on": [
               "s01_fetch_report"
             ],
-            "id": "s02_transform",
+            "id": "s02a_read_rows",
+            "inputs": {
+              "ref": "${s01_fetch_report.dataset_ref}"
+            },
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "transform:lọc theo rule"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_transform_cd47b592",
-                "skill_type": "transform"
-              }
+              "columns": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "ref_table_read",
+              "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#2",
-            "title": "Lọc theo rule (bỏ báo hồng, bỏ hỗ trợ ≤5 ngày)",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#2.1",
+            "title": "Lọc theo rule (bỏ báo hồng, bỏ hỗ trợ ≤5 ngày) (2.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_transform"
+              "s02a_read_rows"
+            ],
+            "id": "s02b_transform",
+            "params": {
+              "checks": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#2.2",
+            "title": "Lọc theo rule (bỏ báo hồng, bỏ hỗ trợ ≤5 ngày) (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_transform"
+            ],
+            "id": "s02c_short_return",
+            "inputs": {
+              "rows": "${s02b_transform.unmatched}"
+            },
+            "params": {
+              "returned_column": "TODO_AUTHOR",
+              "stay_days_column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "short_return_flag",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#2.3",
+            "title": "Lọc theo rule (bỏ báo hồng, bỏ hỗ trợ ≤5 ngày) (2.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_short_return"
             ],
             "id": "s03_transform",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "transform:tính tần suất, tỷ"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_transform_38f29044",
-                "skill_type": "transform"
-              }
+              "denominator_field": "TODO_AUTHOR",
+              "group_by": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "grouped_rate",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#3",
             "title": "Tính tần suất, tỷ lệ, thâm niên <6 tháng",
@@ -141,47 +153,36 @@
             ],
             "id": "s04_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "report:báo cáo luân chuyển"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_report_9c493647",
-                "skill_type": "report"
-              }
+              "aggregations": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "group_by": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "grouped_summary_report",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#4",
             "title": "Báo cáo luân chuyển theo vùng/chức danh/thâm niên",
             "type": "ai_generated"
           },
           {
+            "activity": "dataset_store",
+            "config": {
+              "business_date_field": "TODO_AUTHOR",
+              "coverage_mode": "TODO_AUTHOR",
+              "date_format": "TODO_AUTHOR",
+              "natural_key": "TODO_AUTHOR"
+            },
             "depends_on": [
               "s04_report"
             ],
             "id": "s05_dataset_sink",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "dataset_sink:xuất ds luân chuyển"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_dataset_sink_936d269c",
-                "skill_type": "dataset_sink"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+            "inputs": {
+              "rows": "TODO_AUTHOR"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#5",
             "title": "Xuất DS luân chuyển chi tiết",
-            "type": "ai_generated"
+            "type": "activity"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -244,19 +245,11 @@
             ],
             "id": "s02_detect",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "detect:phân loại lý do"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_detect_c6cc0bf1",
-                "skill_type": "detect"
-              }
+              "checks": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-14#2",
             "title": "Phân loại lý do nghỉ việc theo bảng nhóm",
@@ -283,19 +276,13 @@
             ],
             "id": "s04_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "report:báo cáo nghỉ việc"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_report_65326631",
-                "skill_type": "report"
-              }
+              "aggregations": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
+              "group_by": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "grouped_summary_report",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-14#4",
             "title": "Báo cáo nghỉ việc + nhóm lý do",

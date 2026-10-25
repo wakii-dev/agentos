@@ -44,6 +44,9 @@ the config tables only (rules §3.2 — no use case, no team in code):
   the reader part in between (``materialise.<kind>.definition``), its input bound to the
   ref; the consumer's single input of that kind (or ``materialise.consumer_inputs``) is
   bound to the reader's output. The next part may sit in the next row;
+* **short return** (Wave L, OQ-WLhr-3) — a row whose own text asks to leave out short stays
+  that came back (config ``short_return.text_words``) gets ``short_return.definition`` after
+  its part that outputs ``source_output`` (the kept rows), input bound to it;
 * **continuity** (S2b, OQ-S2a-2) — a comparison row whose step condition asks whether
   date ranges are continuous (config ``continuity.condition_words``: "đứt quãng" …) gets
   the interval-continuity part (``continuity.definition``) after its table source;
@@ -73,6 +76,7 @@ TODO_AUTHOR = "TODO_AUTHOR"
 COMPARE, ROUTE, HANDBACK = "compare", "route", "handback"
 UNION, DUPLICATES, CONCLUSION = "union", "duplicates", "conclusion"
 MATERIALISE, CONTINUITY = "materialise", "continuity"
+SHORT_RETURN = "short_return"
 FOLD, FOLD_TARGET = "fold", "fold_target"
 FOLD_SECTION = "report_fold"
 FINDINGS, CODE_MAP = "findings", "code_map"
@@ -281,6 +285,15 @@ def asks_continuity(flow: Flow, row: dict) -> bool:
     return any(_norm(w) in condition for w in spec.get("condition_words") or [])
 
 
+def asks_short_return(flow: Flow, row: dict) -> bool:
+    """Wave L (OQ-WLhr-3): a row whose own text asks to leave out short stays that came
+    back (config ``short_return.text_words``) gets the short-return part after it."""
+    spec = flow.section(SHORT_RETURN)
+    if not spec or row["type"] not in set(spec.get("row_types") or []):
+        return False
+    return any(_norm(w) in _norm(row["skill"]) for w in spec.get("text_words") or [])
+
+
 def asks_code_map(flow: Flow, row: dict) -> bool:
     """S2c: a comparison row whose Bước condition asks "is the category right?" (config)."""
     spec = flow.section(CODE_MAP)
@@ -417,6 +430,7 @@ def route_binding(flow: Flow, route_step_id: str) -> str:
 
 
 __all__ = ["CODE_MAP", "COMPARE", "CONCLUSION", "CONTINUITY", "DUPLICATES", "FINDINGS",
+           "SHORT_RETURN", "asks_short_return",
            "FOLD", "FOLD_SECTION", "FOLD_TARGET", "asks_code_map", "finding_filter",
            "needs_finding_filter", "with_audience_key", "MATERIALISE", "finding_output", "fold_inputs", "is_report",
            "asks_continuity", "consumer_input", "consumes", "data_inputs", "ref_output", "conclusion_table", "conclusion_table_name", "Flow", "HANDBACK", "ROUTE", "TODO_AUTHOR", "UNION",

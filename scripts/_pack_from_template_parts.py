@@ -7,7 +7,8 @@ with no named target (G-g), the comparison part after the read phase (W3 G-2) or
 a comparison row's own read (S2a) and the
 hand-back handoff of a row naming a workflow (G-f), plus (S1e) the N-way comparison
 (pairwise totals + unions) and the duplicate-count part of a "double?" read row, plus (S2b)
-the interval-continuity part of a "continuous?" comparison row and, last, the ref reader
+the interval-continuity part of a "continuous?" comparison row, (Wave L) the short-return
+part of a row leaving out short stays that came back and, last, the ref reader
 between an MCP read that returns an object-store ref and the data part needing it (which
 may be the first part of the NEXT row: ``wf_ctx["pending_ref"]``), and (S2-H4) the union
 parts folding the workflow's findings before a report part. ``fill`` then writes the params a
@@ -86,6 +87,14 @@ def extend(parts: list, row: dict, flow: FLOW.Flow, wf_ctx: dict, library: list,
             spec = flow.section(FLOW.CONTINUITY)
             out.insert(at + 1, (mapped, _definition(library, spec["definition"], error), [],
                                 (FLOW.CONTINUITY, None)))
+    # Wave L: "leave out short stays that came back" — after the part keeping the rows
+    if FLOW.asks_short_return(flow, row):
+        spec = flow.section(FLOW.SHORT_RETURN)
+        at = max((i for i, p in enumerate(out) if p[3] is None and p[1] is not None
+                  and spec["source_output"] in p[1].outputs), default=None)
+        if at is not None:
+            out.insert(at + 1, (mapped, _definition(library, spec["definition"], error), [],
+                                (FLOW.SHORT_RETURN, spec["source_output"])))
     # S2c: "is the category right?" — the code lookup right before the row's comparison
     if FLOW.asks_code_map(flow, row):
         at = next((i for i, p in enumerate(out)
@@ -239,6 +248,9 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
         spec = flow.section(FLOW.FOLD_SECTION)
         step["inputs"] = {spec.get("report_input") or "rows":
                           f"${{{wf_ctx['folds'][-1]}.{spec.get('output') or 'rows'}}}"}
+    elif kind == FLOW.SHORT_RETURN:  # the part right before it keeps the rows (``arg``)
+        step["inputs"] = {flow.section(FLOW.SHORT_RETURN)["input"]:
+                          f"${{{step['depends_on'][0]}.{arg}}}"}
     elif kind == FLOW.CONTINUITY and wf_ctx.get("last_table"):
         step["inputs"] = {flow.section(FLOW.CONTINUITY)["input"]: wf_ctx["last_table"]}
 

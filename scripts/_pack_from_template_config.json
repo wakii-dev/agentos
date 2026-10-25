@@ -18,7 +18,9 @@
     "report_fold (S2-H4): a part on a report_definitions definition whose workflow already produced >= 2 finding tables (an earlier step output named in finding_outputs) gets N-1 `definition` (table union) parts before it folding them in step order; the report's `report_input` is bound to the fold — one result file lists every finding.",
     "report_fold.finding_filter (S2c): a fold source that is a whole comparison (sources: its output name) first goes through `definition` (rule check — the author's checks name the finding buckets), its `input` bound to the comparison, the fold reads its `output` — the result file holds findings only.",
     "code_map (S2c): a comparison row of row_types whose step condition carries a condition_words phrase ('sai loại') gets `definition` (table lookup) right before its comparison — a document label → the system's code through an authored pack table; unmapped ⇒ marked for a person.",
-    "notify_audiences (S2c): a notify row whose text names a token (word, case-insensitive) also gets the mapped tool key — the audience is messaged directly; the platform notify step (run owner) stays."
+    "notify_audiences (S2c): a notify row whose text names a token (word, case-insensitive) also gets the mapped tool key — the audience is messaged directly; the platform notify step (run owner) stays.",
+    "platform_rows (Wave L): a row that calls no MCP tool and that no library definition answers — `no_step_field` set on its reviewed binding (dwf-tool-bindings.json: navigation only / duplicate of the final result step) ⇒ NO step, listed with the reviewer's note in the mapping report; a row type in `activity_types`, or a row type on a platform channel (`channel_types`: channel → {row type: skill type}) ⇒ the platform's own activity step (activity_graph.ACTIVITY_BY_SKILL_TYPE) with `activity_config[skill type]` inputs/config keys left TODO_AUTHOR; a row whose system + type is in `surface_systems` (system → {row type: conversational surface}) is answered on that guarded surface ⇒ NO step (a workflow left empty is not generated). `pending_channels` (channel → reason): a row on such a channel stays 'cần skill mới' and the mapping report shows the reason.",
+    "short_return (Wave L, OQ-WLhr-3): a row of row_types whose own text carries a text_words phrase ('bỏ hỗ trợ ≤5 ngày') gets `definition` (rows that stayed at most max_days — a definition parameter, default 5 — and came back) right after its part that outputs `source_output` (the kept rows), `input` bound to it."
   ],
   "templates": [
     {
@@ -391,5 +393,57 @@
   },
   "notify_audiences": {
     "CBNV": "mcp:long-chill.send_employee_message"
+  },
+  "platform_rows": {
+    "no_step_field": "no_step",
+    "activity_types": [
+      "dataset_source",
+      "dataset_sink"
+    ],
+    "channel_types": {
+      "candidate-pool": {
+        "fetch": "dataset_source"
+      }
+    },
+    "activity_config": {
+      "dataset_source": {
+        "inputs": [],
+        "config": [
+          "dataset_ref",
+          "period"
+        ]
+      },
+      "dataset_sink": {
+        "inputs": [
+          "rows"
+        ],
+        "config": [
+          "natural_key",
+          "business_date_field",
+          "date_format",
+          "coverage_mode"
+        ]
+      }
+    },
+    "surface_systems": {
+      "KB chat / FPT Chat": {
+        "narrative": "kb_chat"
+      }
+    },
+    "pending_channels": {
+      "survey-tool": "chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1)"
+    }
+  },
+  "short_return": {
+    "definition": "short_return_flag",
+    "suffix": "short_return",
+    "input": "rows",
+    "source_output": "unmatched",
+    "row_types": [
+      "transform"
+    ],
+    "text_words": [
+      "hỗ trợ ≤"
+    ]
   }
 }

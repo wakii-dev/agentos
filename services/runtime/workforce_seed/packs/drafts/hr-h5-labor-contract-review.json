@@ -114,24 +114,11 @@
             ],
             "id": "s03_get_employee_relations",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:inside.get_employee_relations"
-                ],
-                "mcp": {
-                  "inside": [
-                    "get_employee_relations"
-                  ]
-                },
-                "proposed_skill_id": "sk_inside_get_employee_relations",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "employee_id": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_inside_get_employee_relations",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-06#3",
             "title": "Lấy quan hệ cấp trên/đồng cấp/cấp dưới từ Inside",
@@ -143,19 +130,13 @@
             ],
             "id": "s04_mapping",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "mapping:lập ds người đánh"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_mapping_6901882f",
-                "skill_type": "mapping"
-              }
+              "keys": "TODO_AUTHOR",
+              "max_count": "TODO_AUTHOR",
+              "min_count": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "group_size_check",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-06#4",
             "title": "Lập DS người đánh giá theo rule",
@@ -242,19 +223,13 @@
             ],
             "id": "s09_transform",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "transform:tổng hợp điểm theo"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_transform_b140d8ba",
-                "skill_type": "transform"
-              }
+              "keys": "TODO_AUTHOR",
+              "value_field": "TODO_AUTHOR",
+              "weight_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "grouped_weighted_score",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-06#9",
             "title": "Tổng hợp điểm theo công thức",
@@ -281,19 +256,11 @@
             ],
             "id": "s11_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "report:xuất báo cáo kết"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_report_43eda4c8",
-                "skill_type": "report"
-              }
+              "filename": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-06#11",
             "title": "Xuất báo cáo kết quả đánh giá 360",
@@ -343,19 +310,11 @@
             ],
             "id": "s02_transform",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "transform:lập ds theo template"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_transform_2d091498",
-                "skill_type": "transform"
-              }
+              "columns": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#2",
             "title": "Lập DS theo template eContract",
@@ -382,24 +341,13 @@
             ],
             "id": "s04_create_contract",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:econtract.create_contract"
-                ],
-                "mcp": {
-                  "econtract": [
-                    "create_contract"
-                  ]
-                },
-                "proposed_skill_id": "sk_econtract_create_contract",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "employee_id": "TODO_AUTHOR",
+              "fields": "TODO_AUTHOR",
+              "template": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_econtract_create_contract",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#4",
             "title": "Tạo HĐTV/HĐLĐ/PLHĐ trên eContract",
@@ -426,24 +374,12 @@
             ],
             "id": "s06_submit_contract_signing",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:econtract.submit_contract_signing"
-                ],
-                "mcp": {
-                  "econtract": [
-                    "submit_contract_signing"
-                  ]
-                },
-                "proposed_skill_id": "sk_econtract_submit_contract_signing",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "contract_id": "TODO_AUTHOR",
+              "signers": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_econtract_submit_contract_signing",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#6",
             "title": "Chuyển HĐ sang trình ký, đóng dấu",
@@ -489,24 +425,11 @@
             ],
             "id": "s08_list_signing_status",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:econtract.list_signing_status"
-                ],
-                "mcp": {
-                  "econtract": [
-                    "list_signing_status"
-                  ]
-                },
-                "proposed_skill_id": "sk_econtract_list_signing_status",
-                "skill_type": "sentinel",
-                "token_strategy": "skill_owner_secret"
-              }
+              "period": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_econtract_list_signing_status",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#8",
             "title": "Theo dõi trạng thái kí + nhắc lại",
@@ -518,24 +441,11 @@
             ],
             "id": "s09_list_signing_status",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:econtract.list_signing_status"
-                ],
-                "mcp": {
-                  "econtract": [
-                    "list_signing_status"
-                  ]
-                },
-                "proposed_skill_id": "sk_econtract_list_signing_status",
-                "skill_type": "report",
-                "token_strategy": "skill_owner_secret"
-              }
+              "period": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_econtract_list_signing_status",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#9",
             "title": "Báo cáo kết quả kí",
@@ -562,24 +472,11 @@
             ],
             "id": "s11a_get_signed_file",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:econtract.get_signed_file"
-                ],
-                "mcp": {
-                  "econtract": [
-                    "get_signed_file"
-                  ]
-                },
-                "proposed_skill_id": "sk_econtract_get_signed_file",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "contract_id": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_econtract_get_signed_file",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#11.1",
             "title": "Lưu HĐ đã kí lên hồ sơ Inside (11.1)",
@@ -591,24 +488,12 @@
             ],
             "id": "s11b_attach_contract",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:inside.attach_contract"
-                ],
-                "mcp": {
-                  "inside": [
-                    "attach_contract"
-                  ]
-                },
-                "proposed_skill_id": "sk_inside_attach_contract",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "contract_ref": "TODO_AUTHOR",
+              "employee_id": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_inside_attach_contract",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#11.2",
             "title": "Lưu HĐ đã kí lên hồ sơ Inside (11.2)",

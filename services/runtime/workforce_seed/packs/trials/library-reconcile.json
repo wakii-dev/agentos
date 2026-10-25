@@ -292,6 +292,80 @@
           "match": "operations/1/params/group_by"
         }
       ]
+    },
+    {
+      "skill_id": "row_duplicate_flag",
+      "version": "1.0.1",
+      "params": {
+        "keys": [
+          "employee_id",
+          "item"
+        ],
+        "finding": "trung_trong_file"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-1",
+            "employee_id": "NV-MOCK-0001",
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 500000
+          },
+          {
+            "line": "D-2",
+            "employee_id": null,
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 300000
+          },
+          {
+            "line": "D-3",
+            "employee_id": "NV-MOCK-0003",
+            "period": "2026-10",
+            "item": "thuong",
+            "amount": -100000
+          },
+          {
+            "line": "D-4",
+            "employee_id": "NV-MOCK-0001",
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 500000
+          },
+          {
+            "line": "D-5",
+            "employee_id": "NV-MOCK-0005",
+            "period": "2026-10",
+            "item": "thuong",
+            "amount": 200000
+          }
+        ]
+      },
+      "expect": {
+        "duplicates": [
+          {
+            "line": "D-1",
+            "_rows": 2,
+            "check_id": "trung_trong_file",
+            "reason": "Khoá xuất hiện nhiều hơn một dòng"
+          },
+          {
+            "line": "D-4",
+            "_rows": 2,
+            "check_id": "trung_trong_file"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "keys": "employee_id",
+            "finding": "x"
+          },
+          "match": "operations/1/params/group_by"
+        }
+      ]
     }
   ]
 }

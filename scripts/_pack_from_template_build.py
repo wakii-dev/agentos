@@ -1,8 +1,7 @@
 """Pure build side of ``scripts/pack_from_template.py``: template rows -> pack v2 drafts.
 
-No I/O except reading library packs, no DB, no LLM (factory spec T-2, R-21). Same
-input ⇒ byte-identical output: workflows keep template order, steps follow TT (and the
-parts of a row their key order), every JSON object is written with sorted keys.
+No I/O but the library packs, no DB, no LLM (spec T-2, R-21). Same input ⇒ byte-identical
+output: template order, steps by TT (parts by key order), JSON keys sorted.
 
 Mapping rule (R-21 — reuse first)
 =================================
@@ -20,15 +19,13 @@ PARTS (``_pack_from_template_steps.cover``: one MCP op per skill), each:
 * **notify** — a ``notify:<channel>`` key (config ``notify_channels``): the platform
   ``notify_send`` activity step, never a definition;
 * **approval** / **human** — a platform ``approval`` step; a human-done row ("Người
-  (agent chuẩn bị)…") is an approval with ``degrade_when_skipped`` (spec Design §T-2).
+  (agent chuẩn bị)…") is an approval with ``degrade_when_skipped`` (spec Design §T-2);
+* **platform** / **dropped** — ``_pack_from_template_steps.platform_steps`` (Wave L).
 
 Parts keep ``source_ref …#<TT>.<n>`` and ids ``s<TT>a…``, chained by ``depends_on`` in
-order (the row's place in the chain — and so every approval ancestor — is unchanged).
-``partial`` (the old one-step-with-a-note status) is no longer produced.
-
-Markers ``TODO_AUTHOR`` / ``TODO_NEW_SKILL`` are what the author fills and what lint
-(T-3, check 8) refuses — a draft is never seedable as is (and ``drafts/`` is not
-discovered by the loader).
+order (the row's place in the chain — and every approval ancestor — is unchanged).
+Markers ``TODO_AUTHOR`` / ``TODO_NEW_SKILL`` are what the author fills and lint (T-3,
+check 8) refuses — a draft is never seedable (``drafts/`` is not discovered).
 """
 from __future__ import annotations
 
@@ -189,9 +186,8 @@ def _approver_hint(who: str, hints: dict) -> str:
 def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: dict,
            channels: dict, flow: FLOW.Flow | None = None,
            wf_ctx: dict | None = None) -> list[tuple[dict, dict]]:
-    """``[(step, mapping record)]`` for one template row: one step, or consecutive parts
-    when the row needs several capabilities (``_pack_from_template_steps.cover``), plus
-    the workflow-level parts ``_pack_from_template_parts`` adds (S1d)."""
+    """``[(step | None, mapping record)]`` for one template row: one step, or the parts of
+    ``_pack_from_template_steps.cover`` + ``_pack_from_template_parts`` (S1d)."""
     flow = flow or FLOW.Flow()
     wf_ctx = wf_ctx if wf_ctx is not None else {}
     kind = _row_kind(row)
@@ -209,9 +205,8 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
                 "type": "approval", "approver_role": TODO_AUTHOR,
                 "payload": {"summary": row["skill"],
                             "approver_hint": _approver_hint(row["who"], hints)}}
-        # The platform gate only counts a GUARDED approval as the gate of an L3+ write
-        # (a guardless one was auto-approved by the pre-TD-1216 engine) — the same
-        # always-true guard the build seam adds (tools/mcp_gate.govern_mcp_writes).
+        # The gate only counts a GUARDED approval for an L3+ write (pre-TD-1216 auto-
+        # approved guardless ones) — the build seam's guard (mcp_gate.govern_mcp_writes).
         step["guard"] = ENFORCED_APPROVAL_GUARD
         if kind == HUMAN:
             step["guard"] = TODO_AUTHOR
@@ -219,6 +214,11 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
                 "reason": f"{TODO_AUTHOR}: một câu cho người dùng khi bước người làm bị bỏ qua"}
         return [(step, {**rec0, "keys": keys, "part": None, "status": kind, "ref": None,
                         "uncovered": [], "servers": {}})]
+    done = STEPS.platform_steps(row, CATALOG, match(keys, library)[0] != NEW, flow.cfg, prev,
+                                src, rec0, BuildError, TODO_AUTHOR)
+    if done is not None:  # Wave L: a row the platform handles itself (or none at all)
+        PARTS.forget_ref(wf_ctx)
+        return done
     parts = STEPS.cover(keys, library, match, (MAPPED, PARTIAL, NEW), channels, BuildError)
     parts = PARTS.extend(parts, row, flow, wf_ctx, library, (MAPPED, NEW), BuildError)
     out: list[tuple[dict, dict]] = []
@@ -245,8 +245,7 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
 
 def _skill_step(base: dict, prefix: str, row: dict, keys: list[str], d: LibDef | None,
                 binding: dict, suffix: str | None = None) -> tuple[dict, dict]:
-    """``(step, servers it calls)`` for one part: a usage of ``d``, or the "cần skill
-    mới" placeholder describing the definition to build for ``keys``."""
+    """``(step, servers it calls)``: a usage of ``d``, or the "cần skill mới" placeholder."""
     first = keys[0] if keys else ""
     if suffix is None:
         suffix = first[4:].split(".", 1)[1] if first.startswith("mcp:") else _snake(row["type"])
@@ -268,8 +267,8 @@ def _skill_step(base: dict, prefix: str, row: dict, keys: list[str], d: LibDef |
                              "calls MCP but does not declare credential: required")
         step["skill_ref"] = {"skill_id": d.skill_id, "version": d.version}
         step["params"] = {p: TODO_AUTHOR for p in d.required_params}
-    # Servers the step will really call: the definition's own (an RSA family definition
-    # may sit on the alias server), else the reviewed binding of a new part.
+    # Servers really called: the definition's own (an RSA one may sit on the alias
+    # server), else the reviewed binding of a new part.
     servers: dict[str, set] = collections.defaultdict(set)
     if d is not None and d.mcp_server:
         servers[d.mcp_server].update(d.tools)
@@ -347,8 +346,7 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
                hints: dict, wf_text: dict | None = None,
                notify_channels: dict | None = None,
                flow: FLOW.Flow | None = None) -> tuple[str, dict, list[dict]]:
-    """``(file stem, pack, mapping records)`` for one worker (``flow``: the S1d
-    workflow-level rules, ``_pack_from_template_flow``; none ⇒ rows only)."""
+    """``(file stem, pack, mapping records)`` for one worker (``flow``: S1d rules)."""
     from services.runtime.workers.persona_name import normalise_persona_name
 
     team, code = worker["team"], worker["code"]
@@ -372,9 +370,12 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
         for r in wf_rows:
             for step, rec in _steps(r, prev, library, src, hints, notify_channels or {},
                                     flow, wf_ctx):
-                steps.append(step)
                 records.append(rec)
-                prev = step["id"]
+                if step is not None:  # None = a dropped platform row (report only)
+                    steps.append(step)
+                    prev = step["id"]
+        if not steps:  # every row handled outside a workflow (platform_rows): report only
+            continue
         uses_routes = uses_routes or bool(wf_ctx.get("uses_routes"))
         concluding += [wf] if wf_ctx.get("uses_conclusions") else []
         tenants.update(wf_tenants[wf])

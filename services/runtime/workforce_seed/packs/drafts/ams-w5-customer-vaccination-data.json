@@ -24,7 +24,6 @@
   "mcp_servers": [
     {
       "allow_tools": [
-        "add_attachment",
         "jira_add_comment",
         "jira_get_attachment"
       ],
@@ -215,24 +214,12 @@
             ],
             "id": "s04_update_customer",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:rsa.update_customer"
-                ],
-                "mcp": {
-                  "rsa-vaccine": [
-                    "update_customer"
-                  ]
-                },
-                "proposed_skill_id": "sk_rsa_update_customer",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "changes": "TODO_AUTHOR",
+              "customer_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_rsa_update_customer",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4",
             "title": "Thực hiện: Cập nhật mã TCQG trên profile KH đúng, gỡ khỏi mã KH sai",
@@ -241,30 +228,6 @@
           {
             "depends_on": [
               "s04_update_customer"
-            ],
-            "id": "s05_action",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "action:thực hiện"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_action_ad69617a",
-                "skill_type": "action"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#5",
-            "title": "Thực hiện: Ảnh chụp kết quả kiểm tra",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s05_action"
             ],
             "id": "s06a_jira_add_comment",
             "params": {
@@ -283,26 +246,7 @@
             "depends_on": [
               "s06a_jira_add_comment"
             ],
-            "id": "s06b_add_attachment",
-            "params": {
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#6.2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s06b_add_attachment"
-            ],
-            "id": "s06c_handoff",
+            "id": "s06b_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -314,8 +258,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#6.3",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#6.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.2)",
             "type": "ai_generated"
           }
         ],
@@ -462,24 +406,12 @@
             ],
             "id": "s04_update_customer",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:rsa.update_customer"
-                ],
-                "mcp": {
-                  "rsa-vaccine": [
-                    "update_customer"
-                  ]
-                },
-                "proposed_skill_id": "sk_rsa_update_customer",
-                "skill_type": "action",
-                "token_strategy": "skill_owner_secret"
-              }
+              "changes": "TODO_AUTHOR",
+              "customer_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_rsa_update_customer",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#4",
             "title": "Thực hiện: Inactive mã KH trùng, giữ mã KH chính",
@@ -488,30 +420,6 @@
           {
             "depends_on": [
               "s04_update_customer"
-            ],
-            "id": "s05_action",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "action:thực hiện"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_action_ad69617a",
-                "skill_type": "action"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#5",
-            "title": "Thực hiện: Ảnh chụp kết quả kiểm tra",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s05_action"
             ],
             "id": "s06a_jira_add_comment",
             "params": {
@@ -530,26 +438,7 @@
             "depends_on": [
               "s06a_jira_add_comment"
             ],
-            "id": "s06b_add_attachment",
-            "params": {
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#6.2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s06b_add_attachment"
-            ],
-            "id": "s06c_handoff",
+            "id": "s06b_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -561,8 +450,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#6.3",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#6.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.2)",
             "type": "ai_generated"
           }
         ],
@@ -1228,24 +1117,13 @@
             ],
             "id": "s02b_list_calls",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:rsa.list_calls"
-                ],
-                "mcp": {
-                  "rsa-vaccine": [
-                    "list_calls"
-                  ]
-                },
-                "proposed_skill_id": "sk_rsa_list_calls",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "from": "TODO_AUTHOR",
+              "phone": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_rsa_list_calls",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#2.2",
             "title": "Tra SMS: PTT Cuộc gọi: RSA Vaccine: Log gửi SMS (PTT) / cuộc gọi (RSA Vaccine) (2.2)",
@@ -1290,26 +1168,7 @@
             "depends_on": [
               "s04a_jira_add_comment"
             ],
-            "id": "s04b_add_attachment",
-            "params": {
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#4.2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04b_add_attachment"
-            ],
-            "id": "s04c_handoff",
+            "id": "s04b_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -1321,8 +1180,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#4.3",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#4.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
             "type": "ai_generated"
           }
         ],
@@ -1394,24 +1253,11 @@
             "depends_on": [],
             "id": "s01_get_shop",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:rsa.get_shop"
-                ],
-                "mcp": {
-                  "rsa-vaccine": [
-                    "get_shop"
-                  ]
-                },
-                "proposed_skill_id": "sk_rsa_get_shop",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "shop_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_rsa_get_shop",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#1",
             "title": "Tra RSA Vaccine: Mã shop, địa chỉ, account shop",
@@ -1438,26 +1284,7 @@
             "depends_on": [
               "s02a_jira_add_comment"
             ],
-            "id": "s02b_add_attachment",
-            "params": {
-              "artifact_ref": "TODO_AUTHOR",
-              "filename": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR",
-              "mime_type": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_confluence_add_attachment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2.2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s02b_add_attachment"
-            ],
-            "id": "s02c_handoff",
+            "id": "s02b_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -1469,8 +1296,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2.3",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
             "type": "ai_generated"
           }
         ],

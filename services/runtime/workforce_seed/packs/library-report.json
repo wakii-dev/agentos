@@ -1,11 +1,12 @@
 {
   "pack_id": "library-report",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory S2a): result files for a PERSON — a download artifact of the run (MinIO, link with access check), never a mail attachment.",
     "template_report_fill prepares a file a person submits to an external system (e.g. BHXH software): the digital worker never submits (R-11).",
-    "Contract cases: packs/trials/library-report.json · test: services/tests/test_s2a_library_defs.py."
+    "Contract cases: packs/trials/library-report.json · test: services/tests/test_s2a_library_defs.py.",
+    "1.1.0 (factory Wave L, WL-gen): table_report_file@1.0.1 — the SAME definition (op-chain, params, outputs unchanged) published for MORE template phrases: 1.0.1 declares only the alias phrases (provenance.library_keys), so the generator reuses this definition instead of a copy, while 1.0.0 keeps answering its own phrase and every finished pack pinned to it stays byte-identical (a published workflow version is immutable); 1.0.0 unchanged; contract case copied."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -85,6 +86,81 @@
           "library_keys": [
             "report:báo cáo kết quả",
             "report:xuất file kết quả"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "table_report_file",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "filename",
+          "description": "Tên file tải về (.xlsx)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "table_report_file",
+        "name": "Xuất file kết quả",
+        "skill_type": "report",
+        "mission": "Xuất bảng kết quả thành một file Excel tải về (lưu ở kho tệp của lượt chạy, mở bằng link có kiểm quyền) — không gửi tệp đính kèm, không ghi hệ thống nguồn.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng kết quả cần xuất"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Tên file tải về (.xlsx)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "report",
+            "type": "file"
+          }
+        ],
+        "operations": [
+          {
+            "id": "report",
+            "kind": "report",
+            "input_ref": "rows",
+            "description": "Một file xlsx tải về từ bảng kết quả, đủ dòng.",
+            "params": {
+              "deliverables": [
+                {
+                  "channel": "download",
+                  "format": "xlsx",
+                  "filename": "${filename}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_row_exported",
+            "kind": "row_count",
+            "expect": "File có đúng số dòng của bảng kết quả; ô bắt đầu bằng = + - @ được vô hiệu hoá (chống chèn công thức)."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "report:đề xuất shortlist",
+          "library_keys": [
+            "report:đề xuất shortlist",
+            "report:xuất báo cáo kết",
+            "report:xuất ds hợp lệ/không"
           ]
         }
       }

@@ -46,6 +46,47 @@
       ]
     },
     {
+      "skill_id": "table_report_file",
+      "version": "1.0.1",
+      "params": {
+        "filename": "ket-qua-kiem-tra.xlsx"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv",
+            "reason": "=HYPERLINK(\"x\")"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 1,
+          "columns": [
+            "line",
+            "check_id",
+            "reason"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "ket-qua-kiem-tra.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "filename": 1
+          },
+          "match": "operations/0/params/deliverables/0/filename"
+        }
+      ]
+    },
+    {
       "skill_id": "template_report_fill",
       "version": "1.0.0",
       "params": {

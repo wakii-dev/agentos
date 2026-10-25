@@ -1,0 +1,93 @@
+{
+  "server_key": "survey-tool",
+  "display_name": "Công cụ survey (chưa nêu tên — hợp đồng chung, planned) (mock)",
+  "_comment": "SYNTHETIC. PLANNED contract (factory Wave L, HR H5 WF-HR-06): the HR template names no survey system ('Công cụ survey (chưa nêu)'), so this is a GENERIC survey-result contract the real system's adapter must honour once B names it (dwf_catalog.PLANNED_SERVERS). Spec mcp-enabler R-2/T-2: the generic mock serves tools/list + canned answers from THIS file; a real type-2 server copies it as servers/survey-tool/catalog.json. Answers are row refs (tenant-scoped, rendered from X-AgentOS-Tenant) plus the respondents still pending — no names, no free-text comments.",
+  "tools": [
+    {
+      "name": "list_responses",
+      "description": "Kết quả một đợt khảo sát: tệp các câu trả lời (MinIO ref, mỗi dòng người đánh giá × người được đánh giá × câu hỏi × điểm) và danh sách người chưa trả lời.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "campaign_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "rows_ref",
+          "count",
+          "pending"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rows_ref": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "respondent_id",
+                "ratee_id"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "respondent_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "ratee_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "rows_ref": "minio://mock/tenants/{tenant}/mcp/survey-tool/responses-mock.csv",
+          "count": 6,
+          "pending": [
+            {
+              "respondent_id": "NV-MOCK-0207",
+              "ratee_id": "NV-MOCK-0201"
+            }
+          ]
+        },
+        "__all_done__": {
+          "rows_ref": "minio://mock/tenants/{tenant}/mcp/survey-tool/responses-mock.csv",
+          "count": 7,
+          "pending": []
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

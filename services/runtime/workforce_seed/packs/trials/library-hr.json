@@ -1,0 +1,870 @@
+{
+  "_comment": [
+    "Contract cases of library-hr (factory Wave L — HR family): run by services/runtime/skills/contract_trial_cases.py",
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data (mock.example mail, masked-style ids)."
+  ],
+  "cases": [
+    {
+      "skill_id": "contact_fields_normalize",
+      "version": "1.0.0",
+      "params": {
+        "email_column": "email",
+        "phone_column": "dien_thoai"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_ung_vien": "UV-MOCK-01",
+            "email": "  Ung.Vien.A@Mock.Example ",
+            "dien_thoai": "+84 90-000 0001"
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-02",
+            "email": "ung.vien.b@mock.example",
+            "dien_thoai": "090.000.0002"
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-03",
+            "email": "khong-co-a-cong",
+            "dien_thoai": "0900"
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-04",
+            "email": null,
+            "dien_thoai": null
+          }
+        ]
+      },
+      "expect": {
+        "rows_normalized": [
+          {
+            "ma_ung_vien": "UV-MOCK-01",
+            "email": "  Ung.Vien.A@Mock.Example ",
+            "email_normalized": "ung.vien.a@mock.example",
+            "email_valid": true,
+            "phone_normalized": "0900000001",
+            "phone_valid": true,
+            "_email_text": null,
+            "_phone_text": null
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-02",
+            "email_normalized": "ung.vien.b@mock.example",
+            "phone_normalized": "0900000002",
+            "phone_valid": true
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-03",
+            "email": "khong-co-a-cong",
+            "email_normalized": null,
+            "email_valid": false,
+            "dien_thoai": "0900",
+            "phone_normalized": null,
+            "phone_valid": false
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-04",
+            "email_normalized": null,
+            "phone_normalized": null
+          }
+        ],
+        "contact_errors": [
+          {
+            "ma_ung_vien": "UV-MOCK-03",
+            "check_id": "email_khong_hop_le; sdt_khong_hop_le"
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-04",
+            "check_id": "email_khong_hop_le; sdt_khong_hop_le"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "email_column": "",
+            "phone_column": "dien_thoai"
+          },
+          "match": "operations/0/params/rules/0/field"
+        }
+      ]
+    },
+    {
+      "skill_id": "reference_list_match",
+      "version": "1.0.0",
+      "params": {
+        "keys": [
+          "email"
+        ],
+        "finding": "khop_danh_sach_luu_y"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_ung_vien": "UV-MOCK-01",
+            "email": "ung.vien.a@mock.example"
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-02",
+            "email": "ung.vien.b@mock.example"
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-03",
+            "email": "ung.vien.c@mock.example"
+          }
+        ],
+        "reference": [
+          {
+            "email": "ung.vien.b@mock.example"
+          },
+          {
+            "email": "ung.vien.b@mock.example"
+          },
+          {
+            "email": "UNG.VIEN.C@mock.example"
+          },
+          {
+            "email": "ung.vien.z@mock.example"
+          }
+        ]
+      },
+      "expect": {
+        "matches": [
+          {
+            "ma_ung_vien": "UV-MOCK-02",
+            "_in_reference": 2,
+            "check_id": "khop_danh_sach_luu_y",
+            "reason": "Khoá có trong danh sách tham chiếu — người xác nhận, không tự loại",
+            "severity": "warn"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "keys": "email",
+            "finding": "x"
+          },
+          "match": "operations/1/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "grouped_summary_report",
+      "version": "1.0.0",
+      "params": {
+        "group_by": [
+          "nguon"
+        ],
+        "aggregations": [
+          {
+            "field": "ma_ung_vien",
+            "func": "count",
+            "as": "so_ung_vien"
+          },
+          {
+            "field": "da_lien_he",
+            "func": "sum",
+            "as": "da_lien_he"
+          }
+        ],
+        "filename": "bao-cao-nguon.xlsx"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_ung_vien": "UV-MOCK-01",
+            "nguon": "sharepoint",
+            "da_lien_he": 1
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-02",
+            "nguon": "bapp",
+            "da_lien_he": 0
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-03",
+            "nguon": "sharepoint",
+            "da_lien_he": 1
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-04",
+            "nguon": "sharepoint",
+            "da_lien_he": 0
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "nguon": "bapp",
+            "so_ung_vien": 1,
+            "da_lien_he": 0
+          },
+          {
+            "nguon": "sharepoint",
+            "so_ung_vien": 3,
+            "da_lien_he": 2
+          }
+        ],
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "nguon",
+            "so_ung_vien",
+            "da_lien_he"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "bao-cao-nguon.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "group_by": [
+              "nguon"
+            ],
+            "aggregations": [
+              {
+                "field": "x",
+                "func": "median",
+                "as": "y"
+              }
+            ],
+            "filename": "a.xlsx"
+          },
+          "match": "operations/0/params/aggregations/0/func"
+        }
+      ]
+    },
+    {
+      "skill_id": "rule_partition",
+      "version": "1.0.0",
+      "params": {
+        "checks": [
+          {
+            "id": "bao_hong",
+            "conditions": [
+              {
+                "column": "chuc_danh",
+                "op": "contains",
+                "value": "báo hồng"
+              }
+            ],
+            "reason": "Không tính báo hồng"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "luot": "L-1",
+            "chuc_danh": "Dược sĩ bán hàng",
+            "so_ngay": 30,
+            "quay_ve": false
+          },
+          {
+            "luot": "L-2",
+            "chuc_danh": "NV bán thuốc báo hồng",
+            "so_ngay": 40,
+            "quay_ve": false
+          },
+          {
+            "luot": "L-3",
+            "chuc_danh": "Dược sĩ bán hàng",
+            "so_ngay": 4,
+            "quay_ve": true
+          },
+          {
+            "luot": "L-4",
+            "chuc_danh": "Trưởng nhóm Báo Hồng",
+            "so_ngay": 3,
+            "quay_ve": true
+          },
+          {
+            "luot": "L-5",
+            "chuc_danh": "Dược sĩ bán hàng",
+            "so_ngay": 6,
+            "quay_ve": true
+          }
+        ],
+        "rules": [
+          {
+            "check_id": "ho_tro_ngan_ngay",
+            "column": "so_ngay",
+            "op": "<=",
+            "value": "5",
+            "ci": null,
+            "reason": "Lượt hỗ trợ ngắn ngày (≤ 5 ngày rồi về lại)",
+            "severity": "error"
+          },
+          {
+            "check_id": "ho_tro_ngan_ngay",
+            "column": "quay_ve",
+            "op": "==",
+            "value": true,
+            "ci": null,
+            "reason": "Lượt hỗ trợ ngắn ngày (≤ 5 ngày rồi về lại)",
+            "severity": "error"
+          }
+        ]
+      },
+      "expect": {
+        "matched": [
+          {
+            "luot": "L-2",
+            "check_id": "bao_hong",
+            "reason": "Không tính báo hồng"
+          },
+          {
+            "luot": "L-3",
+            "check_id": "ho_tro_ngan_ngay"
+          },
+          {
+            "luot": "L-4",
+            "check_id": "bao_hong; ho_tro_ngan_ngay"
+          }
+        ],
+        "unmatched": [
+          {
+            "luot": "L-1"
+          },
+          {
+            "luot": "L-5"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "checks": "not-a-list"
+          },
+          "match": "operations/0/params/checks"
+        },
+        {
+          "params": {
+            "checks": [
+              {
+                "id": "x",
+                "predicate": "col['so_ngay'] < 5"
+              }
+            ]
+          },
+          "match": "operations/0/params/checks/0"
+        }
+      ]
+    },
+    {
+      "skill_id": "short_return_flag",
+      "version": "1.0.0",
+      "params": {
+        "stay_days_column": "so_ngay",
+        "returned_column": "quay_ve"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "luot": "L-1",
+            "so_ngay": 30,
+            "quay_ve": false
+          },
+          {
+            "luot": "L-2",
+            "so_ngay": 4,
+            "quay_ve": true
+          },
+          {
+            "luot": "L-3",
+            "so_ngay": 5,
+            "quay_ve": true
+          },
+          {
+            "luot": "L-4",
+            "so_ngay": 6,
+            "quay_ve": true
+          },
+          {
+            "luot": "L-5",
+            "so_ngay": 3,
+            "quay_ve": false
+          }
+        ]
+      },
+      "expect": {
+        "matched": [
+          {
+            "luot": "L-2",
+            "check_id": "ho_tro_ngan_ngay"
+          },
+          {
+            "luot": "L-3",
+            "check_id": "ho_tro_ngan_ngay"
+          }
+        ],
+        "unmatched": [
+          {
+            "luot": "L-1"
+          },
+          {
+            "luot": "L-4"
+          },
+          {
+            "luot": "L-5"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "stay_days_column": "so_ngay",
+            "returned_column": "quay_ve",
+            "max_days": "năm"
+          },
+          "match": "max_days"
+        }
+      ]
+    },
+    {
+      "skill_id": "grouped_rate",
+      "version": "1.0.0",
+      "params": {
+        "group_by": [
+          "vung"
+        ],
+        "denominator_field": "nhan_su_co_mat"
+      },
+      "inputs": {
+        "events": [
+          {
+            "luot": "L-1",
+            "vung": "V1"
+          },
+          {
+            "luot": "L-2",
+            "vung": "V1"
+          },
+          {
+            "luot": "L-3",
+            "vung": "V1"
+          },
+          {
+            "luot": "L-4",
+            "vung": "V3"
+          }
+        ],
+        "base": [
+          {
+            "vung": "V1",
+            "nhan_su_co_mat": 60
+          },
+          {
+            "vung": "V2",
+            "nhan_su_co_mat": 40
+          }
+        ]
+      },
+      "expect": {
+        "rates": [
+          {
+            "vung": "V1",
+            "nhan_su_co_mat": 60,
+            "events": 3,
+            "rate": 0.05
+          },
+          {
+            "vung": "V2",
+            "nhan_su_co_mat": 40,
+            "events": 0,
+            "rate": 0
+          },
+          {
+            "vung": "V3",
+            "nhan_su_co_mat": null,
+            "events": 1,
+            "rate": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "group_by": "vung",
+            "denominator_field": "n"
+          },
+          "match": "operations/1/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "group_size_check",
+      "version": "1.0.0",
+      "params": {
+        "keys": [
+          "nguoi_duoc_danh_gia"
+        ],
+        "min_count": 5,
+        "max_count": 10
+      },
+      "inputs": {
+        "rows": [
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "nguoi_danh_gia": "NV-MOCK-0202",
+            "quan_he": "cap_tren"
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "nguoi_danh_gia": "NV-MOCK-0203",
+            "quan_he": "dong_cap"
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "nguoi_danh_gia": "NV-MOCK-0204",
+            "quan_he": "dong_cap"
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "nguoi_danh_gia": "NV-MOCK-0205",
+            "quan_he": "cap_duoi"
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "nguoi_danh_gia": "NV-MOCK-0206",
+            "quan_he": "cap_duoi"
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0301",
+            "nguoi_danh_gia": "NV-MOCK-0302",
+            "quan_he": "cap_tren"
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0301",
+            "nguoi_danh_gia": "NV-MOCK-0303",
+            "quan_he": "dong_cap"
+          }
+        ]
+      },
+      "expect": {
+        "group_counts": [
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "members": 5
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0301",
+            "members": 2
+          }
+        ],
+        "out_of_range": [
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0301",
+            "members": 2,
+            "check_id": "it_hon_toi_thieu",
+            "reason": "Ít hơn số thành viên tối thiểu theo luật"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "keys": "nguoi_duoc_danh_gia",
+            "min_count": 5,
+            "max_count": 10
+          },
+          "match": "operations/1/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "grouped_weighted_score",
+      "version": "1.0.0",
+      "params": {
+        "keys": [
+          "nguoi_duoc_danh_gia"
+        ],
+        "weight_key": "quan_he",
+        "value_field": "diem"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "quan_he": "cap_tren",
+            "diem": 4
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "quan_he": "dong_cap",
+            "diem": 3
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "quan_he": "Dong_cap ",
+            "diem": 5
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0301",
+            "quan_he": "cap_duoi",
+            "diem": 2
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0301",
+            "quan_he": "khach_moi",
+            "diem": 5
+          }
+        ],
+        "weights": [
+          {
+            "quan_he": "cap_tren",
+            "weight": 0.5
+          },
+          {
+            "quan_he": "dong_cap",
+            "weight": 0.25
+          },
+          {
+            "quan_he": "cap_duoi",
+            "weight": 0.25
+          }
+        ]
+      },
+      "expect": {
+        "scores": [
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0201",
+            "weighted_sum": 4.0,
+            "weight_total": 1.0,
+            "answers": 3,
+            "score": 4.0
+          },
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0301",
+            "weighted_sum": 0.5,
+            "weight_total": 0.25,
+            "answers": 2,
+            "score": 2.0
+          }
+        ],
+        "missing_weight": [
+          {
+            "nguoi_duoc_danh_gia": "NV-MOCK-0301",
+            "quan_he": "khach_moi",
+            "check_id": "thieu_trong_so"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "keys": "nguoi_duoc_danh_gia",
+            "weight_key": "quan_he",
+            "value_field": "diem"
+          },
+          "match": "operations/3/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "criteria_evidence_score",
+      "version": "1.0.0",
+      "params": {
+        "candidate_key": "ma_ho_so",
+        "evidence_columns": [
+          "ma_ho_so",
+          "so_nam_kinh_nghiem",
+          "bang_cap",
+          "ky_nang"
+        ],
+        "criteria": [
+          {
+            "id": "kinh_nghiem_2_nam",
+            "conditions": [
+              {
+                "column": "so_nam_kinh_nghiem",
+                "op": ">=",
+                "value": 2
+              }
+            ],
+            "reason": "Từ 2 năm kinh nghiệm theo JD"
+          },
+          {
+            "id": "bang_duoc",
+            "conditions": [
+              {
+                "column": "bang_cap",
+                "op": "contains",
+                "value": "dược"
+              }
+            ],
+            "reason": "Có bằng Dược theo JD"
+          },
+          {
+            "id": "ky_nang_ban_hang",
+            "conditions": [
+              {
+                "column": "ky_nang",
+                "op": "contains",
+                "value": "bán hàng"
+              }
+            ],
+            "reason": "Có kỹ năng bán hàng theo JD"
+          }
+        ]
+      },
+      "inputs": {
+        "candidates": [
+          {
+            "ma_ho_so": "HS-MOCK-01",
+            "so_nam_kinh_nghiem": 3,
+            "bang_cap": "Cao đẳng Dược",
+            "ky_nang": "Tư vấn, bán hàng",
+            "nam_sinh": 1990,
+            "gioi_tinh": "x"
+          },
+          {
+            "ma_ho_so": "HS-MOCK-02",
+            "so_nam_kinh_nghiem": 1,
+            "bang_cap": "Trung cấp Dược",
+            "ky_nang": "Kho",
+            "nam_sinh": 1999,
+            "gioi_tinh": "y"
+          },
+          {
+            "ma_ho_so": "HS-MOCK-03",
+            "so_nam_kinh_nghiem": 0,
+            "bang_cap": "Kế toán",
+            "ky_nang": "Excel",
+            "nam_sinh": 2001,
+            "gioi_tinh": "x"
+          }
+        ]
+      },
+      "expect": {
+        "scores": [
+          {
+            "ma_ho_so": "HS-MOCK-01",
+            "criteria_met": "kinh_nghiem_2_nam; bang_duoc; ky_nang_ban_hang",
+            "criteria_met_count": 3
+          },
+          {
+            "ma_ho_so": "HS-MOCK-02",
+            "criteria_met": "bang_duoc",
+            "criteria_reasons": "Có bằng Dược theo JD",
+            "criteria_met_count": 1
+          },
+          {
+            "ma_ho_so": "HS-MOCK-03",
+            "criteria_met": null,
+            "criteria_reasons": null,
+            "criteria_met_count": 0
+          }
+        ],
+        "duplicate_candidates": []
+      },
+      "refuse": [
+        {
+          "params": {
+            "candidate_key": "ma_ho_so",
+            "evidence_columns": "ma_ho_so",
+            "criteria": []
+          },
+          "match": "operations/0/params/rules/0/columns"
+        }
+      ]
+    },
+    {
+      "skill_id": "group_pass_rate",
+      "version": "1.0.0",
+      "params": {
+        "group_column": "nhom",
+        "outcome_column": "vao_danh_sach"
+      },
+      "inputs": {
+        "results": [
+          {
+            "ma_ho_so": "HS-MOCK-01",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-02",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-03",
+            "nhom": "A",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-04",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-05",
+            "nhom": "B",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-06",
+            "nhom": "B",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-07",
+            "nhom": "B",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-08",
+            "nhom": "B",
+            "vao_danh_sach": false
+          }
+        ]
+      },
+      "expect": {
+        "pass_rates": [
+          {
+            "nhom": "A",
+            "candidates": 4,
+            "passed": 3,
+            "pass_rate": 0.75,
+            "impact_ratio": 1.0,
+            "four_fifths_ok": true
+          },
+          {
+            "nhom": "B",
+            "candidates": 4,
+            "passed": 1,
+            "pass_rate": 0.25,
+            "impact_ratio": 0.3333,
+            "four_fifths_ok": false
+          }
+        ],
+        "adverse_impact": [
+          {
+            "nhom": "B",
+            "check_id": "duoi_nguong_4_5"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "group_column": [
+              "nhom"
+            ],
+            "outcome_column": "x"
+          },
+          "match": "operations/1/params/group_by/0"
+        }
+      ]
+    }
+  ]
+}
