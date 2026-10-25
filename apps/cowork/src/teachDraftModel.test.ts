@@ -10,6 +10,8 @@ import {
   draftSamples,
   draftSteps,
   draftUnderstanding,
+  hasUnderstanding,
+  pendingDeviceSteps,
   stepKindLabel,
   teachDraftView,
 } from "./teachDraftModel";
@@ -56,8 +58,10 @@ describe("draftSteps", () => {
       }),
     );
     expect(steps).toEqual([
-      { id: "s1", name: "Lấy sổ phụ", mission: "tải MB", kindLabel: "Lấy dữ liệu", sources: ["MB"] },
-      { id: "s2", name: "", mission: "", kindLabel: "Đối soát", sources: [] },
+      { id: "s1", name: "Lấy sổ phụ", mission: "tải MB", kindLabel: "Lấy dữ liệu", sources: ["MB"],
+        isDevice: false, stepKey: "", proposedEffect: null, targetUrl: null },
+      { id: "s2", name: "", mission: "", kindLabel: "Đối soát", sources: [],
+        isDevice: false, stepKey: "", proposedEffect: null, targetUrl: null },
     ]);
   });
 
@@ -119,6 +123,14 @@ describe("teachDraftView / draftIsEmpty", () => {
     const view = teachDraftView({ analysis: { summary: "phẳng" } });
     expect(view.understanding.summary).toBe("phẳng");
   });
+
+  it("hasUnderstanding: true khi có bất kỳ phần hiểu việc, false khi rỗng", () => {
+    expect(hasUnderstanding(teachDraftView(envelope({})))).toBe(false);
+    expect(hasUnderstanding(teachDraftView(envelope({ analysis: { summary: "x" } })))).toBe(true);
+    expect(
+      hasUnderstanding(teachDraftView(envelope({ analysis: { data_sources: [{ name: "MB" }] } }))),
+    ).toBe(true);
+  });
 });
 
 
@@ -151,5 +163,71 @@ describe("rule_questions (cowork-teach-ux-3 A3)", () => {
 
   it("không có rule_questions → ruleQuestionCount = 0", () => {
     expect(teachDraftView(envelope({})).ruleQuestionCount).toBe(0);
+  });
+});
+
+describe("device step (cowork-teach-record-step R-1/R-2)", () => {
+  const deviceCard = {
+    id: "src_report", name: "Lấy báo cáo", skill_type: "fetch", mission: "tải report",
+    config_draft: {
+      step_key: "src_report", access_method: "device_recording",
+      proposed_effect: "read", target_url: "https://report.frt.vn/",
+    },
+  };
+
+  it("trích config_draft của bước device (step_key, effect, target_url)", () => {
+    const [step] = draftSteps(envelope({ team_proposal: { skills: [deviceCard] } }));
+    expect(step.isDevice).toBe(true);
+    expect(step.stepKey).toBe("src_report");
+    expect(step.proposedEffect).toBe("read");
+    expect(step.targetUrl).toBe("https://report.frt.vn/");
+  });
+
+  it("bước không phải device → isDevice false, stepKey rỗng (không bịa)", () => {
+    const [step] = draftSteps(
+      envelope({ team_proposal: { skills: [{ id: "s1", skill_type: "transform" }] } }),
+    );
+    expect(step.isDevice).toBe(false);
+    expect(step.stepKey).toBe("");
+    expect(step.proposedEffect).toBeNull();
+    expect(step.targetUrl).toBeNull();
+  });
+
+  it("access_method đúng nhưng thiếu step_key → KHÔNG coi là device", () => {
+    const [step] = draftSteps(
+      envelope({ team_proposal: { skills: [{ id: "s1", skill_type: "fetch",
+        config_draft: { access_method: "device_recording" } }] } }),
+    );
+    expect(step.isDevice).toBe(false);
+  });
+
+  it("target_url không phải http(s) → null; effect lạ → null", () => {
+    const [step] = draftSteps(
+      envelope({ team_proposal: { skills: [{ id: "s1", skill_type: "fetch",
+        config_draft: { step_key: "s1", access_method: "device_recording",
+          proposed_effect: "maybe", target_url: "ftp://x" } }] } }),
+    );
+    expect(step.isDevice).toBe(true);
+    expect(step.proposedEffect).toBeNull();
+    expect(step.targetUrl).toBeNull();
+  });
+
+  it("pendingDeviceSteps: chỉ bước device CHƯA bound recording", () => {
+    const steps = draftSteps(
+      envelope({ team_proposal: { skills: [
+        deviceCard,
+        { id: "src_other", name: "Cổng khác", skill_type: "fetch",
+          config_draft: { step_key: "src_other", access_method: "device_recording" } },
+        { id: "t1", skill_type: "transform" }, // không phải device
+      ] } }),
+    );
+    // src_report đã ghi (bound), src_other chưa → chỉ còn src_other
+    const pending = pendingDeviceSteps(steps, ["src_report"]);
+    expect(pending.map((s) => s.stepKey)).toEqual(["src_other"]);
+  });
+
+  it("pendingDeviceSteps: tất cả đã bound → rỗng", () => {
+    const steps = draftSteps(envelope({ team_proposal: { skills: [deviceCard] } }));
+    expect(pendingDeviceSteps(steps, ["src_report"])).toEqual([]);
   });
 });
