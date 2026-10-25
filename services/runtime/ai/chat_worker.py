@@ -219,8 +219,12 @@ def _agentic_turn(
     reply_parts: list[str] = []
     clarifying_questions: list[str] = []
     suggested_replies: list[str] = []
+    # R-3: where the reply stops being trustworthy — the start of the round whose
+    # build_team succeeded. Prose from there on is replaced by state.build_summary.
+    build_mark: int | None = None
 
     for round_idx in range(MAX_TOOL_TURNS + 1):
+        round_start = len(reply_parts)
         # Budget exhausted → force a text answer from what was gathered so far.
         force_text = round_idx == MAX_TOOL_TURNS
         events = llm.complete_stream(
@@ -314,6 +318,8 @@ def _agentic_turn(
                 name, tool_input, red,
                 session_id=session_id, tenant_id=tenant_id, state=state,
             )
+            if build_mark is None and state.build_summary:
+                build_mark = round_start
             for draft_event in state.draft_events:
                 yield {"event": "draft_updated", "data": draft_event}
             state.draft_events.clear()
@@ -329,6 +335,11 @@ def _agentic_turn(
         pending_content = tool_results
 
     reply = "".join(reply_parts).strip()
+    if build_mark is not None:
+        # R-3 (OQ-2): the team description is PLATFORM copy from the persisted team; the
+        # model's prose after the build round (its belief of what it built) is dropped.
+        before = "".join(reply_parts[:build_mark]).strip()
+        reply = f"{before}\n\n{state.build_summary}" if before else state.build_summary
     if state.mutation_outcomes and not all(state.mutation_outcomes.values()):
         # Deterministic completion guard: a successful mutation must not mask ANY
         # OTHER requested mutation failing/no-op — the ledger is keyed by
@@ -340,6 +351,8 @@ def _agentic_turn(
             "Mình chưa thực hiện được một số thay đổi được yêu cầu nên bản nháp chưa được "
             "cập nhật đầy đủ. Vui lòng xem lỗi công cụ ở trên hoặc bổ sung thông tin còn thiếu."
         )
+        if state.build_summary:  # the team that WAS stored is still a fact worth stating
+            reply = f"{reply}\n\n{state.build_summary}"
     if not reply and state.tool_reply:
         # submit_refined_analysis carries its own user reply — fall back to it
         # when the model produced no further prose after the tool round.
