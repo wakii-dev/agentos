@@ -64,7 +64,7 @@ export function TeachChatPanel({
   };
 
   return (
-    <section className="flex min-h-0 flex-col rounded-2xl border border-line bg-card shadow-[var(--shadow-card)]" aria-label="Trò chuyện dạy việc">
+    <section className="flex h-full min-h-0 flex-col rounded-2xl border border-line bg-card shadow-[var(--shadow-card)]" aria-label="Trò chuyện dạy việc">
       <header className="flex items-center gap-2 border-b border-line px-5 py-4">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-ai text-on-ai">
           <Sparkles className="h-4 w-4" aria-hidden="true" />

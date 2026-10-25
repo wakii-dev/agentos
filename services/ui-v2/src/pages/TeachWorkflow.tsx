@@ -98,7 +98,7 @@ export function TeachWorkflowPage() {
       )}
       {teach.loadingDraft && <div className="mb-4"><Spinner label="Đang mở phiên dạy việc…" /></div>}
 
-      <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-2 lg:overflow-hidden">
+      <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[3fr_2fr] lg:overflow-hidden">
         <div className="flex min-h-0 flex-col gap-4 lg:overflow-hidden">
           <div className="min-h-0 flex-1 lg:overflow-hidden">
             <TeachChatPanel
