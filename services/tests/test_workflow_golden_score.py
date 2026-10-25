@@ -241,3 +241,55 @@ def test_a_case_error_is_never_strict_even_when_decisions_match(tmp_path):
     assert sc.score_case(case, record)["strict"] is True
     flagged = sc.score_case(case, {**record, "error": "TimeoutError: still running"})
     assert flagged["strict"] is False and flagged["failed_fields"] == []
+
+
+# ── E2E-3: the kind runtime's representation scores like the offline engine ─────
+
+def _case(decisions: dict) -> dict:
+    return {"id": "c1", "kind": "k", "expect": {"decisions": decisions, "evidence": []}}
+
+
+def _rec(outputs: dict, steps: list | None = None, workflow_id: str = "wf_x.long_chau") -> dict:
+    return {"id": "c1", "workflow_id": workflow_id, "error": None, "decided": [],
+            "mock": {"before_approval": None, "final": {}},
+            "run": {"status": "degraded", "outputs": outputs, "steps": steps or []}}
+
+
+def test_a_canonical_target_matches_the_instance_the_tenant_run_hands_off_to():
+    case = _case({"outputs.s05b_handoff.target_workflow": "wf_ams_w1_02"})
+    assert sc.score_case(case, _rec({"s05b_handoff": {
+        "target_workflow": "wf_ams_w1_02.long_chau"}}))["strict"]
+    assert not sc.score_case(case, _rec({"s05b_handoff": {
+        "target_workflow": "wf_ams_w1_02.fptshop"}}))["strict"]  # another tenant's instance
+    assert not sc.score_case(case, _rec({"s05b_handoff": {
+        "target_workflow": "wf_ams_w1_02.long_chau"}}, workflow_id="wf_x"))["strict"]
+
+
+def test_a_frame_decision_compares_its_column_set_not_the_column_order():
+    frame = {"__kind__": "agentos.frame_envelope/v1", "columns": ["b", "a"], "records": []}
+    case = _case({"outputs.s04a_detect.decisions": frame})
+    ok = {**frame, "columns": ["a", "b"]}
+    assert sc.score_case(case, _rec({"s04a_detect": {"decisions": ok}}))["strict"]
+    missing = {**frame, "columns": ["a"]}
+    assert not sc.score_case(case, _rec({"s04a_detect": {"decisions": missing}}))["strict"]
+    rows = {**frame, "columns": ["a", "b"], "records": [{"a": 1, "b": 2}]}
+    assert not sc.score_case(case, _rec({"s04a_detect": {"decisions": rows}}))["strict"]
+
+
+def test_a_guard_skipped_step_without_a_step_row_is_a_skipped_step():
+    """The durable engine records a guard-false step only in ``outputs`` (no step row)."""
+    case = _case({"steps.s04b_handoff.status": "skipped"})
+    assert sc.score_case(case, _rec({"s04b_handoff": {"skipped": True, "guard": "g"}}))["strict"]
+    assert not sc.score_case(case, _rec({"s04b_handoff": {"target_workflow": "wf_y"}}))["strict"]
+    ran = [{"step_id": "s04b_handoff", "status": "succeeded"}]
+    assert not sc.score_case(case, _rec({"s04b_handoff": {"skipped": True}}, ran))["strict"]
+
+
+def test_a_for_each_step_is_scored_from_its_item_rows():
+    """The durable engine writes ``<id>[n]`` rows for a for_each step (W1-03 on kind)."""
+    case = _case({"steps.s02a_jira_add_comment.status": "succeeded"})
+    ok = [{"step_id": "s02a_jira_add_comment[0]", "status": "succeeded"},
+          {"step_id": "s02a_jira_add_comment[1]", "status": "succeeded"}]
+    assert sc.score_case(case, _rec({}, ok))["strict"]
+    bad = [ok[0], {"step_id": "s02a_jira_add_comment[1]", "status": "failed"}]
+    assert not sc.score_case(case, _rec({}, bad))["strict"]

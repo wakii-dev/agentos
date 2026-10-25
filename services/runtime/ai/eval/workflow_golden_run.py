@@ -220,6 +220,7 @@ class CaseRunner:
         deadline = started + self.case_timeout_s
         self.client.http_5xx = []
         record: dict[str, Any] = {"id": case["id"], "kind": case["kind"], "run_id": None,
+                                  "workflow_id": self.workflow_id,
                                   "status_trace": [], "decided": [], "run": None,
                                   "mock": {"before_approval": None, "final": None},
                                   "error": None}
@@ -228,6 +229,12 @@ class CaseRunner:
             for server, modes in sorted(((case.get("mock") or {}).get("fixtures")
                                          or {}).items()):
                 await self._mock("POST", server, "/__fixture", dict(modes))
+            # the objects the case's tools read (e.g. the ticket a get_issue names) — the
+            # canned default answers every key the same way (E2E-3: W1-01 classified the
+            # mock's AMS-101 text, never the case's ticket)
+            for server, records in sorted(((case.get("mock") or {}).get("records")
+                                           or {}).items()):
+                await self._mock("POST", server, "/__records", {"records": records})
             requester = self.users[case["as_user"]]
             inputs = resolve_inputs(case["trigger"]["inputs"], self.golden.config["timezone"])
             response = await self.client.request(

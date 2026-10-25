@@ -32,7 +32,11 @@ def _seed_worker(store, conn, pack: dict, tenant_id: str) -> str:
         " delegation_level = EXCLUDED.delegation_level, status = EXCLUDED.status, "
         " owner_role = EXCLUDED.owner_role, version = EXCLUDED.version, "
         " risk_level = EXCLUDED.risk_level, "
-        " owner_sub = COALESCE(EXCLUDED.owner_sub, workers.owner_sub), "
+        # an owner set on the row (Portal re-assign, or the first install) is kept —
+        # the same rule as the pack workflows (loader._seed_workflow). Overwriting it on
+        # every api boot fired trg_workers_owner_change_bindings and revoked every
+        # credential binding of the worker (E2E-3: 64 bindings revoked per restart).
+        " owner_sub = COALESCE(NULLIF(workers.owner_sub, ''), EXCLUDED.owner_sub), "
         " config_json = COALESCE(workers.config_json, '{}'::jsonb) || EXCLUDED.config_json, "
         " updated_at = NOW()",
         (worker_id, tenant_id, worker.get("display_name") or "",
@@ -151,7 +155,17 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             "                 ELSE EXCLUDED.base_url END, "
             " token_strategy = EXCLUDED.token_strategy, "
             " delegation_level = EXCLUDED.delegation_level, "
-            " allow_tools = EXCLUDED.allow_tools, timeout_s = EXCLUDED.timeout_s, "
+            # A server row is SHARED by every worker of the tenant that calls it: a pack
+            # only ADDS its tools (union) — replacing the list let the last-installed pack
+            # silently revoke the tools other workers call (E2E-3: W7 dropped W1's
+            # jira_search). NULL on either side keeps the previous rule (pack's value).
+            " allow_tools = CASE WHEN EXCLUDED.allow_tools IS NULL "
+            "                      OR mcp_servers.allow_tools IS NULL "
+            "                 THEN EXCLUDED.allow_tools "
+            "                 ELSE (SELECT jsonb_agg(DISTINCT t ORDER BY t) FROM "
+            "                       jsonb_array_elements_text(mcp_servers.allow_tools "
+            "                       || EXCLUDED.allow_tools) AS t) END, "
+            " timeout_s = EXCLUDED.timeout_s, "
             " credential_headers = CASE WHEN ?::jsonb IS NULL "
             "                 THEN mcp_servers.credential_headers "
             "                 ELSE EXCLUDED.credential_headers END, "

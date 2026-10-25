@@ -7,6 +7,7 @@
   "tools": [
     {
       "name": "jira_search",
+      "records": {"list": "issues", "filter_argument": "jql", "filter_pattern": "\\bproject\\s+in\\s*\\(([^)]*)\\)", "field": "project"},
       "description": "Tìm ticket Jira bằng JQL (ví dụ: project = AMS AND status = Open). Không có JQL thì tìm theo từ khoá trong nội dung ticket.",
       "effects": "read",
       "delegation_level": "L0",
@@ -136,6 +137,7 @@
     },
     {
       "name": "jira_get_issue",
+      "records": {"by_argument": "issue_key", "field": "key"},
       "description": "Đọc đầy đủ một ticket Jira: các trường (gồm trường tuỳ biến), bình luận, danh sách tệp đính kèm, liên kết.",
       "effects": "read",
       "delegation_level": "L0",

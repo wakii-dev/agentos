@@ -331,3 +331,45 @@ def test_an_unknown_manager_source_is_not_trusted_into_the_card():
         "approver_role": "finance.approver", "created_at": "",
         "payload_json": {"manager": {"source": "guessed"}}})
     assert card["manager_source"] == "user_override"
+
+
+def _router_clarify_reasons() -> set[str]:
+    """Every clarify reason literal the router modules can hand to a card."""
+    import re
+    from pathlib import Path
+
+    intent = Path(__file__).resolve().parents[1] / "runtime" / "intent"
+    found: set[str] = set()
+    patterns = (r'reason="([a-z_]+)"', r'clarify\("([a-z_]+)"\)',
+                r'DECISION_CLARIFY, [\w.]+, "([a-z_]+)"', r'reason="[a-z_]+" if [^\n]* else "([a-z_]+)"')
+    for path in intent.glob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        for pattern in patterns:
+            found.update(re.findall(pattern, text))
+    return found - {"target_not_allowed"}  # a BLOCKED outcome, never a clarify card
+
+
+def test_every_router_clarify_reason_renders_a_card():
+    """E2E-3 on kind: the effectful_rival rule (bd5b22b9) clarifies with
+    ``effectful_margin`` → ``CardSchemaError`` → every such Cowork /chat turn failed
+    (near_duplicate / stage_b_none had the same latent crash)."""
+    from services.runtime.ai.chat_card_schema import CLARIFY_REASON_OF, CLARIFY_REASONS
+    from services.runtime.ai.chat_cards import clarify
+
+    reasons = _router_clarify_reasons()
+    assert {"effectful_margin", "near_duplicate", "stage_b_none"} <= reasons
+    assert reasons <= set(CLARIFY_REASON_OF), sorted(reasons - set(CLARIFY_REASON_OF))
+    assert set(CLARIFY_REASON_OF.values()) <= set(CLARIFY_REASONS)
+    for reason in sorted(reasons):
+        card = clarify(turn_id="t1", reason=reason, question="Anh chị muốn làm việc nào?")
+        assert card["reason"] in CLARIFY_REASONS
+
+
+def test_an_unknown_router_reason_still_fails_loud():
+    import pytest as _pytest
+
+    from services.runtime.ai.chat_card_schema import CardSchemaError
+    from services.runtime.ai.chat_cards import clarify
+
+    with _pytest.raises(CardSchemaError, match="CLARIFY_REASON_OF"):
+        clarify(turn_id="t1", reason="brand_new_reason", question="?")

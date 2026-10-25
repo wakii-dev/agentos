@@ -23,3 +23,24 @@ def test_the_image_copies_the_contract_dir_to_where_the_loader_reads_it(image):
     dockerfile = (ROOT / "infra" / "docker" / f"{image}.Dockerfile").read_text()
     assert f"COPY {rel} /app/{rel}" in dockerfile.splitlines()
     assert any(CONTRACT_DIR.glob("*.json"))
+
+
+def test_the_api_image_ships_the_mock_contract_code_the_maintainer_trial_imports():
+    """E2E-3 on kind: ``maintainer_cli trial`` of every MCP library pack in the api pod →
+    ``AttributeError: module 'tools.mcp_mock' has no attribute 'load_fixture'`` — only the
+    fixtures were copied, so ``tools.mcp_mock`` was an empty namespace package."""
+    import ast
+
+    lines = (ROOT / "infra" / "docker" / "api.Dockerfile").read_text().splitlines()
+    copied = set()
+    for line in lines:
+        parts = line.split()
+        if parts[:1] == ["COPY"] and not parts[1].startswith("--"):
+            copied.update(parts[1:-1])
+    package = ROOT / "tools" / "mcp_mock"
+    tree = ast.parse((package / "__init__.py").read_text())
+    relative = {f"tools/mcp_mock/{node.module}.py" for node in ast.walk(tree)
+                if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module}
+    needed = {"tools/__init__.py", "tools/mcp_mock/__init__.py", *relative}
+    assert needed <= copied, sorted(needed - copied)
+    assert "tools/mcp_mock/server.py" not in copied  # the MCP SDK never enters the image

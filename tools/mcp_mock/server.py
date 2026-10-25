@@ -18,7 +18,8 @@ ROUTES
 ``GET  /__stats``            call counters + active fixture modes + seen keys.
 ``POST /__fixture``          switch a tool to a named fixture, e.g.
                              ``{"inside.leave_balance": "__negative__"}``.
-``POST /__reset``            clear counters/modes/keys between golden runs.
+``POST /__reset``            clear counters/modes/keys/records between golden runs.
+``POST /__records``          seed records a tool reads by argument (``records.py``).
 ``ANY  /mcp``                the REAL MCP streamable-HTTP app, built with the SDK's
                              lowlevel ``Server`` (``on_list_tools`` / ``on_call_tool``).
 
@@ -197,6 +198,18 @@ def _build_routes(server_key: str) -> list[Route]:
             return _problem(422, str(exc), code="unknown_fixture_mode")
         return JSONResponse({"ok": True, "modes": state.stats()["modes"]})
 
+    async def seed_records(request: Request) -> JSONResponse:
+        try:
+            payload = await request.json()
+        except (ValueError, json.JSONDecodeError):
+            return _problem(400, "body must be a JSON object", code="bad_json")
+        try:
+            count = state_of(server_key).seed_records((payload or {}).get("records")
+                                                      if isinstance(payload, dict) else None)
+        except MockFixtureError as exc:
+            return _problem(422, str(exc), code="bad_records")
+        return JSONResponse({"ok": True, "records": count})
+
     async def reset(_request: Request) -> JSONResponse:
         state_of(server_key).reset()
         return JSONResponse({"ok": True})
@@ -207,6 +220,7 @@ def _build_routes(server_key: str) -> list[Route]:
         Route("/__stats", stats, methods=["GET"]),
         Route("/__fixture", set_fixture, methods=["POST"]),
         Route("/__reset", reset, methods=["POST"]),
+        Route("/__records", seed_records, methods=["POST"]),
     ]
 
 

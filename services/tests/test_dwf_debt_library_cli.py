@@ -121,3 +121,39 @@ def test_a_failing_definition_records_nothing_for_the_pack(db, seed_cli, monkeyp
     assert _trial("--maintainer-sub", MAINTAINER) == 2
     assert "TRIAL FAILED" in capsys.readouterr().err
     assert {r["status"] for r in _rows(db)} == {"draft"}
+
+
+def test_re_trial_of_a_published_pack_skips_it_and_trials_new_entries(db, seed_cli, capsys):
+    """E2E-3 on kind: an extended library pack (2 defs published earlier, 7 new) was
+    REFUSED as a whole — ``SkillConflict: version 1.0.0 is already published`` — so the
+    new definitions could never be trialled (CI T-14 re-seed of an extended pack)."""
+    assert seed_cli(["--pack", PACK, "--owner-sub", MAINTAINER]) == 0
+    assert _trial("--maintainer-sub", MAINTAINER, "--tenant", "fptshop") == 0
+    assert seed_cli(["--pack", PACK, "--maintainer-sub", MAINTAINER]) == 0
+    capsys.readouterr()
+    # fptshop published, long_chau still draft: the re-trial records only long_chau
+    assert _trial("--maintainer-sub", MAINTAINER) == 0
+    out = capsys.readouterr().out
+    assert '"already_published": ["fptshop"]' in out
+    by_tenant = {r["id"].rsplit(".", 1)[1]: r["status"] for r in _rows(db)}
+    assert by_tenant == {"fptshop": "published", "long_chau": "tested"}
+
+
+def test_re_trial_never_demotes_a_published_multi_version_entry(db, seed_cli, capsys):
+    """E2E-3 on kind: re-trialling ``library-rules`` (rule_check_summary 1.0.0 + 1.1.0)
+    after publish re-recorded 1.0.0 and flipped the published row back to ``tested``."""
+    from services.runtime.skills.maintainer_cli import main
+
+    rows = [library_row_id("rule_check_summary", t) for t in TENANTS]
+
+    def status() -> set:
+        with db._conn() as conn:
+            return {r["status"] for r in db._fetchall(
+                conn, "SELECT status FROM skills WHERE id = ANY(%s)", (rows,))}
+
+    assert seed_cli(["--pack", "library-rules", "--owner-sub", MAINTAINER]) == 0
+    assert main(["trial", "--pack", "library-rules", "--maintainer-sub", MAINTAINER]) == 0
+    assert seed_cli(["--pack", "library-rules", "--maintainer-sub", MAINTAINER]) == 0
+    assert status() == {"published"}
+    assert main(["trial", "--pack", "library-rules", "--maintainer-sub", MAINTAINER]) == 0
+    assert status() == {"published"}

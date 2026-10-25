@@ -45,3 +45,18 @@ def test_spec_run_extract_metadata_carries_worker_id(monkeypatch):
     assert meta["worker_id"] == "doc_reader"
     assert meta["run_id"] == "run-1"
     assert meta["step_id"] == "step_extract"
+
+
+def test_extract_metadata_passes_the_m1_dataset_gate():
+    """E2E-3 on kind: ticket-poll runs of W1-01 failed in ``extract_fields`` with
+    ``M1 synthetic-only mode: dataset_kind=None`` — the op called LLMService directly
+    without the dataset kind the gateway stamps."""
+    from services.runtime.ai.dataset_gate import verify_synthetic_dataset
+
+    meta = extract._metadata(OpContext(expr=ExprEngine(), extra={"tenant_id": "t"}),
+                             preflight_tokens=1, limit=10, redaction_report={})
+    assert meta["dataset_kind"] == "synthetic"
+    verify_synthetic_dataset(meta, tenant_id=None)  # does not raise
+    demo = extract._metadata(OpContext(expr=ExprEngine(), extra={"dataset_kind": "demo"}),
+                             preflight_tokens=1, limit=10, redaction_report={})
+    assert demo["dataset_kind"] == "demo"

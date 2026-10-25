@@ -133,12 +133,33 @@ def _rules() -> list[str]:
         "mcpAuthorization"]["rules"]
 
 
+def _owner_secret_targets() -> set[str]:
+    """Every server a SHIPPED worker pack declares ``skill_owner_secret``."""
+    import json
+
+    packs = Path(__file__).resolve().parents[1] / "runtime" / "workforce_seed" / "packs"
+    return {s["server_key"] for f in packs.glob("*.json")
+            for s in json.loads(f.read_text(encoding="utf-8")).get("mcp_servers") or []
+            if s.get("token_strategy") == "skill_owner_secret"}
+
+
 def test_gateway_policy_admits_the_service_identity_on_owner_targets_only():
+    """E2E-3 on kind: the AMS pilot packs declare bravo/iam/… as skill_owner_secret, but the
+    gateway admitted the runtime identity on jira-confluence only ⇒ ``Unknown tool:
+    iam_get_user_permissions`` (400) on every W3/W6/W7 run. One rule per owner target."""
+    import re
+
     service_rules = [r for r in _rules() if "agentos-runtime-" in r]
     assert service_rules, "the unattended owner path has no gateway rule"
+    admitted = set()
     for rule in service_rules:
-        assert 'mcp.tool.target == "jira-confluence"' in rule
-        assert "inside" not in rule and "ssc" not in rule
+        targets = re.findall(r'mcp\.tool\.target == "([a-z0-9-]+)"', rule)
+        assert len(targets) == 1, rule
+        assert targets[0] not in ("inside", "ssc"), rule
+        admitted.add(targets[0])
+    owner_targets = _owner_secret_targets()
+    assert owner_targets <= admitted, sorted(owner_targets - admitted)
+    assert admitted <= owner_targets, sorted(admitted - owner_targets)
 
 
 @pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")

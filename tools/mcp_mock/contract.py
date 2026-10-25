@@ -157,6 +157,12 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
             raise FixtureContractError(f"{where}: fixture_by_argument {by!r} is not an input")
         if "default" not in (tool.get("fixtures") or {}):
             raise FixtureContractError(f"{where}: fixtures.default is required")
+        from .records import RecordError, check_declaration
+
+        try:
+            check_declaration(tool, where)
+        except RecordError as exc:
+            raise FixtureContractError(str(exc)) from exc
         off = tool.get(OFF_CONTRACT_KEY) or []
         if "default" in off or not set(off) <= set(tool["fixtures"]):
             raise FixtureContractError(

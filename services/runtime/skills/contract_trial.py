@@ -231,11 +231,34 @@ def trial_library_pack(store: Any, pack: dict, *, tenants: list[str], maintainer
                for e in pack["skills"]]
     if record:
         for item in results:
+            item["already_published"] = []
             for tenant in tenants:
-                mark_tested(store, tenant, library_row_id(item["skill_id"], tenant),
-                            version=item["version"], signature=item["signature"],
-                            actor_sub=maintainer_sub)
+                row_id = library_row_id(item["skill_id"], tenant)
+                if _published_as_trialled(store, tenant, row_id, item["version"],
+                                          item["signature"]):
+                    item["already_published"].append(tenant)
+                    continue
+                mark_tested(store, tenant, row_id, version=item["version"],
+                            signature=item["signature"], actor_sub=maintainer_sub)
     return results
+
+
+def _published_as_trialled(store: Any, tenant: str, row_id: str, version: str,
+                           signature: str) -> bool:
+    """A PUBLISHED row whose ``version`` already carries this exact trial signature needs
+    no new verdict (an extended pack re-trialled on CI, T-14). Recording it again would
+    either refuse (current version) or DEMOTE the row to ``tested`` (an older version of a
+    multi-version entry, e.g. rule_check_summary 1.0.0 under 1.1.0). Any other state —
+    draft/tested, or a signature that differs — goes to ``mark_tested`` (records or refuses
+    loud)."""
+    with store._conn() as c:
+        row = store._fetchone(
+            c, "SELECT s.status, v.gate_signature "
+               "FROM skills s JOIN skill_versions v ON v.skill_id = s.id "
+               "AND v.tenant_id = s.tenant_id "
+               "WHERE s.tenant_id=%s AND s.id=%s AND v.version=%s", (tenant, row_id, version))
+    return bool(row) and row["status"] == "published" \
+        and (row["gate_signature"] or "") == signature
 
 
 __all__ = ["ContractTrialError", "PATTERN_CANDIDATES", "TRIAL_DECISIONS", "TRIAL_FACTS",

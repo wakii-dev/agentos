@@ -303,7 +303,11 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         " tenant_id = EXCLUDED.tenant_id, name = EXCLUDED.name, "
         " description = EXCLUDED.description, domain = EXCLUDED.domain, "
         " worker_id = EXCLUDED.worker_id, visibility = EXCLUDED.visibility, "
-        " status = EXCLUDED.status, version = EXCLUDED.version, "
+        # same-version re-install (every api boot) keeps the owner's lifecycle state
+        # (E2E-3: restarts unpublished the AMS pilots); a new version re-enters as tested
+        " status = CASE WHEN workflows.version = EXCLUDED.version "
+        "          THEN workflows.status ELSE EXCLUDED.status END, "
+        " version = EXCLUDED.version, "
         " owner_role = EXCLUDED.owner_role, "
         # a person re-assigned in the Portal keeps it; only an unowned row takes the pack's
         " owner_sub = COALESCE(NULLIF(workflows.owner_sub, ''), EXCLUDED.owner_sub), "
@@ -336,9 +340,12 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
     store._exec(
         conn, "UPDATE workflows SET current_version_id = ? WHERE id = ?",
         (version_id, wf_id))
-    result = {"workflow_id": wf_id, "published": False, "reason": "",
-              "skill_refs": len(skill_refs)}
-    if (workflow.get("status") or "published") == "published":
+    result = {"workflow_id": wf_id, "published": False, "reason": "", "skill_refs": len(skill_refs)}
+    kept = store._fetchone(conn, "SELECT status FROM workflows WHERE id = ?", (wf_id,))["status"]
+    wants = (workflow.get("status") or "published") == "published"
+    if wants and kept != "tested":  # owner's state kept: never re-publish a deprecated one
+        result.update(published=kept == "published", reason=f"kept: {kept}" * (kept != "published"))
+    elif wants:
         from ..workflow_versions import PublishRefused, set_published
 
         cur = conn.cursor()

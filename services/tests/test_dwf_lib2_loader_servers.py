@@ -176,3 +176,64 @@ def test_v2_keeps_the_tenant_catalog_row_including_an_admin_disable(store):
     seed_worker_pack(store, v2_pack())
     row = _tool(store, "inside", "manager_of")
     assert (row["enabled"], row["description"]) == (False, "admin")
+
+
+def test_a_second_pack_never_revokes_a_tool_the_first_pack_uses(store):
+    """E2E-3 on kind: the tenant ``mcp_servers`` row is shared by every worker; W7's install
+    REPLACED ``allow_tools`` and W1-01 failed with "jira_search không nằm trong danh sách cho
+    phép". A pack only adds its tools (union); the tools of the other pack stay allowed."""
+    first = v2_pack()
+    shipped = list(first["mcp_servers"][0]["allow_tools"])
+    assert "new_hires" not in shipped
+    first["mcp_servers"][0]["allow_tools"] = [*shipped, "new_hires"]
+    seed_worker_pack(store, first)
+    second = v2_pack()
+    second["pack_id"] = "hr-leave-request-second"
+    second["worker"]["worker_id"] = "wk_second_pack"
+    second["worker"]["display_name"] = "An Thứ Hai"
+    for wf in second.get("workflows") or [second.get("workflow")]:
+        if wf:
+            wf["id"] = f"{wf['id']}_second"
+    second["intent_labels"] = [f"{label}_second" for label in second.get("intent_labels") or []]
+    seed_worker_pack(store, second)  # its own (shipped) list, without new_hires
+    rows = fetch(store, "SELECT allow_tools FROM mcp_servers WHERE tenant_id = %s AND "
+                        "server_key = 'inside'", (TENANT,))
+    assert rows[0]["allow_tools"] == sorted({*shipped, "new_hires"})
+
+
+def test_a_reinstall_keeps_the_owner_and_the_published_status(store):
+    """E2E-3 on kind: every api boot re-seeds the shipped packs. It reset a re-assigned
+    worker owner to the pack's (⇒ trg_workers_owner_change_bindings revoked every
+    credential binding) and set a published pack workflow back to 'tested'."""
+    pack = v2_pack()
+    pack["worker"]["owner_sub"] = "pack.owner"
+    for wf in pack.get("workflows") or [pack.get("workflow")]:
+        if wf:
+            wf["status"] = "tested"
+    seed_worker_pack(store, pack)
+    worker_id = pack["worker"]["worker_id"]
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE workers SET owner_sub = 'someone.else' WHERE worker_id = %s",
+                    (worker_id,))
+        store._exec(conn, "UPDATE workflows SET status = 'published' WHERE worker_id = %s",
+                    (worker_id,))
+        conn.commit()
+    seed_worker_pack(store, pack)  # the boot re-seed: same pack, same version
+    owner = fetch(store, "SELECT owner_sub FROM workers WHERE worker_id = %s", (worker_id,))
+    statuses = fetch(store, "SELECT status FROM workflows WHERE worker_id = %s", (worker_id,))
+    assert owner[0]["owner_sub"] == "someone.else"
+    assert statuses and {r["status"] for r in statuses} == {"published"}
+
+
+def test_a_reinstall_never_republishes_a_workflow_its_owner_deprecated(store):
+    pack = v2_pack()
+    seed_worker_pack(store, pack)
+    worker_id = pack["worker"]["worker_id"]
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE workflows SET status = 'deprecated' WHERE worker_id = %s",
+                    (worker_id,))
+        conn.commit()
+    out = seed_worker_pack(store, pack)
+    statuses = fetch(store, "SELECT status FROM workflows WHERE worker_id = %s", (worker_id,))
+    assert {r["status"] for r in statuses} == {"deprecated"}
+    assert set(out["unpublished"].values()) == {"kept: deprecated"}
