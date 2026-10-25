@@ -8815,6 +8815,10 @@ components:
         tools:
           type: array
           items: { $ref: '#/components/schemas/McpTool' }
+        transport:
+          type: [string, 'null']
+          enum: [aegis, null]
+          description: Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
       additionalProperties: false
     McpServerCreateRequest:
       type: object
@@ -8865,7 +8869,7 @@ components:
       additionalProperties: false
     McpRefreshReport:
       type: object
-      required: [tenant_id, seen, upserted, disabled, skipped, label_drift]
+      required: [tenant_id, seen, upserted, disabled, skipped, label_drift, per_server_errors]
       properties:
         tenant_id: { type: string }
         seen: { type: integer, minimum: 0 }
@@ -8891,6 +8895,18 @@ components:
             overrides the label with a reason.
           type: array
           items: { type: string }
+        per_server_errors:
+          description: |
+            transport=aegis servers whose tools/list failed. Reported, never fatal: the other servers still refresh (spec mcp-aegis-inside R-4).
+          type: array
+          items:
+            type: object
+            required: [server_key, reason, error]
+            properties:
+              server_key: { type: string }
+              reason: { type: string }
+              error: { type: string }
+            additionalProperties: false
       additionalProperties: false
     McpToolLabelRequest:
       type: object

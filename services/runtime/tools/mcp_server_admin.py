@@ -43,14 +43,20 @@ _MAX_NAME = 120
 EDITABLE = ("display_name", "base_url", "token_strategy", "timeout_s", "enabled")
 
 
-def _check_url(url: str) -> str:
+def _check_url(url: str, *, server_transport: str | None = None) -> str:
     """An admin-entered endpoint. On the ``legacy_http`` transport this host becomes the
     egress allow-list AND receives every caller's bearer (BYOT), so a Portal form must not
     be able to aim it anywhere (SSRF / token exfiltration — review Pass 2): there the
-    endpoint is operator-seeded only. On the ``gateway`` transport (spec R-3: AgentOS
-    knows ONE endpoint) the value is informational and never dialled."""
+    endpoint is operator-seeded only. The same holds for a server whose own
+    ``transport='aegis'`` (spec mcp-aegis-inside R-8): its ``base_url`` IS the dialled
+    endpoint and receives the caller's bearer. On the ``gateway`` transport (spec R-3:
+    AgentOS knows ONE endpoint) the value is informational and never dialled."""
     from services.api.config_integrations import get_mcp_transport
 
+    if server_transport == "aegis":
+        raise CatalogError(
+            "base_url_locked",
+            "Địa chỉ của máy chủ đi qua aegis do người vận hành khai qua seed, không sửa ở đây.")
     if get_mcp_transport() != "gateway":
         raise CatalogError(
             "base_url_locked",
@@ -65,14 +71,14 @@ def _check_url(url: str) -> str:
     return url
 
 
-def _check(field: str, value: Any) -> Any:
+def _check(field: str, value: Any, *, server_transport: str | None = None) -> Any:
     if field == "display_name":
         name = str(value or "").strip()
         if not name or len(name) > _MAX_NAME:
             raise CatalogError("invalid_display_name", "Tên hiển thị không được trống (≤120 ký tự).")
         return name
     if field == "base_url":
-        return _check_url(value)
+        return _check_url(value, server_transport=server_transport)
     if field == "token_strategy":
         if value not in TOKEN_STRATEGIES:
             raise CatalogError("invalid_token_strategy", f"Cách xác thực {value!r} không hợp lệ.")
@@ -124,7 +130,16 @@ def update_server(conn, *, tenant_id: str, server_key: str, changes: dict[str, A
     """Edit / enable / disable one server row. Only the keys in ``changes`` move."""
     if not changes:
         raise CatalogError("nothing_to_change", "Chưa có thay đổi nào.")
-    values = {f: _check(f, v) for f, v in changes.items()}
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT transport FROM {TABLE_SERVERS} WHERE tenant_id = %s "
+                    "AND server_key = %s", (tenant_id, server_key))
+        row = cur.fetchone()
+    try:
+        values = {f: _check(f, v, server_transport=row["transport"] if row else None)
+                  for f, v in changes.items()}
+    except CatalogError:
+        conn.rollback()  # close the read transaction before the route maps the refusal
+        raise
     cols = ", ".join(f"{f} = %s" for f in values)  # f ∈ EDITABLE (checked) — not user text
     with conn.cursor() as cur:
         cur.execute(

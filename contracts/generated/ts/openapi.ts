@@ -7482,6 +7482,12 @@ export interface components {
              *     overrides the label with a reason.
              */
             label_drift: string[];
+            /** @description transport=aegis servers whose tools/list failed. Reported, never fatal: the other servers still refresh (spec mcp-aegis-inside R-4). */
+            per_server_errors: {
+                error: string;
+                reason: string;
+                server_key: string;
+            }[];
             seen: number;
             skipped: {
                 name: string;
@@ -7505,6 +7511,11 @@ export interface components {
             /** @enum {string} */
             token_strategy: "user" | "client_credentials";
             tools: components["schemas"]["McpTool"][];
+            /**
+             * @description Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
+             * @enum {string|null}
+             */
+            transport?: "aegis" | null;
         };
         McpServerCreateRequest: {
             base_url: string;

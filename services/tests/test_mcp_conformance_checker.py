@@ -37,15 +37,28 @@ DESCRIPTOR_SCHEMA = json.loads(
     (ROOT / "services" / "runtime" / "tools" / "mcp_schema.json").read_text(encoding="utf-8"))
 
 
+def _contract_keys() -> tuple[str, ...]:
+    """Mock servers held to the agentos-mcps contract: those whose fixture ``wire``
+    publishes annotations (an aegis-shaped fixture disables them, so it is out of scope)."""
+    return tuple(k for k in mcp_mock.server_keys()
+                 if mcp_mock.wire_config(k).get("annotations", True))
+
+
 def _wire_tools(server_key: str) -> list[dict]:
-    """The mock's tools in MCP wire form (camelCase + annotations), as tools/list serves them."""
+    """The mock's tools in MCP wire form, as tools/list serves them (``outputSchema`` and
+    ``annotations`` only when the fixture's ``wire`` publishes them)."""
     effects = {t["name"]: t["effects"] for t in mcp_mock.load_fixture(server_key)["tools"]}
+    wire = mcp_mock.wire_config(server_key)
     out = []
     for d in mcp_mock.tool_descriptors(server_key):
         read = effects[d["name"]] == "read"
-        out.append({"name": d["name"], "description": d["description"],
-                    "inputSchema": d["input_schema"], "outputSchema": d["output_schema"],
-                    "annotations": {"readOnlyHint": read, "destructiveHint": not read}})
+        tool = {"name": d["name"], "description": d["description"],
+                "inputSchema": d["input_schema"]}
+        if wire["output_schema"]:
+            tool["outputSchema"] = d["output_schema"]
+        if wire["annotations"]:
+            tool["annotations"] = {"readOnlyHint": read, "destructiveHint": not read}
+        out.append(tool)
     return out
 
 
@@ -63,7 +76,7 @@ def test_request_headers_match_the_platform_client():
         mcp_wire.PROTOCOL_VERSION
 
 
-@pytest.mark.parametrize("server_key", mcp_mock.server_keys())
+@pytest.mark.parametrize("server_key", _contract_keys())
 def test_label_and_key_match_the_catalog_sync(server_key):
     for tool in _wire_tools(server_key):
         row, why = sync.parse_gateway_tool(
@@ -79,7 +92,7 @@ def test_no_annotation_is_write_like_the_catalog_sync():
     assert checker.label_of(None) == (row["effects"], row["delegation_level"]) == ("write", "L3")
 
 
-@pytest.mark.parametrize("server_key", mcp_mock.server_keys())
+@pytest.mark.parametrize("server_key", _contract_keys())
 def test_mock_tools_have_no_fail(server_key):
     """The legacy mock passes the default level. Its one known strict gap — a write
     tool states no ``idempotentHint`` (SSC ``ticket_create``, Inside
@@ -233,3 +246,12 @@ def test_behind_the_gateway_only_this_targets_tools_are_checked(monkeypatch):
     assert checked == {t["name"] for t in _wire_tools("ssc")}  # unprefixed, ssc only
     assert [c for c in report.checks if c.level == checker.FAIL] == []
     assert _levels(report)["protocol.gateway"] == checker.PASS
+
+
+def test_contract_keys_select_by_wire_data():
+    """The agentos-mcps contract applies to fixtures that publish annotations; an
+    aegis-shaped fixture (``wire.annotations: false``) is out of scope, never inside/ssc."""
+    keys = set(_contract_keys())
+    assert {"inside", "ssc"} <= keys
+    assert "lc-inside-service" not in keys
+

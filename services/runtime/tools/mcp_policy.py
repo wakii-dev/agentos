@@ -131,6 +131,9 @@ class McpToolPolicy:
     #: The revision marker an audit row records, so "which policy allowed this?"
     #: is answerable after a later edit.
     policy_revision: str
+    #: Per-server wire path (``mcp_servers.transport``): ``None`` = the global
+    #: ``AGENTOS_MCP_TRANSPORT``; ``'aegis'`` = ``tools/call`` at ``base_url``.
+    transport: str | None = None
 
     @property
     def needs_approval(self) -> bool:
@@ -151,7 +154,7 @@ def _fetch_rows(conn, tenant_id: str, server_key: str, tool_name: str) -> tuple[
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT server_key, base_url, token_strategy, timeout_s, allow_tools, "
-            f"enabled, delegation_level, updated_at FROM {TABLE_SERVERS} "
+            f"enabled, delegation_level, transport, updated_at FROM {TABLE_SERVERS} "
             "WHERE tenant_id = %(tenant)s AND server_key = %(server)s",
             {"tenant": tenant_id, "server": server_key},
         )
@@ -227,6 +230,7 @@ def _resolve(conn, tenant_id: str, server_key: str, tool_name: str) -> McpToolPo
         tool_delegation_level=declared,
         idempotency=str(tool["idempotency"]),
         policy_revision=max(_as_iso(server["updated_at"]), _as_iso(tool["updated_at"])),
+        transport=server["transport"],
     )
 
 

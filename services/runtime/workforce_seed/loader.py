@@ -243,6 +243,16 @@ def _seed_worker(store, conn, pack: dict, tenant_id: str) -> str:
     return worker_id
 
 
+def _server_base_url(server: dict) -> str:
+    """The pack's ``base_url``, except a ``transport='aegis'`` server when
+    ``AGENTOS_MCP_AEGIS_BASE_URL`` is set: then ``<base>/mcp/<server_key>`` (spec
+    mcp-aegis-inside R-6 — kind keeps the pack's mock URL, CI/prod point at aegis)."""
+    from services.api.config_integrations import get_mcp_aegis_base_url
+
+    aegis = get_mcp_aegis_base_url() if server.get("transport") == "aegis" else None
+    return f"{aegis}/mcp/{server['server_key']}" if aegis else str(server["base_url"])
+
+
 def _seed_servers(store, conn, pack: dict, tenant_id: str) -> tuple[int, int]:
     servers = pack.get("mcp_servers") or []
     tool_count = 0
@@ -252,21 +262,22 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str) -> tuple[int, int]:
             conn,
             "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, "
             " base_url, token_strategy, delegation_level, allow_tools, timeout_s, "
-            " enabled, updated_by) "
-            "VALUES (?,?,?,?,?,?,?,?,?,TRUE,'seed') "
+            " transport, enabled, updated_by) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,TRUE,'seed') "
             "ON CONFLICT (tenant_id, server_key) DO UPDATE SET "
             " display_name = EXCLUDED.display_name, base_url = EXCLUDED.base_url, "
             " token_strategy = EXCLUDED.token_strategy, "
             " delegation_level = EXCLUDED.delegation_level, "
             " allow_tools = EXCLUDED.allow_tools, timeout_s = EXCLUDED.timeout_s, "
+            " transport = EXCLUDED.transport, "
             " enabled = TRUE, updated_by = 'seed', updated_at = NOW()",
             (f"mcps_{uuid4().hex[:12]}", tenant_id, server_key,
-             server.get("display_name") or "", str(server["base_url"]),
+             server.get("display_name") or "", _server_base_url(server),
              server.get("token_strategy") or "user",
              server.get("delegation_level") or "L3",
              store._json(server.get("allow_tools")) if server.get("allow_tools")
              is not None else None,
-             int(server.get("timeout_s") or 30)),
+             int(server.get("timeout_s") or 30), server.get("transport")),
         )
         for tool in server.get("tools") or []:
             _seed_tool(store, conn, tenant_id, server_key, tool)

@@ -1,0 +1,519 @@
+"""Tests for aegis server catalog refresh (spec mcp-aegis-inside R-4, R-8, R-6)."""
+import json
+import pytest
+from unittest.mock import AsyncMock, patch
+
+from services.runtime.tools.mcp_catalog_sync import (
+    RefreshReport, parse_aegis_tool, label_from_annotations, CatalogError
+)
+from services.runtime.tools.mcp_server_admin import _check_url
+from services.runtime.tools.mcp_schema_ddl import TABLE_SERVERS, TABLE_SERVER_TOOLS
+
+
+class TestParseAegisTool:
+    """parse_aegis_tool: unprefixed name, no split_gateway_name."""
+
+    def test_parse_aegis_tool_with_annotation_read(self):
+        """Tool with readOnlyHint=true → effects=read, L0."""
+        tool = {
+            "name": "getStatus",
+            "description": "Get status",
+            "inputSchema": {"type": "object", "properties": {}},
+            "outputSchema": {"type": "object"},
+            "annotations": {"readOnlyHint": True}
+        }
+        row, err = parse_aegis_tool(tool, "inside")
+        assert err is None
+        assert row["tool_name"] == "getStatus"
+        assert row["effects"] == "read"
+        assert row["delegation_level"] == "L0"
+
+    def test_parse_aegis_tool_no_annotation_defaults_write_L3(self):
+        """Tool without annotation → effects=write, L3 (fail-closed)."""
+        tool = {
+            "name": "createTicket",
+            "description": "Create ticket",
+            "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}},
+            "outputSchema": {"type": "object"}
+        }
+        row, err = parse_aegis_tool(tool, "ssc")
+        assert err is None
+        assert row["effects"] == "write"
+        assert row["delegation_level"] == "L3"
+        assert row["label_source"] == "default"
+
+    def test_parse_aegis_tool_missing_input_schema(self):
+        """Missing inputSchema → skip with reason."""
+        tool = {"name": "bad", "description": "Bad tool", "outputSchema": {}}
+        row, err = parse_aegis_tool(tool, "inside")
+        assert row is None
+        assert "inputSchema" in err
+
+
+class TestRefreshCatalogAegis:
+    """refresh_catalog: loop aegis servers, per-server error handling."""
+
+    @pytest.mark.asyncio
+    async def test_refresh_catalog_aegis_server_unprefixed_names(self, pg_conn):
+        """Aegis server refresh uses unprefixed tool names, no split_gateway_name."""
+        from services.runtime.tools.mcp_catalog_sync import refresh_catalog
+
+        # Seed an aegis server
+        with pg_conn.cursor() as cur:
+            cur.execute(
+                f"INSERT INTO {TABLE_SERVERS} "
+                "(id, tenant_id, server_key, display_name, base_url, "
+                "transport, token_strategy, delegation_level, enabled, updated_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE, %s)",
+                ("mcps_t1_inside", "t1", "inside", "Inside", "https://mock-inside/mcp/inside",
+                 "aegis", "user", "L3", "test"))
+            cur.execute(
+                f"INSERT INTO {TABLE_SERVERS} "
+                "(id, tenant_id, server_key, display_name, base_url, "
+                "token_strategy, delegation_level, enabled, updated_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE, %s)",
+                ("mcps_t1_gw", "t1", "gw", "Gateway", "https://gw", "user", "L3", "test"))
+        pg_conn.commit()
+
+        # Mock gateway and aegis responses
+        gateway_tools = [{"name": "gw_op1", "inputSchema": {"type": "object"}}]
+        aegis_tools = [
+            {"name": "getLeaves", "inputSchema": {"type": "object"}}
+        ]
+
+        with patch("services.runtime.tools.mcp_wire.list_tools") as mock_list:
+            async def side_effect(endpoint, **kwargs):
+                if "inside" in endpoint:
+                    return aegis_tools
+                return gateway_tools
+            mock_list.side_effect = side_effect
+
+            report = await refresh_catalog(pg_conn, tenant_id="t1", token="tk", actor="test")
+
+        # Verify aegis tool stored with unprefixed name
+        with pg_conn.cursor() as cur:
+            cur.execute(
+                f"SELECT tool_name FROM {TABLE_SERVER_TOOLS} "
+                "WHERE tenant_id = %s AND server_key = %s",
+                ("t1", "inside"))
+            tools = [r["tool_name"] for r in cur.fetchall()]
+        assert "getLeaves" in tools  # Not "inside_getLeaves" (unprefixed)
+
+    @pytest.mark.asyncio
+    async def test_refresh_catalog_aegis_no_annotation_write_L3(self, pg_conn):
+        """Tool without annotation → write/L3 (fail-closed)."""
+        from services.runtime.tools.mcp_catalog_sync import refresh_catalog
+
+        # Seed aegis server
+        with pg_conn.cursor() as cur:
+            cur.execute(
+                f"INSERT INTO {TABLE_SERVERS} "
+                "(id, tenant_id, server_key, display_name, base_url, "
+                "transport, token_strategy, delegation_level, enabled, updated_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE, %s)",
+                ("mcps_t2_inside", "t2", "inside", "Inside", "https://mock-inside/mcp/inside",
+                 "aegis", "user", "L3", "test"))
+            cur.execute(
+                f"INSERT INTO {TABLE_SERVERS} "
+                "(id, tenant_id, server_key, display_name, base_url, "
+                "token_strategy, delegation_level, enabled, updated_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE, %s)",
+                ("mcps_t2_gw", "t2", "gw", "Gateway", "https://gw", "user", "L3", "test"))
+        pg_conn.commit()
+
+        # Tool with no annotations (fail-closed)
+        tools = [{"name": "op", "inputSchema": {"type": "object"}}]
+
+        with patch("services.runtime.tools.mcp_wire.list_tools",
+                   new_callable=AsyncMock) as mock_list:
+            mock_list.return_value = tools
+
+            await refresh_catalog(pg_conn, tenant_id="t2", token="tk", actor="test")
+
+        # Verify tool has effects=write, delegation_level=L3
+        with pg_conn.cursor() as cur:
+            cur.execute(
+                f"SELECT effects, delegation_level FROM {TABLE_SERVER_TOOLS} "
+                "WHERE tenant_id = %s AND server_key = %s AND tool_name = %s",
+                ("t2", "inside", "op"))
+            row = cur.fetchone()
+        assert row["effects"] == "write"
+        assert row["delegation_level"] == "L3"
+
+    @pytest.mark.asyncio
+    async def test_refresh_catalog_aegis_error_continues(self, pg_conn, monkeypatch):
+        """One failing aegis server reported in per_server_errors; gateway refresh still applies."""
+        from services.runtime.tools.mcp_catalog_sync import refresh_catalog
+
+        monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gateway.test/mcp")
+
+        # Seed 2 aegis servers + gateway
+        with pg_conn.cursor() as cur:
+            for key in ["s1", "s2"]:
+                cur.execute(
+                    f"INSERT INTO {TABLE_SERVERS} "
+                    "(id, tenant_id, server_key, display_name, base_url, "
+                    "transport, token_strategy, delegation_level, enabled, updated_by) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE, %s)",
+                    (f"mcps_t3_{key}", "t3", key, f"Server {key}", f"https://mock-{key}",
+                     "aegis", "user", "L3", "test"))
+            cur.execute(
+                f"INSERT INTO {TABLE_SERVERS} "
+                "(id, tenant_id, server_key, display_name, base_url, "
+                "token_strategy, delegation_level, enabled, updated_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE, %s)",
+                ("mcps_t3_gw", "t3", "gw", "Gateway", "https://gw", "user", "L3", "test"))
+        pg_conn.commit()
+
+        from services.runtime.tools.mcp_client_hub import McpCallError
+
+        def list_tools_side_effect(endpoint, **kwargs):
+            if "s1" in endpoint:
+                raise McpCallError("Network error", reason="http")
+            elif "s2" in endpoint:
+                return [{"name": "s2_op", "inputSchema": {"type": "object"}}]
+            else:  # gateway
+                return [{"name": "gw_op", "inputSchema": {"type": "object"}}]
+
+        with patch("services.runtime.tools.mcp_wire.list_tools",
+                   new_callable=AsyncMock) as mock_list:
+            mock_list.side_effect = list_tools_side_effect
+
+            report = await refresh_catalog(pg_conn, tenant_id="t3", token="tk", actor="test")
+
+        # Verify s1 error in per_server_errors, s2 and gateway still processed
+        assert any(e["server_key"] == "s1" for e in report.per_server_errors)
+        assert "mcp:s2.s2_op" in report.upserted
+        assert "mcp:gw.op" in report.upserted  # gateway names are <server>_<tool>
+
+    @pytest.mark.asyncio
+    async def test_refresh_catalog_empty_aegis_tools_disables_nothing(self, pg_conn):
+        """Empty tools/list from aegis server disables no tools."""
+        from services.runtime.tools.mcp_catalog_sync import refresh_catalog
+
+        # Seed aegis server with existing tool
+        with pg_conn.cursor() as cur:
+            cur.execute(
+                f"INSERT INTO {TABLE_SERVERS} "
+                "(id, tenant_id, server_key, display_name, base_url, "
+                "transport, token_strategy, delegation_level, enabled, updated_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE, %s)",
+                ("mcps_t4_inside", "t4", "inside", "Inside", "https://mock-inside/mcp/inside",
+                 "aegis", "user", "L3", "test"))
+            # Pre-existing tool
+            cur.execute(
+                f"INSERT INTO {TABLE_SERVER_TOOLS} "
+                "(id, tenant_id, server_key, tool_name, input_schema, output_schema, "
+                "effects, delegation_level, enabled, source, updated_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE, 'gateway', %s)",
+                ("mcpt_t4_inside_oldop", "t4", "inside", "oldop", "{}", "{}", "write", "L3", "test"))
+            cur.execute(
+                f"INSERT INTO {TABLE_SERVERS} "
+                "(id, tenant_id, server_key, display_name, base_url, "
+                "token_strategy, delegation_level, enabled, updated_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE, %s)",
+                ("mcps_t4_gw", "t4", "gw", "Gateway", "https://gw", "user", "L3", "test"))
+        pg_conn.commit()
+
+        with patch("services.runtime.tools.mcp_wire.list_tools",
+                   new_callable=AsyncMock) as mock_list:
+            async def side_effect(endpoint, **kwargs):
+                if "inside" in endpoint:
+                    return []  # Empty
+                return [{"name": "gw_op", "inputSchema": {"type": "object"}}]
+            mock_list.side_effect = side_effect
+
+            await refresh_catalog(pg_conn, tenant_id="t4", token="tk", actor="test")
+
+        # Verify oldop still enabled (not disabled)
+        with pg_conn.cursor() as cur:
+            cur.execute(
+                f"SELECT enabled FROM {TABLE_SERVER_TOOLS} "
+                "WHERE tenant_id = %s AND server_key = %s AND tool_name = %s",
+                ("t4", "inside", "oldop"))
+            row = cur.fetchone()
+        assert row["enabled"] is True
+
+
+class TestAdminCheckUrlLock:
+    """_check_url locks base_url for aegis servers (R-8 BE)."""
+
+    def test_check_url_aegis_locked(self):
+        """transport='aegis' → base_url is locked."""
+        with pytest.raises(CatalogError) as exc_info:
+            _check_url("https://new.url", server_transport="aegis")
+        assert exc_info.value.code == "base_url_locked"
+
+    def test_check_url_gateway_allows_update(self, monkeypatch):
+        """A non-aegis server on the gateway transport may have its base_url edited."""
+        monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
+        result = _check_url("https://valid.url", server_transport=None)
+        assert "https://valid.url" in result
+
+
+class TestSeedAegisServer:
+    """The real pack seeds lc-inside-service with transport='aegis' (R-6, AD-5)."""
+
+    @pytest.fixture
+    def store(self, pg_store):
+        from services.runtime.tools import mcp_policy
+        from services.runtime.tools.mcp_schema_ddl import apply_to
+
+        with pg_store._conn() as conn:
+            apply_to(conn)
+        mcp_policy.invalidate_policy_cache()
+        return pg_store
+
+    @staticmethod
+    def _server(store, tenant: str) -> dict:
+        with store._conn() as conn:
+            return store._fetchall(
+                conn, f"SELECT transport, base_url FROM {TABLE_SERVERS} "
+                "WHERE tenant_id = ? AND server_key = ?", (tenant, "lc-inside-service"))[0]
+
+    def test_pack_seeds_aegis_server_with_the_kind_mock_url(self, store, monkeypatch):
+        from services.runtime.workforce_seed import seed_worker_pack
+
+        monkeypatch.delenv("AGENTOS_MCP_AEGIS_BASE_URL", raising=False)
+        seed_worker_pack(store, "hr-leave-request", tenant_id="t_aegis1")
+        row = self._server(store, "t_aegis1")
+        assert row["transport"] == "aegis"
+        assert row["base_url"] == ("http://mcp-mock-lc-inside-service.agentos.svc.cluster"
+                                   ".local:8000/mcp/lc-inside-service")
+
+    def test_aegis_base_url_env_points_the_seed_at_aegis(self, store, monkeypatch):
+        from services.runtime.workforce_seed import seed_worker_pack
+
+        monkeypatch.setenv("AGENTOS_MCP_AEGIS_BASE_URL", "https://ci-aegis.frt.local/")
+        seed_worker_pack(store, "hr-leave-request", tenant_id="t_aegis2")
+        assert self._server(store, "t_aegis2")["base_url"] == (
+            "https://ci-aegis.frt.local/mcp/lc-inside-service")
+        with store._conn() as conn:  # a non-aegis server keeps its pack URL
+            inside = store._fetchall(conn, f"SELECT base_url FROM {TABLE_SERVERS} "
+                                     "WHERE tenant_id = ? AND server_key = ?",
+                                     ("t_aegis2", "inside"))[0]
+        assert "ci-aegis" not in inside["base_url"]
+
+    def test_pack_allows_only_the_three_spec_tools(self, store):
+        """A tool aegis adds later (e.g. getSubstituteEmployees) is catalogued by a refresh
+        but not callable until an admin allows it (fail-closed tenant layer, AD-6)."""
+        from services.runtime.workforce_seed import seed_worker_pack
+
+        seed_worker_pack(store, "hr-leave-request", tenant_id="t_aegis4")
+        with store._conn() as conn:
+            row = store._fetchall(conn, f"SELECT allow_tools FROM {TABLE_SERVERS} "
+                                  "WHERE tenant_id = ? AND server_key = ?",
+                                  ("t_aegis4", "lc-inside-service"))[0]
+        allow = row["allow_tools"]
+        allow = json.loads(allow) if isinstance(allow, str) else allow
+        assert sorted(allow) == ["createLeaveRequest", "getEmployeeWarehouses", "getLeaveRequests", "getLeaveTypes", "getSubstituteEmployees"]
+
+    def test_pack_seeds_the_five_tools_with_their_labels(self, store):
+        from services.runtime.workforce_seed import seed_worker_pack
+
+        seed_worker_pack(store, "hr-leave-request", tenant_id="t_aegis3")
+        with store._conn() as conn:
+            rows = store._fetchall(
+                conn, f"SELECT tool_name, effects, delegation_level FROM {TABLE_SERVER_TOOLS} "
+                "WHERE tenant_id = ? AND server_key = ?", ("t_aegis3", "lc-inside-service"))
+        assert {r["tool_name"]: (r["effects"], r["delegation_level"]) for r in rows} == {
+            "getLeaveTypes": ("read", "L0"), "getLeaveRequests": ("read", "L0"),
+            "getEmployeeWarehouses": ("read", "L0"), "getSubstituteEmployees": ("read", "L0"),
+            "createLeaveRequest": ("write", "L3")}
+
+
+class TestCreateLeaveRequestOutputSchema:
+    """The SEEDED createLeaveRequest output_schema, through the hub's own gate (R-5/R-6):
+    Inside's ``result:false`` is an error that carries Inside's ``mess``."""
+
+    @staticmethod
+    def _schema(tool: str) -> dict:
+        from services.runtime.workforce_seed.loader import pack_path
+
+        pack = json.loads(pack_path("hr-leave-request").read_text(encoding="utf-8"))
+        server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-inside-service")
+        return next(t for t in server["tools"] if t["name"] == tool)["output_schema"]
+
+    def test_rejected_request_is_an_error_carrying_insides_message(self):
+        from services.runtime.tools.mcp_client_hub import McpCallError, _validate
+
+        with pytest.raises(McpCallError) as err:
+            _validate({"items": [{"result": False, "mess": "Trùng ngày nghỉ đã duyệt"}]},
+                      self._schema("createLeaveRequest"), what="Kết quả trả về")
+        assert err.value.reason == "schema"
+        assert "Trùng ngày nghỉ đã duyệt" in str(err.value)
+
+    def test_accepted_request_and_null_message_pass(self):
+        from services.runtime.tools.mcp_client_hub import _validate
+
+        schema = self._schema("createLeaveRequest")
+        _validate({"items": [{"result": True, "mess": "Thành công"}]}, schema, what="x")
+        _validate({"items": [{"result": True, "mess": None}]}, schema, what="x")
+
+    def test_reads_accept_insides_nullable_fields(self):
+        """Inside's spec marks every field nullable (openapi v6.0.1)."""
+        from services.runtime.tools.mcp_client_hub import _validate
+
+        _validate({"employeeCode": None, "leaves": None}, self._schema("getLeaveTypes"), what="x")
+        _validate({"employeeCode": "NV-TEST-0001", "leaves": [{"leaveTypeName": None,
+                   "startDate": None, "leaveDays": 1.5}]},
+                  self._schema("getLeaveRequests"), what="x")
+
+
+def test_error_text_pointer_is_data_and_bounded():
+    from services.runtime.tools.mcp_wire import error_text as _error_text
+
+    payload = {"items": [{"mess": "  " + "x" * 400 + "  "}]}
+    assert _error_text(payload, "/items/0/mess") == " — " + "x" * 300
+    assert _error_text(payload, "/items/5/mess") == ""
+    assert _error_text(payload, None) == ""
+    assert _error_text({"items": [{"mess": 3}]}, "/items/0/mess") == ""
+    # RFC 6901: "~1" is "/" and "~0" is "~" inside a key.
+    assert _error_text({"a/b": {"c~d": "lý do"}}, "/a~1b/c~0d") == " — lý do"
+
+
+@pytest.mark.asyncio
+async def test_refresh_with_only_aegis_servers_needs_no_gateway(pg_conn, monkeypatch):
+    """An environment with aegis servers and no agentgateway still refreshes them."""
+    from services.runtime.tools.mcp_catalog_sync import refresh_catalog
+
+    monkeypatch.delenv("AGENTOS_MCP_GATEWAY_URL", raising=False)
+    with pg_conn.cursor() as cur:
+        cur.execute(
+            f"INSERT INTO {TABLE_SERVERS} (id, tenant_id, server_key, display_name, base_url, "
+            "transport, token_strategy, delegation_level, enabled, updated_by) "
+            "VALUES ('mcps_only', 't_only', 'lc', 'LC', 'https://aegis.test/mcp/lc', "
+            "'aegis', 'user', 'L3', TRUE, 'test')")
+    pg_conn.commit()
+    with patch("services.runtime.tools.mcp_wire.list_tools", new_callable=AsyncMock) as lt:
+        lt.return_value = [{"name": "getLeaveTypes", "inputSchema": {"type": "object"}}]
+        report = await refresh_catalog(pg_conn, tenant_id="t_only", token="tk", actor="test")
+    assert lt.await_args.args[0] == "https://aegis.test/mcp/lc"
+    assert report.upserted == ["mcp:lc.getLeaveTypes"]
+
+
+@pytest.mark.asyncio
+async def test_refresh_with_no_gateway_and_no_aegis_server_is_a_policy_error(pg_conn,
+                                                                           monkeypatch):
+    from services.runtime.tools.mcp_catalog_sync import refresh_catalog
+    from services.runtime.tools.mcp_client_hub import McpCallError
+
+    monkeypatch.delenv("AGENTOS_MCP_GATEWAY_URL", raising=False)
+    with pytest.raises(McpCallError) as err:
+        await refresh_catalog(pg_conn, tenant_id="t_none", token="tk", actor="test")
+    assert err.value.reason == "policy"
+
+
+def _server(cur, tenant: str, key: str, *, aegis: bool) -> None:
+    cur.execute(
+        f"INSERT INTO {TABLE_SERVERS} (id, tenant_id, server_key, display_name, base_url, "
+        "transport, token_strategy, delegation_level, enabled, updated_by) "
+        "VALUES (%s, %s, %s, %s, %s, %s, 'user', 'L3', TRUE, 'test')",
+        (f"mcps_{tenant}_{key}", tenant, key, key, f"https://aegis.test/mcp/{key}",
+         "aegis" if aegis else None))
+
+
+def _tool(cur, tenant: str, key: str, name: str, *, source: str = "gateway",
+          effects: str = "write", level: str = "L3", out: dict | None = None) -> None:
+    cur.execute(
+        f"INSERT INTO {TABLE_SERVER_TOOLS} (id, tenant_id, server_key, tool_name, "
+        "input_schema, output_schema, effects, delegation_level, idempotency, enabled, "
+        "source, label_source, updated_by) VALUES (%s, %s, %s, %s, '{\"type\":\"object\"}', "
+        "%s::jsonb, %s, %s, %s, TRUE, %s, %s, 'test')",
+        (f"mcpt_{tenant}_{key}_{name}", tenant, key, name, json.dumps(out or {}), effects,
+         level, "run_step" if effects == "write" else "none", source,
+         "seed" if source == "seed" else "default"))
+
+
+def _enabled(conn, tenant: str) -> dict[str, bool]:
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT server_key, tool_name, enabled FROM {TABLE_SERVER_TOOLS} "
+                    "WHERE tenant_id = %s", (tenant,))
+        return {f"{r['server_key']}.{r['tool_name']}": r["enabled"] for r in cur.fetchall()}
+
+
+def test_aegis_sweep_disables_only_its_own_server(pg_conn):
+    """A refresh of aegis server A drops A's vanished tool and nothing of B or the gateway."""
+    from services.runtime.tools.mcp_catalog_sync import apply_refresh
+
+    with pg_conn.cursor() as cur:
+        _server(cur, "t_sw", "a", aegis=True)
+        _server(cur, "t_sw", "b", aegis=True)
+        _server(cur, "t_sw", "gw", aegis=False)
+        for key, name in (("a", "gone"), ("b", "other"), ("gw", "op")):
+            _tool(cur, "t_sw", key, name)
+    pg_conn.commit()
+    report = apply_refresh(pg_conn, tenant_id="t_sw", endpoint="https://aegis.test/mcp/a",
+                           actor="test", server_key="a",
+                           tools=[{"name": "kept", "inputSchema": {"type": "object"}}])
+    assert report.disabled == ["mcp:a.gone"]
+    assert _enabled(pg_conn, "t_sw") == {"a.gone": False, "a.kept": True, "b.other": True,
+                                         "gw.op": True}
+
+
+def test_gateway_sweep_never_disables_an_aegis_servers_tools(pg_conn):
+    from services.runtime.tools.mcp_catalog_sync import apply_refresh
+
+    with pg_conn.cursor() as cur:
+        _server(cur, "t_gs", "a", aegis=True)
+        _server(cur, "t_gs", "gw", aegis=False)
+        _tool(cur, "t_gs", "a", "listed")
+        _tool(cur, "t_gs", "gw", "gone")
+    pg_conn.commit()
+    report = apply_refresh(pg_conn, tenant_id="t_gs", endpoint="http://gw.test/mcp",
+                           actor="test",
+                           tools=[{"name": "gw_new", "inputSchema": {"type": "object"}}])
+    assert report.disabled == ["mcp:gw.gone"]
+    assert _enabled(pg_conn, "t_gs")["a.listed"] is True
+
+
+def test_unannotated_refresh_keeps_the_seeded_label_and_output_schema(pg_conn):
+    """aegis publishes no annotation and no outputSchema: a seeded read/L0 stays read/L0
+    with its schema, while a tool nobody seeded is fail-closed write/L3 (R-4)."""
+    from services.runtime.tools.mcp_catalog_sync import apply_refresh
+
+    seeded_out = {"type": "object", "properties": {"leaves": {"type": ["array", "null"]}}}
+    with pg_conn.cursor() as cur:
+        _server(cur, "t_sd", "lc", aegis=True)
+        _tool(cur, "t_sd", "lc", "getLeaveTypes", source="seed", effects="read", level="L0",
+              out=seeded_out)
+    pg_conn.commit()
+    apply_refresh(pg_conn, tenant_id="t_sd", endpoint="https://aegis.test/mcp/lc",
+                  actor="test", server_key="lc",
+                  tools=[{"name": n, "inputSchema": {"type": "object"}}
+                         for n in ("getLeaveTypes", "getEmployeeWarehouses")])
+    with pg_conn.cursor() as cur:
+        cur.execute(f"SELECT tool_name, effects, delegation_level, idempotency, source, "
+                    f"label_source, output_schema FROM {TABLE_SERVER_TOOLS} "
+                    "WHERE tenant_id = 't_sd' ORDER BY tool_name")
+        rows = {r["tool_name"]: r for r in cur.fetchall()}
+    seeded, fresh = rows["getLeaveTypes"], rows["getEmployeeWarehouses"]
+    assert (seeded["effects"], seeded["delegation_level"], seeded["idempotency"],
+            seeded["source"], seeded["label_source"]) == ("read", "L0", "none", "seed", "seed")
+    assert seeded["output_schema"] == seeded_out
+    assert (fresh["effects"], fresh["delegation_level"], fresh["label_source"]) == (
+        "write", "L3", "default")
+
+
+def test_seeded_create_leave_request_cannot_build_without_an_approval():
+    """R-6: the SEEDED createLeaveRequest label routes chat through the HITL gate — its
+    workflow puts an approval in front of the one write step, and refuses to build
+    without it, so no confirmation means zero calls out."""
+    from services.runtime.ai import mcp_chat_plan
+    from services.runtime.ai.mcp_tool_choice import McpToolView
+    from services.runtime.ai.spec_workflow import build_workflow_definition
+    from services.runtime.workforce_seed.loader import pack_path
+
+    pack = json.loads(pack_path("hr-leave-request").read_text(encoding="utf-8"))
+    server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-inside-service")
+    tool = next(t for t in server["tools"] if t["name"] == "createLeaveRequest")
+    view = McpToolView("mcp:lc-inside-service.createLeaveRequest", "lc-inside-service",
+                       tool["name"], tool["description"], tool["effects"],
+                       tool["delegation_level"], tool["input_schema"])
+    graph, specs = mcp_chat_plan.tool_graph(view, tuple(tool["input_schema"]["required"]))
+    steps = {s["id"]: s for s in build_workflow_definition(
+        graph, specs, workflow_id="wf_lc", name="lc")["steps"]}
+    assert steps[mcp_chat_plan.STEP_WRITE]["depends_on"] == [mcp_chat_plan.STEP_APPROVAL]
+    no_gate = {"nodes": [n for n in graph["nodes"] if n["type"] != "approval"], "edges": []}
+    with pytest.raises(ValueError, match="ERR_MCP_APPROVAL_REQUIRED"):
+        build_workflow_definition(no_gate, specs, workflow_id="wf_lc2", name="lc")

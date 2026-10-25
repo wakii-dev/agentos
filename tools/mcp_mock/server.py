@@ -72,10 +72,10 @@ from . import (
     MockState,
     load_fixture,
     resolve_output,
-    seed_rows,
     server_keys,
     tool_descriptors,
     validate_arguments,
+    wire_config,
 )
 
 logger = logging.getLogger("mcp_mock.server")
@@ -206,7 +206,12 @@ def tool_annotations(server_key: str) -> dict[str, ToolAnnotations]:
     platform's catalog refresh (spec mcp-enablement R-2) label a tool from what the
     server says instead of from a hand-copied pack — the label still stays untrusted
     and admin-overridable on the platform side.
+
+    If wire.annotations is false, return empty dict (aegis does not publish annotations).
     """
+    wire = wire_config(server_key)
+    if not wire["annotations"]:
+        return {}
     out: dict[str, ToolAnnotations] = {}
     for tool in load_fixture(server_key)["tools"]:
         read = tool.get("effects") == "read"
@@ -250,6 +255,7 @@ def build_app(server_key: str):
     ) -> ListToolsResult:
         # ``Tool(**d)`` over the SAME dicts the contract test deep-equals, so what
         # MCP publishes and what the registry stores cannot drift.
+        # Note: wire.output_schema already handled in tool_descriptors (not included if false)
         return ListToolsResult(tools=[
             Tool(**d, annotations=annotations.get(d["name"])) for d in descriptors])
 
@@ -266,20 +272,24 @@ def build_app(server_key: str):
             message = getattr(exc, "message", str(exc))
             return CallToolResult(
                 content=[TextContent(type="text", text=message)], is_error=True)
-        return CallToolResult(
+        result = CallToolResult(
             content=[TextContent(
                 type="text", text=json.dumps(output, ensure_ascii=False))],
-            structured_content=output,
             is_error=False,
         )
+        # Conditionally include structured_content based on wire config
+        if wire["structured_content"]:
+            result.structured_content = output
+        return result
 
     server = Server(
         f"agentos-mock-{server_key}",
         on_list_tools=handle_list_tools,
         on_call_tool=handle_call_tool,
     )
+    wire = wire_config(server_key)
     app = server.streamable_http_app(
-        streamable_http_path="/mcp",
+        streamable_http_path=wire["mcp_path"],
         json_response=True,
         stateless_http=True,
         custom_starlette_routes=_build_routes(server_key),
@@ -291,36 +301,6 @@ def build_app(server_key: str):
             enable_dns_rebinding_protection=False),
     )
     return app
-
-
-def selftest() -> int:
-    """Prove the fixture → SDK wrapping round-trips, for EVERY mock server.
-
-    Run inside the Docker build (``RUN python -m mcp_mock.server --selftest``), so
-    an image that cannot construct its own tools fails at build time rather than
-    at the first golden step. This is also the only place the ``Tool(**d)``
-    wrapping is exercised, because the SDK is deliberately absent from the main
-    virtualenv (see the package docstring).
-    """
-    for key in server_keys():
-        descriptors = tool_descriptors(key)
-        rows = seed_rows(key)
-        tools = [Tool(**d) for d in descriptors]
-        for descriptor, tool in zip(descriptors, tools, strict=True):
-            # A plain dump is snake_case (by_alias would render the camelCase
-            # wire form), so this compares like-for-like with the fixture.
-            dumped = tool.model_dump(exclude_none=True)
-            for field, expected in descriptor.items():
-                if dumped.get(field) != expected:
-                    print(
-                        f"FAIL {key}.{tool.name}: field {field!r} did not round-trip "
-                        f"through mcp.types.Tool", file=sys.stderr)
-                    return 1
-            jsonschema.Draft202012Validator.check_schema(descriptor["input_schema"])
-            jsonschema.Draft202012Validator.check_schema(descriptor["output_schema"])
-        build_app(key)
-        print(f"selftest OK: {key} — {len(tools)} tools, {len(rows)} seed rows")
-    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -338,6 +318,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s | %(name)s | %(levelname)s | %(message)s")
     if args.selftest:
+        from .selftest import selftest
+
         return selftest()
     if not args.server:
         parser.error("--server is required (one of: " + ", ".join(server_keys()) + ")")
