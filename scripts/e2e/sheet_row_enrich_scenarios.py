@@ -38,7 +38,9 @@ async def plan_turn(ctx: dict, filename: str, data: bytes, text: str) -> dict:
     """Upload as a chat attachment + the attachment turn ⇒ ``{conversation, attachment,
     reply, plan, confirm}`` (``confirm`` = the message the client sends for "Chạy")."""
     http, s = ctx["http"], ctx["token"]
-    conversation = f"{ctx.get('prefix', 'e2e-sre-')}{uuid.uuid4().hex[:10]}"
+    # The real client's thread id shape (apps/cowork/src/api.ts newConversationId), so the
+    # lane's turns are stored like a person's (spec cowork-chat-sessions R-5).
+    conversation = f"conv_{uuid.uuid4().hex[:12]}"
     up = await asyncio.to_thread(X.upload, http, s, conversation, filename, data)
     up.raise_for_status()
     attachment = up.json()

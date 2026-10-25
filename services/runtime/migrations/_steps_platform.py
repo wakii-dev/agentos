@@ -225,6 +225,14 @@ def _apply_device_layer_postgres(conn) -> None:
     _apply_edge_write_approvals(conn)
     _apply_teach_recorded_workflow_postgres(conn)
     _apply_cowork_sheet_row_enrich_postgres(conn)
+    _apply_cowork_chat_sessions_postgres(conn)
+
+
+def _apply_cowork_chat_sessions_postgres(conn) -> None:
+    """Spec cowork-chat-sessions H1 §1: Cowork conversations, turns, links. Idempotent."""
+    from .cowork_conversations import apply_postgres as _apply_cowork_conversations
+
+    _apply_cowork_conversations(conn)
 
 
 def _apply_teach_recorded_workflow_postgres(conn) -> None:

@@ -19,6 +19,11 @@
  */
 import { ApiError } from "./apiError";
 import { type DecisionStatus, isPortalPath } from "./cards";
+import {
+  type ConversationsTransport,
+  desktopConversations,
+  webConversations,
+} from "./conversationsTransport";
 import type { FormValues } from "./form";
 import {
   approvalsList,
@@ -206,8 +211,8 @@ export function parseFrames(buffer: string): ParsedFrames {
 /** Callback for each frame of a turn. */
 export type FrameHandler = (frame: UiFrame) => void;
 
-/** How the client reaches the core. */
-export interface Transport {
+/** How the client reaches the core (stored conversations: `conversationsTransport.ts`). */
+export interface Transport extends ConversationsTransport {
   /** `native_window` ⇒ `decide` is unavailable here, by design (B-P0-5). */
   readonly decisionMode: "native_window" | "direct";
   chat(body: ChatRequest, key: string | undefined, onFrame: FrameHandler): Promise<void>;
@@ -400,6 +405,7 @@ export function desktopTransport(): Transport {
     },
 
     ...desktopWriteConfirm(),
+    ...desktopConversations(),
   };
 }
 
@@ -485,5 +491,6 @@ export function webTransport(): Transport {
     },
 
     ...webWriteConfirm(WEB_BASE, authHeaders),
+    ...webConversations(WEB_BASE, authHeaders),
   };
 }

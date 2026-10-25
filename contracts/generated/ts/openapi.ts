@@ -425,6 +425,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cowork/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One page of the caller's own active Cowork conversations, newest turn first.
+         * @description Requires `intent.route` (the permission of `POST /chat`); only the caller's
+         *     OWN conversations with status `active` (spec cowork-chat-sessions H1 §4).
+         *     Cursor pagination on `(last_turn_at, conversation_id)`; `limit` is clamped
+         *     to 1–200. `q` (≤ 100 characters) narrows to conversations whose title or
+         *     any turn text contains it, diacritic-insensitively (no wildcards).
+         *
+         *     Errors: `400 OFFSET_PAGINATION_UNSUPPORTED`, `400 INVALID_CURSOR`.
+         */
+        get: operations["cowork_list_conversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cowork/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The client's thread id (`conv_` + 12 hex). */
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One conversation the caller owns + its newest page of turns.
+         * @description Requires `intent.route`. A missing, hidden, malformed or someone else's id is
+         *     `404 CONVERSATION_NOT_FOUND` (never 403). `turns` holds the NEWEST `limit`
+         *     turns (1–200), ascending by `seq` inside the page; pass the `seq` of the
+         *     oldest turn in hand as `before` to read the page before it; `has_more` says
+         *     older turns exist. `cards` are `chat_card` items exactly as streamed
+         *     (`thinking` is never stored).
+         */
+        get: operations["cowork_get_conversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a conversation the caller owns.
+         * @description Requires `intent.route`. `title` is 1–120 characters (whitespace collapsed;
+         *     blank is `422`); the conversation then keeps `title_source: user`.
+         *     Someone else's, hidden or unknown id is `404 CONVERSATION_NOT_FOUND`.
+         */
+        patch: operations["cowork_rename_conversation"];
+        trace?: never;
+    };
+    "/cowork/conversations/{conversation_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide (soft delete) a conversation the caller owns.
+         * @description Requires `intent.route`. `status` becomes `hidden`; rows are kept (OQ-2).
+         *     Idempotent: hiding again is `200` with `changed: false`. Someone else's or
+         *     an unknown id is `404 CONVERSATION_NOT_FOUND`.
+         */
+        post: operations["cowork_hide_conversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cowork/my-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own runs and teach sessions in one list ("Việc của tôi").
+         * @description Requires `intent.route`. Merges the caller's runs, scoped exactly as
+         *     `GET /runs` scopes a non-admin (started by the caller, plus unattended runs
+         *     of workflows the caller owns), with the caller's teach sessions (as
+         *     `GET /teach?mine=1`), newest start first. `status` is the bucket the
+         *     `filter` uses: run `pending|running` → `running`,
+         *     `awaiting_approval|awaiting_login` → `needs_me`,
+         *     `succeeded|partially_failed|degraded` → `done`, `failed|cancelled` →
+         *     `failed`; teach `draft|analyzed|proposed` → `needs_me`,
+         *     `activated|deactivated` → `done`, `failed` → `failed`. `title` is a human
+         *     name (workflow name, activated workflow or session name), never an id;
+         *     failing that, a label built from the start time. `conversation_id` is the
+         *     caller's active Cowork conversation that started the item, else null.
+         *
+         *     Errors: `400 OFFSET_PAGINATION_UNSUPPORTED`, `400 INVALID_CURSOR`,
+         *     `422` for an unknown `filter`.
+         */
+        get: operations["cowork_my_work"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/devices": {
         parameters: {
             query?: never;
@@ -4535,6 +4653,93 @@ export interface components {
             msg: string;
             reason?: string | null;
             type: components["schemas"]["TeachRecordedErrorCode"];
+        };
+        CoworkConversation: {
+            conversation_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_turn_at: string;
+            title: string;
+            /** @enum {string} */
+            title_source: "auto" | "user";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description One sidebar entry. */
+        CoworkConversationBrief: {
+            conversation_id: string;
+            /** Format: date-time */
+            last_turn_at: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CoworkConversationDetail: {
+            conversation: components["schemas"]["CoworkConversation"];
+            has_more: boolean;
+            /** @description Ascending by `seq` inside the page. */
+            turns: components["schemas"]["CoworkTurn"][];
+        };
+        CoworkConversationHidden: {
+            changed: boolean;
+            conversation_id: string;
+            /** @enum {string} */
+            status: "hidden";
+        };
+        CoworkConversationPage: {
+            conversations: components["schemas"]["CoworkConversationBrief"][];
+            has_more: boolean;
+            next_cursor: string | null;
+        };
+        CoworkConversationRename: {
+            title: string;
+        };
+        CoworkConversationRenamed: {
+            conversation: {
+                conversation_id: string;
+                /** Format: date-time */
+                last_turn_at: string;
+                title: string;
+                /** @enum {string} */
+                title_source: "user";
+                /** Format: date-time */
+                updated_at: string;
+            };
+        };
+        CoworkMyWorkItem: {
+            conversation_id: string | null;
+            /** Format: date-time */
+            finished_at: string | null;
+            id: string;
+            /** @enum {string} */
+            kind: "run" | "teach";
+            /** Format: date-time */
+            started_at: string;
+            /** @enum {string} */
+            status: "running" | "needs_me" | "done" | "failed";
+            /** @description Human name, never an id. */
+            title: string;
+        };
+        CoworkMyWorkPage: {
+            has_more: boolean;
+            items: components["schemas"]["CoworkMyWorkItem"][];
+            next_cursor: string | null;
+        };
+        CoworkTurn: {
+            /** @description User turns only: the `of_turn` of the `confirm` / `form` message this turn sent, i.e. the card it answers (a `work_plan` `plan_id` or a card `turn_id`). `null` otherwise. */
+            answers_turn_id: string | null;
+            /** @description `chat_card` items (`contracts/schemas/chat-card.schema.json`) as streamed; never `thinking`. */
+            cards: {
+                card: string;
+            }[];
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string} */
+            role: "user" | "assistant" | "notice";
+            seq: number;
+            text: string;
+            turn_id: string;
         };
         /**
          * @description L0–L5. L3 and above always require human approval before the effect
@@ -8931,6 +9136,16 @@ export type SchemaChatTextMessage = components['schemas']['ChatTextMessage'];
 export type SchemaChatTurnRequest = components['schemas']['ChatTurnRequest'];
 export type SchemaCodedError = components['schemas']['CodedError'];
 export type SchemaCodedFieldError = components['schemas']['CodedFieldError'];
+export type SchemaCoworkConversation = components['schemas']['CoworkConversation'];
+export type SchemaCoworkConversationBrief = components['schemas']['CoworkConversationBrief'];
+export type SchemaCoworkConversationDetail = components['schemas']['CoworkConversationDetail'];
+export type SchemaCoworkConversationHidden = components['schemas']['CoworkConversationHidden'];
+export type SchemaCoworkConversationPage = components['schemas']['CoworkConversationPage'];
+export type SchemaCoworkConversationRename = components['schemas']['CoworkConversationRename'];
+export type SchemaCoworkConversationRenamed = components['schemas']['CoworkConversationRenamed'];
+export type SchemaCoworkMyWorkItem = components['schemas']['CoworkMyWorkItem'];
+export type SchemaCoworkMyWorkPage = components['schemas']['CoworkMyWorkPage'];
+export type SchemaCoworkTurn = components['schemas']['CoworkTurn'];
 export type SchemaDelegationLevel = components['schemas']['DelegationLevel'];
 export type SchemaDevice = components['schemas']['Device'];
 export type SchemaDeviceCapability = components['schemas']['DeviceCapability'];
@@ -9880,6 +10095,149 @@ export interface operations {
             };
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    cowork_list_conversations: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoworkConversationPage"];
+                };
+            };
+            400: components["responses"]["KbBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    cowork_get_conversation: {
+        parameters: {
+            query?: {
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The client's thread id (`conv_` + 12 hex). */
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation and one page of turns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoworkConversationDetail"];
+                };
+            };
+            400: components["responses"]["KbBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    cowork_rename_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The client's thread id (`conv_` + 12 hex). */
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoworkConversationRename"];
+            };
+        };
+        responses: {
+            /** @description The renamed conversation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoworkConversationRenamed"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    cowork_hide_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation is hidden. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoworkConversationHidden"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+        };
+    };
+    cowork_my_work: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                filter?: "running" | "needs_me" | "done" | "failed";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoworkMyWorkPage"];
+                };
+            };
+            400: components["responses"]["KbBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
         };
     };
     list_devices: {

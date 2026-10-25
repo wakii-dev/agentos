@@ -213,6 +213,18 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # Soft-delete: a removed attachment keeps its row (audit) and its object key.
         "status": Enum(("active", "removed"), name="chk_chat_attachments_status"),
     },
+    # spec cowork-chat-sessions H1 §1 — Cowork conversations stored server-side.
+    "cowork_conversations": {
+        "title_source": Enum(("auto", "user"), name="chk_cowork_conversations_title_source"),
+        # Soft-delete: a hidden thread keeps its rows (OQ-2).
+        "status": Enum(("active", "hidden"), name="chk_cowork_conversations_status"),
+    },
+    "cowork_turns": {
+        "role": Enum(("user", "assistant", "notice"), name="chk_cowork_turns_role"),
+    },
+    "cowork_conversation_links": {
+        "kind": Enum(("run", "teach", "confirm"), name="chk_cowork_conversation_links_kind"),
+    },
     "device_site_grants": {
         # What the grant lets a machine job do on the origin. Only 'read' today
         # (OQ-11: reading a page needs the person's consent per person × origin).

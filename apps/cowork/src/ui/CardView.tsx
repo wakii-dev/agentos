@@ -19,7 +19,7 @@ import { WorkPlanView } from "./WorkPlanView";
 
 // Total over `RunStatusCard["phase"]` on purpose: a phase added to the contract
 // is a type error here, not a card rendered with an undefined class.
-const PHASE_TONE: Record<RunStatusCard["phase"], string> = {
+export const PHASE_TONE: Record<RunStatusCard["phase"], string> = {
   pending: "bg-status-info-bg text-status-info",
   running: "bg-status-info-bg text-status-info",
   awaiting_approval: "bg-status-warn-bg text-status-warn",
@@ -50,7 +50,6 @@ export function RunStatusView({ card, onOpen }: { card: RunStatusCard; onOpen?: 
           <Badge className={PHASE_TONE[card.phase]}>
             <span className="inline-flex items-center gap-1"><PhaseIcon phase={card.phase} />{phaseLabel(card.phase)}</span>
           </Badge>
-          <span className="text-xs text-muted">Ca làm {card.run_id}</span>
           {onOpen && (
             <Button variant="ghost" className="px-2 py-0.5 text-xs" data-testid="run-status-open" onClick={() => onOpen(card.run_id)}>
               Xem trực tiếp
@@ -110,7 +109,7 @@ export function CardView({ card, chat, onReview, onOpenRun }: {
   card: ChatCard;
   chat: CoworkChat;
   onReview: (approvalId: string) => void;
-  /** Opens "Lượt chạy" for a run (an `error_recovery` "đăng nhập" action); optional. */
+  /** Opens "Lượt chạy" for a run (`error_recovery` "đăng nhập", `run_result` "Xem chi tiết"); optional. */
   onOpenRun?: (runId: string) => void;
 }) {
   switch (card.card) {
@@ -165,7 +164,9 @@ export function CardView({ card, chat, onReview, onOpenRun }: {
         </p>
       );
     case "run_result":
-      return <DownloadableRunResult card={card} />;
+      // R-3: in the chat only the summary + download + "Xem chi tiết"; the
+      // cell-by-cell table lives in the "Lượt chạy" tab.
+      return <DownloadableRunResult card={card} variant="summary" onOpenDetail={onOpenRun} />;
     case "work_plan":
       return <WorkPlanView card={card} chat={chat} />;
     case "sheet_preview":

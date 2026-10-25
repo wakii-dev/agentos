@@ -59,7 +59,9 @@ function sse(text: string, cards: readonly unknown[]): string {
 /** Which cards a question gets: tables early, in the middle and at the end. */
 function cardsFor(question: string): unknown[] {
   if (question.includes("[sheet]")) return [sheetPreview];
-  if (question.includes("[result]")) return [runResult];
+  // One run per result turn: a task block groups by run (R-2), so the same run id
+  // on three turns would rightly be ONE block.
+  if (question.includes("[result]")) return [{ ...runResult, run_id: `run_5d0e7a${question.replace(/\D/g, "")}` }];
   return [];
 }
 
@@ -153,9 +155,12 @@ for (const viewport of VIEWPORTS) {
 
     test("30 lượt có bảng 200 dòng: cửa sổ không cuộn, ô nhập ở đáy", async ({ page }) => {
       for (let i = 1; i <= TURNS; i++) await ask(page, question(i), i);
-      // Expand every 200-row diff ("Xem tất cả") so the tables are at full height.
-      for (const toggle of await page.getByTestId("run-result-diff-toggle").all()) await toggle.click();
-      await expect(page.locator('[data-testid="run-result-diff"] tbody tr')).toHaveCount(3 * ROWS);
+      // Every table-bearing turn rendered (as a task block, R-2). The 200-row result
+      // diff is NOT in the chat any more (R-3: summary only; the table lives in
+      // "Lượt chạy"), so the tall content here is the file previews and the answers.
+      await expect(page.getByTestId("card-sheet_preview")).toHaveCount(3);
+      await expect(page.getByTestId("run-result-summary")).toHaveCount(3);
+      await expect(page.locator('[data-testid="feed"] [data-testid="run-result-diff"]')).toHaveCount(0);
 
       const m = await measure(page);
       console.log(`[layout ${viewport.width}x${viewport.height}] ${JSON.stringify(m)}`);

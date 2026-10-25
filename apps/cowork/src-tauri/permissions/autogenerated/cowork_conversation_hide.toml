@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cowork-conversation-hide"
+description = "Enables the cowork_conversation_hide command without any pre-configured scope."
+commands.allow = ["cowork_conversation_hide"]
+
+[[permission]]
+identifier = "deny-cowork-conversation-hide"
+description = "Denies the cowork_conversation_hide command without any pre-configured scope."
+commands.deny = ["cowork_conversation_hide"]

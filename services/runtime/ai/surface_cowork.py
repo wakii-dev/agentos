@@ -206,6 +206,7 @@ def workflow_context(conn: Any, workflow_id: str, tenant_id: str) -> dict[str, A
 
 def _kb_answer(
     conn: Any, *, principal: Any, tenant_id: str, question: str, turn_id: str,
+    cowork_conversation_id: str | None = None,
 ) -> tuple[str, str, list[dict[str, Any]]]:
     """Run the KB cascade for a ``kb:*`` plan → ``(reply, verdict, citations)``.
 
@@ -215,17 +216,25 @@ def _kb_answer(
     is held until the verifier has spoken (rules.md §4.6), and ``done.data.reply``
     is the text that survived the verifier.
 
-    A fresh ``kb_conversation`` per turn: the Cowork ``conversation_id`` is the
-    client's thread id and there is no column mapping it to a KB conversation, so
-    pinning one would mean inventing storage. Consequence (recorded in the
-    handoff): the KB follow-up rewrite (R-29) does not see earlier Cowork turns
-    yet.
+    ONE ``kb_conversation`` per Cowork thread (spec cowork-chat-sessions H1 §3): the
+    thread's ``cowork_conversations.kb_conversation_id`` is reused while it is still
+    the caller's active KB conversation, so the KB follow-up rewrite (R-29) sees the
+    thread's earlier questions and Portal's history gets one entry per thread instead
+    of one per question. No (valid, own) ``cowork_conversation_id`` ⇒ a fresh KB
+    conversation, as before.
     """
+    from services.runtime import cowork_conversation_store as cowork
     from services.runtime.ai import kb_answer_store as store
     from services.runtime.ai.kb_answer import run_kb_turn
 
-    conversation_id = store.create_conversation(
-        conn, tenant_id, str(getattr(principal, "username", "")), title=question)
+    owner = str(getattr(principal, "username", ""))
+    thread = dict(tenant_id=tenant_id, owner_id=owner,
+                  conversation_id=str(cowork_conversation_id or ""))
+    conversation_id = cowork.kb_conversation_for(conn, **thread)
+    if conversation_id is None:
+        conversation_id = store.create_conversation(conn, tenant_id, owner, title=question)
+        cowork.bind_kb_conversation(conn, **thread, kb_conversation_id=conversation_id,
+                                    title_seed=question)
     reply, verdict, citations = "", "", []
     events = run_kb_turn(
         conn, tenant_id=tenant_id,
@@ -254,6 +263,7 @@ def run_turn(
     today: date, turn_id: str | None = None,
     open_teach: Callable[[str], str] | None = None,
     turn_context: Any = None, on_context: Callable[[Any], TurnResult] | None = None,
+    conversation_id: str | None = None,
 ) -> TurnResult:
     """One Cowork turn → the text and cards the stream should emit.
 
@@ -284,6 +294,9 @@ def run_turn(
     the gateway may route to the label the context offered, or end with
     ``clarify/context_empty``; both outcomes are rendered by ``on_context`` (the
     context owns its cards), every other outcome exactly as below.
+
+    ``conversation_id`` is the Cowork thread id: KB answers of one thread share one
+    ``kb_conversation`` (:func:`_kb_answer`).
     """
     from services.runtime.ai import chat_confirm
     from services.runtime.intent.chat_kinds import READ_KINDS, reply_for_plan
@@ -361,7 +374,7 @@ def run_turn(
         question = text or allowed.title_of(plan.target)
         reply, verdict, citations = _kb_answer(
             conn, principal=principal, tenant_id=tenant_id, question=question,
-            turn_id=outcome.turn_id)
+            turn_id=outcome.turn_id, cowork_conversation_id=conversation_id)
         if verdict != "answered":
             return TurnResult(outcome.turn_id, cards=(
                 cards.held("verify_failed", reply or REFUSAL_OUTPUT),))
