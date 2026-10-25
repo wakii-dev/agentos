@@ -79,6 +79,38 @@ def test_table_file_inputs_are_uploaded_and_replaced_by_their_keys():
     assert rows_to_csv([{"a": None}]).decode("utf-8-sig").splitlines()[0] == "a"
 
 
+def test_a_fixture_file_input_is_uploaded_with_its_own_bytes_and_type(tmp_path):
+    """E2E-4b (kind): HR-08 sent ``uploads/mau-nop-che-do-bhxh.xlsx`` — a key no tenant
+    owns — so ``fill_template`` was refused by the object-key scope. A non-table file is
+    written ``{"fixture_file": name}`` and goes through the upload door like the Portal's."""
+    from pathlib import Path
+
+    import pytest
+
+    from services.runtime.ai.eval.workflow_golden_files import fixture_bytes
+
+    (tmp_path / "mau.xlsx").write_bytes(b"PK-xlsx-bytes")
+    sent: list = []
+
+    async def request(method, path, user, *, files=None, json_body=None):
+        sent.append((method, path, files))
+        if method == "GET":
+            return _Response(200, {"inputs": [{"name": "tpl", "type": "file"}]})
+        return _Response(200, {"key": "tenants/t/uploads/up_9.xlsx"})
+
+    out = asyncio.run(upload_file_inputs(request, "wf_x", "hr.operator",
+                                         {"tpl": {"fixture_file": "mau.xlsx"}, "n": 1},
+                                         files_dir=tmp_path))
+    assert out == {"tpl": "tenants/t/uploads/up_9.xlsx", "n": 1}
+    name, body, kind = sent[1][2]["file"]
+    assert (name, body) == ("mau.xlsx", b"PK-xlsx-bytes") and kind.endswith("spreadsheetml.sheet")
+    for bad in ("../mau.xlsx", ".hidden", "sub/mau.xlsx"):
+        with pytest.raises(ValueError, match="plain file name"):
+            fixture_bytes(tmp_path, bad)
+    with pytest.raises(ValueError, match="not found"):
+        fixture_bytes(Path(tmp_path), "absent.xlsx")
+
+
 def test_no_table_input_means_no_request():
     async def request(*_a, **_k):
         raise AssertionError("no request expected")

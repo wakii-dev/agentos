@@ -240,7 +240,10 @@ class GoldenEngine:
         part = next(p for p in request.content.split(b"--" + boundary)
                     if b'name="file"' in p)
         content = part.split(b"\r\n\r\n", 1)[1].rsplit(b"\r\n", 1)[0]
-        key = f"tenants/{self.tenant or 'fake'}/uploads/up_{len(self.uploads) + 1:03d}.csv"
+        import re  # the uploaded file's own extension (a CSV table, an .xlsx template)
+        found = re.search(rb'filename="[^"]*?(\.[A-Za-z0-9]+)"', part)
+        ext = found.group(1).decode().lower() if found else ".csv"
+        key = f"tenants/{self.tenant or 'fake'}/uploads/up_{len(self.uploads) + 1:03d}{ext}"
         self.uploads[key] = content
         return httpx.Response(200, json={"key": key, "filename": key.rsplit("/", 1)[1]})
 
@@ -253,10 +256,11 @@ class GoldenEngine:
         def rows(key: str) -> Any:
             frame = read_csv_robust(io.BytesIO(self.uploads[key]))
             return json.loads(frame.to_json(orient="records", force_ascii=False))
-        if isinstance(value, str) and value in self.uploads:
+        def table(v: Any) -> bool:  # only a CSV upload is read as rows; a template stays a key
+            return isinstance(v, str) and v in self.uploads and v.endswith(".csv")
+        if table(value):
             return rows(value)
-        if isinstance(value, list) and value and all(isinstance(v, str) and v in self.uploads
-                                                     for v in value):
+        if isinstance(value, list) and value and all(table(v) for v in value):
             return [rows(v) for v in value]
         return value
 

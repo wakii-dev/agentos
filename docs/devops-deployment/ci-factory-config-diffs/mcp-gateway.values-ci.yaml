@@ -78,8 +78,8 @@ agentgateway-standalone:
             - 'mcp.tool.target == "fptshop-web" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "omni" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "rsa-ict" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "inside" && mcp.tool.name in ["attach_contract", "fetch_report", "get_dependents", "get_headcount", "import_dependents", "list_employee_changes", "list_leave_records"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "ssc" && mcp.tool.name in ["get_ticket", "search_tickets"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "inside" && mcp.tool.name in ["attach_contract", "download_file", "fetch_report", "get_dependents", "get_headcount", "import_dependents", "list_employee_changes", "list_leave_records"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "ssc" && mcp.tool.name in ["download_file", "get_ticket", "search_tickets"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
         # TODO: đối chiếu với mẫu localRateLimit trong values.yaml của chart agentos-mcp-gateway
         localRateLimit:
           - maxTokens: 100

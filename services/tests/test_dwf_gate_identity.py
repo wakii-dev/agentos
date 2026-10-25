@@ -134,15 +134,26 @@ def _rules() -> list[str]:
 
 
 def _owner_secret_tools() -> dict[str, set[str]]:
-    """``{server: allowed tools}`` of every server a SHIPPED pack declares ``skill_owner_secret``."""
+    """``{server: tools the hub may call}`` of every server a SHIPPED pack declares
+    ``skill_owner_secret`` — the EFFECTIVE set the seed allows (``pack_tools.tool_index``:
+    ``allow_tools`` + the download tools their file-ref outputs name, AD-S5-2), not the
+    declared ``allow_tools`` alone. E2E-4b: the gateway rule listed only the declared tools,
+    so the hub's ``download_file`` read ``Unknown tool: ssc_download_file`` (HR-08/13/14)."""
     import json
+
+    from services.runtime.workforce_seed.pack_tools import tool_index
 
     packs = Path(__file__).resolve().parents[1] / "runtime" / "workforce_seed" / "packs"
     out: dict[str, set[str]] = {}
     for f in packs.glob("*.json"):
-        for s in json.loads(f.read_text(encoding="utf-8")).get("mcp_servers") or []:
-            if s.get("token_strategy") == "skill_owner_secret":
-                out.setdefault(s["server_key"], set()).update(s.get("allow_tools") or [])
+        pack = json.loads(f.read_text(encoding="utf-8"))
+        owner = {s["server_key"] for s in pack.get("mcp_servers") or []
+                 if s.get("token_strategy") == "skill_owner_secret"}
+        if not owner:
+            continue
+        for server, tool in tool_index(pack):
+            if server in owner:
+                out.setdefault(server, set()).add(tool)
     return out
 
 

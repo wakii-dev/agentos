@@ -248,7 +248,8 @@ class CaseRunner:
             inputs = resolve_inputs(case["trigger"]["inputs"], self.golden.config["timezone"])
             # D-5: a file input goes through the Portal's upload door, never inline rows
             inputs = await upload_file_inputs(self.client.request, self.workflow_id,
-                                              requester, inputs)
+                                              requester, inputs,
+                                              files_dir=self.golden.path.parent / "files")
             response = await self.client.request(
                 "POST", "/runs", requester,
                 json_body={"workflow_id": self.workflow_id, "inputs": inputs})

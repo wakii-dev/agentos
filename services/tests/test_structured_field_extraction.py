@@ -112,6 +112,32 @@ def test_raw_model_contract_rejects_offsets():
         validate_result(result, _fields())
 
 
+@pytest.mark.parametrize("value,iso", [("05/10/2026", "2026-10-05"), ("5-10-2026", "2026-10-05"),
+                                       ("ngày 5 tháng 10 năm 2026", "2026-10-05"),
+                                       ("2026-10-05", "2026-10-05")])
+def test_a_document_written_date_is_normalised_and_still_grounded(value, iso):
+    """E2E-4b (kind, gemma-4): the model copies the document's ``05/10/2026`` into a
+    ``date`` field, which failed every HR-08 run. The same date becomes ISO, and Phase C
+    still grounds it against the verbatim quote."""
+    from services.runtime.ai.eval.extraction_validation import validate_extraction_result
+
+    source = "Nghi tu ngay 05/10/2026 den ngay 09/10/2026"
+    fields = [{"name": "tu_ngay", "type": "date", "instruction": ""}]
+    result = {"data": {"tu_ngay": value},
+              "evidence": {"tu_ngay": {"source_span": {"quote": "Nghi tu ngay 05/10/2026"}}}}
+    out = validate_extraction_result(source, result, fields)
+    assert out["data"] == {"tu_ngay": iso}
+    assert out["evidence"]["tu_ngay"]["status"] == "verified"
+
+
+@pytest.mark.parametrize("value", ["05/10/2026 den 09/10/2026", "31/02/2026", "tuần sau"])
+def test_a_date_that_is_not_one_calendar_date_still_fails_loud(value):
+    fields = [{"name": "tu_ngay", "type": "date", "instruction": ""}]
+    result = {"data": {"tu_ngay": value}, "evidence": {"tu_ngay": {"source_span": {"quote": "x"}}}}
+    with pytest.raises(OperationError, match="sai kiểu"):
+        validate_result(result, fields)
+
+
 @pytest.mark.parametrize("value", [True, float("nan"), float("inf")])
 def test_number_rejects_boolean_and_non_finite(value):
     source = "42"

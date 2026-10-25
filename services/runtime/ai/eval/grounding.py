@@ -186,6 +186,13 @@ def _date_from_quote(quote: str) -> date | None:
         return None
 
 
+def document_date(text: str) -> date | None:
+    """The ONE date written in ``text`` in a document format the platform reads (ISO,
+    ``dd/mm/yyyy`` / ``dd-mm-yyyy`` — Vietnamese day-first — or ``ngày d tháng m năm y``);
+    ``None`` when there is none, more than one, or it is not a calendar date."""
+    return _date_from_quote(text) if isinstance(text, str) else None
+
+
 def _type_relation(quote: str, value: Any, field_type: str) -> bool:
     if field_type == "string":
         return (

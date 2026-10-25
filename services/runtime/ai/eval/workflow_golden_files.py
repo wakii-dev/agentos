@@ -6,7 +6,10 @@
   runner does the same — it reads the workflow's run-form inputs (``GET /workflows/{id}``,
   ``type`` ``file`` / ``file[]``), writes each table as a CSV and uploads it, so the run
   reads the file through the same upload/tenant-scope/reader path a person's file takes.
-  A value that is already a string (a key) is sent as is.
+  A value that is already a string (a key) is sent as is. A file that is not a table (an
+  ``.xlsx`` template, a scan) is written ``{"fixture_file": "<name>"}`` and read from the
+  golden set's ``files/`` directory (E2E-4b: HR-08 named a key no tenant owns, refused by
+  the object-key scope on the real platform).
 * **D-4 — hand-off children.** A ``handoff`` step starts a DETACHED child run and records
   only ``outputs[<id>] = {"handoff": true, "run_id": …}``. :func:`handoff_children` walks
   those (children of children too, bounded) so the case knows every run it caused; the
@@ -16,7 +19,9 @@ from __future__ import annotations
 
 import csv
 import io
+import mimetypes
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 #: The Portal's upload door (``services/ui-v2/src/lib/api.ts::uploadRunFile``).
@@ -28,8 +33,33 @@ MAX_HANDOFF_DEPTH = 3
 Request = Callable[..., Awaitable[Any]]
 
 
+#: A golden file input given as a tracked fixture file (not rows): ``{"fixture_file": name}``.
+FIXTURE_FILE = "fixture_file"
+
+
 def _is_table(value: Any) -> bool:
     return isinstance(value, list) and bool(value) and all(isinstance(r, dict) for r in value)
+
+
+def _is_fixture(value: Any) -> bool:
+    return isinstance(value, dict) and set(value) == {FIXTURE_FILE} and isinstance(
+        value[FIXTURE_FILE], str)
+
+
+def _is_file_value(value: Any) -> bool:
+    return _is_table(value) or _is_fixture(value)
+
+
+def fixture_bytes(files_dir: Path | None, name: str) -> tuple[str, bytes, str]:
+    """``(filename, bytes, content type)`` of a golden fixture file. A name with a path
+    part, ``..`` or a leading dot is refused; a missing directory or file fails loud."""
+    clean = Path(name).name
+    if not clean or clean != name or clean.startswith("."):
+        raise ValueError(f"fixture_file {name!r} must be a plain file name")
+    if files_dir is None or not (Path(files_dir) / clean).is_file():
+        raise ValueError(f"fixture_file {name!r} not found in {files_dir}")
+    kind = mimetypes.guess_type(clean)[0] or "application/octet-stream"
+    return clean, (Path(files_dir) / clean).read_bytes(), kind
 
 
 def rows_to_csv(rows: list[dict[str, Any]]) -> bytes:
@@ -58,23 +88,27 @@ async def file_inputs(request: Request, workflow_id: str, user: str) -> dict[str
 
 
 async def upload_file_inputs(request: Request, workflow_id: str, user: str,
-                             inputs: dict[str, Any]) -> dict[str, Any]:
-    """``inputs`` with every table-valued file input replaced by its uploaded key(s).
-    No table-valued input at all ⇒ nothing to upload, no request made."""
-    if not any(_is_table(v) or (isinstance(v, list) and v and all(_is_table(t) for t in v))
+                             inputs: dict[str, Any], *,
+                             files_dir: Path | None = None) -> dict[str, Any]:
+    """``inputs`` with every table-valued or fixture-file file input replaced by its
+    uploaded key(s). No such input at all ⇒ nothing to upload, no request made."""
+    if not any(_is_file_value(v) or (isinstance(v, list) and v
+                                     and all(_is_file_value(t) for t in v))
                for v in inputs.values()):
         return inputs
     declared = await file_inputs(request, workflow_id, user)
     out = dict(inputs)
     for name, multi in sorted(declared.items()):
         value = out.get(name)
-        tables = (value if multi and isinstance(value, list) and value
-                  and all(_is_table(t) for t in value) else [value])
-        if not all(_is_table(t) for t in tables):
+        items = (value if multi and isinstance(value, list) and value
+                 and all(_is_file_value(t) for t in value) else [value])
+        if not all(_is_file_value(t) for t in items):
             continue  # a key / path already, or nothing given
         keys = []
-        for index, table in enumerate(tables):
-            files = {"file": (f"{name}-{index + 1}.csv", rows_to_csv(table), "text/csv")}
+        for index, item in enumerate(items):
+            upload = (fixture_bytes(files_dir, item[FIXTURE_FILE]) if _is_fixture(item)
+                      else (f"{name}-{index + 1}.csv", rows_to_csv(item), "text/csv"))
+            files = {"file": upload}
             response = await request("POST", UPLOAD_PATH, user, files=files)
             if response.status_code >= 300:
                 raise RuntimeError(f"upload input {name!r} → {response.status_code}: "
@@ -116,5 +150,5 @@ async def handoff_children(request: Request, run: dict[str, Any], user: str, *,
     return seen
 
 
-__all__ = ["FILE_TYPES", "MAX_HANDOFF_DEPTH", "UPLOAD_PATH", "file_inputs",
-           "handoff_children", "rows_to_csv", "upload_file_inputs"]
+__all__ = ["FILE_TYPES", "FIXTURE_FILE", "MAX_HANDOFF_DEPTH", "UPLOAD_PATH", "file_inputs",
+           "fixture_bytes", "handoff_children", "rows_to_csv", "upload_file_inputs"]

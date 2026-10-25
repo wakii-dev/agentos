@@ -510,3 +510,34 @@ def test_rare_vietnamese_surnames_keep_a_person_hit():
         assert not _starts_with_vn_surname(phrase), phrase
     # A one-word span is never treated as a full name.
     assert not _starts_with_vn_surname("Phùng")
+
+
+def test_a_name_never_swallows_the_next_lines_label():
+    """E2E-4b (kind, HR-10): on a form the VN-name pattern crossed the paragraph break, so
+    "Con Mẫu Một\\n\\nNgày sinh" became «NAME_1» sinh and the extracted name restored to
+    "Con Mẫu Một\\n\\nNgày". The pattern applies per line: the name restores to exactly its
+    line, and a lone capitalised word on the next line ("Ngày", a system name) stays."""
+    from services.runtime.ai.redactor import TokenMap
+
+    text = "Họ và tên người được khai sinh: Con Mẫu Một\n\nNgày sinh: 01/05/2020"
+    tm = TokenMap()
+    masked = Redactor()._mask_identities(text, tm)
+    assert "Con Mẫu Một" not in masked and "\n\n" in masked
+    tokens = {tok: original for tok, original in tm.items()}
+    assert "Con Mẫu Một" in tokens.values()
+    assert not any("\n" in original for original in tokens.values())
+    assert Redactor().unredact(masked, tm) == text
+    assert "Ngày sinh" in masked  # a lone capitalised word is not a name (E2E-4b W1-01)
+
+
+def test_strict_leak_check_passes_when_a_lone_word_follows_a_name_on_the_next_line():
+    """E2E-4b (kind, W1-01): with the first per-line split a lone next-line word ("Bravo",
+    a system name) became its own NAME, and the strict leak check then found the same word
+    elsewhere in the ticket ⇒ every W1-01 run refused. Per line, the name pattern decides."""
+    policy = RedactionPolicy(domain="platform", feature="t", mask_identity=True,
+                             use_presidio_ner=False)
+    text = "Người báo: Trần Thị Mai\nBravo không đồng bộ đơn, lỗi trên màn hình Bravo"
+    redactor = Redactor()
+    redacted, tm = redactor.redact(text, policy)
+    redactor.assert_no_leak(redacted, text, policy)
+    assert "Trần Thị Mai" not in redacted and redacted.count("Bravo") == 2
