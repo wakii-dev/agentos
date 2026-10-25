@@ -64,7 +64,7 @@ def test_the_pack_lints_clean_and_needs_only_the_rai_item_from_ci():
     from _pack_lint_context import build_context
 
     found = pack_lint.lint_pack(_pack(), build_context(library_paths=[PACKS / PACK_FILE]))
-    assert [f.check for f in found] == ["rai"]  # A signs the real checklist (T-14)
+    assert [f.check for f in found] == []  # A signed docs/governance/rai/ (T-14)
 
 
 def test_only_author_data_differs_from_the_generator_draft():
