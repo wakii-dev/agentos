@@ -422,7 +422,7 @@ def test_a_malformed_work_plan_fails_loud(mutate):
 
 @pytest.mark.parametrize("mutate", [
     lambda c: c["diff"][0].pop("approx"),
-    lambda c: c["diff"][0].update(new="2346"),
+    lambda c: c["diff"][0].update(new=True),  # H11 §7: text is valid now, a bool never
     lambda c: c["summary"].update(failed=-1),
     lambda c: c["summary"].pop("total"),
 ])

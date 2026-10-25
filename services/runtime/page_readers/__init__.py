@@ -7,6 +7,13 @@ the file stem). Reading a new kind of page = adding a profile, not Python
 Profiles are validated when loaded — a malformed one fails loud with ``ValueError``
 naming the profile and the bad key, so a typo can never become a silent "missing".
 
+Field kinds (contract H11): ``fields[]`` = ``{name, label, aliases, kind?}`` with
+``kind`` ∈ ``number`` (default) · ``text``. An anchor's value spec is ``path`` | ``paths``
+plus, for a number field, ``number`` (``exact``/``abbreviated``) and optional
+``rounded_from`` (int ≥ 1); for a text field, optional ``max_chars`` (int 1…2000,
+default 500) and NO ``number``/``rounded_from``. A number field never takes
+``max_chars``. Semantics: :mod:`.engine` (text language, ``rounded_from``).
+
 How a page is FETCHED is data too (spec R-6, B 2026-10-25 "chạy trong cửa sổ riêng"):
 the optional ``fetch`` block ``{dedicated_window: bool, min_interval_ms: int,
 jitter_ms: int}`` becomes the replay job's ``tab`` / ``pace`` (:func:`job_options`) —
@@ -27,7 +34,8 @@ from typing import NoReturn
 from urllib.parse import urlsplit
 
 from .engine import (
-    DECODE_MODES, PAGE_REASONS, FieldRead, PageRead, PageReadError, captured_url, read_page,
+    DECODE_MODES, DEFAULT_FIELD_KIND, FIELD_KINDS, MAX_MAX_CHARS, PAGE_REASONS, FieldRead,
+    PageRead, PageReadError, captured_url, read_page,
 )
 
 _PROFILES_DIR = Path(__file__).resolve().parent / "profiles"
@@ -36,6 +44,10 @@ _ID_RE = re.compile(r"^[a-z0-9-]{2,64}$")
 _FIELD_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _REASON_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 _NUMBER_MODES = ("exact", "abbreviated")
+_FIELD_KEYS = {"name", "label", "aliases"}
+#: Value-spec keys besides ``path``/``paths``, per field kind (H11).
+_NUMBER_VALUE_KEYS = {"number", "rounded_from"}
+_TEXT_VALUE_KEYS = {"max_chars"}
 
 _TOP_KEYS = {"id", "label", "hosts", "deny_final_paths", "target_id", "anchors", "fields"}
 _OPTIONAL_TOP_KEYS = {"fetch"}
@@ -63,13 +75,15 @@ def _str_list(pid: str, value: object, key: str, *, allow_empty: bool) -> list[s
     return value  # type: ignore[return-value]
 
 
-def _check_fields(pid: str, fields: object) -> set[str]:
+def _check_fields(pid: str, fields: object) -> dict[str, str]:
+    """``{field name: kind}`` of a valid ``fields`` list."""
     if not isinstance(fields, list) or not fields:
         _fail(pid, "'fields' phải là danh sách không rỗng")
-    names: set[str] = set()
+    names: dict[str, str] = {}
     for f in fields:
-        if not isinstance(f, dict) or set(f) != {"name", "label", "aliases"}:
-            _fail(pid, f"mỗi phần tử 'fields' cần đúng các khoá name/label/aliases: {f!r}")
+        if not isinstance(f, dict) or not _FIELD_KEYS <= set(f) <= _FIELD_KEYS | {"kind"}:
+            _fail(pid, "mỗi phần tử 'fields' cần đúng các khoá name/label/aliases "
+                       f"(+ kind): {f!r}")
         name = f["name"]
         if not isinstance(name, str) or not _FIELD_RE.match(name) or "__" in name:
             _fail(pid, f"tên field không hợp lệ: {name!r}")
@@ -78,7 +92,10 @@ def _check_fields(pid: str, fields: object) -> set[str]:
         if not isinstance(f["label"], str) or not f["label"].strip():
             _fail(pid, f"field {name!r} thiếu 'label'")
         _str_list(pid, f["aliases"], f"fields.{name}.aliases", allow_empty=False)
-        names.add(name)
+        kind = f.get("kind", DEFAULT_FIELD_KIND)
+        if kind not in FIELD_KINDS:
+            _fail(pid, f"field {name!r}: 'kind' phải là một trong {FIELD_KINDS}, gặp {kind!r}")
+        names[name] = kind
     return names
 
 
@@ -124,21 +141,38 @@ def _check_target_id(pid: str, spec: object) -> None:
         _fail(pid, "'target_id' cần ít nhất một url_pattern, meta_property hoặc page_values")
 
 
-def _check_value_spec(pid: str, where: str, spec: object) -> None:
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _check_value_spec(pid: str, where: str, spec: object, kind: str) -> None:
     if not isinstance(spec, dict):
         _fail(pid, f"{where} phải là object")
     keys = set(spec)
-    if keys not in ({"path", "number"}, {"paths", "number"}):
-        _fail(pid, f"{where} cần 'number' và đúng một trong 'path'/'paths', gặp {sorted(keys)}")
+    if len(keys & {"path", "paths"}) != 1:
+        _fail(pid, f"{where} cần đúng một trong 'path'/'paths', gặp {sorted(keys)}")
+    rest = keys - {"path", "paths"}
+    if kind == "text":
+        if not rest <= _TEXT_VALUE_KEYS:
+            _fail(pid, f"{where} (field chữ) chỉ nhận path/paths (+ max_chars), "
+                       f"thừa {sorted(rest - _TEXT_VALUE_KEYS)}")
+    elif "number" not in rest or not rest <= _NUMBER_VALUE_KEYS:
+        _fail(pid, f"{where} (field số) cần 'number' (+ rounded_from), gặp {sorted(keys)}")
     if "path" in spec and (not isinstance(spec["path"], str) or not spec["path"]):
         _fail(pid, f"{where}.path phải là chuỗi không rỗng")
     if "paths" in spec:
         _str_list(pid, spec["paths"], f"{where}.paths", allow_empty=False)
-    if spec["number"] not in _NUMBER_MODES:
+    if "number" in spec and spec["number"] not in _NUMBER_MODES:
         _fail(pid, f"{where}.number phải là một trong {_NUMBER_MODES}")
+    if "rounded_from" in spec and (not _is_int(spec["rounded_from"])
+                                   or spec["rounded_from"] < 1):
+        _fail(pid, f"{where}.rounded_from phải là số nguyên ≥ 1")
+    if "max_chars" in spec and (not _is_int(spec["max_chars"])
+                                or not 1 <= spec["max_chars"] <= MAX_MAX_CHARS):
+        _fail(pid, f"{where}.max_chars phải là số nguyên 1…{MAX_MAX_CHARS}")
 
 
-def _check_anchor(pid: str, anchor: object, field_names: set[str]) -> None:
+def _check_anchor(pid: str, anchor: object, field_names: dict[str, str]) -> None:
     if not isinstance(anchor, dict) or not _ANCHOR_REQUIRED <= set(anchor) <= _ANCHOR_KEYS:
         _fail(pid, f"anchor cần các khoá {sorted(_ANCHOR_REQUIRED)} (+ unverifiable): {anchor!r}")
     name = anchor["name"]
@@ -151,7 +185,7 @@ def _check_anchor(pid: str, anchor: object, field_names: set[str]) -> None:
     for fname, spec in values.items():
         if fname not in field_names:
             _fail(pid, f"anchor {name!r}: field {fname!r} không có trong 'fields'")
-        _check_value_spec(pid, f"anchor {name!r} values.{fname}", spec)
+        _check_value_spec(pid, f"anchor {name!r} values.{fname}", spec, field_names[fname])
     unverifiable = anchor.get("unverifiable", {})
     if not isinstance(unverifiable, dict):
         _fail(pid, f"anchor {name!r}: 'unverifiable' phải là object")

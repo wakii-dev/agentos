@@ -32,6 +32,8 @@ SHEET_SOURCE, PAGES_SOURCE, COPY_OUTPUT, URL_PARAM_ID = (
 #: Names the compiler slugs into the skill ids (``trang_cua_tung_link`` = the device step key).
 PAGES_NAME = "Trang của từng link"
 COPY_NAME = "Bản sao cập nhật"
+#: A reader field's ``kind`` for text (H11 §1); its ``template.set`` item carries it (§5).
+TEXT_KIND = "text"
 
 
 @dataclass(frozen=True)
@@ -61,8 +63,9 @@ def _link_column(profile: Mapping[str, Any]) -> dict[str, Any] | None:
 
 def match_targets(fields: Sequence[Mapping[str, Any]], headers: Sequence[str],
                   exclude: Sequence[str] = ()) -> list[dict[str, str]]:
-    """``[{field, header, label}]`` — each reader field whose label or an alias names ONE
-    header (folded); a header is claimed once, fields keep the profile order."""
+    """``[{field, header, label, kind?}]`` — each reader field whose label or an alias names
+    ONE header (folded); a header is claimed once, fields keep the profile order. ``kind`` is
+    set only for a text field (H11 §5; a field without ``kind`` is a number)."""
     claimed = set(exclude)
     out: list[dict[str, str]] = []
     for field in fields:
@@ -71,8 +74,11 @@ def match_targets(fields: Sequence[Mapping[str, Any]], headers: Sequence[str],
         hits = [h for h in headers if h not in claimed and alnum_key_vi(h) in names]
         if len(hits) == 1:
             claimed.add(hits[0])
-            out.append({"field": str(field["name"]), "header": hits[0],
-                        "label": str(field.get("label") or field["name"])})
+            target = {"field": str(field["name"]), "header": hits[0],
+                      "label": str(field.get("label") or field["name"])}
+            if field.get("kind") == TEXT_KIND:
+                target["kind"] = TEXT_KIND
+            out.append(target)
     return out
 
 
@@ -124,6 +130,16 @@ def _evidence(text: str | None, filename: str) -> list[dict[str, Any]]:
     return [{"turn": 0, "quote": quote}]
 
 
+def _set_item(target: Mapping[str, str]) -> dict[str, str]:
+    """One ``template.set`` item; only a text field adds ``kind`` (number items unchanged)."""
+    field = target["field"]
+    item = {"header": target["header"], "from": field, "approx_from": f"{field}__approx",
+            "reason_from": f"{field}__reason", "label": target["label"]}
+    if target.get("kind") == TEXT_KIND:
+        item["kind"] = TEXT_KIND
+    return item
+
+
 def plan_ir(match: SheetMatch, *, filename: str, sheet: str | None, columns: Sequence[str],
             text: str | None) -> dict[str, Any]:
     """The Process IR of "read each row's page, write the numbers into a copy"."""
@@ -131,10 +147,7 @@ def plan_ir(match: SheetMatch, *, filename: str, sheet: str | None, columns: Seq
     template: dict[str, Any] = {
         "source": SHEET_SOURCE, "mode": "update_by_key",
         "key": {"header": None, "from": "__row_key", "kind": "sheet_row"},
-        "set": [{"header": t["header"], "from": t["field"],
-                 "approx_from": f"{t['field']}__approx",
-                 "reason_from": f"{t['field']}__reason", "label": t["label"]}
-                for t in match.targets],
+        "set": [_set_item(t) for t in match.targets],
         "note": {"header": match.note_header, "create": True}}
     if sheet:
         template["sheet"] = sheet

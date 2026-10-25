@@ -239,3 +239,65 @@ def test_map_row_identity_tolerates_shapes():
     assert page_frame.map_row_identity({"row_key": 3, "values": {"url": 5}}) == ("", "")
     assert page_frame.map_row_identity(
         {"row_key": "r4", "values": {"url": "https://x.test/"}}) == ("r4", "https://x.test/")
+
+
+# ── text fields + rounded-at-source numbers (contract H11 §4) ───────────────
+def _text_profile() -> dict:
+    import json
+
+    from services.runtime import page_readers
+
+    prof = json.loads((Path(page_readers.__file__).resolve().parent / "profiles"
+                       / "sample-post.json").read_text(encoding="utf-8"))
+    prof["fields"].append({"name": "caption", "label": "Mô tả", "aliases": ["mô tả"],
+                           "kind": "text"})
+    prof["anchors"][0]["values"]["caption"] = {"path": "text.caption", "max_chars": 8}
+    prof["anchors"][0]["values"]["likes"]["rounded_from"] = 100
+    page_readers._validate("sample-post", prof)  # the frame is fed a valid profile
+    return prof
+
+
+def _text_frame(caption: object, likes: int = 19) -> pd.DataFrame:
+    import json
+
+    item = {"item": {"id": 42}, "stats": {"likes": likes, "replies_label": "3"},
+            "text": {"caption": caption}}
+    html = f'<script type="application/json">{json.dumps([item])}</script>'
+    return page_frame.page_read_frame(
+        _text_profile(), html,
+        {"row_key": "r1", "values": {"url": "https://posts.example.test/p/42"}})
+
+
+def test_text_field_column_is_object_str_and_not_approx():
+    frame = _text_frame("Một  dòng\nmô tả dài")
+    assert list(frame.columns)[-6:-3] == ["caption", "caption__approx", "caption__reason"]
+    assert frame["caption"].dtype == object
+    _assert_dtypes(frame, ("likes", "replies"))  # number columns stay Int64
+    row = _row(frame)
+    assert (row["caption"], row["caption__approx"], row["caption__reason"]) == (
+        "Một dòn…", False, "")
+    assert type(frame["caption"].iloc[0]) is str
+    assert row["__read_status"] == "ok"
+
+
+@pytest.mark.parametrize("caption,reason", [("  ", "missing"), (7, "unparsed")])
+def test_null_text_field_makes_row_partial_with_reason(caption, reason):
+    frame = _text_frame(caption)
+    assert frame["caption"].dtype == object and frame["caption"].iloc[0] is None
+    row = _row(frame)
+    assert (row["caption__reason"], row["caption__approx"]) == (reason, False)
+    assert (row["__read_status"], row["__read_reason"]) == ("partial", "")
+
+
+def test_text_field_on_failed_row_is_none_with_page_code():
+    frame = page_frame.page_read_frame(_text_profile(), "<html>no data</html>",
+                                       {"row_key": "r1",
+                                        "values": {"url": "https://posts.example.test/p/42"}})
+    assert frame["caption"].dtype == object and frame["caption"].iloc[0] is None
+    row = _row(frame)
+    assert (row["caption__reason"], row["__read_status"]) == ("page_no_data", "failed")
+
+
+def test_rounded_from_carries_approx_into_frame():
+    assert _row(_text_frame("x", likes=100))["likes__approx"] is True
+    assert _row(_text_frame("x", likes=99))["likes__approx"] is False

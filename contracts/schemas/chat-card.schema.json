@@ -733,6 +733,7 @@
               "new": {
                 "type": [
                   "number",
+                  "string",
                   "null"
                 ]
               },

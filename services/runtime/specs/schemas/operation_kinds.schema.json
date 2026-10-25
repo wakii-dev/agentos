@@ -399,7 +399,8 @@
                         "from": { "type": "string", "minLength": 1 },
                         "approx_from": { "type": "string", "minLength": 1 },
                         "reason_from": { "type": "string", "minLength": 1 },
-                        "label": { "type": "string", "minLength": 1 }
+                        "label": { "type": "string", "minLength": 1 },
+                        "kind": { "enum": ["number", "text"] }
                       },
                       "additionalProperties": false
                     }

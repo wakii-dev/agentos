@@ -389,7 +389,7 @@ class DiffItem(BaseModel):
     label: str
     field: str
     old: float | str | None
-    new: float | None
+    new: float | str | None
     approx: bool
     note: str
 
@@ -1273,6 +1273,15 @@ class ProcessIrTemplateNote(BaseModel):
     """
 
 
+class Kind3(Enum):
+    """
+    `text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number.
+    """
+
+    number = 'number'
+    text = 'text'
+
+
 class ProcessIrTemplateSet(BaseModel):
     """
     One cell per row: column `header` ← frame field `from` (+ its `__approx`/`__reason` columns); `label` = the diff label.
@@ -1286,6 +1295,10 @@ class ProcessIrTemplateSet(BaseModel):
     approx_from: Annotated[str | None, Field(min_length=1)] = None
     reason_from: Annotated[str | None, Field(min_length=1)] = None
     label: Annotated[str | None, Field(min_length=1)] = None
+    kind: Kind3 | None = None
+    """
+    `text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number.
+    """
 
 
 class ProcessIrTemplateStamp(BaseModel):

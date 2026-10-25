@@ -7746,8 +7746,9 @@ export interface components {
         };
         /**
          * @description One cell of the updated copy (H7 `update_cells_by_key`): `old` is what the cell
-         *     held (a number, or the text that was there), `new` the verified number written
-         *     (`null` = left as it was), `approx` = the page showed a rounded figure, `note`
+         *     held (a number, or the text that was there), `new` the verified value written —
+         *     a number, or the text of a `kind: "text"` field (H11 §7) — (`null` = left as it
+         *     was), `approx` = the page showed a rounded figure (always false for text), `note`
          *     the row's explanation in Vietnamese. Same shape as `run_result.diff[]`
          *     (`contracts/schemas/chat-card.schema.json`).
          */
@@ -7755,7 +7756,7 @@ export interface components {
             approx: boolean;
             field: string;
             label: string;
-            new: number | null;
+            new: number | string | null;
             note: string;
             old: number | string | null;
             row_key: string;
