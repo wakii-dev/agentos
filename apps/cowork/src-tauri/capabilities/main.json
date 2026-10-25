@@ -40,6 +40,7 @@
     "allow-teach-propose",
     "allow-teach-trial",
     "allow-artifact-download-url",
+    "allow-run-pick-upload",
     "allow-teach-sessions-mine",
     "allow-teach-session-get",
     "allow-teach-events-subscribe",

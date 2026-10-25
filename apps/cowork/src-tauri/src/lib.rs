@@ -56,6 +56,7 @@ pub mod ipc_auth;
 pub mod ipc_chat_attach;
 pub mod ipc_device;
 pub mod ipc_links;
+pub mod ipc_run;
 pub mod ipc_site_grant;
 pub mod ipc_teach;
 pub mod ipc_teach_live;
@@ -473,6 +474,7 @@ pub fn run() {
             ipc_teach::teach_propose,
             ipc_teach::teach_trial,
             ipc_teach::artifact_download_url,
+            ipc_run::run_pick_upload,
             ipc_teach_live::teach_sessions_mine,
             ipc_teach_live::teach_session_get,
             ipc_teach_live::teach_events_subscribe,
