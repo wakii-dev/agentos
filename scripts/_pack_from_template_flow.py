@@ -33,7 +33,7 @@ the config tables only (rules §3.2 — no use case, no team in code):
   gets a handoff part to it;
 * **conclusion** (S1e TD-1977) — a hand-back from a use case whose template states its
   conclusions ("Kết quả cuối có thể có") first looks the decision up in the team table
-  ``<team>_conclusions`` (config ``conclusions``): the hand-back then carries the
+  ``<team>_<worker>_conclusions`` (config ``conclusions``): the hand-back then carries the
   masterdata PL code and the label LIST of that conclusion, not a rule id;
 * **dispatch** (G-g) — a handoff part with no named target routes through a pack table
   "use case → workflow" generated from the template's use-case ids (config
@@ -421,16 +421,19 @@ def handback_target(row: dict, flow: Flow) -> str | None:
     return m.group(1) if m else None
 
 
-def conclusion_table_name(flow: Flow) -> str:
-    return f"{flow.team.lower()}_{flow.section('conclusions')['table']}"
+def conclusion_table_name(flow: Flow, worker_code: str) -> str:
+    """``<team>_<worker>_conclusions``: ONE table per worker pack. A team-wide name split
+    across packs cannot install — the loader gives a table name to one pack per tenant
+    (``pack_tables._install``; E2E-4: W2/W4 refused behind W3's ``ams_conclusions``)."""
+    return f"{flow.team.lower()}_{worker_code.lower()}_{flow.section('conclusions')['table']}"
 
 
-def conclusion_table(flow: Flow, wfs: list[str]) -> dict:
-    """The team table ``<team>_conclusions`` restricted to the pack's workflows ``wfs``."""
+def conclusion_table(flow: Flow, wfs: list[str], worker_code: str) -> dict:
+    """The worker's table ``<team>_<worker>_conclusions``: the rows of its workflows."""
     from _pack_from_template_conclusions import table
 
     rows = [r for wf in wfs for r in flow.conclusions.get(wf) or []]
-    return table(conclusion_table_name(flow), rows, flow.section("conclusions"))
+    return table(conclusion_table_name(flow, worker_code), rows, flow.section("conclusions"))
 
 
 def route_table_name(flow: Flow) -> str:

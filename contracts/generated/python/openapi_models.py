@@ -522,34 +522,32 @@ class SkillLifecycleAck(BaseModel):
     version: str | None = None
 
 
-class Run(BaseModel):
+class RunOutcome(Enum):
     """
-    One shift — a single execution of one pinned workflow version.
+    The business outcome of a `succeeded` shift (AD-S5-4); null for any other
+    status. A shift a person rejected at an approval ends `succeeded` with
+    `outcome: rejected` — it stopped where it had to, it did not fail.
+
+    """
+
+    completed = 'completed'
+    rejected = 'rejected'
+    NoneType_None = None
+
+
+class RunOutcomeDetail(BaseModel):
+    """
+    For `outcome = rejected` — which approval/step, who decided, why.
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    run_id: RunId
-    workflow_id: str
-    workflow_version_id: str
-    """
-    The exact version this shift ran. Never null.
-    """
-    worker_id: WorkerId | None = None
-    parent_run_id: str | None = None
-    status: RunStatus
-    initiator: str | None = None
-    """
-    `user:<sub>`, `worker:<id>` or `external-agent:<card>`.
-    """
-    trace_id: str | None = None
-    """
-    W3C trace id, the same one carried through BFF, core, worker and edge.
-    """
-    error: str | None = None
-    started_at: AwareDatetime
-    finished_at: AwareDatetime | None = None
+    approval_id: str | None = None
+    step_id: str | None = None
+    decided_by: str | None = None
+    reason: str | None = None
+    decided_at: AwareDatetime | None = None
 
 
 class RunCreate(BaseModel):
@@ -593,15 +591,6 @@ class RunStep(BaseModel):
     error: str | None = None
     started_at: AwareDatetime
     finished_at: AwareDatetime | None = None
-
-
-class RunPage(PageMeta):
-    items: list[Run]
-    next_cursor: str | None
-    """
-    Cursor for the next page; null when the page is the last one.
-    """
-    has_more: bool
 
 
 class RunLifecycleAck(BaseModel):
@@ -6756,6 +6745,47 @@ class KbErrorEnvelope(RootModel[Error | KbError]):
     """
     Either the platform `Error` (FastAPI 422 field list, legacy string refusals) or a KB code object.
     """
+
+
+class Run(BaseModel):
+    """
+    One shift — a single execution of one pinned workflow version.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: RunId
+    workflow_id: str
+    workflow_version_id: str
+    """
+    The exact version this shift ran. Never null.
+    """
+    worker_id: WorkerId | None = None
+    parent_run_id: str | None = None
+    status: RunStatus
+    initiator: str | None = None
+    """
+    `user:<sub>`, `worker:<id>` or `external-agent:<card>`.
+    """
+    trace_id: str | None = None
+    """
+    W3C trace id, the same one carried through BFF, core, worker and edge.
+    """
+    error: str | None = None
+    started_at: AwareDatetime
+    finished_at: AwareDatetime | None = None
+    outcome: RunOutcome | None = None
+    outcome_detail: RunOutcomeDetail | None = None
+
+
+class RunPage(PageMeta):
+    items: list[Run]
+    next_cursor: str | None
+    """
+    Cursor for the next page; null when the page is the last one.
+    """
+    has_more: bool
 
 
 class DeviceRecordingCreate(BaseModel):

@@ -265,6 +265,16 @@ def test_a_canonical_target_matches_the_instance_the_tenant_run_hands_off_to():
         "target_workflow": "wf_ams_w1_02.long_chau"}}, workflow_id="wf_x"))["strict"]
 
 
+def test_an_unsuffixed_run_maps_canonical_targets_with_the_tenant_it_ran_in():
+    """E2E-4: a per-tenant pack (W5) hands off to an HO-shared instance."""
+    case = _case({"outputs.s06b_handoff.target_workflow": "wf_ams_w1_04"})
+    rec = _rec({"s06b_handoff": {"target_workflow": "wf_ams_w1_04.long_chau"}},
+               workflow_id="wf_ams_sr_01_1")
+    assert not sc.score_case(case, rec)["strict"]  # no tenant known ⇒ no mapping
+    assert sc.score_case(case, {**rec, "tenant": "long_chau"})["strict"]
+    assert not sc.score_case(case, {**rec, "tenant": "fptshop"})["strict"]
+
+
 def test_a_frame_decision_compares_its_column_set_not_the_column_order():
     frame = {"__kind__": "agentos.frame_envelope/v1", "columns": ["b", "a"], "records": []}
     case = _case({"outputs.s04a_detect.decisions": frame})
@@ -283,6 +293,46 @@ def test_a_guard_skipped_step_without_a_step_row_is_a_skipped_step():
     assert not sc.score_case(case, _rec({"s04b_handoff": {"target_workflow": "wf_y"}}))["strict"]
     ran = [{"step_id": "s04b_handoff", "status": "succeeded"}]
     assert not sc.score_case(case, _rec({"s04b_handoff": {"skipped": True}}, ran))["strict"]
+
+
+def test_a_dispatched_handoff_step_without_a_step_row_is_a_succeeded_step():
+    """E2E-4: the durable engine starts a hand-off in the workflow body (no step row)."""
+    case = _case({"steps.s06b_handoff.status": "succeeded"})
+    out = {"handoff": True, "run_id": "run_x", "target_workflow": "wf_ams_w1_02.long_chau"}
+    assert sc.score_case(case, _rec({"s06b_handoff": out}))["strict"]
+    assert not sc.score_case(case, _rec({"s06b_handoff": {**out, "run_id": ""}}))["strict"]
+    assert not sc.score_case(case, _rec({"s06b_handoff": {"skipped": True}}))["strict"]
+
+
+def test_a_guard_skip_marker_is_not_a_present_output():
+    """E2E-4: the durable engine writes ``{"skipped": true, "guard": …}`` into outputs."""
+    case = _case({"outputs.s03_create_fim_ticket": {"$present": False}})
+    skip = {"skipped": True, "guard": "s01_get_approver.manager_username"}
+    assert sc.score_case(case, _rec({"s03_create_fim_ticket": skip}))["strict"]
+    assert not sc.score_case(case, _rec({"s03_create_fim_ticket": {"ticket_id": "T"}}))["strict"]
+    present = _case({"outputs.s03_create_fim_ticket": {"$present": True}})
+    assert not sc.score_case(present, _rec({"s03_create_fim_ticket": skip}))["strict"]
+
+
+def test_a_failed_run_keeps_the_outputs_of_its_step_rows():
+    """E2E-4: a failed durable run has no ``outputs``; its step rows still carry them."""
+    case = _case({"outputs.s02_transform.rows_templated": [{"a": 1}]})
+    rows = [{"step_id": "s02_transform", "status": "succeeded",
+             "outputs": {"rows_templated": [{"a": 1}]}}]
+    rec = _rec({}, rows)
+    rec["run"]["outputs"] = None
+    assert sc.score_case(case, rec)["strict"]
+
+
+def test_a_system_auto_approval_is_not_a_person_s_approval():
+    """E2E-4: a guard-false approval is auto-approved (decided_by ``system``) on kind."""
+    case = _case({"approvals.s03_human_task": {"$present": False}})
+    rec = _rec({})
+    rec["run"]["approvals"] = [{"step_id": "s03_human_task", "status": "approved",
+                                "decided_by": "system"}]
+    assert sc.score_case(case, rec)["strict"]
+    rec["run"]["approvals"][0]["decided_by"] = "finance.approver"
+    assert not sc.score_case(case, rec)["strict"]
 
 
 def test_a_for_each_step_is_scored_from_its_item_rows():

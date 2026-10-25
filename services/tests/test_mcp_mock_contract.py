@@ -35,6 +35,8 @@ wraps, so this is testing the real thing, not a copy.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from services.runtime.tools.mcp_schema_ddl import apply_to
@@ -338,7 +340,14 @@ def test_every_tool_answers_through_the_one_call_path(mock_pkg, server_key):
     tools = mock_pkg.load_fixture(server_key)["tools"]
     for tool in tools:
         args = _example(tool["input_schema"])
-        out = mock_pkg.run_call(state, server_key, tool["name"], args, idempotency_key=None)
+        if tool.get("serves_files"):  # AD-S5-2: a ref this server really answers with
+            import re
+
+            ref = re.search(r"minio://mock/tenants/\{tenant\}/[^\"]+",
+                            json.dumps(mock_pkg.load_fixture(server_key))).group(0)
+            args = {"ref": ref.replace("{tenant}", "fptshop")}
+        out = mock_pkg.run_call(state, server_key, tool["name"], args, idempotency_key=None,
+                                tenant="fptshop")
         jsonschema.validate(out.output, tool["output_schema"])
         assert (out.audit_ref is not None) == (tool["effects"] == "write"), tool["name"]
     assert len(state.stats()["writes"]) == sum(t["effects"] == "write" for t in tools)
@@ -352,7 +361,7 @@ def test_a_write_returns_an_audit_ref_in_its_output_when_the_contract_declares_i
     assert first.replayed is False
     assert state.stats()["writes"] == [{"tool": "iam.grant_permission",
                                         "audit_ref": first.audit_ref, "idempotency_key": True,
-                                        "arguments": args}]
+                                        "run_id": "", "arguments": args}]  # D-4: no run
 
 
 def test_a_replayed_write_has_the_same_answer_and_no_second_side_effect(mock_pkg):

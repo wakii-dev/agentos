@@ -310,7 +310,8 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
     elif kind == FLOW.CONCLUSION:
         keys = list(flow.section(FLOW.CONCLUSION + "s").get("key_columns") or [])
         params.update(left_on=keys, right_on=keys)
-        step["inputs"] = {"reference": f"${{table.{FLOW.conclusion_table_name(flow)}}}",
+        table = FLOW.conclusion_table_name(flow, wf_ctx["worker_code"])
+        step["inputs"] = {"reference": f"${{table.{table}}}",
                           "rows": [{keys[0]: arg, keys[1]: FLOW.TODO_AUTHOR}]}
         wf_ctx["uses_conclusions"] = True
     elif kind == FLOW.COMPARE:

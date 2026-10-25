@@ -330,6 +330,7 @@
   <li><strong>Đóng góp (contributions)</strong> — từng agent đã làm gì, đầu vào/đầu ra.</li>
   <li><strong>Đồ thị công việc (Agent Work Graph)</strong> — luồng bàn giao (handoff) giữa các agent.</li>
   <li><strong>Xuất audit</strong> — tải bản ghi audit của run (<code>/runs/:id/audit</code>), phục vụ kiểm toán &amp; tuân thủ.</li>
+  <li><strong>Rejected at an approval</strong> — when an approver rejects, the run stops there and ends normally (not <em>Lỗi</em>): the badge reads <em>Bị từ chối duyệt</em> and a note names who rejected, at which step, and why (<code>outcome: "rejected"</code> in the run API). No later step runs, so nothing changes in the target system. A run that went through every step still reads <em>Hoàn thành</em> (<code>outcome: "completed"</code>).</li>
 </ul>
 
 <h4 id="s5-live">Live view: loop items, sign-in waits &amp; summary</h4>
@@ -339,7 +340,7 @@
   <li><strong>Summary</strong> (<em>Tóm tắt kết quả</em>): deterministic numbers, plus the written summary only when verified.</li>
 </ul>
 <h4 id="s5-typed-form">Typed run form</h4>
-<p>The run form's fields come from the recording's parameter types: date/datetime pickers, numbers, selects with only valid values, yes/no switches; a relative-date field hints <em>Để trống = Đầu tháng trước (tính lúc chạy)</em> — left empty, the server resolves it at run time. A wrong value is flagged under the field and the server re-checks and names the field.</p>
+<p>The run form's fields come from the recording's parameter types: date/datetime pickers, numbers, selects with only valid values, yes/no switches; a relative-date field hints <em>Để trống = Đầu tháng trước (tính lúc chạy)</em> — left empty, the server resolves it at run time. A wrong value is flagged under the field and the server re-checks and names the field. A <em>list</em> field (e.g. SKU) takes comma-separated values; an <em>object</em> field (e.g. Ticket) takes JSON such as <code>{"id": "SSC-MOCK-0101"}</code> — a malformed value is flagged and not sent. When Tím (<em>Hỏi đáp quy định</em>) needs more inputs to run a workflow, it links <em>Mở «…» để nhập thông tin</em> to that workflow's page (per-unit instances of a shared workflow included).</p>
 
 <h3 id="s5-approvals">Luồng phê duyệt (<code>/approvals</code>)</h3>
 <div class="who"><b>Ai dùng được</b> · Stream phê duyệt (<code>sse.approvals</code>): <span class="role">finance.approver</span> <span class="role">finance.tax_lead</span> <span class="role admin">platform.admin</span>.</div>

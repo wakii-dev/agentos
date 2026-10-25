@@ -257,3 +257,16 @@ def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vau
         assert rule_step["inputs"]["rules"][0]["check_id"] == "so_tien_am"  # bound rows
     assert seed_cli(["--pack", PACK_ID]) == 0  # idempotent re-seed keeps it published
     assert {workflow_row(pg_conn, f"{WF}.{t}")["status"] for t in TENANTS} == {"published"}
+
+
+def test_the_runner_uploads_the_file_input_like_the_portal(tmp_path, payroll_store):
+    """D-5: the golden's inline rows go through the Portal's upload door (``POST
+    /v2/setup/uploads``) and the run starts with the returned key — never inline rows."""
+    from services.runtime.ai.eval.workflow_golden_data import load_golden
+
+    code, _, engine = _run(tmp_path, WF, "fptshop")
+    assert code == 0
+    with_file = [c for c in load_golden(GOLDEN / f"{WF}.jsonl").cases
+                 if isinstance(c["trigger"]["inputs"].get("file"), list)]
+    assert with_file and len(engine.uploads) == len(with_file)
+    assert all(k.startswith("tenants/fptshop/uploads/") for k in engine.uploads)

@@ -72,9 +72,11 @@ def score_case(case: dict[str, Any], record: dict[str, Any] | None) -> dict[str,
                 "evidence_ok": 0, "unapproved_writes": 0, "http_5xx": 0, "pii_hits": 0,
                 "error": "not_run"}
     view = build_view(record)
-    # the tenant of the instance the case ran (``<canonical>.<tenant>``), if any
+    # the tenant of the instance the case ran (``<canonical>.<tenant>``), else the tenant
+    # the runner ran it in (E2E-4: W5 is a per-tenant pack — ``wf_ams_sr_01_1`` — yet it
+    # hands off to the HO-shared ``wf_ams_w1_04.long_chau``)
     ran = str(record.get("workflow_id") or "")
-    tenant = ran.rsplit(".", 1)[1] if "." in ran else None
+    tenant = ran.rsplit(".", 1)[1] if "." in ran else (record.get("tenant") or None)
     failed: list[dict[str, Any]] = []
     for path in sorted(decisions):
         found, value = resolve_view(view, path)

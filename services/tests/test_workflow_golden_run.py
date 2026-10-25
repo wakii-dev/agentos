@@ -278,6 +278,54 @@ def test_every_golden_controls_a_mock_that_exists(golden):
         assert host in services, f"{golden.name}: {server} → {base}"
         if host == "mcp-mock":
             assert url.path.rstrip("/") == f"/{server}", f"{golden.name}: {server} → {base}"
+            # E2E-4: the W5 goldens named a `workflow` server (a platform op, not an MCP
+            # system) — `POST /workflow/__reset` 404'd and every case errored on kind. A
+            # key is a mock fixture, or an OFFLINE platform double — which only a workflow
+            # that does not ship `published` may use (it cannot run on kind).
+            fixture = Path(__file__).resolve().parents[2] / "tools/mcp_mock/fixtures"
+            if server in OFFLINE_DOUBLES:
+                assert _canonical(golden) not in _published_workflows(), \
+                    f"{golden.name}: published workflow on the offline-only double {server}"
+            else:
+                assert (fixture / f"{server}.json").is_file(), f"{golden.name}: no mock {server}"
+
+
+def _gateway_targets() -> dict[str, str]:
+    import yaml
+
+    values = Path(__file__).resolve().parents[2] / "infra/helm/agentos-mcp-gateway/values-local.yaml"
+    doc = yaml.safe_load(values.read_text(encoding="utf-8"))
+    return {t["name"]: t["mcp"]["host"].rstrip("/").removesuffix("/mcp")
+            for t in doc["agentgateway-standalone"]["config"]["mcp"]["targets"]}
+
+
+@pytest.mark.parametrize("golden", sorted(FIXTURES.glob("*.jsonl")), ids=lambda p: p.name)
+def test_every_golden_controls_the_mock_the_gateway_calls(golden):
+    """E2E-4: the HR goldens controlled the shared ``mcp-mock/inside`` (and ``/ssc``) while
+    the gateway routes those systems to ``mcp-mock-inside`` / ``mcp-mock-ssc`` — fixtures and
+    records never reached the calls, every call count read 0."""
+    targets = _gateway_targets()
+    for server, base in (load_golden(golden).config.get("mock_servers") or {}).items():
+        if server in targets:
+            assert str(base).rstrip("/") == targets[server], f"{golden.name}: {server} → {base}"
+
+
+#: Platform-step doubles of the offline golden engine (``_golden_fake_engine`` datasets,
+#: ``_golden_fake_device`` replay) — no in-cluster mock serves them.
+OFFLINE_DOUBLES = {"agentos-dataset", "agentos-device"}
+
+
+def _canonical(golden: Path) -> str:
+    return golden.stem.removesuffix("_broken")
+
+
+def _published_workflows() -> set[str]:
+    packs = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
+    out = set()
+    for path in packs.glob("*.json"):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        out |= {w["id"] for w in doc.get("workflows") or [] if w.get("status") == "published"}
+    return out
 
 
 def test_a_case_seeds_the_records_its_tools_read_after_its_fixtures(tmp_path):

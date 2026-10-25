@@ -5,7 +5,7 @@
   "pack": {
     "_comment": [
       "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (platform.admin: realm has no ams.* role — OQ-W1-2).",
-      "PL: the template names a PL only for INC-07.1 (PL1 / PL2.2, generated table ams_conclusions). Every other use case says 'gán PL (PL chưa nêu)' ⇒ the run input `pl` (AMS) — absent, the hand-back to WF-W1-02 is skipped with a stated reason.",
+      "PL: the template names a PL only for INC-07.1 (PL1 / PL2.2, generated table ams_w2_conclusions). Every other use case says 'gán PL (PL chưa nêu)' ⇒ the run input `pl` (AMS) — absent, the hand-back to WF-W1-02 is skipped with a stated reason.",
       "INC-10.1 / INC-15.1 / INC-15.2 stay 'tested': the template searches Promotion by the customer's phone; mcp_promotion_get_voucher_status@1.0.0 only takes a voucher code (integration request).",
       "S3i-gen: a use case whose template conclusions include 'Bước 8: phản hồi Requester' now also hands back to WF-W1-04 (generator reply_handback); the overlay guards that branch with the same decision the W1-02 hand-back excludes."
     ],

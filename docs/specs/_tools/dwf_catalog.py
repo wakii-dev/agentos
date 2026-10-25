@@ -195,6 +195,7 @@ SERVERS += [
     ("mail", "Outlook / Mail công ty", "cả hai", "user; client_credentials chỉ đọc cho lịch", [
         ("search_messages", R, "L0", "mailbox, query, since", "messages[{id, subject, received_at, body_ref}]"),
         ("send_mail", W, "L2", "to[], subject, body_ref, attachments[] (file PII ⇒ gửi link có kiểm quyền, workflow có bước duyệt)", "message_id"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("inside", "Inside (HR) + insidepharmacy", "cả hai (HR = HO dùng chung)", "user (mock đã có)", [
         ("get_employee_relations", R, "L0 (PII)", "employee_id", "manager, peers[], reports[]"),
@@ -208,18 +209,21 @@ SERVERS += [
         # L1 (not L0): the level the shipped pack hr-leave-request.json declares (wf_leave_request).
         ("leave_balance", R, "L1", "employee_id", "balance_days"),
         ("manager_of", R, "L1", "employee_id", "manager_username"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("ssc", "SSC (ticket HR)", "cả hai (HR = HO dùng chung)", "user; client_credentials chỉ đọc cho trigger", [
         ("search_tickets", R, "L0", "category: bhxh|resignation|recruitment, company_code? (lọc phạm vi tenant — pack HO dùng chung BẮT BUỘC gắn ${tenant.*}), status?, updated_since", "tickets[{id, category, company_code?, status, requester, employee_id?, created_at, sla_due}]"),
         ("get_ticket", R, "L0 (PII)", "ticket_id", "fields{}, attachments[{ref, mime}]"),
         ("add_ticket_comment", W, "L3", "ticket_id, body", "comment_id"),
         ("ticket_create", W, "L3", "type, start_date, days, requester, reason", "ticket_id, status, url"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("econtract", "eContract", "cả hai (HR = HO dùng chung)", "user", [
         ("get_signed_file", R, "L0 (PII)", "contract_id", "file_ref (MinIO)"),
         ("create_contract", W, "L3 (PII)", "template: hdtv|hdld|plhd, employee_id, fields{}", "contract_id"),
         ("submit_contract_signing", W, "L3", "contract_id, signers[]", "envelope_id"),
         ("list_signing_status", R, "L0", "contract_id | period", "items[{contract_id, status, signed_at?}]"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("eho", "EHO", "fptshop", "user", [
         ("upload_content", W, "L3", "audience_ref, content_ref  — chỉ nạp nội dung, EHO tự gửi ở bước sau", "batch_id"),
@@ -227,18 +231,23 @@ SERVERS += [
     ("long-chill", "Long Chill (app CBNV Long Châu)", "long_chau", "user", [
         ("list_uploads", R, "L0 (PII trẻ em)", "campaign, since", "uploads[{employee_id, file_ref}]"),
         ("send_employee_message", W, "L2", "employee_id, text (theo mẫu)", "message_id"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("sharepoint", "SharePoint (M365 công ty)", "cả hai", "user", [
         ("list_rows", R, "L0 (PII ứng viên)", "site, list | file_path, since", "rows_ref (MinIO), count, cv_file_refs[]"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("bapp", "Bapp (nguồn ứng viên nội bộ)", "cả hai", "user", [
         ("export_candidates", R, "L0 (PII ứng viên)", "since", "rows_ref (MinIO), count, cv_file_refs[]"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("payroll", "Hệ thống tiền lương / C&B (tên chưa nêu)", "cả hai (HR = HO dùng chung)", "user", [
         ("list_payroll_rows", R, "L0 (PII lương)", "period, employee_ids[]", "rows_ref (MinIO)"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("data-warehouse", "Nguồn dữ liệu chuỗi (xuất data ICT/Vaccine/Nhà thuốc; tên chưa nêu)", "cả hai", "client_credentials chỉ đọc, sau duyệt", [
         ("export_by_template", R, "L3 (PII)", "chain, template_ref, period, approval_ref", "file_ref (MinIO), signed_link (hết hạn), row_count"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     # PLANNED (factory Wave L). B 2026-10-25 (OQ-WLhr-1): FRT has NO survey system — the
     # survey becomes a future AgentOS sub-system of our own, which will serve this generic
@@ -246,6 +255,7 @@ SERVERS += [
     # endpoint (the MCP requirements for external teams leave it out, future list).
     ("survey-tool", "Khảo sát AgentOS (sub-system dự kiến của AgentOS — hợp đồng chung, planned)", "cả hai (HR = HO dùng chung)", "user", [
         ("list_responses", R, "L0 (PII)", "campaign_id, since?", "rows_ref (MinIO; người đánh giá × người được đánh giá × câu hỏi × điểm), count, pending[{respondent_id, ratee_id}]"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
 ]
 SERVERS += [

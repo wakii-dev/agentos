@@ -115,3 +115,23 @@ def test_pack_workflows_are_owned_by_the_worker_owner(store):  # noqa: F811
     seed_worker_pack(store, wire_pack(triggers=[SCHEDULE]))
     assert rows(store, "SELECT owner_sub FROM workflows WHERE id = %s",
                 (WF,))[0]["owner_sub"] == "person.new"
+
+
+def test_a_workflow_a_later_pack_version_adds_follows_the_re_assigned_worker_owner(store):  # noqa: F811
+    """E2E-4 (kind): W6 was re-assigned in the Portal; its next pack version added five
+    workflows and they went to the PACK's owner, not the worker's — a person who cannot
+    open, bind or retire them."""
+    import copy
+
+    seed_worker_pack(store, wire_pack(triggers=[SCHEDULE]))
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE workers SET owner_sub = 'person.new' "
+                          "WHERE worker_id = 'wk_dwf_wire'")
+    pack = wire_pack(triggers=[SCHEDULE], version="3.1.0")
+    extra = copy.deepcopy(pack["workflows"][0])
+    extra["id"] = "wf_dwf_wire_added"
+    pack["workflows"].append(extra)
+    pack["intent_labels"] = []
+    seed_worker_pack(store, pack)
+    assert rows(store, "SELECT owner_sub FROM workflows WHERE id = %s",
+                ("wf_dwf_wire_added",))[0]["owner_sub"] == "person.new"

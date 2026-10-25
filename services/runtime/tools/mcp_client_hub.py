@@ -53,8 +53,10 @@ from typing import Any
 from urllib.parse import urlparse
 
 from prometheus_client import Counter, Histogram
-from services.infra.object_key_scope import TENANT_HEADER  # S2b: refs under the tenant
+from services.infra.object_key_scope import RUN_HEADER, TENANT_HEADER  # S2b / D-4
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
+from .mcp_file_ingest import hub_fetch, ingest_file_refs
+from .mcp_usage_policy import with_usage_strategy
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_client_hub")
 
@@ -191,15 +193,12 @@ async def _resolve_token(
     worker_id: str | None, conn: Any = None, principal_sub: str | None = None,
     usage: dict[str, Any] | None = None,
 ) -> CallIdentity:
-    """The credential to present, per the server's ``token_strategy``.
+    """The credential to present, per the USAGE's ``token_strategy`` (AD-S5-1).
 
-    ``user`` (the DEFAULT — ``mcp_servers.token_strategy`` defaults to ``'user'`` in
-    the schema and the seed loader) — the requesting person's own access token is
-    forwarded, so Inside/SSC applies ITS authorisation to the real human instead of
-    to a platform identity. This is the behaviour fact-fix #27 / R-8b assumes and it
-    remains **unverified** until the company SSO metadata lands (OQ-8): the mock
-    asserts it receives a user bearer, which proves OUR side of the contract and
-    nothing about theirs.
+    ``user`` (the DEFAULT) — the requesting person's own token is forwarded, so
+    Inside/SSC applies ITS authorisation to the real human (fact-fix #27 / R-8b;
+    **unverified** until the company SSO metadata lands, OQ-8: the mock asserts a
+    user bearer, which proves OUR side of the contract only).
 
     ``client_credentials`` — a LICENSED exception (v3-teach-byot O-6). Before the
     secret is read, :func:`service_grants.assert_service_identity_allowed` must find a
@@ -208,10 +207,9 @@ async def _resolve_token(
     through the canonical vault door (:mod:`services.runtime.api_credentials`), never
     a second secret store.
 
-    Fail-closed everywhere: a missing credential, a missing licence or a missing DB
-    connection raises rather than calling anonymously or falling back to the person's
-    token — an unauthenticated (or wrongly-attributed) call to a system of record may
-    well succeed and do the wrong thing.
+    Fail-closed everywhere: a missing credential, licence or DB connection raises
+    rather than calling anonymously or falling back to the person's token — a wrongly
+    attributed call to a system of record may well succeed and do the wrong thing.
     """
     if policy.token_strategy == "user":
         if not principal_token:
@@ -406,25 +404,21 @@ async def call_tool(
     usage_id: str | None = None,
     workflow_id: str | None = None,
 ) -> McpCallOutcome:
-    """Resolve → validate input → authenticate → ONE call → validate output.
+    """Resolve → validate input → authenticate → ONE call → validate output → bring
+    declared system files into the object store (AD-S5-2, ``mcp_file_ingest``).
 
     ``compiled_effects`` is what the step was proven to be when its definition was made
     runnable (``mcp_step`` stamps it; the R-5 gate ran on it). A step compiled as a READ
     whose tool the catalog NOW says writes is refused here (``not_permitted``) — the
     approval-ancestor proof was made for a read, so it does not cover this write.
 
-    ``run_id`` / ``usage_id`` (step id) / ``workflow_id`` name the SKILL USAGE whose
-    owner credential a ``skill_owner_secret`` server needs (ignored otherwise).
+    ``run_id``/``usage_id``/``workflow_id`` = the SKILL USAGE (strategy, owner PAT, run header).
 
-    Ordering is the contract (ADR-0053): policy BEFORE schema BEFORE credential
-    BEFORE network. A refusal therefore never performs a side effect, and a
-    malformed argument never reaches the upstream system.
+    Ordering is the contract (ADR-0053): policy BEFORE schema BEFORE credential BEFORE
+    network — a refusal never performs a side effect; a bad argument never goes out.
 
-    Idempotency is NOT handled here — the ledger write has to happen in the same
-    place that owns the run/step identity, which is
-    :mod:`services.runtime.activities.mcp_call`. This hub is deliberately a pure
-    "call once" primitive so the activity can wrap it in the before/after ledger.
-    """
+    Idempotency is NOT handled here: the ledger belongs to the owner of the run/step
+    identity (:mod:`services.runtime.activities.mcp_call`); this is "call once"."""
     try:
         policy = resolve_tool_policy(
             conn, tenant_id=tenant_id, server_key=server_key, tool_name=tool_name)
@@ -438,6 +432,8 @@ async def call_tool(
             "hoạt như bước đọc (không có bước duyệt) — kích hoạt lại quy trình.",
             reason="not_permitted")
 
+    # AD-S5-1: the USAGE's token strategy (its pack's declaration), not the server default
+    policy = with_usage_strategy(conn, policy, workflow_id=workflow_id, run_id=run_id)
     if not policy.input_schema:
         MCP_CALL_ERRORS.labels(server_key, tool_name, "policy").inc()
         raise McpCallError(
@@ -455,7 +451,8 @@ async def call_tool(
         try:
             output, status = await _dial(
                 policy, arguments, token=identity.token, idempotency_key=idempotency_key,
-                extra_headers={**(identity.headers or {}), TENANT_HEADER: policy.tenant_id})
+                extra_headers={**(identity.headers or {}), TENANT_HEADER: policy.tenant_id,
+                               **({RUN_HEADER: str(run_id)} if run_id else {})})
         except McpCallError as exc:  # R-12: an echoed credential is masked
             from .mcp_credentials_call import scrub_secrets
             masked = scrub_secrets(exc, identity)
@@ -464,6 +461,10 @@ async def call_tool(
             raise masked from None
         if policy.output_schema:
             _validate(output, policy.output_schema, what="Kết quả trả về")
+            output = await ingest_file_refs(conn, policy, output, run_id=run_id, fetch=hub_fetch(
+                conn, tenant_id=tenant_id, server_key=server_key, principal_token=principal_token,
+                vault=vault, worker_id=worker_id, principal_sub=principal_sub, run_id=run_id,
+                usage_id=usage_id, workflow_id=workflow_id))  # AD-S5-2: system files in
     except McpCallError as exc:
         MCP_CALLS_BY_STRATEGY.labels(policy.server_key, policy.token_strategy,
                                      exc.reason).inc()
@@ -474,9 +475,8 @@ async def call_tool(
             policy.server_key, policy.tool_name, exc.reason)
         raise
 
-    # ONE elapsed measurement feeds both the Prometheus histogram and the value
-    # returned to the caller/audit. (Reading the histogram back would yield the
-    # CUMULATIVE sum for the label pair, not this call's latency.)
+    # ONE elapsed measurement for both the histogram and the returned value (reading
+    # the histogram back would give the CUMULATIVE sum, not this call's latency).
     elapsed = time.monotonic() - started
     MCP_CALL_SECONDS.labels(*labels).observe(elapsed)
     MCP_CALLS_BY_STRATEGY.labels(policy.server_key, policy.token_strategy, "ok").inc()

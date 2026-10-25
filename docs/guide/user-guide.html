@@ -461,7 +461,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 </ol>
 
 <h3 id="templates-typed-form">Form chạy theo kiểu tham số</h3>
-<p>Ô của trang <b>Khởi chạy</b> dựng từ kiểu tham số đã khai ở bản ghi: ngày / ngày giờ có bộ chọn, số chỉ nhận số, danh sách chọn chỉ cho chọn giá trị hợp lệ, có/không là công tắc. Tham số <i>Ngày tương đối</i> có gợi ý dạng <i>Để trống = Đầu tháng trước (tính lúc chạy)</i>: để trống thì máy chủ tự tính lúc chạy. Nhập sai thì lỗi hiện ngay dưới ô; máy chủ kiểm lại lần nữa và báo đúng tên ô sai.</p>
+<p>Ô của trang <b>Khởi chạy</b> dựng từ kiểu tham số đã khai ở bản ghi: ngày / ngày giờ có bộ chọn, số chỉ nhận số, danh sách chọn chỉ cho chọn giá trị hợp lệ, có/không là công tắc. Tham số <i>Ngày tương đối</i> có gợi ý dạng <i>Để trống = Đầu tháng trước (tính lúc chạy)</i>: để trống thì máy chủ tự tính lúc chạy. Nhập sai thì lỗi hiện ngay dưới ô; máy chủ kiểm lại lần nữa và báo đúng tên ô sai. Ô <i>danh sách</i> (vd SKU) nhận nhiều giá trị cách nhau dấu phẩy; ô <i>đối tượng</i> (vd Ticket) nhận JSON như <code>{"id": "SSC-MOCK-0101"}</code> — sai dạng thì báo ngay, không gửi. Khi Tím trong <b>Hỏi đáp quy định</b> cần thêm thông tin để chạy một quy trình, Tím đưa link <i>Mở «…» để nhập thông tin</i> tới đúng trang quy trình (cả quy trình dùng chung theo đơn vị).</p>
 
 <h3>Nhân bản quy trình</h3>
 
@@ -631,6 +631,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Nhấp vào một đồng đội trên sơ đồ để mở <b>Panel chi tiết agent</b> bên phải, xem input / output / log của agent đó.</li>
 </ol>
 <div class="callout tip"><b>Mẹo.</b> Sơ đồ có 2 chế độ xem: <b>Neon</b> (hiệu ứng ánh sáng, mặc định) và <b>Cổ điển</b> (dạng lưới). Lựa chọn của bạn được ghi nhớ và tự áp dụng cho lần xem sau.</div>
+<div class="callout"><b>Ca làm bị từ chối duyệt.</b> Khi người duyệt bấm <b>Từ chối</b> ở một bước duyệt, ca làm dừng tại đó và <b>kết thúc bình thường</b> (không phải <b>Lỗi</b>): huy hiệu trên trang kết quả ghi <b>Bị từ chối duyệt</b>, kèm dòng <i>"Ca làm dừng lại vì bị từ chối duyệt bởi … ở bước «…»: lý do"</i>. Các bước sau bước duyệt không chạy, nên không có thay đổi nào trên hệ thống đích. Ca làm chạy hết các bước thì vẫn ghi <b>Hoàn thành</b>.</div>
 
 <h3>2. Duyệt kết quả và phê duyệt nội tuyến</h3>
 <p>Khi công việc đang chờ bạn duyệt, hệ thống tóm tắt sẵn các bằng chứng để bạn quyết định nhanh.</p>

@@ -7253,6 +7253,25 @@ components:
         error: { type: [string, 'null'] }
         started_at: { type: string, format: date-time }
         finished_at: { type: [string, 'null'], format: date-time }
+        outcome: { $ref: '#/components/schemas/RunOutcome' }
+        outcome_detail: { $ref: '#/components/schemas/RunOutcomeDetail' }
+      additionalProperties: false
+    RunOutcome:
+      type: [string, 'null']
+      enum: [completed, rejected, null]
+      description: |
+        The business outcome of a `succeeded` shift (AD-S5-4); null for any other
+        status. A shift a person rejected at an approval ends `succeeded` with
+        `outcome: rejected` — it stopped where it had to, it did not fail.
+    RunOutcomeDetail:
+      type: [object, 'null']
+      description: For `outcome = rejected` — which approval/step, who decided, why.
+      properties:
+        approval_id: { type: [string, 'null'] }
+        step_id: { type: [string, 'null'] }
+        decided_by: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        decided_at: { type: [string, 'null'], format: date-time }
       additionalProperties: false
     RunCreate:
       type: object

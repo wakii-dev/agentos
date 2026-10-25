@@ -8030,6 +8030,8 @@ export interface components {
             finished_at?: string | null;
             /** @description `user:<sub>`, `worker:<id>` or `external-agent:<card>`. */
             initiator?: string | null;
+            outcome?: components["schemas"]["RunOutcome"];
+            outcome_detail?: components["schemas"]["RunOutcomeDetail"];
             parent_run_id?: string | null;
             run_id: components["schemas"]["RunId"];
             /** Format: date-time */
@@ -8098,6 +8100,22 @@ export interface components {
             step_id: string;
             total: number;
         };
+        /**
+         * @description The business outcome of a `succeeded` shift (AD-S5-4); null for any other
+         *     status. A shift a person rejected at an approval ends `succeeded` with
+         *     `outcome: rejected` — it stopped where it had to, it did not fail.
+         * @enum {string|null}
+         */
+        RunOutcome: "completed" | "rejected" | null;
+        /** @description For `outcome = rejected` — which approval/step, who decided, why. */
+        RunOutcomeDetail: {
+            approval_id?: string | null;
+            /** Format: date-time */
+            decided_at?: string | null;
+            decided_by?: string | null;
+            reason?: string | null;
+            step_id?: string | null;
+        } | null;
         RunPage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
             items: components["schemas"]["Run"][];
         };
@@ -9559,6 +9577,8 @@ export type SchemaRunCreate = components['schemas']['RunCreate'];
 export type SchemaRunId = components['schemas']['RunId'];
 export type SchemaRunLifecycleAck = components['schemas']['RunLifecycleAck'];
 export type SchemaRunMapItemEvent = components['schemas']['RunMapItemEvent'];
+export type SchemaRunOutcome = components['schemas']['RunOutcome'];
+export type SchemaRunOutcomeDetail = components['schemas']['RunOutcomeDetail'];
 export type SchemaRunPage = components['schemas']['RunPage'];
 export type SchemaRunResultEvent = components['schemas']['RunResultEvent'];
 export type SchemaRunStatus = components['schemas']['RunStatus'];

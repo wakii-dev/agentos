@@ -7,7 +7,7 @@
       "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 (fptshop) and INC-19.1 (long_chau) finished at S4 once Wave L defined their reads (PIM, AR, RSA Ecom); the template names no PL for them, so AMS gives it (run input pl). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's.",
       "S1e: INC-05.1 compares RSA ↔ Báo cáo quỹ ↔ Bravo (per-key totals of consecutive sources, folded by table_union — TD-1971); INC-16.1/16.2 count duplicated lines per key (key_duplicate_count — TD-1972) before the comparison; rule tables on rule_table_decision@1.1.0 (conditions only — TD-1975).",
-      "S1e TD-1977: every hand-back to WF-W1-02 looks its conclusion up in the generated table ams_conclusions (template 'Kết quả cuối có thể có' → masterdata PL code + label list) and carries pl + labels; decision ids are the generated conclusion ids (pl_<slug>/label_<slug>)."
+      "S1e TD-1977: every hand-back to WF-W1-02 looks its conclusion up in the generated table ams_w3_conclusions (template 'Kết quả cuối có thể có' → masterdata PL code + label list) and carries pl + labels; decision ids are the generated conclusion ids (pl_<slug>/label_<slug>)."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -228,7 +228,7 @@
         },
         "s05b_conclusion": {
           "inputs": {
-            "reference": "${table.ams_conclusions}",
+            "reference": "${table.ams_w3_conclusions}",
             "rows": [
               {
                 "use_case": "INC-01.1",
@@ -253,7 +253,7 @@
           }
         }
       },
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "published"
     },
     "wf_ams_inc_05_1": {
@@ -381,7 +381,7 @@
         },
         "s04b_conclusion": {
           "inputs": {
-            "reference": "${table.ams_conclusions}",
+            "reference": "${table.ams_w3_conclusions}",
             "rows": [
               {
                 "use_case": "INC-05.1",
@@ -402,7 +402,7 @@
           }
         }
       },
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "published"
     },
     "wf_ams_inc_12_1": {
@@ -752,7 +752,7 @@
         },
         "s04b_conclusion": {
           "inputs": {
-            "reference": "${table.ams_conclusions}",
+            "reference": "${table.ams_w3_conclusions}",
             "rows": [
               {
                 "use_case": "INC-13.1",
@@ -792,7 +792,7 @@
         }
       ],
       "approver_role": "finance.approver",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "published"
     },
     "wf_ams_inc_16_1": {
@@ -896,7 +896,7 @@
         },
         "s03b_conclusion": {
           "inputs": {
-            "reference": "${table.ams_conclusions}",
+            "reference": "${table.ams_w3_conclusions}",
             "rows": [
               {
                 "use_case": "INC-16.1",
@@ -917,7 +917,7 @@
           }
         }
       },
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "published"
     },
     "wf_ams_inc_16_2": {
@@ -1049,7 +1049,7 @@
         },
         "s04b_conclusion": {
           "inputs": {
-            "reference": "${table.ams_conclusions}",
+            "reference": "${table.ams_w3_conclusions}",
             "rows": [
               {
                 "use_case": "INC-16.2",
@@ -1070,7 +1070,7 @@
           }
         }
       },
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "published"
     },
     "wf_ams_inc_19_1": {

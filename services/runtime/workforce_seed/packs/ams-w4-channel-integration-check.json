@@ -153,7 +153,7 @@
         }
       ],
       "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)",
-      "name": "ams_conclusions",
+      "name": "ams_w4_conclusions",
       "rows": [
         {
           "conclusion": "label_omni_ict",
@@ -1221,7 +1221,7 @@
             ],
             "id": "s04_mapping",
             "inputs": {
-              "reference": "${table.ams_conclusions}",
+              "reference": "${table.ams_w4_conclusions}",
               "rows": [
                 {
                   "conclusion": "label_omni_ict",
@@ -1285,7 +1285,7 @@
             ],
             "id": "s05b_conclusion",
             "inputs": {
-              "reference": "${table.ams_conclusions}",
+              "reference": "${table.ams_w4_conclusions}",
               "rows": [
                 {
                   "conclusion": "${s05a_detect.decisions.0.check_id || 'none'}",
@@ -1577,7 +1577,7 @@
             ],
             "id": "s04_mapping",
             "inputs": {
-              "reference": "${table.ams_conclusions}",
+              "reference": "${table.ams_w4_conclusions}",
               "rows": [
                 {
                   "conclusion": "label_omni_ict",
@@ -1641,7 +1641,7 @@
             ],
             "id": "s05b_conclusion",
             "inputs": {
-              "reference": "${table.ams_conclusions}",
+              "reference": "${table.ams_w4_conclusions}",
               "rows": [
                 {
                   "conclusion": "${s05a_detect.decisions.0.check_id || 'none'}",

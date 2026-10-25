@@ -317,18 +317,14 @@ class PgStore:
         """Update run lifecycle status — guarded so a TERMINAL status is never
         clobbered to a DIFFERENT terminal status (MR-F / Hazard-2).
 
-        Root cause: a cancelled run's ``RunWorkflow`` body propagates the
-        Temporal ``CancelledError`` up to the run-level ``except``, which calls
-        ``set_run_status(run_id, "failed", ...)``. The old UNCONDITIONAL UPDATE
-        then OVERWROTE the DB row the cancel route had already set to
-        ``cancelled`` → the operator's cancel was silently downgraded to a
-        ``failed``. The guard below makes the write a NO-OP when the row is
-        already terminal (``succeeded``/``failed``/``cancelled``) and the new
+        Root cause: a cancelled run's body propagates ``CancelledError`` to the
+        run-level ``except`` → ``set_run_status(run_id, "failed")``; the old
+        UNCONDITIONAL UPDATE downgraded the cancel route's ``cancelled`` row.
+        The guard below makes the write a NO-OP when the row is already terminal (``succeeded``/``failed``/``cancelled``) and the new
         status differs — so ``cancelled`` survives a late ``failed`` write, and
         any terminal→terminal downgrade is rejected at the data layer (single
-        write path, both engines). An identical-status rewrite (idempotent retry)
-        and any transition OUT of a non-terminal status still pass. The audit
-        event is emitted only when the row actually changed."""
+        write path, both engines). Same-status rewrites and non-terminal→X pass;
+        audited only when the row changed. ``succeeded`` also writes ``outcome``."""
         finished = self._now() if status in _RUN_TERMINAL_STATUSES else None
         with self._conn() as c:
             cur = self._exec(
@@ -341,6 +337,9 @@ class PgStore:
                  error, run_id, status),
             )
             changed = (cur.rowcount or 0) > 0
+            if changed and status == "succeeded":  # AD-S5-4: completed | rejected
+                from .run_outcome import record_outcome
+                record_outcome(self, c, run_id, outputs)
         if changed:
             self.audit(run_id=run_id, event_type=f"run.{status}",
                        payload={"error": error} if error else {})

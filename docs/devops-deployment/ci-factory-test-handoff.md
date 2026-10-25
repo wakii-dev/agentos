@@ -410,6 +410,13 @@ Mỗi bước `skill_owner_secret` cần credential của chủ sở hữu worke
    - `POST /api/mcp/credentials` `{server_key, secret, expires_at, label, consent_text_version: "mcp-owner-consent-v1", tenant}`
    - `PUT /api/mcp/credentials/workers/<worker_id>.<tenant>/servers/<server_key>?tenant=<tenant>` `{credential_id}` → trả `bound` > 0 và trạng thái sẵn sàng của worker.
 3. **Publish** (user có `workflow.publish`): mỗi workflow cần test đang `tested` → `POST /api/workflows/<wf_id>.<tenant>/publish` (hoặc nút Publish trên Portal). Cổng publish từ chối (409, nêu lý do) nếu còn thiếu credential. Tối thiểu cho smoke: `wf_hr_14.fptshop`, `wf_ams_inc_08_1.fptshop` và đích hand-off `wf_ams_w1_02.fptshop`.
+3b. **Publish instance fptshop của worker HO dùng chung — chạy lại seed sau khi gắn credential** (AD-S5-3, OQ-E4-3). Hiện chưa có ai trong fptshop giữ `workflow.publish_wide`, và admin.platform (tenant nhà long_chau) không thấy workflow fptshop (404), nên bước 3 không publish được các instance `*.fptshop`. Sau khi chủ sở hữu đã gắn credential (bước 2) ở fptshop, chạy lại seed cho từng pack có instance fptshop — seed publish qua cổng credential, giữ trạng thái/owner đã có:
+   ```bash
+   for p in ams-w1-ticket-coordination ams-w2-order-payment-investigation ams-w4-channel-integration-check ams-w6-access-config-admin ams-w7-data-export hr-h1-recruitment-data hr-h2-candidate-screening hr-h4-payroll-data-control hr-h5-labor-contract-review hr-h6-social-insurance hr-h7-employee-support hr-h8-hr-analytics; do
+     echo "== $p"; $API python scripts/seed_worker_pack.py --pack $p || break
+   done
+   ```
+   Kết quả đúng: `published` liệt kê các `wf_*.fptshop` vừa đủ credential; workflow còn thiếu ghi lý do ở `unpublished` (không lỗi). Việc cho chủ sở hữu publish ở mọi tenant mình sở hữu (mở rộng X1) là nợ ghi ở `docs/techdebt/TECHDEBT.md` (TD-2057).
 4. **Lịch quét ticket W1** (`wf_ams_w1_01.*`, `ticket_poll`): mock Jira chưa seed trả `AMS-101` cho mọi JQL ⇒ mỗi tenant sinh một run lạc. Nếu không test W1-01, **tạm dừng** poll sau khi publish (ghi chú: publish/boot reconcile hiện bật lại poll — debt P2 của E2E-3).
 
 **Kiểm:** Portal → Nhân viên số → worker → "Sẵn sàng" xanh cho tenant đã gắn; workflow ở trạng thái `published`.

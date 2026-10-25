@@ -73,7 +73,12 @@ from . import data_flow, pack_checks, pack_tables, pack_v2
 from .skill_library import LibraryError
 from ..triggers.pack_triggers import DEFINITION_KEY as TRIGGERS_KEY
 from ..triggers.pack_triggers import armable as armable_triggers
-from .writers import _seed_manager_overrides, _seed_servers, _seed_worker
+from .writers import (
+    _seed_manager_overrides,
+    _seed_servers,
+    _seed_usage_strategies,
+    _seed_worker,
+)
 
 logger = logging.getLogger("agentos.runtime.workforce_seed.loader")
 
@@ -236,7 +241,9 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         "INSERT INTO workflows (id, tenant_id, name, description, domain, "
         " worker_id, visibility, status, version, owner_role, definition_json, "
         " created_by, owner_sub, published_at, data_classes) "
-        "VALUES (?,?,?,?,?,?,?,'tested',?,?,?,'seed',?,NOW(),?) "
+        "VALUES (?,?,?,?,?,?,?,'tested',?,?,?,'seed',"
+        " COALESCE((SELECT NULLIF(owner_sub, '') FROM workers WHERE worker_id = ?), ?),"
+        " NOW(),?) "
         "ON CONFLICT (id) DO UPDATE SET "
         " tenant_id = EXCLUDED.tenant_id, name = EXCLUDED.name, "
         " description = EXCLUDED.description, domain = EXCLUDED.domain, "
@@ -259,6 +266,10 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
          # already resolves (triggers.targets.OWNER_SQL: worker owner first). Without it
          # the run/lifecycle rules (run_owner, owner_of) fell back to created_by='seed',
          # so the owner could neither open a ticket-poll run nor retire the workflow.
+         # It is the worker ROW's owner (written just before), so a workflow a later pack
+         # version adds follows a Portal re-assign; the pack's owner only for a new row
+         # (E2E-4: new W6 workflows went to the pack owner of a re-assigned worker).
+         worker_id,
          str((pack.get("worker") or {}).get("owner_sub") or "").strip(),
          # GOV2: the declared classes the LLM guard + retention read (not in the hash)
          store._json(sorted(set(workflow.get("data_classes") or [])))),
@@ -281,6 +292,7 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
     store._exec(
         conn, "UPDATE workflows SET current_version_id = ? WHERE id = ?",
         (version_id, wf_id))
+    _seed_usage_strategies(store, conn, pack, tenant_id, wf_id, definition)  # AD-S5-1
     result = {"workflow_id": wf_id, "published": False, "reason": "", "skill_refs": len(skill_refs)}
     kept = store._fetchone(conn, "SELECT status FROM workflows WHERE id = ?", (wf_id,))["status"]
     wants = (workflow.get("status") or "published") == "published"

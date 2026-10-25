@@ -109,6 +109,8 @@ IDEMPOTENCY_META_KEY = "io.agentos/idempotency-key"
 #: The caller's tenant (platform ``object_key_scope.TENANT_HEADER``; mirrored here — this
 #: container does not import the platform). Renders ``{tenant}`` in fixture refs (S2b).
 TENANT_HEADER_NAME = "x-agentos-tenant"
+#: The platform run a call belongs to (``mcp_client_hub.RUN_HEADER``, D-4): counted per run.
+RUN_HEADER_NAME = "x-agentos-run"
 #: Where a write's audit reference travels on the MCP wire (and ``X-Mock-Audit-Ref`` on HTTP).
 AUDIT_META_KEY = "io.agentos/audit-ref"
 #: Same as the agentos-mcps contract (``agentos_mcp_sdk.contract.ERROR_META_KEY``).
@@ -171,7 +173,8 @@ def _build_routes(server_key: str) -> list[Route]:
         try:
             outcome = run_call(state_of(server_key), server_key, tool_name, payload,
                                idempotency_key=request.headers.get("idempotency-key"),
-                               tenant=request.headers.get(TENANT_HEADER_NAME))
+                               tenant=request.headers.get(TENANT_HEADER_NAME),
+                               run_id=request.headers.get(RUN_HEADER_NAME))
         except MockFixtureError as exc:
             return _problem(404, str(exc), code="unknown_tool")
         except jsonschema.ValidationError as exc:
@@ -301,7 +304,8 @@ def build_app(server_key: str) -> Starlette:
             outcome = run_call(
                 state_of(server_key), server_key, params.name, dict(params.arguments or {}),
                 idempotency_key=(params.meta or {}).get(IDEMPOTENCY_META_KEY),
-                tenant=(getattr(request, "headers", None) or {}).get(TENANT_HEADER_NAME))
+                tenant=(getattr(request, "headers", None) or {}).get(TENANT_HEADER_NAME),
+                run_id=(getattr(request, "headers", None) or {}).get(RUN_HEADER_NAME))
         except jsonschema.ValidationError as exc:
             return _tool_error("invalid_arguments", f"Tham số không hợp lệ: {exc.message}")
         except MockFixtureError as exc:

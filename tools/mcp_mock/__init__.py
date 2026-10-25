@@ -172,6 +172,9 @@ class MockState:
     def __init__(self, server_key: str | None = None) -> None:
         self.server_key = server_key
         self._calls: dict[str, int] = {}
+        #: D-4: the same counters per platform run (``X-AgentOS-Run``), so a golden case
+        #: attributes the calls of ITS run and of its detached hand-off children apart
+        self._calls_by_run: dict[str, dict[str, int]] = {}
         self._modes: dict[str, str] = {}
         self._idempotent: dict[tuple[str | None, str], dict[str, Any]] = {}
         self._audit: dict[tuple[str | None, str], str] = {}
@@ -179,19 +182,23 @@ class MockState:
         self._records: list[dict[str, Any]] = []
 
     # ── counters ─────────────────────────────────────────────────────────────
-    def record_call(self, server_key: str, tool_name: str) -> int:
+    def record_call(self, server_key: str, tool_name: str, run_id: str | None = None) -> int:
         """Count one call that actually reached the tool body. A request that is
         short-circuited by ``Idempotency-Key`` must NOT be counted — that is the
-        whole assertion of golden step b14 ("counter +0")."""
+        whole assertion of golden step b14 ("counter +0"). ``run_id`` (the platform's
+        ``X-AgentOS-Run``) also counts it for that run; no run ⇒ the ``""`` bucket."""
         with _lock:
             key = f"{server_key}.{tool_name}"
             self._calls[key] = self._calls.get(key, 0) + 1
+            bucket = self._calls_by_run.setdefault(run_id or "", {})
+            bucket[key] = bucket.get(key, 0) + 1
             return self._calls[key]
 
     def stats(self) -> dict[str, Any]:
         with _lock:
             return {
                 "calls": dict(self._calls),
+                "calls_by_run": {r: dict(c) for r, c in self._calls_by_run.items()},
                 "modes": dict(self._modes),
                 "idempotency_keys": sorted({k for _, k in self._idempotent}),
                 "writes": [dict(w) for w in self._writes],
@@ -201,6 +208,7 @@ class MockState:
     def reset(self) -> None:
         with _lock:
             self._calls.clear()
+            self._calls_by_run.clear()
             self._modes.clear()
             self._idempotent.clear()
             self._audit.clear()
@@ -226,7 +234,8 @@ class MockState:
 
     # ── write ledger ─────────────────────────────────────────────────────────
     def record_write(self, qualified_tool: str, *, keyed: bool,
-                     arguments: dict[str, Any] | None = None) -> str:
+                     arguments: dict[str, Any] | None = None,
+                     run_id: str | None = None) -> str:
         """Append one mutation and return its ``audit_ref`` (deterministic per process).
 
         Only a WRITE tool that really ran reaches this: a replay and every read —
@@ -236,7 +245,7 @@ class MockState:
         with _lock:
             ref = f"AUD-MOCK-{qualified_tool.replace('.', '-')}-{len(self._writes) + 1:06d}"
             self._writes.append({"tool": qualified_tool, "audit_ref": ref,
-                                 "idempotency_key": keyed,
+                                 "idempotency_key": keyed, "run_id": run_id or "",
                                  "arguments": dict(arguments or {})})
             return ref
 
@@ -327,7 +336,7 @@ def render_tenant(value: Any, tenant: str | None) -> Any:
 
 def run_call(
     state: MockState, server_key: str, tool_name: str, arguments: dict[str, Any], *,
-    idempotency_key: str | None, tenant: str | None = None,
+    idempotency_key: str | None, tenant: str | None = None, run_id: str | None = None,
 ) -> CallOutcome:
     """Validate → (write: maybe replay) → canned output → (write: ledger + audit_ref).
 
@@ -346,6 +355,10 @@ def run_call(
     validate_arguments(server_key, tool_name, arguments)
     entry = _tool_entry(server_key, tool_name)
     qualified = f"{server_key}.{tool_name}"
+    if entry.get("serves_files") is True:  # AD-S5-2: the bytes behind this server's refs
+        output = served_file(server_key, str(arguments.get("ref") or ""), tenant)
+        state.record_call(server_key, tool_name, run_id)
+        return CallOutcome(output, False, None)
     write = entry.get("effects") == "write"
     if write:
         replayed = state.replay(idempotency_key, tool=qualified)
@@ -354,14 +367,46 @@ def run_call(
     output = render_tenant(
         resolve_output(server_key, tool_name, arguments, mode=state.mode_of(qualified),
                        records=state.records()), tenant)
-    state.record_call(server_key, tool_name)
+    state.record_call(server_key, tool_name, run_id)
     if not write:
         return CallOutcome(output, False, None)
-    audit_ref = state.record_write(qualified, keyed=bool(idempotency_key), arguments=arguments)
+    audit_ref = state.record_write(qualified, keyed=bool(idempotency_key), arguments=arguments,
+                                   run_id=run_id)
     if declares_audit_ref(entry):
         output["audit_ref"] = audit_ref
     state.remember(idempotency_key, output, tool=qualified, audit_ref=audit_ref)
     return CallOutcome(output, False, audit_ref)
+
+
+#: Synthetic files behind the fixtures' ``minio://mock/tenants/{tenant}/mcp/<server>/…`` refs
+#: (``files/<server>/<rest>``) — served by a ``serves_files`` tool (``download_file``).
+FILES_DIR = Path(__file__).parent / "files"
+MOCK_REF_PREFIX = "minio://mock/tenants/"
+_CONTENT_TYPES = {".csv": "text/csv", ".pdf": "application/pdf", ".png": "image/png",
+                  ".md": "text/markdown", ".eml": "message/rfc822", ".txt": "text/plain",
+                  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+
+
+def served_file(server_key: str, ref: str, tenant: str | None) -> dict[str, Any]:
+    """``{content_base64, content_type, size_bytes}`` of one of THIS server's refs.
+
+    Fail loud (:class:`MockFixtureError`) on a ref of another server/tenant, a traversal
+    segment, or a file the mock does not have — never an empty answer."""
+    import base64
+
+    rest = ref[len(MOCK_REF_PREFIX):] if ref.startswith(MOCK_REF_PREFIX) else ""
+    parts = rest.split("/")
+    if (len(parts) < 4 or parts[1:3] != ["mcp", server_key]
+            or (tenant and parts[0] != tenant)
+            or any(p in ("", ".", "..") or "\\" in p for p in parts)):
+        raise MockFixtureError(f"{server_key}: no such file ref {ref!r}")
+    path = FILES_DIR / server_key / "/".join(parts[3:])
+    if not path.is_file():
+        raise MockFixtureError(f"{server_key}: no such file ref {ref!r}")
+    body = path.read_bytes()
+    return {"content_base64": base64.b64encode(body).decode("ascii"),
+            "content_type": _CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream"),
+            "size_bytes": len(body)}
 
 
 def wire_tools(server_key: str) -> list[dict[str, Any]]:

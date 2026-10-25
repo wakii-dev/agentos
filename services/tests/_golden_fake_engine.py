@@ -167,18 +167,20 @@ class GoldenMocks:
         raise ValueError(f"unknown mock control {url}")
 
     def run(self, server: str, tool: str, arguments: dict, *, key: str | None,
-            tenant: str | None = None) -> dict:
-        """``tenant`` = the ``X-AgentOS-Tenant`` the hub sends (renders tenant-scoped refs)."""
+            tenant: str | None = None, run_id: str | None = None) -> dict:
+        """``tenant`` / ``run_id`` = the ``X-AgentOS-Tenant`` / ``X-AgentOS-Run`` the hub
+        sends (tenant-scoped refs; calls counted per run, D-4)."""
         from tools.mcp_mock import run_call
 
         return run_call(self.state(server), server, tool, arguments,
-                        idempotency_key=key, tenant=tenant).output
+                        idempotency_key=key, tenant=tenant, run_id=run_id).output
 
-    def rogue_write(self, qualified: str) -> None:
-        """A side effect the engine must never cause — for gate red-on-change tests."""
+    def rogue_write(self, qualified: str, run_id: str | None = None) -> None:
+        """A side effect the engine must never cause — for gate red-on-change tests
+        (made BY the case's run, so per-run attribution counts it, D-4)."""
         server, _, tool = qualified.partition(".")
-        self.state(server).record_call(server, tool)
-        self.state(server).record_write(qualified, keyed=False)
+        self.state(server).record_call(server, tool, run_id)
+        self.state(server).record_write(qualified, keyed=False, run_id=run_id)
 
 
 # ── the engine ───────────────────────────────────────────────────────────────
@@ -198,6 +200,7 @@ class GoldenEngine:
         self.write_before_approval = write_before_approval
         self.roles = realm_roles()
         self.runs: dict[str, dict[str, Any]] = {}
+        self.uploads: dict[str, bytes] = {}  # D-5: what the upload door stored
         self.notified: list[dict] = []
         self._state: dict[str, dict[str, Any]] = {}
 
@@ -207,6 +210,8 @@ class GoldenEngine:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/api")
+        if request.method == "POST" and path == "/v2/setup/uploads":  # D-5: Portal door
+            return self._upload(request)
         body = json.loads(request.content or b"{}")
         if path == "/auth/login":
             return httpx.Response(200, json={"access_token": f"tok-{body['username']}"})
@@ -214,10 +219,46 @@ class GoldenEngine:
         if request.method == "POST" and path == "/runs":
             return self._start(body, user)
         if request.method == "GET" and path.startswith("/runs/"):
-            return httpx.Response(200, json=self.runs[path.split("/")[2]])
+            run = self.runs.get(path.split("/")[2])
+            return httpx.Response(200, json=run) if run else httpx.Response(404, json={})
+        if request.method == "GET" and path.startswith("/workflows/"):
+            from services.runtime.ai.spec_inputs import normalize_upload_input_types
+
+            compiled = self.workflows.get(path.split("/")[2])
+            if compiled is None:
+                return httpx.Response(404, json={"detail": "workflow not found"})
+            # the run-form inputs exactly as the platform's GET /workflows/{id} types them
+            return httpx.Response(200, json={"inputs": normalize_upload_input_types(
+                compiled.definition, list(compiled.definition.get("inputs") or []))})
         if request.method == "POST" and path.startswith("/approvals/"):
             return self._decide(path.split("/")[2], body, user)
         return httpx.Response(404, json={"detail": "no route"})
+
+    def _upload(self, request: httpx.Request) -> httpx.Response:
+        """The upload door: keep the bytes under a tenant key, as the platform does."""
+        boundary = request.headers["content-type"].split("boundary=", 1)[1].encode()
+        part = next(p for p in request.content.split(b"--" + boundary)
+                    if b'name="file"' in p)
+        content = part.split(b"\r\n\r\n", 1)[1].rsplit(b"\r\n", 1)[0]
+        key = f"tenants/{self.tenant or 'fake'}/uploads/up_{len(self.uploads) + 1:03d}.csv"
+        self.uploads[key] = content
+        return httpx.Response(200, json={"key": key, "filename": key.rsplit("/", 1)[1]})
+
+    def _read_upload(self, value: Any) -> Any:
+        """A run input naming uploaded keys → the rows the platform's reader yields."""
+        import io
+
+        from services.runtime.csv_io import read_csv_robust
+
+        def rows(key: str) -> Any:
+            frame = read_csv_robust(io.BytesIO(self.uploads[key]))
+            return json.loads(frame.to_json(orient="records", force_ascii=False))
+        if isinstance(value, str) and value in self.uploads:
+            return rows(value)
+        if isinstance(value, list) and value and all(isinstance(v, str) and v in self.uploads
+                                                     for v in value):
+            return [rows(v) for v in value]
+        return value
 
     def _start(self, body: dict, user: str) -> httpx.Response:
         compiled = self.workflows.get(str(body.get("workflow_id")))
@@ -227,7 +268,7 @@ class GoldenEngine:
         run_id = f"run_{len(self.runs) + 1:03d}"
         vars_ = {d["name"]: copy.deepcopy(d["default"]) for d in definition.get("inputs") or []
                  if "default" in d}
-        vars_.update(body.get("inputs") or {})
+        vars_.update({k: self._read_upload(v) for k, v in (body.get("inputs") or {}).items()})
         vars_.update(run_id=run_id, initiator=user)
         run = {"run_id": run_id, "workflow_id": body["workflow_id"], "initiator": user,
                "status": "running", "error": None, "outputs": {}, "steps": [],
@@ -235,7 +276,7 @@ class GoldenEngine:
         self.runs[run_id] = run
         self._state[run_id] = {"compiled": compiled, "vars": vars_, "cursor": 0}
         if self.write_before_approval:
-            self.mocks.rogue_write(self.write_before_approval)
+            self.mocks.rogue_write(self.write_before_approval, run_id)
         self._advance(run)
         return httpx.Response(200, json={"run_id": run_id, "workflow_version_id": "wv_1"})
 
@@ -251,7 +292,14 @@ class GoldenEngine:
         state = self._state[run["run_id"]]
         state["vars"][approval["step_id"]] = {"status": body["status"]}
         if body["status"] != "approved":
-            run["status"] = "failed"  # OQ-G3: engine terminal status not asserted
+            # AD-S5-4 (OQ-G3): the durable engine records the approval step and ends the
+            # run ``succeeded`` with the business outcome ``rejected`` (runtime.run_outcome)
+            from services.runtime.run_outcome import derive_outcome
+
+            _record(run, approval["step_id"], "succeeded", {"status": body["status"]})
+            outcome, detail = derive_outcome(
+                {**approval, "comment": body.get("comment")}, run["outputs"])
+            run.update(status="succeeded", outcome=outcome, outcome_detail=detail)
             return httpx.Response(200, json={"ok": True})
         _record(run, approval["step_id"], "succeeded", {"decision": "approved"})
         run["status"] = "running"
@@ -300,7 +348,8 @@ class GoldenEngine:
             _record(run, sid, "succeeded", outputs)
             state["cursor"] += 1
         status, _, error = terminal_run_status(steps, vars_, degrade_enabled=True)
-        run.update(status=status, error=error)
+        run.update(status=status, error=error,
+                   outcome="completed" if status == "succeeded" else None)
 
     def _for_each(self, run: dict, state: dict, step: dict) -> Any:
         """``step_for_each`` semantics: each item is the step on a copied blackboard."""
@@ -344,7 +393,7 @@ class GoldenEngine:
             write = inputs.get("compiled_effects") == "write"
             return self.mocks.run(inputs["server"], inputs["tool"], args,
                                   key=f"{run['run_id']}:{step['id']}" if write else None,
-                                  tenant=self.tenant)
+                                  tenant=self.tenant, run_id=run["run_id"])
         if step.get("activity") == "notify_send":
             self.notified.append({"run_id": run["run_id"], "step_id": step["id"],
                                   **(step.get("config") or {})})

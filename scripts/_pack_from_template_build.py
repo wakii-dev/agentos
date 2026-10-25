@@ -324,7 +324,7 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
             raise BuildError(f"{wf}: duplicate TT {tts}")
         steps, prev = [], None
         src = f"{label}!Worker-Workflow-Skill:{wf}"
-        wf_ctx = {"workflow_id": lambda code: workflow_id(team, code),
+        wf_ctx = {"workflow_id": lambda code: workflow_id(team, code), "worker_code": code,
                   "compare_tt": FLOW.compare_row(
                       flow, wf, wf_rows, lambda r: [k for k, _ in INVENTORY.definition_keys(r)])}
         for r in wf_rows:
@@ -376,7 +376,7 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
     if uses_routes:
         pack["tables"] = [FLOW.route_table(flow)]
     if concluding:
-        pack["tables"] = [*(pack.get("tables") or []), FLOW.conclusion_table(flow, concluding)]
+        pack["tables"] = [*(pack.get("tables") or []), FLOW.conclusion_table(flow, concluding, code)]
     tenants = sorted(tenants)
     if len(tenants) > 1:
         pack["deployment"] = {"kind": "ho_shared", "tenants": tenants}

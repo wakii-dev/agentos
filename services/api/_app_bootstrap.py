@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from typing import Any
 
 import psycopg.errors
@@ -181,21 +182,48 @@ def seed_registries(store) -> None:
     # default (``AGENTOS_SEED_DEMO_PACKS``) so no production tenant grows demo
     # rows by accident, and FAIL-SAFE like every other seeder above: a bad pack
     # logs and boot continues.
-    try:
-        from .config_flags import seed_demo_packs_enabled
-        if seed_demo_packs_enabled():
-            from ..runtime.workforce_seed import available_packs, seed_worker_pack
-            for pack_id in available_packs():
-                seed_worker_pack(store, pack_id)
-            from ..runtime.knowledge import kb_pack as _kb_pack
-            for path in sorted(_kb_pack.PACK_DIR.glob("*.json")):
-                pack = _kb_pack.load_pack(path)
-                with store._conn() as conn:
-                    _kb_pack.seed_kb_pack(conn, pack)
-    except Exception as exc:  # noqa: BLE001 — boot must survive a bad demo pack
-        logger.warning("demo pack seeding failed (non-fatal): %s", exc)
+    from .config_flags import seed_demo_packs_enabled
+    if seed_demo_packs_enabled():
+        start_demo_pack_seed(store)
 
     run_kb_governance_checks(store)
+
+
+def seed_demo_packs(store) -> int:
+    """Install every tracked demo WORKER pack; one bad pack logs and the next still
+    installs. Library packs are skipped: they need an owner/maintainer from the install
+    call (``seed_worker_pack.py --owner-sub``, spec T-14). Returns the failures."""
+    from ..runtime.knowledge import kb_pack as _kb_pack
+    from ..runtime.workforce_seed import available_packs, load_pack, pack_v2, seed_worker_pack
+
+    failed = 0
+    for pack_id in available_packs():
+        try:
+            if pack_v2.pack_kind(load_pack(pack_id)) == pack_v2.KIND_LIBRARY:
+                continue
+            seed_worker_pack(store, pack_id)
+        except Exception as exc:  # noqa: BLE001 — boot must survive a bad demo pack
+            failed += 1
+            logger.warning("demo pack %s seeding failed (non-fatal): %s", pack_id, exc)
+    for path in sorted(_kb_pack.PACK_DIR.glob("*.json")):
+        try:
+            with store._conn() as conn:
+                _kb_pack.seed_kb_pack(conn, _kb_pack.load_pack(path))
+        except Exception as exc:  # noqa: BLE001 — same rule for the KB demo packs
+            failed += 1
+            logger.warning("demo kb pack %s seeding failed (non-fatal): %s", path.name, exc)
+    logger.info("demo pack seeding done (%d failed)", failed)
+    return failed
+
+
+def start_demo_pack_seed(store) -> threading.Thread:
+    """Run :func:`seed_demo_packs` OFF the startup path. With the factory packs it takes
+    minutes (intent re-embedding per pack) and the liveness probe killed the api in a loop
+    on kind (E2E-4); the seed is idempotent, so serving while it runs is safe."""
+    thread = threading.Thread(target=seed_demo_packs, args=(store,), name="demo-pack-seed",
+                              daemon=True)
+    thread.start()
+    return thread
 
 
 def run_kb_governance_checks(store) -> None:

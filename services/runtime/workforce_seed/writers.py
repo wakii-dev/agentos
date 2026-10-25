@@ -137,6 +137,9 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
     tool_count = 0
     for server in servers:
         server_key = str(server["server_key"])
+        if server.get("allow_tools") is not None:  # + the declared download tools (AD-S5-2)
+            server = {**server, "allow_tools": sorted(
+                set(server["allow_tools"]) | {n for (k, n) in tools if k == server_key})}
         base_url = _server_base_url(store, conn, pack, server, tenant_id)
         # ``credential_headers``: the pack declares header NAMES (schema: an array); the row
         # stores ``{name: "secret"}`` (never a value — the PAT lives in the vault).
@@ -153,7 +156,10 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             " display_name = EXCLUDED.display_name, "
             " base_url = CASE WHEN ?::text IS NULL THEN mcp_servers.base_url "
             "                 ELSE EXCLUDED.base_url END, "
-            " token_strategy = EXCLUDED.token_strategy, "
+            # AD-S5-1 (OQ-E4-1): the server column is only the DEFAULT of a usage with
+            # no declaration; the pack's own strategy goes to ITS workflows' usages
+            # (``_seed_usage_strategies``). Re-writing it here let the last-installed
+            # pack flip every other pack's usages (HR packs vs hr-leave-request).
             " delegation_level = EXCLUDED.delegation_level, "
             # A server row is SHARED by every worker of the tenant that calls it: a pack
             # only ADDS its tools (union) — replacing the list let the last-installed pack
@@ -189,6 +195,31 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             if tool.get("_source") != SOURCE_CATALOG:
                 _seed_tool(store, conn, tenant_id, server_key, tool)
     return len(servers), tool_count
+
+
+def _seed_usage_strategies(store, conn, pack: dict, tenant_id: str, workflow_id: str,
+                           definition: dict) -> int:
+    """AD-S5-1: the token strategy THIS pack declares for each server its workflow calls
+    (``mcp_servers[].token_strategy``, default ``user`` — the same default the server
+    row takes) is written for the workflow's usages, so two packs that disagree on one
+    server of one tenant coexist. Returns the rows written."""
+    from ..tools.mcp_credentials_ddl import TABLE_USAGE_STRATEGIES
+    from ..tools.mcp_credentials_resolve import definition_usages
+
+    declared = {str(s["server_key"]): str(s.get("token_strategy") or "user")
+                for s in pack.get("mcp_servers") or []}
+    used = {u["server_key"] for u in definition_usages(definition)} & set(declared)
+    for server_key in sorted(used):
+        store._exec(
+            conn,
+            f"INSERT INTO {TABLE_USAGE_STRATEGIES} (tenant_id, workflow_id, server_key, "
+            " token_strategy, source, updated_by) VALUES (?,?,?,?,?,'seed') "
+            "ON CONFLICT (tenant_id, workflow_id, server_key) DO UPDATE SET "
+            " token_strategy = EXCLUDED.token_strategy, source = EXCLUDED.source, "
+            " updated_by = 'seed', updated_at = NOW()",
+            (tenant_id, workflow_id, server_key, declared[server_key],
+             f"pack:{pack.get('pack_id') or ''}"))
+    return len(used)
 
 
 def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None:

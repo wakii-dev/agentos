@@ -111,6 +111,25 @@ def worker_workflows(paths: list[Path]) -> dict[str, frozenset[str]]:
     return index
 
 
+def table_owners(paths: list[Path]) -> dict[str, dict[str, frozenset[str]]]:
+    """``table name`` → ``{pack_id: tenants}`` over every worker pack in ``paths``. The
+    loader gives a pack table name to ONE pack per tenant (``pack_tables._install``), so
+    two packs sharing a name and a tenant cannot both install (E2E-4: W2/W4 refused
+    behind W3's ``ams_conclusions``) — a per-pack lint never saw it."""
+    from services.runtime.workforce_seed import pack_v2
+
+    owners: dict[str, dict[str, frozenset[str]]] = {}
+    for doc, _workflows in _worker_docs(paths):
+        try:
+            tenants = frozenset(pack_v2.deployment_tenants(doc, None))
+        except pack_v2.PackShapeError:
+            tenants = frozenset({"*"})  # unknown scope: clashes with every tenant
+        for table in doc.get("tables") or []:
+            if isinstance(table, dict) and table.get("name"):
+                owners.setdefault(str(table["name"]), {})[str(doc.get("pack_id"))] = tenants
+    return owners
+
+
 def workflow_inputs(paths: list[Path]) -> dict[str, list[dict]]:
     """``workflow id`` → its declared ``definition.inputs`` (handoff input contract)."""
     return {str(wf.get("id")): list((wf.get("definition") or {}).get("inputs") or [])
@@ -154,6 +173,8 @@ class LintContext:
     workflows: dict[str, frozenset[str]] = field(default_factory=dict)
     #: workflow id → declared inputs (``workflow_inputs``)
     workflow_inputs: dict[str, list] = field(default_factory=dict)
+    #: table name → {pack_id: tenants} (``table_owners``)
+    table_owners: dict[str, dict] = field(default_factory=dict)
 
     def catalog_tool(self, server: str, tool: str) -> tuple[str, str] | None:
         """``(effects, level "Lx")`` from the catalog, or ``None`` when unknown."""
@@ -175,7 +196,8 @@ def build_context(*, library_paths: list[Path] | None = None,
         catalog=catalog, validator=schema_validator(), library=library_index(paths),
         tenants=known_tenants(), use_cases=use_case_tokens(catalog),
         rai_checklist=rai_checklist, rai_records=load_rai_records(), human_only_servers=human,
-        workflows=worker_workflows(paths), workflow_inputs=workflow_inputs(paths))
+        workflows=worker_workflows(paths), workflow_inputs=workflow_inputs(paths),
+        table_owners=table_owners(paths))
 
 
 __all__ = ["LintContext", "PACK_DIR", "ROOT", "build_context", "load_json"]

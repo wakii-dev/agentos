@@ -46,6 +46,8 @@
 #                                                         bind each step → publish (mcp-enabler T-7)
 #   capability_review playwright --project=capability-review  capability cards review (registry T-4b)
 #   intent_settings playwright --project=intent-settings  admin "Định tuyến ý định": save margin → audit
+#   reference_tables playwright --project=reference-tables admin "Bảng tra cứu": edit cell → new version (needs a seeded pack table)
+#   factory_admin   playwright --project=factory-admin    registry per environment + X1 Kết nối per tenant (needs seeded factory packs)
 #   factory     scripts/e2e/factory_e2e.py                digital-worker factory (T-8): a v2 pack
 #                                                         with a ticket trigger on the mock Jira →
 #                                                         owner PAT bind → publish → poll → approval
@@ -133,7 +135,7 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings"
@@ -160,6 +162,8 @@ lane_mcp_credentials() {
 }
 lane_capability_review() { pw_run capability-review; }
 lane_intent_settings() { pw_run intent-settings; }
+lane_reference_tables() { pw_run reference-tables; }
+lane_factory_admin() { pw_run factory-admin; }
 lane_parity()     { pw_run parity; }
 # The simulated company IdP is dev infra the lane needs; the provisioner is
 # idempotent and refuses any non-local Keycloak, so (re)applying it first makes a
@@ -268,6 +272,8 @@ lane_desc() {
     mcp_credentials) echo "Playwright · Kết nối của tôi: PAT → gắn từng bước → phát hành" ;;
     capability_review) echo "Playwright · Năng lực & thẻ mô tả (duyệt thẻ)" ;;
     intent_settings) echo "Playwright · Định tuyến ý định: lưu khoảng cách → kiểm toán" ;;
+    reference_tables) echo "Playwright · Bảng tra cứu: sửa ô → phiên bản mới + kiểm toán" ;;
+    factory_admin) echo "Playwright · Địa chỉ hệ thống theo môi trường + Kết nối theo đơn vị (X1)" ;;
     factory)    echo "Nhà máy nhân viên số: gói v2 + trigger ticket + PAT chủ + duyệt + golden (API)" ;;
     mcp_onboarding) echo "Onboarding nhân sự mới: chat → MCP + Cowork + duyệt → golden (API + Playwright)" ;;
     teach_recorded) echo "Dạy quy trình có bước ghi: chạy thử, map 3 hồ sơ, lịch + phiên hết hạn, FPT Chat (API + Playwright)" ;;

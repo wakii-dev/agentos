@@ -210,7 +210,11 @@ def test_tool_examples_are_written_per_tool_and_replaced(pg_conn):
     assert labels == {"action:mcp:inside.leave_balance", "action:mcp:ssc.ticket_create"}
     again = refresh_tool_examples(pg_conn, tenant_id=TENANT,
                                   tools={BALANCE.name: BALANCE}, embed=embed)
-    assert again["removed"] == first["written"]
+    # E2E-4: only the difference is rewritten — the dropped tool's rows go, the kept
+    # tool's unchanged rows (and embeddings) stay
+    from services.runtime.ai.mcp_tool_examples import tool_example_texts
+    kept = len(tool_example_texts(BALANCE))
+    assert again == {"removed": first["written"] - kept, "written": 0}
     with pg_conn.cursor() as cur:
         cur.execute("SELECT DISTINCT label FROM intent_example WHERE tenant_id = %s",
                     (TENANT,))

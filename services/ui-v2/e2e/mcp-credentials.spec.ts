@@ -60,7 +60,8 @@ test.describe.serial("đăng ký → gắn → phát hành", () => {
     await form.getByLabel("Hệ thống", { exact: true }).selectOption(SERVER);
     await form.getByLabel("Tên gợi nhớ").fill(LABEL);
     await form.getByLabel("Mã truy cập cá nhân (PAT)").fill(SYNTHETIC_PAT);
-    await form.getByRole("checkbox").check();
+    // X1 added "Đăng ký cùng mã cho cả đơn vị…": the consent box is the one to tick
+    await form.locator("#cred-consent").check();
     const [resp] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith("/mcp/credentials") && r.request().method() === "POST"),
       form.getByRole("button", { name: "Lưu kết nối" }).click(),

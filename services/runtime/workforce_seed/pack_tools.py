@@ -98,6 +98,7 @@ def _v2_server(server: dict, catalog: CatalogLookup | None) -> dict[str, dict]:
     contract = contract_tools(key)
     allowed = server.get("allow_tools")
     names = [str(t) for t in allowed] if allowed is not None else sorted(contract)
+    names += _download_tools(names, contract, key, catalog)
     out: dict[str, dict] = {}
     for name in names:
         row = catalog(key, name) if catalog is not None else None
@@ -110,6 +111,21 @@ def _v2_server(server: dict, catalog: CatalogLookup | None) -> dict[str, dict]:
                 f"server {key!r} tool {name!r} is unknown to the platform contract "
                 f"(no mcp_server_tools row, no {key}.json contract)")
     return out
+
+
+def _download_tools(names: list[str], contract: dict[str, dict], key: str,
+                    catalog: CatalogLookup | None) -> list[str]:
+    """AD-S5-2: an allowed tool whose output declares a file ref brings the download tool
+    its contract names (``x-agentos-download-tool``) — the hub fetches the file with it."""
+    from ..tools.mcp_file_ingest import declared_download_tools
+
+    extra: list[str] = []
+    for name in names:
+        row = catalog(key, name) if catalog is not None else None
+        schema = (row or contract.get(name) or {}).get("output_schema")
+        extra += [t for t in sorted(declared_download_tools(schema))
+                  if t not in names and t not in extra]
+    return extra
 
 
 def tool_index(pack: dict, catalog: CatalogLookup | None = None) -> dict[tuple[str, str], dict]:

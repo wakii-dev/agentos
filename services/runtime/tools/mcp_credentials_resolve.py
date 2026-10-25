@@ -7,7 +7,9 @@ publish/run readiness gate (:func:`missing_credentials`, plugged into
 ``workflow_versions.set_published`` / ``dispatch.start_run`` by Stage 0B) ask it through
 :func:`_usage_state`. They cannot disagree.
 
-A usage is ``(tenant_id, workflow_id, usage_id = step id, server_key)``. Only the
+A usage is ``(tenant_id, workflow_id, usage_id = step id, server_key)``. Whether it
+needs an owner credential at all is :func:`usage_strategy` (AD-S5-1: the strategy the
+workflow's pack declared for the server, else the server default). Only the
 binding row of THAT usage is consulted — never another usage of the same shared skill,
 never the requesting person (R-7: "không mượn lượt dùng khác, không rơi về người yêu
 cầu"). Every refusal is fail-closed with a sentence that names the skill and system.
@@ -22,7 +24,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from .mcp_credentials_ddl import TABLE_BINDINGS, TABLE_CREDENTIALS
+from .mcp_credentials_ddl import TABLE_BINDINGS, TABLE_CREDENTIALS, TABLE_USAGE_STRATEGIES
 from .mcp_schema_ddl import TABLE_SERVERS
 
 #: The token strategy this module serves.
@@ -42,6 +44,7 @@ RESERVED_HEADERS = frozenset({
     "mcp-protocol-version", "mcp-method", "mcp-name", "mcp-session-id",
     "x-agentos-acting-as",  # attribution header (mcp_gateway_identity.ACTING_AS_HEADER)
     "x-agentos-tenant",  # the call's tenant (object_key_scope.TENANT_HEADER, S2b)
+    "x-agentos-run",  # the call's run (object_key_scope.RUN_HEADER, D-4)
 })
 _HEADER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
 #: Most header names one server may declare.
@@ -259,9 +262,42 @@ def definition_usages(definition: dict) -> list[dict[str, Any]]:
     return out + trigger_usages(definition)
 
 
-def _owner_secret_servers(conn, tenant_id: str) -> set[str]:
-    rows = _all(conn, f"SELECT server_key FROM {TABLE_SERVERS} "
-                "WHERE tenant_id = %s AND token_strategy = %s", (tenant_id, STRATEGY))
+_STRATEGY_SQL = f"""
+    SELECT s.server_key, COALESCE(u.token_strategy, s.token_strategy) AS token_strategy
+      FROM {TABLE_SERVERS} s
+      LEFT JOIN {TABLE_USAGE_STRATEGIES} u ON u.tenant_id = s.tenant_id
+           AND u.server_key = s.server_key AND u.workflow_id = %s
+     WHERE s.tenant_id = %s
+"""
+
+
+def usage_strategies(conn, *, tenant_id: str, workflow_id: str | None) -> dict[str, str]:
+    """AD-S5-1 — THE reading of "which token strategy does a usage present":
+    ``{server_key: strategy}`` as seen by the usages of ``workflow_id`` — the strategy
+    its pack declared for that server (``mcp_usage_strategies``), else the server's
+    default (``mcp_servers.token_strategy``). ``workflow_id=None`` ⇒ defaults only."""
+    rows = _all(conn, _STRATEGY_SQL, (workflow_id or "", tenant_id))
+    return {r["server_key"]: str(r["token_strategy"]) for r in rows}
+
+
+def usage_strategy(conn, *, tenant_id: str, server_key: str, workflow_id: str | None = None,
+                   run_id: str | None = None) -> str | None:
+    """The strategy of ONE usage (``None`` = unknown server). ``run_id`` names the
+    workflow when ``workflow_id`` is not given (the activity knows only the run)."""
+    if not workflow_id and run_id:
+        workflow_id = _run_workflow(conn, tenant_id=tenant_id, run_id=run_id)
+    row = _one(conn, _STRATEGY_SQL + " AND s.server_key = %s",
+               (workflow_id or "", tenant_id, server_key))
+    return str(row["token_strategy"]) if row else None
+
+
+def owner_secret_server_keys(conn, tenant_id: str) -> set[str]:
+    """Servers at least one usage of the tenant reaches with an owner credential (server
+    default OR a workflow's declaration) — the servers a person may register a PAT for."""
+    rows = _all(conn, f"SELECT server_key FROM {TABLE_SERVERS} WHERE tenant_id = %s "
+                "AND token_strategy = %s UNION SELECT server_key FROM "
+                f"{TABLE_USAGE_STRATEGIES} WHERE tenant_id = %s AND token_strategy = %s",
+                (tenant_id, STRATEGY, tenant_id, STRATEGY))
     return {r["server_key"] for r in rows}
 
 
@@ -310,7 +346,8 @@ def missing_credentials(
     if not tenant_id or not workflow_id or definition is None:
         raise ValueError("missing_credentials cần workflow_version_id hoặc "
                          "(tenant_id, workflow_id, definition)")
-    servers = _owner_secret_servers(conn, tenant_id)
+    servers = {key for key, strategy in usage_strategies(
+        conn, tenant_id=tenant_id, workflow_id=workflow_id).items() if strategy == STRATEGY}
     missing: list[dict[str, Any]] = []
     for usage in definition_usages(definition):
         if usage["server_key"] not in servers or not _in_scope(usage["usage_id"], scope):
@@ -345,5 +382,8 @@ __all__ = [
     "credential_headers",
     "definition_usages",
     "missing_credentials",
+    "owner_secret_server_keys",
     "resolve_owner_credential",
+    "usage_strategies",
+    "usage_strategy",
 ]

@@ -164,7 +164,7 @@
         }
       ],
       "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)",
-      "name": "ams_conclusions",
+      "name": "ams_w2_conclusions",
       "rows": [
         {
           "conclusion": "pl_pl1",
@@ -836,7 +836,7 @@
             ],
             "id": "s03b_conclusion",
             "inputs": {
-              "reference": "${table.ams_conclusions}",
+              "reference": "${table.ams_w2_conclusions}",
               "rows": [
                 {
                   "conclusion": "TODO_AUTHOR",

@@ -150,3 +150,32 @@ def test_refresh_then_allow_list_leaves_examples_for_exactly_the_allowed_tools(
                       json={"tenant_id": TENANT, "tools": ["leave_balance"],
                             "reason": "only balance"}, headers=h).status_code == 200
     assert _labels() == {"action:mcp:inside.leave_balance"}
+
+
+def test_a_catalog_write_re_embeds_only_the_examples_that_changed(client, monkeypatch):
+    """E2E-4: every admin catalog write re-embedded every tool of the tenant (2-3 min per
+    header PATCH on kind). An unchanged (tool, text) keeps its row and embedding."""
+    from services.api.app import get_store
+    from services.api.config_flags import get_embedding_dim
+    from services.runtime.intent import router
+    from services.runtime.intent.schema_ddl import apply_to
+
+    dim = get_embedding_dim()
+    embedded: list[str] = []
+    monkeypatch.setattr(router, "embed", lambda t: embedded.append(t) or [0.1] * dim)
+    with get_store()._conn() as conn:
+        apply_to(conn, dim)
+        conn.commit()
+    h = _hdr()
+    assert client.post("/admin/mcp/refresh", json={"tenant_id": TENANT},
+                       headers=h).status_code == 200
+    first = len(embedded)
+    assert first > 0
+    assert client.put("/admin/mcp/servers/inside/allow-tools",
+                      json={"tenant_id": TENANT, "tools": ["leave_balance", "new_hires"],
+                            "reason": "same tools again"}, headers=h).status_code == 200
+    assert len(embedded) == first  # nothing changed ⇒ nothing re-embedded
+    assert client.put("/admin/mcp/servers/inside/allow-tools",
+                      json={"tenant_id": TENANT, "tools": ["leave_balance"],
+                            "reason": "only balance"}, headers=h).status_code == 200
+    assert len(embedded) == first  # a removed tool only deletes rows

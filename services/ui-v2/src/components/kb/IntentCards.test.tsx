@@ -93,6 +93,18 @@ describe("Thẻ Cổng ý định trên Tím Portal (R-1)", () => {
     expect(screen.getByText("Danh sách lượt chạy")).toBeTruthy();
   });
 
+  it("link tới bản quy trình của một đơn vị (`<id>.<tenant>`) được vẽ; `..` thì không (E2E-4)", () => {
+    renderCards([{ card: "next_steps", turn_id: null, options: [
+      { id: "/workflows/wf_ams_inc_08_1.fptshop", kind: "link", label: "Mở quy trình đơn vị" },
+      { id: "/workflows/../admin", kind: "link", label: "Hai chấm" },
+      { id: "/workflows/x.", kind: "link", label: "Chấm cuối" },
+    ] }]);
+    const link = screen.getByRole("link", { name: /Mở quy trình đơn vị/ });
+    expect(link.getAttribute("href")).toBe("/workflows/wf_ams_inc_08_1.fptshop");
+    expect(screen.queryByText("Hai chấm")).toBeNull();
+    expect(screen.queryByText("Chấm cuối")).toBeNull();
+  });
+
   it("thẻ hỏi lại gửi lại NHÃN ý định đã chọn", () => {
     const onPick = renderCards([{ card: "clarify", turn_id: "turn_b", reason: "tier_unavailable",
       question: "Anh chị muốn làm việc nào ạ?", allow_free_text: true,

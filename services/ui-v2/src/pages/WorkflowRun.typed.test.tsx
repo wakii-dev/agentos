@@ -77,6 +77,24 @@ describe("form chạy có kiểu (R-5)", () => {
     expect(api.runWorkflow).toHaveBeenCalledWith("wf_1", { branch: "DN", limit: 25, include_void: true });
   });
 
+  it("ô kiểu array/object gửi đúng kiểu: danh sách cách nhau dấu phẩy, đối tượng JSON (E2E-4)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow([
+      { name: "sku", label: "SKU", type: "array", required: true },
+      { name: "ticket", label: "Ticket", type: "object", required: true },
+    ]));
+    renderRun();
+    fireEvent.change(await screen.findByLabelText("SKU"), { target: { value: "SKU-1, SKU-2,SKU-3" } });
+    fireEvent.change(screen.getByLabelText("Ticket"), { target: { value: "không phải json" } });
+    fireEvent.click(screen.getByRole("button", { name: "Chạy" }));
+    expect(await screen.findByText(/Cần là một đối tượng JSON/)).toBeTruthy();
+    expect(api.runWorkflow).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Ticket"), { target: { value: '{"id": "SSC-MOCK-0101"}' } });
+    fireEvent.click(screen.getByRole("button", { name: "Chạy" }));
+    expect(await screen.findByText("Run started")).toBeTruthy();
+    expect(api.runWorkflow).toHaveBeenCalledWith("wf_1", {
+      sku: ["SKU-1", "SKU-2", "SKU-3"], ticket: { id: "SSC-MOCK-0101" } });
+  });
+
   it("server trả 422 param_invalid{key, reason} ⇒ lỗi hiện đúng ô", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(workflow(TYPED));
     vi.mocked(api.runWorkflow).mockRejectedValue(new ApiError(422, "Unprocessable", JSON.stringify({

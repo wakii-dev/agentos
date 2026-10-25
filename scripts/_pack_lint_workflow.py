@@ -180,7 +180,31 @@ def check_tables(pack: dict, ctx) -> list[Finding]:
     (``workforce_seed.pack_tables``, the loader's own rule)."""
     from services.runtime.workforce_seed.pack_tables import table_problems
 
-    return [Finding("tables", "$.tables", p) for p in table_problems(pack)]
+    found = [Finding("tables", "$.tables", p) for p in table_problems(pack)]
+    return found + _table_name_clashes(pack, ctx)
+
+
+def _table_name_clashes(pack: dict, ctx) -> list[Finding]:
+    """A table name another pack on disk also ships into a shared tenant: the loader keeps
+    a name for ONE pack per tenant, so the second install is refused."""
+    from services.runtime.workforce_seed import pack_v2
+
+    try:
+        mine = frozenset(pack_v2.deployment_tenants(pack, None))
+    except pack_v2.PackShapeError:
+        mine = frozenset({"*"})
+    out = []
+    for i, table in enumerate(pack.get("tables") or []):
+        name = str((table or {}).get("name") or "") if isinstance(table, dict) else ""
+        for other, tenants in sorted((getattr(ctx, "table_owners", {}) or {}).get(name, {})
+                                     .items()):
+            shared = mine & tenants if "*" not in mine | tenants else mine | tenants
+            if other != str(pack.get("pack_id")) and shared:
+                out.append(Finding("tables", f"$.tables[{i}]",
+                                   f"table {name!r} is also shipped by pack {other!r} into "
+                                   f"{sorted(shared)} — a table name belongs to one pack "
+                                   "per tenant (the second install is refused)"))
+    return out
 
 
 def check_data_flow(pack: dict, workflow: dict, steps: list, where: str) -> list[Finding]:

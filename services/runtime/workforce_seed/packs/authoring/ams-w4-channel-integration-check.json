@@ -572,7 +572,7 @@
         },
         "s04_mapping": {
           "inputs": {
-            "reference": "${table.ams_conclusions}",
+            "reference": "${table.ams_w4_conclusions}",
             "rows": [
               {
                 "use_case": "INC-04.1",
@@ -770,7 +770,7 @@
         },
         "s04_mapping": {
           "inputs": {
-            "reference": "${table.ams_conclusions}",
+            "reference": "${table.ams_w4_conclusions}",
             "rows": [
               {
                 "use_case": "INC-04.2",

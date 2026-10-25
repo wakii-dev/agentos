@@ -189,7 +189,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     for wf in pack["workflows"]:
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff"))
         pl = hand["params"]["handoff_inputs"]["pl"]
-        if wf["id"] == "wf_ams_inc_07_1":  # PL1 / PL2.2 from the template (ams_conclusions)
+        if wf["id"] == "wf_ams_inc_07_1":  # PL1 / PL2.2 from the template (ams_w2_conclusions)
             assert pl == "${s03b_conclusion.rows_mapped.0.pl}"
             assert hand["guard"] == "s03b_conclusion.rows_mapped.0._join_status == 'both'"
         else:
@@ -197,7 +197,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             decl = next(i for i in wf["definition"]["inputs"] if i["name"] == "pl")
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
-    table = next(t for t in pack["tables"] if t["name"] == "ams_conclusions")
+    table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
     assert {r["pl"] for r in table["rows"]} == {"PL1", "PL2.2"}
 
 
@@ -251,3 +251,17 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
             published += 1
     assert published == 15  # 13 published workflows; SR-02.1 + SR-13.1 in both tenants
+
+
+@pytest.mark.usefixtures("self_hosted_llm")
+def test_w2_w3_w4_install_side_by_side_in_the_same_tenants(db, pg_conn):
+    """E2E-4 on kind: with W3 installed, W2 and W4 were REFUSED (`table ams_conclusions:
+    already installed … by pack 'ams-w3-…'`). Each worker pack now ships its own table."""
+    install_libraries(tuple(sorted(p.stem for p in PACKS.glob("library-*.json"))))
+    for pack_id in ("ams-w3-finance-reconciliation", PACK_ID, "ams-w4-channel-integration-check"):
+        assert seed_cli(["--pack", pack_id]) == 0, pack_id
+    rows = pg_conn.execute("SELECT DISTINCT name, pack_id FROM pack_tables "
+                           "WHERE name LIKE %s ORDER BY name", ("%conclusions",)).fetchall()
+    assert [(r["name"], r["pack_id"]) for r in rows] == [("ams_w2_conclusions", PACK_ID),
+            ("ams_w3_conclusions", "ams-w3-finance-reconciliation"),
+            ("ams_w4_conclusions", "ams-w4-channel-integration-check")]
