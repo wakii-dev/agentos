@@ -297,20 +297,10 @@
           {
             "depends_on": [],
             "id": "s01_form_upload",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "form_upload:file"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_form_upload_789de71f",
-                "skill_type": "form_upload"
-              }
-            },
+            "params": {},
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "uploaded_table_intake",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-11#1",
             "title": "Nhận template + DS CBNV",

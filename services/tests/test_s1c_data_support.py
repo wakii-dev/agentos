@@ -86,8 +86,10 @@ class MockMcp:
             jsonschema.validate(canned, _tool_entry(server, tool)["output_schema"])
             output = copy.deepcopy(canned)
         else:
+            tenant = (inputs.get("tenant_id") or (ctx.get("vars") or {}).get("chain")
+                      or inputs.get("_tenant_id"))  # the activity's tenant resolution (S2b)
             output = run_call(self.state(server), server, tool, args,
-                              idempotency_key=key).output
+                              idempotency_key=key, tenant=tenant).output
         return {"ok": True, "output": output, "server": server, "tool": tool,
                 "idempotency_key": key, "reused": False, **output}
 

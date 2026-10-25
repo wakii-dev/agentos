@@ -49,10 +49,10 @@
       },
       "fixtures": {
         "default": {
-          "rows_ref": "minio://mock/bapp/candidates-mock.csv",
+          "rows_ref": "minio://mock/tenants/{tenant}/mcp/bapp/candidates-mock.csv",
           "count": 2,
           "cv_file_refs": [
-            "minio://mock/bapp/cv-mock-01.pdf"
+            "minio://mock/tenants/{tenant}/mcp/bapp/cv-mock-01.pdf"
           ]
         }
       },

@@ -77,10 +77,10 @@
       },
       "fixtures": {
         "default": {
-          "rows_ref": "minio://mock/sharepoint/rows-mock.csv",
+          "rows_ref": "minio://mock/tenants/{tenant}/mcp/sharepoint/rows-mock.csv",
           "count": 3,
           "cv_file_refs": [
-            "minio://mock/sharepoint/cv-mock-01.pdf"
+            "minio://mock/tenants/{tenant}/mcp/sharepoint/cv-mock-01.pdf"
           ]
         }
       },

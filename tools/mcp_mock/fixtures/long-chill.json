@@ -62,7 +62,7 @@
           "uploads": [
             {
               "employee_id": "NV-MOCK-0001",
-              "file_ref": "minio://mock/long-chill/NV-MOCK-0001/giay-khai-sinh.pdf"
+              "file_ref": "minio://mock/tenants/{tenant}/mcp/long-chill/NV-MOCK-0001/giay-khai-sinh.pdf"
             }
           ]
         }

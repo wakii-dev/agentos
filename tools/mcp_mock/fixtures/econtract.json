@@ -38,7 +38,7 @@
       },
       "fixtures": {
         "default": {
-          "file_ref": "minio://mock/econtract/HD-MOCK-0001.pdf"
+          "file_ref": "minio://mock/tenants/{tenant}/mcp/econtract/HD-MOCK-0001.pdf"
         }
       },
       "fixture_by_argument": null,

@@ -556,7 +556,7 @@
       },
       "fixtures": {
         "default": {
-          "dataset_ref": "minio://mock/inside/report-mock-2026-10.csv"
+          "dataset_ref": "minio://mock/tenants/{tenant}/mcp/inside/report-mock-2026-10.csv"
         }
       },
       "fixture_by_argument": null,

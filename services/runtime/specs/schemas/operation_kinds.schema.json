@@ -548,6 +548,36 @@
       },
       "additionalProperties": false
     },
+    "params_read_ref": {
+      "type": "object",
+      "description": "Factory S2b: read an object-store REF an MCP tool returned (minio://|s3://<platform bucket>/<key>) as a table (csv_io) or a document (text layer + KB OCR path, page/region anchors). operations/read_ref.py; size-capped, fail loud.",
+      "required": ["content_kind"],
+      "properties": {
+        "content_kind": { "type": "string", "enum": ["table", "document"] },
+        "format": { "type": "string", "enum": ["auto", "csv", "xlsx"], "default": "auto" },
+        "columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "table: schema check — every listed column must be present." },
+        "max_rows": { "type": "integer", "minimum": 1, "maximum": 200000, "default": 50000 },
+        "sheet": { "type": "string", "minLength": 1 },
+        "max_files": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+      },
+      "allOf": [
+        { "if": { "properties": { "content_kind": { "const": "table" } } }, "then": { "required": ["columns"] } }
+      ],
+      "additionalProperties": false
+    },
+    "params_interval_continuity": {
+      "type": "object",
+      "description": "Factory S2b: per key, sorted date intervals → continuous or the gap list (operations/interval_continuity.py documents the inclusive/exclusive rule).",
+      "required": ["keys", "start_field", "end_field"],
+      "properties": {
+        "keys": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "start_field": { "$ref": "#/$defs/fieldName" },
+        "end_field": { "$ref": "#/$defs/fieldName" },
+        "end_inclusive": { "type": "boolean", "default": true },
+        "allowed_gap_days": { "type": "integer", "minimum": 0, "default": 0 }
+      },
+      "additionalProperties": false
+    },
     "params_extract": {
       "type": "object",
       "required": ["fields"],
@@ -566,6 +596,16 @@
             },
             "additionalProperties": false
           }
+        },
+        "review": {
+          "type": "object",
+          "description": "Per-field confidence routing (factory S2a, spec digital-worker-factory R-8): every field gets a DETERMINISTIC confidence (1.0 = value verified against its verbatim quote, 0.0 = empty or unverified — the model's own confidence is never trusted); a `required` field below `min_confidence` routes the document to a person (`review.route = human`).",
+          "required": ["min_confidence", "required"],
+          "properties": {
+            "min_confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+            "required": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[^\\W\\s][\\w]*$", "maxLength": 128 } }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -575,7 +615,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -616,7 +656,9 @@
         { "if": { "properties": { "kind": { "const": "llm_generate" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_llm_generate" } } } },
         { "if": { "properties": { "kind": { "const": "extract" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_extract" } } } },
         { "if": { "properties": { "kind": { "const": "tool_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_tool_call" } } } },
-        { "if": { "properties": { "kind": { "const": "workflow_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_workflow_call" } } } }
+        { "if": { "properties": { "kind": { "const": "workflow_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_workflow_call" } } } },
+        { "if": { "properties": { "kind": { "const": "read_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_read_ref" } } } },
+        { "if": { "properties": { "kind": { "const": "interval_continuity" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_interval_continuity" } } } }
       ],
       "additionalProperties": false
     }

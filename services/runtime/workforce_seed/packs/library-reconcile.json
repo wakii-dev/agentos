@@ -1,12 +1,13 @@
 {
   "pack_id": "library-reconcile",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definition (factory S1c-data): keyed comparison of two tables — the platform 'reconcile' skill type.",
     "Bucket per joined row in column _match: match | mismatch | missing_left | missing_right (deterministic, no model).",
     "Contract case: packs/trials/library-reconcile.json · test: services/tests/test_s1c_data_reconcile.py.",
-    "1.1.0 (factory S1e TD-1971/TD-1972): keyed_totals_reconcile — compare per-key SUMS of two sources of different grain (lines ↔ vouchers), the pairwise part of an N-way comparison (+ table_union); key_duplicate_count — count rows per key, flag keys with > 1 row (duplicate detection). Contract cases: packs/trials/library-reconcile.json."
+    "1.1.0 (factory S1e TD-1971/TD-1972): keyed_totals_reconcile — compare per-key SUMS of two sources of different grain (lines ↔ vouchers), the pairwise part of an N-way comparison (+ table_union); key_duplicate_count — count rows per key, flag keys with > 1 row (duplicate detection). Contract cases: packs/trials/library-reconcile.json.",
+    "1.2.0 (factory S2a): row_duplicate_flag — every ROW whose key repeats (count per key, joined back), with the count and a finding; the row-level twin of key_duplicate_count. Contract case: packs/trials/library-reconcile.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -390,6 +391,155 @@
         "version": 1,
         "provenance": {
           "library_key": "detect:đếm dòng trùng khoá"
+        }
+      }
+    },
+    {
+      "skill_id": "row_duplicate_flag",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "keys",
+          "description": "Cột khoá: hai dòng cùng giá trị các cột này là trùng",
+          "required": true
+        },
+        {
+          "name": "finding",
+          "description": "Mã kết luận ghi vào check_id của dòng trùng",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "description": "Căn cứ ghi vào reason",
+          "required": false,
+          "default": "Khoá xuất hiện nhiều hơn một dòng"
+        }
+      ],
+      "spec": {
+        "skill_id": "row_duplicate_flag",
+        "name": "Đánh dấu dòng trùng khoá",
+        "skill_type": "detect",
+        "mission": "Đếm số dòng của từng khoá rồi trả MỌI dòng có khoá xuất hiện hơn một lần (kèm số dòng và kết luận) — tất định, không dùng mô hình; khoá trống không tính là trùng.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần kiểm trùng"
+          },
+          {
+            "name": "keys",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá (do lượt dùng khai)"
+          },
+          {
+            "name": "finding",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Mã kết luận (do lượt dùng khai)"
+          },
+          {
+            "name": "reason",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Căn cứ (do lượt dùng khai)",
+            "default": "Khoá xuất hiện nhiều hơn một dòng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "duplicates",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "mark_rows",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Mỗi dòng đếm là 1.",
+            "params": {
+              "derivations": [
+                {
+                  "as": "_rows",
+                  "expr": "1"
+                }
+              ]
+            }
+          },
+          {
+            "id": "count_per_key",
+            "kind": "aggregate",
+            "input_ref": "mark_rows",
+            "description": "Số dòng của từng khoá (_rows).",
+            "params": {
+              "group_by": "${keys}",
+              "aggregations": [
+                {
+                  "field": "_rows",
+                  "func": "sum",
+                  "as": "_rows"
+                }
+              ]
+            }
+          },
+          {
+            "id": "rows_counted",
+            "kind": "merge",
+            "input_ref": [
+              "rows",
+              "count_per_key"
+            ],
+            "description": "Gắn số dòng của khoá vào từng dòng (nối trái, không bỏ dòng).",
+            "params": {
+              "mode": "join",
+              "join_how": "left",
+              "join_key": "${keys}"
+            }
+          },
+          {
+            "id": "duplicates",
+            "kind": "detect",
+            "input_ref": "rows_counted",
+            "description": "Giữ dòng có _rows > 1, ghi check_id = kết luận.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": [
+                {
+                  "id": "${finding}",
+                  "reason": "${reason}",
+                  "severity": "warn",
+                  "conditions": [
+                    {
+                      "column": "_rows",
+                      "op": ">",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_duplicate_row_listed",
+            "kind": "row_count",
+            "expect": "Mọi dòng có khoá lặp có mặt (cả bản đầu lẫn bản lặp), kèm _rows; dòng có khoá duy nhất không có mặt."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "detect:phát hiện dòng trùng"
         }
       }
     }

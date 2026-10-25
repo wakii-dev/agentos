@@ -6526,6 +6526,33 @@ class IntentSettingWrite(BaseModel):
     """
 
 
+class WorkflowOcrSettings(BaseModel):
+    """
+    A tenant's workflow-OCR settings; each row has the typed-setting shape of `KbSetting`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    settings: list[KbSetting]
+
+
+class WorkflowOcrSettingWrite(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    key: str
+    """
+    Registry key, e.g. `workflow.ocr.retention_days`.
+    """
+    value: int | None
+    """
+    `null` removes the override.
+    """
+
+
 class KbSettingList(BaseModel):
     settings: list[KbSetting]
 

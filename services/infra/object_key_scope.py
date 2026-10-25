@@ -17,6 +17,10 @@ from __future__ import annotations
 from typing import Any
 
 TENANT_KEY_ROOT = "tenants"
+#: The header that tells an MCP server WHICH tenant a call runs for, so it writes the
+#: objects it answers with (refs) under ``tenants/{tenant}/mcp/{server}/`` (factory S2b).
+#: Set by the platform client hub only — a credential header may never take this name.
+TENANT_HEADER = "X-AgentOS-Tenant"
 
 
 class ObjectKeyScopeError(ValueError):
@@ -66,6 +70,7 @@ def is_tenant_scoped_key(key: Any, tenant_id: Any, *subpath: Any) -> bool:
 
 __all__ = [
     "ObjectKeyScopeError",
+    "TENANT_HEADER",
     "TENANT_KEY_ROOT",
     "is_tenant_scoped_key",
     "require_tenant_scoped_key",

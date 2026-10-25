@@ -69,7 +69,7 @@ _ACCEPTS = {
     "array": {"array", "rows", "table"},
     "object": {"object"},
     "string": {"string"},
-    "document": {"string", "object"},
+    "document": {"string", "object", "document"},  # S2b: a reader's document output
     "number": {"number"},
     "boolean": {"boolean"},
 }

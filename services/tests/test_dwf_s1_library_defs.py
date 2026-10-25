@@ -108,11 +108,13 @@ def _latest(skill_id: str) -> str:
 
 #: Library packs added after Stage 1 (factory S1c-data: the keyed comparison, G-2).
 S1C_PACKS = ("library-reconcile",)
+#: Library packs added by factory Stage 2 (S2a HR quick wins: test_s2a_library_defs.py).
+S2A_PACKS = ("library-inside", "library-payroll", "library-report")
 
 
 def test_the_library_directory_is_t0c_plus_stage1():
     assert {p.stem for p in PACK_DIR.glob("library-*.json")} == \
-        set(T0C_PACKS) | set(S1_DEFS) | set(S1C_PACKS)
+        set(T0C_PACKS) | set(S1_DEFS) | set(S1C_PACKS) | set(S2A_PACKS)
 
 
 def test_every_stage1_definition_is_generic_and_declares_its_keys():

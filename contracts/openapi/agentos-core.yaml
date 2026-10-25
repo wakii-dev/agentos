@@ -3949,6 +3949,60 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  /admin/workflow-ocr-settings:
+    get:
+      operationId: list_workflow_ocr_settings
+      summary: A tenant's workflow-OCR settings with effective values and sources.
+      description: |
+        Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+        names the TARGET tenant). Rows of `runtime.workflow_ocr`:
+        `workflow.ocr.retention_days` (int 1–365, default 30 — how long OCR page
+        images of workflow attachments under `tenants/<t>/workflow-ocr/` are kept
+        before the daily expiry job deletes them). Factory S2b.
+      tags: [admin-workflow-ocr-settings]
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The tenant's settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowOcrSettings'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    put:
+      operationId: set_workflow_ocr_setting
+      summary: Set (or remove) one workflow-OCR override of a tenant.
+      description: |
+        Requires `admin_flags.manage`. `value` is a strict integer; `null` removes the
+        override (the default applies again). `400 UNKNOWN_FLAG` for a key not in the
+        registry; `422 VALIDATION_ERROR` for a wrong type or an out-of-range number —
+        nothing is saved. Audited as `admin.workflow_ocr_setting.set` with before/after
+        and their sources.
+      tags: [admin-workflow-ocr-settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowOcrSettingWrite'
+      responses:
+        '200':
+          description: The tenant's settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowOcrSettings'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   # ── knowledge base (kb-v2-port T-15 / R-21) ──────────────────────────────
   /admin/kb-settings:
     get:
@@ -12447,6 +12501,24 @@ components:
         tenant_id: { type: string, minLength: 1 }
         key: { type: string, description: 'Registry key, e.g. `intent.card_language_mode`.' }
         value: { type: [string, number, 'null'], description: '`null` removes the override.' }
+      additionalProperties: false
+    WorkflowOcrSettings:
+      type: object
+      description: A tenant's workflow-OCR settings; each row has the typed-setting shape of `KbSetting`.
+      required: [tenant_id, settings]
+      properties:
+        tenant_id: { type: string }
+        settings:
+          type: array
+          items: { $ref: '#/components/schemas/KbSetting' }
+      additionalProperties: false
+    WorkflowOcrSettingWrite:
+      type: object
+      required: [tenant_id, key, value]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        key: { type: string, description: 'Registry key, e.g. `workflow.ocr.retention_days`.' }
+        value: { type: [integer, 'null'], description: '`null` removes the override.' }
       additionalProperties: false
     KbSettingList:
       type: object

@@ -130,17 +130,17 @@ def get_delegation_level(type_id: str) -> DelegationLevel:
     return get_skill_type(type_id)["delegation_level"]
 
 
-#: skill_type → the op-kinds it may run (op-FAMILY, spec R-6). The forward,
-#: authoritative view. It MIRRORS the inverse of the canonical
-#: ``intake_mapper._OP_KIND_TO_SKILL_TYPE`` (10-entry) map; a consistency test
-#: (``test_op_family.py``) pins the two so they can NEVER drift (the agentic_enrich
-#: debt class). Only skill_types that run an op appear; form_upload/approval/notify/
-#: sentinel/mapping/evaluator have an EMPTY family. ``action`` owns ``tool_call`` (an
-#: MCP write → ``mcp_call``, ADR-0073) and ``workflow_call`` (handoff, ADR-0093).
+#: skill_type → the op-kinds it may run (op-FAMILY, spec R-6). The forward, authoritative view.
+#: It MIRRORS the inverse of the canonical ``intake_mapper._OP_KIND_TO_SKILL_TYPE`` map; a
+#: consistency test (``test_op_family.py``) pins the two so they can NEVER drift (agentic_enrich
+#: debt). Only skill_types that run an op appear; form_upload/approval/notify/sentinel/mapping/
+#: evaluator have an EMPTY family. ``action`` owns ``tool_call`` (an MCP write → ``mcp_call``,
+#: ADR-0073) and ``workflow_call`` (handoff, ADR-0093).
 SKILL_TYPE_OP_FAMILY: dict[str, frozenset[str]] = {
-    "transform": frozenset({"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot"}),
+    "transform": frozenset({"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot",
+                            "interval_continuity"}),  # + read_ref in fetch: factory S2b
     "reconcile": frozenset({"reconcile"}),
-    "fetch": frozenset({"fetch"}),
+    "fetch": frozenset({"fetch", "read_ref"}),
     "report": frozenset({"report"}),
     "narrative": frozenset({"llm_generate"}),
     "extractor": frozenset({"extract"}),

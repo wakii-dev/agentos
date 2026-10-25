@@ -1,0 +1,162 @@
+{
+  "pack_id": "library-inside",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory S2a — HR quick wins): Inside (HR).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Read only (L0); PII in the answer stays in the workflow (no log, redacted before any model).",
+    "Contract test: services/tests/test_s2a_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_inside_list_leave_records",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "inside",
+      "tools": [
+        "list_leave_records"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_id",
+          "description": "Mã nhân viên",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Từ ngày (YYYY-MM-DD)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Đến ngày (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_inside_list_leave_records",
+        "name": "Đọc các kỳ nghỉ của nhân viên",
+        "skill_type": "fetch",
+        "mission": "Đọc các kỳ nghỉ của một nhân viên trong khoảng ngày trên Inside qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "employee_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày (YYYY-MM-DD)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "leaves",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_leave_records",
+            "kind": "fetch",
+            "description": "Đọc các kỳ nghỉ của một nhân viên trong khoảng ngày trên Inside qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "inside",
+              "tool": "list_leave_records",
+              "idempotency": "none",
+              "arguments": {
+                "employee_id": "${employee_id}",
+                "from": "${from}",
+                "to": "${to}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:inside.list_leave_records"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_inside_list_employee_changes",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "inside",
+      "tools": [
+        "list_employee_changes"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "period",
+          "description": "Kỳ (YYYY-MM)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_inside_list_employee_changes",
+        "name": "Đọc biến động nhân sự trong kỳ",
+        "skill_type": "fetch",
+        "mission": "Đọc biến động nhân sự trong kỳ (vào mới, nghỉ việc, thai sản…) kèm dữ liệu BHXH trên Inside qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "period",
+            "type": "string",
+            "required": true,
+            "description": "Kỳ (YYYY-MM)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_employee_changes",
+            "kind": "fetch",
+            "description": "Đọc biến động nhân sự trong kỳ (vào mới, nghỉ việc, thai sản…) kèm dữ liệu BHXH trên Inside qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "inside",
+              "tool": "list_employee_changes",
+              "idempotency": "none",
+              "arguments": {
+                "period": "${period}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:inside.list_employee_changes"
+        }
+      }
+    }
+  ]
+}

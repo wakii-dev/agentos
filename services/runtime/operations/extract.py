@@ -140,7 +140,7 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
             "data": {field["name"]: None for field in fields},
             "evidence": {field["name"]: {"source_span": None} for field in fields},
         }
-        return validate_extraction_result(redacted_source, empty, fields)
+        return validate_extraction_result(redacted_source, empty, fields, params.get("review"))
 
     metadata = _metadata(
         ctx, preflight_tokens=preflight, limit=limit, redaction_report=redaction_report
@@ -166,7 +166,8 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
         raise OperationError("AI không trả tool output có cấu trúc.", kind="extract")
     # Phase C judges quote membership in the model-visible text. Only then do we
     # restore PII and derive optional display offsets against the original source.
-    validated = validate_extraction_result(redacted_source, response.tool_input, fields)
+    validated = validate_extraction_result(redacted_source, response.tool_input, fields,
+                                           params.get("review"))
     return _restore_and_derive_provenance(
         validated, redactor=Redactor(), token_map=token_map, source_text=source,
     )

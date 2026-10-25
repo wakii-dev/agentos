@@ -388,6 +388,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/workflow-ocr-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tenant's workflow-OCR settings with effective values and sources.
+         * @description Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+         *     names the TARGET tenant). Rows of `runtime.workflow_ocr`:
+         *     `workflow.ocr.retention_days` (int 1–365, default 30 — how long OCR page
+         *     images of workflow attachments under `tenants/<t>/workflow-ocr/` are kept
+         *     before the daily expiry job deletes them). Factory S2b.
+         */
+        get: operations["list_workflow_ocr_settings"];
+        /**
+         * Set (or remove) one workflow-OCR override of a tenant.
+         * @description Requires `admin_flags.manage`. `value` is a strict integer; `null` removes the
+         *     override (the default applies again). `400 UNKNOWN_FLAG` for a key not in the
+         *     registry; `422 VALIDATION_ERROR` for a wrong type or an out-of-range number —
+         *     nothing is saved. Audited as `admin.workflow_ocr_setting.set` with before/after
+         *     and their sources.
+         */
+        put: operations["set_workflow_ocr_setting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -8636,6 +8668,18 @@ export interface components {
             page_size: number;
             total: number;
         };
+        /** @description A tenant's workflow-OCR settings; each row has the typed-setting shape of `KbSetting`. */
+        WorkflowOcrSettings: {
+            settings: components["schemas"]["KbSetting"][];
+            tenant_id: string;
+        };
+        WorkflowOcrSettingWrite: {
+            /** @description Registry key, e.g. `workflow.ocr.retention_days`. */
+            key: string;
+            tenant_id: string;
+            /** @description `null` removes the override. */
+            value: number | null;
+        };
         WorkflowParamSet: {
             /**
              * @description The body recording's `mode = iterate` parameters — the typed columns of the
@@ -9374,6 +9418,8 @@ export type SchemaWorkflowDeprecate = components['schemas']['WorkflowDeprecate']
 export type SchemaWorkflowDeprecated = components['schemas']['WorkflowDeprecated'];
 export type SchemaWorkflowDetail = components['schemas']['WorkflowDetail'];
 export type SchemaWorkflowListPage = components['schemas']['WorkflowListPage'];
+export type SchemaWorkflowOcrSettings = components['schemas']['WorkflowOcrSettings'];
+export type SchemaWorkflowOcrSettingWrite = components['schemas']['WorkflowOcrSettingWrite'];
 export type SchemaWorkflowParamSet = components['schemas']['WorkflowParamSet'];
 export type SchemaWorkflowParamSetPut = components['schemas']['WorkflowParamSetPut'];
 export type SchemaWorkflowParamSetRow = components['schemas']['WorkflowParamSetRow'];
@@ -9948,6 +9994,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeachLessonSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_workflow_ocr_settings: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOcrSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_workflow_ocr_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowOcrSettingWrite"];
+            };
+        };
+        responses: {
+            /** @description The tenant's settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOcrSettings"];
                 };
             };
             400: components["responses"]["BadRequest"];

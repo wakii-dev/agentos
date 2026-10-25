@@ -55,6 +55,11 @@ from .routes_admin_intent_settings import router as _intent_settings_router  # n
 
 router.include_router(_intent_settings_router)
 
+# Workflow OCR page-image retention (factory S2b) — same family + permission.
+from .routes_admin_workflow_ocr_settings import router as _workflow_ocr_router  # noqa: E402
+
+router.include_router(_workflow_ocr_router)
+
 # Pack tables / reference masterdata (factory S1e TD-1976) — same family + permission.
 from .routes_admin_pack_tables import router as _pack_tables_router  # noqa: E402
 

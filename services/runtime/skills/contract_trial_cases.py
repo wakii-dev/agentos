@@ -14,6 +14,8 @@ rules §3.2). The case is DATA, shipped beside the library pack in
                 "expect":   {<declared output>: rows | value},    # subset match
                 "simulated": ["<op id>"],                        # LLM ops that ran on the mock
                 "compile":  {"type": "handoff", "inputs": {...}}, # compile-only ops
+                "templates": {"<run input>": {"sheet": "...", "header": [...]}},
+                "objects":  {"minio://<bucket>/<key>": {"text": "..."} | {"base64": "..."}},
                 "refuse":   [{"params": {...}, "match": "<validator path>"}]}]}
 
 * ``params`` are bound exactly like a usage (``skill_library.apply_params`` + the ONE
@@ -22,6 +24,12 @@ rules §3.2). The case is DATA, shipped beside the library pack in
 * the interpreter runs with ``trial=True``: an ``llm_generate`` / ``extract`` op NEVER calls
   a model (it returns its fail-closed mock and records itself in ``_llm_simulated``) — the
   case pins the prompt/field wiring and the grounding validation, not model quality;
+* ``templates`` (S2a) builds a synthetic workbook (one sheet, one header row) per run input
+  a report ``template`` deliverable fills — the run's ``template_files`` seam, no real file;
+* ``objects`` (S2b) are the synthetic files behind the object-store refs a ``read_ref`` op
+  reads (``extra["ref_objects"]``, trial only — a trial never opens the object store);
+* a ``report`` output is compared through its public projection (``public_dict``: format,
+  columns, row_count, deliverables) plus ``rows`` (its frame);
 * an op the interpreter never runs (``workflow_call``) is compiled through its ONE build
   seam (``activities.handoff_compile.compile_handoff_step``) and compared with ``compile``.
 
@@ -43,7 +51,7 @@ CASES_DIR = Path(__file__).resolve().parents[1] / "workforce_seed" / "packs" / "
 #: Ops no interpreter runs: their trial is the compiled step.
 COMPILED_OPS = frozenset({"workflow_call"})
 _CASE_KEYS = frozenset({"skill_id", "version", "params", "inputs", "expect", "simulated",
-                        "compile", "refuse"})
+                        "compile", "refuse", "templates", "objects"})
 
 
 def _error(where: str, message: str) -> Exception:
@@ -107,7 +115,39 @@ def _as_data(value: Any) -> Any:
 
     if isinstance(value, pd.DataFrame):
         return _normal(value.to_dict("records"))
+    if hasattr(value, "public_dict"):  # a report artifact: its ONE public projection
+        public = dict(value.public_dict())
+        frame = public.pop("frame", None)
+        public["rows"] = _as_data(frame) if frame is not None else []
+        return _normal(public)
     return _normal(value)
+
+
+def _workbooks(templates: dict) -> dict[str, bytes]:
+    """Synthetic template workbooks: ``{run input: {sheet, header}}`` → xlsx bytes."""
+    import io
+
+    from openpyxl import Workbook
+
+    out = {}
+    for name, spec in (templates or {}).items():
+        book = Workbook()
+        sheet = book.active
+        sheet.title = str(spec["sheet"])
+        sheet.append([str(h) for h in spec["header"]])
+        buffer = io.BytesIO()
+        book.save(buffer)
+        out[str(name)] = buffer.getvalue()
+    return out
+
+
+def _objects(objects: dict) -> dict[str, bytes]:
+    """Synthetic object-store files of a case: ``{ref: {text} | {base64}}`` → bytes."""
+    import base64
+
+    return {str(ref): (base64.b64decode(spec["base64"]) if "base64" in spec
+                       else str(spec["text"]).encode("utf-8"))
+            for ref, spec in (objects or {}).items()}
 
 
 def _run(spec: dict, case: dict, where: str) -> None:
@@ -116,7 +156,9 @@ def _run(spec: dict, case: dict, where: str) -> None:
     from ..specs.interpreter import Interpreter
 
     extra: dict[str, Any] = {"run_id": "trial", "step_id": "trial", "trial": True,
-                             "_llm_simulated": []}
+                             "_llm_simulated": [],
+                             "template_files": _workbooks(case.get("templates") or {}),
+                             "ref_objects": _objects(case.get("objects") or {})}
     result = asyncio.run(Interpreter().run_skill_spec(
         spec, _frame_inputs(case.get("inputs") or {}), extra=extra))
     for name, want in (case.get("expect") or {}).items():

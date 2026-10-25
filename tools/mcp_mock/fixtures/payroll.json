@@ -48,7 +48,7 @@
       },
       "fixtures": {
         "default": {
-          "rows_ref": "minio://mock/payroll/2026-10-mock.csv"
+          "rows_ref": "minio://mock/tenants/{tenant}/mcp/payroll/2026-10-mock.csv"
         }
       },
       "fixture_by_argument": null,

@@ -67,17 +67,23 @@ def test_schedule_is_daily_in_vn_time_and_never_overlaps():
 
 
 def test_arming_twice_updates_the_one_schedule():
+    """Every daily job has ONE schedule (S2b added the workflow OCR expiry)."""
     from temporalio.client import ScheduleAlreadyRunningError
 
     from services.runtime.triggers.daily_jobs import (CREDENTIAL_EXPIRY_SCHEDULE_ID,
-                                                      arm_daily_jobs)
+                                                      OCR_EXPIRY_SCHEDULE_ID, arm_daily_jobs)
+
+    crons = {CREDENTIAL_EXPIRY_SCHEDULE_ID: ["0 8 * * *"], OCR_EXPIRY_SCHEDULE_ID: ["30 2 * * *"]}
 
     class Handle:
-        updated = 0
+        updated: list = []
+
+        def __init__(self, sid):
+            self.sid = sid
 
         async def update(self, fn):
-            Handle.updated += 1
-            assert fn(None).schedule.spec.cron_expressions == ["0 8 * * *"]
+            Handle.updated.append(self.sid)
+            assert fn(None).schedule.spec.cron_expressions == crons[self.sid]
 
     class Client:
         created: list = []
@@ -88,10 +94,10 @@ def test_arming_twice_updates_the_one_schedule():
             self.created.append(sid)
 
         def get_schedule_handle(self, sid):
-            assert sid == CREDENTIAL_EXPIRY_SCHEDULE_ID
-            return Handle()
+            assert sid in crons
+            return Handle(sid)
 
     client = Client()
-    assert asyncio.run(arm_daily_jobs(client)) == [CREDENTIAL_EXPIRY_SCHEDULE_ID]
+    assert asyncio.run(arm_daily_jobs(client)) == list(crons)
     asyncio.run(arm_daily_jobs(client))
-    assert Client.created == [CREDENTIAL_EXPIRY_SCHEDULE_ID] and Handle.updated == 1
+    assert Client.created == list(crons) and Handle.updated == list(crons)

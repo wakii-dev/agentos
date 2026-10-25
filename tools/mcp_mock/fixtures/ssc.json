@@ -211,7 +211,7 @@
           },
           "attachments": [
             {
-              "ref": "minio://mock/ssc/SSC-MOCK-0001/don.pdf",
+              "ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0001/don.pdf",
               "mime": "application/pdf"
             }
           ]

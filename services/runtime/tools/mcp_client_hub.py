@@ -53,7 +53,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from prometheus_client import Counter, Histogram
-
+from services.infra.object_key_scope import TENANT_HEADER  # S2b: refs under the tenant
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_client_hub")
@@ -455,7 +455,7 @@ async def call_tool(
         try:
             output, status = await _dial(
                 policy, arguments, token=identity.token, idempotency_key=idempotency_key,
-                extra_headers=identity.headers or None)
+                extra_headers={**(identity.headers or {}), TENANT_HEADER: policy.tenant_id})
         except McpCallError as exc:  # R-12: an echoed credential is masked
             from .mcp_credentials_call import scrub_secrets
             masked = scrub_secrets(exc, identity)

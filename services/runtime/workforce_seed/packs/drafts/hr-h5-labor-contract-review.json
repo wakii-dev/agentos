@@ -76,20 +76,10 @@
           {
             "depends_on": [],
             "id": "s01_form_upload",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "form_upload:file"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_form_upload_789de71f",
-                "skill_type": "form_upload"
-              }
-            },
+            "params": {},
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "uploaded_table_intake",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-06#1",
             "title": "Nhận DS CBNV đến hạn đánh giá",
@@ -100,20 +90,10 @@
               "s01_form_upload"
             ],
             "id": "s02_form_upload",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "form_upload:file"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_form_upload_789de71f",
-                "skill_type": "form_upload"
-              }
-            },
+            "params": {},
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "uploaded_table_intake",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-06#2",
             "title": "Nhận rule đợt đánh giá + bộ câu hỏi",
@@ -338,24 +318,11 @@
             "depends_on": [],
             "id": "s01_list_employee_changes",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:inside.list_employee_changes"
-                ],
-                "mcp": {
-                  "inside": [
-                    "list_employee_changes"
-                  ]
-                },
-                "proposed_skill_id": "sk_inside_list_employee_changes",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "period": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_inside_list_employee_changes",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#1",
             "title": "Lấy DS CBNV mới / đến hạn tái kí / biến động",

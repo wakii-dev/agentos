@@ -1,6 +1,6 @@
 {
   "pack_id": "library-rules",
-  "pack_version": "1.3.0",
+  "pack_version": "1.4.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definition (factory T-0c): decide by a rule table.",
@@ -9,7 +9,8 @@
     "Contract test: services/tests/test_dwf_library_defs.py.",
     "1.1.0: rule_check_summary (factory Stage 1) — the verdict view of the same rule vocabulary; contract case packs/trials/library-rules.json.",
     "1.2.0: rule_check_summary@1.1.0 (S1c-fix F-2) — checks are conditions[] only (detect check_form), so null / '' / a missing value are one empty cell; 1.0.0 kept for pins.",
-    "1.3.0: rule_table_decision@1.1.0 (S1e TD-1975) — rules are conditions[] only (detect check_form); W3 moved to it; 1.0.0 kept (immutable) and deprecated per version through skills.lifecycle.deprecate_version once no pin uses it."
+    "1.3.0: rule_table_decision@1.1.0 (S1e TD-1975) — rules are conditions[] only (detect check_form); W3 moved to it; 1.0.0 kept (immutable) and deprecated per version through skills.lifecycle.deprecate_version once no pin uses it.",
+    "1.4.0 (factory S2a): row_rule_check — the rows a rule table flags (detect emit exceptions, conditions[] only: one empty-cell rule), each with every firing check_id + reason; serves 'kiểm tra lỗi thông tin' and 'kiểm tra trường bắt buộc'. Contract case: packs/trials/library-rules.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -262,6 +263,76 @@
         "version": 1,
         "provenance": {
           "library_key": "evaluator:kiểm đủ thông tin"
+        }
+      }
+    },
+    {
+      "skill_id": "row_rule_check",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "checks",
+          "description": "Bảng kiểm: mỗi kiểm {id, conditions[], match, reason, severity} — chỉ conditions (ô trống = null / rỗng / thiếu, một luật chung)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "row_rule_check",
+        "name": "Đánh dấu dòng vi phạm luật kiểm",
+        "skill_type": "detect",
+        "mission": "Áp bảng kiểm (do lượt dùng khai) lên từng dòng; trả các dòng vi phạm, mỗi dòng kèm mọi mã kiểm + lý do — tất định, không dùng mô hình; ô trống = null / rỗng / thiếu (một luật chung).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần kiểm"
+          },
+          {
+            "name": "checks",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng kiểm (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "exceptions",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "exceptions",
+            "kind": "detect",
+            "input_ref": "rows",
+            "description": "Dòng vi phạm ít nhất một kiểm, kèm check_id/reason/severity.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": "${checks}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_violation_listed",
+            "kind": "row_count",
+            "expect": "Mọi dòng vi phạm có mặt đúng một lần, kèm mọi mã kiểm đã vi phạm; dòng hợp lệ không có mặt."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "evaluator:kiểm tra lỗi thông",
+          "library_keys": [
+            "evaluator:kiểm tra lỗi thông",
+            "evaluator:kiểm tra trường bắt"
+          ]
         }
       }
     }

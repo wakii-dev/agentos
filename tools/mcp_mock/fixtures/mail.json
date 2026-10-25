@@ -79,7 +79,7 @@
               "id": "MAIL-MOCK-0001",
               "subject": "[Mẫu] Yêu cầu hỗ trợ đơn ORD-MOCK-0001",
               "received_at": "2026-10-20T08:00:00+07:00",
-              "body_ref": "minio://mock/mail/MAIL-MOCK-0001.eml"
+              "body_ref": "minio://mock/tenants/{tenant}/mcp/mail/MAIL-MOCK-0001.eml"
             }
           ]
         }

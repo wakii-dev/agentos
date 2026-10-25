@@ -3,9 +3,13 @@
 ``extend`` takes the row's capability parts (``_pack_from_template_steps.cover``) and
 applies, in order, the rules of ``_pack_from_template_flow``: part order (G-e), the
 evidence rule for attachment parts (G-a), the dispatch route lookup before a handoff
-with no named target (G-g), the comparison part after the read phase (W3 G-2) and the
+with no named target (G-g), the comparison part after the read phase (W3 G-2) or after
+a comparison row's own read (S2a) and the
 hand-back handoff of a row naming a workflow (G-f), plus (S1e) the N-way comparison
-(pairwise totals + unions) and the duplicate-count part of a "double?" read row. ``fill`` then writes the params a
+(pairwise totals + unions) and the duplicate-count part of a "double?" read row, plus (S2b)
+the interval-continuity part of a "continuous?" comparison row and, last, the ref reader
+between an MCP read that returns an object-store ref and the data part needing it (which
+may be the first part of the NEXT row: ``wf_ctx["pending_ref"]``). ``fill`` then writes the params a
 generated part already knows (route keys, bound target, hand-back target); everything
 else stays ``TODO_AUTHOR`` for the author. A part is ``(status, definition, keys,
 special)``; ``special`` is ``None`` or ``(kind, arg)``.
@@ -28,6 +32,7 @@ def _definition(library: list, skill_id: str, error: type[Exception]):
 def extend(parts: list, row: dict, flow: FLOW.Flow, wf_ctx: dict, library: list,
            statuses: tuple, error: type[Exception]) -> list:
     mapped, new = statuses
+    FLOW.note_own_data(flow, row, wf_ctx)
     out = [(s, d, k, None) for s, d, k in FLOW.order_parts(parts, flow)]
     # G-a: an attachment part only after an evidence producer (never the row's only part)
     kept = []
@@ -67,6 +72,19 @@ def extend(parts: list, row: dict, flow: FLOW.Flow, wf_ctx: dict, library: list,
     if wf_ctx.get("compare_tt") == tt:
         for kind, skill_id, index in FLOW.comparison_plan(wf_ctx.get("sources", 0), flow):
             out.append((mapped, _definition(library, skill_id, error), [], (kind, index)))
+    # S2a: a comparison row after the read phase compares the workflow's own data with
+    # the system it just read
+    elif FLOW.compares_after_read(flow, row, wf_ctx, out):
+        compare = _definition(library, flow.section(FLOW.COMPARE)["definition"], error)
+        out.append((mapped, compare, [], (FLOW.COMPARE, 0)))
+    # S2b: "continuous or broken?" — the continuity part right after the row's table source
+    if FLOW.asks_continuity(flow, row):
+        at = max((i for i, p in enumerate(out)
+                  if p[3] is None and FLOW.is_table_source(p[1], flow)), default=None)
+        if at is not None:
+            spec = flow.section(FLOW.CONTINUITY)
+            out.insert(at + 1, (mapped, _definition(library, spec["definition"], error), [],
+                                (FLOW.CONTINUITY, None)))
     # G-f: a row naming a workflow hands back to it
     if target is not None and handoff_id:
         at = next((i for i, p in enumerate(out)
@@ -82,7 +100,46 @@ def extend(parts: list, row: dict, flow: FLOW.Flow, wf_ctx: dict, library: list,
         if spec and flow.conclusions.get(row["wf"]):
             out.insert(at, (mapped, _definition(library, spec["definition"], error), [],
                             (FLOW.CONCLUSION, row["wf"])))
+    return _materialise(out, flow, wf_ctx, library, mapped, error)
+
+
+def _materialise(parts: list, flow: FLOW.Flow, wf_ctx: dict, library: list, mapped: str,
+                 error: type[Exception]) -> list:
+    """S2b: a reader part between a ref-returning MCP read and the part consuming it."""
+    out: list = []
+    pending = wf_ctx.pop("pending_ref", None)  # the previous row ended on a ref producer
+    for part in parts:
+        if pending and FLOW.consumes(part[1], pending[0]):
+            spec = flow.section(FLOW.MATERIALISE)[pending[0]]
+            out.append((mapped, _definition(library, spec["definition"], error), [],
+                        (FLOW.MATERIALISE, pending)))
+        out.append(part)
+        pending = FLOW.ref_output(part[1], flow)
+    if pending:
+        wf_ctx["pending_ref"] = pending
     return out
+
+
+def forget_ref(wf_ctx: dict) -> None:
+    """A person step between a ref producer and the next row: nothing is materialised."""
+    wf_ctx.pop("pending_ref", None)
+
+
+def after_step(step: dict, d, flow: FLOW.Flow, wf_ctx: dict) -> None:
+    """S2b, after a part's step is built: bind the consumer of a reader just built, then
+    remember the last table source (the continuity part's input)."""
+    reader = wf_ctx.pop("materialised", None)
+    if reader is not None and reader[2] == step["id"]:  # the reader itself: keep it pending
+        wf_ctx["materialised"] = reader
+    elif reader is not None and d is not None and step.get("inputs") is None:
+        name = FLOW.consumer_input(d, reader[0], flow)
+        if name:
+            step["inputs"] = {name: reader[1]}
+    if FLOW.is_table_source(d, flow):
+        types = set(flow.section(FLOW.COMPARE).get("source_output_types")
+                    or ("array", "table"))  # the is_table_source default
+        out = next(n for n, t in zip(d.outputs, d.output_types, strict=True) if t in types)
+        wf_ctx["last_table"] = f"${{{step['id']}.{out}}}"
 
 
 
@@ -91,6 +148,8 @@ def suffix(special, flow: FLOW.Flow) -> str | None:
         return None
     if special[0] == FLOW.CONCLUSION:
         return str(flow.section(FLOW.CONCLUSION + "s").get("suffix") or FLOW.CONCLUSION)
+    if special[0] == FLOW.MATERIALISE:
+        return str(flow.section(FLOW.MATERIALISE)[special[1][0]]["suffix"])
     if special[0] == FLOW.UNION:
         return str(flow.section(FLOW.COMPARE).get("union_suffix") or FLOW.UNION)
     section = {FLOW.ROUTE: DISPATCH}.get(special[0], special[0])
@@ -126,6 +185,14 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
     elif kind == FLOW.HANDBACK:
         target = wf_ctx["workflow_id"](arg)
         params.update(target_workflow=target, allowed_targets=[target])
+    elif kind == FLOW.MATERIALISE:
+        spec = flow.section(FLOW.MATERIALISE)[arg[0]]
+        ref = f"${{{step['depends_on'][0]}.{arg[1]}}}"
+        wrapped = arg[1] in set(spec.get("wrapped_refs") or [])
+        step["inputs"] = {spec["input"]: [{"ref": ref}] if wrapped else ref}
+        wf_ctx["materialised"] = (arg[0], f"${{{step['id']}.{spec['output']}}}", step["id"])
+    elif kind == FLOW.CONTINUITY and wf_ctx.get("last_table"):
+        step["inputs"] = {flow.section(FLOW.CONTINUITY)["input"]: wf_ctx["last_table"]}
 
 
-__all__ = ["DISPATCH", "extend", "fill", "suffix"]
+__all__ = ["DISPATCH", "after_step", "extend", "fill", "forget_ref", "suffix"]

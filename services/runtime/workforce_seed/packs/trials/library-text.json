@@ -89,6 +89,150 @@
       "simulated": [
         "draft_text"
       ]
+    },
+    {
+      "skill_id": "document_ocr_fields",
+      "version": "1.0.0",
+      "params": {
+        "fields": [
+          {
+            "name": "ho_ten",
+            "type": "string",
+            "instruction": "Họ tên người lao động ghi trên chứng từ"
+          },
+          {
+            "name": "ngay_nghi",
+            "type": "date",
+            "instruction": "Ngày bắt đầu nghỉ ghi trên chứng từ"
+          },
+          {
+            "name": "loai_nghi",
+            "type": "string",
+            "instruction": "Loại nghỉ (ốm, thai sản…) ghi trên chứng từ"
+          }
+        ],
+        "required_fields": [
+          "ho_ten",
+          "ngay_nghi",
+          "loai_nghi"
+        ]
+      },
+      "inputs": {
+        "document": "Giấy chứng nhận nghỉ việc hưởng BHXH (mẫu): Nhân Viên Mẫu Một, nghỉ ốm từ 05/10/2026."
+      },
+      "expect": {
+        "extraction": {
+          "data": {
+            "ho_ten": null,
+            "ngay_nghi": null,
+            "loai_nghi": null
+          },
+          "confidence": {
+            "ho_ten": 0.0,
+            "ngay_nghi": 0.0,
+            "loai_nghi": 0.0
+          },
+          "review": {
+            "min_confidence": 0.95,
+            "required": [
+              "ho_ten",
+              "ngay_nghi",
+              "loai_nghi"
+            ],
+            "below": [
+              "ho_ten",
+              "ngay_nghi",
+              "loai_nghi"
+            ],
+            "route": "human"
+          }
+        }
+      },
+      "simulated": [
+        "read_fields"
+      ],
+      "refuse": [
+        {
+          "params": {
+            "fields": [
+              {
+                "name": "ho_ten",
+                "type": "string",
+                "instruction": "x"
+              }
+            ],
+            "required_fields": "ho_ten"
+          },
+          "match": "operations/0/params/review/required"
+        },
+        {
+          "params": {
+            "fields": [
+              {
+                "name": "ho_ten",
+                "type": "string",
+                "instruction": "x"
+              }
+            ],
+            "required_fields": []
+          },
+          "match": "operations/0/params/review/required"
+        }
+      ]
+    },
+    {
+      "skill_id": "document_text_extract",
+      "version": "1.0.0",
+      "params": {},
+      "objects": {
+        "minio://mock/tenants/trial/mcp/ssc/SSC-MOCK-0001/chung-tu.pdf": {
+          "base64": "JVBERi0xLjcKJcK1wrYKJSBXcml0dGVuIGJ5IE11UERGIDEuMjguMgoKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFIvSW5mbzw8L1Byb2R1Y2VyKE11UERGIDEuMjguMik+Pj4+CmVuZG9iagoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0NvdW50IDEvS2lkc1s0IDAgUl0+PgplbmRvYmoKCjMgMCBvYmoKPDwvRm9udDw8L2hlbHYgNSAwIFI+Pj4+CmVuZG9iagoKNCAwIG9iago8PC9UeXBlL1BhZ2UvTWVkaWFCb3hbMCAwIDU5NSA4NDJdL1JvdGF0ZSAwL1Jlc291cmNlcyAzIDAgUi9QYXJlbnQgMiAwIFIvQ29udGVudHNbNiAwIFJdPj4KZW5kb2JqCgo1IDAgb2JqCjw8L1R5cGUvRm9udC9TdWJ0eXBlL1R5cGUxL0Jhc2VGb250L0hlbHZldGljYS9FbmNvZGluZy9XaW5BbnNpRW5jb2Rpbmc+PgplbmRvYmoKCjYgMCBvYmoKPDwvTGVuZ3RoIDI1Mi9GaWx0ZXIvRmxhdGVEZWNvZGU+PgpzdHJlYW0KeNp1ULFOxTAM3PMVmZEAx3HsVEIMCBY2pGyIgdcmYoCBhe/nkqYPhISiqhf7fLmz+3R3xQVPOMEb+0Dsy4e7fqvvX7j40vzzjZguGmxh0qjZklY14KpZg9aBDBh9UzCTRtQ6r+1MYckpS2birBuUEphydDHZjHgFOnW8V42G+p83TeYseia8cL19KY+O/GWIVyZEFHy5d7AMoUFMh8Fhp8utkEVPp4H4CoPnKGkPACTTKP4NT83K79gzbN0VkvImmzSJcuIt0jhhGiwXfY0rXtwjzYX1SdS2of6zxBFycMbSI8f+QT+GSEM7Df/nbP/yjgU9FPfkvgGR9XFnCmVuZHN0cmVhbQplbmRvYmoKCnhyZWYKMCA3CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDA0MiAwMDAwMCBuIAowMDAwMDAwMTIwIDAwMDAwIG4gCjAwMDAwMDAxNzIgMDAwMDAgbiAKMDAwMDAwMDIxMyAwMDAwMCBuIAowMDAwMDAwMzIwIDAwMDAwIG4gCjAwMDAwMDA0MDkgMDAwMDAgbiAKCnRyYWlsZXIKPDwvU2l6ZSA3L1Jvb3QgMSAwIFIvSURbPDZBMEM2NkMyQkRDMjhDQzNCRUMyODVDMjlBMzZDMjgwPjw3RkNEMjQ0MTBFQzU0NTY5QjY0OTM2ODA5RkI1Mjc4QT5dPj4Kc3RhcnR4cmVmCjczMAolJUVPRgo="
+        }
+      },
+      "inputs": {
+        "attachments": [
+          {
+            "ref": "minio://mock/tenants/trial/mcp/ssc/SSC-MOCK-0001/chung-tu.pdf",
+            "mime": "application/pdf"
+          }
+        ]
+      },
+      "expect": {
+        "document": {
+          "content_kind": "document",
+          "metadata": {
+            "format": "attachments",
+            "attachments": [
+              {
+                "index": 1,
+                "filename": "chung-tu.pdf",
+                "media_type": "application/pdf",
+                "pages": 1,
+                "ocr_pages": []
+              }
+            ],
+            "anchors": [
+              {
+                "attachment": 1,
+                "page": 1,
+                "start": 40,
+                "end": 248,
+                "source": "text_layer"
+              }
+            ],
+            "ocr_low_text_pages": []
+          },
+          "text": "<!-- attachment: 1 -->\n<!-- page: 1 -->\nGiay chung nhan nghi viec huong BHXH (mau tong hop, khong phai chung tu that).\nHo ten nguoi lao dong: Nhan Vien Mau Mot. Ma nhan vien: NV-MOCK-0001.\nLoai nghi: om. Nghi tu ngay 2026-10-05 den ngay 2026-10-09."
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "max_files": 0
+          },
+          "match": "operations/0/params/max_files"
+        }
+      ]
     }
   ]
 }

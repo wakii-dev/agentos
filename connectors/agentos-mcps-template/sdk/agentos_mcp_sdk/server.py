@@ -49,6 +49,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from .contract import Catalog, CatalogError, ToolFailure, ToolSpec, error_meta
+from .refs import render_tenant
 
 logger = logging.getLogger("agentos_mcp_sdk.server")
 
@@ -155,7 +156,7 @@ def build_app(catalog: Catalog, handlers: dict[str, Handler], *, mock: bool = Fa
         headers = {k.lower(): v for k, v in (req_headers or {}).items()}
         try:
             if mock:
-                output = spec.mock_output(args)
+                output = render_tenant(spec.mock_output(args), headers)
             else:
                 output = await handlers[spec.name](args, CallContext(token=token, tool=spec,
                                                                      headers=headers))

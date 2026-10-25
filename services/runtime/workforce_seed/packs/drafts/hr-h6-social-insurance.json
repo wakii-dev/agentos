@@ -96,74 +96,107 @@
             "depends_on": [
               "s01b_get_ticket"
             ],
-            "id": "s02_extractor",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "extractor:ocr chứng từ"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_extractor_ef5bb511",
-                "skill_type": "extractor"
-              }
+            "id": "s02a_read_text",
+            "inputs": {
+              "attachments": "${s01b_get_ticket.attachments}"
             },
+            "params": {},
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#2",
-            "title": "OCR chứng từ: họ tên, ngày nghỉ, loại nghỉ",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#2.1",
+            "title": "OCR chứng từ: họ tên, ngày nghỉ, loại nghỉ (2.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_extractor"
+              "s02a_read_text"
             ],
-            "id": "s03_list_leave_records",
+            "id": "s02b_extractor",
+            "inputs": {
+              "document": "${s02a_read_text.document}"
+            },
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:inside.list_leave_records"
-                ],
-                "mcp": {
-                  "inside": [
-                    "list_leave_records"
-                  ]
-                },
-                "proposed_skill_id": "sk_inside_list_leave_records",
-                "skill_type": "reconcile",
-                "token_strategy": "skill_owner_secret"
-              }
+              "fields": "TODO_AUTHOR",
+              "required_fields": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "document_ocr_fields",
+              "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#3",
-            "title": "Đối chiếu chứng từ với dữ liệu nghỉ Inside",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#2.2",
+            "title": "OCR chứng từ: họ tên, ngày nghỉ, loại nghỉ (2.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03_list_leave_records"
+              "s02b_extractor"
+            ],
+            "id": "s03a_list_leave_records",
+            "params": {
+              "employee_id": "TODO_AUTHOR",
+              "from": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_inside_list_leave_records",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#3.1",
+            "title": "Đối chiếu chứng từ với dữ liệu nghỉ Inside (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_list_leave_records"
+            ],
+            "id": "s03b_continuity",
+            "inputs": {
+              "rows": "${s03a_list_leave_records.leaves}"
+            },
+            "params": {
+              "end_field": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR",
+              "start_field": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "interval_continuity",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#3.2",
+            "title": "Đối chiếu chứng từ với dữ liệu nghỉ Inside (3.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_continuity"
+            ],
+            "id": "s03c_compare",
+            "params": {
+              "compare_fields": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR",
+              "tolerance": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#3.3",
+            "title": "Đối chiếu chứng từ với dữ liệu nghỉ Inside (3.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_compare"
             ],
             "id": "s04_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "report:báo cáo kết quả"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_report_1886f737",
-                "skill_type": "report"
-              }
+              "filename": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "table_report_file",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#4",
             "title": "Báo cáo kết quả đối chiếu",
@@ -207,19 +240,13 @@
             ],
             "id": "s07_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "report:lập báo cáo theo"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_report_9d968859",
-                "skill_type": "report"
-              }
+              "filename": "TODO_AUTHOR",
+              "sheet": "TODO_AUTHOR",
+              "template_input": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "template_report_fill",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#7",
             "title": "Lập báo cáo theo template nộp BHXH",
@@ -268,24 +295,11 @@
             "depends_on": [],
             "id": "s01_list_employee_changes",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:inside.list_employee_changes"
-                ],
-                "mcp": {
-                  "inside": [
-                    "list_employee_changes"
-                  ]
-                },
-                "proposed_skill_id": "sk_inside_list_employee_changes",
-                "skill_type": "fetch",
-                "token_strategy": "skill_owner_secret"
-              }
+              "period": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_inside_list_employee_changes",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-12#1",
             "title": "Lấy biến động tăng/giảm lao động từ Inside",
@@ -297,19 +311,11 @@
             ],
             "id": "s02_transform",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "transform:chuyển đổi sang template"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_transform_9c77594b",
-                "skill_type": "transform"
-              }
+              "columns": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "template_columns_select",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-12#2",
             "title": "Chuyển đổi sang template tăng/giảm BHXH",
@@ -321,19 +327,11 @@
             ],
             "id": "s03_evaluator",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "evaluator:kiểm tra trường bắt"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_evaluator_7ca26d5d",
-                "skill_type": "evaluator"
-              }
+              "checks": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "row_rule_check",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-12#3",
             "title": "Kiểm tra trường bắt buộc template BHXH",

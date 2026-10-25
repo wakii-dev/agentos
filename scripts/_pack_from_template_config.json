@@ -11,7 +11,10 @@
     "workflow_inputs: ticket_envelope = the inputs of every ticket-started use-case workflow; phrases (case/space-insensitive) → an input {name,type,label} | {skip: reason} (not a run input: an approval, evidence the AMS reads) | {not_ticket: reason} (the workflow does not start from a ticket ⇒ no envelope). An unmapped phrase becomes a TODO_AUTHOR input.",
     "notify_systems (G-d): a token in a notify row's system → the notify key it adds. part_order (G-e): [before key, after key] — the discovery tool runs before the write.",
     "evidence (G-a): attach_keys = attachment parts kept only after a step whose definition outputs a name in producer_outputs (or a new part). compare: the comparison definition after a read phase of >= 2 systems that asks for a match (row_types / condition_words).",
-    "handback (G-f): a row whose text matches marker hands back to that workflow (definition, suffix). dispatch (G-g): a handoff with no named target routes through table <team>_<table> (use-case code → workflow id, generated from the ticket-started use-case workflows) via route_definition."
+    "handback (G-f): a row whose text matches marker hands back to that workflow (definition, suffix). dispatch (G-g): a handoff with no named target routes through table <team>_<table> (use-case code → workflow id, generated from the ticket-started use-case workflows) via route_definition.",
+    "compare.after_read_rows (S2a): a row of these types OUTSIDE the leading read phase (it checks the workflow's own data against one system) gets the comparison part right after its mapped MCP read.",
+    "materialise (S2b): an MCP READ whose definition outputs a name in <kind>.refs (an object-store ref) followed by a data part with a `table` / `document` input gets <kind>.definition in between: its `input` bound to the ref (a ref in wrapped_refs is wrapped as [{ref}]), the consumer's single input of that kind (or consumer_inputs[definition]) bound to its `output`.",
+    "continuity (S2b): a row of row_types whose step condition (templates[].conditions) carries a condition_words phrase gets `definition` right after its table source, `input` bound to that source."
   ],
   "templates": [
     {
@@ -90,6 +93,13 @@
         "sheet": "Use case",
         "key": "ID",
         "value": "Kích hoạt",
+        "workflow_prefix": "WF-"
+      },
+      "conditions": {
+        "sheet": "Bước",
+        "key": "ID use case",
+        "tt": "TT",
+        "column": "Điều kiện / Nếu sai →",
         "workflow_prefix": "WF-"
       },
       "description": {
@@ -257,6 +267,9 @@
     "source_output_types": [
       "array",
       "table"
+    ],
+    "after_read_rows": [
+      "reconcile"
     ]
   },
   "handback": {
@@ -296,5 +309,46 @@
     "separator": ";",
     "aliases": {},
     "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)"
+  },
+  "materialise": {
+    "table": {
+      "definition": "ref_table_read",
+      "suffix": "read_rows",
+      "input": "ref",
+      "output": "rows",
+      "refs": [
+        "rows_ref",
+        "dataset_ref"
+      ]
+    },
+    "document": {
+      "definition": "document_text_extract",
+      "suffix": "read_text",
+      "input": "attachments",
+      "output": "document",
+      "refs": [
+        "attachments",
+        "cv_file_refs",
+        "file_ref"
+      ],
+      "wrapped_refs": [
+        "file_ref"
+      ]
+    },
+    "consumer_inputs": {
+      "keyed_reconcile": "right"
+    }
+  },
+  "continuity": {
+    "definition": "interval_continuity",
+    "suffix": "continuity",
+    "input": "rows",
+    "row_types": [
+      "reconcile"
+    ],
+    "condition_words": [
+      "đứt quãng",
+      "xuyên suốt"
+    ]
   }
 }

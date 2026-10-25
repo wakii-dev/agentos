@@ -96,9 +96,9 @@ _OP_KIND_TO_SKILL_TYPE: dict[str, str] = {
     "transform": "transform",     # row/column rules → transform skill_type
     "derive_column": "transform", # add computed columns → transform skill_type
     "pivot": "transform",         # cross-tab → transform skill_type
-    "unpivot": "transform",       # wide-to-long (pandas melt) → transform skill_type
+    "unpivot": "transform", "interval_continuity": "transform",  # melt · date continuity
     "reconcile": "reconcile",     # keyed-tolerant 3-bucket diff → reconcile skill_type
-    "fetch": "fetch", "detect": "detect",
+    "fetch": "fetch", "detect": "detect", "read_ref": "fetch",  # read_ref, interval_*: S2b
     "report": "report",
     "llm_generate": "narrative",
     "extract": "extractor",

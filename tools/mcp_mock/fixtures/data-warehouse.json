@@ -67,7 +67,7 @@
       },
       "fixtures": {
         "default": {
-          "file_ref": "minio://mock/data-warehouse/export-mock.xlsx",
+          "file_ref": "minio://mock/tenants/{tenant}/mcp/data-warehouse/export-mock.xlsx",
           "signed_link": "http://mcp-mock.agentos.svc.cluster.local:8000/data-warehouse/files/export-mock.xlsx?expires=mock",
           "row_count": 42
         }

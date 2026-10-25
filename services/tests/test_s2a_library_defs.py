@@ -1,0 +1,268 @@
+"""Factory Stage 2 slice S2a (HR quick wins) — the shared definitions WF-HR-02/08/12 lacked.
+
+Pilot (B): WF-HR-02 (H4 C&B file checks) · WF-HR-08 + WF-HR-12 (H6 BHXH). HR is an HO
+shared service ⇒ every definition installs in BOTH tenants. Generic only (rules §3.2):
+
+* **MCP** (3) — ``mcp_<family>_<tool>`` read definitions, trialled on the generic mock;
+* **generic** (7) — uploaded file intake, row rule check, row duplicate flag, document
+  field reading with a deterministic per-field confidence (< 0.95 on a required field ⇒
+  a person), result file, template columns, template file a PERSON submits (R-11).
+  Each is trialled on its shipped contract case through the binder + interpreter a
+  workflow uses.
+
+Lifecycle (PG): install as the maintainer → maintainer CLI ``trial`` → ``tested`` →
+maintainer review publishes, in BOTH tenants, same ``definition_hash``.
+"""
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from services.runtime.skills.contract_trial import ContractTrialError, trial
+from services.runtime.skills.contract_trial_cases import case_for, case_trial
+from services.runtime.skills.versioning import definition_hash, gate_signature
+from services.runtime.workforce_seed import load_pack, seed_worker_pack
+from services.runtime.workforce_seed.skill_library import (
+    LibraryError, library_row_id, resolve_step,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+PACK_DIR = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
+DRAFT_DIR = PACK_DIR / "drafts"
+TENANTS = ("fptshop", "long_chau")
+MAINTAINER = "maint.sub-s2a"
+
+#: pack → the S2a definitions it ships (extended packs keep their earlier entries).
+S2A_DEFS = {
+    "library-payroll": ("mcp_payroll_list_payroll_rows",),
+    "library-inside": ("mcp_inside_list_leave_records", "mcp_inside_list_employee_changes"),
+    "library-report": ("table_report_file", "template_report_fill"),
+    "library-rules": ("row_rule_check",),
+    "library-reconcile": ("row_duplicate_flag",),
+    "library-text": ("document_ocr_fields",),
+    "library-table": ("uploaded_table_intake", "template_columns_select"),
+}
+S2A_IDS = tuple(i for ids in S2A_DEFS.values() for i in ids)
+NEW_PACKS = ("library-payroll", "library-inside", "library-report")
+GENERIC_KEYS = {
+    "uploaded_table_intake": ["form_upload:file"],
+    "row_rule_check": ["evaluator:kiểm tra lỗi thông", "evaluator:kiểm tra trường bắt"],
+    "row_duplicate_flag": ["detect:phát hiện dòng trùng"],
+    "document_ocr_fields": ["extractor:ocr chứng từ"],
+    "table_report_file": ["report:báo cáo kết quả", "report:xuất file kết quả"],
+    "template_report_fill": ["report:lập báo cáo theo"],
+    "template_columns_select": ["transform:chuyển đổi sang template"],
+}
+#: the pilot: draft pack → its pilot workflows
+PILOT = {"hr-h4-payroll-data-control": ("WF-HR-02",),
+         "hr-h6-social-insurance": ("WF-HR-08", "WF-HR-12")}
+
+
+@pytest.fixture(scope="module")
+def mock():
+    import tools.mcp_mock as pkg
+
+    return pkg
+
+
+def entry(skill_id: str) -> dict:
+    for pack_id, ids in S2A_DEFS.items():
+        if skill_id in ids:
+            return next(e for e in load_pack(pack_id)["skills"]
+                        if e["skill_id"] == skill_id and e["version"] == "1.0.0")
+    raise KeyError(skill_id)
+
+
+# ── offline: shape + keys ────────────────────────────────────────────────────
+
+
+def test_every_s2a_definition_is_generic_and_declares_its_keys():
+    for skill_id in S2A_IDS:
+        e = entry(skill_id)
+        prov = e["spec"]["provenance"]
+        keys = prov.get("library_keys") or [prov["library_key"]]
+        assert prov["library_key"] == keys[0]
+        assert "owner" not in e and e["status"] == "published"
+        if e.get("mcp_server"):
+            assert keys == [f"mcp:{e['mcp_server']}.{e['tools'][0]}"]
+            assert skill_id == f"mcp_{e['mcp_server']}_{e['tools'][0]}"
+            assert e["credential"] == "required" and e["delegation_level"] == "L0"
+        else:
+            assert keys == GENERIC_KEYS[skill_id], skill_id
+            assert e["credential"] == "none" and case_for(e) is not None
+            assert "hr" not in skill_id.split("_") and "bhxh" not in skill_id
+
+
+def test_new_packs_are_ho_shared_in_both_tenants():
+    for pack_id in NEW_PACKS:
+        assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}
+
+
+@pytest.mark.parametrize("skill_id", [i for i in S2A_IDS if i.startswith("mcp_")])
+def test_mcp_definition_contract_on_the_mock(mock, skill_id):
+    e = entry(skill_id)
+    assert trial(mock, e) == gate_signature(e["spec"])
+
+
+@pytest.mark.parametrize("skill_id", sorted(GENERIC_KEYS))
+def test_generic_definition_passes_its_contract_case(mock, skill_id):
+    e = entry(skill_id)
+    assert trial(mock, e) == gate_signature(e["spec"])
+
+
+# ── offline: the case trial is a real gate (fail-loud) ──────────────────────
+
+
+def test_a_duplicate_flag_that_keeps_only_one_row_per_key_fails():
+    """Row-level, not key-level: both lines of a repeated key are listed."""
+    e = copy.deepcopy(entry("row_duplicate_flag"))
+    e["spec"]["operations"][3]["input_ref"] = "count_per_key"  # key view, no line column
+    with pytest.raises(ContractTrialError, match="duplicates"):
+        case_trial(e, case_for(entry("row_duplicate_flag")))
+
+
+def test_a_template_without_the_column_fails_loud():
+    """A column the BHXH template header does not have is never written elsewhere."""
+    case = copy.deepcopy(case_for(entry("template_report_fill")))
+    case["templates"]["bhxh_template"]["header"] = ["Mã NV", "Từ ngày"]
+    with pytest.raises(Exception, match="Loại biến động"):
+        case_trial(entry("template_report_fill"), case)
+
+
+def test_a_report_case_compares_the_public_projection():
+    case = copy.deepcopy(case_for(entry("table_report_file")))
+    case["expect"]["report"]["row_count"] = 2
+    with pytest.raises(ContractTrialError, match="report"):
+        case_trial(entry("table_report_file"), case)
+
+
+def test_the_ocr_threshold_is_part_of_the_definition_not_the_usage():
+    e = entry("document_ocr_fields")
+    review = e["spec"]["operations"][0]["params"]["review"]
+    assert review == {"min_confidence": 0.95, "required": "${required_fields}"}
+    assert {p["name"] for p in e["parameters"]} == {"fields", "required_fields"}
+
+
+def test_a_human_submit_step_is_never_a_worker_write():
+    """R-11: the BHXH file is prepared for a person; no S2a definition calls a write tool."""
+    for skill_id in S2A_IDS:
+        e = entry(skill_id)
+        kinds = {op["kind"] for op in e["spec"]["operations"]}
+        assert "tool_call" not in kinds and "workflow_call" not in kinds, skill_id
+
+
+# ── pilot mapping (checked-in drafts, regenerated by scripts/pack_from_template.py) ──
+
+
+def _pilot_steps():
+    for pack_id, codes in PILOT.items():
+        doc = json.loads((DRAFT_DIR / f"{pack_id}.json").read_text(encoding="utf-8"))
+        assert doc["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}
+        for wf in doc["workflows"]:
+            code = wf["source_ref"].rsplit(":", 1)[1]
+            if code in codes:
+                yield code, wf["definition"]["steps"]
+
+
+def test_the_hr_pilot_workflows_need_no_new_definition():
+    seen, new, kinds = set(), [], {}
+    for code, steps in _pilot_steps():
+        seen.add(code)
+        for s in steps:
+            if (s.get("params") or {}).get("TODO_NEW_SKILL"):
+                new.append((code, s["id"]))
+            kind = s["type"] if s["type"] != "ai_generated" else s["skill_ref"]["skill_id"]
+            kinds.setdefault(code, []).append(kind)
+    assert seen == {"WF-HR-02", "WF-HR-08", "WF-HR-12"} and new == []
+    assert kinds["WF-HR-02"] == ["uploaded_table_intake", "row_rule_check", "row_duplicate_flag",
+                                 "mcp_payroll_list_payroll_rows", "ref_table_read",
+                                 "keyed_reconcile", "table_report_file", "approval"]  # + S2b
+    assert kinds["WF-HR-08"] == ["mcp_ssc_search_tickets", "mcp_ssc_get_ticket",
+                                 "document_text_extract", "document_ocr_fields",  # + S2b
+                                 "mcp_inside_list_leave_records", "interval_continuity",
+                                 "keyed_reconcile", "table_report_file", "approval", "activity",
+                                 "template_report_fill", "approval"]
+    assert kinds["WF-HR-12"] == ["mcp_inside_list_employee_changes", "template_columns_select",
+                                 "row_rule_check", "approval"]
+
+
+def test_the_bhxh_submission_stays_a_person_step():
+    """HR submits on the external BHXH software: the generated step is an approval after
+    the file the digital worker prepared — no MCP tool of that software is in the pack."""
+    doc = json.loads((DRAFT_DIR / "hr-h6-social-insurance.json").read_text(encoding="utf-8"))
+    assert "bhxh-software" not in {s["server_key"] for s in doc["mcp_servers"]}
+    wf08 = next(w for w in doc["workflows"] if w["id"] == "wf_hr_08")
+    last = wf08["definition"]["steps"][-1]
+    assert last["type"] == "approval" and last["depends_on"] == ["s07_report"]
+    assert all(s["allow_tools"] and s["delegation_level"] == "L0" for s in doc["mcp_servers"])
+
+
+# ── install → maintainer CLI trial → mark_tested → publish, both tenants (PG) ──
+
+
+@pytest.fixture
+def db(pg_store, monkeypatch):
+    from services.api import config
+    from services.runtime import store as store_mod
+
+    monkeypatch.setattr(config, "get_db_url", lambda: "postgresql://test/agentos")
+    monkeypatch.setattr(store_mod, "Store", lambda: pg_store)
+    return pg_store
+
+
+def _rows(store) -> list[dict]:
+    with store._conn() as conn:
+        return [dict(r) for r in store._fetchall(
+            conn, "SELECT s.id, s.status, s.visibility, s.owner_sub, v.version, "
+                  "v.definition_hash, cv.version AS current "
+                  "FROM skills s JOIN skill_versions v ON v.skill_id = s.id "
+                  "LEFT JOIN skill_versions cv ON cv.id = s.current_version_id "
+                  "WHERE s.id = ANY(%s) ORDER BY s.id",
+            ([library_row_id(i, t) for i in S2A_IDS for t in TENANTS],))]
+
+
+def test_s2a_definitions_are_trialled_and_published_in_both_tenants(db):
+    from services.runtime.skills.maintainer_cli import main as maintainer_cli
+
+    for pack_id in S2A_DEFS:
+        seed_worker_pack(db, pack_id, owner_sub=MAINTAINER)
+    assert {r["status"] for r in _rows(db)} == {"draft"}
+    for pack_id in S2A_DEFS:
+        assert maintainer_cli(["trial", "--pack", pack_id, "--maintainer-sub", MAINTAINER]) == 0
+    assert {r["status"] for r in _rows(db)} == {"tested"}
+    for pack_id in S2A_DEFS:
+        seed_worker_pack(db, pack_id, maintainer_sub=MAINTAINER)
+    rows = _rows(db)
+    assert len(rows) == len(S2A_IDS) * len(TENANTS)
+    assert {(r["status"], r["visibility"], r["owner_sub"], r["version"], r["current"])
+            for r in rows} == {("published", "ho", MAINTAINER, "1.0.0", "1.0.0")}
+    by_id: dict[str, set] = {}
+    for r in rows:
+        by_id.setdefault(r["id"].rsplit(".", 1)[0], set()).add(r["definition_hash"])
+    assert by_id == {i: {definition_hash(entry(i)["spec"])} for i in S2A_IDS}
+
+    def usage(skill_id: str, params: dict) -> dict:
+        return {"id": "use", "type": "ai_generated", "depends_on": [],
+                "skill_ref": {"skill_id": skill_id, "version": "1.0.0"}, "params": params}
+
+    with db._conn() as conn:
+        step, ref, status = resolve_step(db, conn, usage(
+            "document_ocr_fields",
+            {"fields": [{"name": "ho_ten", "type": "string", "instruction": "Họ tên"}],
+             "required_fields": ["ho_ten"]}), "long_chau")
+        mcp_step, _, _ = resolve_step(db, conn, usage(
+            "mcp_payroll_list_payroll_rows",
+            {"period": "${period}", "employee_ids": "${employee_ids}"}), "fptshop")
+        with pytest.raises(LibraryError, match="review/required"):
+            resolve_step(db, conn, usage("document_ocr_fields", {
+                "fields": [{"name": "x", "type": "string", "instruction": "y"}],
+                "required_fields": "x"}), "fptshop")
+    assert status == "published" and ref["ref"] == "document_ocr_fields@1.0.0"
+    assert step["config"]["skill_spec"]["operations"][0]["params"]["review"] == \
+        {"min_confidence": 0.95, "required": ["ho_ten"]}
+    op = mcp_step["config"]["skill_spec"]["operations"][0]
+    assert (op["kind"], op["params"]["source"], op["params"]["tool"]) == \
+        ("fetch", "mcp", "list_payroll_rows")

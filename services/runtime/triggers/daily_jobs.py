@@ -1,4 +1,5 @@
-"""Daily platform jobs on the Temporal clock — owner-credential expiry + 7-day reminder.
+"""Daily platform jobs on the Temporal clock — owner-credential expiry + 7-day reminder,
+and (factory S2b) the expiry of workflow OCR page images (``workflow_ocr``).
 
 Integration request of the C-portal slice (mcp-enabler R-6): the job body is
 ``tools.mcp_credentials_jobs.run_credential_expiry_job(conn)`` (writers own every DB
@@ -32,6 +33,11 @@ CREDENTIAL_EXPIRY_WORKFLOW = "CredentialExpiryWorkflow"  # = triggers.workflows 
 CREDENTIAL_EXPIRY_SCHEDULE_ID = "job:mcp-credential-expiry"
 CREDENTIAL_EXPIRY_CRON = "0 8 * * *"
 JOB_TIME_ZONE = "Asia/Ho_Chi_Minh"
+OCR_EXPIRY_JOB = "workflow_ocr_expiry"
+OCR_EXPIRY_ACTIVITY = "run_workflow_ocr_expiry_daily"
+OCR_EXPIRY_WORKFLOW = "WorkflowOcrExpiryWorkflow"  # = triggers.workflows class name
+OCR_EXPIRY_SCHEDULE_ID = "job:workflow-ocr-expiry"
+OCR_EXPIRY_CRON = "30 2 * * *"  # quiet hour, after the day changes in the job zone
 
 
 def claim_day(store: Any, job: str, day: str) -> bool:
@@ -60,6 +66,30 @@ def run_credential_expiry_for_day(store: Any, day: str) -> dict[str, Any]:
     return {"day": day, **result}
 
 
+def run_ocr_expiry_for_day(store: Any, day: str, *, client: Any = None) -> dict[str, Any]:
+    """Claim the day, then delete the expired workflow OCR page images once."""
+    from ..workflow_ocr import expire_page_images
+
+    if not claim_day(store, OCR_EXPIRY_JOB, day):
+        logger.info("workflow ocr expiry already ran on %s — skipped", day)
+        return {"day": day, "skipped": "already_ran"}
+    result = expire_page_images(store, client=client)
+    with store._conn() as conn:
+        store._exec(conn, f"UPDATE {TABLE_JOB_DAYS} SET result = %s "
+                          "WHERE job_name = %s AND job_day = %s",
+                    (store._json(result), OCR_EXPIRY_JOB, date.fromisoformat(day)))
+    return {"day": day, **result}
+
+
+@activity.defn(name=OCR_EXPIRY_ACTIVITY)
+async def run_workflow_ocr_expiry_daily(day: str) -> dict:
+    import asyncio
+
+    from ..store import Store
+
+    return await asyncio.to_thread(run_ocr_expiry_for_day, Store(), day)
+
+
 @activity.defn(name=CREDENTIAL_EXPIRY_ACTIVITY)
 async def run_credential_expiry_daily(day: str) -> dict:
     from ..store import Store
@@ -67,33 +97,46 @@ async def run_credential_expiry_daily(day: str) -> dict:
     return run_credential_expiry_for_day(Store(), day)
 
 
-def build_credential_expiry_schedule(*, task_queue: str = "agentos-default"):
+def _daily_schedule(workflow_name: str, schedule_id: str, cron: str, task_queue: str):
     from temporalio.client import (Schedule, ScheduleActionStartWorkflow,
                                    ScheduleOverlapPolicy, SchedulePolicy, ScheduleSpec)
 
     return Schedule(
-        action=ScheduleActionStartWorkflow(
-            CREDENTIAL_EXPIRY_WORKFLOW, id=f"{CREDENTIAL_EXPIRY_SCHEDULE_ID}:run",
-            task_queue=task_queue),
-        spec=ScheduleSpec(cron_expressions=[CREDENTIAL_EXPIRY_CRON],
-                          time_zone_name=JOB_TIME_ZONE),
+        action=ScheduleActionStartWorkflow(workflow_name, id=f"{schedule_id}:run",
+                                           task_queue=task_queue),
+        spec=ScheduleSpec(cron_expressions=[cron], time_zone_name=JOB_TIME_ZONE),
         policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP))
+
+
+def build_credential_expiry_schedule(*, task_queue: str = "agentos-default"):
+    return _daily_schedule(CREDENTIAL_EXPIRY_WORKFLOW, CREDENTIAL_EXPIRY_SCHEDULE_ID,
+                           CREDENTIAL_EXPIRY_CRON, task_queue)
+
+
+def build_ocr_expiry_schedule(*, task_queue: str = "agentos-default"):
+    return _daily_schedule(OCR_EXPIRY_WORKFLOW, OCR_EXPIRY_SCHEDULE_ID, OCR_EXPIRY_CRON,
+                           task_queue)
 
 
 async def arm_daily_jobs(client: Any) -> list[str]:
     """Create-or-update every daily job schedule (idempotent; called at worker boot)."""
     from temporalio.client import ScheduleAlreadyRunningError, ScheduleUpdate
 
-    schedule = build_credential_expiry_schedule()
-    try:
-        await client.create_schedule(CREDENTIAL_EXPIRY_SCHEDULE_ID, schedule)
-    except ScheduleAlreadyRunningError:
-        await client.get_schedule_handle(CREDENTIAL_EXPIRY_SCHEDULE_ID).update(
-            lambda _inp: ScheduleUpdate(schedule=schedule))
-    return [CREDENTIAL_EXPIRY_SCHEDULE_ID]
+    armed = []
+    for schedule_id, schedule in ((CREDENTIAL_EXPIRY_SCHEDULE_ID,
+                                   build_credential_expiry_schedule()),
+                                  (OCR_EXPIRY_SCHEDULE_ID, build_ocr_expiry_schedule())):
+        try:
+            await client.create_schedule(schedule_id, schedule)
+        except ScheduleAlreadyRunningError:
+            await client.get_schedule_handle(schedule_id).update(
+                lambda _inp, s=schedule: ScheduleUpdate(schedule=s))
+        armed.append(schedule_id)
+    return armed
 
 
-DAILY_JOB_ACTIVITIES = [run_credential_expiry_daily]
+DAILY_JOB_ACTIVITIES = [run_credential_expiry_daily, run_workflow_ocr_expiry_daily]
 
-__all__ = ["CREDENTIAL_EXPIRY_SCHEDULE_ID", "DAILY_JOB_ACTIVITIES", "arm_daily_jobs", "build_credential_expiry_schedule",
+__all__ = ["CREDENTIAL_EXPIRY_SCHEDULE_ID", "DAILY_JOB_ACTIVITIES", "OCR_EXPIRY_SCHEDULE_ID",
+           "build_ocr_expiry_schedule", "run_ocr_expiry_for_day", "run_workflow_ocr_expiry_daily", "arm_daily_jobs", "build_credential_expiry_schedule",
            "claim_day", "run_credential_expiry_daily", "run_credential_expiry_for_day"]

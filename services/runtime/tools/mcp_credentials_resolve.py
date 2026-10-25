@@ -41,6 +41,7 @@ RESERVED_HEADERS = frozenset({
     "content-length", "accept", "connection", "transfer-encoding", "idempotency-key",
     "mcp-protocol-version", "mcp-method", "mcp-name", "mcp-session-id",
     "x-agentos-acting-as",  # attribution header (mcp_gateway_identity.ACTING_AS_HEADER)
+    "x-agentos-tenant",  # the call's tenant (object_key_scope.TENANT_HEADER, S2b)
 })
 _HEADER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
 #: Most header names one server may declare.

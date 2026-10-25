@@ -52,20 +52,10 @@
           {
             "depends_on": [],
             "id": "s01_form_upload",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "form_upload:file"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_form_upload_789de71f",
-                "skill_type": "form_upload"
-              }
-            },
+            "params": {},
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "uploaded_table_intake",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#1",
             "title": "Nhận file tay điều chỉnh",
@@ -77,19 +67,11 @@
             ],
             "id": "s02_evaluator",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "evaluator:kiểm tra lỗi thông"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_evaluator_de47f32d",
-                "skill_type": "evaluator"
-              }
+              "checks": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "row_rule_check",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#2",
             "title": "Kiểm tra lỗi thông tin cơ bản theo rule",
@@ -101,19 +83,12 @@
             ],
             "id": "s03_detect",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "detect:phát hiện dòng trùng"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_detect_b90eea81",
-                "skill_type": "detect"
-              }
+              "finding": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "row_duplicate_flag",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#3",
             "title": "Phát hiện dòng trùng trong file",
@@ -123,50 +98,70 @@
             "depends_on": [
               "s03_detect"
             ],
-            "id": "s04_list_payroll_rows",
+            "id": "s04a_list_payroll_rows",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:payroll.list_payroll_rows"
-                ],
-                "mcp": {
-                  "payroll": [
-                    "list_payroll_rows"
-                  ]
-                },
-                "proposed_skill_id": "sk_payroll_list_payroll_rows",
-                "skill_type": "reconcile",
-                "token_strategy": "skill_owner_secret"
-              }
+              "employee_ids": "TODO_AUTHOR",
+              "period": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_payroll_list_payroll_rows",
+              "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#4",
-            "title": "Đối chiếu file với dữ liệu hệ thống",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#4.1",
+            "title": "Đối chiếu file với dữ liệu hệ thống (4.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_list_payroll_rows"
+              "s04a_list_payroll_rows"
+            ],
+            "id": "s04b_read_rows",
+            "inputs": {
+              "ref": "${s04a_list_payroll_rows.rows_ref}"
+            },
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "ref_table_read",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#4.2",
+            "title": "Đối chiếu file với dữ liệu hệ thống (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_read_rows"
+            ],
+            "id": "s04c_compare",
+            "inputs": {
+              "right": "${s04b_read_rows.rows}"
+            },
+            "params": {
+              "compare_fields": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR",
+              "tolerance": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#4.3",
+            "title": "Đối chiếu file với dữ liệu hệ thống (4.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_compare"
             ],
             "id": "s05_report",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "report:xuất file kết quả"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_report_a1163528",
-                "skill_type": "report"
-              }
+              "filename": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "table_report_file",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5",
             "title": "Xuất file kết quả đánh dấu lỗi/trùng",

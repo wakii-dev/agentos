@@ -74,7 +74,7 @@ def download_from_s3(key: str, dest_path: str) -> str:
     s3 = _client()
     # boto3 current API: download_file(Bucket, Key, Filename) — positional.
     s3.download_file(bucket, key, str(dest))
-    logger.info("Downloaded s3://%s/%s -> %s", bucket, key, dest)
+    logger.info("Downloaded object %s from the platform store", _key_digest(key))
     return str(dest)
 
 
@@ -128,8 +128,16 @@ def download_bytes_from_s3(key: str, *, max_bytes: int = DOWNLOAD_BYTES_MAX) -> 
         )
     if not body:
         raise FileNotFoundError(f"s3://{bucket}/{key} is empty")
-    logger.info("Read s3://%s/%s (%d bytes)", bucket, key, len(body))
+    logger.info("Read object %s (%d bytes)", _key_digest(key), len(body))
     return bytes(body)
+
+
+def _key_digest(key: str) -> str:
+    """A short, stable digest of an object key for the read-path log (S2b P3): a key can
+    carry a person's id (``…/NV-0001/…``), so the reader never logs it in clear."""
+    import hashlib
+
+    return "sha256:" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
 def _close_body(body) -> None:

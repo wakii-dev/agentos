@@ -74,6 +74,7 @@ class LibDef:
     tools: tuple = ()
     outputs: tuple = ()
     output_types: tuple = ()
+    inputs: tuple = ()  # ((name, type, source), …) of the spec inputs (S2b)
 
 
 def _snake(text: str) -> str:
@@ -117,17 +118,17 @@ def load_library(lib_dir: Path) -> list[LibDef]:
         for entry in pack.get("skills") or []:
             if entry.get("status", "published") != "published":
                 continue
-            answers = entry_keys(entry)
+            answers, spec = entry_keys(entry), entry.get("spec") or {}
             required = tuple(sorted(str(p["name"]) for p in entry.get("parameters") or []
                                     if p.get("required") and "default" not in p))
             out += [LibDef(entry["skill_id"], entry["version"], keys,
                            str(entry.get("credential") or "none"), required,
                            str(pack["pack_id"]), str(entry.get("mcp_server") or ""),
                            tuple(sorted(entry.get("tools") or ())),
-                           tuple(str(o.get("name")) for o in
-                                 (entry.get("spec") or {}).get("outputs") or []),
-                           tuple(str(o.get("type")) for o in
-                                 (entry.get("spec") or {}).get("outputs") or []))
+                           tuple(str(o.get("name")) for o in spec.get("outputs") or []),
+                           tuple(str(o.get("type")) for o in spec.get("outputs") or []),
+                           tuple((str(i.get("name")), str(i.get("type")), str(i.get("source")))
+                                 for i in spec.get("inputs") or []))
                     for keys in answers]
     return out
 
@@ -201,6 +202,7 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
     rec0 = {"wf": row["wf"], "tt": tt, "worker": row["worker"], "row_keys": keys,
             "mcp": sorted(binding), "type": row["type"]}
     if kind in (APPROVAL, HUMAN):
+        PARTS.forget_ref(wf_ctx)  # a person step between: no ref flows past it (S2b)
         base = {"title": row["skill"], "depends_on": [prev] if prev else [],
                 "source_ref": f"{src}#{tt}"}
         step = {**base, "id": f"s{tt:02d}_{'approval' if kind == APPROVAL else 'human_task'}",
@@ -235,6 +237,7 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
                                         PARTS.suffix(special, flow))
             rec.update(ref=None if d is None else f"{d.skill_id}@{d.version}", servers=servers)
             PARTS.fill(step, special, flow, wf_ctx)
+            PARTS.after_step(step, d, flow, wf_ctx)
         out.append((step, rec))
         prev = step["id"]
     return out

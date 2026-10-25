@@ -1,12 +1,14 @@
 {
   "pack_id": "library-text",
-  "pack_version": "1.0.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): text work through the ONE LLM path.",
     "extract → operations/extract.py (redaction fail-closed, quote-grounded fields, token caps, ai_invocations);",
     "llm_generate → ai/gateway.complete_text (redaction before the model, cost guard, audit). A trial never calls a model.",
-    "Contract cases: packs/trials/library-text.json · test: services/tests/test_dwf_s1_library_generic.py."
+    "Contract cases: packs/trials/library-text.json · test: services/tests/test_dwf_s1_library_generic.py.",
+    "1.1.0 (factory S2a): document_ocr_fields — fields of a scanned/text document (the extract op: redaction fail-closed, quote-grounded) with a DETERMINISTIC per-field confidence; a required field below 0.95 routes the document to a person (review.route = human, spec R-8). The threshold is part of the definition (a usage cannot lower it). Contract case: packs/trials/library-text.json.",
+    "1.2.0 (factory S2b): document_text_extract — attachment refs (PDF / image / Word) → one text document with page/region anchors: text layer first, the KB OCR path (vision tier, self-hosted only) for pages without one; feeds document_ocr_fields (redaction fail-closed + the 0.95 per-field threshold). Contract case: packs/trials/library-text.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -148,6 +150,153 @@
             "narrative:soạn phản hồi cho",
             "narrative:tóm tắt yêu cầu"
           ]
+        }
+      }
+    },
+    {
+      "skill_id": "document_ocr_fields",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "fields",
+          "description": "Danh sách trường cần trích: {name, type, instruction} (do lượt dùng khai)",
+          "required": true
+        },
+        {
+          "name": "required_fields",
+          "description": "Tên các trường bắt buộc (phải là tên trong fields)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "document_ocr_fields",
+        "name": "Đọc trường chứng từ, chuyển người khi chưa chắc",
+        "skill_type": "extractor",
+        "mission": "Trích các trường lượt dùng khai từ chứng từ (văn bản đã nhận dạng); mỗi trường có độ tin cậy tất định (có câu trích nguyên văn = 1, trống/không kiểm được = 0); trường bắt buộc dưới 0.95 ⇒ chuyển người (không đoán, không tự điền).",
+        "inputs": [
+          {
+            "name": "document",
+            "type": "document",
+            "source": "skill",
+            "required": true,
+            "description": "Chứng từ (văn bản đã nhận dạng / nội dung tệp)"
+          },
+          {
+            "name": "fields",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Trường cần trích (do lượt dùng khai)"
+          },
+          {
+            "name": "required_fields",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Trường bắt buộc (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "extraction",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "read_fields",
+            "kind": "extract",
+            "input_ref": "document",
+            "description": "Trích trường có căn cứ; trường bắt buộc dưới ngưỡng tin cậy ⇒ review.route = human.",
+            "params": {
+              "fields": "${fields}",
+              "review": {
+                "min_confidence": 0.95,
+                "required": "${required_fields}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "grounded_values",
+            "kind": "invariant",
+            "expect": "Mọi giá trị khác null có câu trích nguyên văn trong chứng từ; trường bắt buộc trống hoặc không kiểm được ⇒ review.route = human."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "extractor:ocr chứng từ"
+        }
+      }
+    },
+    {
+      "skill_id": "document_text_extract",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "max_files",
+          "description": "Số tệp đính kèm tối đa",
+          "required": false,
+          "default": 10
+        }
+      ],
+      "spec": {
+        "skill_id": "document_text_extract",
+        "name": "Đọc chữ từ tệp đính kèm (PDF/ảnh)",
+        "skill_type": "fetch",
+        "mission": "Đọc chữ của các tệp đính kèm (PDF, ảnh chụp chứng từ, Word) mà hệ thống trả về dưới dạng tham chiếu tệp: lấy lớp chữ có sẵn, trang không có chữ thì OCR qua tier vision tự host; giữ mốc trang/vùng cho từng đoạn. Không trích trường, không đoán — bước trích trường phía sau kiểm từng giá trị và chuyển người khi chưa chắc.",
+        "inputs": [
+          {
+            "name": "attachments",
+            "type": "array",
+            "source": "skill",
+            "required": true,
+            "description": "Tệp đính kèm: [{ref, mime}] hoặc danh sách tham chiếu tệp"
+          },
+          {
+            "name": "max_files",
+            "type": "integer",
+            "source": "const",
+            "required": false,
+            "description": "Số tệp tối đa",
+            "default": 10
+          }
+        ],
+        "outputs": [
+          {
+            "name": "document",
+            "type": "document"
+          }
+        ],
+        "operations": [
+          {
+            "id": "read_text",
+            "kind": "read_ref",
+            "input_ref": "attachments",
+            "description": "Lớp chữ trước, OCR (đường OCR của KB, tier vision tự host) cho trang không có chữ; mốc <!-- attachment/page --> + anchors.",
+            "params": {
+              "content_kind": "document",
+              "max_files": "${max_files}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "page_anchors",
+            "kind": "invariant",
+            "expect": "Mỗi trang của mỗi tệp có một anchor {attachment, page, start, end, source}; OCR chỉ chạy trên tier vision tự host."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "extractor:đọc chữ từ tệp đính kèm"
         }
       }
     }

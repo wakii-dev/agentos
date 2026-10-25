@@ -22,6 +22,10 @@ the config tables only (rules §3.2 — no use case, no team in code):
   list), it is an N-way comparison (S1e TD-1971): one per-key TOTALS comparison per
   consecutive pair of sources (``compare.multi_definition`` — sources of different grain
   only agree on per-key sums) folded into one table by ``compare.union_definition``;
+* **comparison after a read** (S2a) — a comparison row (config ``compare.after_read_rows``)
+  OUTSIDE the leading read phase checks the workflow's OWN data (an upload, an extraction)
+  against one system: once its read is mapped (every part an MCP READ definition), the
+  comparison part (``compare.definition``) follows the read in the same row;
 * **duplicates** (S1e TD-1972) — a read row whose step condition carries a configured
   word ("double", "trùng") gets a duplicate-count part (``duplicates.definition``) after
   its table source;
@@ -33,7 +37,16 @@ the config tables only (rules §3.2 — no use case, no team in code):
   masterdata PL code and the label LIST of that conclusion, not a rule id;
 * **dispatch** (G-g) — a handoff part with no named target routes through a pack table
   "use case → workflow" generated from the template's use-case ids (config
-  ``dispatch``): a lookup part first, the handoff target bound to its result.
+  ``dispatch``): a lookup part first, the handoff target bound to its result;
+* **materialise a ref** (S2b) — an MCP READ part whose definition outputs an object-store
+  REF (config ``materialise.<kind>.refs``: ``rows_ref`` …, ``attachments`` …) followed by a
+  data part that needs that kind (a definition input of type ``table`` / ``document``) gets
+  the reader part in between (``materialise.<kind>.definition``), its input bound to the
+  ref; the consumer's single input of that kind (or ``materialise.consumer_inputs``) is
+  bound to the reader's output. The next part may sit in the next row;
+* **continuity** (S2b, OQ-S2a-2) — a comparison row whose step condition asks whether
+  date ranges are continuous (config ``continuity.condition_words``: "đứt quãng" …) gets
+  the interval-continuity part (``continuity.definition``) after its table source.
 """
 from __future__ import annotations
 
@@ -44,6 +57,9 @@ from dataclasses import dataclass, field
 TODO_AUTHOR = "TODO_AUTHOR"
 COMPARE, ROUTE, HANDBACK = "compare", "route", "handback"
 UNION, DUPLICATES, CONCLUSION = "union", "duplicates", "conclusion"
+MATERIALISE, CONTINUITY = "materialise", "continuity"
+DATA_SOURCES = ("skill", "user", "upload", "fetch")  # data inputs (S1c data_flow)
+OWN_DATA = "own_data"  # wf_ctx flag: the leading read phase is over (S2a)
 
 
 @dataclass(frozen=True)
@@ -181,6 +197,35 @@ def compare_row(flow: Flow, wf: str, rows: list[dict], keys_of) -> int | None:
     return int(phase[-1]["tt"]) if asks else None
 
 
+def _is_mcp_read(d) -> bool:
+    from _pack_from_template_source import CATALOG
+
+    server = getattr(d, "mcp_server", "") or ""
+    tools = getattr(d, "tools", ()) or ()
+    return bool(server and tools) and all(
+        CATALOG.TOOL_EFFECT.get((server, t)) == CATALOG.R for t in tools)
+
+
+def compares_after_read(flow: Flow, row: dict, wf_ctx: dict, parts: list) -> bool:
+    """S2a: does this comparison row (``compare.after_read_rows``), AFTER the leading read
+    phase (an earlier non-read row — :func:`note_own_data`), get the comparison part after
+    its read? Only when every part is a mapped MCP read — an unmapped read stays "cần
+    skill mới" (nothing to compare yet)."""
+    spec = flow.section(COMPARE)
+    if row["type"] not in set(spec.get("after_read_rows") or []):
+        return False
+    if not wf_ctx.get(OWN_DATA):  # still the leading read phase (the read-phase rule's)
+        return False
+    return bool(parts) and all(p[1] is not None and _is_mcp_read(p[1]) for p in parts)
+
+
+def note_own_data(flow: Flow, row: dict, wf_ctx: dict) -> None:
+    """A row that is not a read (``compare.read_types``) ends the leading read phase:
+    later comparison rows check the workflow's own data."""
+    if row["type"] not in set(flow.section(COMPARE).get("read_types") or []):
+        wf_ctx[OWN_DATA] = True
+
+
 def is_table_source(d, flow: Flow) -> bool:
     """A part whose definition outputs a table / list (a source a comparison can read)."""
     types = set(flow.section(COMPARE).get("source_output_types") or ("array", "table"))
@@ -194,6 +239,51 @@ def asks_duplicates(flow: Flow, row: dict) -> bool:
         return False
     condition = _norm((flow.wf_conditions.get(row["wf"]) or {}).get(int(row["tt"]), ""))
     return any(_norm(w) in condition for w in spec.get("condition_words") or [])
+
+
+def asks_continuity(flow: Flow, row: dict) -> bool:
+    """S2b: a comparison row whose Bước condition asks "continuous or broken?" (config)."""
+    spec = flow.section(CONTINUITY)
+    if not spec or row["type"] not in set(spec.get("row_types") or []):
+        return False
+    condition = _norm((flow.wf_conditions.get(row["wf"]) or {}).get(int(row["tt"]), ""))
+    return any(_norm(w) in condition for w in spec.get("condition_words") or [])
+
+
+# ── materialise a ref (S2b) ──────────────────────────────────────────────────
+
+
+def ref_output(d, flow: Flow) -> tuple[str, str] | None:
+    """``(kind, output name)`` when ``d`` is an MCP read whose output is a configured ref."""
+    if d is None or not _is_mcp_read(d):
+        return None
+    spec = flow.section(MATERIALISE)
+    for kind in ("table", "document"):
+        refs = list((spec.get(kind) or {}).get("refs") or [])
+        hit = next((o for o in getattr(d, "outputs", ()) or () if o in refs), None)
+        if hit:
+            return kind, hit
+    return None
+
+
+def data_inputs(d, family: str) -> list[str]:
+    """Names of ``d``'s DATA inputs (not parameters) whose declared type is ``family``."""
+    return [n for n, t, src in getattr(d, "inputs", ()) or ()
+            if t == family and src in DATA_SOURCES]
+
+
+def consumes(d, kind: str) -> bool:
+    """A non-MCP data part that takes a ``kind`` (table / document) input."""
+    return d is not None and not getattr(d, "mcp_server", "") and bool(data_inputs(d, kind))
+
+
+def consumer_input(d, kind: str, flow: Flow) -> str | None:
+    """The input of consumer ``d`` the reader's output binds to (single one, or config)."""
+    named = (flow.section(MATERIALISE).get("consumer_inputs") or {}).get(d.skill_id)
+    if named:
+        return named
+    names = data_inputs(d, kind)
+    return names[0] if len(names) == 1 else None
 
 
 def comparison_plan(sources: int, flow: Flow) -> list[tuple[str, str, int]]:
@@ -255,8 +345,10 @@ def route_binding(flow: Flow, route_step_id: str) -> str:
     return f"${{{route_step_id}.rows_mapped.0.{flow.section('dispatch')['value_column']}}}"
 
 
-__all__ = ["COMPARE", "CONCLUSION", "DUPLICATES", "conclusion_table", "conclusion_table_name", "Flow", "HANDBACK", "ROUTE", "TODO_AUTHOR", "UNION",
-           "asks_duplicates", "compare_row", "comparison_plan", "is_table_source",
+__all__ = ["COMPARE", "CONCLUSION", "CONTINUITY", "DUPLICATES", "MATERIALISE",
+           "asks_continuity", "consumer_input", "consumes", "data_inputs", "ref_output", "conclusion_table", "conclusion_table_name", "Flow", "HANDBACK", "ROUTE", "TODO_AUTHOR", "UNION",
+           "asks_duplicates", "compare_row", "compares_after_read", "note_own_data",
+           "comparison_plan", "is_table_source",
            "union_inputs",
            "handback_target", "is_attachment", "is_ticket_started", "order_parts",
            "produces_evidence", "route_binding", "route_table", "route_table_name",

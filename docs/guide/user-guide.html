@@ -2710,6 +2710,13 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Chọn chế độ ngôn ngữ trong danh sách, hoặc nhập số khoảng cách, rồi bấm <b>Lưu</b> trên dòng đó. Số ngoài khoảng cho phép bị chặn ngay dưới ô nhập, chưa lưu gì.</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Thay đổi có hiệu lực ở câu chat kế tiếp, không cần triển khai lại, và được ghi kiểm toán (<code>admin.intent_setting.set</code>, kèm giá trị trước/sau). Hai cấu hình này không có biến môi trường: chưa đặt thì dùng mặc định của hệ thống.</div>
+<h3 id="admin-settings-workflow-ocr">Ảnh OCR chứng từ</h3>
+<p>Panel <b>Ảnh OCR chứng từ</b> (cùng trang <code>/admin/settings</code>, quyền <code>admin_flags.manage</code>) đặt, cho từng chuỗi, <b>Số ngày giữ ảnh trang chứng từ đã OCR</b> (mặc định 30, từ 1 tới 365). Khi một quy trình đọc chứng từ dạng ảnh hoặc PDF scan (ví dụ giấy nghỉ ốm trên ticket SSC), hệ thống lưu tạm ảnh từng trang trong vùng dữ liệu của chuỗi để mô hình đọc chữ; việc dọn chạy hằng ngày xoá các ảnh quá số ngày này.</p>
+<ol>
+  <li>Chọn <b>Chuỗi (tenant)</b>. Cột <b>Nguồn</b> cho biết đang dùng <b>Mặc định</b> hay <b>Đã lưu trên Portal</b>.</li>
+  <li>Nhập số ngày rồi bấm <b>Lưu</b> trên dòng đó. Số ngoài khoảng cho phép bị chặn ngay dưới ô nhập, chưa lưu gì.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Thay đổi áp dụng từ lần dọn kế tiếp, không cần triển khai lại, và được ghi kiểm toán (<code>admin.workflow_ocr_setting.set</code>, kèm giá trị trước/sau). Mỗi lần đọc OCR và mỗi lần dọn đều ghi sự kiện kiểm toán <code>workflow.ocr</code> (chỉ số trang/số ảnh, không có nội dung chứng từ).</div>
 <h3 id="admin-settings-sso">Đăng nhập SSO</h3>
 <p>Panel <b>Đăng nhập SSO</b> nằm dưới phần cờ tính năng trên cùng trang (<code>/admin/settings</code>, quyền <code>admin_flags.manage</code>). Nó quyết định những nút “Đăng nhập …” hiện trên trang đăng nhập.</p>
 <ol class="steps">

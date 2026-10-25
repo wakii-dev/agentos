@@ -279,9 +279,31 @@ class CallOutcome:
     audit_ref: str | None
 
 
+#: Placeholder of the CALLER's tenant in a fixture ref (``minio://mock/tenants/{tenant}/mcp/
+#: <server>/…``): the platform reads a ref only under the run's tenant prefix (S2b).
+TENANT_PLACEHOLDER = "{tenant}"
+
+
+def render_tenant(value: Any, tenant: str | None) -> Any:
+    """``value`` with every ``{tenant}`` replaced by the caller's tenant (``X-AgentOS-Tenant``).
+
+    No tenant ⇒ unchanged: the placeholder stays, so a platform read of that ref fails
+    closed (never a guessed tenant)."""
+    if (not isinstance(tenant, str) or not tenant or "/" in tenant or "\\" in tenant
+            or tenant in {".", ".."}):
+        return value
+    if isinstance(value, str):
+        return value.replace(TENANT_PLACEHOLDER, tenant)
+    if isinstance(value, list):
+        return [render_tenant(v, tenant) for v in value]
+    if isinstance(value, dict):
+        return {k: render_tenant(v, tenant) for k, v in value.items()}
+    return value
+
+
 def run_call(
     state: MockState, server_key: str, tool_name: str, arguments: dict[str, Any], *,
-    idempotency_key: str | None,
+    idempotency_key: str | None, tenant: str | None = None,
 ) -> CallOutcome:
     """Validate → (write: maybe replay) → canned output → (write: ledger + audit_ref).
 
@@ -305,7 +327,8 @@ def run_call(
         replayed = state.replay(idempotency_key, tool=qualified)
         if replayed is not None:
             return CallOutcome(replayed, True, state.audit_ref_of(idempotency_key, qualified))
-    output = resolve_output(server_key, tool_name, arguments, mode=state.mode_of(qualified))
+    output = render_tenant(
+        resolve_output(server_key, tool_name, arguments, mode=state.mode_of(qualified)), tenant)
     state.record_call(server_key, tool_name)
     if not write:
         return CallOutcome(output, False, None)

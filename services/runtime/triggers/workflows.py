@@ -135,8 +135,27 @@ class CredentialExpiryWorkflow:
             retry_policy=RetryPolicy(maximum_attempts=1))
 
 
-TRIGGER_WORKFLOWS = [TicketPollWorkflow, CredentialExpiryWorkflow]
+#: ``triggers.daily_jobs.OCR_EXPIRY_ACTIVITY`` (factory S2b, asserted equal in tests).
+OCR_EXPIRY_ACTIVITY = "run_workflow_ocr_expiry_daily"
 
-__all__ = ["CredentialExpiryWorkflow", "HANDOFF_ACTIVITY", "MARK_ACTIVITY", "NON_RETRYABLE", "POLL_ACTIVITY",
+
+@workflow.defn(name="WorkflowOcrExpiryWorkflow")
+class WorkflowOcrExpiryWorkflow:
+    """One daily tick of the workflow OCR page-image expiry (``daily_jobs``), same shape as
+    :class:`CredentialExpiryWorkflow`: the DAY from ``workflow.now()``, one activity."""
+
+    @workflow.run
+    async def run(self) -> dict:
+        from zoneinfo import ZoneInfo
+
+        day = workflow.now().astimezone(ZoneInfo(JOB_TIME_ZONE)).date().isoformat()
+        return await workflow.execute_activity(
+            OCR_EXPIRY_ACTIVITY, day, start_to_close_timeout=timedelta(minutes=30),
+            retry_policy=RetryPolicy(maximum_attempts=1))
+
+
+TRIGGER_WORKFLOWS = [TicketPollWorkflow, CredentialExpiryWorkflow, WorkflowOcrExpiryWorkflow]
+
+__all__ = ["CredentialExpiryWorkflow", "WorkflowOcrExpiryWorkflow", "HANDOFF_ACTIVITY", "MARK_ACTIVITY", "NON_RETRYABLE", "POLL_ACTIVITY",
            "RUN_WORKFLOW", "TRIGGER_WORKFLOWS", "TicketPollWorkflow", "dispatch_spawned",
            "handoff_payload", "run_handoff_step"]
