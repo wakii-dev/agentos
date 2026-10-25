@@ -15,6 +15,7 @@ from typing import Any
 from temporalio.exceptions import ApplicationError
 
 from .map_step import MAP_COLLECT_KIND, MAP_KIND, collect as _map_collect
+from .map_step import run_map_item as _map_item_call  # H6 collect-mode children
 
 # R-09 / Lane F2 — REGISTRY-DRIVEN barrier classification.
 #
@@ -176,8 +177,9 @@ class FrontierSchedulerMixin:
                     s_vars = dict(snapshot)
                     s_out: dict[str, Any] = {}
                     scratch.append((s, s_vars, s_out))
-                    coros.append(
-                        self._execute_step(
+                    coros.append(  # H6: a collect-mode map child records its failure
+                        _map_item_call(
+                            self._execute_step,
                             s,
                             s_vars,
                             s_out,

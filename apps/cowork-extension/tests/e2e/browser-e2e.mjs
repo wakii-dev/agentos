@@ -67,6 +67,8 @@ const PASSWORD = "mat-khau-e2e-dev";
 const FILE_NAME = `${PREFIX}bang-ke.csv`;
 const FILE_BODY = "ma_hoa_don,so_tien\nHD-e2e-dev-1,1500000\n";
 const SESSION_COOKIE = "e2e_dev_portal_session";
+/** In the public page `capture_page` saves (H1); found again in the file on disk. */
+const CAPTURE_MARKER = "e2e-dev-capture-marker-19-luot-chia-se";
 
 const results = [];
 const record = (name, ok, detail = "") => {
@@ -108,6 +110,16 @@ function portal() {
         }
         res.end();
       });
+      return;
+    }
+
+    // A public page that also shows a sign-in box (as a social site does to a
+    // visitor): a capture-only replay must save it, not stop on the password field.
+    if (url.pathname === "/post") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<title>Bài viết công khai</title></head><body><p>${CAPTURE_MARKER}</p>
+<form><input name="password" type="password"></form></body></html>`);
       return;
     }
 
@@ -375,6 +387,33 @@ async function main() {
     record("mất phiên giữa replay ⇒ báo login_required (không bịa kết quả)",
            afterLogout?.status === "login_required",
            JSON.stringify(afterLogout));
+
+    // ── Scenario C — capture_page (spec cowork-sheet-row-enrich H1) ───────
+    // navigate + capture_page on a page with a password field: saved through
+    // the same download watcher, not stopped as login_required. After the
+    // lapsed-session check on purpose: that check must find ITS sign-in form,
+    // not this page's; `/post` is public, so the cleared cookies do not matter.
+    const capturedPage = page.waitForEvent("download", { timeout: 60_000 }).catch(() => null);
+    const saved = await worker.evaluate(
+      async ([id, plan]) => await globalThis.__coworkHarness.replayOn(id, plan),
+      [tabId, [step(1, "navigate", { url: `${base}/post` }),
+               step(2, "capture_page", { filename: `${PREFIX}post.html` })]]);
+    const pageFile = await capturedPage;
+    record("capture_page: trình duyệt tải tệp với ĐÚNG tên bước đặt (filename)",
+           pageFile?.suggestedFilename() === `${PREFIX}post.html`,
+           pageFile ? pageFile.suggestedFilename() : "(không có download)");
+    let savedHtml = null;
+    try {
+      savedHtml = await readFile(saved?.download?.path ?? "", "utf-8");
+    } catch {
+      savedHtml = null;
+    }
+    record("capture_page: trang có ô mật khẩu vẫn LƯU được (capture-only không dừng login)",
+           saved?.status === "success" && saved?.steps_run === 2, JSON.stringify(saved));
+    record("capture_page: tệp HTML trên đĩa chứa đúng nội dung trang (marker)",
+           typeof savedHtml === "string" && savedHtml.includes(CAPTURE_MARKER)
+           && saved?.download?.bytes === Buffer.byteLength(savedHtml),
+           `path=${saved?.download?.path} · ${savedHtml === null ? "KHÔNG đọc được" : `${savedHtml.length} ký tự`}`);
 
     // ── Record lane (spec cowork-recording-reliability T-4) ──────────────
     // After replay on purpose: the replay checks use "the active tab", and the

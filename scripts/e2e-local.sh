@@ -42,9 +42,15 @@
 #                invoked by the driver)                   replay, schedule + expired sessions, FPT
 #                                                         Chat stub (spec teach-recorded-workflow-e2e)
 #   teach_recorded_generic  same driver, --variant warehouse — a second domain (R-17)
+#   sheet_row_enrich scripts/e2e/sheet_row_enrich_e2e.py  Cowork: drop a sheet of links in chat →
+#                                                         plan → allow the site → each row's page
+#                                                         read in a real Chromium → updated copy
+#                                                         (3 REAL public links + 200 synthetic rows;
+#                                                         spec cowork-sheet-row-enrich, needs internet)
 #
 # `--quick` drops `teach`, `kb`, `kb_admin`, `kb_uat`, `intent_chat` (the real-model lanes) and the two
-# `teach_recorded*` lanes (each waits for a scheduled firing); everything else runs.
+# `teach_recorded*` lanes (each waits for a scheduled firing) and `sheet_row_enrich` (opens
+# real public pages on the internet); everything else runs.
 #
 # What this script adds over running the seven commands by hand:
 #   1. Pre-flight that FAILS LOUD instead of letting a lane report a cluster
@@ -125,7 +131,7 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic sheet_row_enrich"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding"
@@ -219,6 +225,11 @@ lane_teach_recorded_generic() {
   [ -z "$NODE_BIN" ] || PATH="$NODE_BIN:$PATH"
   "$PY" -u "$REPO_ROOT/scripts/e2e/teach_recorded_e2e.py" --variant warehouse
 }
+# One driver: the simulated Cowork host replays every row in a real Chromium (Python
+# Playwright; `E2E_CHROMIUM_EXECUTABLE` overrides the build) — no Portal half.
+lane_sheet_row_enrich() {
+  "$PY" -u "$REPO_ROOT/scripts/e2e/sheet_row_enrich_e2e.py"
+}
 # The driver first (catalog refresh + allow-list, then teach → run → golden on the mocks),
 # then the UI half. Both must pass; the UI half runs even when the driver failed so one
 # red does not hide the other, and the lane exits with the first non-zero code.
@@ -250,6 +261,7 @@ lane_desc() {
     mcp_onboarding) echo "Onboarding nhân sự mới: chat → MCP + Cowork + duyệt → golden (API + Playwright)" ;;
     teach_recorded) echo "Dạy quy trình có bước ghi: chạy thử, map 3 hồ sơ, lịch + phiên hết hạn, FPT Chat (API + Playwright)" ;;
     teach_recorded_generic) echo "Như teach_recorded, miền thứ hai (tồn kho ↔ sổ kho, R-17)" ;;
+    sheet_row_enrich) echo "Cowork: file link → kế hoạch → cho phép trang → đọc từng dòng (Chromium thật) → bản sao" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
     sso)        echo "Playwright · SSO công ty qua BFF (IdP giả lập idp-sim)" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;

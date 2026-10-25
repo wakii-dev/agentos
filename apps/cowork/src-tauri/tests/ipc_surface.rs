@@ -235,9 +235,11 @@ fn the_main_window_cannot_take_a_decision() {
     // A workflow approval, and (spec mcp-enablement R-13) the confirmation of a
     // form submit paused on this machine: both are decisions, both live only in
     // the host-owned window.
+    // And (spec cowork-sheet-row-enrich Q1) "may Cowork read this site?".
     let decisions = vec![
         allow_permission("approvals_decide_native"),
         allow_permission("write_confirm_decide_native"),
+        allow_permission("site_grant_decide_native"),
     ];
     for decision in &decisions {
         assert!(
@@ -249,6 +251,22 @@ fn the_main_window_cannot_take_a_decision() {
     // And the reverse: the decision window gets nothing else to play with.
     let approval_granted = app_permissions(&read_json("capabilities/approval.json"));
     assert_eq!(approval_granted, decisions);
+}
+
+#[test]
+fn the_main_window_may_take_a_site_grant_back_but_never_give_one() {
+    // Spec cowork-sheet-row-enrich R-5: listing and revoking only REDUCE what
+    // Cowork may do, so they live in "Máy này"; granting stays a decision.
+    let main_granted = app_permissions(&read_json("capabilities/main.json"));
+    for command in ["site_grants_list", "site_grant_revoke"] {
+        assert!(
+            main_granted.contains(&allow_permission(command)),
+            "{command}"
+        );
+        assert!(cowork::ipc::MAIN_WINDOW_COMMANDS.contains(&command));
+        assert!(!cowork::ipc::APPROVAL_WINDOW_COMMANDS.contains(&command));
+    }
+    assert!(!main_granted.contains(&allow_permission("site_grant_decide_native")));
 }
 
 #[test]

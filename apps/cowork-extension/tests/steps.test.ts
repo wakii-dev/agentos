@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  CAPTURE_DEFAULT_FILENAME,
   DEFAULT_STEP_TIMEOUT_SECONDS,
   LOGIN_PHASE_END,
   MAX_STEP_TIMEOUT_SECONDS,
@@ -11,6 +12,7 @@ import {
   SELECTOR_STRATEGIES,
   StepError,
   type Step,
+  isCaptureOnly,
   isNavigableUrl,
   parseSteps,
   replayStartIndex,
@@ -73,6 +75,13 @@ describe("the recorded-step format is the server's, not a second copy", () => {
     expect(source).toContain(`"result_field": {"type": "string", "pattern": "${RESULT_FIELD_PATTERN.source}"}`);
   });
 
+  it("knows capture_page and the bare filename rule the schema declares (H1)", () => {
+    expect(RECORDED_ACTIONS).toContain("capture_page");
+    expect(source).toContain(`"filename": {"type": "string", "minLength": 1, "maxLength": 200,`);
+    expect(source).toContain(`"pattern": "^(?!\\\\.)[^/\\\\\\\\]+$"`);
+    expect(CAPTURE_DEFAULT_FILENAME).toBe("page.html");
+  });
+
   it("names the login-phase marker the way the schema does", () => {
     expect(RECORDED_ACTIONS).toContain(LOGIN_PHASE_END);
     expect(source).toContain('"__login_phase_end"');
@@ -121,6 +130,14 @@ describe("parseSteps", () => {
     [[{ seq: 0, action: "read_text", result_field: "SoHD", selectors: [{ strategy: "css", value: "#x" }] }], "step_0_result_field"],
     [[{ seq: 0, action: "click", result_field: 7 }], "step_0_result_field"],
     [[{ seq: 0, action: "click", result_field: `a${"b".repeat(64)}` }], "step_0_result_field"],
+    // H1: `filename` is a bare name — RED when parseStep stops checking it.
+    [[{ seq: 0, action: "capture_page", filename: "" }], "step_0_filename"],
+    [[{ seq: 0, action: "capture_page", filename: "../page.html" }], "step_0_filename"],
+    [[{ seq: 0, action: "capture_page", filename: "a/page.html" }], "step_0_filename"],
+    [[{ seq: 0, action: "capture_page", filename: "a\\page.html" }], "step_0_filename"],
+    [[{ seq: 0, action: "capture_page", filename: ".page.html" }], "step_0_filename"],
+    [[{ seq: 0, action: "capture_page", filename: "x".repeat(201) }], "step_0_filename"],
+    [[{ seq: 0, action: "capture_page", filename: 7 }], "step_0_filename"],
   ])("refuses %j with a named reason", (raw, expected) => {
     expect(() => parseSteps(raw)).toThrowError(new StepError(expected as string).message);
   });
@@ -135,6 +152,14 @@ describe("parseSteps", () => {
       result_field: "so_hoa_don",
       selectors: [{ strategy: "css", value: "#so" }],
     });
+  });
+
+  it("keeps a capture_page step, with or without its filename, and needs no selector (H1)", () => {
+    expect(parseSteps([{ seq: 2, action: "capture_page" }])).toEqual([{ seq: 2, action: "capture_page" }]);
+    const named = "bài viết r5.html";
+    expect(parseSteps([{ seq: 2, action: "capture_page", filename: named }])[0].filename).toBe(named);
+    // 200 code points is the bound, as jsonschema counts them.
+    expect(parseSteps([{ seq: 0, action: "capture_page", filename: "😀".repeat(200) }])).toHaveLength(1);
   });
 
   it("caps a step's timeout so one step cannot hold a job forever", () => {
@@ -193,6 +218,24 @@ describe("the login phase is skipped, not replayed", () => {
 
   it("replays everything when there was no sign-in to skip", () => {
     expect(replayStartIndex([{ seq: 0, action: "click" }])).toBe(0);
+  });
+});
+
+describe("a capture-only recording (H1)", () => {
+  const nav: Step = { seq: 0, action: "navigate", url: "https://www.example.test/p/1" };
+  const cap: Step = { seq: 2, action: "capture_page" };
+
+  it.each<[string, Step[], boolean]>([
+    ["navigate + capture_page", [nav, cap], true],
+    ["navigate + wait + capture_page", [nav, { seq: 1, action: "wait" }, cap], true],
+    ["a sign-in before the marker does not count", [{ seq: 0, action: "input" }, { seq: 1, action: LOGIN_PHASE_END }, cap], true],
+    ["a click", [nav, { seq: 1, action: "click" }, cap], false],
+    ["a read-back", [nav, { seq: 1, action: "read_text" }, cap], false],
+    ["a download", [nav, { seq: 1, action: "download" }, cap], false],
+    ["nothing saved", [nav, { seq: 1, action: "wait" }], false],
+    ["nothing at all", [], false],
+  ])("%s ⇒ %s", (_name, steps, expected) => {
+    expect(isCaptureOnly(steps)).toBe(expected);
   });
 });
 

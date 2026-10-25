@@ -152,6 +152,53 @@ def tenant_origins(store: Any, connection: Any, *, tenant_id: str) -> list[str]:
     return sorted(origins)
 
 
+def read_grant_origins(store: Any, connection: Any, *, tenant_id: str,
+                       user_sub: str) -> list[str]:
+    """Origins the owner's machines may READ only because the owner granted them (H9).
+
+    The owner's live ``device_site_grants`` (:mod:`.site_grants`), minus what the
+    tenant catalog already allows for every job: an origin in both lists needs no
+    read-only marking. Sorted, so the signed pack is stable for the same grants.
+
+    These are valid for **read-effect jobs only** — they travel in the pack as
+    ``allowlist.read_origins``, apart from ``allowlist.origins``, never merged into it.
+    """
+    from . import site_grants as site_grants_module
+
+    catalog = set(tenant_origins(store, connection, tenant_id=tenant_id))
+    return [o for o in site_grants_module.read_origins_for(
+        store, connection, tenant_id=tenant_id, user_sub=user_sub) if o not in catalog]
+
+
+def republish_owner_packs(store: Any, connection: Any, *, tenant_id: str,
+                          user_sub: str) -> dict[str, int]:
+    """Re-sign the device pack of every active machine of ``user_sub``.
+
+    The same publisher, scope and inputs as the folder-grant route
+    (``routes_device_grants.replace_device_grants``): device scope, the machine's own
+    capabilities, the tenant catalog origins, and ``grants=None`` so the folders a
+    person picked are carried forward, never dropped. Returns ``{device_id:
+    policy_version}``; the packs reach the machines on their next ``hello``.
+    """
+    from . import active_devices_for
+
+    versions: dict[str, int] = {}
+    origins = tenant_origins(store, connection, tenant_id=tenant_id)
+    # An explicit list, never ``None``: a revoke must CLEAR the pack's read origins,
+    # and ``None`` would carry the revoked one forward (policy_pack.publish).
+    read = read_grant_origins(store, connection, tenant_id=tenant_id, user_sub=user_sub)
+    for device in active_devices_for(store, connection, tenant_id=tenant_id,
+                                     user_sub=user_sub, online_only=False):
+        device_id = device["device_id"]
+        pack = policy_module.publish(
+            store, connection, tenant_id=tenant_id,
+            scope_kind=policy_module.SCOPE_DEVICE, scope_ref=device_id,
+            capabilities=device.get("capabilities"), user_sub=device["user_sub"],
+            device_id=device_id, origins=origins, read_origins=read)
+        versions[device_id] = int(pack["policy_version"])
+    return versions
+
+
 def enrol_with_pairing(
     store: Any,
     connection: Any,
@@ -211,7 +258,9 @@ def enrol_with_pairing(
         scope_kind=policy_module.SCOPE_DEVICE, scope_ref=device_id,
         capabilities=device.get("capabilities"), user_sub=user_sub,
         device_id=device_id,
-        origins=tenant_origins(store, connection, tenant_id=tenant_id))
+        origins=tenant_origins(store, connection, tenant_id=tenant_id),
+        read_origins=read_grant_origins(store, connection, tenant_id=tenant_id,
+                                        user_sub=user_sub))
 
     logger.info("device enrolled via pairing device=%s pairing=%s", device_id,
                 pairing["pairing_id"])
@@ -232,6 +281,8 @@ __all__ = [
     "DeviceEnrolmentError",
     "enrol_proof_payload",
     "enrol_with_pairing",
+    "read_grant_origins",
+    "republish_owner_packs",
     "tenant_origins",
     "verify_enrol_proof",
 ]

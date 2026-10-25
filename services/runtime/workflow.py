@@ -50,6 +50,7 @@ with workflow.unsafe.imports_passed_through():
     from .specs.guard import (eval_guard as _shared_eval_guard, select_guard as _select_guard,
                               barrier_skip as _shared_barrier_skip)
     from .specs.run_terminal import DEGRADE_PATCH, terminal_run_status  # F-2 writer
+    from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
 
 logger = logging.getLogger("agentos.workflow")
 
@@ -2100,7 +2101,7 @@ class RunWorkflow(FrontierSchedulerMixin):
 
             await workflow.execute_activity(
                 "set_run_status",
-                args=[run_id, *terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH))],
+                args=[run_id, *map_terminal_status(terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH)), steps)],
                 start_to_close_timeout=timedelta(seconds=30),
             )
             return outputs

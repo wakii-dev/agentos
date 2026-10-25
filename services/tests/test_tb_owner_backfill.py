@@ -253,3 +253,20 @@ def test_placeholder_owner_name_passes_the_persona_naming_rule():
         assert _validate_display_name(name) == name
     assert backfill_mod.unassigned_worker_name("fptshop") != \
         backfill_mod.unassigned_worker_name("long_chau")
+
+
+def test_backfill_reads_tuple_rows_from_the_migrate_connection(converged):
+    """``migrate.py`` passes a plain psycopg connection (tuple rows); the backfill
+    once did ``dict(row)`` on those and crashed every deploy as soon as one published
+    ownerless workflow existed (2026-10-25, api init container ``migrate-db``)."""
+    from psycopg.rows import dict_row, tuple_row
+
+    conn = converged
+    _workflow(conn, "wf_tuple_rows", _T1, domain="", unit=None)
+    conn.row_factory = tuple_row
+    try:
+        summary = backfill_mod.backfill(conn)
+    finally:
+        conn.row_factory = dict_row
+    assert summary["total"] == 1
+    assert _owner_of(conn, "wf_tuple_rows")

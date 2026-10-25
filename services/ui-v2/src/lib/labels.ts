@@ -26,6 +26,9 @@ const RUN_STATUS: Record<string, StatusLabel> = {
   awaiting_login: { text: "Chờ đăng nhập", cls: "bg-status-warn-bg text-status-warn" },
   degraded: { text: "Dừng có lý do", cls: "bg-status-warn-bg text-status-warn" },
   succeeded: { text: "Hoàn thành", cls: "bg-status-ok-bg text-status-ok" },
+  // Xong việc nhưng có dòng chưa làm được (map `on_item_error=collect`) — cảnh
+  // báo, không phải lỗi: kết quả vẫn có, từng dòng lỗi có lý do.
+  partially_failed: { text: "Xong một phần", cls: "bg-status-warn-bg text-status-warn" },
   success: { text: "Hoàn thành", cls: "bg-status-ok-bg text-status-ok" },
   failed: { text: "Lỗi", cls: "bg-status-err-bg text-status-err" },
   cancelled: { text: "Đã hủy", cls: "bg-status-warn-bg text-status-warn" },

@@ -150,6 +150,15 @@ fn the_recorded_step_format_is_the_servers() {
             .map(|s| s.to_string())
             .collect::<Vec<_>>(),
     );
+    // H1 `capture_page`: the saved page's `filename` cap is the schema's, so a
+    // name the host accepts is one the server stores.
+    assert!(
+        schema.contains(&format!(
+            "\"filename\": {{\"type\": \"string\", \"minLength\": 1, \"maxLength\": {},",
+            cowork::jobs::capture::FILENAME_MAX_CHARS
+        )),
+        "RECORDED_STEP_SCHEMA.filename and jobs::capture::FILENAME_MAX_CHARS drifted"
+    );
     // And the extension works from the same list, not a third copy.
     let steps = read("apps/cowork-extension/src/steps.ts");
     assert_eq!(
@@ -196,6 +205,31 @@ fn the_extension_reads_the_payload_keys_the_host_forwards() {
     assert!(
         code_only(&worker).contains("message.stop_before_seq"),
         "replay.start must read stop_before_seq, or a confirmed submit runs unpaused"
+    );
+    // R-6 (spec cowork-sheet-row-enrich): the host forwards `tab` only as the
+    // one value both sides spell the same way; a mismatch would make every
+    // dedicated job `invalid_tab` in the extension.
+    assert!(
+        code_only(&worker).contains(&format!("message.{}", cowork::jobs::payload::TAB)),
+        "replay.start must read tab, or a 200-row run takes over the person's tab"
+    );
+    let host_input = read("apps/cowork-extension/src/host-input.ts");
+    assert!(
+        host_input.contains(&format!(
+            "export const DEDICATED_TAB = \"{}\";",
+            cowork::jobs::pace::DEDICATED_TAB
+        )),
+        "jobs::pace::DEDICATED_TAB and host-input.ts::DEDICATED_TAB drifted"
+    );
+    // `pace` is the host's own business (it spaces the jobs): never forwarded,
+    // so the extension must not look for it.
+    assert!(
+        !cowork::jobs::EXTENSION_PAYLOAD_KEYS.contains(&cowork::jobs::payload::PACE),
+        "the host must not forward pace"
+    );
+    assert!(
+        !code_only(&worker).contains("message.pace"),
+        "the extension must not read a key the host keeps"
     );
     // The inverse direction, which is the half that broke (AD-1): a key the
     // host does NOT forward must not be read either, or the extension silently

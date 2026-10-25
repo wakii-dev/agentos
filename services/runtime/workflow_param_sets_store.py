@@ -18,7 +18,9 @@ parameters).
 
 :func:`expand_maps_for_run` is the run-start seam (``load_workflow_def`` activity):
 it reads the active lists, expands every map (``map_step.expand_steps``) and emits
-the ``pending`` ``map_item`` events.
+the ``pending`` ``map_item`` events. A map fed by a run input column (``over.input``,
+spec ``cowork-sheet-row-enrich`` H6) reads its rows from the run's uploaded workbook
+instead (:func:`input_rows`); both are bounded by ``config_tunables.get_map_max_rows``.
 """
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ import secrets
 from typing import Any
 
 from . import map_step
-from .map_step import MapStepError
+from .map_step import ON_ITEM_ERROR_COLLECT, MapStepError
 
 PARAM_SET_PREFIX = "wps_"
 ROW_KEY_PREFIX = "wpr_"
@@ -277,6 +279,97 @@ def replace_rows(store: Any, *, tenant_id: str, workflow_id: str, step_id: str,
             "added": sorted(seen - prev_keys), "removed": sorted(prev_keys - seen)}
 
 
+def _input_ref(run_inputs: dict, name: str, mid: str) -> str:
+    """The object key a run input carries (one uploaded file), else fail loud."""
+    ref = (run_inputs or {}).get(name)
+    ref = ref[0] if isinstance(ref, list) and len(ref) == 1 else ref
+    if not isinstance(ref, str) or not ref.strip():
+        raise MapStepError(f"map {mid!r}: lượt chạy chưa có tệp cho đầu vào {name!r}",
+                           "map_input_missing")
+    return ref
+
+
+def _row_error(schema: dict, row: dict) -> str | None:
+    """Why ONE input row cannot run, as a reason code (``None`` = runnable): a link
+    that is not http(s), or a value the ONE parameter validator refuses."""
+    from urllib.parse import urlsplit
+
+    url = row["url"]
+    parts = urlsplit(url) if isinstance(url, str) else None
+    if parts is None or parts.scheme not in ("http", "https") or not parts.netloc:
+        return "invalid_url"
+    try:
+        validate_rows(schema, [row])
+    except ParamSetInvalid as exc:
+        return f"param_{exc.errors[0].get('reason') or 'invalid'}"
+    return None
+
+
+def input_rows(store: Any, *, tenant_id: str, step: dict, run_inputs: dict,
+               max_rows: int) -> dict:
+    """The rows of an input-fed map (``over = {input, column, key: sheet_row}``), shaped
+    like an active param set: one row per link cell of ``column`` in the run's uploaded
+    workbook (``sheet_profile.link_rows``: ``row_key = r<excel row>``), its URL bound to
+    the body recording's ONE ``iterate`` parameter. Fail-loud (:class:`MapStepError`)
+    on a missing / foreign file, an unreadable workbook, no link (``map_rows_empty``) or
+    more rows to run than ``max_rows`` (``map_rows_over_limit``). A row that cannot run
+    gets ``error`` in collect mode (one failed row, no machine job) and fails the
+    expansion otherwise. Only the rows the run names (``map_items.only_rows``) are kept;
+    with one shared sign-in, rows of one link read it once (``map_items.dedupe_rows``)."""
+    from pathlib import PurePosixPath
+
+    from services.infra.object_key_scope import ObjectKeyScopeError, require_tenant_scoped_key
+
+    from . import map_items, sheet_profile
+    from .specs.artifact_data import resolve_artifact_bytes
+
+    mid, cfg = step["id"], step.get("map") or {}
+    over = cfg.get("over") or {}
+    schema = iterate_schema(store, tenant_id=tenant_id, step=step)
+    if len(schema["params"]) != 1:
+        raise MapStepError(f"map {mid!r}: bản ghi của bước lặp cần đúng một tham số lặp để "
+                           f"nhận link (đang có {len(schema['params'])})",
+                           "map_input_param_ambiguous")
+    key = schema["params"][0]["key"]
+    ref = _input_ref(run_inputs, over["input"], mid)
+    try:
+        require_tenant_scoped_key(ref, tenant_id)
+    except ObjectKeyScopeError as exc:
+        raise MapStepError(f"map {mid!r}: tệp không thuộc tenant của lượt chạy ({exc})",
+                           "map_input_forbidden") from exc
+    body, _ = resolve_artifact_bytes(store, ref)
+    try:
+        links = sheet_profile.link_rows(body, PurePosixPath(ref).name, over["column"])
+    except ValueError as exc:
+        raise MapStepError(f"map {mid!r}: không đọc được bảng tính: {exc}",
+                           getattr(exc, "code", None) or "map_input_unreadable") from exc
+    links = map_items.only_rows(links, run_inputs, mid)
+    if not links:
+        raise MapStepError(f"map {mid!r}: cột «{over['column']}» không có link nào để chạy",
+                           "map_rows_empty")
+    if len(links) > max_rows:
+        raise MapStepError(f"map {mid!r}: tệp có {len(links)} dòng link, vượt giới hạn "
+                           f"{max_rows} dòng mỗi lượt chạy — hãy tách tệp",
+                           "map_rows_over_limit")
+    collect = cfg.get("on_item_error") == ON_ITEM_ERROR_COLLECT
+    login = cfg.get("login_policy") or map_step.LOGIN_SHARED
+    rows = []
+    for link in links:
+        row = {"row_key": link["row_key"], "label": f"Dòng {link['row_key'].lstrip('r')}",
+               "values": {key: link["url"]}, "url": link["url"]}
+        error = _row_error(schema, row)
+        if error and not collect:
+            raise MapStepError(f"map {mid!r}: {row['label']}: {error}", error)
+        rows.append({**row, "error": error} if error else row)
+    if login == map_step.LOGIN_SHARED:
+        rows = map_items.dedupe_rows(rows)
+    return {"param_set_id": None, "rows": rows, "login_policy": login}
+
+
+def _is_input_map(step: Any) -> bool:
+    return map_step.is_map_step(step) and "input" in ((step.get("map") or {}).get("over") or {})
+
+
 def expand_maps_for_run(store: Any, defn: dict, *, run_id: str | None = None) -> dict:
     """Run start: expand every map of ``defn`` from its ACTIVE list and stamp the
     default browser profile on every other machine step (R-20a, also for
@@ -290,44 +383,64 @@ def expand_maps_for_run(store: Any, defn: dict, *, run_id: str | None = None) ->
         return defn
     from temporalio.exceptions import ApplicationError
 
+    from services.api.config_tunables import get_map_breaker_consecutive, get_map_max_rows
+
     from .workflow_versions import runtime_load
 
     run_id = run_id or runtime_load.current_run_id()
     workflow_id = str(defn.get("id") or "")
     tenant_id = ""
+    max_rows = get_map_max_rows()
     try:
         if not run_id:
             raise MapStepError("a map step expands only inside a run (no run id)")
         with store._conn() as c:
-            row = store._fetchone(c, "SELECT tenant_id FROM runs WHERE run_id = %s", (run_id,))
-            tenant_id = str((dict(row) if row else {}).get("tenant_id") or "")
+            run_row = store._fetchone(c, "SELECT tenant_id, inputs_json FROM runs "
+                                         "WHERE run_id = %s", (run_id,))
+            run_row = dict(run_row) if run_row else {}
+            tenant_id = str(run_row.get("tenant_id") or "")
             if not tenant_id:
                 raise MapStepError(f"run {run_id!r} has no tenant — cannot read a parameter list")
             sets = active_for_steps(
                 store, c, tenant_id=tenant_id, workflow_id=workflow_id,
-                step_ids=[s["id"] for s in steps if map_step.is_map_step(s)])
+                step_ids=[s["id"] for s in steps
+                          if map_step.is_map_step(s) and not _is_input_map(s)])
             scope = profile_scope(store, c, tenant_id=tenant_id, workflow_id=workflow_id)
         for step in steps:  # MAP-7: rows against the body recording's CURRENT schema
-            if map_step.is_map_step(step) and sets.get(step["id"]):
+            if _is_input_map(step):
+                sets[step["id"]] = input_rows(
+                    store, tenant_id=tenant_id, step=step, max_rows=max_rows,
+                    run_inputs=_json_dict(run_row.get("inputs_json")))
+            elif map_step.is_map_step(step) and sets.get(step["id"]):
                 validate_rows(iterate_schema(store, tenant_id=tenant_id, step=step),
                               sets[step["id"]]["rows"])
         expanded, items = map_step.expand_steps(
-            steps, sets, tenant_id=tenant_id, workflow_id=workflow_id, profile_scope=scope)
+            steps, sets, tenant_id=tenant_id, workflow_id=workflow_id, profile_scope=scope,
+            max_rows=max_rows, breaker=get_map_breaker_consecutive())
     except MapStepError as exc:
-        raise ApplicationError(f"MAP_EXPANSION_FAILED: {exc}", type="MAP_EXPANSION_FAILED",
-                               non_retryable=True) from exc
+        raise ApplicationError(f"MAP_EXPANSION_FAILED: {exc}", *([exc.code] if exc.code else []),
+                               type="MAP_EXPANSION_FAILED", non_retryable=True) from exc
     except ParamSetInvalid as exc:  # a stale row fails BEFORE any child reaches a laptop
         raise ApplicationError(f"MAP_EXPANSION_FAILED: param_invalid: {exc}",
                                type="MAP_EXPANSION_FAILED", non_retryable=True) from exc
     for item in items:
-        map_step.publish_map_item(run_id=run_id, item=item, status="pending",
-                                  tenant_id=tenant_id)
+        map_step.publish_map_item(run_id=run_id, item=item,
+                                  status=item.get("status") or "pending", tenant_id=tenant_id)
     return {**defn, "steps": expanded}
+
+
+def _json_dict(value: Any) -> dict:
+    """``runs.inputs_json`` as a dict (psycopg returns JSONB parsed; text is decoded)."""
+    if isinstance(value, str):
+        import json
+
+        value = json.loads(value or "{}")
+    return value if isinstance(value, dict) else {}
 
 
 __all__ = [
     "ITERATE_MODE", "NotAMapStep", "PARAM_SET_PREFIX", "ParamSetInvalid", "ROW_KEY_PREFIX",
-    "active_for_steps", "adopt_row_keys", "expand_maps_for_run", "lineage_rows",
+    "active_for_steps", "adopt_row_keys", "expand_maps_for_run", "input_rows", "lineage_rows",
     "profile_scope", "get_active", "iterate_schema", "lock_key",
     "map_step_of",
     "mint_param_set_id", "mint_row_key", "replace_rows", "validate_rows",

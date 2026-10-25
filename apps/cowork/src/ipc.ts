@@ -32,6 +32,7 @@ import type { TeachScheduleSpec } from "./ui/scheduleSpec";
 export * from "./ipcAuth";
 export * from "./ipcWriteConfirm";
 export * from "./ipcTeachLive";
+export * from "./ipcChatAttach";
 
 /**
  * Mirror of `cowork::runtime::DeviceStatus` (snake_case over the IPC
@@ -122,8 +123,6 @@ export const UPDATE_EVENT = "cowork://update";
 export const DEVICE_EVENT = "cowork://device";
 /** Host → main window: a shift is waiting for a person ("cần đăng nhập …"). */
 export const NOTICE_EVENT = "cowork://notice";
-/** Host → main window: files the person dropped onto the window. */
-export const FILES_DROPPED_EVENT = "cowork://files-dropped";
 /** Host → main window: a `rai-cowork://record` request (`ipc_links.rs`). */
 export const RECORD_REQUEST_EVENT = "cowork://record-request";
 /** Host → main window: one more step recorded (name must match the Rust emit). */
@@ -158,6 +157,7 @@ export const IPC_COMMANDS = [
   "teach_start",
   "teach_attach",
   "teach_attach_sample",
+  "chat_attach",
   "teach_delete_sample",
   "teach_send",
   "teach_undo",
@@ -188,6 +188,10 @@ export const IPC_COMMANDS = [
   "write_confirms_list",
   "write_confirm_review",
   "write_confirm_decide_native",
+  "site_grant_review",
+  "site_grant_decide_native",
+  "site_grants_list",
+  "site_grant_revoke",
   "update_status",
   "update_install",
   "update_relaunch",
@@ -386,15 +390,6 @@ export async function onDeviceNotice(handler: (notice: DeviceNotice) => void): P
 /** Steps recorded so far, pushed by the host on every `record.event`. */
 export async function onRecordProgress(handler: (p: RecordProgress) => void): Promise<UnlistenFn> {
   return await listen<RecordProgress>(RECORD_PROGRESS_EVENT, (event) => handler(event.payload));
-}
-
-/** Files dropped onto the window; the host brokered them into tokens. */
-export async function onFilesDropped(handler: (files: OfferedFile[]) => void): Promise<UnlistenFn> {
-  return await listen<OfferedFile[] | { error: string }>(FILES_DROPPED_EVENT, (event) => {
-    // The host sends `{error}` when it refused the drop (too many files, a
-    // directory, an unreadable path); an empty list is the honest rendering.
-    handler(Array.isArray(event.payload) ? event.payload : []);
-  });
 }
 
 /** Sends one chat turn; frames arrive as [`STREAM_CHUNK_EVENT`] events. */

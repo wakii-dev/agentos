@@ -4,6 +4,7 @@ Extracted from app.py (P7a, mechanical behavior-preserving move).
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import asyncio
 from pathlib import Path
@@ -27,6 +28,13 @@ from ._upload_read import read_bounded
 logger = logging.getLogger("agentos.api.uploads")
 
 router = APIRouter(tags=["uploads"])
+
+#: What a chat attachment may be (spec cowork-sheet-row-enrich H8): a spreadsheet the
+#: turn reads rows from. Anything else is refused before a byte is stored.
+CHAT_ATTACHMENT_SUFFIXES = frozenset({".xlsx", ".xls", ".csv"})
+#: Same bound as ``ChatBody.conversation_id`` — a longer id could never be named by a
+#: ``/chat`` turn, so the record would be unreachable.
+MAX_CONVERSATION_ID_CHARS = 64
 
 
 class ObjectStoreWriteError(Exception):
@@ -106,12 +114,67 @@ def _bind_team_upload(
     store.update(session_id, **patch)
 
 
+def _object_store_unavailable(exc: Exception | str) -> HTTPException:
+    return HTTPException(
+        502,
+        {"error": "OBJECT_STORE_UNAVAILABLE",
+         "detail": "Không lưu được tệp lên kho lưu trữ — vui lòng thử tải lại. "
+                   f"({exc})"})
+
+
+async def _upload_chat_attachment(
+    file: UploadFile, *, safe_name: str, conversation_id: str, p: Principal,
+) -> dict:
+    """``conversation_id`` branch (H8): MinIO ONLY + an ownership record.
+
+    No local ``UPLOAD_DIR`` write — the attachment is read by a run (worker pod),
+    never by the API pod. Object storage NOT configured is the same 502 as a failed
+    write: a chat attachment without a durable object is a doomed reference. The
+    record is written only after the object exists, so a 502 leaves no row."""
+    from ..runtime import chat_attachments_store
+
+    if Path(safe_name).suffix.lower() not in CHAT_ATTACHMENT_SUFFIXES:
+        raise HTTPException(400, {"error": "SAMPLE_UNSUPPORTED_FORMAT"})
+    conversation_id = conversation_id.strip()
+    if not conversation_id or len(conversation_id) > MAX_CONVERSATION_ID_CHARS:
+        raise HTTPException(400, "invalid conversation_id")
+    tenant = tenant_of(p)  # fail-closed: no tenant ⇒ 403, nothing stored
+    content = await read_bounded(file, SAMPLE_MAX_FILE_SIZE)
+    sha256 = hashlib.sha256(content).hexdigest()
+    upload_id = f"up_{uuid4().hex[:16]}"
+    try:
+        key = _store_upload_to_object_store(
+            key_prefix=f"tenants/{tenant}/uploads/{upload_id}/", safe_name=safe_name,
+            content=content, content_type=file.content_type)
+    except ObjectStoreWriteError as exc:
+        raise _object_store_unavailable(exc) from exc
+    if key is None:
+        raise _object_store_unavailable("object storage is not configured")
+
+    def _record() -> str:
+        with _get_store()._conn() as conn:  # noqa: SLF001 — the canonical pooled door
+            return chat_attachments_store.create(
+                conn, tenant_id=tenant, user_sub=p.username,
+                conversation_id=conversation_id, object_key=key, filename=safe_name,
+                size_bytes=len(content), sha256=sha256)
+
+    attachment_id = await asyncio.to_thread(_record)
+    _get_store().audit(actor=p.username, event_type="upload.created",
+                       payload={"upload_id": upload_id, "name": safe_name,
+                                "size": len(content), "key": key,
+                                "attachment_id": attachment_id,
+                                "conversation_id": conversation_id})
+    return {"upload_id": upload_id, "filename": safe_name, "path": "", "key": key,
+            "size": len(content), "attachment_id": attachment_id}
+
+
 @router.post("/uploads")
 async def upload(
     file: UploadFile = File(...),
     session_id: str | None = Form(default=None),
     input_name: str | None = Form(default=None),
     content_kind: str | None = Form(default=None),
+    conversation_id: str | None = Form(default=None),
     p: Principal = Depends(require_permission("uploads.create")),
 ) -> dict:
     name = file.filename
@@ -120,6 +183,13 @@ async def upload(
     safe_name = Path(name).name
     if not safe_name or safe_name == ".." or safe_name.startswith("."):
         raise HTTPException(400, "invalid filename")
+    # ``isinstance``, not ``is not None``: a caller that invokes this endpoint as a plain
+    # function (``routes_v2_setup.v2_upload``) gets the ``Form(...)`` default object here.
+    if isinstance(conversation_id, str):
+        if session_id:
+            raise HTTPException(400, "conversation_id and session_id are exclusive")
+        return await _upload_chat_attachment(
+            file, safe_name=safe_name, conversation_id=conversation_id, p=p)
     if session_id and content_kind == "document" and input_name:
         if Path(safe_name).suffix.lower() not in {
             ".pdf", ".docx", ".html", ".htm", ".md", ".markdown",

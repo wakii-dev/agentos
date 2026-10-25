@@ -19,9 +19,16 @@
  * the approval the host verified is bound to ONE job, and resuming whatever
  * happens to be paused would submit a different job's form on it.
  */
-import { type CdpSession, activeTabId, attachTab } from "./cdp";
+import { type CdpSession, activeTabId, attachJobWindow, attachTab } from "./cdp";
 import { chromeDownloadWatcher } from "./downloads";
-import { type AccountCheck, readChecks, readParams, readStopBeforeSeq, readTestMode } from "./host-input";
+import {
+  type AccountCheck,
+  readChecks,
+  readParams,
+  readStopBeforeSeq,
+  readTab,
+  readTestMode,
+} from "./host-input";
 import { unboundCheck } from "./account-check";
 import { type FailureEvidence, captureFailure } from "./screenshot";
 import type { HostMessage } from "./native";
@@ -71,8 +78,10 @@ export type ReplayJobHost = {
 
 /**
  * `replay.start {steps, dynamic_params?, stop_before_seq?, checks?, test_mode?,
- * screenshot_on_failure?}`. With `test_mode` (spec teach-recorded-workflow-e2e
- * R-6) `stop_before_seq` is where the test ENDS, never a pause.
+ * screenshot_on_failure?, tab?}`. With `test_mode` (spec teach-recorded-workflow-e2e
+ * R-6) `stop_before_seq` is where the test ENDS, never a pause. With `tab:
+ * "dedicated"` (spec cowork-sheet-row-enrich R-6) the job runs in a window of its
+ * own, closed when the session is released; without it, in the active tab.
  */
 export async function startReplay(host: ReplayJobHost, message: HostMessage, id: string): Promise<void> {
   if (host.current()) {
@@ -99,6 +108,12 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
     host.send("replay.done", id, { status: "failed", reason: testMode === null ? "invalid_test_mode" : "invalid_checks" });
     return;
   }
+  const tab = readTab(message.tab);
+  if (tab === null) {
+    // Fail closed: an unreadable `tab` must not fall back to the person's tab.
+    host.send("replay.done", id, { status: "failed", reason: "invalid_tab" });
+    return;
+  }
   const unbound = unboundCheck(steps, checks);
   if (unbound !== null) {
     host.send("replay.done", id, { status: "failed", reason: `account_check_unbound:${unbound}` });
@@ -117,7 +132,7 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
 
   let session: CdpSession;
   try {
-    session = await attachTab(await activeTabId());
+    session = tab === undefined ? await attachTab(await activeTabId()) : await attachJobWindow();
   } catch (error) {
     host.send("replay.done", id, { status: "failed", reason: describe(error) });
     return;

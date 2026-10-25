@@ -46,15 +46,28 @@ describe("the navigates flag (C-2)", () => {
 
 const step = (action: Step["action"], extra: Partial<Step> = {}): Step => ({ seq: 0, action, ...extra });
 
-describe("classifyRecording (C-3)", () => {
+describe("classifyRecording (C-3, H2)", () => {
   it.each<[string, Step[], "read" | "write"]>([
-    ["download only", [step("navigate", { url: URL }), step("click"), step("download")], "read"],
+    // H2 (corrected): read ⇔ a download / read_text / capture_page, no
+    // input/select, no submit marker. Clicks, navigate, wait, hover allowed.
+    ["download only (a click on \"Tải về\")", [step("navigate", { url: URL }), step("click"), step("download")], "read"],
+    ["a read-back only ⇒ read (R-5)", [step("navigate", { url: URL }), step("read_text")], "read"],
+    ["a click + a read-back", [step("navigate", { url: URL }), step("click"), step("read_text")], "read"],
+    ["capture-only ⇒ read", [step("navigate", { url: URL }), step("wait"), step("capture_page")], "read"],
+    ["a click before capture_page", [step("navigate", { url: URL }), step("click"), step("capture_page")], "read"],
+    ["a read-back + a download", [step("navigate", { url: URL }), step("download"), step("read_text")], "read"],
+    ["hover + download", [step("navigate", { url: URL }), step("hover"), step("download")], "read"],
+    ["navigation only (nothing produced)", [step("navigate", { url: URL })], "write"],
+    ["clicks only (nothing produced)", [step("navigate", { url: URL }), step("click")], "write"],
+    ["an input + a read-back", [step("navigate", { url: URL }), step("input"), step("read_text")], "write"],
+    ["an input + capture_page", [step("navigate", { url: URL }), step("input"), step("capture_page")], "write"],
+    ["a select + a download", [step("navigate", { url: URL }), step("select"), step("download")], "write"],
+    ["a submit marker on a read step", [step("navigate", { url: URL }), step("read_text", { submits: true })], "write"],
     [
       "search box + submit-marked click + download",
       [step("navigate", { url: URL }), step("input"), step("click", { submits: true }), step("download")],
       "write",
     ],
-    ["a read-back", [step("navigate", { url: URL }), step("download"), step("read_text")], "write"],
     ["no download", [step("navigate", { url: URL }), step("input"), step("click")], "write"],
     [
       "a marker before the first field + download",
@@ -64,11 +77,6 @@ describe("classifyRecording (C-3)", () => {
     [
       "fields + an unmarked SPA \"Lưu\" button + a receipt download (ambiguous)",
       [step("navigate", { url: URL }), step("input"), step("click"), step("download")],
-      "write",
-    ],
-    [
-      "a filter field + an unmarked \"Xem\" + download (ambiguous ⇒ teacher flips)",
-      [step("navigate", { url: URL }), step("select"), step("click"), step("download")],
       "write",
     ],
     [
@@ -82,6 +90,7 @@ describe("classifyRecording (C-3)", () => {
       "read",
     ],
     ["a submitted field after the login marker + download", [step("__login_phase_end"), step("input"), step("click", { submits: true }), step("download")], "write"],
+    ["a login marker and nothing after it", [step("input"), step("__login_phase_end")], "write"],
     ["nothing at all", [], "write"],
   ])("%s", (_name, steps, expected) => {
     expect(classifyRecording(steps)).toBe(expected);

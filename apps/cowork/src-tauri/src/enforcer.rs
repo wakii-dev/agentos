@@ -11,7 +11,7 @@
 //! | … except a confirmable form submit (R-13: up to `max_level + 1`, and it ALWAYS pauses for a signed reference) | → [`Decision::Confirm`] |
 //! | a path outside every grant (or a symlink that escapes one) | `grant_miss` |
 //! | a write into a `read` grant | `grant_miss` |
-//! | a web origin or desktop app outside the allowlist | `allowlist_miss` |
+//! | a web origin or desktop app outside the allowlist (every replayed navigate; `read_origins` for read jobs only — `crate::web_scope`) | `allowlist_miss` |
 //! | a write/delete/send effect when `approval.write_effects = "deny"` | `write_denied` |
 //! | a **write** when it is `"grant"` | → [`Decision::Allow`] |
 //! | any other write/delete/send effect | → [`Decision::Ask`] |
@@ -43,6 +43,7 @@ use crate::contracts::{
     EdgeFrameEffect, EdgeJobKind, PolicyPack, PolicyPackGrant, PolicyPackGrantMode,
 };
 use crate::policy::{PolicyError, canonical_json};
+pub use crate::web_scope::origin_allowed;
 
 /// What the enforcer decided. `Ask` carries what the person will be shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +100,8 @@ pub struct JobRequest {
     pub write_confirm: bool,
     /// R-13: `payload.confirm` present but unreadable (always denied).
     pub confirm_invalid: bool,
+    /// H9: replayed navigates + read effect ([`crate::web_scope`]).
+    pub web: crate::web_scope::WebScope,
 }
 
 impl JobRequest {
@@ -114,6 +117,7 @@ impl JobRequest {
             app_id: None,
             write_confirm: false,
             confirm_invalid: false,
+            web: Default::default(),
         }
     }
 
@@ -182,7 +186,7 @@ fn decide_in_bounds(pack: &PolicyPack, request: &JobRequest) -> Decision {
                     reason: ALLOWLIST_MISS,
                 };
             };
-            if !origin_allowed(pack, origin) {
+            if !crate::web_scope::allowed(pack, origin, request) {
                 return Decision::Deny {
                     reason: ALLOWLIST_MISS,
                 };
@@ -252,19 +256,6 @@ fn decide_effect(request: &JobRequest, policy: WriteEffects, effect: EdgeFrameEf
             summary: summarise(request),
         },
     }
-}
-
-/// `true` when `origin` is on the pack's origin allowlist.
-///
-/// Exact, case-insensitive on scheme+host, port significant. No wildcard host:
-/// the schema's pattern forbids one, and a suffix match here would re-introduce
-/// it (`agentos.test.attacker.tld` must not match `agentos.test`).
-pub fn origin_allowed(pack: &PolicyPack, origin: &str) -> bool {
-    let candidate = origin.trim_end_matches('/').to_ascii_lowercase();
-    pack.allowlist
-        .origins
-        .iter()
-        .any(|allowed| allowed.as_str().trim_end_matches('/').to_ascii_lowercase() == candidate)
 }
 
 /// Resolves `path` and returns the grant that covers it, or why none does.

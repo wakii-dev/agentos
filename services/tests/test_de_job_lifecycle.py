@@ -75,7 +75,7 @@ def _dispatch(pg_store, run_id: str):
 
 # ── I-2: a dead run's work never reaches the laptop ─────────────────────────
 
-@pytest.mark.parametrize("ended", ["cancelled", "failed", "succeeded"])
+@pytest.mark.parametrize("ended", ["cancelled", "failed", "succeeded", "partially_failed"])
 def test_lease_skips_and_settles_a_job_whose_run_was_cancelled(pg_store, ended):
     seed_run(pg_store, run_id=f"run_dead_{ended}")
     device_id = seed_device(pg_store, user_sub=OWNER)

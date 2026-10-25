@@ -68,10 +68,13 @@ class _Plan:
 
 def test_the_union_has_exactly_the_documented_cards():
     # nine from the Golden-2 plan §2.3 + ``run_result`` (teach-recorded-workflow-e2e D-12)
+    # + ``work_plan`` (cowork-sheet-row-enrich H10) + the three O1 cards of the same spec's
+    # "Registry thẻ", appended LAST so no generated type is renamed.
     assert schema.CARD_KINDS == (
         "thinking", "citation", "clarify", "next_steps", "form", "confirm",
-        "run_status", "approval", "held", "run_result")
-    assert len(schema.chat_card_schema()["oneOf"]) == 10
+        "run_status", "approval", "held", "run_result", "work_plan",
+        "sheet_preview", "permission_request", "error_recovery")
+    assert len(schema.chat_card_schema()["oneOf"]) == 14
 
 
 def test_every_card_is_closed_so_a_client_can_detect_the_unknown():
@@ -331,3 +334,217 @@ def test_an_unknown_manager_source_is_not_trusted_into_the_card():
         "approver_role": "finance.approver", "created_at": "",
         "payload_json": {"manager": {"source": "guessed"}}})
     assert card["manager_source"] == "user_override"
+
+
+# ── work_plan + run_result rows (spec cowork-sheet-row-enrich H10) ────────────
+
+def _work_plan(**overrides) -> dict:
+    card = {
+        "card": "work_plan", "plan_id": "wpl_1",
+        "file": {"attachment_id": "att_00000000000000a1", "filename": "links.xlsx",
+                 "sheet": "Sheet1", "rows": 3, "link_column": "Link bài",
+                 "hosts": [{"host": "www.example.com", "count": 3}]},
+        "steps": [
+            {"step_key": "read_file", "text": "Em đọc file", "badge": "self",
+             "permission_level": "Q0"},
+            {"step_key": "read_pages", "text": "Mở từng link và đọc 3 số",
+             "badge": "permission", "permission_level": "Q1",
+             "origin": "https://www.example.com", "reader": "example-reader"},
+        ],
+        "readiness": {"ok": False, "missing": [
+            {"step_key": "read_pages", "text": "Cần anh chị cho phép đọc trang"}]},
+    }
+    card.update(overrides)
+    return card
+
+
+def _run_result(**overrides) -> dict:
+    card = {
+        "card": "run_result", "run_id": "run_1", "numbers": {"counts": {"ok": 2}},
+        "narrative": None, "narrative_status": "none", "artifacts": [],
+        "diff": [{"row_key": "r2", "label": "Bài 1", "field": "reactions", "old": 2300,
+                  "new": 2346, "approx": False, "note": "✅ Đã cập nhật"},
+                 {"row_key": "r4", "label": "Bài 3", "field": "shares", "old": "1,3K",
+                  "new": 1600, "approx": True, "note": "⚠ Số làm tròn"},
+                 {"row_key": "r3", "label": "Bài 2", "field": "shares", "old": None,
+                  "new": None, "approx": False, "note": "❌ Không đọc được"}],
+        "summary": {"ok": 1, "partial": 1, "failed": 1, "total": 3},
+    }
+    card.update(overrides)
+    return card
+
+
+def test_a_work_plan_card_validates_on_both_sides():
+    for card in (_work_plan(), _work_plan(plan_hash="sha256:1"),
+                 _work_plan(file={**_work_plan()["file"], "sheet": None,
+                                  "link_column": None})):
+        assert schema.validate_card(card) == card
+        _jsonschema_validate(card)
+
+
+def test_a_run_result_with_a_diff_and_a_summary_validates_on_both_sides():
+    card = _run_result()
+    assert schema.validate_card(card) == card
+    _jsonschema_validate(card)
+    # Both are OPTIONAL: an old run_result (no rows) is still a valid card.
+    old = _run_result()
+    del old["diff"], old["summary"]
+    schema.validate_card(old)
+    _jsonschema_validate(old)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("badge", "auto"), ("permission_level", "Q4"), ("permission_level", "q1"),
+])
+def test_a_work_plan_step_outside_the_vocabulary_is_refused(field, value):
+    jsonschema = pytest.importorskip("jsonschema")
+    card = _work_plan()
+    card["steps"][1][field] = value
+    with pytest.raises(schema.CardSchemaError):
+        schema.validate_card(card)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(instance=card, schema=schema.chat_card_schema())
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda c: c.update(steps=[]),
+    lambda c: c["readiness"].pop("missing"),
+    lambda c: c["file"].pop("hosts"),
+    lambda c: c["steps"][0].update(action="click"),
+    lambda c: c["file"].update(rows=-1),
+])
+def test_a_malformed_work_plan_fails_loud(mutate):
+    card = _work_plan()
+    mutate(card)
+    with pytest.raises(schema.CardSchemaError):
+        schema.validate_card(card)
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda c: c["diff"][0].pop("approx"),
+    lambda c: c["diff"][0].update(new="2346"),
+    lambda c: c["summary"].update(failed=-1),
+    lambda c: c["summary"].pop("total"),
+])
+def test_a_malformed_run_result_row_fails_loud(mutate):
+    card = _run_result()
+    mutate(card)
+    with pytest.raises(schema.CardSchemaError):
+        schema.validate_card(card)
+
+
+def test_partially_failed_is_a_terminal_phase():
+    """A run with ≥1 ok row and ≥1 failed row is FINISHED: the relay must end the turn
+    on it, not hold the stream open for a run nothing will move."""
+    assert "partially_failed" in schema.RUN_PHASES
+    assert "partially_failed" in schema.TERMINAL_RUN_PHASES
+    assert "partially_failed" not in schema.PARKED_RUN_PHASES
+    card = cards.run_status(run_id="r", workflow_id="w", phase="partially_failed")
+    assert card["phase"] == "partially_failed" and card["status_text"]
+    _jsonschema_validate(card)
+
+
+# ── sheet_preview · permission_request · error_recovery (cowork-sheet-row-enrich
+#    §Design "Registry thẻ") ─────────────────────────────────────────────────────
+
+def _sheet_preview(**overrides) -> dict:
+    card = {
+        "card": "sheet_preview", "attachment_id": "att_00000000000000a1",
+        "filename": "links.xlsx", "sheet": "Sheet1", "sheets": ["Sheet1", "Ghi chú"],
+        "row_count": 3,
+        "columns": [{"name": "STT", "kind": "number", "filled": 3},
+                    {"name": "Link bài", "kind": "url", "filled": 3},
+                    {"name": "Ngày", "kind": "date", "filled": 2},
+                    {"name": "Ghi chú", "kind": "empty", "filled": 0}],
+        "link_column": "Link bài",
+        "sample_rows": [["1", "https://posts.example.test/p/1", "01/10/2026", ""],
+                        ["2", "https://posts.example.test/p/2", "", ""]],
+    }
+    card.update(overrides)
+    return card
+
+
+def _permission_request(**overrides) -> dict:
+    card = {"card": "permission_request", "request_id": "prq_1", "level": "Q1",
+            "origin": "https://posts.example.test", "scope": "read",
+            "reason": "Để mở từng link trong file và đọc số liệu"}
+    card.update(overrides)
+    return card
+
+
+def _error_recovery(**overrides) -> dict:
+    card = {"card": "error_recovery", "run_id": "run_1", "title": "3 dòng chưa đọc được",
+            "reason_text": "Trang yêu cầu đăng nhập", "failed_rows": 3,
+            "actions": [{"id": "a1", "label": "Chạy lại các dòng lỗi", "kind": "retry_failed"},
+                        {"id": "a2", "label": "Mở trang để đăng nhập", "kind": "open_login"},
+                        {"id": "a3", "label": "Dạy lại bước này", "kind": "reteach"},
+                        {"id": "a4", "label": "Đóng", "kind": "dismiss"}]}
+    card.update(overrides)
+    return card
+
+
+def _without(card: dict, *keys: str) -> dict:
+    return {k: v for k, v in card.items() if k not in keys}
+
+
+@pytest.mark.parametrize("card", [
+    _sheet_preview(),
+    _sheet_preview(sheet=None, sheets=[], link_column=None, sample_rows=[]),
+    _sheet_preview(sample_rows=[["x"]] * schema.SHEET_PREVIEW_MAX_SAMPLE_ROWS),
+    _permission_request(),
+    _permission_request(level="Q2", scope="write", origin="http://intranet.example.test:8080"),
+    _error_recovery(),
+    # run_id / failed_rows are OPTIONAL: a recovery card can be about no run in particular.
+    _without(_error_recovery(), "run_id", "failed_rows"),
+], ids=["preview", "preview-csv-no-links", "preview-5-rows", "permission", "permission-q2",
+        "recovery", "recovery-minimal"])
+def test_the_o1_cards_validate_on_both_sides(card):
+    assert schema.validate_card(card) == card
+    _jsonschema_validate(card)
+
+
+@pytest.mark.parametrize("card", [
+    # sheet_preview
+    _sheet_preview(sample_rows=[["x"]] * (schema.SHEET_PREVIEW_MAX_SAMPLE_ROWS + 1)),
+    _sheet_preview(sample_rows=[[1, 2]]),
+    _sheet_preview(columns=[{"name": "A", "kind": "link", "filled": 1}]),
+    _sheet_preview(columns=[{"name": "A", "kind": "url", "filled": -1}]),
+    _sheet_preview(row_count=-1),
+    _without(_sheet_preview(), "link_column"),
+    _without(_sheet_preview(), "sheets"),
+    _sheet_preview(teach_session_id="t1"),
+    # permission_request
+    _permission_request(level="Q0"),
+    _permission_request(level="Q3"),
+    _permission_request(scope="admin"),
+    _permission_request(origin="https://posts.example.test/p/1"),
+    _permission_request(origin="ftp://posts.example.test"),
+    _without(_permission_request(), "reason"),
+    # error_recovery
+    _error_recovery(actions=[]),
+    _error_recovery(actions=[{"id": "a", "label": "Xoá", "kind": "delete_rows"}]),
+    _error_recovery(failed_rows=-1),
+    _error_recovery(failed_rows=True),
+    _without(_error_recovery(), "reason_text"),
+], ids=["preview-6-rows", "preview-number-cells", "preview-bad-kind", "preview-neg-filled",
+        "preview-neg-rows", "preview-no-link-column", "preview-no-sheets", "preview-extra",
+        "permission-q0", "permission-q3", "permission-bad-scope", "permission-path",
+        "permission-ftp", "permission-no-reason", "recovery-no-actions",
+        "recovery-bad-action", "recovery-neg-rows", "recovery-bool-rows",
+        "recovery-no-reason"])
+def test_a_malformed_o1_card_fails_loud_on_both_sides(card):
+    jsonschema = pytest.importorskip("jsonschema")
+    with pytest.raises(schema.CardSchemaError):
+        schema.validate_card(card)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(instance=card, schema=schema.chat_card_schema())
+
+
+def test_sheet_preview_column_kinds_are_the_sheet_profile_kinds():
+    """The preview renders what ``sheet_profile.profile_sheet`` measured — a kind the
+    profiler can emit and the card refuses would fail the turn on a real file."""
+    from services.runtime import sheet_profile
+
+    kinds = {sheet_profile._cell_kind(v) for v in (
+        None, "", "https://posts.example.test/p/1", 12, "1,5", "01/10/2026", "chữ", True)}
+    assert kinds == set(schema.SHEET_COLUMN_KINDS)

@@ -296,11 +296,13 @@ def _delegation_for(store: Any, conn: Any, job_role_id: str | None) -> int:
 def create_worker(store: Any, *, tenant_id: str, owner_sub: str, display_name: str,
                   job_role_id: str | None = None, org_unit_id: str | None = None,
                   visibility: str = "personal", workplace: str = "cluster",
-                  manager_sub: str | None = None) -> str:
+                  manager_sub: str | None = None, conn: Any = None) -> str:
     """Insert a worker, returning its id. Raises on validation / duplicate name.
 
     ``tenant_id`` is the caller's tenant and is REQUIRED — a blank one raises
-    :class:`RosterValidationError` instead of minting an untagged row (TD-1207)."""
+    :class:`RosterValidationError` instead of minting an untagged row (TD-1207).
+    ``conn`` = write inside the caller's transaction (``ensure_personal_worker`` holds
+    its lock there); ``None`` = a connection of its own, as before."""
     from ..tenant_stamp import TenantRequiredError, require_tenant
 
     try:
@@ -310,30 +312,91 @@ def create_worker(store: Any, *, tenant_id: str, owner_sub: str, display_name: s
     name = _check_display_name(display_name)
     _check_enum(visibility, VISIBILITIES, "visibility")
     _check_enum(workplace, WORKPLACES, "workplace")
+    if conn is None:
+        with store._conn() as c:  # noqa: SLF001
+            return _insert_worker(store, c, tenant_id, name, job_role_id, org_unit_id,
+                                  owner_sub, manager_sub, visibility, workplace)
+    return _insert_worker(store, conn, tenant_id, name, job_role_id, org_unit_id,
+                          owner_sub, manager_sub, visibility, workplace)
+
+
+def _insert_worker(store: Any, c: Any, tenant_id: str, name: str, job_role_id: str | None,
+                   org_unit_id: str | None, owner_sub: str, manager_sub: str | None,
+                   visibility: str, workplace: str) -> str:
+    """The INSERT half of :func:`create_worker` (arguments already validated)."""
     worker_id = new_worker_id()
-    with store._conn() as c:  # noqa: SLF001
-        if org_unit_id:
-            unit = store._fetchone(  # noqa: SLF001
-                c, "SELECT id FROM org_units WHERE id = %s AND tenant_id = %s",
-                (org_unit_id, tenant_id))
-            if not unit:
-                raise RosterValidationError(
-                    f"unknown org_unit_id {org_unit_id!r} for tenant {tenant_id!r}")
-        level = _delegation_for(store, c, job_role_id)
-        dup = store._fetchone(  # noqa: SLF001
-            c, "SELECT worker_id FROM workers WHERE LOWER(display_name) = LOWER(%s)",
-            (name,))
-        if dup:
-            raise RosterConflictError(f"display_name {name!r} is already taken")
-        store._exec(  # noqa: SLF001
-            c,
-            "INSERT INTO workers (worker_id, tenant_id, display_name, job_role_id, "
-            " org_unit_id, owner_sub, manager_sub, visibility, workplace, "
-            " delegation_level, status) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'active')",
-            (worker_id, tenant_id, name, job_role_id, org_unit_id, owner_sub,
-             manager_sub, visibility, workplace, level))
+    if org_unit_id:
+        unit = store._fetchone(  # noqa: SLF001
+            c, "SELECT id FROM org_units WHERE id = %s AND tenant_id = %s",
+            (org_unit_id, tenant_id))
+        if not unit:
+            raise RosterValidationError(
+                f"unknown org_unit_id {org_unit_id!r} for tenant {tenant_id!r}")
+    level = _delegation_for(store, c, job_role_id)
+    dup = store._fetchone(  # noqa: SLF001
+        c, "SELECT worker_id FROM workers WHERE LOWER(display_name) = LOWER(%s)",
+        (name,))
+    if dup:
+        raise RosterConflictError(f"display_name {name!r} is already taken")
+    store._exec(  # noqa: SLF001
+        c,
+        "INSERT INTO workers (worker_id, tenant_id, display_name, job_role_id, "
+        " org_unit_id, owner_sub, manager_sub, visibility, workplace, "
+        " delegation_level, status) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'active')",
+        (worker_id, tenant_id, name, job_role_id, org_unit_id, owner_sub,
+         manager_sub, visibility, workplace, level))
     return worker_id
+
+
+#: Advisory-lock namespace of :func:`ensure_personal_worker` (one person, one tenant).
+_PERSONAL_LOCK = "workers.personal_owner"
+
+_OLDEST_PERSONAL_SQL = (
+    "SELECT worker_id FROM workers WHERE tenant_id = %s AND owner_sub = %s "
+    "AND visibility = 'personal' AND status = 'active' "
+    "ORDER BY created_at, worker_id LIMIT 1")
+
+
+def ensure_personal_worker(store: Any, *, tenant_id: str, owner_sub: str, display_name: str,
+                           disambiguator: str) -> tuple[str, bool]:
+    """The person's own ACTIVE ``personal`` worker (oldest first), created when they have
+    none → ``(worker_id, created)``.
+
+    Idempotent under concurrency: lookup + insert run in ONE transaction behind a
+    ``pg_advisory_xact_lock`` on (tenant, owner) — the second of two simultaneous callers
+    waits, then finds the first one's row (there is no unique constraint on "one personal
+    worker per person": a person may make more by hand through ``POST /workers``). The
+    insert is :func:`create_worker` itself (same validation, delegation level, name rule).
+    ``display_name`` taken by another person ⇒ ``disambiguator`` is glued onto its last
+    word (``persona_name.disambiguate_persona_name``); still taken ⇒
+    :class:`RosterConflictError` (fail loud)."""
+    from ..tenant_stamp import TenantRequiredError, require_tenant
+    from .persona_name import PersonaNameError, disambiguate_persona_name
+
+    owner = (owner_sub or "").strip()
+    if not owner:
+        raise RosterValidationError("owner_sub must not be empty")
+    try:
+        tenant_id = require_tenant(tenant_id, what="ensure_personal_worker")
+    except TenantRequiredError as exc:
+        raise RosterValidationError(str(exc)) from exc
+    with store._conn() as c:  # noqa: SLF001
+        store._exec(c, "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",  # noqa: SLF001
+                    (f"{_PERSONAL_LOCK}:{tenant_id}:{owner}",))
+        row = store._fetchone(c, _OLDEST_PERSONAL_SQL, (tenant_id, owner))  # noqa: SLF001
+        if row:
+            return str(dict(row)["worker_id"]), False
+        try:
+            return create_worker(store, tenant_id=tenant_id, owner_sub=owner,
+                                 display_name=display_name, conn=c), True
+        except RosterConflictError:
+            try:
+                other = disambiguate_persona_name(display_name, disambiguator)
+            except PersonaNameError as exc:
+                raise RosterValidationError(str(exc)) from exc
+            return create_worker(store, tenant_id=tenant_id, owner_sub=owner,
+                                 display_name=other, conn=c), True
 
 
 #: Fields ``WorkerPatch`` may change. ``delegation_level`` is absent on purpose
@@ -416,6 +479,7 @@ __all__ = [
     "RosterConflictError", "RosterError", "RosterNotFoundError",
     "RosterValidationError", "STATUSES", "VISIBILITIES", "WORKPLACES",
     "archive_worker", "create_worker", "decode_cursor", "encode_cursor",
+    "ensure_personal_worker",
     "get_worker", "list_workers", "may_write", "new_worker_id", "patch_worker",
     "read_after_write", "transfer_worker", "_fetch_row_for_write",
 ]

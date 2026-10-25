@@ -13,17 +13,20 @@
  *   [`detectLogin`] looks for a password field, an OTP field or a sign-in URL
  *   after every navigation and before every interaction; when it finds one the
  *   outcome is `login_required` with the system's name, which the host turns
- *   into "Cần đăng nhập …" and a job the person can resume.
+ *   into "Cần đăng nhập …" and a job the person can resume. A "capture-only"
+ *   recording ([`isCaptureOnly`]) is exempt: it acts on nothing, and the server
+ *   checks the page it saved (spec cowork-sheet-row-enrich H1).
  * * **An action this build cannot replay faithfully is refused, not improvised.**
  *   `new_page` / `close_page` / `wait_manual` end the attempt with a named
  *   reason instead of a click somewhere unintended.
  * * **Nothing about the page leaves the machine — except what was recorded to.**
  *   The outcome carries a status, a local description of the file that was
- *   downloaded, or a reason — never a URL with a session token in it. The ONE
- *   kind of page content that does leave is the visible text of an element the
- *   person explicitly recorded as a `read_text` step (spec mcp-enablement R-8),
- *   returned as `result[result_field]`, capped at [`MAX_READ_TEXT_CHARS`]. The
- *   host uploads it through the job's presigned PUT; it is never logged here or
+ *   downloaded, or a reason — never a URL with a session token in it. Page
+ *   content leaves only where a step was recorded to send it: the visible text
+ *   of a `read_text` element (spec mcp-enablement R-8), returned as
+ *   `result[result_field]`, capped at [`MAX_READ_TEXT_CHARS`], and the HTML a
+ *   `capture_page` step saves as a download (`capture.ts`, H1). The host
+ *   uploads both through the job's presigned PUT; neither is logged here or
  *   there. The downloaded file's path goes to the **host on this machine**
  *   (which verifies and moves it); it is not part of what the host reports.
  *
@@ -33,6 +36,7 @@
  * person has decided. Both go through the one loop, [`runSteps`].
  */
 import { type CdpSession, CdpError, evaluate, sleep, waitForEvent } from "./cdp";
+import { capturePage } from "./capture";
 import type { CompletedDownload, DownloadWatcher } from "./downloads";
 import { readElementText, resolverSource } from "./locate";
 import { type PageActivity, waitActionable, watchPageActivity } from "./actionable";
@@ -42,6 +46,7 @@ import {
   type Selector,
   type Step,
   StepError,
+  isCaptureOnly,
   replayStartIndex,
   resolveValue,
   stepTimeoutMs,
@@ -119,6 +124,7 @@ export const REPLAYABLE_ACTIONS = [
   "wait",
   "download",
   "read_text",
+  "capture_page",
 ] as const;
 
 /** Most characters (code points) one `read_text` value may carry. */
@@ -209,6 +215,7 @@ async function runLoop(
   let result = from.result;
   let run = from.steps_run;
   let activity: PageActivity | undefined;
+  const checkLogin = !isCaptureOnly(options.steps);
 
   try {
     await session.send("Page.enable");
@@ -255,7 +262,7 @@ async function runLoop(
 
       // Before touching anything: is this still a signed-in session? Checked
       // per step rather than once, because a portal can expire mid-run.
-      const login = await detectLogin(session);
+      const login = checkLogin ? await detectLogin(session) : { required: false };
       if (login.required) {
         return { status: "login_required", system: login.system };
       }
@@ -285,12 +292,19 @@ async function runLoop(
           await sleep(stepTimeoutMs(step));
           break;
         }
-        case "download": {
+        case "download":
+        case "capture_page": {
           const watcher = options.downloads;
           if (!watcher) {
             return { status: "failed", reason: "download_watcher_missing" };
           }
-          const completed = await watcher.waitForCompleted(DOWNLOAD_TIMEOUT_MS);
+          // `capture_page` saves the page as a download first (H1); then both wait alike.
+          const completed = step.action === "capture_page"
+            ? await capturePage(session, step, watcher, DOWNLOAD_TIMEOUT_MS)
+            : await watcher.waitForCompleted(DOWNLOAD_TIMEOUT_MS);
+          if (completed && "refused" in completed) {
+            return { status: "failed", reason: completed.refused };
+          }
           if (!completed) {
             // Either nothing finished in the budget, or Chrome could not say
             // where the file is / how big it is. Both are a failed step: a

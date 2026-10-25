@@ -12,7 +12,7 @@ import { RunSummaryCard } from "@/components/runs/RunSummaryCard";
 import { useRunLive } from "@/components/runs/useRunLive";
 
 /** Trạng thái đã kết thúc (`RunStatus`): `awaiting_*` là ĐANG ĐỖ chờ người, không phải xong. */
-const TERMINAL = new Set(["succeeded", "failed", "degraded", "cancelled"]);
+const TERMINAL = new Set(["succeeded", "partially_failed", "failed", "degraded", "cancelled"]);
 
 export function RunResultPage() {
   const { id = "" } = useParams();

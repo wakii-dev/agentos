@@ -45,6 +45,10 @@ export type FakeChrome = {
   removed: number[];
   /** What `Page.captureScreenshot` answers as `data` (absent ⇒ `{}`). */
   screenshot?: string;
+  /** `windows.create` calls, with the window and tab ids they answered. */
+  windowsCreated: Array<{ props: Record<string, unknown>; windowId: number; tabId: number }>;
+  /** `windows.remove` window ids, in order. */
+  windowsRemoved: number[];
 };
 
 let nextTab = 100;
@@ -78,6 +82,8 @@ export function installFakeChrome(): FakeChrome {
     connects: 0,
     activeTab: 99,
     removed: [],
+    windowsCreated: [],
+    windowsRemoved: [],
     emit(tabId, method, params) {
       for (const listener of [...onEvent]) {
         listener({ tabId }, method, params);
@@ -119,6 +125,21 @@ export function installFakeChrome(): FakeChrome {
       },
     },
     windows: {
+      async create(props: Record<string, unknown>) {
+        const windowId = nextTab++;
+        const tabId = nextTab++;
+        fake.tabs.add(tabId);
+        fake.windowsCreated.push({ props, windowId, tabId });
+        return { id: windowId, tabs: [{ id: tabId, windowId }] };
+      },
+      async remove(id: number) {
+        fake.windowsRemoved.push(id);
+        for (const created of fake.windowsCreated) {
+          if (created.windowId === id) {
+            fake.tabs.delete(created.tabId);
+          }
+        }
+      },
       async update(id: number, props: { focused?: boolean }) {
         if (props.focused) {
           fake.focused.push(id);

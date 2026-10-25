@@ -37,7 +37,12 @@ use crate::contracts::{EdgeJob, EdgeJobResultRef, EdgeJobStatus};
 use crate::enforcer::{Decision, JobRequest};
 use crate::http::MAX_UPLOAD_BYTES;
 
+pub mod capture;
 pub mod form_result;
+pub mod notice;
+pub mod pace;
+
+pub use notice::{login_notice, record_login_notice};
 
 /// `degrade_reason` when the machine needs the person to sign in somewhere.
 pub const LOGIN_REQUIRED: &str = "login_required";
@@ -90,6 +95,12 @@ pub mod payload {
     /// `record.start` always records in a tab the extension opens (spec
     /// `cowork-recording-reliability` R-1). Set by the host, never by the server.
     pub const NEW_TAB: &str = "new_tab";
+    /// Where a replay runs: absent = the person's active tab, `"dedicated"` = a
+    /// window of its own (spec cowork-sheet-row-enrich R-6, [`super::pace`]).
+    pub const TAB: &str = "tab";
+    /// `{min_interval_ms, jitter_ms}`: spacing between replays to one origin
+    /// (R-6, [`super::pace`]). Read by this host only; never forwarded.
+    pub const PACE: &str = "pace";
 }
 
 /// Failures of the runner. Each maps to a `degrade_reason` or an `error`.
@@ -546,6 +557,7 @@ pub const RECORDED_ACTIONS: &[&str] = &[
     "hover",
     "__login_phase_end",
     "read_text",
+    "capture_page",
 ];
 
 /// Selector strategies a recorded step may use
@@ -632,6 +644,7 @@ pub fn validate_recorded_steps(
             None => return Err(JobError::Payload(format!("step_{index}_action"))),
         }
         form_result::check_read_text_step(index, object)?;
+        capture::check_filename(index, object)?;
         if let Some(selectors) = object.get("selectors") {
             let selectors = selectors
                 .as_array()
@@ -689,97 +702,6 @@ pub fn browser_request_body(job: &EdgeJob) -> serde_json::Map<String, serde_json
         }
     }
     body
-}
-
-/// The note when a RECORDING stops at a login page (no job, no step yet).
-pub fn record_login_notice(system: Option<&str>) -> String {
-    match system.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(name) => format!("Cần đăng nhập {name}"),
-        None => "Cần đăng nhập hệ thống".to_string(),
-    }
-}
-
-/// Suffix the server's compiler gives a device step (`<node>__device`,
-/// `services/runtime/ai/device_step.py`); the person knows the node, not the suffix.
-const DEVICE_STEP_SUFFIX: &str = "__device";
-
-/// Parameter names never echoed into a notice. The server already refuses
-/// credentials in `dynamic_params` (`param_invalid`); this is the second lock,
-/// because a notification is shown on screen and kept by the OS.
-const SECRET_PARAM_HINTS: &[&str] = &[
-    "pass",
-    "pwd",
-    "captcha",
-    "otp",
-    "token",
-    "secret",
-    "cookie",
-    "credential",
-];
-
-/// How many step parameters a notice names, and how long each value may be.
-const NOTICE_PARAMS_MAX: usize = 2;
-const NOTICE_VALUE_MAX_CHARS: usize = 40;
-
-/// The notification text when a job stops for a login (R-6):
-/// "Đăng nhập <portal> để chạy tiếp bước <step> (<param> <value>)".
-///
-/// The portal is the job's server-owned `origin` host, plus the name the page
-/// gave (`system`) when there is one; the step is the job's step id and its
-/// fixed parameters (e.g. `mst`), so a person running the same step for ten
-/// tax codes knows which one is waiting. Secret-looking keys are never named.
-pub fn login_notice(job: &EdgeJob, system: Option<&str>) -> String {
-    let host = job
-        .payload
-        .get(payload::ORIGIN)
-        .and_then(|v| v.as_str())
-        .and_then(|origin| Url::parse(origin).ok())
-        .and_then(|url| url.host_str().map(str::to_string));
-    let system = system.map(str::trim).filter(|s| !s.is_empty());
-    let target = match (system, host) {
-        (Some(name), Some(host)) if name != host => format!("{name} ({host})"),
-        (Some(name), _) => name.to_string(),
-        (None, Some(host)) => host,
-        (None, None) => "hệ thống".to_string(),
-    };
-    let raw_step = job.step_id.as_str();
-    let step = raw_step
-        .strip_suffix(DEVICE_STEP_SUFFIX)
-        .unwrap_or(raw_step);
-    let params = notice_params(job);
-    if params.is_empty() {
-        format!("Đăng nhập {target} để chạy tiếp bước {step}")
-    } else {
-        format!("Đăng nhập {target} để chạy tiếp bước {step} ({params})")
-    }
-}
-
-/// `mst 0101234567, ky 2026-09` — the job's scalar parameters a person may
-/// recognise, bounded, with secret-looking keys skipped.
-fn notice_params(job: &EdgeJob) -> String {
-    let Some(params) = job
-        .payload
-        .get(payload::DYNAMIC_PARAMS)
-        .and_then(|v| v.as_object())
-    else {
-        return String::new();
-    };
-    params
-        .iter()
-        .filter(|(key, _)| {
-            let key = key.to_ascii_lowercase();
-            key != "pin" && !SECRET_PARAM_HINTS.iter().any(|hint| key.contains(hint))
-        })
-        .filter_map(|(key, value)| {
-            let value = value.as_str()?.trim();
-            let clean = !value.is_empty()
-                && value.chars().count() <= NOTICE_VALUE_MAX_CHARS
-                && !value.chars().any(char::is_control);
-            clean.then(|| format!("{key} {value}"))
-        })
-        .take(NOTICE_PARAMS_MAX)
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 #[cfg(test)]

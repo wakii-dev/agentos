@@ -401,10 +401,13 @@ export interface paths {
          *     become a second way to start work without RBAC.
          *
          *     The turn is not a free-form prompt: `message.kind` selects the shape
-         *     (`text` | `chip` | `form` | `confirm`) and every one of them goes through
-         *     the SAME intent gateway as `/intent/route` — guard, redact, allowed
-         *     labels, kNN, plan, gate. `confirm` consumes a one-shot `plan_hash`
-         *     (TOCTOU-safe single UPDATE) and then dispatches the run.
+         *     (`text` | `chip` | `form` | `confirm` | `attachment`) and every one of them
+         *     goes through the SAME intent gateway as `/intent/route` — guard, redact,
+         *     allowed labels, kNN, plan, gate. `confirm` consumes a one-shot `plan_hash`
+         *     (TOCTOU-safe single UPDATE) and then dispatches the run. `attachment`
+         *     (spec cowork-sheet-row-enrich H8) names a file the caller uploaded to THIS
+         *     conversation (`POST /uploads` with `conversation_id`); ownership is checked
+         *     BEFORE any frame is sent.
          *
          *     The response is an **AI SDK UI message stream** (`text/event-stream`,
          *     header `x-vercel-ai-ui-message-stream: v1`, terminated by `[DONE]`).
@@ -756,6 +759,67 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/site-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The websites the caller lets their own machines read.
+         * @description Requires `devices.link`. The caller's OWN live grants (not revoked),
+         *     oldest first (spec cowork-sheet-row-enrich H9). A grant is per person,
+         *     never per machine: it reaches every active machine of the caller as
+         *     `allowlist.read_origins` of the signed policy pack, valid for read jobs
+         *     only.
+         */
+        get: operations["list_device_site_grants"];
+        put?: never;
+        /**
+         * Let the caller's machines read one website.
+         * @description Requires `devices.link`. `origin` is normalised to the browser origin
+         *     form (`scheme://host[:port]`, http/https only, host lower-cased + IDNA,
+         *     default port and a trailing `/` dropped); a path, query, fragment,
+         *     user-info or any other scheme is a `400`. Idempotent: the same site again
+         *     is `200` with `created: false` and re-signs nothing; a new grant is `201`,
+         *     re-signs the pack of every active machine of the caller
+         *     (`policy_versions`) and writes the audit row `device.site_grant.granted`.
+         *     More than 100 live grants is a `409`.
+         */
+        post: operations["create_device_site_grant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/site-grants/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a website read grant back.
+         * @description Requires `devices.link`. Soft revoke (`revoked_at` set; the row stays for
+         *     audit). Someone else's grant, an unknown or malformed id is a `404`.
+         *     Revoking twice is `200` with `changed: false` and re-signs nothing; a real
+         *     revoke re-signs the caller's packs (the origin leaves
+         *     `allowlist.read_origins`) and writes `device.site_grant.revoked`.
+         */
+        delete: operations["revoke_device_site_grant"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3669,6 +3733,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload one file (run input, intake sample, or a chat attachment).
+         * @description Requires `uploads.create`. Multipart. The file name is reduced to its
+         *     base name (`..`, empty and dot-prefixed names are a `400`) and the body is
+         *     read bounded (`413 FILE_TOO_LARGE` over the sample cap, 64 MiB).
+         *
+         *     Three branches, chosen by the form fields:
+         *     * **chat attachment** — `conversation_id` set (spec cowork-sheet-row-enrich
+         *       H8): `.xlsx` / `.xls` / `.csv` only (`400 SAMPLE_UNSUPPORTED_FORMAT`),
+         *       stored in the object store ONLY (`tenants/<tenant>/uploads/<upload_id>/<name>`,
+         *       no API-pod file; no object storage configured is the same `502` as a
+         *       failed write) and recorded as a chat attachment owned by the caller in
+         *       that conversation; the answer carries `attachment_id`, which the caller
+         *       then sends as `POST /chat` `{kind: "attachment", attachment_id}`.
+         *       `conversation_id` must be 1–64 characters (`400 invalid conversation_id`)
+         *       and cannot be combined with `session_id` (`400`).
+         *     * **intake document sample** — `session_id` + `content_kind: document` +
+         *       `input_name`: a source sample of the intake session.
+         *     * **plain upload** — anything else; with `session_id` the upload is also
+         *       bound to that team session under `input_name`.
+         *
+         *     Errors keep the legacy `{"detail": …}` shapes: `400` (string, or
+         *     `{"error": "SAMPLE_UNSUPPORTED_FORMAT"}`), `403 NO_TENANT`,
+         *     `413 FILE_TOO_LARGE`, `502 OBJECT_STORE_UNAVAILABLE` (nothing recorded).
+         */
+        post: operations["upload_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/setup/schedule/preview-dates": {
         parameters: {
             query?: never;
@@ -4332,6 +4437,22 @@ export interface components {
             items: components["schemas"]["CatalogEntry"][];
         };
         /**
+         * @description A file the caller attached to this conversation (`POST /uploads` with the
+         *     same `conversation_id`), plus the optional sentence saying what to do
+         *     with it (spec cowork-sheet-row-enrich H8). Not the caller's, another
+         *     conversation's, unknown or removed ⇒ `404 ATTACHMENT_NOT_FOUND` before
+         *     any frame. `routes_chat_gateway` / `ai/chat_attachment_turn.AttachmentMessage`.
+         */
+        ChatAttachmentMessage: {
+            attachment_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "attachment";
+            text?: string | null;
+        };
+        /**
          * @description A tap on a chip the server offered. `chip_id` is the intent LABEL the
          *     chip carried (`workflow:<id>`, `kb:<scope>`, …): round-trip-safe, and the
          *     gateway re-checks it against the caller's allowed set, so a tampered chip
@@ -4391,7 +4512,7 @@ export interface components {
         ChatTurnRequest: {
             /** @description Client-minted thread id used to stitch turns together. */
             conversation_id: string;
-            message: components["schemas"]["ChatTextMessage"] | components["schemas"]["ChatChipMessage"] | components["schemas"]["ChatFormMessage"] | components["schemas"]["ChatConfirmMessage"];
+            message: components["schemas"]["ChatTextMessage"] | components["schemas"]["ChatChipMessage"] | components["schemas"]["ChatFormMessage"] | components["schemas"]["ChatConfirmMessage"] | components["schemas"]["ChatAttachmentMessage"];
             /** @description Closed set; an unknown surface is a 422 (e.g. `cowork`). */
             surface: string;
             /** @description Omit on a first turn; the server mints `turn_<hex12>`. */
@@ -4581,6 +4702,13 @@ export interface components {
             /** @enum {string} */
             status?: "revoked";
         };
+        /**
+         * @description `{device_id: policy_version}` of every machine of the caller whose pack
+         *     was re-signed by this call; empty when nothing changed.
+         */
+        DevicePolicyVersions: {
+            [key: string]: number;
+        };
         DeviceRecordingAck: {
             recording_id: string;
             /**
@@ -4691,6 +4819,42 @@ export interface components {
                 version?: number | null;
             }[];
             teach_session_id: string;
+        };
+        /**
+         * @description One website a person lets their own machines READ (`device_site_grants`,
+         *     spec cowork-sheet-row-enrich H9; `routes_device_site_grants.GRANT_FIELDS`).
+         */
+        DeviceSiteGrant: {
+            grant_id: string;
+            /** Format: date-time */
+            granted_at: string;
+            /** @description Browser origin form — the same spelling the pack carries. */
+            origin: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+            /** @enum {string} */
+            scope: "read";
+        };
+        DeviceSiteGrantCreate: {
+            /** @description The website as typed or proposed; normalised server-side. */
+            origin: string;
+        };
+        DeviceSiteGrantCreated: {
+            /** @description Always `true` — the re-signed pack reaches a machine on its next `hello`. */
+            applies_on_reconnect: boolean;
+            created: boolean;
+            grant: components["schemas"]["DeviceSiteGrant"];
+            policy_versions: components["schemas"]["DevicePolicyVersions"];
+        };
+        DeviceSiteGrantList: {
+            items: components["schemas"]["DeviceSiteGrant"][];
+        };
+        DeviceSiteGrantRevoked: {
+            /** @description Always `true` — the re-signed pack reaches a machine on its next `hello`. */
+            applies_on_reconnect: boolean;
+            changed: boolean;
+            grant: components["schemas"]["DeviceSiteGrant"];
+            policy_versions: components["schemas"]["DevicePolicyVersions"];
         };
         /**
          * @description "Tự duyệt các lần sau" for one (workflow, step, user, machine)
@@ -5655,7 +5819,7 @@ export interface components {
             card: "run_status";
             degraded_reason: string | null;
             /** @enum {string} */
-            phase: "pending" | "running" | "awaiting_approval" | "awaiting_login" | "degraded" | "succeeded" | "failed" | "cancelled";
+            phase: "pending" | "running" | "awaiting_approval" | "awaiting_login" | "degraded" | "succeeded" | "partially_failed" | "failed" | "cancelled";
             run_id: string;
             status_text: string;
             step_id: string | null;
@@ -7527,10 +7691,13 @@ export interface components {
          *     treats a parked status as terminal reports a shift as over while it is
          *     still waiting, and one that treats it as running holds a progress
          *     spinner against a shift nothing will move. Terminal: `degraded`,
-         *     `succeeded`, `failed`, `cancelled`.
+         *     `succeeded`, `partially_failed`, `failed`, `cancelled`. `partially_failed`
+         *     (spec cowork-sheet-row-enrich H6): a collected map step finished with at
+         *     least one row ok and at least one row failed; each failed row carries its
+         *     reason.
          * @enum {string}
          */
-        RunStatus: "pending" | "running" | "awaiting_approval" | "awaiting_login" | "degraded" | "succeeded" | "failed" | "cancelled";
+        RunStatus: "pending" | "running" | "awaiting_approval" | "awaiting_login" | "degraded" | "succeeded" | "partially_failed" | "failed" | "cancelled";
         RunStep: {
             /** @description Set when the step ran on a user workstation. */
             device_id?: components["schemas"]["DeviceId"] | null;
@@ -7560,12 +7727,38 @@ export interface components {
             }[];
             /** Format: date-time */
             created_at: string;
+            /**
+             * @description Present only for a run that updated a COPY of the person's sheet row by row
+             *     (spec cowork-sheet-row-enrich H7/H10): one item per cell, `old → new`,
+             *     read from the report step's outputs — the same items the chat `run_result`
+             *     card carries. Bounded to the cells of the first 200 sheet rows (by
+             *     `row_key`); the downloaded copy holds every row.
+             */
+            diff?: components["schemas"]["RunSummaryDiffRow"][];
             /** @description Verified narrative; null unless `narrative_status = verified`. */
             narrative?: string | null;
             /** @enum {string} */
             narrative_status: "verified" | "held" | "none";
             numbers: components["schemas"]["RunSummaryNumbers"];
+            recovery?: components["schemas"]["RunSummaryRecovery"];
             run_id: components["schemas"]["RunId"];
+            summary?: components["schemas"]["RunSummaryRowCounts"];
+        };
+        /**
+         * @description One cell of the updated copy (H7 `update_cells_by_key`): `old` is what the cell
+         *     held (a number, or the text that was there), `new` the verified number written
+         *     (`null` = left as it was), `approx` = the page showed a rounded figure, `note`
+         *     the row's explanation in Vietnamese. Same shape as `run_result.diff[]`
+         *     (`contracts/schemas/chat-card.schema.json`).
+         */
+        RunSummaryDiffRow: {
+            approx: boolean;
+            field: string;
+            label: string;
+            new: number | null;
+            note: string;
+            old: number | string | null;
+            row_key: string;
         };
         /**
          * @description Deterministic numbers, generic over the process (no domain words in the
@@ -7583,6 +7776,41 @@ export interface components {
                 rows_before: number;
                 rule_id: string;
             }[];
+        };
+        /**
+         * @description Present only for a `partially_failed` / `failed` run that read pages with a reader
+         *     profile (spec cowork-sheet-row-enrich R-9): the `error_recovery` chat card the
+         *     chat run-end would have shown (`contracts/schemas/chat-card.schema.json`, same
+         *     shape, built by the same server builder), so a run that ended after the chat
+         *     relay still offers "Thử lại các dòng lỗi" (`retry_failed`, offered only when rows
+         *     failed; its `id` is the chip id the client posts back). Only runs with a summary
+         *     are served by `GET /runs/{id}/summary` — today that is `partially_failed`.
+         */
+        RunSummaryRecovery: {
+            actions: components["schemas"]["RunSummaryRecoveryAction"][];
+            /** @enum {string} */
+            card: "error_recovery";
+            failed_rows?: number;
+            reason_text: string;
+            run_id?: string;
+            title: string;
+        };
+        /** @description One way out of `RunSummaryRecovery` (`error_recovery.actions[]`). */
+        RunSummaryRecoveryAction: {
+            id: string;
+            /** @enum {string} */
+            kind: "retry_failed" | "open_login" | "reteach" | "dismiss";
+            label: string;
+        };
+        /**
+         * @description Rows of a row-by-row run by outcome (`run_result.summary`): read with every
+         *     number (`ok`), some numbers (`partial`), none (`failed`), out of `total`.
+         */
+        RunSummaryRowCounts: {
+            failed: number;
+            ok: number;
+            partial: number;
+            total: number;
         };
         SchedulePreview: {
             firings: {
@@ -8095,6 +8323,40 @@ export interface components {
             step_key: string;
             test_replay_id: string;
             verdict: components["schemas"]["DeviceTestReplayVerdict"];
+        };
+        /** @description `POST /uploads` form fields (`routes_uploads.upload`). */
+        UploadForm: {
+            /**
+             * @description Session binding kind (default `table`).
+             * @enum {string}
+             */
+            content_kind?: "table" | "document";
+            /** @description Chat attachment branch (H8): the `ChatTurnRequest.conversation_id` the file is attached to. Answer carries `attachment_id`. */
+            conversation_id?: string;
+            /** Format: binary */
+            file: string;
+            /** @description Binding name in the session (defaults to the file name). */
+            input_name?: string;
+            /** @description Team / intake session to bind the upload to. Exclusive with `conversation_id`. */
+            session_id?: string;
+        };
+        /**
+         * @description The stored file. `key` is the object-store key a run reads the file from
+         *     (null when object storage is not configured — plain branch only);
+         *     `path` is the API-pod file (empty for the chat-attachment and
+         *     document-sample branches). `attachment_id` is present ONLY on the
+         *     chat-attachment branch; `source_samples` / `source_sample_revision` only
+         *     on the intake document-sample branch.
+         */
+        UploadResult: {
+            attachment_id?: string;
+            filename: string;
+            key?: string | null;
+            path: string;
+            size: number;
+            source_sample_revision?: number;
+            source_samples?: Record<string, never>[];
+            upload_id: string;
         };
         /** @description Rolling 30-day usage, computed from shifts. */
         UsageStats: {
@@ -8660,6 +8922,7 @@ export type SchemaAuthProviders = components['schemas']['AuthProviders'];
 export type SchemaCatalogEntry = components['schemas']['CatalogEntry'];
 export type SchemaCatalogEntryKind = components['schemas']['CatalogEntryKind'];
 export type SchemaCatalogPage = components['schemas']['CatalogPage'];
+export type SchemaChatAttachmentMessage = components['schemas']['ChatAttachmentMessage'];
 export type SchemaChatChipMessage = components['schemas']['ChatChipMessage'];
 export type SchemaChatConfirmMessage = components['schemas']['ChatConfirmMessage'];
 export type SchemaChatFormMessage = components['schemas']['ChatFormMessage'];
@@ -8682,6 +8945,7 @@ export type SchemaDevicePage = components['schemas']['DevicePage'];
 export type SchemaDevicePairing = components['schemas']['DevicePairing'];
 export type SchemaDevicePairingCreate = components['schemas']['DevicePairingCreate'];
 export type SchemaDevicePatch = components['schemas']['DevicePatch'];
+export type SchemaDevicePolicyVersions = components['schemas']['DevicePolicyVersions'];
 export type SchemaDeviceRecordingAck = components['schemas']['DeviceRecordingAck'];
 export type SchemaDeviceRecordingCreate = components['schemas']['DeviceRecordingCreate'];
 export type SchemaDeviceRecordingEffect = components['schemas']['DeviceRecordingEffect'];
@@ -8690,6 +8954,11 @@ export type SchemaDeviceSessionProbe = components['schemas']['DeviceSessionProbe
 export type SchemaDeviceSessionProbeCreate = components['schemas']['DeviceSessionProbeCreate'];
 export type SchemaDeviceSessionProbeList = components['schemas']['DeviceSessionProbeList'];
 export type SchemaDeviceSessionRecordings = components['schemas']['DeviceSessionRecordings'];
+export type SchemaDeviceSiteGrant = components['schemas']['DeviceSiteGrant'];
+export type SchemaDeviceSiteGrantCreate = components['schemas']['DeviceSiteGrantCreate'];
+export type SchemaDeviceSiteGrantCreated = components['schemas']['DeviceSiteGrantCreated'];
+export type SchemaDeviceSiteGrantList = components['schemas']['DeviceSiteGrantList'];
+export type SchemaDeviceSiteGrantRevoked = components['schemas']['DeviceSiteGrantRevoked'];
 export type SchemaDeviceStandingApproval = components['schemas']['DeviceStandingApproval'];
 export type SchemaDeviceStandingApprovalList = components['schemas']['DeviceStandingApprovalList'];
 export type SchemaDeviceStandingApprovalRevoke = components['schemas']['DeviceStandingApprovalRevoke'];
@@ -8929,7 +9198,11 @@ export type SchemaRunStatus = components['schemas']['RunStatus'];
 export type SchemaRunStep = components['schemas']['RunStep'];
 export type SchemaRunStepStatus = components['schemas']['RunStepStatus'];
 export type SchemaRunSummary = components['schemas']['RunSummary'];
+export type SchemaRunSummaryDiffRow = components['schemas']['RunSummaryDiffRow'];
 export type SchemaRunSummaryNumbers = components['schemas']['RunSummaryNumbers'];
+export type SchemaRunSummaryRecovery = components['schemas']['RunSummaryRecovery'];
+export type SchemaRunSummaryRecoveryAction = components['schemas']['RunSummaryRecoveryAction'];
+export type SchemaRunSummaryRowCounts = components['schemas']['RunSummaryRowCounts'];
 export type SchemaSchedulePreview = components['schemas']['SchedulePreview'];
 export type SchemaSchedulePreviewRequest = components['schemas']['SchedulePreviewRequest'];
 export type SchemaSha256Hex = components['schemas']['Sha256Hex'];
@@ -8981,6 +9254,8 @@ export type SchemaTeachSessionPatched = components['schemas']['TeachSessionPatch
 export type SchemaTeachSessionSummary = components['schemas']['TeachSessionSummary'];
 export type SchemaTeachTeamProposal = components['schemas']['TeachTeamProposal'];
 export type SchemaTeachTestReplayPayload = components['schemas']['TeachTestReplayPayload'];
+export type SchemaUploadForm = components['schemas']['UploadForm'];
+export type SchemaUploadResult = components['schemas']['UploadResult'];
 export type SchemaUsageStats = components['schemas']['UsageStats'];
 export type SchemaVisibility = components['schemas']['Visibility'];
 export type SchemaWorker = components['schemas']['Worker'];
@@ -9584,7 +9859,24 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
+            /**
+             * @description Answered before any stream frame, as a canonical problem
+             *     (`application/problem+json`): `CHAT_CONFIRMATION_NOT_FOUND` (a
+             *     `confirm` turn whose plan is unknown) or `ATTACHMENT_NOT_FOUND`
+             *     (`type: /problems/attachment-not-found`, `reason:
+             *     attachment_not_found`) — the attachment is unknown, removed, someone
+             *     else's or in another conversation, ONE answer for all so a client
+             *     never learns that a file exists.
+             */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["KbProblem"];
+                };
+            };
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
         };
@@ -9956,6 +10248,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceSessionRecordings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    list_device_site_grants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The live grants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSiteGrantList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    create_device_site_grant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceSiteGrantCreate"];
+            };
+        };
+        responses: {
+            /** @description The site was already granted; nothing changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSiteGrantCreated"];
+                };
+            };
+            /** @description The site is granted and the caller's packs re-signed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSiteGrantCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    revoke_device_site_grant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The grant, revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSiteGrantRevoked"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -13825,6 +14202,60 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    upload_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["UploadForm"];
+            };
+        };
+        responses: {
+            /** @description The stored file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResult"];
+                };
+            };
+            /** @description Bad file name / format / `conversation_id`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The file exceeds the upload cap (`FILE_TOO_LARGE`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description The object store did not keep the file (`OBJECT_STORE_UNAVAILABLE`); nothing was recorded. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
         };
     };
     preview_schedule_dates: {

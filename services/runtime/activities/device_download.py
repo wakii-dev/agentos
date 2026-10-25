@@ -28,6 +28,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from ..ai.device_step import DEVICE_OBJECT_KEY_INPUT, device_fetch_ops
+from ..map_items import MAP_ROW_INPUT
 from ..operations.base import OperationError
 
 logger = logging.getLogger("agentos.runtime.activities.device_download")
@@ -99,10 +100,20 @@ def load_device_table(
     store: Any, object_key: str, *, filename: str | None = None,
     run_id: str | None = None, step_id: str | None = None,
     sheet: str | None = None, sheet_pattern: str | None = None,
+    page_reader: str | None = None, map_row: dict | None = None,
 ) -> Any:
-    """Read one machine download into a table. Never returns an empty one."""
+    """Read one machine download into a table. Never returns an empty one.
+
+    ``page_reader`` (a page-reader profile id, H4): the download is a captured page
+    (``capture_page``, HTML) read into its one-row table — checked BEFORE the sniff,
+    which refuses HTML for a table download. ``map_row`` = the skill child's
+    ``_map_row`` (row key + link) the frame carries as ``__row_key`` / ``__url``."""
     from ..specs.artifact_data import load_download_frame
 
+    if page_reader:
+        return load_download_frame(
+            store, minio_key=object_key, filename=filename or "page.html", run_id=run_id,
+            step_id=step_id, page_reader=page_reader, map_row=map_row)
     hint = filename if _informative(filename) else None
     if hint is None and not _informative(object_key):
         hint = f"{PurePosixPath(object_key).stem or 'download'}{sniff_suffix(_head(object_key), object_key)}"
@@ -147,7 +158,9 @@ def resolve_device_recording_fetch_data(
         fetch_data[op_id] = load_device_table(
             store, object_key, filename=params.get("filename"), run_id=run_id,
             step_id=op_id, sheet=params.get("sheet"),
-            sheet_pattern=params.get("sheet_pattern"))
+            sheet_pattern=params.get("sheet_pattern"), page_reader=params.get("page_reader"),
+            map_row=inputs.get(MAP_ROW_INPUT) if isinstance(inputs.get(MAP_ROW_INPUT), dict)
+            else None)
         logger.info("device download → table (run=%s step=%s op=%s)", run_id, task_id, op_id)
     out["fetch_data"] = fetch_data
     return out

@@ -246,7 +246,11 @@ def backfill(conn) -> dict[str, int]:
     summary = {"org_unit": 0, "domain": 0, "unassigned": 0, "total": 0}
     with conn.cursor() as cur:
         cur.execute(_UNOWNED_SQL, (HO_TENANT,))
-        rows = [dict(r) for r in cur.fetchall()]
+        # The migrate entry point hands a plain psycopg connection (tuple rows) while the
+        # store's connections use dict rows — read the columns by name either way.
+        names = [col.name for col in cur.description]
+        rows = [dict(r) if isinstance(r, dict) else dict(zip(names, r))
+                for r in cur.fetchall()]
         for row in rows:
             worker_id, how = resolve_owner(
                 cur, tenant_id=row["tenant_id"], domain=row["domain"],

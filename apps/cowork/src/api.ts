@@ -68,6 +68,12 @@ export type ChatMessage =
       readonly of_turn: string;
       readonly plan_hash: string;
       readonly decision: "approve" | "cancel";
+    }
+  | {
+      /** H8: a spreadsheet the host already uploaded into this conversation. */
+      readonly kind: "attachment";
+      readonly attachment_id: string;
+      readonly text?: string;
     };
 
 export interface ChatRequest {

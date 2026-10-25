@@ -90,6 +90,25 @@ export function readChecks(raw: unknown): AccountCheck[] | null {
 }
 
 /**
+ * The one `tab` value a `replay.start` may carry (spec cowork-sheet-row-enrich
+ * R-6): run in a window the extension opens for the job. Pinned against the
+ * host's `jobs::pace::DEDICATED_TAB` by `src-tauri/tests/native_bridge.rs`.
+ */
+export const DEDICATED_TAB = "dedicated";
+
+/**
+ * `tab`: `undefined` when absent (the person's active tab, as before),
+ * `"dedicated"` for its own window, `null` for anything else — refused rather
+ * than run in the person's tab, which is exactly what the host asked to avoid.
+ */
+export function readTab(raw: unknown): typeof DEDICATED_TAB | undefined | null {
+  if (raw === undefined) {
+    return undefined;
+  }
+  return raw === DEDICATED_TAB ? DEDICATED_TAB : null;
+}
+
+/**
  * `test_mode` (R-6): `false` when absent, the boolean when one, `null` for
  * anything else — a test run that cannot be told apart from a real one is
  * refused, never run as the real one (which may submit).
