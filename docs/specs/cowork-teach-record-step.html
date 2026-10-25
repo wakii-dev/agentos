@@ -65,6 +65,8 @@
     <table>
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-10-25</td><td>Initial draft. Cho phép user ghi (record) một bước <i>làm trên máy</i> ngay trong tab "Dạy việc" của Cowork, không cần mở Portal để lấy deep-link <code>rai-cowork://record</code>. <span class="gate">CHỜ <code>approve spec cowork-teach-record-step</code></span></td></tr>
+      <tr><td>2026-10-25</td><td><b>ĐÃ DUYỆT (B).</b> Đồng ý OQ-1 (đội = workflow nhiều bước do 1 worker) + OQ-2 (sửa bước vẫn thuộc Portal, ngoài scope). Implement R-1..R-5.</td></tr>
+      <tr><td>2026-10-26</td><td><b>+R-6</b> (phát hiện khi B test thật): phiên "Dạy việc" mất khi sang "Máy này" ghi rồi quay lại — <code>TeachPanel</code> unmount theo tab. Fix FE cùng nhánh: app giữ id phiên, mở lại khi quay tab. <i>(Hai vấn đề khác khi test — hỏi ngày run-time lúc chạy; cấp thư mục đọc-ghi trong Cowork — là gap kiến trúc, tách spec riêng, KHÔNG nhét nhánh này.)</i></td></tr>
     </table>
   </section>
 
@@ -133,6 +135,15 @@
             <li>Verify thủ công end-to-end trên server CI (xem §Verification).</li>
           </ul>
         </td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-6</td>
+        <td>Phiên "Dạy việc" đang mở KHÔNG mất khi người dùng sang "Máy này" ghi rồi quay lại (phát hiện khi test thật 2026-10-25).</td>
+        <td>
+          <ul>
+            <li><code>TeachPanel</code> báo <code>sessionId</code> hiện tại lên app (<code>onSessionChange</code>); app giữ id (ngoài vòng đời mount của panel).</li>
+            <li>Quay lại tab "Dạy việc" → app mở lại đúng phiên (<code>openTeach(id)</code>, nonce++ → hydrate từ <code>GET /teach/{id}</code>), không phải màn trống.</li>
+            <li>Không nhân bản state bền thành sidecar — app chỉ giữ <b>id</b> (ref), nội dung phiên vẫn hydrate từ server (INV-1 §3.4).</li>
+          </ul>
+        </td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -257,6 +268,10 @@
       <li><b>P3 (ghi nhận, không sửa):</b> testid nội suy <code>stepKey</code> vào DOM attr — an toàn theo charset <code>OPAQUE_ID</code>.</li>
     </ul>
     <p><b>Self-review (§8.6) tóm tắt:</b> harness-first ✅ (Orchestration, không "làm LLM đúng hơn"); architecture ✅ (không per-case, tái dùng canonical path); tests chạy thật ✅ (369 pass, vitest); tsc không net-new lỗi (baseline <code>ci</code> chứng minh cùng danh sách); cowork không có eslint gate; không đụng backend/host → không cần PG/migration.</p>
+
+    <h3>Pass 2 — 2026-10-26</h3>
+    <p><b>R-6 (giữ phiên qua chuyển tab)</b> sau khi B test thật: <code>TeachPanel</code> unmount theo tab nên state cục bộ mất khi sang "Máy này". Fix: <code>TeachPanel.onSessionChange</code> báo id lên app; <code>CoworkApp</code> giữ <code>teachSessionId</code> (ref) + effect theo <code>aside</code> → quay lại tab teach mở lại đúng phiên (<code>openTeach</code> nonce++ → hydrate server). Chỉ giữ <b>id</b>, không sidecar state bền (INV-1 §3.4). Tách thêm <code>TeachStartSection</code> (nhánh tạo-mới) để <code>TeachPanel</code> giữ ≤300 LOC. Test <code>teachPanelSession.test.tsx</code> (onSessionChange null→id, mở theo deep link); vitest <b>40 suite / 371 pass</b>; tsc sạch file sửa.</p>
+    <p class="muted"><b>Ngoài scope nhánh này</b> (ghi nhận để tách spec riêng): (1) hỏi tham số run-time từ/đến ngày lúc chạy — backend đã có <code>{{runtime.X}}</code> nhưng thiếu UX đánh dấu khi ghi + hỏi khi chạy; (2) cấp thư mục "Đọc và ghi" (download grant) trong Cowork — cần native folder dialog + IPC host Rust + <code>PUT /devices/{id}/grants</code>.</p>
   </section>
 </div>
 </body>

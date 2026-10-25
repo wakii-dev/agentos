@@ -4,29 +4,22 @@
  * kept live by its event stream. One teaching path (`/teach/{id}/{chat,propose,
  * trial,activate}`); activation needs an owning worker (ADR-0058). The host holds
  * the bearer and reads the disk — this view only passes ids; state is in
- * `useTeachLive` (one reducer).
+ * `useTeachLive` (one reducer). Tạo-phiên-mới sống ở `TeachStartSection`.
  */
-import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ErrorNote } from "@/components/ui";
 
 import {
-  type OfferedFile,
-  type TeachSampleSlot,
   type TeachWorker,
   artifactDownloadUrl,
-  onFilesDropped,
   portalOpen,
   teachActivate,
-  teachAttachSample,
   teachDeleteSample,
-  teachPickFiles,
   teachPropose,
-  teachStart,
   teachTrial,
   teachWorkers,
 } from "../ipc";
-import { teachStartBlocker } from "../teach";
 import { teachDraftView, hasUnderstanding } from "../teachDraftModel";
 import type { RecordRequest } from "../recordRequest";
 import { teachTrialView, type TrialResultView as TrialView } from "../teachTrialModel";
@@ -37,30 +30,19 @@ import { TeachDeviceSteps } from "./TeachDeviceSteps";
 import { TeachDraftCard } from "./TeachDraftCard";
 import { TeachTrialSection } from "./TeachTrialSection";
 import { TeachActivateCard } from "./TeachActivateCard";
-import { type TeachFileKind, TeachStartCard } from "./TeachForms";
-import { TeachSessionList } from "./TeachSessionList";
+import { TeachStartSection } from "./TeachStartSection";
 import { useTeachLive } from "./useTeachLive";
 
 /** A request to open one session (a deep link); `nonce` re-opens the same id. */
 export type TeachOpenRequest = { readonly sessionId: string; readonly nonce: number };
 
-/** The host picker filter a file block uses (input/output are both spreadsheets). */
-const PICK_KIND: Record<TeachFileKind, "document" | "table"> = {
-  document: "document",
-  input: "table",
-  output: "table",
-};
-
-export function TeachPanel({ openRequest = null, onRecordStep = () => {} }: {
+export function TeachPanel({ openRequest = null, onRecordStep = () => {}, onSessionChange = () => {} }: {
   openRequest?: TeachOpenRequest | null;
   /** R-3: phát một RecordRequest cho bước device chưa ghi (app chuyển sang "Máy này"). */
   onRecordStep?: (request: RecordRequest) => void;
+  /** R-6: báo phiên đang mở lên app để sống qua lần chuyển tab (app mở lại khi quay về). */
+  onSessionChange?: (sessionId: string | null) => void;
 } = {}) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [documentFiles, setDocumentFiles] = useState<OfferedFile[]>([]);
-  const [inputFiles, setInputFiles] = useState<OfferedFile[]>([]);
-  const [outputFiles, setOutputFiles] = useState<OfferedFile[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(openRequest?.sessionId ?? null);
   const [workers, setWorkers] = useState<TeachWorker[]>([]);
   const [workerId, setWorkerId] = useState("");
@@ -74,19 +56,8 @@ export function TeachPanel({ openRequest = null, onRecordStep = () => {} }: {
   const [trialing, setTrialing] = useState(false);
   const live = useTeachLive(sessionId);
 
-  // The draft (chiếu bởi teachDraftModel) decides the team-building gates — no
-  // state parallel to the one reducer. "Dựng đội" needs an understanding; a built
-  // team (steps present) is what opens "Kích hoạt".
   const draft = live.state.draft;
   const hasSteps = draft.steps.length > 0;
-  const setFilesOf = (kind: TeachFileKind): Dispatch<SetStateAction<OfferedFile[]>> =>
-    kind === "document" ? setDocumentFiles : kind === "input" ? setInputFiles : setOutputFiles;
-
-  const blocker = teachStartBlocker({
-    hasDescription: description.trim() !== "" || documentFiles.length > 0,
-    hasInputSample: inputFiles.length > 0,
-    hasOutputSample: outputFiles.length > 0,
-  });
 
   // A link from the Portal opens that session, whatever was open before.
   useEffect(() => {
@@ -98,51 +69,10 @@ export function TeachPanel({ openRequest = null, onRecordStep = () => {} }: {
     }
   }, [openRequest]);
 
-  // Files the person dropped on the window land in the "input sample" block (the
-  // common case for a drop); they can be removed and re-picked into another block.
+  // Giữ phiên sống qua lần chuyển tab: báo id lên app mỗi khi nó đổi (R-6).
   useEffect(() => {
-    const pending = onFilesDropped((dropped) => setInputFiles((current) => [...current, ...dropped]));
-    return () => {
-      void pending.then((off) => off());
-    };
-  }, []);
-
-  const pick = (kind: TeachFileKind) => {
-    setError("");
-    void teachPickFiles(PICK_KIND[kind])
-      .then((picked) => setFilesOf(kind)((current) => [...current, ...picked]))
-      .catch((e: unknown) => setError(String(e)));
-  };
-
-  const removeFile = (kind: TeachFileKind, token: string) => {
-    setFilesOf(kind)((current) => current.filter((file) => file.token !== token));
-  };
-
-  const start = () => {
-    if (blocker) return;
-    setBusy(true);
-    setError("");
-    // The description document (if any) travels with the requirement; input/output
-    // samples are attached by slot so they show in the draft and can be removed.
-    const docTokens = documentFiles.map((file) => file.token);
-    const samples: { slot: TeachSampleSlot; token: string }[] = [
-      ...inputFiles.map((file) => ({ slot: "input" as const, token: file.token })),
-      ...outputFiles.map((file) => ({ slot: "output" as const, token: file.token })),
-    ];
-    void teachStart(name, description, docTokens)
-      .then(async (created) => {
-        setSessionId(created.session_id);
-        setDocumentFiles([]);
-        setInputFiles([]);
-        setOutputFiles([]);
-        for (const sample of samples) {
-          await teachAttachSample(created.session_id, sample.slot, sample.token);
-        }
-        if (samples.length > 0) setNote(`Đã gửi ${samples.length} tệp dữ liệu mẫu.`);
-      })
-      .catch((e: unknown) => setError(String(e)))
-      .finally(() => setBusy(false));
-  };
+    onSessionChange(sessionId);
+  }, [sessionId, onSessionChange]);
 
   const removeSample = (slot: string, filename: string) => {
     if (!sessionId) return;
@@ -179,6 +109,7 @@ export function TeachPanel({ openRequest = null, onRecordStep = () => {} }: {
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setProposing(false));
   };
+
   const activate = () => {
     if (!sessionId) return;
     setBusy(true);
@@ -188,7 +119,7 @@ export function TeachPanel({ openRequest = null, onRecordStep = () => {} }: {
     void teachActivate({
       sessionId,
       workerId,
-      workflowName: live.state.name || name,
+      workflowName: live.state.name || "",
       schedule: "", // lịch có cấu trúc (wizard): manual=bấm mới chạy; auto=theo scheduleSpec
       scheduleMode: scheduleChoice.mode,
       scheduleSpec: spec,
@@ -219,27 +150,11 @@ export function TeachPanel({ openRequest = null, onRecordStep = () => {} }: {
   return (
     <div className="flex flex-col gap-4" data-testid="teach-panel" data-session-id={sessionId ?? ""}>
       {!sessionId ? (
-        <>
-          <TeachStartCard
-            name={name}
-            description={description}
-            documentFiles={documentFiles}
-            inputFiles={inputFiles}
-            outputFiles={outputFiles}
-            busy={busy}
-            blocker={blocker}
-            onName={setName}
-            onDescription={setDescription}
-            onPick={pick}
-            onRemoveFile={removeFile}
-            onStart={start}
-          />
-          <TeachSessionList onOpen={setSessionId} />
-        </>
+        <TeachStartSection onStarted={setSessionId} onError={setError} onNote={setNote} />
       ) : (
         <>
           <TeachConversation
-            name={live.state.name || name}
+            name={live.state.name || ""}
             phase={live.state.phase}
             lines={visibleLines(live.state)}
             busy={live.busy}
