@@ -9,7 +9,12 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
-      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "input_schema": {
         "type": "object",
         "required": [
@@ -96,6 +101,9 @@
               "status": "delivered"
             }
           ]
+        },
+        "__none__": {
+          "messages": []
         }
       },
       "fixture_by_argument": null,

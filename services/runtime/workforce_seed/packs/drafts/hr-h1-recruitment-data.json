@@ -132,7 +132,29 @@
             "depends_on": [
               "s02_extractor"
             ],
-            "id": "s03_transform",
+            "id": "s03a_select",
+            "inputs": {
+              "rows": "TODO_AUTHOR"
+            },
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#3.1",
+            "title": "Chuẩn hoá email, SĐT (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_select"
+            ],
+            "id": "s03b_transform",
+            "inputs": {
+              "rows": "${s03a_select.rows_templated}"
+            },
             "params": {
               "email_column": "TODO_AUTHOR",
               "phone_column": "TODO_AUTHOR"
@@ -141,13 +163,13 @@
               "skill_id": "contact_fields_normalize",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#3",
-            "title": "Chuẩn hoá email, SĐT",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-01#3.2",
+            "title": "Chuẩn hoá email, SĐT (3.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03_transform"
+              "s03b_transform"
             ],
             "id": "s04_detect",
             "params": {
@@ -262,7 +284,7 @@
             },
             "skill_ref": {
               "skill_id": "grouped_summary_report",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-03#3",
             "title": "Báo cáo tình trạng khai thác nguồn",
@@ -326,7 +348,7 @@
             "depends_on": [
               "s01_search_tickets"
             ],
-            "id": "s02_get_ticket",
+            "id": "s02a_get_ticket",
             "params": {
               "ticket_id": "TODO_AUTHOR"
             },
@@ -334,15 +356,33 @@
               "skill_id": "mcp_ssc_get_ticket",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#2",
-            "title": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#2.1",
+            "title": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng (2.1)",
             "type": "ai_generated"
           },
           {
+            "approver_role": "TODO_AUTHOR",
+            "degrade_when_skipped": {
+              "reason": "Bước 'Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng' chưa có năng lực hệ thống (cần skill mới (detect:phân loại ticket tuyển) — người thực hiện tới khi thư viện có định nghĩa) và người thực hiện chưa xác nhận nên em dừng ở đây."
+            },
             "depends_on": [
-              "s02_get_ticket"
+              "s02a_get_ticket"
             ],
-            "id": "s03_search_tickets",
+            "guard": "TODO_AUTHOR",
+            "id": "s02b_human_task",
+            "payload": {
+              "approver_hint": "Người thực hiện thay cho bước hệ thống chưa có năng lực",
+              "summary": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng — cần skill mới (detect:phân loại ticket tuyển) — người thực hiện tới khi thư viện có định nghĩa"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#2.2",
+            "title": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng (2.2)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02b_human_task"
+            ],
+            "id": "s03a_search_tickets",
             "params": {
               "category": "TODO_AUTHOR",
               "updated_since": "TODO_AUTHOR"
@@ -351,15 +391,31 @@
               "skill_id": "mcp_ssc_search_tickets",
               "version": "1.1.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#3",
-            "title": "Theo dõi SLA ticket tuyển dụng",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#3.1",
+            "title": "Theo dõi SLA ticket tuyển dụng (3.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03_search_tickets"
+              "s03a_search_tickets"
             ],
-            "id": "s04_get_headcount",
+            "id": "s03b_sentinel",
+            "params": {
+              "checks": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.1.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#3.2",
+            "title": "Theo dõi SLA ticket tuyển dụng (3.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_sentinel"
+            ],
+            "id": "s04a_get_headcount",
             "params": {
               "as_of": "TODO_AUTHOR",
               "org_unit": "TODO_AUTHOR"
@@ -368,9 +424,40 @@
               "skill_id": "mcp_inside_get_headcount",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#4",
-            "title": "Báo cáo headcount",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#4.1",
+            "title": "Báo cáo headcount (4.1)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_get_headcount"
+            ],
+            "id": "s04b_report",
+            "params": {
+              "filename": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#4.2",
+            "title": "Báo cáo headcount (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s04b_report"
+            ],
+            "guard": "True",
+            "id": "s05_approval",
+            "payload": {
+              "approver_hint": "Điểm người xác nhận (HITL) của use case",
+              "summary": "Đề xuất TA xác nhận ticket bị đánh dấu trùng/quá SLA"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#HITL",
+            "title": "Đề xuất TA xác nhận ticket bị đánh dấu trùng/quá SLA",
+            "type": "approval"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",

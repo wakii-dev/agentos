@@ -11,14 +11,16 @@ from __future__ import annotations
 import collections
 
 from _pack_from_template_build import APPROVAL, HUMAN, MAPPED, NEW, PARTIAL, LibDef
+from _pack_from_template_rows import DEVICE
 from _pack_from_template_steps import DROPPED, NOTIFY, PLATFORM
 
 _LABEL = {MAPPED: "đã ánh xạ", PARTIAL: "ánh xạ một phần", NEW: "cần skill mới",
           NOTIFY: "bước thông báo (notify_send)",
           APPROVAL: "bước duyệt (approval)", HUMAN: "bước người làm (approval + degrade)",
           PLATFORM: "bước nền tảng (activity dataset)",
-          DROPPED: "không sinh bước (không có việc cho hệ thống)"}
-_ORDER = (MAPPED, PARTIAL, NEW, NOTIFY, APPROVAL, HUMAN, PLATFORM, DROPPED)
+          DROPPED: "không sinh bước (không có việc cho hệ thống)",
+          DEVICE: "bước trên máy (chờ bản ghi thao tác)"}
+_ORDER = (MAPPED, PARTIAL, NEW, NOTIFY, APPROVAL, HUMAN, PLATFORM, DROPPED, DEVICE)
 
 
 def _cite(r: dict) -> str:
@@ -92,6 +94,16 @@ def render(packs: dict, records: list[dict], library: list[LibDef], sources: dic
     out.append("|---|---|---|")
     for r in (r for r in records if r["status"] == DROPPED):
         out.append(f"| {_cite(r)} | `{r['pack']}` | {r['reason']} |")
+    out.append("")
+    out.append("## Chờ điều kiện thật — bước người làm thay / bước trên máy (S3i-gen)")
+    out.append("")
+    out.append("| Dòng template | Pack | Bước | Lý do |")
+    out.append("|---|---|---|---|")
+    for r in records:
+        if r.get("placeholder"):
+            out.append(f"| {_cite(r)} | `{r['pack']}` | người làm | {r['placeholder']} |")
+        elif r["status"] == DEVICE:
+            out.append(f"| {_cite(r)} | `{r['pack']}` | trên máy | {r['reason']} |")
     out.append("")
     out.append("## Bước nền tảng — activity của platform (tác giả điền cấu hình)")
     out.append("")

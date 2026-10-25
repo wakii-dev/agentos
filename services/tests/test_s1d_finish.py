@@ -72,8 +72,11 @@ def test_the_shipped_finished_packs_are_a_fresh_finish(tmp_path):
 def test_the_finished_packs_merge_the_overlay_into_the_checked_in_drafts(library):
     """Offline (no xlsx): checked-in draft + overlay → the shipped pack, all four together
     (the dispatcher contract spans packs)."""
+    # every overlay: the dispatcher's derived targets (S3i-gen) span every worker pack
+    stems = sorted(p.stem for p in cli.AUTHORING_DIR.glob("*.json"))
     done = {stem: _finish(stem, _load(cli.AUTHORING_DIR / f"{stem}.json"), library)
-            for stem in PILOTS}
+            for stem in stems}
+    fin.derive_dispatch(done)
     fin.widen_contracts(done)
     fin.check_markers(done)
     for stem, pack in done.items():

@@ -29,7 +29,8 @@ DRAFT = PACKS / "drafts" / PACK_FILE
 OVERLAY = PACKS / "authoring" / PACK_FILE
 TEMPLATES = ROOT.parents[1] / "tmp"  # the use-case workbooks live outside the repo (B's files)
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
-TESTED = {"wf_ams_inc_10_1", "wf_ams_inc_15_1", "wf_ams_inc_15_2"}
+#: S3i-gen: the phone lookup (mcp_promotion_find_vouchers_by_phone) closed the last gap.
+TESTED: set[str] = set()
 COMMENT = ("jira-confluence", "jira_add_comment")
 LIBRARIES = ("library-rsa", "library-promotion", "library-ptt-notify", "library-outbound-fsell",
              "library-jira-confluence", "library-rules", "library-table", "library-reconcile",
@@ -76,7 +77,10 @@ def test_the_finished_pack_is_the_draft_plus_the_overlay():
                             lambda s, t: _level(CATALOG.TOOL_LEVEL[(s, t)]), PACK_ID)}
     widen_contracts(done)
     check_markers(done)
-    assert dump(done[PACK_ID]) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+    from services.tests._dwf_finish_support import finished_text
+
+    assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(not (TEMPLATES / "ams" / "AMS-Top20-usecase-v02-template.xlsx").exists(),
@@ -108,7 +112,8 @@ def test_only_author_data_differs_from_the_generator_draft():
     assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"]]
     for wf in pack["workflows"]:
         src = _wf(draft, wf["id"])
-        for key in ("name", "source_ref", "version", "triggers", "description"):
+        # ``version`` is authored since S3i-gen (a changed published definition is bumped)
+        for key in ("name", "source_ref", "triggers", "description"):
             assert wf[key] == src[key], (wf["id"], key)
         got, gen = wf["definition"]["steps"], src["definition"]["steps"]
         assert [s["id"] for s in got] == [s["id"] for s in gen]
@@ -128,11 +133,12 @@ def test_only_author_data_differs_from_the_generator_draft():
 def test_status_published_except_the_promotion_phone_lookup_gap():
     pack = _pack()
     assert {w["id"] for w in pack["workflows"] if w["status"] == "tested"} == TESTED
-    assert {w["status"] for w in pack["workflows"]} == {"published", "tested"}
-    lib = json.loads((PACKS / "library-promotion.json").read_text(encoding="utf-8"))
-    status = next(d for d in lib["skills"] if d["skill_id"] == "mcp_promotion_get_voucher_status")
-    # the gap: the definition takes a voucher code only (template searches by phone)
-    assert [p["name"] for p in status["parameters"]] == ["voucher_code"]
+    assert {w["status"] for w in pack["workflows"]} == {"published"}
+    # S3i-gen: the phone lookups use the reviewed by-phone definition (binding `definitions`)
+    for wid in ("wf_ams_inc_10_1", "wf_ams_inc_15_1", "wf_ams_inc_15_2"):
+        refs = [s["skill_ref"]["skill_id"] for s in _wf(pack, wid)["definition"]["steps"]
+                if "voucher" in s["id"]]
+        assert refs and set(refs) == {"mcp_promotion_find_vouchers_by_phone"}, wid
 
 
 def test_read_only_but_the_templated_comment():
@@ -242,4 +248,4 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             publish(pg_conn, wf_id, tenant, owner)
             assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
             published += 1
-    assert published == 12  # 10 published workflows; SR-02.1 + SR-13.1 in both tenants
+    assert published == 15  # 13 published workflows; SR-02.1 + SR-13.1 in both tenants

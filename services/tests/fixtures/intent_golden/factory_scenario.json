@@ -83,12 +83,6 @@
       "pack": "ams-w2-order-payment-investigation"
     },
     {
-      "id": "wf_hr_05",
-      "name": "Xử lý account email - Reset Pass / Authen",
-      "description": "Xử lý account email, Reset Pass / Authen – Chuyển sang nhân viên tạo yêu cầu trực tiếp đến hệ thống và hệ thống phản hồi lại cho nhân viên. Kết quả: HR không còn phụ trách phần xử lý account email, Reset Pass / Authen của nhân viên. Kích hoạt: CBNV gửi yêu cầu reset mật khẩu mail / reset Authen.",
-      "pack": "hr-h7-employee-support"
-    },
-    {
       "id": "wf_hr_12",
       "name": "Nghiệp vụ tăng/ giảm BHXH",
       "description": "Nghiệp vụ tăng/ giảm BHXH – AI chuyển đổi dữ liệu từ nội bộ qua Template BHXH xây dựng sẵn theo quá trình công việc khi kí HĐLĐ (tăng)/ nghỉ việc, thai sản, nghỉ không lương (giảm) HR kiểm tra, xuất báo cáo, sau đó thực hiện nghiệp vụ trên phần mềm BHXH. Kết quả: Rút ngắn được thời gian xử lý dữ liệu (hiệu quả x 6 vùng). Kích hoạt: Lịch hằng tháng theo biến động tăng/giảm (E14), mỗi vùng (6 vùng – H14).",

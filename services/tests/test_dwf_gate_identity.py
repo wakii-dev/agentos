@@ -147,7 +147,15 @@ def _owner_secret_tools() -> dict[str, set[str]]:
 
 
 def _owner_secret_targets() -> set[str]:
-    return set(_owner_secret_tools())
+    """…minus the EXTERNAL-zone servers (S3i-gen, spec mcp-external-gateway): they are
+    served by the separate external gateway, so this one must never admit them."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "dwf_catalog", ROOT / "docs" / "specs" / "_tools" / "dwf_catalog.py")
+    cat = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cat)
+    return {s for s in _owner_secret_tools() if cat.ZONE.get(s) != "external"}
 
 
 #: Targets that ALSO serve user-token (BYOT) calls: the service identity may reach only the

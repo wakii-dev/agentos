@@ -39,6 +39,10 @@ TOOL_COLS = ["Hệ thống", "Tool", "Đọc / Ghi", "Mức uỷ quyền", "Dữ
              "buộc — ý nghĩa)", "Dữ liệu ra", "Chi tiết dữ liệu ra", "Đối số phạm vi đơn vị",
              "Chống ghi trùng", "Ghi chú", "Workflow dùng", "Ví dụ lời gọi (dữ liệu giả)"]
 DEFER_COLS = ["Hệ thống", "Tool / hệ thống", "Đọc / Ghi", "Mức uỷ quyền", "Lý do"]
+#: S3i-gen: third-party platforms behind the external MCP gateway (not an internal team's ask)
+EXTERNAL_COLS = ["Hệ thống", "Tool", "Đọc / Ghi", "Mức uỷ quyền", "Dữ liệu vào", "Dữ liệu ra",
+                 "Workflow dùng", "Trạng thái"]
+EXTERNAL_TITLE = "Hệ thống ngoài (qua MCP gateway ngoài)"
 QUESTION_COLS = ["Hệ thống", "Câu hỏi", "Nguồn"]
 
 
@@ -70,6 +74,8 @@ def note_text(tool) -> str:
         notes.append("CHẠY THỬ — không ghi gì; trả lỗi dự kiến")
     if tool.effect == "write" and tool.level >= "L3":
         notes.append("Chỉ gọi sau khi người duyệt")
+    if tool.planned:
+        notes.append(f"ĐANG LÊN KẾ HOẠCH — {tool.planned}")
     if tool.via_alias:
         notes.append(f"Dùng qua bộ định tuyến {tool.via_alias} (cùng hợp đồng cho mọi hệ "
                      "thống cùng loại)")
@@ -97,6 +103,11 @@ def tool_rows(model) -> list[list]:
              t.outputs_detail, scope_text(t), idem_text(t), note_text(t),
              ", ".join(t.workflows) or "—", example_text(t)]
             for s in model.systems for t in s.tools]
+
+
+def external_rows(model) -> list[list]:
+    return [[t.server, t.name, rw_label(t.effect), t.level, inputs_text(t), outputs_text(t),
+             ", ".join(t.workflows) or "—", t.planned or "—"] for t in model.external]
 
 
 def deferred_rows(model) -> list[list]:
@@ -188,6 +199,8 @@ def write_xlsx(model, tot, path: Path) -> None:
            [16, 24, 8, 8, 52, 30, 40, 22, 26, 30, 36, 44], model.content["tool_team_columns"])
     _environments(wb, model)
     _table(wb, "Không làm đợt này", DEFER_COLS, deferred_rows(model), [18, 44, 12, 10, 80])
+    _table(wb, "Hệ thống ngoài", EXTERNAL_COLS, external_rows(model),
+           [16, 24, 8, 8, 40, 30, 36, 44])
     _table(wb, "Câu hỏi mở", QUESTION_COLS, question_rows(model), [18, 90, 22],
            ["Trả lời của team"], freeze="B2")
     wb.properties.created = wb.properties.modified = FIXED_DATE

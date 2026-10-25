@@ -107,6 +107,7 @@ def _load_default_hooks() -> None:
     if not _DEFAULT_HOOKS_LOADED:  # an import error propagates: never publish ungated
         from ..tools import mcp_credential_gate  # noqa: F401 - registers on import
         from ..ai import llm_data_class_guard  # noqa: F401 - GOV2 personal data ⇒ self-hosted
+        from ..devices import recording_readiness  # noqa: F401 - S3i: replay needs a recording
         from ..triggers import arming  # noqa: F401 - post-publish trigger arming
         _DEFAULT_HOOKS_LOADED = True
 

@@ -8,7 +8,8 @@
       "HIGH RISK (EU AI Act Annex III §4(a) — AI to screen / evaluate job applicants). Decision SUPPORT only: the scorer (criteria_evidence_score@1.0.1) returns EVERY candidate with the criteria met + one reason per criterion, no reject / cut-off / decision column; HR approves every shortlist (s05, hr.approver). The worker never rejects, never contacts a candidate, writes nothing outside AgentOS.",
       "Bias: the library DECLARES a disparity check after every usage of the scorer (spec.provenance.follow_up, inserted by the generator, refused by pack_lint when missing): s03b marks the candidates meeting every criterion, s03c adds the DECLARED monitoring group column nhom_do_luong (never an evidence column — the scorer does not see it), s03d group_pass_rate with the four-fifths threshold 0.8 fixed in the definition. A group below 0.8 ⇒ the shortlist file s04 is NOT produced and the run ends degraded with the reason; HR still decides at s05.",
       "Minimal fields (Nghị định 13/2023, data class candidate_cv = sensitive, 30-day retention): candidate code + years of experience + degree + skills (evidence) and the monitoring group (measurement only); no name, contact, photo, birth date or address. Sensitive attributes are refused by lint in the scorer's evidence / criteria (_pack_lint_sensitive.json).",
-      "SYNTHETIC STAND-INS until HR provides them (OQ-H2-1..4): the criteria (from the library contract case: ≥ 2 years experience, a pharmacy degree, sales skills), the candidate pool dataset id hr_candidate_pool (H1 wf_hr_01, held), the monitoring group column and its values, the candidate notice text. Requested status `tested`, NOT published, until the pool exists, the DPIA covers CV data and HR gives the notice text (RAI record docs/governance/rai/hr-h2-candidate-screening.json)."
+      "SYNTHETIC STAND-INS until HR provides them (OQ-H2-1..4): the criteria (from the library contract case: ≥ 2 years experience, a pharmacy degree, sales skills), the candidate pool dataset id hr_candidate_pool (H1 wf_hr_01, held), the monitoring group column and its values, the candidate notice text. Requested status `tested`, NOT published, until the pool exists, the DPIA covers CV data and HR gives the notice text (RAI record docs/governance/rai/hr-h2-candidate-screening.json).",
+      "S3i-gen: the generated column select (s03a, list → table) projects the pool to the key + evidence columns BEFORE the scorer — the scorer never receives the monitoring group or any other pool column (minimisation); the disparity check is group_pass_rate@1.1.0: a group under 5 candidates is 'không đủ mẫu', flagged like an adverse impact (never counted as passing)."
     ],
     "pack_version": "1.0.0",
     "requested_by": "KhoiPD@fpt.com",
@@ -92,10 +93,32 @@
             ]
           }
         },
-        "s03a_evaluator": {
+        "s03a_select": {
           "inputs": {
-            "candidates": "${s01_dataset_source.frame}"
+            "rows": "${s01_dataset_source.frame}"
           },
+          "params": {
+            "columns": [
+              {
+                "field": "ma_ho_so",
+                "as": "ma_ho_so"
+              },
+              {
+                "field": "so_nam_kinh_nghiem",
+                "as": "so_nam_kinh_nghiem"
+              },
+              {
+                "field": "bang_cap",
+                "as": "bang_cap"
+              },
+              {
+                "field": "ky_nang",
+                "as": "ky_nang"
+              }
+            ]
+          }
+        },
+        "s03b_evaluator": {
           "params": {
             "candidate_key": "ma_ho_so",
             "criteria": [
@@ -141,7 +164,7 @@
             ]
           }
         },
-        "s03b_outcome": {
+        "s03c_outcome": {
           "params": {
             "column_formats": {},
             "derivations": [
@@ -152,7 +175,7 @@
             ]
           }
         },
-        "s03c_group": {
+        "s03d_group": {
           "inputs": {
             "reference": "${s01_dataset_source.frame}"
           },
@@ -165,7 +188,7 @@
             ]
           }
         },
-        "s03d_disparity": {
+        "s03e_disparity": {
           "params": {
             "group_column": "nhom_do_luong",
             "outcome_column": "dat_moi_tieu_chi"
@@ -173,11 +196,11 @@
         },
         "s04_report": {
           "degrade_when_skipped": {
-            "reason": "Tỷ lệ đạt mọi tiêu chí của một nhóm dưới 4/5 nhóm cao nhất (quy tắc 4/5) — chưa lập file shortlist. HR rà soát bộ tiêu chí và kết quả chấm (bước đo chênh lệch) rồi quyết định."
+            "reason": "Một nhóm có tỷ lệ đạt mọi tiêu chí dưới 4/5 nhóm cao nhất (quy tắc 4/5), hoặc có nhóm dưới 5 hồ sơ (không đủ mẫu để kết luận) — chưa lập file shortlist. HR rà soát bộ tiêu chí và kết quả đo chênh lệch rồi quyết định."
           },
-          "guard": "not s03d_disparity.adverse_impact.0.check_id",
+          "guard": "not s03e_disparity.adverse_impact.0.check_id",
           "inputs": {
-            "rows": "${s03a_evaluator.scores}"
+            "rows": "${s03b_evaluator.scores}"
           },
           "params": {
             "filename": "candidate-shortlist-proposal.xlsx"
@@ -191,7 +214,8 @@
         {
           "kind": "chat"
         }
-      ]
+      ],
+      "version": "1.1.0"
     }
   }
 }

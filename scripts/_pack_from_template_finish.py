@@ -35,9 +35,13 @@ from pathlib import Path
 PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_params", "tables"}
 WORKER_KEYS = {"owner_sub"}
 WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
-           "triggers", "inputs", "steps"}
+           "triggers", "inputs", "steps", "version"}
 STEP_KEYS = {"params", "config", "approver_role", "guard", "degrade_when_skipped",
-             "inputs", "for_each"}
+             "inputs", "for_each", "derive"}
+#: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
+#: own route table (S3i-gen) — the list follows the packs, never hand-typed.
+PUBLISHED_ROUTES = "published_routes"
+_DERIVE = "_derive"
 MARKERS = ("TODO_AUTHOR", "TODO_NEW_SKILL")
 _DYNAMIC = re.compile(r"^\$\{[^}]+\}$")
 
@@ -82,6 +86,8 @@ def _apply_steps(steps: list, authored: dict, where: str) -> None:
                 step.setdefault(key, {}).update(copy.deepcopy(value))
             elif key == "inputs":
                 step["inputs"] = {**(step.get("inputs") or {}), **copy.deepcopy(value)}
+            elif key == "derive":  # resolved across every finished pack (derive_dispatch)
+                step[_DERIVE] = copy.deepcopy(value)
             else:
                 step[key] = copy.deepcopy(value)
 
@@ -217,6 +223,56 @@ def widen_contracts(packs: dict[str, dict]) -> None:
                     by_id[t]["definition"].setdefault("inputs", []).extend(extra)
 
 
+def _route_table(pack: dict, wf: dict, step: dict) -> list[str]:
+    """Workflow ids of the pack table the dispatcher's route lookup reads (table order)."""
+    m = re.match(r"^\$\{(\w+)\.", str((step.get("params") or {}).get("target_workflow")))
+    route = next((s for s in wf["definition"]["steps"] if m and s["id"] == m.group(1)), None)
+    ref = re.match(r"^\$\{table\.([\w-]+)\}$", str(((route or {}).get("inputs") or {})
+                                                     .get("reference")))
+    table = next((t for t in pack.get("tables") or [] if ref and t["name"] == ref.group(1)), None)
+    if table is None:
+        raise FinishError(f"{wf['id']}.{step['id']}: derive needs a route lookup on a pack table")
+    col = next(c["name"] for c in table["columns"] if c["name"] != table["columns"][0]["name"])
+    return [r[col] for r in table["rows"]]
+
+
+def derive_dispatch(packs: dict[str, dict]) -> None:
+    """S3i-gen: a dispatcher step's authored ``derive`` (``_apply_steps``) — ``allowed_targets:
+    published_routes`` = the authored targets + every route-table workflow of the dispatcher
+    that is finished AND ``published``; ``handoff_inputs: "<pattern with {name}>"`` fills every required input of
+    those targets the authored mapping does not pass yet. In place, deterministic."""
+    by_id = {wf["id"]: wf for p in packs.values() for wf in p["workflows"]}
+    for stem, pack in sorted(packs.items()):
+        for wf in pack["workflows"]:
+            for step in wf["definition"]["steps"]:
+                spec = step.pop(_DERIVE, None)
+                if spec is None:
+                    continue
+                _unknown(spec, {"allowed_targets", "handoff_inputs"}, f"{stem}.{step['id']}.derive")
+                params = step.setdefault("params", {})
+                if spec.get("allowed_targets") is not None:
+                    if spec["allowed_targets"] != PUBLISHED_ROUTES:
+                        raise FinishError(f"{stem}.{step['id']}: derive.allowed_targets must be "
+                                          f"{PUBLISHED_ROUTES!r}")
+                    # authored targets stay (e.g. pilots still 'tested'); every published
+                    # route-table workflow is added, in route-table order
+                    authored = list(params.get("allowed_targets") or [])
+                    params["allowed_targets"] = authored + [
+                        w for w in dict.fromkeys(_route_table(pack, wf, step))
+                        if w in by_id and by_id[w].get("status") == "published"
+                        and w not in authored]
+                pattern = spec.get("handoff_inputs")
+                if pattern is not None:
+                    if "{name}" not in str(pattern):
+                        raise FinishError(f"{stem}.{step['id']}: derive.handoff_inputs needs "
+                                          "{name}")
+                    passed = params.setdefault("handoff_inputs", {})
+                    for t in params.get("allowed_targets") or []:
+                        for i in _required(by_id[t]):
+                            passed.setdefault(i["name"], str(pattern).replace("{name}", i["name"]))
+                    params["handoff_inputs"] = dict(sorted(passed.items()))
+
+
 def check_markers(packs: dict[str, dict]) -> None:
     for stem, pack in sorted(packs.items()):
         left = _markers(pack, stem)
@@ -230,4 +286,4 @@ def load_overlays(directory: Path) -> dict[str, dict]:
             for p in sorted(directory.glob("[!_]*.json"))}
 
 
-__all__ = ["FinishError", "check_markers", "finish", "load_overlays", "widen_contracts"]
+__all__ = ["FinishError", "check_markers", "derive_dispatch", "finish", "load_overlays", "widen_contracts"]

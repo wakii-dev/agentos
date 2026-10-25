@@ -6,7 +6,8 @@
     "_comment": [
       "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (platform.admin: realm has no ams.* role — OQ-W1-2).",
       "PL: the template names a PL only for INC-07.1 (PL1 / PL2.2, generated table ams_conclusions). Every other use case says 'gán PL (PL chưa nêu)' ⇒ the run input `pl` (AMS) — absent, the hand-back to WF-W1-02 is skipped with a stated reason.",
-      "INC-10.1 / INC-15.1 / INC-15.2 stay 'tested': the template searches Promotion by the customer's phone; mcp_promotion_get_voucher_status@1.0.0 only takes a voucher code (integration request)."
+      "INC-10.1 / INC-15.1 / INC-15.2 stay 'tested': the template searches Promotion by the customer's phone; mcp_promotion_get_voucher_status@1.0.0 only takes a voucher code (integration request).",
+      "S3i-gen: a use case whose template conclusions include 'Bước 8: phản hồi Requester' now also hands back to WF-W1-04 (generator reply_handback); the overlay guards that branch with the same decision the W1-02 hand-back excludes."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "worker": {
@@ -26,7 +27,7 @@
       "inputs": [
         {
           "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
-          "name": "todo_input_925da5ae",
+          "name": "payment_proof_attachment_id",
           "note": "Mã tệp đính kèm (attachment id) của ảnh trên ticket Jira; trống ⇒ bước 1 xin ảnh Requester.",
           "required": false,
           "type": "string"
@@ -75,7 +76,7 @@
       "status": "published",
       "steps": {
         "s01_jira_add_comment": {
-          "guard": "not todo_input_925da5ae",
+          "guard": "not payment_proof_attachment_id",
           "params": {
             "comment_body": "AMS cần ảnh khách hàng thanh toán thành công của đơn ${order_code} để kiểm tra. Anh/chị đính kèm ảnh vào ticket giúp AMS.",
             "issue_key": "${issue_key}"
@@ -87,9 +88,9 @@
           }
         },
         "s02b_jira_get_attachment": {
-          "guard": "todo_input_925da5ae",
+          "guard": "payment_proof_attachment_id",
           "params": {
-            "attachment_id": "${todo_input_925da5ae}",
+            "attachment_id": "${payment_proof_attachment_id}",
             "issue_key": "${issue_key}"
           }
         },
@@ -276,8 +277,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s06c_handoff": {
+          "guard": "s06a_detect.decisions.0.check_id == 'order_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_inc_03_2": {
       "data_classes": [
@@ -291,7 +301,7 @@
       "inputs": [
         {
           "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
-          "name": "todo_input_925da5ae",
+          "name": "payment_proof_attachment_id",
           "note": "Mã tệp đính kèm (attachment id) của ảnh trên ticket Jira; trống ⇒ bước 1 xin ảnh Requester.",
           "required": false,
           "type": "string"
@@ -320,8 +330,8 @@
         },
         {
           "label": "Mã voucher",
-          "name": "todo_input_9643e713",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
+          "name": "voucher_code",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": true,
           "type": "string"
         }
@@ -347,7 +357,7 @@
       "status": "published",
       "steps": {
         "s01_jira_add_comment": {
-          "guard": "not todo_input_925da5ae",
+          "guard": "not payment_proof_attachment_id",
           "params": {
             "comment_body": "AMS cần ảnh khách hàng thanh toán thành công của đơn ${order_code} để kiểm tra. Anh/chị đính kèm ảnh vào ticket giúp AMS.",
             "issue_key": "${issue_key}"
@@ -359,9 +369,9 @@
           }
         },
         "s02b_jira_get_attachment": {
-          "guard": "todo_input_925da5ae",
+          "guard": "payment_proof_attachment_id",
           "params": {
-            "attachment_id": "${todo_input_925da5ae}",
+            "attachment_id": "${payment_proof_attachment_id}",
             "issue_key": "${issue_key}"
           }
         },
@@ -586,8 +596,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s06c_handoff": {
+          "guard": "s06a_detect.decisions.0.check_id == 'order_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_inc_07_1": {
       "data_classes": [
@@ -601,15 +620,15 @@
       "inputs": [
         {
           "label": "Mã tệp ảnh lỗi trên ticket",
-          "name": "todo_input_e001a877",
-          "note": "Mã tệp đính kèm (attachment id) của ảnh lỗi trên ticket Jira.",
+          "name": "error_attachment_id",
+          "note": "Mã tệp đính kèm (attachment id) của ảnh lỗi trên ticket Jira (tuỳ chọn; template coi ảnh lỗi là bằng chứng).",
           "required": false,
           "type": "string"
         },
         {
           "label": "Mã voucher",
-          "name": "todo_input_9643e713",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
+          "name": "voucher_code",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": true,
           "type": "string"
         }
@@ -639,22 +658,22 @@
           }
         },
         "s01b_jira_get_attachment": {
-          "guard": "todo_input_e001a877",
+          "guard": "error_attachment_id",
           "params": {
-            "attachment_id": "${todo_input_e001a877}",
+            "attachment_id": "${error_attachment_id}",
             "issue_key": "${issue_key}"
           }
         },
         "s02a_get_voucher_status": {
           "params": {
-            "voucher_code": "${todo_input_9643e713}"
+            "voucher_code": "${voucher_code}"
           }
         },
         "s02b_compare": {
           "inputs": {
             "left": [
               {
-                "voucher_code": "${todo_input_9643e713}"
+                "voucher_code": "${voucher_code}"
               }
             ],
             "right": [
@@ -775,8 +794,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s03d_handoff": {
+          "guard": "s03a_detect.decisions.0.check_id == 'info_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_inc_08_1": {
       "data_classes": [
@@ -786,13 +814,6 @@
       "data_purpose": "Đọc trạng thái, phương thức, số tiền thanh toán và isPayment của một đơn để làm rõ lỗi hoàn tất 'đã được ghi nhận thanh toán bằng Phương thức đã chọn'; chỉ đọc.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_08_1.jsonl",
       "inputs": [
-        {
-          "label": "Mã tệp ảnh lỗi trên ticket",
-          "name": "todo_input_e001a877",
-          "note": "Bằng chứng trên ticket — AMS xem khi xử lý; workflow không đọc tệp này.",
-          "required": false,
-          "type": "string"
-        },
         {
           "advanced": true,
           "label": "PL do AMS kết luận",
@@ -885,7 +906,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_inc_10_1": {
       "data_classes": [
@@ -898,8 +920,8 @@
       "inputs": [
         {
           "label": "SĐT khách hàng",
-          "name": "todo_input_1e135183",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
+          "name": "customer_phone",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": true,
           "type": "string"
         },
@@ -907,13 +929,6 @@
           "label": "Mã chương trình khuyến mãi voucher ORCA",
           "name": "promotion_code",
           "required": true,
-          "type": "string"
-        },
-        {
-          "label": "Mã voucher ORCA của đơn mới (nếu đã phát sinh)",
-          "name": "voucher_code",
-          "note": "Template tra theo SĐT trên tab tra cứu serial; định nghĩa Promotion hiện chỉ tra theo mã voucher (yêu cầu tích hợp).",
-          "required": false,
           "type": "string"
         },
         {
@@ -954,7 +969,7 @@
           "khách không nhận được tin nhắn OTP đăng nhập"
         ]
       },
-      "status": "tested",
+      "status": "published",
       "steps": {
         "s01_get_order": {
           "params": {
@@ -967,9 +982,9 @@
           }
         },
         "s03_get_voucher_status": {
-          "guard": "voucher_code",
           "params": {
-            "voucher_code": "${voucher_code}"
+            "phone": "${customer_phone}",
+            "promotion_code": "${promotion_code}"
           }
         },
         "s04a_list_messages": {
@@ -977,13 +992,13 @@
           "params": {
             "date_from": "${date_from}",
             "date_to": "${date_to}",
-            "phone": "${todo_input_1e135183}"
+            "phone": "${customer_phone}"
           }
         },
         "s04b_get_voucher_status": {
-          "guard": "voucher_code",
           "params": {
-            "voucher_code": "${voucher_code}"
+            "phone": "${customer_phone}",
+            "promotion_code": "${promotion_code}"
           }
         },
         "s05a_detect": {
@@ -1061,7 +1076,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_inc_11_1": {
       "data_classes": [
@@ -1071,13 +1087,6 @@
       "data_purpose": "Đọc trạng thái, phương thức, số tiền thanh toán, tổng tiền và isPayment của một đơn tiêm chủng để làm rõ lỗi hoàn tất Pay_Core.0090x; chỉ đọc.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_11_1.jsonl",
       "inputs": [
-        {
-          "label": "Mã tệp ảnh lỗi trên ticket",
-          "name": "todo_input_e001a877",
-          "note": "Bằng chứng trên ticket — AMS xem khi xử lý; workflow không đọc tệp này.",
-          "required": false,
-          "type": "string"
-        },
         {
           "advanced": true,
           "label": "PL do AMS kết luận",
@@ -1170,7 +1179,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_inc_14_1": {
       "data_classes": [
@@ -1180,13 +1190,6 @@
       "data_purpose": "Đọc đơn rồi (sau khi AMS duyệt) chạy thử thanh toán — KHÔNG thanh toán thật — để tái hiện lỗi 'Thanh toán không thành công! Vui lòng thử lại'; chỉ đọc.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_14_1.jsonl",
       "inputs": [
-        {
-          "label": "Mã tệp ảnh lỗi trên ticket",
-          "name": "todo_input_e001a877",
-          "note": "Bằng chứng trên ticket — AMS xem khi xử lý; workflow không đọc tệp này.",
-          "required": false,
-          "type": "string"
-        },
         {
           "advanced": true,
           "label": "PL do AMS kết luận",
@@ -1280,8 +1283,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s04c_handoff": {
+          "guard": "s04a_detect.decisions.0.check_id == 'no_error'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_inc_15_1": {
       "data_classes": [
@@ -1295,15 +1307,8 @@
       "inputs": [
         {
           "label": "SĐT khách hàng",
-          "name": "todo_input_1e135183",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "label": "Mã voucher đổi điểm Fsell trên đơn",
-          "name": "voucher_code",
-          "note": "Template tra Web Promotion theo SĐT khách; định nghĩa Promotion hiện chỉ tra theo mã voucher (yêu cầu tích hợp) — tới khi có, workflow để 'tested'.",
+          "name": "customer_phone",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": true,
           "type": "string"
         },
@@ -1333,7 +1338,7 @@
           "check INC điểm thưởng nhân viên của đơn"
         ]
       },
-      "status": "tested",
+      "status": "published",
       "steps": {
         "s01_get_order": {
           "params": {
@@ -1342,13 +1347,13 @@
         },
         "s02_get_voucher_status": {
           "params": {
-            "voucher_code": "${voucher_code}"
+            "phone": "${customer_phone}"
           }
         },
         "s03_list_points_history": {
           "params": {
             "order_code": "${order_code}",
-            "phone": "${todo_input_1e135183}"
+            "phone": "${customer_phone}"
           }
         },
         "s04a_detect": {
@@ -1425,8 +1430,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s04c_handoff": {
+          "guard": "s04a_detect.decisions.0.check_id == 'voucher_cancelled'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_inc_15_2": {
       "data_classes": [
@@ -1440,15 +1454,8 @@
       "inputs": [
         {
           "label": "SĐT khách hàng",
-          "name": "todo_input_1e135183",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "label": "Mã voucher đổi điểm Fsell trên đơn",
-          "name": "voucher_code",
-          "note": "Template tra Web Promotion theo SĐT khách; định nghĩa Promotion hiện chỉ tra theo mã voucher (yêu cầu tích hợp) — tới khi có, workflow để 'tested'.",
+          "name": "customer_phone",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": true,
           "type": "string"
         },
@@ -1478,7 +1485,7 @@
           "khách không nhận được tin nhắn ZNS"
         ]
       },
-      "status": "tested",
+      "status": "published",
       "steps": {
         "s01_get_order": {
           "params": {
@@ -1487,13 +1494,13 @@
         },
         "s02_get_voucher_status": {
           "params": {
-            "voucher_code": "${voucher_code}"
+            "phone": "${customer_phone}"
           }
         },
         "s03_list_points_history": {
           "params": {
             "order_code": "${order_code}",
-            "phone": "${todo_input_1e135183}"
+            "phone": "${customer_phone}"
           }
         },
         "s04a_detect": {
@@ -1591,8 +1598,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s04c_handoff": {
+          "guard": "s04a_detect.decisions.0.check_id == 'voucher_cancelled'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_inc_20_1": {
       "data_classes": [
@@ -1606,7 +1622,7 @@
       "inputs": [
         {
           "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
-          "name": "todo_input_925da5ae",
+          "name": "payment_proof_attachment_id",
           "note": "Mã tệp đính kèm (attachment id) của ảnh trên ticket Jira; trống ⇒ bước 1 xin ảnh Requester.",
           "required": false,
           "type": "string"
@@ -1655,7 +1671,7 @@
       "status": "published",
       "steps": {
         "s01_jira_add_comment": {
-          "guard": "not todo_input_925da5ae",
+          "guard": "not payment_proof_attachment_id",
           "params": {
             "comment_body": "AMS cần ảnh khách hàng thanh toán thành công của đơn ${order_code} để kiểm tra. Anh/chị đính kèm ảnh vào ticket giúp AMS.",
             "issue_key": "${issue_key}"
@@ -1667,9 +1683,9 @@
           }
         },
         "s02b_jira_get_attachment": {
-          "guard": "todo_input_925da5ae",
+          "guard": "payment_proof_attachment_id",
           "params": {
-            "attachment_id": "${todo_input_925da5ae}",
+            "attachment_id": "${payment_proof_attachment_id}",
             "issue_key": "${issue_key}"
           }
         },
@@ -1856,8 +1872,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s06c_handoff": {
+          "guard": "s06a_detect.decisions.0.check_id == 'order_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_sr_02_1": {
       "data_classes": [
@@ -1870,16 +1895,9 @@
       "inputs": [
         {
           "label": "Mã sản phẩm",
-          "name": "todo_input_73f02273",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
+          "name": "sku",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": true,
-          "type": "string"
-        },
-        {
-          "label": "Thông tin KM / tiền thanh toán user cung cấp",
-          "name": "todo_input_3d62cda3",
-          "note": "Nguyên văn từ ticket — AMS đối chiếu khi phản hồi.",
-          "required": false,
           "type": "string"
         },
         {
@@ -1948,7 +1966,8 @@
             "facts": [
               {
                 "completed_at": "${s01a_get_order.completed_at || ''}",
-                "status": "${s01a_get_order.status}"
+                "status": "${s01a_get_order.status}",
+                "einvoice_no": "${s01c_get_order_lines.einvoice_no || ''}"
               }
             ]
           },
@@ -1977,6 +1996,23 @@
                 "id": "order_not_completed",
                 "reason": "Đơn chưa hoàn tất (trạng thái khác) — đã tra đơn, dòng hàng và log thao tác → Bước 8: AMS phản hồi Requester kết quả kiểm tra",
                 "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "status",
+                    "op": "==",
+                    "value": "completed"
+                  },
+                  {
+                    "column": "einvoice_no",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "einvoice_missing",
+                "reason": "Đơn đã hoàn tất nhưng RSA chưa có số HĐĐT → Bước 8: AMS phản hồi Requester (HĐĐT chưa cấp)",
+                "severity": "warn"
               }
             ]
           }
@@ -1994,8 +2030,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s02c_handoff": {
+          "guard": "not pl",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_sr_03_1": {
       "data_classes": [
@@ -2005,13 +2050,6 @@
       "data_purpose": "Đọc dòng hàng của một đơn để báo điểm thưởng (INC) của sản phẩm tại thời điểm bán; chỉ đọc, mã nhân viên không gửi tới hệ thống nào.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_03_1.jsonl",
       "inputs": [
-        {
-          "label": "Mã nhân viên",
-          "name": "todo_input_8408f1d3",
-          "note": "Bằng chứng trên ticket — AMS phản hồi; workflow không tra theo mã nhân viên.",
-          "required": false,
-          "type": "string"
-        },
         {
           "advanced": true,
           "label": "PL do AMS kết luận",
@@ -2091,8 +2129,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s02c_handoff": {
+          "guard": "not pl",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_sr_13_1": {
       "data_classes": [
@@ -2104,22 +2151,22 @@
       "inputs": [
         {
           "label": "SĐT khách hàng",
-          "name": "todo_input_1e135183",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
+          "name": "customer_phone",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": true,
           "type": "string"
         },
         {
           "label": "Ngày nhận tin",
-          "name": "todo_input_09781df9",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
+          "name": "message_date",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": false,
           "type": "date"
         },
         {
           "label": "Kênh nhận tin",
-          "name": "todo_input_3dc45a30",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
+          "name": "channel",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": false,
           "type": "enum",
           "values": [
@@ -2130,8 +2177,8 @@
         },
         {
           "label": "Nội dung tin",
-          "name": "todo_input_cd2a81e5",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào do generator sinh — chờ ánh xạ cụm trong workflow_inputs.phrases.",
+          "name": "message_text",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
           "required": false,
           "type": "string"
         },
@@ -2164,7 +2211,7 @@
       "status": "published",
       "steps": {
         "s01_jira_add_comment": {
-          "guard": "not todo_input_09781df9",
+          "guard": "not message_date",
           "params": {
             "comment_body": "AMS cần thêm thông tin để kiểm tra tin nhắn: ngày giờ nhận tin, kênh nhận tin (SMS/ZNS/OTP) và nội dung tin. Anh/chị bổ sung vào ticket giúp AMS.",
             "issue_key": "${issue_key}"
@@ -2174,15 +2221,15 @@
           "degrade_when_skipped": {
             "reason": "Bước 4.1: chưa có ngày nhận tin — đã hỏi Requester bổ sung, chưa tra được log PTT."
           },
-          "guard": "todo_input_09781df9",
+          "guard": "message_date",
           "params": {
-            "date_from": "${todo_input_09781df9}",
-            "date_to": "${todo_input_09781df9}",
-            "phone": "${todo_input_1e135183}"
+            "date_from": "${message_date}",
+            "date_to": "${message_date}",
+            "phone": "${customer_phone}"
           }
         },
         "s03_detect": {
-          "guard": "todo_input_09781df9",
+          "guard": "message_date",
           "inputs": {
             "facts": [
               {
@@ -2221,7 +2268,7 @@
           }
         },
         "s04a_detect": {
-          "guard": "todo_input_09781df9",
+          "guard": "message_date",
           "inputs": {
             "facts": "${s03_detect.decisions}"
           },
@@ -2255,8 +2302,17 @@
               "project_key": "${project_key}"
             }
           }
+        },
+        "s04c_handoff": {
+          "guard": "s03_detect.decisions.0.check_id == 'system_sent'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
         }
-      }
+      },
+      "version": "1.1.0"
     }
   }
 }

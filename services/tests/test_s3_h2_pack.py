@@ -67,7 +67,10 @@ def test_the_finished_pack_and_draft_are_reproducible_from_the_generator():
     check_markers({PACK_ID: done})
     from _pack_from_template_build import dump
 
-    assert dump(done) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+    from services.tests._dwf_finish_support import finished_text
+
+    assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 def test_the_pack_lints_with_zero_findings():
@@ -109,7 +112,7 @@ def test_decision_support_only_no_tool_no_reject_column_no_sensitive_evidence():
     pack = _pack()
     assert pack["mcp_servers"] == []
     lib = json.loads((PACKS / "library-hr.json").read_text(encoding="utf-8"))
-    scorer = _steps()["s03a_evaluator"]
+    scorer = _steps()["s03b_evaluator"]
     entry = next(e for e in lib["skills"]
                  if (e["skill_id"], e["version"]) == ("criteria_evidence_score", "1.0.1"))
     text = json.dumps(entry["spec"]["operations"], ensure_ascii=False)
@@ -121,16 +124,16 @@ def test_decision_support_only_no_tool_no_reject_column_no_sensitive_evidence():
     for value in [*evidence, *(json.dumps(c, ensure_ascii=False)
                                for c in scorer["params"]["criteria"])]:
         assert _hits(value, attributes) == [], value
-    disparity = _steps()["s03d_disparity"]
+    disparity = _steps()["s03e_disparity"]
     assert disparity["params"] == {"group_column": GROUP, "outcome_column": "dat_moi_tieu_chi"}
     assert "threshold" not in json.dumps(disparity)  # 0.8 lives in the definition
 
 
 def test_the_shortlist_file_is_withheld_when_a_group_falls_below_four_fifths():
     report = _steps()["s04_report"]
-    assert report["guard"] == "not s03d_disparity.adverse_impact.0.check_id"
+    assert report["guard"] == "not s03e_disparity.adverse_impact.0.check_id"
     assert "4/5" in report["degrade_when_skipped"]["reason"]
-    assert report["inputs"] == {"rows": "${s03a_evaluator.scores}"}
+    assert report["inputs"] == {"rows": "${s03b_evaluator.scores}"}
 
 
 def test_the_rai_record_is_signed_without_waiver_and_states_the_high_risk_controls():
@@ -183,5 +186,5 @@ def test_installs_in_both_tenants_and_publishes_only_on_self_hosted_tiers(
         row = workflow_row(pg_conn, wf_id)
         assert row["status"] == "published" and row["tenant_id"] == tenant
         ids = [s["id"] for s in row["version_def"]["steps"]]
-        assert ids.index("s03d_disparity") < ids.index("s04_report") < ids.index("s05_approval")
+        assert ids.index("s03e_disparity") < ids.index("s04_report") < ids.index("s05_approval")
 

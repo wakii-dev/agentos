@@ -31,6 +31,10 @@ NV-MOCK-1307,Vung 1,Duoc si ban hang,duoi_6_thang,10,true
 NV-MOCK-1308,Vung 2,Duoc si ban hang,duoi_6_thang,2,false
 NV-MOCK-1309,Vung 2,Trưởng nhóm Báo hồng,tu_6_thang,45,false
 NV-MOCK-1310,Vung 2,Duoc si ban hang,tu_6_thang,5,true
+NV-MOCK-1311,Vung 1,Duoc si ban hang,duoi_6_thang,30,false
+NV-MOCK-1312,Vung 1,Duoc si ban hang,duoi_6_thang,31,false
+NV-MOCK-1313,Vung 1,Duoc si ban hang,duoi_6_thang,32,false
+NV-MOCK-1314,Vung 1,Duoc si ban hang,duoi_6_thang,33,false
 """
 
 
@@ -77,6 +81,11 @@ def test_the_report_file_holds_group_counts_only(tmp_path, report_store):
     run = next(iter(engine.runs.values()))
     report = run["outputs"]["s04_report"]["report"]
     assert report["columns"] == ["vung", "chuc_danh", "nhom_tham_nien", "luot_chuyen",
-                                 "so_nv_chuyen"]
+                                 "so_nv_chuyen"]  # no helper column (S3i-gen 1.1.0)
+    # min_group_size 5 (grouped_summary_report@1.1.0): only the group of ≥ 5 transfers is
+    # reported, the rest are only COUNTED as suppressed (no keys, no figures)
+    assert [(r["vung"], r["nhom_tham_nien"]) for r in report["frame"]] == [
+        ("Vung 1", "duoi_6_thang")]
+    assert run["outputs"]["s04_report"]["suppressed"]["records"] == [{"suppressed_groups": 3}]
     assert all("ma_nv" not in row for row in report["frame"])
     assert run["status"] == "degraded" and "s05_dataset_sink" not in run["outputs"]

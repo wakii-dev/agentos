@@ -1,12 +1,13 @@
 {
   "pack_id": "library-rsa",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory T-0c).",
     "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
     "Contract test: services/tests/test_dwf_library_defs.py.",
-    "Wave L (orders): + definitions tested in services/tests/test_wl_orders_library_defs.py."
+    "Wave L (orders): + definitions tested in services/tests/test_wl_orders_library_defs.py.",
+    "S3i-gen 1.2.0: new patch versions only (1.0.0 entries byte-identical) — get_order_lines@1.0.1 declares einvoice_no, get_customer@1.0.1 declares lcv_code + tcqg_code (both in the contract), check_return@1.0.1 declares its input_projection (lines → {sku, qty}, the contract item)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -175,6 +176,69 @@
       }
     },
     {
+      "skill_id": "mcp_rsa_get_order_lines",
+      "version": "1.0.1",
+      "status": "published",
+      "mcp_server": "rsa-by-project",
+      "tools": [
+        "get_order_lines"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_rsa_get_order_lines",
+        "name": "Đọc dòng hàng của đơn RSA",
+        "skill_type": "fetch",
+        "mission": "Đọc các dòng hàng của một đơn hàng trên RSA qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "lines",
+            "type": "array"
+          },
+          {
+            "name": "einvoice_no",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_order_lines",
+            "kind": "fetch",
+            "description": "Đọc các dòng hàng của một đơn hàng trên RSA qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "rsa-by-project",
+              "tool": "get_order_lines",
+              "idempotency": "none",
+              "arguments": {
+                "order_code": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:rsa.get_order_lines"
+        }
+      }
+    },
+    {
       "skill_id": "mcp_rsa_get_return_order",
       "version": "1.0.0",
       "status": "published",
@@ -283,6 +347,77 @@
           {
             "name": "family_accounts",
             "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_customer",
+            "kind": "fetch",
+            "description": "Đọc hồ sơ khách hàng theo mã khách hàng trên RSA qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "rsa-by-project",
+              "tool": "get_customer",
+              "idempotency": "none",
+              "arguments": {
+                "customer_code": "${customer_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:rsa.get_customer"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_rsa_get_customer",
+      "version": "1.0.1",
+      "status": "published",
+      "mcp_server": "rsa-by-project",
+      "tools": [
+        "get_customer"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "customer_code",
+          "description": "Mã khách hàng",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_rsa_get_customer",
+        "name": "Đọc hồ sơ khách hàng RSA",
+        "skill_type": "fetch",
+        "mission": "Đọc hồ sơ khách hàng theo mã khách hàng trên RSA qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "customer_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã khách hàng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "profile",
+            "type": "object"
+          },
+          {
+            "name": "family_accounts",
+            "type": "array"
+          },
+          {
+            "name": "lcv_code",
+            "type": "string"
+          },
+          {
+            "name": "tcqg_code",
+            "type": "string"
           }
         ],
         "operations": [
@@ -569,6 +704,94 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:rsa.check_return"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_rsa_check_return",
+      "version": "1.0.1",
+      "status": "published",
+      "mcp_server": "rsa-ict",
+      "tools": [
+        "check_return"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng",
+          "required": true
+        },
+        {
+          "name": "lines",
+          "description": "Các dòng trả hàng [{sku, qty}]",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_rsa_check_return",
+        "name": "Chạy thử trả hàng",
+        "skill_type": "fetch",
+        "mission": "Chạy thử thao tác trả hàng cho các dòng của một đơn trên RSA để lấy thông báo lỗi qua MCP — KHÔNG tạo giao dịch, chỉ đọc.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng"
+          },
+          {
+            "name": "lines",
+            "type": "array",
+            "required": true,
+            "description": "Các dòng trả hàng [{sku, qty}]"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "would_fail",
+            "type": "boolean"
+          },
+          {
+            "name": "error_message",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_check_return",
+            "kind": "fetch",
+            "description": "Chạy thử thao tác trả hàng cho các dòng của một đơn trên RSA để lấy thông báo lỗi qua MCP — KHÔNG tạo giao dịch, chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "rsa-ict",
+              "tool": "check_return",
+              "idempotency": "none",
+              "arguments": {
+                "order_code": "${order_code}",
+                "lines": "${lines}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:rsa.check_return",
+          "input_projection": {
+            "input": "lines",
+            "columns": [
+              {
+                "field": "sku",
+                "as": "sku"
+              },
+              {
+                "field": "qty",
+                "as": "qty"
+              }
+            ]
+          }
         }
       }
     },

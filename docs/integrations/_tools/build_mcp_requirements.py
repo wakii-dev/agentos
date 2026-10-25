@@ -9,7 +9,10 @@ and ``mcp-requirements.html`` (same content, for reading). The teams fill the gr
 ``mcp_endpoint_sheet.py``, shared with the importer).
 
 Every fact is DERIVED, nothing is typed per system here:
-  * systems + tools + levels: ``docs/specs/_tools/dwf_catalog.py`` (SERVERS, PROVIDERS, EXTERNAL);
+  * systems + tools + levels: ``docs/specs/_tools/dwf_catalog.py`` (SERVERS, PROVIDERS, EXTERNAL,
+    PLANNED — a planned internal server is asked of its team with the reason in the notes;
+    ZONE — an ``external`` server is listed in its own section "Hệ thống ngoài (qua MCP
+    gateway ngoài)", never as an ask to an internal team);
   * which tools are needed: the library definitions ``packs/library-*.json`` (+ the
     ``allow_tools`` of shipped worker packs); which workflows use them: worker packs + drafts;
   * input/output schema, read/write, idempotency, tenant scope: the tool contracts
@@ -75,6 +78,7 @@ class Tool:
     workflows: list[str]
     via_alias: str = ""
     example: dict = field(default_factory=dict)
+    planned: str = ""               #: catalog PLANNED reason (the system's MCP is still to be built)
 
     @property
     def tenant_scope(self) -> list[str]:
@@ -101,6 +105,10 @@ class Model:
     deferred: list[dict]            #: [{server, tool, effect, level, reason}]
     questions: list[dict]
     env_rows: list[dict]
+    #: S3i-gen: catalog ZONE "external" servers — official third-party APIs reached through
+    #: the SEPARATE external MCP gateway (spec mcp-external-gateway); never an ask to an
+    #: internal team. [Tool]
+    external: list = field(default_factory=list)
 
 
 # ── inputs ───────────────────────────────────────────────────────────────────────────
@@ -298,7 +306,7 @@ def build_model() -> Model:
             wfs, via = rows.get((srv, key[1]), (set(), ""))
             rows[(srv, key[1])] = (wfs | use.get(key, set()), via or (key[0] if targets else ""))
 
-    deferred, tools_by_srv = [], defaultdict(list)
+    deferred, tools_by_srv, external = [], defaultdict(list), []
     for key, tup in sorted(catalog_tools.items()):
         srv, name = key
         if srv in alias:
@@ -314,14 +322,16 @@ def build_model() -> Model:
         contract = contracts.get(key) or contracts[(rows[key][1], name)]
         skills = lib.get(key, []) + lib.get((rows[key][1], name), [])
         inputs = _inputs(contract, skills)
-        tools_by_srv[srv].append(Tool(
+        target = external if getattr(cat, "ZONE", {}).get(srv) == "external" else tools_by_srv[srv]
+        target.append(Tool(
             server=srv, name=name, effect=contract.get("effects", effect),
             level=_level(level, contract.get("delegation_level", ""),
                          *(s.get("delegation_level", "") for s in skills)),
             idempotency=contract.get("idempotency", "none"), inputs=inputs,
             outputs=_outputs(contract), outputs_detail=tup[4],
             dry_run=DRY_RUN_CUE in tup[3], workflows=sorted(rows[key][0]),
-            via_alias=rows[key][1], example=_example(contract, inputs)))
+            via_alias=rows[key][1], example=_example(contract, inputs),
+            planned=str(getattr(cat, "PLANNED", {}).get(srv) or "")))
     for key, (label, rw, note) in sorted(cat.EXTERNAL.items()):
         deferred.append({"server": key, "tool": f"{label} — {note}", "effect": rw,
                          "level": "—", "reason": reasons["external"]})
@@ -341,7 +351,7 @@ def build_model() -> Model:
     env_rows = [{"server_key": s.key, "environment": env}
                 for s in systems for env in sheet.ENVIRONMENTS]
     return Model(content=content, systems=systems, deferred=deferred, questions=questions,
-                 env_rows=env_rows)
+                 env_rows=env_rows, external=external)
 
 
 def totals(model: Model) -> dict:
@@ -349,7 +359,7 @@ def totals(model: Model) -> dict:
     return {"systems": len(model.systems), "tools": len(tools),
             "reads": sum(t.effect == "read" for t in tools),
             "writes": sum(t.effect == "write" for t in tools),
-            "deferred": len(model.deferred),
+            "deferred": len(model.deferred), "external": len(model.external),
             "workflows": len({w for t in tools for w in t.workflows})}
 
 

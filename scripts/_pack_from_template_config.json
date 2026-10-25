@@ -20,7 +20,8 @@
     "code_map (S2c): a comparison row of row_types whose step condition carries a condition_words phrase ('sai loại') gets `definition` (table lookup) right before its comparison — a document label → the system's code through an authored pack table; unmapped ⇒ marked for a person.",
     "notify_audiences (S2c): a notify row whose text names a token (word, case-insensitive) also gets the mapped tool key — the audience is messaged directly; the platform notify step (run owner) stays.",
     "platform_rows (Wave L): a row that calls no MCP tool and that no library definition answers — `no_step_field` set on its reviewed binding (dwf-tool-bindings.json: navigation only / duplicate of the final result step) ⇒ NO step, listed with the reviewer's note in the mapping report; a row type in `activity_types`, or a row type on a platform channel (`channel_types`: channel → {row type: skill type}) ⇒ the platform's own activity step (activity_graph.ACTIVITY_BY_SKILL_TYPE) with `activity_config[skill type]` inputs/config keys left TODO_AUTHOR; a row whose system + type is in `surface_systems` (system → {row type: conversational surface}) is answered on that guarded surface ⇒ NO step (a workflow left empty is not generated). `pending_channels` (channel → reason): a row on such a channel stays 'cần skill mới' and the mapping report shows the reason.",
-    "short_return (Wave L, OQ-WLhr-3): a row of row_types whose own text carries a text_words phrase ('bỏ hỗ trợ ≤5 ngày') gets `definition` (rows that stayed at most max_days — a definition parameter, default 5 — and came back) right after its part that outputs `source_output` (the kept rows), `input` bound to it."
+    "short_return (Wave L, OQ-WLhr-3): a row of row_types whose own text carries a text_words phrase ('bỏ hỗ trợ ≤5 ngày') gets `definition` (rows that stayed at most max_days — a definition parameter, default 5 — and came back) right after its part that outputs `source_output` (the kept rows), `input` bound to it.",
+    "S3i-gen row rules (scripts/_pack_from_template_rows.py): logic_rows (a logic-type row whose binding is only MCP reads keeps the reads + gains row_types[type] definitions, or one 'cần skill mới' part; teams = templates it applies to) · split_writes (a write row naming two changes gets its write part twice) · device_rows (a row on a no-API ext channel with no binding → edge_dispatch replay step, recording unbound until a real session records it) · placeholder_rows (a 'cần skill mới' part → a person step carrying the stated reason) · notify_after_approval (a notify to a notify_audiences audience right before an approval moves after it) · reply_handback (a use case whose conclusions start with step_marker also hands back to target) · hitl_approval (a workflow with no approval row but a templates[].hitl cell gets one approval at the end). · file_parts (a dataset_sink row whose MCP write takes a file ref in ref_inputs gets `definition` (rows → file) right before it). · list_to_table (a per-item producer — item_definitions, or a get-one MCP read right after a list read in the same row — followed by a part reading a table gets `definition` (column select) in between; a definition declaring spec.provenance.input_projection gets it before every usage with the declared columns)."
   ],
   "templates": [
     {
@@ -122,6 +123,12 @@
             "label": "Kết quả"
           }
         ]
+      },
+      "hitl": {
+        "sheet": "Use case",
+        "key": "ID",
+        "column": "Điểm người xác nhận (HITL)",
+        "workflow_prefix": "WF-"
       }
     }
   ],
@@ -232,6 +239,242 @@
       },
       "confirm trưởng bộ phận/owner hệ thống": {
         "skip": "bước duyệt trên AgentOS"
+      },
+      "2 mã KH": {
+        "inputs": [
+          {
+            "name": "customer_code",
+            "type": "string",
+            "label": "Mã KH thứ nhất"
+          },
+          {
+            "name": "customer_code_other",
+            "type": "string",
+            "label": "Mã KH thứ hai"
+          }
+        ]
+      },
+      "mã TCQG": {
+        "name": "tcqg_code",
+        "type": "string",
+        "label": "Mã TCQG"
+      },
+      "ảnh minh chứng": {
+        "name": "attachment_id",
+        "type": "string",
+        "label": "Mã tệp ảnh minh chứng trên ticket"
+      },
+      "SĐT KH": {
+        "name": "customer_phone",
+        "type": "string",
+        "label": "SĐT khách hàng"
+      },
+      "Mã KH": {
+        "name": "customer_code",
+        "type": "string",
+        "label": "Mã khách hàng"
+      },
+      "Mã KH / mã LCV / mã TCQG": {
+        "name": "customer_code",
+        "type": "string",
+        "label": "Mã KH / mã LCV / mã TCQG"
+      },
+      "Mã KH/mã LCV/mã TCQG": {
+        "name": "customer_code",
+        "type": "string",
+        "label": "Mã KH / mã LCV / mã TCQG"
+      },
+      "thời gian": {
+        "name": "message_date",
+        "type": "date",
+        "label": "Thời gian nhận tin"
+      },
+      "thời gian nhận tin": {
+        "name": "message_date",
+        "type": "date",
+        "label": "Thời gian nhận tin"
+      },
+      "kênh": {
+        "name": "channel",
+        "type": "string",
+        "label": "Kênh nhận tin"
+      },
+      "nội dung": {
+        "name": "message_content",
+        "type": "string",
+        "label": "Nội dung tin"
+      },
+      "nội dung tin": {
+        "name": "message_text",
+        "type": "string",
+        "label": "Nội dung tin"
+      },
+      "Mã shop": {
+        "name": "shop_code",
+        "type": "string",
+        "label": "Mã shop"
+      },
+      "địa chỉ": {
+        "name": "shop_address",
+        "type": "string",
+        "label": "Địa chỉ shop"
+      },
+      "account shop": {
+        "name": "shop_account",
+        "type": "string",
+        "label": "Account shop"
+      },
+      "thông tin mũi tiêm": {
+        "name": "dose_info",
+        "type": "string",
+        "label": "Thông tin mũi tiêm"
+      },
+      "mũi tiêm cần xoá": {
+        "name": "dose_id",
+        "type": "string",
+        "label": "Mũi tiêm cần xoá"
+      },
+      "ảnh lỗi": {
+        "skip": "bằng chứng trên ticket — AMS xem khi duyệt, workflow không đọc tệp"
+      },
+      "ảnh chụp lỗi": {
+        "skip": "bằng chứng trên ticket — AMS xem khi duyệt, workflow không đọc tệp"
+      },
+      "ảnh chụp lỗi UI": {
+        "skip": "bằng chứng trên ticket — AMS xem khi duyệt, workflow không đọc tệp"
+      },
+      "ảnh chụp trang sản phẩm": {
+        "skip": "bằng chứng trên ticket — AMS xem khi duyệt, workflow không đọc tệp"
+      },
+      "ảnh trạng thái trên portal NCC": {
+        "skip": "bằng chứng trên ticket — AMS xem khi duyệt, workflow không đọc tệp"
+      },
+      "xác nhận đồng ý của KH": {
+        "skip": "bằng chứng trên ticket — AMS đối chiếu khi duyệt"
+      },
+      "confirm của Trưởng bộ phận CSKH": {
+        "skip": "bước duyệt trên AgentOS"
+      },
+      "ảnh KH thanh toán thành công": {
+        "name": "payment_proof_attachment_id",
+        "type": "string",
+        "label": "Mã tệp ảnh KH thanh toán thành công trên ticket"
+      },
+      "mã voucher": {
+        "name": "voucher_code",
+        "type": "string",
+        "label": "Mã voucher"
+      },
+      "mã sản phẩm": {
+        "name": "sku",
+        "type": "string",
+        "label": "Mã sản phẩm"
+      },
+      "thông tin KM/tiền thanh toán": {
+        "skip": "AMS đọc trên ticket — workflow tra KM/đơn trên hệ thống"
+      },
+      "mã nhân viên": {
+        "skip": "AMS đọc trên ticket — workflow không tra theo nhân viên"
+      },
+      "Phòng ban": {
+        "name": "department",
+        "type": "string",
+        "label": "Phòng ban"
+      },
+      "tên/mã user": {
+        "name": "username",
+        "type": "string",
+        "label": "Tên/mã user"
+      },
+      "Email user": {
+        "name": "user_email",
+        "type": "string",
+        "label": "Email user"
+      },
+      "Thông tin shop từ KSNH (pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, Vùng BH, đặc điểm kinh doanh)": {
+        "name": "shop_info",
+        "type": "object",
+        "label": "Thông tin shop từ KSNH"
+      },
+      "User": {
+        "name": "username",
+        "type": "string",
+        "label": "User"
+      },
+      "link/space/project cần phân quyền": {
+        "name": "access_request",
+        "type": "string",
+        "label": "Link/space/project cần phân quyền"
+      },
+      "Account NCC": {
+        "name": "supplier_code",
+        "type": "string",
+        "label": "Account NCC"
+      },
+      "mã PO": {
+        "name": "po_no",
+        "type": "string",
+        "label": "Mã PO"
+      },
+      "SKU": {
+        "name": "sku",
+        "type": "array",
+        "label": "SKU"
+      },
+      "khu vực mới": {
+        "name": "new_region",
+        "type": "string",
+        "label": "Khu vực mới"
+      },
+      "Link Omni": {
+        "name": "omni_link",
+        "type": "string",
+        "label": "Link Omni"
+      },
+      "link bài viết Facebook": {
+        "name": "facebook_post_link",
+        "type": "string",
+        "label": "Link bài viết Facebook"
+      },
+      "nội dung/thời gian comment": {
+        "name": "comment_info",
+        "type": "string",
+        "label": "Nội dung/thời gian comment"
+      },
+      "Link/mã sản phẩm": {
+        "name": "product_ref",
+        "type": "string",
+        "label": "Link/mã sản phẩm"
+      },
+      "Tên/mã sản phẩm": {
+        "name": "product_ref",
+        "type": "string",
+        "label": "Tên/mã sản phẩm"
+      },
+      "luồng thao tác tái hiện": {
+        "name": "repro_steps",
+        "type": "string",
+        "label": "Luồng thao tác tái hiện"
+      },
+      "tên/mã cơ cấu KM": {
+        "name": "promotion_code",
+        "type": "string",
+        "label": "Tên/mã cơ cấu KM"
+      },
+      "mã vận đơn": {
+        "name": "tracking_no",
+        "type": "string",
+        "label": "Mã vận đơn"
+      },
+      "tên NVC": {
+        "name": "carrier_name",
+        "type": "string",
+        "label": "Tên NVC"
+      },
+      "mã giao dịch/đơn hàng": {
+        "name": "transaction_ref",
+        "type": "string",
+        "label": "Mã giao dịch/đơn hàng"
       }
     }
   },
@@ -342,7 +585,9 @@
       ]
     },
     "consumer_inputs": {
-      "keyed_reconcile": "right"
+      "keyed_reconcile": "right",
+      "rule_partition": "rows",
+      "row_rule_check": "rows"
     }
   },
   "continuity": {
@@ -444,6 +689,86 @@
     ],
     "text_words": [
       "hỗ trợ ≤"
+    ]
+  },
+  "logic_rows": {
+    "teams": [
+      "hr"
+    ],
+    "row_types": {
+      "detect": [],
+      "sentinel": [
+        "row_rule_check"
+      ],
+      "report": [
+        "table_report_file"
+      ],
+      "extractor": [
+        "document_text_extract",
+        "document_ocr_fields"
+      ]
+    }
+  },
+  "split_writes": {
+    "row_types": [
+      "action"
+    ],
+    "text_words": [
+      "gỡ khỏi"
+    ]
+  },
+  "device_rows": {
+    "kind": "replay_web",
+    "suffix": "device",
+    "read_types": [
+      "fetch",
+      "reconcile"
+    ],
+    "write_types": [
+      "action"
+    ],
+    "exclude_channels": [
+      "bhxh-software"
+    ],
+    "outputs": [
+      "object_key",
+      "sha256",
+      "bytes"
+    ],
+    "reason": "Cần bản ghi thao tác (recording) từ một phiên thật của người dùng trên {system} — chưa gắn bản ghi nào; quy trình giữ 'tested' tới khi gắn (không bao giờ tự tạo bản ghi)."
+  },
+  "placeholder_rows": {
+    "approver_hint": "Người thực hiện thay cho bước hệ thống chưa có năng lực",
+    "reason": "cần skill mới ({key}) — người thực hiện tới khi thư viện có định nghĩa",
+    "skipped": "Bước '{step}' chưa có năng lực hệ thống ({reason}) và người thực hiện chưa xác nhận nên em dừng ở đây."
+  },
+  "notify_after_approval": {
+    "row_types": [
+      "notify"
+    ]
+  },
+  "reply_handback": {
+    "step_marker": "Bước 8",
+    "target": "WF-W1-04"
+  },
+  "hitl_approval": {
+    "approver_hint": "Điểm người xác nhận (HITL) của use case"
+  },
+  "file_parts": {
+    "row_types": [
+      "dataset_sink"
+    ],
+    "ref_inputs": [
+      "content_ref"
+    ],
+    "definition": "table_report_file"
+  },
+  "list_to_table": {
+    "definition": "template_columns_select",
+    "suffix": "select",
+    "output": "rows_templated",
+    "item_definitions": [
+      "document_ocr_fields"
     ]
   }
 }

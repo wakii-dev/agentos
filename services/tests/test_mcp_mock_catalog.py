@@ -195,6 +195,11 @@ def test_the_gateway_registers_every_mock_server():
     values = yaml.safe_load(GATEWAY_LOCAL.read_text(encoding="utf-8"))
     targets = {t["name"]: t for t in values["agentgateway-standalone"]["config"]["mcp"]["targets"]}
     for key in mcp_mock.server_keys():
+        if CATALOG.ZONE.get(key) == "external":
+            # S3i-gen: an external-zone server (spec mcp-external-gateway) is served by the
+            # SEPARATE external gateway — the internal one must never register it
+            assert key not in targets, f"external-zone server {key!r} on the internal gateway"
+            continue
         assert key in targets, f"no gateway target for mock server {key!r}"
         expected = LEGACY_TARGETS.get(key, f"{ALL_MOCK_HOST}/{key}/mcp")
         assert targets[key]["mcp"]["host"] == expected, key

@@ -6,7 +6,7 @@
     "_comment": [
       "H1 'Dữ liệu tuyển dụng (TA)' — FINISHED pack = drafts/hr-h1-recruitment-data.json + authoring/hr-h1-recruitment-data.json, merged by scripts/pack_from_template.py --finish (never hand-edited). HR is an HO shared service ⇒ fptshop + long_chau.",
       "HELD (Stage 3): WF-HR-01 and WF-HR-03 are deploy:false — (1) HR has not decided the candidate pool ('nơi lưu trữ chung — HR/IT chọn') nor the blacklist's source, criteria and legal basis (template 'Nên họp để làm rõ', risk #23), so the dataset_store / dataset_read config (dataset id, natural key, business date) and the blacklist reference would have to be invented; Iviec has no MCP tool; (2) WF-HR-01's structure has no reader between the SharePoint/Bapp row refs and the table steps, no union of the two sources and no text extraction before the CV OCR (generator materialise gap); (3) no DPIA covers candidate CV/contact data yet. See docs/_handoff/digital-worker-factory-stage-3-h1.md.",
-      "WF-HR-15 is deployed but requested `tested`, NOT published: the generator emitted only the SSC/Inside READS of rows TT2 (classify replacement/new + duplicate warning), TT3 (SLA) and TT4 (headcount report) — no classification, SLA check, report or TA confirmation step exists, and the SLA is undefined in the template. It gathers the data read-only; publishing waits for the generator rule + HR's SLA definition.",
+      "WF-HR-15 is deployed but requested `tested`, NOT published (S3i-gen): the generator now keeps each logic row's read AND its logic part — TT2 classification (thay thế/tuyển mới) has no library definition, so it is a TA PERSON step carrying that reason; TT3 SLA is a rule check that can only flag open tickets and missing SLA (the SLA itself is a data gap — 'SLA chưa định nghĩa – HR điền'); TT4 headcount is a report file of Inside's per-position counts (already aggregate); the HITL point 'TA xác nhận ticket bị đánh dấu trùng/quá SLA' is a generated approval at the end. Publishing waits for HR's SLA definition and a classification definition.",
       "Minimal fields (DPIA OQ-7, Nghị định 13/2023): SSC ticket metadata (id, category, status, created_at, sla_due, employee_id) and aggregate headcount only — no CV, no candidate contact data is read by the deployed workflow. Tenant scope: search_tickets company_code = ${tenant.ssc_company} (synthetic stand-ins FPTSHOP / LONGCHAU as H6, OQ-H6-2)."
     ],
     "pack_version": "1.0.0",
@@ -91,7 +91,7 @@
             "updated_since": "${since}"
           }
         },
-        "s02_get_ticket": {
+        "s02a_get_ticket": {
           "for_each": {
             "as": "ticket",
             "max_items": 50,
@@ -101,25 +101,79 @@
             "ticket_id": "${ticket.id}"
           }
         },
-        "s03_search_tickets": {
+        "s03a_search_tickets": {
           "params": {
             "category": "recruitment",
             "company_code": "${tenant.ssc_company}",
             "updated_since": "${since}"
           }
         },
-        "s04_get_headcount": {
+        "s04a_get_headcount": {
           "params": {
             "as_of": "${as_of}",
             "org_unit": "${org_unit}"
           }
+        },
+        "s02b_human_task": {
+          "approver_role": "hr.approver",
+          "guard": "True"
+        },
+        "s03b_sentinel": {
+          "inputs": {
+            "rows": "${s03a_search_tickets.tickets}"
+          },
+          "params": {
+            "checks": [
+              {
+                "id": "sla_missing",
+                "severity": "warn",
+                "reason": "Ticket tuyển dụng đang mở chưa có hạn SLA — HR chưa định nghĩa SLA tuyển dụng (template: 'SLA chưa định nghĩa – HR điền')",
+                "conditions": [
+                  {
+                    "column": "status",
+                    "op": "==",
+                    "value": "open"
+                  },
+                  {
+                    "column": "sla_due",
+                    "op": "==",
+                    "value": ""
+                  }
+                ]
+              },
+              {
+                "id": "open_recruitment",
+                "severity": "info",
+                "reason": "Ticket tuyển dụng đang mở — TA đối chiếu hạn SLA (quy tắc quá hạn chờ HR định nghĩa SLA)",
+                "conditions": [
+                  {
+                    "column": "status",
+                    "op": "==",
+                    "value": "open"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "s04b_report": {
+          "inputs": {
+            "rows": "${s04a_get_headcount.by_position}"
+          },
+          "params": {
+            "filename": "headcount-report.xlsx"
+          }
+        },
+        "s05_approval": {
+          "approver_role": "hr.approver"
         }
       },
       "triggers": [
         {
           "kind": "chat"
         }
-      ]
+      ],
+      "version": "1.1.0"
     }
   }
 }

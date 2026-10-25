@@ -756,23 +756,14 @@
             "type": "string"
           },
           {
-            "label": "SĐT KH",
-            "name": "todo_input_1e135183",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
             "required": true,
             "type": "string"
           },
           {
-            "label": "mã giao dịch/đơn hàng",
-            "name": "todo_input_77a88b86",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'mã giao dịch/đơn hàng' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "ảnh trạng thái trên portal NCC",
-            "name": "todo_input_4e7fc3b4",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh trạng thái trên portal NCC' trong config workflow_inputs.phrases",
+            "label": "Mã giao dịch/đơn hàng",
+            "name": "transaction_ref",
             "required": true,
             "type": "string"
           }

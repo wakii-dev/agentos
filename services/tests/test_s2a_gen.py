@@ -103,8 +103,9 @@ def test_a_comparison_row_inside_the_read_phase_keeps_one_comparison(library):
 def test_no_comparison_while_the_read_is_still_a_new_definition(library):
     lib = [d for d in library if d.mcp_server != "inside"]
     steps = _build(_doc_check_rows(), lib)
-    assert steps[-1]["skill_ref"]["skill_id"] == "todo_new_skill"
-    assert "keyed_reconcile" not in [s["skill_ref"]["skill_id"] for s in steps]
+    # S3i-gen: the still-missing read is a person step (placeholder_rows), never a comparison
+    assert steps[-1]["id"].endswith("_human_task") and steps[-1]["type"] == "approval"
+    assert "keyed_reconcile" not in [(s.get("skill_ref") or {}).get("skill_id") for s in steps]
 
 
 def test_a_plain_read_row_after_the_phase_gets_no_comparison(library):

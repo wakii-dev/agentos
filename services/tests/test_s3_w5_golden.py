@@ -87,9 +87,9 @@ def test_two_codes_of_different_customers_neither_ask_nor_write(wf_id):
     assert [r["_match"] for r in out["reconciled"]] == ["missing_right", "missing_left"]
     state = {"s02c_compare": out}
     assert eval_guard_tristate(steps["s03_approval"]["guard"], state) is False
-    assert not eval_guard_strict(steps["s04_update_customer"]["guard"], state,
-                             raise_with=_raise)
-    assert steps["s04_update_customer"]["degrade_when_skipped"]["reason"]
+    for sid in [s for s in steps if s.startswith("s04") and s.endswith("update_customer")]:
+        assert not eval_guard_strict(steps[sid]["guard"], state, raise_with=_raise)
+        assert steps[sid]["degrade_when_skipped"]["reason"]
 
 
 def workflows_of(wf_id: str) -> dict:

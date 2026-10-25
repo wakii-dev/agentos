@@ -66,7 +66,7 @@ def test_the_pack_only_fills_the_generated_draft():
                          for s in gen], wf["id"]
         for m, g in zip(mine, gen, strict=True):
             assert set(m.get("params") or {}) >= set(g.get("params") or {})
-        for key in ("name", "source_ref", "version", "status"):
+        for key in ("name", "source_ref", "status"):  # version: authored (S3i-gen bumps)
             assert wf[key] == drafted[wf["id"]][key]
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert set(servers) == {"rsa-by-project", "fund-report", "bravo", "jira-confluence", "mail"}

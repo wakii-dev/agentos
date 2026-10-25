@@ -56,6 +56,9 @@ class LibDef:
     inputs: tuple = ()  # ((name, type, source), …) of the spec inputs (S2b)
     #: the declared follow-up (``spec.provenance.follow_up``) as canonical JSON, or ""
     follow_up: str = ""
+    #: the declared input projection (``spec.provenance.input_projection``, S3i-gen) as
+    #: canonical JSON, or "" — ``{"input": <array input>, "columns": [{field, as}, …]}``
+    projection: str = ""
 
 
 def _semver_key(v: str) -> tuple:
@@ -106,7 +109,8 @@ def load_library(lib_dir: Path) -> list[LibDef]:
                            tuple(str(o.get("type")) for o in spec.get("outputs") or []),
                            tuple((str(i.get("name")), str(i.get("type")), str(i.get("source")))
                                  for i in spec.get("inputs") or []),
-                           follow_up_json(entry, BuildError))
+                           follow_up_json(entry, BuildError),
+                           projection_json(entry, BuildError))
                     for keys in answers]
     return out
 
@@ -156,5 +160,23 @@ def follow_up_json(entry: dict, error: type[Exception]) -> str:
     return json.dumps(decl, ensure_ascii=False, sort_keys=True)
 
 
-__all__ = ["BuildError", "FOLLOW_UP", "LibDef", "entry_keys", "follow_up_declaration",
+def projection_json(entry: dict, error: type[Exception]) -> str:
+    """S3i-gen: ``spec.provenance.input_projection`` — an array input of an MCP tool whose
+    contract item is NARROWER than the rows a workflow reads (``additionalProperties:
+    false``): every usage gets a column-select part first, its columns DECLARED here (data,
+    never inferred). Malformed ⇒ fail loud."""
+    decl = ((entry.get("spec") or {}).get("provenance") or {}).get("input_projection")
+    if decl is None:
+        return ""
+    names = {str(i.get("name")) for i in (entry.get("spec") or {}).get("inputs") or []}
+    cols = decl.get("columns") if isinstance(decl, dict) else None
+    if (not isinstance(decl, dict) or decl.get("input") not in names or not isinstance(cols, list)
+            or not cols or not all(isinstance(c, dict) and c.get("field") and c.get("as")
+                                   for c in cols)):
+        raise error(f"library {entry.get('skill_id')}@{entry.get('version')}: input_projection "
+                    "needs an existing input + columns [{field, as}]")
+    return json.dumps(decl, ensure_ascii=False, sort_keys=True)
+
+
+__all__ = ["BuildError", "projection_json", "FOLLOW_UP", "LibDef", "entry_keys", "follow_up_declaration",
            "follow_up_json", "follow_up_problem", "load_library", "mcp_key"]

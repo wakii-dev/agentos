@@ -298,7 +298,9 @@ def test_a_survey_row_stays_new_with_the_owner_reason(library):
                  team="hr", worker="H9")]
     pack, recs = _build(rows, library, HR_WORKER, "hr")
     (step,) = _steps(pack, "wf_hr_95")
-    assert step["skill_ref"]["skill_id"] == "todo_new_skill"
+    # S3i-gen: a person step carrying the owner's reason; the report keeps the backlog key
+    assert step["type"] == "approval" and step["id"].endswith("_human_task")
+    assert "chờ sub-system khảo sát của AgentOS" in step["degrade_when_skipped"]["reason"]
     assert recs[0]["status"] == "new"
     assert recs[0]["pending"].startswith("chờ sub-system khảo sát của AgentOS")
     md = report.render({"x": pack}, recs, library, {"hr": "book.xlsx"})

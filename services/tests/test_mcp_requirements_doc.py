@@ -66,10 +66,16 @@ def test_every_library_tool_is_asked_for_or_recorded_as_deferred(built):
     assert lib, "no library definition calls an MCP tool — wrong pack dir?"
     # an alias (dispatch router) is served by every one of its targets
     needed = {(target, t) for s, t in lib for target in alias.get(s, [s])}
-    assert sorted(f"{s}.{t}" for s, t in needed if (s, t) not in asked | deferred) == []
+    external_pairs = _pairs(_sheet(xlsx, "Hệ thống ngoài"))
+    assert sorted(f"{s}.{t}" for s, t in needed
+                  if (s, t) not in asked | deferred | external_pairs) == []
     # a library tool is deferred only by a recorded decision (AgentOS-provided system)
     assert {(s, t) for s, t in needed if (s, t) in deferred} == {
         (s, t) for s, t in needed if s in builder.cat.PROVIDERS}
+    # S3i-gen: an external-zone tool is listed apart (external MCP gateway), never asked
+    external = _pairs(_sheet(xlsx, "Hệ thống ngoài"))
+    assert {(s, t) for s, t in needed if builder.cat.ZONE.get(s) == "external"} == external
+    assert external and external.isdisjoint(asked)
 
 
 def test_no_deferred_tool_is_asked_for(built):
@@ -82,7 +88,11 @@ def test_no_deferred_tool_is_asked_for(built):
     human = {(s[0], t[0]) for s in builder.cat.SERVERS for t in s[4] if t[2].startswith("L4")}
     assert human and human <= deferred and human.isdisjoint(asked)
     external = {r[0] for r in _sheet(xlsx, "Không làm đợt này")[1:]}
-    assert {"facebook", "fptshop-web"} <= external                 # Cowork device steps
+    assert "carrier-portals" in external                           # no API: device replay
+    # S3i-gen (B 2026-10-25): FPTShop Web/App is FRT's own system — asked of its team
+    # (planned); Facebook is behind the external MCP gateway — its own sheet, not an ask
+    assert "fptshop-web" in {s for s, _ in asked} and "facebook" not in external
+    assert {s for s, _ in _pairs(_sheet(xlsx, "Hệ thống ngoài"))} == {"facebook"}
     assert all("://" not in str(c) for r in _sheet(xlsx, "Tools") for c in r)
 
 

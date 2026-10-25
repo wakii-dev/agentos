@@ -82,6 +82,7 @@ FOLD_SECTION = "report_fold"
 FINDINGS, CODE_MAP = "findings", "code_map"
 DATA_SOURCES = ("skill", "user", "upload", "fetch")  # data inputs (S1c data_flow)
 OWN_DATA = "own_data"  # wf_ctx flag: the leading read phase is over (S2a)
+DEVICE, DEVICE_REF = "device", "object_key"  # S3i-gen: a machine step part + its output
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,8 @@ class Flow:
     wf_conditions: dict = field(default_factory=dict)  # workflow code -> {tt: condition}
     routes: tuple = ()                                # ((use-case code, workflow id), …)
     conclusions: dict = field(default_factory=dict)   # workflow code -> table rows (S1e)
+    replies: frozenset = frozenset()  # workflow codes concluding "reply to requester" (S3i)
+    hitl: dict = field(default_factory=dict)          # workflow code -> HITL cell (S3i)
 
     def section(self, name: str) -> dict:
         return dict(self.cfg.get(name) or {})
@@ -143,9 +146,10 @@ def workflow_inputs(flow: Flow, wf: str) -> list[dict] | None:
         entry = table.get(_norm(phrase))
         if entry is None:
             out.append(_todo_input(phrase))
-        elif entry.get("name"):
-            out.append({"name": entry["name"], "type": entry.get("type") or "string",
-                        "label": entry.get("label") or phrase, "required": True})
+        else:  # one input, or several (``inputs``: a phrase naming a pair, "2 mã KH")
+            for item in ([entry] if entry.get("name") else entry.get("inputs") or []):
+                out.append({"name": item["name"], "type": item.get("type") or "string",
+                            "label": item.get("label") or phrase, "required": True})
     seen: set[str] = set()
     return [i for i in out if not (i["name"] in seen or seen.add(i["name"]))]
 
@@ -391,6 +395,23 @@ def fold_inputs(flow: Flow, sources: list[str], folds: list[str], index: int) ->
     return {"first": first, "second": sources[index + 1]}
 
 
+def reply_target(row: dict, flow: Flow, target: str | None) -> str | None:
+    """S3i-gen (config ``reply_handback``): the use case's conclusions include the step
+    "reply to the requester" (an item starting with ``step_marker``, "Bước 8") but the row
+    hands back elsewhere ⇒ the reply workflow too — the author guards the two branches."""
+    spec = flow.section("reply_handback")
+    if not spec or target is None or row["wf"] not in flow.replies or target == spec["target"]:
+        return None
+    return str(spec["target"])
+
+
+def concludes_with_reply(cell: str, flow: Flow) -> bool:
+    spec = flow.section("reply_handback")
+    sep = flow.section("conclusions").get("separator") or ";"
+    return bool(spec) and any(_norm(item).startswith(_norm(spec["step_marker"]))
+                              for item in str(cell or "").split(sep))
+
+
 def handback_target(row: dict, flow: Flow) -> str | None:
     """The workflow code a row hands back to (``… → WF-…`` in its text), else ``None``."""
     spec = flow.section("handback")
@@ -437,6 +458,6 @@ __all__ = ["CODE_MAP", "COMPARE", "CONCLUSION", "CONTINUITY", "DUPLICATES", "FIN
            "asks_duplicates", "compare_row", "compares_after_read", "note_own_data",
            "comparison_plan", "is_table_source",
            "union_inputs",
-           "handback_target", "is_attachment", "is_ticket_started", "order_parts",
+           "handback_target", "reply_target", "concludes_with_reply", "is_attachment", "is_ticket_started", "order_parts",
            "produces_evidence", "route_binding", "route_table", "route_table_name",
            "with_notify_key", "workflow_inputs"]

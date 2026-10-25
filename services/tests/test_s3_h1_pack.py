@@ -77,7 +77,10 @@ def test_the_finished_pack_is_reproducible_from_the_generator():
                             PACK_ID)}
     widen_contracts(done)
     check_markers(done)
-    assert gen.dump(done[PACK_ID]) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+    from services.tests._dwf_finish_support import finished_text
+
+    assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 def test_the_pack_lints_with_zero_findings():
@@ -117,10 +120,10 @@ def test_hr_is_shared_and_each_tenant_reads_only_its_own_ssc_tickets():
                                   "tenant_params": {"fptshop": {"ssc_company": "FPTSHOP"},
                                                     "long_chau": {"ssc_company": "LONGCHAU"}}}
     steps = _steps()
-    for sid in ("s01_search_tickets", "s03_search_tickets"):
+    for sid in ("s01_search_tickets", "s03a_search_tickets"):
         assert steps[sid]["params"]["company_code"] == "${tenant.ssc_company}"
     assert steps["s01_search_tickets"]["params"]["category"] == "resignation"
-    assert steps["s03_search_tickets"]["params"]["category"] == "recruitment"
+    assert steps["s03a_search_tickets"]["params"]["category"] == "recruitment"
     for tenant, code in (("fptshop", "FPTSHOP"), ("long_chau", "LONGCHAU")):
         compiled = compile_workflows(pack, tenant)
         text = json.dumps(next(iter(compiled.values())).definition, ensure_ascii=False)
@@ -131,15 +134,26 @@ def test_the_deployed_workflow_is_read_only_held_tested_and_calls_no_model():
     from tools.mcp_mock import load_fixture
 
     wf = _wf(_pack(), WF)
-    assert wf["status"] == "tested"  # classification / SLA / report not built yet
+    # S3i-gen: the logic rows keep their reads AND gain their logic part — classification has
+    # no definition (a TA person step with the reason), SLA is undefined (a data gap), so the
+    # workflow stays 'tested'; the HITL "TA xác nhận" is the generated final approval
+    assert wf["status"] == "tested"
     for server in _pack()["mcp_servers"]:
         effects = {t["name"]: t["effects"] for t in load_fixture(server["server_key"])["tools"]}
         assert {effects[t] for t in server["allow_tools"]} == {"read"}
         assert server["delegation_level"] == "L0"
     compiled = compiled_definition(_pack(), WF)
-    assert {s.get("activity") for s in compiled["steps"]} == {"mcp_call"}
-    assert all(s["inputs"]["compiled_effects"] == "read" for s in compiled["steps"])
-    assert not [s for s in wf["definition"]["steps"] if s["type"] == "approval"]
+    calls = [s for s in compiled["steps"] if s.get("activity") == "mcp_call"]
+    assert len(calls) == 4 and all(s["inputs"]["compiled_effects"] == "read" for s in calls)
+    steps = _steps()
+    assert steps["s02b_human_task"]["type"] == "approval"
+    assert "cần skill mới" in steps["s02b_human_task"]["degrade_when_skipped"]["reason"]
+    assert steps["s03b_sentinel"]["skill_ref"]["skill_id"] == "row_rule_check"
+    assert steps["s04b_report"]["skill_ref"]["skill_id"] == "table_report_file"
+    assert steps["s05_approval"]["title"].startswith("Đề xuất TA xác nhận")
+    kinds = {op.get("kind") for s in compiled["steps"]
+             for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
+    assert not kinds & {"extract", "llm_generate"}  # no model
 
 
 # ── golden on the shared fake engine ─────────────────────────────────────────
@@ -186,7 +200,7 @@ def vault():
 def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vault):
     from services.runtime.workflow_versions import PublishRefused
 
-    install_libraries(("library-ssc", "library-inside"))
+    install_libraries(("library-ssc", "library-inside", "library-rules", "library-report"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     for tenant in TENANTS:

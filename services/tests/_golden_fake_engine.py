@@ -45,6 +45,8 @@ import httpx
 
 from services.tests._golden_fake_datasets import ACTIVITIES as DATASET_ACTIVITIES
 from services.tests._golden_fake_datasets import DATASET_STORE, DatasetStore
+from services.tests._golden_fake_device import ACTIVITY as DEVICE_ACTIVITY
+from services.tests._golden_fake_device import DEVICE_STORE, DeviceStore
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
@@ -142,6 +144,8 @@ class GoldenMocks:
     def state(self, server: str):
         if server == DATASET_STORE:  # the platform dataset store, not an MCP mock
             return self.states.setdefault(server, DatasetStore(server))
+        if server == DEVICE_STORE:  # machine steps (edge_dispatch replays), not an MCP mock
+            return self.states.setdefault(server, DeviceStore(server))
         return self.states.setdefault(server, self._cls(server))
 
     def call(self, method: str, url: str, body: dict[str, Any] | None = None) -> dict:
@@ -275,7 +279,11 @@ class GoldenEngine:
                                              "approver_role": step.get("approver_role")})
                     run["status"] = "awaiting_approval"
                     return
-                if guard and not eval_guard_strict(guard, vars_, raise_with=_raise):
+                # real-engine order (workflow._execute_step → step_for_each, Executor._run_step
+                # → run_in_process): a for_each step is dispatched first and its guard is
+                # evaluated PER ITEM (``_for_each``), where the item var is bound
+                if (guard and not step.get("for_each")
+                        and not eval_guard_strict(guard, vars_, raise_with=_raise)):
                     vars_[sid] = {"skipped": True, "guard": guard}
                     _record(run, sid, "skipped", None)
                     state["cursor"] += 1
@@ -326,6 +334,10 @@ class GoldenEngine:
             return self.mocks.state(DATASET_STORE).run(
                 step["activity"], _resolve_value(step.get("config") or {}, vars_),
                 _resolve_value(step.get("inputs") or {}, vars_, fail_loud=True), self.tenant)
+        if step.get("activity") == DEVICE_ACTIVITY:
+            # ``${run_id}`` is the engine's own wiring: resolved leniently, the recording is not
+            return self.mocks.state(DEVICE_STORE).run(
+                _resolve_value(step.get("inputs") or {}, vars_))
         if step.get("activity") == "mcp_call":
             inputs = step["inputs"]
             args = _resolve_value(inputs.get("arguments") or {}, vars_, fail_loud=True)

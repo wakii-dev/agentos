@@ -973,6 +973,244 @@
           "match": "operations/1/params/group_by/0"
         }
       ]
+    },
+    {
+      "skill_id": "grouped_summary_report",
+      "version": "1.1.0",
+      "params": {
+        "group_by": [
+          "nguon"
+        ],
+        "aggregations": [
+          {
+            "field": "ma_ung_vien",
+            "func": "count",
+            "as": "so_ung_vien"
+          },
+          {
+            "field": "da_lien_he",
+            "func": "sum",
+            "as": "da_lien_he"
+          }
+        ],
+        "filename": "bao-cao-nguon.xlsx"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_ung_vien": "UV-MOCK-01",
+            "nguon": "sharepoint",
+            "da_lien_he": 1
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-02",
+            "nguon": "sharepoint",
+            "da_lien_he": 1
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-03",
+            "nguon": "sharepoint",
+            "da_lien_he": 1
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-04",
+            "nguon": "sharepoint",
+            "da_lien_he": 1
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-05",
+            "nguon": "sharepoint",
+            "da_lien_he": 1
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-06",
+            "nguon": "sharepoint",
+            "da_lien_he": 1
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-20",
+            "nguon": "bapp",
+            "da_lien_he": 0
+          },
+          {
+            "ma_ung_vien": "UV-MOCK-21",
+            "nguon": "bapp",
+            "da_lien_he": 1
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "nguon": "sharepoint",
+            "so_ung_vien": 6,
+            "da_lien_he": 6
+          }
+        ],
+        "suppressed": [
+          {
+            "suppressed_groups": 1
+          }
+        ],
+        "report": {
+          "row_count": 1,
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "bao-cao-nguon.xlsx"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "grouped_rate",
+      "version": "1.1.0",
+      "params": {
+        "group_by": [
+          "vung"
+        ],
+        "denominator_field": "nhan_su_co_mat"
+      },
+      "inputs": {
+        "events": [
+          {
+            "luot": "L-1",
+            "vung": "V1"
+          },
+          {
+            "luot": "L-2",
+            "vung": "V1"
+          },
+          {
+            "luot": "L-3",
+            "vung": "V1"
+          },
+          {
+            "luot": "L-4",
+            "vung": "V1"
+          },
+          {
+            "luot": "L-5",
+            "vung": "V1"
+          },
+          {
+            "luot": "L-6",
+            "vung": "V1"
+          },
+          {
+            "luot": "L-9",
+            "vung": "V2"
+          }
+        ],
+        "base": [
+          {
+            "vung": "V1",
+            "nhan_su_co_mat": 60
+          },
+          {
+            "vung": "V2",
+            "nhan_su_co_mat": 40
+          }
+        ]
+      },
+      "expect": {
+        "rates": [
+          {
+            "vung": "V1",
+            "nhan_su_co_mat": 60,
+            "events": 6,
+            "rate": 0.1
+          }
+        ],
+        "suppressed": [
+          {
+            "suppressed_groups": 1
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "group_pass_rate",
+      "version": "1.1.0",
+      "params": {
+        "group_column": "nhom",
+        "outcome_column": "vao_danh_sach"
+      },
+      "inputs": {
+        "results": [
+          {
+            "ma_ho_so": "HS-MOCK-01",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-02",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-03",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-04",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-05",
+            "nhom": "A",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-06",
+            "nhom": "A",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-07",
+            "nhom": "B",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-08",
+            "nhom": "B",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-09",
+            "nhom": "B",
+            "vao_danh_sach": false
+          }
+        ]
+      },
+      "expect": {
+        "pass_rates": [
+          {
+            "nhom": "A",
+            "candidates": 6,
+            "passed": 4,
+            "enough_sample": true,
+            "four_fifths_ok": true
+          },
+          {
+            "nhom": "B",
+            "candidates": 3,
+            "passed": 1,
+            "enough_sample": false,
+            "four_fifths_ok": null
+          }
+        ],
+        "adverse_impact": [
+          {
+            "nhom": "B",
+            "check_id": "khong_du_mau"
+          }
+        ]
+      }
     }
   ]
 }

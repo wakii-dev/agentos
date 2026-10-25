@@ -70,7 +70,10 @@ def test_the_finished_pack_is_reproducible_from_the_generator():
     done = finish(packs[PACK_ID], json.loads(OVERLAY.read_text(encoding="utf-8")), library,
                   lambda s, t: _level(CATALOG.TOOL_LEVEL[(s, t)]), PACK_ID)
     check_markers({PACK_ID: done})
-    assert dump(done) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+    from services.tests._dwf_finish_support import finished_text
+
+    assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 def test_the_pack_lints_with_no_finding():
@@ -90,31 +93,44 @@ def test_only_author_data_differs_from_the_generator_draft():
     assert "TODO_" not in json.dumps(_pack(), ensure_ascii=False)
 
 
-def test_external_site_workflows_are_held_and_inc18_is_the_only_one_deployed():
+def test_every_workflow_installs_and_the_tested_ones_say_why():
+    """S3i-gen (B 2026-10-25): every W4 workflow is generated without a placeholder. The
+    real-system ones (INC-18.1, INC-09.1) publish; Web/App FPTShop (planned MCP of the
+    FPTShop team), Facebook (planned, external MCP gateway) and the NVC portal (no API — a
+    machine step waiting for a recording from a real session) stay 'tested'."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "dwf_catalog", ROOT / "docs" / "specs" / "_tools" / "dwf_catalog.py")
+    cat = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cat)
     pack = _pack()
-    assert [w["id"] for w in pack["workflows"]] == [WF]
-    assert pack["intent_labels"] == [f"workflow:{WF}"]
-    assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop"]}
+    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in _draft()["workflows"]]
+    assert {w["id"] for w in pack["workflows"] if w["status"] == "published"} == {
+        WF, "wf_ams_inc_09_1"}
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
-    assert {w for w, v in overlay.items() if v.get("deploy") is False} == set(HELD)
-    draft = _draft()
-    # the core check of INC-02.x / INC-04.x runs on an external site: the generator still
-    # emits it as todo_new_skill (integration request: placement=device step)
-    for wf_id in HELD[:5]:
-        refs = [s.get("skill_ref", {}).get("skill_id") for s in _wf(draft, wf_id)["definition"]
-                ["steps"]]
-        assert "todo_new_skill" in refs, wf_id
+    assert not [w for w, v in overlay.items() if v.get("deploy") is False]
+    for wf_id in HELD:
+        wf = _wf(pack, wf_id)
+        compiled = compiled_definition(pack, wf_id)
+        planned = {s["inputs"]["server"] for s in compiled["steps"]
+                   if s.get("activity") == "mcp_call" and s["inputs"]["server"] in cat.PLANNED}
+        device = [s for s in compiled["steps"] if s.get("activity") == "edge_dispatch"
+                  and not s["inputs"].get("recording_id")]
+        assert wf["status"] == ("published" if wf_id == "wf_ams_inc_09_1" else "tested"), wf_id
+        assert bool(planned or device) == (wf["status"] == "tested"), wf_id
 
 
 def test_every_tool_is_a_read_and_the_status_comparison_is_by_order():
     from tools.mcp_mock import load_fixture
 
     pack = _pack()
-    assert {s["server_key"]: s["allow_tools"] for s in pack["mcp_servers"]} == {
-        "pos": ["get_order"], "rsa-by-project": ["get_order"]}
+    assert {s["server_key"] for s in pack["mcp_servers"]} == {
+        "cms", "facebook", "fptshop-web", "omni", "pos", "promotion", "rsa-by-project",
+        "rsa-ict"}
     for server in pack["mcp_servers"]:
         effects = {t["name"]: t["effects"] for t in load_fixture(server["server_key"])["tools"]}
-        assert {effects[t] for t in server["allow_tools"]} == {"read"}
+        assert {effects[t] for t in server["allow_tools"]} == {"read"}, server["server_key"]
         assert server["delegation_level"] == "L0"
     compiled = compiled_definition(pack, WF)
     calls = [s for s in compiled["steps"] if s.get("activity") == "mcp_call"]
@@ -164,17 +180,38 @@ def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
     from services.runtime.workflow_versions import PublishRefused
 
     install_libraries(("library-rsa", "library-pos", "library-reconcile", "library-rules",
-                       "library-workflow"))
-    owner = _pack()["worker"]["owner_sub"]
+                       "library-workflow", "library-table", "library-cms", "library-omni",
+                       "library-promotion", "library-fptshop-web", "library-facebook"))
+    pack = _pack()
+    owner = pack["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path
-    set_header_names(pg_conn, "fptshop", ["rsa-by-project", "pos"])
-    wf_id = f"{WF}.fptshop"
-    assert workflow_row(pg_conn, wf_id)["status"] == "tested"
-    with pytest.raises(PublishRefused) as exc:
-        publish(pg_conn, wf_id, "fptshop", owner)
-    pg_conn.rollback()
-    assert exc.value.reason == "mcp_credential"
-    assert bind_owner_credentials(pg_conn, vault, tenant="fptshop", workflow_id=wf_id,
-                                  owner=owner) == 2
-    publish(pg_conn, wf_id, "fptshop", owner)
-    assert workflow_row(pg_conn, wf_id)["status"] == "published"
+    for tenant in pack["deployment"]["tenants"]:
+        set_header_names(pg_conn, tenant, [s["server_key"] for s in pack["mcp_servers"]])
+    from services.runtime.workforce_seed import pack_v2
+
+    for wf in pack["workflows"]:
+        for tenant in pack_v2.workflow_scope(pack, wf["id"]):
+            wf_id = pack_v2.instance_id(wf["id"], tenant, True)
+            assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
+            if wf["id"] == "wf_ams_inc_06_1":
+                # the NVC machine step has no recording: refused at the door (S3i-gen)
+                with pytest.raises(PublishRefused) as exc:
+                    publish(pg_conn, wf_id, tenant, owner)
+                pg_conn.rollback()
+                assert exc.value.reason in ("mcp_credential", "device_recording"), wf_id
+                bind_owner_credentials(pg_conn, vault, tenant=tenant, workflow_id=wf_id,
+                                       owner=owner)
+                with pytest.raises(PublishRefused) as exc:
+                    publish(pg_conn, wf_id, tenant, owner)
+                pg_conn.rollback()
+                assert exc.value.reason == "device_recording" and "NVC" in str(exc.value)
+            if wf["status"] != "published":
+                continue
+            with pytest.raises(PublishRefused) as exc:
+                publish(pg_conn, wf_id, tenant, owner)
+            pg_conn.rollback()
+            assert exc.value.reason == "mcp_credential"
+            assert bind_owner_credentials(pg_conn, vault, tenant=tenant, workflow_id=wf_id,
+                                          owner=owner) >= 2
+            publish(pg_conn, wf_id, tenant, owner)
+            assert workflow_row(pg_conn, wf_id)["status"] == "published"

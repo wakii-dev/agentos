@@ -64,8 +64,11 @@ SYSTEM_MAP: dict[str, list[tuple[str, str]]] = {
     "Danh sách blacklist (nơi lưu chưa nêu)": [("candidate-blacklist", TBD)],
     "Kho lưu trữ chung (chưa xác định)": [("candidate-pool", PLATFORM)],
     "Pool ứng viên (HR-01); JD": [("candidate-pool", PLATFORM)],
-    "Facebook": [("facebook", EXT)], "Portal của từng NVC": [("carrier-portals", EXT)],
-    "Web/App FPTShop": [("fptshop-web", EXT)],
+    # S3i-gen (B 2026-10-25): social platforms through their official API behind the
+    # EXTERNAL MCP gateway (spec mcp-external-gateway, ZONE below); FPTShop Web/App is FRT's
+    # own system (planned MCP for the FPTShop team); no-API portals stay device replay (EXT)
+    "Facebook": [("facebook", MCP)], "Portal của từng NVC": [("carrier-portals", EXT)],
+    "Web/App FPTShop": [("fptshop-web", MCP)],
     "Phần mềm BHXH": [("bhxh-software", EXT)],
     "Excel": [("excel-file", UPLOAD)],
     "AgentOS Portal": [("agentos", PLATFORM)], "Portal": [("agentos", PLATFORM)],
@@ -245,8 +248,32 @@ SERVERS += [
         ("list_responses", R, "L0 (PII)", "campaign_id, since?", "rows_ref (MinIO; người đánh giá × người được đánh giá × câu hỏi × điểm), count, pending[{respondent_id, ratee_id}]"),
     ]),
 ]
-#: Servers whose contract is designed ahead of a named system (not bound in the template yet).
-PLANNED_SERVERS = frozenset({"survey-tool"})
+SERVERS += [
+    # planned (PLANNED below): the FPTShop team provides it; reads only, like a customer
+    ("fptshop-web", "Web/App FPTShop (kênh bán của FRT — MCP do đội FPTShop cung cấp, đang lên kế hoạch)", "fptshop", "user", [
+        ("get_product_page", R, "L0", "product_ref (link hoặc mã sản phẩm)", "product{sku, name, price}, promotions_displayed[{promotion_code, name}], payment_methods[], ui_messages[]"),
+        ("reproduce_purchase_flow", R, "L0", "product_ref, steps (luồng thao tác)  — chạy thử như khách, KHÔNG tạo đơn thật", "steps[{step, result, message}], error_message, payment_methods[]"),
+    ]),
+    # zone external (ZONE): official platform API behind the EXTERNAL MCP gateway, never the
+    # internal one, never an ask to an internal team
+    ("facebook", "Facebook (bài viết, comment — API chính thức qua MCP gateway ngoài, đang lên kế hoạch)", "cả hai", "client_credentials (ứng dụng của FRT trên MCP gateway ngoài)", [
+        ("get_post_comments", R, "L0", "post_link, since?, until?", "comments[{comment_id, text, created_at}]"),
+    ]),
+]
+
+#: Network zone of a server (default "internal" = the internal MCP gateway). "external" =
+#: the separate external MCP gateway (spec mcp-external-gateway, not approved yet).
+ZONE = {"facebook": "external"}
+#: Servers whose MCP does not exist yet → reason a workflow calling one stays ``tested``
+#: (pack_lint ``planned_tool`` refuses ``published``; mapping report + MCP requirements).
+PLANNED = {
+    "fptshop-web": "chờ đội FPTShop cung cấp MCP Web/App FPTShop (planned)",
+    "facebook": "chờ MCP gateway ngoài (spec mcp-external-gateway)",
+    "survey-tool": "chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1)",
+}
+#: Servers whose contract is designed ahead of a real endpoint (Wave L: survey-tool).
+PLANNED_SERVERS = frozenset(PLANNED)
+
 #: Owner/provider of a server when it is NOT an external team (default: the system's team).
 #: An AgentOS-provided server is never asked of an external team (MCP requirements list).
 PROVIDERS = {"survey-tool": "AgentOS (planned sub-system)"}
@@ -254,9 +281,7 @@ SERVER_INDEX = {s[0]: s for s in SERVERS}
 
 # External systems -> Cowork browser extension (record/replay on the user's machine).
 EXTERNAL = {
-    "facebook": ("Facebook (bài viết, comment)", "Đọc", "Tra comment + thời điểm comment (INC-04)"),
     "carrier-portals": ("Portal từng nhà vận chuyển (NVC)", "Đọc", "Trạng thái vận đơn (INC-06)"),
-    "fptshop-web": ("Web/App FPTShop (kênh bán công khai — tái hiện giao diện như khách)", "Đọc + thao tác thử", "Tái hiện lỗi UI/giỏ hàng (INC-02)"),
     "google-sheets": ("Google Sheet (nguồn ứng viên ngoài)", "Đọc", "Gom nguồn ứng viên (HR-01)"),
     "job-sites": ("iViec và các job site", "Đọc", "Gom nguồn ứng viên, báo cáo nguồn (HR-01, HR-03)"),
     "bhxh-software": ("Phần mềm BHXH", "HR tự nộp", "Agent chỉ chuẩn bị file; HR nộp (HR-08, HR-12)"),

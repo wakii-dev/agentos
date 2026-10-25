@@ -1,21 +1,86 @@
 {
   "_comment": [
     "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-    "DEPLOYED: INC-18.1 (RSA ↔ POS order status, fptshop per the template Project FADS) — every read is an MCP read, the comparison is the generated keyed_reconcile, the hand-back to WF-W1-02 is the generator's.",
-    "HELD (deploy:false): INC-02.1/02.2/02.3 (Web/App FPTShop) and INC-04.1/04.2 (Facebook) — their core check is a step on an EXTERNAL site (spec R-5: Cowork replay on the AMS machine, placement=device) that the generator emits as todo_new_skill; INC-06.1 — the carrier status lives on each NVC portal (external, no device read step generated before the comparison); INC-09.1 — the template states no conclusion/PL ('Chưa nêu trong v01') and check_return needs the return lines projected to {sku, qty}. See docs/_handoff/digital-worker-factory-stage-3-w4.md (integration requests).",
+    "DEPLOYED: INC-18.1 and INC-09.1 (RSA ↔ POS, Boltech return — real MCP systems) published; INC-02.1/02.2/02.3 (Web/App FPTShop — planned internal MCP of the FPTShop team), INC-04.1/04.2 (Facebook — official API behind the EXTERNAL MCP gateway, spec mcp-external-gateway) and INC-06.1 (NVC portal — no API: a machine step replays a recording; none bound yet) install as 'tested' (pack_lint planned_tool / recording keep them out of 'published').",
+    "Every 'khớp' branch hands back to WF-W1-04 (reply to the requester, generator reply_handback); the other branch to WF-W1-02 with the decision id when AMS gave no PL.",
     "Approver role platform.admin = stand-in for AMS (the realm has no ams.* role — OQ-W1-2, as W1)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
     "kind": "ho_shared",
     "tenants": [
-      "fptshop"
-    ]
+      "fptshop",
+      "long_chau"
+    ],
+    "workflow_tenants": {
+      "wf_ams_inc_02_1": [
+        "fptshop"
+      ],
+      "wf_ams_inc_02_2": [
+        "fptshop"
+      ],
+      "wf_ams_inc_02_3": [
+        "fptshop"
+      ],
+      "wf_ams_inc_06_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_09_1": [
+        "fptshop"
+      ],
+      "wf_ams_inc_18_1": [
+        "fptshop"
+      ]
+    }
   },
   "intent_labels": [
+    "workflow:wf_ams_inc_02_1",
+    "workflow:wf_ams_inc_02_2",
+    "workflow:wf_ams_inc_02_3",
+    "workflow:wf_ams_inc_04_1",
+    "workflow:wf_ams_inc_04_2",
+    "workflow:wf_ams_inc_06_1",
+    "workflow:wf_ams_inc_09_1",
     "workflow:wf_ams_inc_18_1"
   ],
   "mcp_servers": [
+    {
+      "allow_tools": [
+        "get_product_config"
+      ],
+      "delegation_level": "L0",
+      "display_name": "CMS FPTShop",
+      "server_key": "cms",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_post_comments"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Facebook (bài viết, comment — API chính thức qua MCP gateway ngoài, đang lên kế hoạch)",
+      "server_key": "facebook",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_product_page",
+        "reproduce_purchase_flow"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Web/App FPTShop (kênh bán của FRT — MCP do đội FPTShop cung cấp, đang lên kế hoạch)",
+      "server_key": "fptshop-web",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "search_comments"
+      ],
+      "delegation_level": "L0",
+      "display_name": "OmniSupport",
+      "server_key": "omni",
+      "token_strategy": "skill_owner_secret"
+    },
     {
       "allow_tools": [
         "get_order"
@@ -27,11 +92,31 @@
     },
     {
       "allow_tools": [
-        "get_order"
+        "get_promotion"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Promotion / Web Promotion",
+      "server_key": "promotion",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_order",
+        "get_order_lines",
+        "get_return_order"
       ],
       "delegation_level": "L0",
       "display_name": "RSA theo project của ticket (alias: dispatch sang 1 trong 4 server trên, cùng hợp đồng)",
       "server_key": "rsa-by-project",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "check_return"
+      ],
+      "delegation_level": "L0",
+      "display_name": "RSA ICT / mRSA ICT (FPTShop)",
+      "server_key": "rsa-ict",
       "token_strategy": "skill_owner_secret"
     }
   ],
@@ -108,6 +193,2433 @@
   "workflows": [
     {
       "data_classes": [
+        "ticket",
+        "sales_data"
+      ],
+      "data_purpose": "Tái hiện lỗi giỏ hàng/thanh toán trên Web/App FPTShop như khách (chạy thử, không tạo đơn) và đối chiếu khuyến mãi hiển thị với cơ cấu trên Promotion để kết luận ticket (đúng cấu hình → AMS phản hồi Requester; lỗi tái hiện / KM không hiển thị → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': MCP Web/App FPTShop do đội FPTShop cung cấp chưa có (planned).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Link/mã sản phẩm",
+            "name": "product_ref",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Luồng thao tác tái hiện",
+            "name": "repro_steps",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Tên/mã cơ cấu KM",
+            "name": "promotion_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "PL do AMS kết luận",
+            "name": "pl",
+            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_product_page",
+            "params": {
+              "product_ref": "${product_ref}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_fptshop_web_get_product_page",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#1",
+            "title": "Tra Web/App FPTShop: Thông tin theo mô tả của Requester",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "platform.admin",
+            "depends_on": [
+              "s01_get_product_page"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#2",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02_approval"
+            ],
+            "id": "s03_reproduce_purchase_flow",
+            "params": {
+              "product_ref": "${product_ref}",
+              "steps": "${repro_steps}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_fptshop_web_reproduce_purchase_flow",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#3",
+            "title": "Thực hiện: Sản phẩm, luồng mua theo ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_reproduce_purchase_flow"
+            ],
+            "id": "s04_get_product_page",
+            "params": {
+              "product_ref": "${product_ref}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_fptshop_web_get_product_page",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#4",
+            "title": "Tra Web/App FPTShop: Trang chi tiết sản phẩm → Mua ngay",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_get_product_page"
+            ],
+            "id": "s05_get_product_page",
+            "params": {
+              "product_ref": "${product_ref}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_fptshop_web_get_product_page",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#5",
+            "title": "Tra Web/App FPTShop: Danh sách khuyến mãi hiển thị cho sản phẩm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_get_product_page"
+            ],
+            "id": "s06_get_promotion",
+            "params": {
+              "promotion_code": "${promotion_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_promotion_get_promotion",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#6",
+            "title": "Tra Promotion: Cơ cấu KM: kênh áp dụng, điều kiện input, điều kiện output, thời gian hiệu lực",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06_get_promotion"
+            ],
+            "id": "s07_get_product_page",
+            "params": {
+              "product_ref": "${product_ref}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_fptshop_web_get_product_page",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#7",
+            "title": "Tra Web/App FPTShop: Phương thức thanh toán; thông báo lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07_get_product_page"
+            ],
+            "id": "s08a_detect",
+            "inputs": {
+              "facts": [
+                {
+                  "error_message": "${s03_reproduce_purchase_flow.error_message || ''}",
+                  "promotion_code": "${promotion_code}",
+                  "promotion_shown": "${s05_get_product_page.promotions_displayed.0.promotion_code || 'none'}",
+                  "promotion_valid_to": "${s06_get_promotion.valid_to}"
+                }
+              ]
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "error_message",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "checkout_error",
+                  "reason": "Bước 4.3/4.4: luồng mua tái hiện được lỗi → Bước 5: gán PL (PL chưa nêu — AMS chọn ở WF-W1-02)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "error_message",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "promotion_shown",
+                      "op": "==",
+                      "value": "none"
+                    }
+                  ],
+                  "id": "promotion_not_shown",
+                  "reason": "Bước 4.1: KM không load trên giao diện như Requester báo → Bước 5: gán PL (KM sai cấu hình — AMS chọn PL)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "error_message",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "promotion_shown",
+                      "op": "!=",
+                      "value": "none"
+                    }
+                  ],
+                  "id": "config_ok",
+                  "reason": "Bước 4.2: KM hiển thị và luồng mua chạy đúng cấu hình → Bước 8: phản hồi Requester (KM đúng cấu hình)",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (8.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08a_detect"
+            ],
+            "guard": "s08a_detect.decisions.0.check_id != 'config_ok'",
+            "id": "s08b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "pl": "${pl || s08a_detect.decisions.0.check_id}",
+                "project_key": "${project_key}"
+              },
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (8.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08b_handoff"
+            ],
+            "guard": "s08a_detect.decisions.0.check_id == 'config_ok'",
+            "id": "s08c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (8.3)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_02_1"
+      },
+      "description": "Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add được KM, lỗi thanh toán) – giỏ hàng, thanh toán, sai số tiền, không add được KM, khuyến mãi, lỗi thanh toán, Web/App FPTShop. Đầu vào: Link/mã sản phẩm; luồng thao tác tái hiện; tên/mã cơ cấu KM; ảnh chụp lỗi. Kết quả: Bước 8: phản hồi Requester (KM đúng cấu hình); Bước 5: gán PL (KM sai cấu hình, PL chưa nêu); Bước 7 (theo v01, KM không load như báo).",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_1.jsonl",
+      "id": "wf_ams_inc_02_1",
+      "intent": {
+        "examples": [
+          "không add được khuyến mãi khi thanh toán trên app FPTShop",
+          "màn hình thanh toán FPTShop hiện sai số tiền",
+          "giỏ hàng web FPTShop báo lỗi khi bấm thanh toán",
+          "khách mua online FPTShop không áp được KM như quảng cáo",
+          "lỗi thanh toán trên website FPTShop với sản phẩm này",
+          "tái hiện lỗi mua ngay trên app FPTShop giúp em",
+          "khuyến mãi không load ở trang thanh toán FPTShop",
+          "số tiền phải trả trên app FPTShop khác giá niêm yết"
+        ],
+        "negative_examples": [
+          "trang chi tiết sản phẩm FPTShop thiếu thông tin cấu hình",
+          "ảnh sản phẩm trên web bị lệch layout",
+          "đơn hàng lệch trạng thái giữa RSA và POS",
+          "comment Facebook không về Omni"
+        ]
+      },
+      "name": "Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [
+        "ticket",
+        "sales_data"
+      ],
+      "data_purpose": "Đọc trang chi tiết sản phẩm trên Web/App FPTShop như khách và cấu hình sản phẩm trên CMS để kết luận ticket thiếu thông tin sản phẩm (CMS khớp UI → AMS phản hồi Requester; khác → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': MCP Web/App FPTShop chưa có (planned).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Tên/mã sản phẩm",
+            "name": "product_ref",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "PL do AMS kết luận",
+            "name": "pl",
+            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_product_page",
+            "params": {
+              "product_ref": "${product_ref}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_fptshop_web_get_product_page",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1",
+            "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_product_page"
+            ],
+            "id": "s02a_get_product_config",
+            "params": {
+              "sku": "${s01_get_product_page.product.sku}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_cms_get_product_config",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#2.1",
+            "title": "Đối chiếu: Cấu hình chi tiết sản phẩm trên CMS (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_product_config"
+            ],
+            "id": "s02b_compare",
+            "inputs": {
+              "left": [
+                {
+                  "sku": "${s01_get_product_page.product.sku}"
+                }
+              ],
+              "right": [
+                {
+                  "cms_images": "${s02a_get_product_config.images.0 || ''}",
+                  "sku": "${s01_get_product_page.product.sku}"
+                }
+              ]
+            },
+            "params": {
+              "compare_fields": [],
+              "keys": [
+                "sku"
+              ],
+              "tolerance": 0
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#2.2",
+            "title": "Đối chiếu: Cấu hình chi tiết sản phẩm trên CMS (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_compare"
+            ],
+            "id": "s03a_detect",
+            "inputs": {
+              "facts": [
+                {
+                  "cms_images": "${s02a_get_product_config.images.0 || ''}",
+                  "match": "${s02b_compare.reconciled.0._match}"
+                }
+              ]
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "match",
+                      "op": "==",
+                      "value": "match"
+                    },
+                    {
+                      "column": "cms_images",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "cms_matches_ui",
+                  "reason": "Bước 4.2: CMS có cấu hình chi tiết sản phẩm khớp sản phẩm trên giao diện → Bước 8: phản hồi Requester (CMS khớp UI)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "match",
+                      "op": "!=",
+                      "value": "match"
+                    }
+                  ],
+                  "id": "cms_differs",
+                  "reason": "Bước 4.2: sản phẩm trên giao diện không có cấu hình tương ứng trên CMS → Bước 5: gán PL (khác) — AMS chọn PL",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "match",
+                      "op": "==",
+                      "value": "match"
+                    },
+                    {
+                      "column": "cms_images",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "cms_missing_config",
+                  "reason": "Bước 4.2: CMS chưa có cấu hình chi tiết sản phẩm → Bước 5: gán PL (khác) — AMS chọn PL",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_detect"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id != 'cms_matches_ui'",
+            "id": "s03b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "pl": "${pl || s03a_detect.decisions.0.check_id}",
+                "project_key": "${project_key}"
+              },
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_handoff"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id == 'cms_matches_ui'",
+            "id": "s03c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_02_2"
+      },
+      "description": "Detail sản phẩm (Thiếu thông tin sản phẩm) – thiếu thông tin sản phẩm, chi tiết sản phẩm, CMS. Đầu vào: Tên/mã sản phẩm; ảnh chụp trang sản phẩm. Kết quả: Bước 8: phản hồi Requester (CMS khớp UI); Bước 5: gán PL (khác) – PL chưa nêu.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_2.jsonl",
+      "id": "wf_ams_inc_02_2",
+      "intent": {
+        "examples": [
+          "trang chi tiết sản phẩm FPTShop thiếu thông tin",
+          "sản phẩm trên web FPTShop không hiện đủ thông số",
+          "thông tin chi tiết sản phẩm trên app FPTShop bị thiếu",
+          "kiểm tra cấu hình chi tiết sản phẩm trên CMS giúp em",
+          "web FPTShop thiếu mô tả cấu hình của máy này",
+          "trang sản phẩm FPTShop không hiển thị thông số kỹ thuật",
+          "khách báo sản phẩm trên app thiếu thông tin bảo hành",
+          "chi tiết sản phẩm trên FPTShop khác với CMS"
+        ],
+        "negative_examples": [
+          "ảnh sản phẩm trên web FPTShop bị lệch layout",
+          "không add được khuyến mãi khi thanh toán",
+          "comment Facebook không về Omni",
+          "đơn hàng lệch trạng thái giao hàng với NVC"
+        ]
+      },
+      "name": "Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [
+        "ticket",
+        "sales_data"
+      ],
+      "data_purpose": "Đọc giao diện sản phẩm trên Web/App FPTShop như khách và config hình ảnh trên CMS để kết luận ticket lỗi UI (CMS khớp UI → AMS phản hồi Requester; khác → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': MCP Web/App FPTShop chưa có (planned).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Tên/mã sản phẩm",
+            "name": "product_ref",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "PL do AMS kết luận",
+            "name": "pl",
+            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_product_page",
+            "params": {
+              "product_ref": "${product_ref}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_fptshop_web_get_product_page",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#1",
+            "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; giao diện hiển thị trên UI",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_product_page"
+            ],
+            "id": "s02a_get_product_config",
+            "params": {
+              "sku": "${s01_get_product_page.product.sku}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_cms_get_product_config",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.1",
+            "title": "Đối chiếu: Config hình ảnh sản phẩm trên CMS (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_product_config"
+            ],
+            "id": "s02b_compare",
+            "inputs": {
+              "left": [
+                {
+                  "sku": "${s01_get_product_page.product.sku}"
+                }
+              ],
+              "right": [
+                {
+                  "cms_images": "${s02a_get_product_config.images.0 || ''}",
+                  "sku": "${s01_get_product_page.product.sku}"
+                }
+              ]
+            },
+            "params": {
+              "compare_fields": [],
+              "keys": [
+                "sku"
+              ],
+              "tolerance": 0
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#2.2",
+            "title": "Đối chiếu: Config hình ảnh sản phẩm trên CMS (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_compare"
+            ],
+            "id": "s03a_detect",
+            "inputs": {
+              "facts": [
+                {
+                  "cms_images": "${s02a_get_product_config.images.0 || ''}",
+                  "match": "${s02b_compare.reconciled.0._match}"
+                }
+              ]
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "match",
+                      "op": "==",
+                      "value": "match"
+                    },
+                    {
+                      "column": "cms_images",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "cms_matches_ui",
+                  "reason": "Bước 4.2: CMS có cấu hình hình ảnh sản phẩm khớp sản phẩm trên giao diện → Bước 8: phản hồi Requester (CMS khớp UI)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "match",
+                      "op": "!=",
+                      "value": "match"
+                    }
+                  ],
+                  "id": "cms_differs",
+                  "reason": "Bước 4.2: sản phẩm trên giao diện không có cấu hình tương ứng trên CMS → Bước 5: gán PL (khác) — AMS chọn PL",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "match",
+                      "op": "==",
+                      "value": "match"
+                    },
+                    {
+                      "column": "cms_images",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "cms_missing_config",
+                  "reason": "Bước 4.2: CMS chưa có cấu hình hình ảnh sản phẩm → Bước 5: gán PL (khác) — AMS chọn PL",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_detect"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id != 'cms_matches_ui'",
+            "id": "s03b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "pl": "${pl || s03a_detect.decisions.0.check_id}",
+                "project_key": "${project_key}"
+              },
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_handoff"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id == 'cms_matches_ui'",
+            "id": "s03c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_02_3"
+      },
+      "description": "Lỗi UI thuần (padding, title, layout) – lỗi UI, padding, title, layout, hình ảnh sản phẩm. Đầu vào: Tên/mã sản phẩm; ảnh chụp lỗi UI. Kết quả: Bước 8: phản hồi Requester (CMS khớp UI); Bước 5: gán PL (khác) – PL chưa nêu.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_3.jsonl",
+      "id": "wf_ams_inc_02_3",
+      "intent": {
+        "examples": [
+          "ảnh sản phẩm trên web FPTShop bị lệch layout",
+          "lỗi giao diện padding trên trang sản phẩm FPTShop",
+          "tiêu đề sản phẩm trên app FPTShop hiển thị sai",
+          "kiểm tra config hình ảnh sản phẩm trên CMS giúp em",
+          "hình sản phẩm trên FPTShop bị vỡ khung",
+          "layout trang sản phẩm app FPTShop bị lỗi",
+          "ảnh đại diện sản phẩm trên web không đúng",
+          "lỗi UI thuần ở trang sản phẩm FPTShop"
+        ],
+        "negative_examples": [
+          "trang chi tiết sản phẩm thiếu thông số kỹ thuật",
+          "màn hình thanh toán hiện sai số tiền",
+          "comment Facebook kéo về Omni rất trễ",
+          "đơn boltech trả hàng báo lỗi"
+        ]
+      },
+      "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [
+        "ticket",
+        "ticket_content"
+      ],
+      "data_purpose": "Tìm comment khách nêu trên OmniSupport và trên bài viết Facebook (API chính thức, không lấy thông tin người viết) để kết luận ticket comment không đồng bộ (có trên Facebook, không có trên Omni → chuyển WF-W1-02 gán PL + Label Omni_ICT; không có trên Facebook → AMS đề nghị Requester kiểm tra Pancake); chỉ đọc. Giữ 'tested': Facebook qua MCP gateway ngoài chưa có (spec mcp-external-gateway).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Link Omni",
+            "name": "omni_link",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Link bài viết Facebook",
+            "name": "facebook_post_link",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Nội dung/thời gian comment",
+            "name": "comment_info",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "PL do AMS kết luận",
+            "name": "pl",
+            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "label": "Comment từ thời điểm (ISO 8601)",
+            "name": "comment_from",
+            "note": "Khoảng thời gian tìm comment trên Omni — AMS lấy từ 'nội dung/thời gian comment' trên ticket.",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Comment đến thời điểm (ISO 8601)",
+            "name": "comment_to",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_search_comments",
+            "params": {
+              "from": "${comment_from}",
+              "omni_link": "${omni_link}",
+              "to": "${comment_to}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_omni_search_comments",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#1",
+            "title": "Tra OmniSupport: Link Omni; comment cần tìm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_search_comments"
+            ],
+            "id": "s02_get_post_comments",
+            "params": {
+              "post_link": "${facebook_post_link}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_facebook_get_post_comments",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#2",
+            "title": "Tra Facebook: Comment trên bài viết Facebook",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_post_comments"
+            ],
+            "id": "s03_detect",
+            "inputs": {
+              "facts": [
+                {
+                  "fb_comment": "${s02_get_post_comments.comments.0.comment_id || 'none'}",
+                  "fb_created_at": "${s02_get_post_comments.comments.0.created_at || ''}",
+                  "omni_comment": "${s01_search_comments.comments.0.id || 'none'}",
+                  "omni_synced_at": "${s01_search_comments.comments.0.synced_at || ''}"
+                }
+              ]
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "fb_comment",
+                      "op": "!=",
+                      "value": "none"
+                    },
+                    {
+                      "column": "omni_comment",
+                      "op": "==",
+                      "value": "none"
+                    }
+                  ],
+                  "id": "not_synced",
+                  "reason": "Bước 4.1–4.2: comment có trên Facebook nhưng không có trên Omni → Bước 5: gán PL + Label Omni_ICT",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "fb_comment",
+                      "op": "==",
+                      "value": "none"
+                    }
+                  ],
+                  "id": "check_pancake",
+                  "reason": "Bước 4.2: không thấy comment trên bài viết Facebook → Bước 8: đề nghị Requester kiểm tra Pancake",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "fb_comment",
+                      "op": "!=",
+                      "value": "none"
+                    },
+                    {
+                      "column": "omni_comment",
+                      "op": "!=",
+                      "value": "none"
+                    }
+                  ],
+                  "id": "synced",
+                  "reason": "Bước 4.1: comment đã có trên Omni → Bước 8: đề nghị Requester kiểm tra Pancake",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#3",
+            "title": "Quyết định: Kết quả tìm comment ở Bước 4.1–4.2",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_detect"
+            ],
+            "id": "s04_mapping",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "label_omni_ict",
+                  "use_case": "INC-04.1"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#4",
+            "title": "Gắn: Label: Omni_ICT",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_mapping"
+            ],
+            "id": "s05a_detect",
+            "inputs": {
+              "facts": "${s03_detect.decisions}"
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "check_id",
+                      "op": "==",
+                      "value": "not_synced"
+                    }
+                  ],
+                  "id": "label_omni_ict",
+                  "reason": "Bước 5: gán PL + Label Omni_ICT → WF-W1-02 (PL chưa nêu — AMS chọn)",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_detect"
+            ],
+            "id": "s05b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "${s05a_detect.decisions.0.check_id || 'none'}",
+                  "use_case": "INC-04.1"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_conclusion"
+            ],
+            "guard": "s05b_conclusion.rows_mapped.0._join_status == 'both'",
+            "id": "s05c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "labels": "${s05b_conclusion.rows_mapped.0.labels}",
+                "pl": "${pl || s05b_conclusion.rows_mapped.0.conclusion}",
+                "project_key": "${project_key}"
+              },
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_handoff"
+            ],
+            "guard": "s03_detect.decisions.0.check_id != 'not_synced'",
+            "id": "s05d_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5.4",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.4)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_04_1"
+      },
+      "description": "Comment trên Facebook không về Omni – Omni, OmniSupport, comment Facebook, không đồng bộ, Pancake. Đầu vào: Link Omni; link bài viết Facebook; nội dung/thời gian comment. Kết quả: Bước 5: gán PL + Label Omni_ICT; Bước 8: đề nghị Requester kiểm tra Pancake.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_04_1.jsonl",
+      "id": "wf_ams_inc_04_1",
+      "intent": {
+        "examples": [
+          "comment Facebook không về OmniSupport",
+          "bình luận trên fanpage không đồng bộ sang Omni",
+          "Omni thiếu comment khách để lại trên bài viết Facebook",
+          "comment trên bài đăng Facebook không hiện ở Omni",
+          "kiểm tra giúp comment Facebook chưa sync về Omni",
+          "khách comment trên Facebook mà Omni không thấy",
+          "lỗi không đồng bộ cmt từ Fb về Omni",
+          "Omni không nhận được bình luận mới của bài viết Facebook"
+        ],
+        "negative_examples": [
+          "comment Facebook về Omni rất trễ",
+          "màn hình thanh toán app FPTShop sai số tiền",
+          "đơn hàng lệch trạng thái RSA và POS",
+          "trang sản phẩm thiếu thông tin"
+        ]
+      },
+      "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [
+        "ticket",
+        "ticket_content"
+      ],
+      "data_purpose": "So thời điểm comment trên bài viết Facebook (API chính thức, không lấy thông tin người viết) với lúc comment về OmniSupport để kết luận ticket comment về trễ (comment cũ — policy Meta → AMS phản hồi Requester; trễ do đồng bộ → chuyển WF-W1-02 gán PL + Label Omni_ICT); chỉ đọc. Giữ 'tested': Facebook qua MCP gateway ngoài chưa có (spec mcp-external-gateway).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Link Omni",
+            "name": "omni_link",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Link bài viết Facebook",
+            "name": "facebook_post_link",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Nội dung/thời gian comment",
+            "name": "comment_info",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "PL do AMS kết luận",
+            "name": "pl",
+            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "label": "Comment từ thời điểm (ISO 8601)",
+            "name": "comment_from",
+            "note": "Khoảng thời gian tìm comment trên Omni — AMS lấy từ 'nội dung/thời gian comment' trên ticket.",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Comment đến thời điểm (ISO 8601)",
+            "name": "comment_to",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_search_comments",
+            "params": {
+              "from": "${comment_from}",
+              "omni_link": "${omni_link}",
+              "to": "${comment_to}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_omni_search_comments",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#1",
+            "title": "Tra OmniSupport: Link Omni; comment cần tìm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_search_comments"
+            ],
+            "id": "s02_get_post_comments",
+            "params": {
+              "post_link": "${facebook_post_link}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_facebook_get_post_comments",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#2",
+            "title": "Tra Facebook: Comment trên bài viết Facebook; thời điểm comment",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_post_comments"
+            ],
+            "id": "s03_detect",
+            "inputs": {
+              "facts": [
+                {
+                  "fb_comment": "${s02_get_post_comments.comments.0.comment_id || 'none'}",
+                  "fb_created_at": "${s02_get_post_comments.comments.0.created_at || ''}",
+                  "omni_comment": "${s01_search_comments.comments.0.id || 'none'}",
+                  "omni_synced_at": "${s01_search_comments.comments.0.synced_at || ''}"
+                }
+              ]
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "fb_comment",
+                      "op": "==",
+                      "value": "none"
+                    }
+                  ],
+                  "id": "old_comment",
+                  "reason": "Bước 4.2: API Facebook không trả comment này (comment cũ — policy Meta chỉ cho kéo comment gần đây) → Bước 8: phản hồi Requester (comment cũ – policy Meta)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "fb_comment",
+                      "op": "!=",
+                      "value": "none"
+                    },
+                    {
+                      "column": "omni_comment",
+                      "op": "!=",
+                      "value": "none"
+                    }
+                  ],
+                  "id": "late_sync",
+                  "reason": "Bước 4.2: comment còn trên Facebook và đã về Omni nhưng trễ → Bước 5: gán PL + Label Omni_ICT",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "fb_comment",
+                      "op": "!=",
+                      "value": "none"
+                    },
+                    {
+                      "column": "omni_comment",
+                      "op": "==",
+                      "value": "none"
+                    }
+                  ],
+                  "id": "not_found",
+                  "reason": "Bước 4.1: comment còn trên Facebook nhưng chưa có trên Omni → Bước 5: gán PL + Label Omni_ICT",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#3",
+            "title": "Quyết định: Thời điểm comment",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_detect"
+            ],
+            "id": "s04_mapping",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "label_omni_ict",
+                  "use_case": "INC-04.2"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#4",
+            "title": "Gắn: Label: Omni_ICT",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_mapping"
+            ],
+            "id": "s05a_detect",
+            "inputs": {
+              "facts": "${s03_detect.decisions}"
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "check_id",
+                      "op": "!=",
+                      "value": "old_comment"
+                    }
+                  ],
+                  "id": "label_omni_ict",
+                  "reason": "Bước 5: gán PL + Label Omni_ICT → WF-W1-02 (PL chưa nêu — AMS chọn)",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_detect"
+            ],
+            "id": "s05b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "${s05a_detect.decisions.0.check_id || 'none'}",
+                  "use_case": "INC-04.2"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_conclusion"
+            ],
+            "guard": "s05b_conclusion.rows_mapped.0._join_status == 'both'",
+            "id": "s05c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "labels": "${s05b_conclusion.rows_mapped.0.labels}",
+                "pl": "${pl || s05b_conclusion.rows_mapped.0.conclusion}",
+                "project_key": "${project_key}"
+              },
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_handoff"
+            ],
+            "guard": "s03_detect.decisions.0.check_id == 'old_comment'",
+            "id": "s05d_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5.4",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.4)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_04_2"
+      },
+      "description": "Comment kéo về Omni trễ – Omni, comment trễ, Facebook. Đầu vào: Link Omni; link bài viết Facebook; nội dung/thời gian comment. Kết quả: Bước 8: phản hồi Requester (comment cũ – policy Meta); Bước 5: gán PL + Label Omni_ICT.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_04_2.jsonl",
+      "id": "wf_ams_inc_04_2",
+      "intent": {
+        "examples": [
+          "comment Facebook về Omni rất trễ",
+          "bình luận fanpage kéo về OmniSupport chậm",
+          "Omni nhận comment Facebook sau mấy tiếng",
+          "comment cũ trên bài viết Facebook mới hiện ở Omni",
+          "kiểm tra thời điểm comment Facebook so với lúc về Omni",
+          "comment khách về Omni trễ so với Facebook",
+          "độ trễ đồng bộ comment Facebook sang Omni",
+          "Omni hiện comment Facebook muộn bất thường"
+        ],
+        "negative_examples": [
+          "comment Facebook không về Omni",
+          "giỏ hàng web FPTShop báo lỗi thanh toán",
+          "trạng thái giao hàng lệch với nhà vận chuyển",
+          "lỗi giao diện trang sản phẩm"
+        ]
+      },
+      "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [
+        "ticket",
+        "order"
+      ],
+      "data_purpose": "Đối chiếu trạng thái giao hàng của đơn trên RSA Thuốc với trạng thái vận đơn trên portal nhà vận chuyển (đọc bằng bản ghi thao tác chạy trên máy AMS — portal không có API) để kết luận ticket lệch trạng thái giao hàng (khớp → AMS phản hồi Requester; lệch → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': chưa có bản ghi thao tác thật trên portal NVC.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã vận đơn",
+            "name": "tracking_no",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Tên NVC",
+            "name": "carrier_name",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "PL do AMS kết luận",
+            "name": "pl",
+            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Lỗi lệch trạng thái giao hàng giữa ĐH và NVC",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_order",
+            "params": {
+              "order_code": "${order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#1",
+            "title": "Tra RSA Thuốc: Mã đơn hàng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_order"
+            ],
+            "id": "s02_get_order",
+            "params": {
+              "order_code": "${order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#2",
+            "title": "Tra RSA Thuốc: Trạng thái đơn; trạng thái giao hàng trên thanh tiến trình",
+            "type": "ai_generated"
+          },
+          {
+            "activity": "edge_dispatch",
+            "depends_on": [
+              "s02_get_order"
+            ],
+            "id": "s03a_device",
+            "inputs": {
+              "kind": "replay_web",
+              "run_id": "${run_id}",
+              "step_id": "s03a_device"
+            },
+            "outputs": [
+              "object_key",
+              "sha256",
+              "bytes"
+            ],
+            "recording": {
+              "channel": "carrier-portals",
+              "effect": "read",
+              "reason": "Cần bản ghi thao tác (recording) từ một phiên thật của người dùng trên Portal của từng NVC — chưa gắn bản ghi nào; quy trình giữ 'tested' tới khi gắn (không bao giờ tự tạo bản ghi).",
+              "required": true,
+              "system": "Portal của từng NVC"
+            },
+            "retry_policy": {
+              "initial_interval_s": 60,
+              "max_attempts": 0,
+              "max_interval_s": 900
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#3.1",
+            "title": "Đối chiếu: Trạng thái vận đơn trên portal NVC (3.1)",
+            "type": "activity"
+          },
+          {
+            "depends_on": [
+              "s03a_device"
+            ],
+            "id": "s03b_read_rows",
+            "inputs": {
+              "ref": "${s03a_device.object_key}"
+            },
+            "params": {
+              "columns": [
+                "tracking_no",
+                "delivery_status"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ref_table_read",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#3.2",
+            "title": "Đối chiếu: Trạng thái vận đơn trên portal NVC (3.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_read_rows"
+            ],
+            "id": "s03c_reconcile",
+            "inputs": {
+              "left": [
+                {
+                  "delivery_status": "${s02_get_order.delivery_status}",
+                  "tracking_no": "${tracking_no}"
+                }
+              ],
+              "right": "${s03b_read_rows.rows}"
+            },
+            "params": {
+              "compare_fields": [
+                "delivery_status"
+              ],
+              "keys": [
+                "tracking_no"
+              ],
+              "tolerance": 0
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#3.3",
+            "title": "Đối chiếu: Trạng thái vận đơn trên portal NVC (3.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_reconcile"
+            ],
+            "id": "s04a_detect",
+            "inputs": {
+              "facts": "${s03c_reconcile.reconciled}"
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "_match",
+                      "op": "==",
+                      "value": "match"
+                    }
+                  ],
+                  "id": "carrier_match",
+                  "reason": "Bước 4.2 khớp: trạng thái NVC giống RSA → Bước 8: phản hồi Requester (khớp)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_match",
+                      "op": "!=",
+                      "value": "match"
+                    }
+                  ],
+                  "id": "carrier_mismatch",
+                  "reason": "Bước 4.2 lệch: trạng thái NVC khác RSA → Bước 5: gán PL (lệch — PL chưa nêu, AMS chọn)",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_detect"
+            ],
+            "guard": "s03c_reconcile.reconciled.0._match != 'match'",
+            "id": "s04b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "pl": "${pl || s04a_detect.decisions.0.check_id}",
+                "project_key": "${project_key}"
+              },
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_handoff"
+            ],
+            "guard": "s03c_reconcile.reconciled.0._match == 'match'",
+            "id": "s04c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_06_1"
+      },
+      "description": "lệch trạng thái giao hàng, nhà vận chuyển, NVC, vận đơn. Đầu vào: Mã đơn hàng; mã vận đơn; tên NVC. Kết quả: Bước 8: phản hồi Requester (khớp); Bước 5: gán PL (lệch) – PL chưa nêu.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_06_1.jsonl",
+      "id": "wf_ams_inc_06_1",
+      "intent": {
+        "examples": [
+          "trạng thái giao hàng của đơn khác với portal nhà vận chuyển",
+          "đơn Long Châu báo đã giao nhưng NVC chưa giao",
+          "vận đơn trên portal NVC khác trạng thái trên RSA",
+          "lệch trạng thái giao hàng giữa đơn hàng và nhà vận chuyển",
+          "kiểm tra giúp em mã vận đơn này trên portal NVC",
+          "RSA ghi đang giao mà NVC báo đã hoàn",
+          "đơn thuốc giao rồi nhưng thanh tiến trình chưa cập nhật",
+          "so trạng thái vận đơn NVC với đơn RSA Thuốc"
+        ],
+        "negative_examples": [
+          "đơn hàng lệch trạng thái giữa RSA và POS",
+          "comment Facebook không về Omni",
+          "đơn boltech trả hàng báo lỗi hủy hợp đồng",
+          "khuyến mãi không load ở trang thanh toán"
+        ]
+      },
+      "name": "Lỗi lệch trạng thái giao hàng giữa ĐH và NVC",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [
+        "ticket",
+        "order",
+        "return_order"
+      ],
+      "data_purpose": "Kiểm đơn mua có Bảo hành Boltech và đơn trả trên RSA ICT, rồi sau khi AMS duyệt chạy thử thao tác trả hàng (không trả thật) để tái hiện lỗi 'Hủy hợp đồng boltech thất bại'; template chưa nêu kết luận ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL; chỉ đọc.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "PL do AMS kết luận",
+            "name": "pl",
+            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01a_get_order",
+            "params": {
+              "order_code": "${order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.1",
+            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_get_order"
+            ],
+            "id": "s01b_get_order_lines",
+            "params": {
+              "order_code": "${order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order_lines",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#1.2",
+            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; line sản phẩm Bảo hành Boltech (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_get_order_lines"
+            ],
+            "id": "s02_get_return_order",
+            "params": {
+              "order_code": "${order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_return_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#2",
+            "title": "Tra mRSA ICT: Mã đơn hàng trả",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_return_order"
+            ],
+            "id": "s03_get_return_order",
+            "params": {
+              "order_code": "${order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_return_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3",
+            "title": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "platform.admin",
+            "depends_on": [
+              "s03_get_return_order"
+            ],
+            "guard": "True",
+            "id": "s04_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#4",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s04_approval"
+            ],
+            "id": "s05a_select",
+            "inputs": {
+              "rows": "${s03_get_return_order.lines}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "sku",
+                  "field": "sku"
+                },
+                {
+                  "as": "qty",
+                  "field": "qty"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.1",
+            "title": "Thực hiện: Thao tác Trả hàng; thông báo lỗi (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_select"
+            ],
+            "id": "s05b_check_return",
+            "params": {
+              "lines": "${s05a_select.rows_templated}",
+              "order_code": "${order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_check_return",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.2",
+            "title": "Thực hiện: Thao tác Trả hàng; thông báo lỗi (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_check_return"
+            ],
+            "id": "s06a_detect",
+            "inputs": {
+              "facts": [
+                {
+                  "warranty_line": "${s01b_get_order_lines.lines.1.warranty_sku || 'none'}",
+                  "would_fail": "${s05b_check_return.would_fail}"
+                }
+              ]
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "would_fail",
+                      "op": "==",
+                      "value": true
+                    }
+                  ],
+                  "id": "error_reproduced",
+                  "reason": "Bước 5: thao tác trả hàng chạy thử hiện lỗi như user báo → kết luận chưa nêu trong template — AMS chọn PL ở WF-W1-02",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "would_fail",
+                      "op": "==",
+                      "value": false
+                    }
+                  ],
+                  "id": "no_error",
+                  "reason": "Bước 5: chạy thử trả hàng không lỗi — template chưa nêu kết luận, AMS kết luận",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_detect"
+            ],
+            "guard": "s04_approval.status == 'approved'",
+            "id": "s06b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "pl": "${pl || s06a_detect.decisions.0.check_id}",
+                "project_key": "${project_key}"
+              },
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_09_1"
+      },
+      "description": "boltech, bảo hành, trả hàng, Hủy hợp đồng boltech thất bại. Đầu vào: Mã đơn hàng; ảnh lỗi. Kết quả: Chưa nêu trong v01.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_09_1.jsonl",
+      "id": "wf_ams_inc_09_1",
+      "intent": {
+        "examples": [
+          "hoàn tất trả hàng báo lỗi Hủy hợp đồng boltech thất bại",
+          "đơn mua bảo hành boltech không trả hàng được",
+          "trả hàng đơn có bảo hành Boltech bị báo lỗi",
+          "lỗi hủy hợp đồng boltech khi trả hàng trên mRSA",
+          "kiểm tra đơn trả có gói bảo hành Boltech giúp em",
+          "không hoàn tất được đơn trả vì hợp đồng boltech",
+          "đơn ICT có line bảo hành boltech trả hàng thất bại",
+          "mRSA báo hủy hợp đồng boltech thất bại khi trả"
+        ],
+        "negative_examples": [
+          "đơn hàng lệch trạng thái giữa RSA và POS",
+          "màn hình thanh toán FPTShop sai số tiền",
+          "trạng thái giao hàng khác portal NVC"
+        ]
+      },
+      "name": "Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [
         "order",
         "ticket"
       ],
@@ -137,6 +2649,294 @@
             "label": "Mã đơn hàng",
             "name": "order_code",
             "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
             "type": "string"
           }
         ],
@@ -283,6 +3083,29 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_handoff"
+            ],
+            "guard": "s02b_compare.reconciled.0._match == 'match'",
+            "id": "s03c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -318,7 +3141,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ]
 }

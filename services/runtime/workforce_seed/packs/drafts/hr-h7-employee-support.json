@@ -72,7 +72,7 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_list_uploads",
+            "id": "s01a_list_uploads",
             "params": {
               "campaign": "TODO_AUTHOR",
               "since": "TODO_AUTHOR"
@@ -81,13 +81,44 @@
               "skill_id": "mcp_long_chill_list_uploads",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#1",
-            "title": "OCR giấy khai sinh",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#1.1",
+            "title": "OCR giấy khai sinh (1.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_list_uploads"
+              "s01a_list_uploads"
+            ],
+            "id": "s01b_extractor",
+            "params": {},
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#1.2",
+            "title": "OCR giấy khai sinh (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_extractor"
+            ],
+            "id": "s01c_extractor",
+            "params": {
+              "fields": "TODO_AUTHOR",
+              "required_fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_ocr_fields",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#1.3",
+            "title": "OCR giấy khai sinh (1.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_extractor"
             ],
             "id": "s02a_get_dependents",
             "params": {
@@ -136,8 +167,23 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "TODO_AUTHOR",
             "depends_on": [
               "s03_report"
+            ],
+            "guard": "True",
+            "id": "s05_approval",
+            "payload": {
+              "approver_hint": "HR thực hiện",
+              "summary": "HR duyệt danh sách hợp lệ trước khi import"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#5",
+            "title": "HR duyệt danh sách hợp lệ trước khi import",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s05_approval"
             ],
             "id": "s04_send_employee_message",
             "params": {
@@ -153,23 +199,8 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "TODO_AUTHOR",
             "depends_on": [
               "s04_send_employee_message"
-            ],
-            "guard": "True",
-            "id": "s05_approval",
-            "payload": {
-              "approver_hint": "HR thực hiện",
-              "summary": "HR duyệt danh sách hợp lệ trước khi import"
-            },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#5",
-            "title": "HR duyệt danh sách hợp lệ trước khi import",
-            "type": "approval"
-          },
-          {
-            "depends_on": [
-              "s05_approval"
             ],
             "id": "s06_import_dependents",
             "params": {
@@ -256,7 +287,23 @@
             "depends_on": [
               "s03_approval"
             ],
-            "id": "s04_upload_content",
+            "id": "s04a_dataset_sink",
+            "params": {
+              "filename": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-11#4.1",
+            "title": "Xuất nội dung đã trộn cho EHO (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_dataset_sink"
+            ],
+            "id": "s04b_upload_content",
             "params": {
               "audience_ref": "TODO_AUTHOR",
               "content_ref": "TODO_AUTHOR"
@@ -265,8 +312,8 @@
               "skill_id": "mcp_eho_upload_content",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-11#4",
-            "title": "Xuất nội dung đã trộn cho EHO",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-11#4.2",
+            "title": "Xuất nội dung đã trộn cho EHO (4.2)",
             "type": "ai_generated"
           }
         ],

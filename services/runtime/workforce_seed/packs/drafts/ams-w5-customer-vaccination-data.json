@@ -105,23 +105,26 @@
             "type": "string"
           },
           {
-            "label": "2 mã KH",
-            "name": "todo_input_537963e2",
-            "note": "TODO_AUTHOR: ánh xạ cụm '2 mã KH' trong config workflow_inputs.phrases",
+            "label": "Mã KH thứ nhất",
+            "name": "customer_code",
             "required": true,
             "type": "string"
           },
           {
-            "label": "mã TCQG",
-            "name": "todo_input_0e7b0c8b",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'mã TCQG' trong config workflow_inputs.phrases",
+            "label": "Mã KH thứ hai",
+            "name": "customer_code_other",
             "required": true,
             "type": "string"
           },
           {
-            "label": "ảnh minh chứng",
-            "name": "todo_input_ccdcd346",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh minh chứng' trong config workflow_inputs.phrases",
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã tệp ảnh minh chứng trên ticket",
+            "name": "attachment_id",
             "required": true,
             "type": "string"
           }
@@ -136,7 +139,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#1",
             "title": "Tra RSA Vaccine: 2 mã KH do user cung cấp",
@@ -152,7 +155,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#2.1",
             "title": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống (2.1)",
@@ -212,7 +215,7 @@
             "depends_on": [
               "s03_approval"
             ],
-            "id": "s04_update_customer",
+            "id": "s04a_update_customer",
             "params": {
               "changes": "TODO_AUTHOR",
               "customer_code": "TODO_AUTHOR"
@@ -221,13 +224,30 @@
               "skill_id": "mcp_rsa_update_customer",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4",
-            "title": "Thực hiện: Cập nhật mã TCQG trên profile KH đúng, gỡ khỏi mã KH sai",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4.1",
+            "title": "Thực hiện: Cập nhật mã TCQG trên profile KH đúng, gỡ khỏi mã KH sai (4.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04_update_customer"
+              "s04a_update_customer"
+            ],
+            "id": "s04b_update_customer",
+            "params": {
+              "changes": "TODO_AUTHOR",
+              "customer_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_update_customer",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4.2",
+            "title": "Thực hiện: Cập nhật mã TCQG trên profile KH đúng, gỡ khỏi mã KH sai (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_update_customer"
             ],
             "id": "s06a_jira_add_comment",
             "params": {
@@ -304,16 +324,20 @@
             "type": "string"
           },
           {
-            "label": "2 mã KH",
-            "name": "todo_input_537963e2",
-            "note": "TODO_AUTHOR: ánh xạ cụm '2 mã KH' trong config workflow_inputs.phrases",
+            "label": "Mã KH thứ nhất",
+            "name": "customer_code",
             "required": true,
             "type": "string"
           },
           {
-            "label": "ảnh minh chứng",
-            "name": "todo_input_ccdcd346",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh minh chứng' trong config workflow_inputs.phrases",
+            "label": "Mã KH thứ hai",
+            "name": "customer_code_other",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã tệp ảnh minh chứng trên ticket",
+            "name": "attachment_id",
             "required": true,
             "type": "string"
           }
@@ -328,7 +352,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1",
             "title": "Tra RSA Vaccine: 2 mã KH do user cung cấp",
@@ -344,7 +368,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2.1",
             "title": "Đối chiếu: Ảnh reporter cung cấp; dữ liệu trên hệ thống (2.1)",
@@ -496,23 +520,8 @@
             "type": "string"
           },
           {
-            "label": "SĐT KH",
-            "name": "todo_input_1e135183",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "xác nhận đồng ý của KH",
-            "name": "todo_input_d4ff7090",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'xác nhận đồng ý của KH' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "confirm của Trưởng bộ phận CSKH",
-            "name": "todo_input_a0d56a70",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'confirm của Trưởng bộ phận CSKH' trong config workflow_inputs.phrases",
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
             "required": true,
             "type": "string"
           }
@@ -646,23 +655,8 @@
             "type": "string"
           },
           {
-            "label": "SĐT KH",
-            "name": "todo_input_1e135183",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "xác nhận đồng ý của KH",
-            "name": "todo_input_d4ff7090",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'xác nhận đồng ý của KH' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "confirm của Trưởng bộ phận CSKH",
-            "name": "todo_input_a0d56a70",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'confirm của Trưởng bộ phận CSKH' trong config workflow_inputs.phrases",
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
             "required": true,
             "type": "string"
           }
@@ -796,23 +790,14 @@
             "type": "string"
           },
           {
-            "label": "Mã KH",
-            "name": "todo_input_db33d2b5",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Mã KH' trong config workflow_inputs.phrases",
+            "label": "Mã khách hàng",
+            "name": "customer_code",
             "required": true,
             "type": "string"
           },
           {
-            "label": "mã TCQG",
-            "name": "todo_input_0e7b0c8b",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'mã TCQG' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "ảnh lỗi",
-            "name": "todo_input_e001a877",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
             "required": true,
             "type": "string"
           }
@@ -827,7 +812,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#1",
             "title": "Tra RSA: Mã tiêm chủng của KH",
@@ -913,8 +898,7 @@
           },
           {
             "label": "Mã KH / mã LCV / mã TCQG",
-            "name": "todo_input_4cc52d79",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Mã KH / mã LCV / mã TCQG' trong config workflow_inputs.phrases",
+            "name": "customer_code",
             "required": true,
             "type": "string"
           }
@@ -929,7 +913,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#1.1",
             "title": "Tra RSA Vaccine: Mã KH, Mã LCV, Mã TCQG, lịch sử tiêm, lịch hẹn tiêm (1.1)",
@@ -1048,30 +1032,26 @@
             "type": "string"
           },
           {
-            "label": "SĐT KH",
-            "name": "todo_input_1e135183",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
             "required": true,
             "type": "string"
           },
           {
-            "label": "thời gian",
-            "name": "todo_input_5e1b814e",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'thời gian' trong config workflow_inputs.phrases",
+            "label": "Thời gian nhận tin",
+            "name": "message_date",
+            "required": true,
+            "type": "date"
+          },
+          {
+            "label": "Kênh nhận tin",
+            "name": "channel",
             "required": true,
             "type": "string"
           },
           {
-            "label": "kênh",
-            "name": "todo_input_3dc45a30",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'kênh' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "nội dung",
-            "name": "todo_input_adbf7e8a",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'nội dung' trong config workflow_inputs.phrases",
+            "label": "Nội dung tin",
+            "name": "message_content",
             "required": true,
             "type": "string"
           }
@@ -1227,22 +1207,19 @@
           },
           {
             "label": "Mã shop",
-            "name": "todo_input_0f5d51e7",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Mã shop' trong config workflow_inputs.phrases",
+            "name": "shop_code",
             "required": true,
             "type": "string"
           },
           {
-            "label": "địa chỉ",
-            "name": "todo_input_228d1c53",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'địa chỉ' trong config workflow_inputs.phrases",
+            "label": "Địa chỉ shop",
+            "name": "shop_address",
             "required": true,
             "type": "string"
           },
           {
-            "label": "account shop",
-            "name": "todo_input_cc9164ac",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'account shop' trong config workflow_inputs.phrases",
+            "label": "Account shop",
+            "name": "shop_account",
             "required": true,
             "type": "string"
           }
@@ -1342,16 +1319,14 @@
             "type": "string"
           },
           {
-            "label": "Mã KH/mã LCV/mã TCQG",
-            "name": "todo_input_4363d7d3",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Mã KH/mã LCV/mã TCQG' trong config workflow_inputs.phrases",
+            "label": "Mã KH / mã LCV / mã TCQG",
+            "name": "customer_code",
             "required": true,
             "type": "string"
           },
           {
-            "label": "thông tin mũi tiêm",
-            "name": "todo_input_41754bb4",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'thông tin mũi tiêm' trong config workflow_inputs.phrases",
+            "label": "Thông tin mũi tiêm",
+            "name": "dose_info",
             "required": true,
             "type": "string"
           }
@@ -1366,7 +1341,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#1",
             "title": "Tra RSA Vaccine: Mã LC Vaccine; Mã TCQG",
@@ -1451,16 +1426,14 @@
             "type": "string"
           },
           {
-            "label": "Mã KH/mã LCV/mã TCQG",
-            "name": "todo_input_4363d7d3",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Mã KH/mã LCV/mã TCQG' trong config workflow_inputs.phrases",
+            "label": "Mã KH / mã LCV / mã TCQG",
+            "name": "customer_code",
             "required": true,
             "type": "string"
           },
           {
-            "label": "mũi tiêm cần xoá",
-            "name": "todo_input_d306018a",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'mũi tiêm cần xoá' trong config workflow_inputs.phrases",
+            "label": "Mũi tiêm cần xoá",
+            "name": "dose_id",
             "required": true,
             "type": "string"
           }
@@ -1560,16 +1533,8 @@
             "type": "string"
           },
           {
-            "label": "Mã KH/mã LCV/mã TCQG",
-            "name": "todo_input_4363d7d3",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Mã KH/mã LCV/mã TCQG' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "ảnh lỗi",
-            "name": "todo_input_e001a877",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "label": "Mã KH / mã LCV / mã TCQG",
+            "name": "customer_code",
             "required": true,
             "type": "string"
           }
@@ -1584,7 +1549,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_customer",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-19.1#1.1",
             "title": "Tra RSA Vaccine: Mã LC Vaccine; Mã TCQG; thông tin KH (1.1)",

@@ -61,9 +61,13 @@ NEW_PACKS = ("library-sharepoint", "library-bapp", "library-econtract", "library
              "library-survey-tool", "library-hr")
 #: library-hr 1.1.0 = WL-gen (OQ-WLhr-3: short_return_flag); 1.2.0 = Stage 3 H2
 #: (criteria_evidence_score@1.0.1 declares the disparity follow-up); 1.0.0 entries unchanged.
-EXTENDED = {"library-inside": "1.1.0", "library-long-chill": "1.1.0", "library-hr": "1.2.0"}
-#: Stage 3 H2: the follow-up declaration is a NEW patch version (test_s3_h2_follow_up).
-PATCHED = {("criteria_evidence_score", "1.0.1")}
+#: 1.3.0 = S3i-gen (min_group_size: grouped_summary_report / grouped_rate / group_pass_rate
+#: @1.1.0, test_s3i_gen_platform).
+EXTENDED = {"library-inside": "1.1.0", "library-long-chill": "1.1.0", "library-hr": "1.3.0"}
+#: Stage 3 H2: the follow-up declaration is a NEW patch version (test_s3_h2_follow_up);
+#: S3i-gen: the small-group suppression versions.
+PATCHED = {("criteria_evidence_score", "1.0.1"), ("grouped_summary_report", "1.1.0"),
+           ("grouped_rate", "1.1.0"), ("group_pass_rate", "1.1.0")}
 WRITES = {"mcp_inside_attach_contract", "mcp_inside_import_dependents",
           "mcp_econtract_create_contract", "mcp_econtract_submit_contract_signing",
           "mcp_eho_upload_content"}
@@ -340,8 +344,10 @@ HR_STEMS = ("hr-h1-recruitment-data", "hr-h2-candidate-screening", "hr-h5-labor-
 #: keys still 'cần skill mới' after Wave L, each with its declared reason. WL-gen closed the
 #: rest: aliases of existing generic definitions (IR-1, new patch versions), platform
 #: dataset steps (IR-2), HR-05 answered on the kb_chat surface (OQ-WLhr-2).
-DECLARED_NEW = {
-    "fetch:thu kết quả survey": "planned survey-tool (system not named, OQ-WLhr-1)",
+DECLARED_NEW = {  # step title of the person step → its reason (S3i-gen placeholder rows)
+    "Thu kết quả survey": "planned survey-tool (system not named, OQ-WLhr-1)",
+    "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng (2.2)":
+        "classification has no library definition (H1 HR-15, logic row)",
 }
 
 
@@ -360,9 +366,9 @@ def test_the_hr_drafts_need_only_the_declared_new_definitions():
         for wf in doc["workflows"]:
             for step in wf["definition"]["steps"]:
                 todo = (step.get("params") or {}).get("TODO_NEW_SKILL")
-                if todo:
-                    for key in todo["definition_keys"]:
-                        new.setdefault(key, []).append(f"{wf['id']}.{step['id']}")
+                assert not todo, step["id"]  # S3i-gen: a missing capability is a person step
+                if step["id"].endswith("_human_task") and " — " in step["payload"]["summary"]:
+                    new.setdefault(step["title"], []).append(f"{wf['id']}.{step['id']}")
                 elif step.get("type") == "ai_generated":
                     used.add(step["skill_ref"]["skill_id"])
     assert set(new) == set(DECLARED_NEW), new

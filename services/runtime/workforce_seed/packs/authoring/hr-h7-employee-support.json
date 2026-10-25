@@ -6,8 +6,8 @@
     "_comment": [
       "H7 'Hỗ trợ CBNV' — FINISHED pack = drafts/hr-h7-employee-support.json + authoring/hr-h7-employee-support.json (generator --finish, never hand-edited). HO shared service ⇒ fptshop + long_chau.",
       "WF-HR-05 (reset mật khẩu mail / Authen) is NOT a workflow of this pack: B's decision OQ-WLhr-2 — the only AgentOS part is the self-service guidance, answered on the existing kb_chat surface (guard in/out, citations). The generator emits no step for it; this pack declares no label for it, and both workflows list reset-pass/Authen phrasings as NEGATIVE examples so the gateway leaves those turns to the KB cascade (test_s3_h7_route.py).",
-      "WF-HR-10 (giấy khai sinh — dữ liệu trẻ em, sensitive): minimal fields only — the comparison keys are the child's full name + birth date, nothing else is compared, imported or messaged (the message to the CBNV carries no child data). Inside's get_dependents is read only for the comparison. The certificate reading (OCR of the uploaded image) has NO generated part yet (Wave L P2: list_uploads file_ref is not reached by the materialise rule), so the certificate fields are a run input until the generator adds the OCR part ⇒ status 'tested', not published. Import (L3) only after the hr.approver approval and only for a matched certificate.",
-      "WF-HR-11 (mail merge cho noti EHO): template + personal fields are merged by a deterministic expression (no model); HR approves the merged content; the EHO upload needs an EHO-format content FILE that no step produces yet (template HR-11 TT4 'định dạng nạp EHO chưa có') ⇒ the upload runs only when that file ref is given, else it is skipped with a reason; status 'tested'.",
+      "WF-HR-10 (giấy khai sinh — dữ liệu trẻ em, sensitive): minimal fields only — the comparison keys are the child's full name + birth date, nothing else is compared, imported or messaged (the message to the CBNV carries no child data). S3i-gen: the certificate is READ by the generated document parts (list_uploads → document_text_extract → document_ocr_fields: full_name + birth_date) — no run input any more; the CBNV is told only AFTER HR's approval (generator notify_after_approval). Import (L3) only after the hr.approver approval and only for a matched certificate. Published (self-hosted tier only, GOV2).",
+      "WF-HR-11 (mail merge cho noti EHO): template + personal fields are merged by a deterministic expression (no model); HR approves; the generator now builds the merged-content FILE (s04a, xlsx) before the EHO upload — but EHO's import FORMAT is still unknown (template HR-11 TT4 'định dạng nạp EHO chưa có'), so the upload runs only when an EHO-format file ref is given, else it is skipped with that reason; status 'tested'.",
       "Personal data ⇒ only self-hosted LLM tiers (GOV2 data-class guard); neither workflow calls a model. Approver role hr.approver is the realm stand-in for 'HR QHLĐ' (R-18). Real data only after the DPIA is extended to H7 (OQ-7)."
     ],
     "pack_version": "1.0.0",
@@ -22,7 +22,7 @@
   },
   "workflows": {
     "wf_hr_10": {
-      "status": "tested",
+      "status": "published",
       "data_classes": [
         "employee_personal_data",
         "children_data"
@@ -50,14 +50,6 @@
           "name": "since",
           "required": true,
           "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Thông tin đọc trên giấy khai sinh (họ tên con, ngày sinh YYYY-MM-DD)",
-          "name": "certificate",
-          "required": true,
-          "type": "object",
-          "note": "Một giấy khai sinh = một dòng {\"full_name\", \"birth_date\"}. Tạm thời HR nhập từ ảnh giấy khai sinh — bước đọc ảnh (OCR) chưa có trong chuỗi (tồn đọng generator); khi có, trường này do bước OCR điền."
         }
       ],
       "intent": {
@@ -80,10 +72,42 @@
         ]
       },
       "steps": {
-        "s01_list_uploads": {
+        "s01a_list_uploads": {
           "params": {
             "campaign": "${campaign}",
             "since": "${since}"
+          }
+        },
+        "s01b_extractor": {
+          "inputs": {
+            "attachments": [
+              {
+                "ref": "${s01a_list_uploads.uploads.0.file_ref}"
+              }
+            ]
+          }
+        },
+        "s01c_extractor": {
+          "inputs": {
+            "document": "${s01b_extractor.document}"
+          },
+          "params": {
+            "fields": [
+              {
+                "name": "full_name",
+                "type": "string",
+                "instruction": "Họ và tên của con (người được khai sinh) in trên giấy khai sinh"
+              },
+              {
+                "name": "birth_date",
+                "type": "date",
+                "instruction": "Ngày sinh của con in trên giấy khai sinh, dạng YYYY-MM-DD"
+              }
+            ],
+            "required_fields": [
+              "full_name",
+              "birth_date"
+            ]
           }
         },
         "s02a_get_dependents": {
@@ -95,8 +119,8 @@
           "inputs": {
             "left": [
               {
-                "birth_date": "${certificate.birth_date}",
-                "full_name": "${certificate.full_name}"
+                "birth_date": "${s01c_extractor.extraction.data.birth_date}",
+                "full_name": "${s01c_extractor.extraction.data.full_name}"
               }
             ],
             "right": "${s02a_get_dependents.children}"
@@ -136,8 +160,8 @@
             "employee_id": "${employee_id}",
             "records": [
               {
-                "birth_date": "${certificate.birth_date}",
-                "full_name": "${certificate.full_name}"
+                "birth_date": "${s01c_extractor.extraction.data.birth_date}",
+                "full_name": "${s01c_extractor.extraction.data.full_name}"
               }
             ]
           }
@@ -147,7 +171,8 @@
         {
           "kind": "chat"
         }
-      ]
+      ],
+      "version": "1.1.0"
     },
     "wf_hr_11": {
       "status": "tested",
@@ -225,10 +250,18 @@
         "s03_approval": {
           "approver_role": "hr.approver"
         },
-        "s04_upload_content": {
+        "s04a_dataset_sink": {
+          "inputs": {
+            "rows": "${s02_transform.rows_derived}"
+          },
+          "params": {
+            "filename": "eho-merged-content.xlsx"
+          }
+        },
+        "s04b_upload_content": {
           "guard": "eho_content_ref and eho_audience_ref",
           "degrade_when_skipped": {
-            "reason": "Chưa nạp EHO: chưa có tệp nội dung theo định dạng nạp EHO (định dạng chưa có — HR-11 TT4; nền tảng chưa có bước lập tệp từ nội dung đã trộn). HR tải bảng nội dung đã duyệt để nạp EHO."
+            "reason": "Chưa nạp EHO: định dạng nạp EHO chưa có (HR-11 TT4 — OQ cho HR/EHO) nên em chỉ lập tệp xlsx nội dung đã trộn (bước 4.1) để HR nạp EHO; khi có định dạng, tệp đúng định dạng thay mã tệp nạp."
           },
           "params": {
             "audience_ref": "${eho_audience_ref}",
@@ -240,7 +273,8 @@
         {
           "kind": "chat"
         }
-      ]
+      ],
+      "version": "1.1.0"
     }
   }
 }

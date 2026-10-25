@@ -91,7 +91,10 @@ def test_the_finished_pack_is_reproducible_from_draft_and_overlay():
             if stem == PACK_ID:
                 raise
     widen_contracts(done)
-    assert (PACKS / PACK_FILE).read_text(encoding="utf-8") == dump(done[PACK_ID])
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+    from services.tests._dwf_finish_support import finished_text
+
+    assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 def test_the_pack_lints_with_zero_findings():
@@ -106,10 +109,15 @@ def test_the_pack_lints_with_zero_findings():
     assert set(record["data_classes"]) == {w["id"] for w in _pack()["workflows"]}
 
 
-def test_sr_09_1_is_byte_identical_to_pack_1_0_0():
+def test_sr_09_1_changed_only_with_a_bumped_version():
+    """S3i-gen: W1's dispatcher now reaches every published AMS workflow, so the widened
+    hand-off contract adds optional inputs to SR-09.1 — a published version is immutable,
+    so the changed definition carries a NEW version (the 1.0.0 one is SR09_PIN)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() == SR09_PIN
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.0"
+    required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
+    assert required == {"issue_key", "project_key", "issue_type", "username", "role", "scope"}
 
 
 @pytest.mark.parametrize("wf_id", NEW)

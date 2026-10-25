@@ -71,7 +71,10 @@ def test_the_finished_pack_is_this_stem_s_draft_plus_its_overlay():
                             lambda s, t: _level(CATALOG.TOOL_LEVEL[(s, t)]), PACK_ID)}
     widen_contracts(done)
     check_markers(done)
-    assert dump(done[PACK_ID]) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+    from services.tests._dwf_finish_support import finished_text
+
+    assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 def test_the_pack_lints_with_zero_findings():
@@ -96,10 +99,13 @@ def test_only_author_data_differs_from_the_generator_draft():
 
 def test_the_360_review_is_held_on_the_agentos_survey_sub_system():
     """WF-HR-06 step 8 'Thu kết quả survey' has no tool (B 2026-10-25: survey = a future
-    AgentOS sub-system); the survey is core (invitation link, scores) ⇒ not deployed."""
+    AgentOS sub-system). S3i-gen: the generator now makes it a PERSON step carrying that
+    reason, so the structure installs; the workflow stays undeployed on authoring data gaps
+    (evaluator mail addresses, the rule-file columns, the survey results feed the score)."""
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
-    survey = _steps(draft, "wf_hr_06")["s08_fetch"]
-    assert survey["skill_ref"] == {"skill_id": "todo_new_skill", "version": "0.0.0"}
+    survey = _steps(draft, "wf_hr_06")["s08_human_task"]
+    assert survey["type"] == "approval" and "skill_ref" not in survey
+    assert "chờ sub-system khảo sát của AgentOS" in survey["degrade_when_skipped"]["reason"]
     cfg = json.loads((ROOT / "scripts" / "_pack_from_template_config.json").read_text("utf-8"))
     assert "khảo sát của AgentOS" in cfg["platform_rows"]["pending_channels"]["survey-tool"]
     overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text(encoding="utf-8"))
@@ -177,7 +183,7 @@ def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vau
     from services.runtime.workflow_versions import PublishRefused
 
     install_libraries(("library-inside", "library-econtract", "library-long-chill",
-                       "library-table"))
+                       "library-table", "library-rules", "library-report"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     for tenant in TENANTS:

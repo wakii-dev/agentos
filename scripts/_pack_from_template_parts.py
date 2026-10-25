@@ -26,6 +26,7 @@ import _pack_from_template_flow as FLOW
 
 DISPATCH = "dispatch"
 FOLLOW_UP = "follow_up"
+LIST_TABLE, PROJECTION = "list_to_table", "projection"  # S3i-gen
 
 
 def _definition(library: list, skill_id: str, error: type[Exception]):
@@ -123,7 +124,14 @@ def extend(parts: list, row: dict, flow: FLOW.Flow, wf_ctx: dict, library: list,
         if spec and flow.conclusions.get(row["wf"]):
             out.insert(at, (mapped, _definition(library, spec["definition"], error), [],
                             (FLOW.CONCLUSION, row["wf"])))
+        # S3i-gen: a use case concluding "reply to the requester" also hands back there
+        reply = FLOW.reply_target(row, flow, target)
+        if reply:
+            out.append((mapped, _definition(library, handoff_id, error), [],
+                        (FLOW.HANDBACK, reply)))
     out = _follow_ups(out, library, mapped, error)
+    out = _list_to_table(_projections(out, flow, library, mapped, error), flow, wf_ctx,
+                         library, mapped, error)
     return _materialise(_fold(out, flow, wf_ctx, library, mapped, error), flow, wf_ctx,
                         library, mapped, error)
 
@@ -139,6 +147,57 @@ def _follow_ups(parts: list, library: list, mapped: str, error: type[Exception])
         for i, spec in enumerate(json.loads(part[1].follow_up)["steps"]):
             out.append((mapped, _definition(library, spec["definition"], error), [],
                         (FOLLOW_UP, (i, part[1].follow_up))))
+    return out
+
+
+def _projections(parts: list, flow: FLOW.Flow, library: list, mapped: str,
+                 error: type[Exception]) -> list:
+    """S3i-gen: before a usage of a definition declaring ``input_projection`` (library
+    DATA), the column-select part with the declared columns."""
+    spec = flow.section(LIST_TABLE)
+    out: list = []
+    for part in parts:
+        if spec and part[1] is not None and part[1].projection:
+            out.append((mapped, _definition(library, spec["definition"], error), [],
+                        (PROJECTION, part[1].projection)))
+        out.append(part)
+    return out
+
+
+def _is_item_producer(part, prev, flow: FLOW.Flow) -> bool:
+    """A part that yields ONE object per item (a per-document extraction, or a get-one read
+    right after a list read in the same row) — a later table step cannot read a list of
+    such objects without a select."""
+    d, spec = part[1], flow.section(LIST_TABLE)
+    types = set(flow.section(FLOW.COMPARE).get("source_output_types") or ("array", "table"))
+    # the part's PRIMARY output is one object (a get-one read may also list attachments)
+    if d is None or part[3] is not None or not d.output_types or d.output_types[0] in types:
+        return False
+    if d.skill_id in set(spec.get("item_definitions") or []):
+        return True
+    return (FLOW._is_mcp_read(d) and prev is not None and prev[1] is not None
+            and prev[3] is None and FLOW._is_mcp_read(prev[1])
+            and FLOW.is_table_source(prev[1], flow))
+
+
+def _list_to_table(parts: list, flow: FLOW.Flow, wf_ctx: dict, library: list, mapped: str,
+                   error: type[Exception]) -> list:
+    """S3i-gen (config ``list_to_table``): a per-item producer followed (here or as the
+    next row's first part) by a part that reads a TABLE gets the column-select part in
+    between — list of objects → table; the select's columns are the author's."""
+    spec = flow.section(LIST_TABLE)
+    if not spec:
+        return parts
+    out: list = []
+    pending, prev = wf_ctx.pop("pending_items", False), None
+    for part in parts:
+        if pending and part[3] is None and FLOW.consumes(part[1], "table"):
+            out.append((mapped, _definition(library, spec["definition"], error), [],
+                        (LIST_TABLE, None)))
+        out.append(part)
+        pending, prev = _is_item_producer(part, prev, flow), part
+    if pending:
+        wf_ctx["pending_items"] = True
     return out
 
 
@@ -172,7 +231,10 @@ def _materialise(parts: list, flow: FLOW.Flow, wf_ctx: dict, library: list, mapp
             out.append((mapped, _definition(library, spec["definition"], error), [],
                         (FLOW.MATERIALISE, pending)))
         out.append(part)
-        pending = FLOW.ref_output(part[1], flow)
+        # S3i-gen: a machine step leaves its downloaded file as an object key — the same
+        # table reader materialises it for the part that needs a table
+        pending = (FLOW.ref_output(part[1], flow)
+                   or (("table", FLOW.DEVICE_REF) if part[0] == FLOW.DEVICE else None))
     if pending:
         wf_ctx["pending_ref"] = pending
     return out
@@ -181,11 +243,17 @@ def _materialise(parts: list, flow: FLOW.Flow, wf_ctx: dict, library: list, mapp
 def forget_ref(wf_ctx: dict) -> None:
     """A person step between a ref producer and the next row: nothing is materialised."""
     wf_ctx.pop("pending_ref", None)
+    wf_ctx.pop("pending_items", None)
 
 
 def after_step(step: dict, d, flow: FLOW.Flow, wf_ctx: dict) -> None:
     """S2b, after a part's step is built: bind the consumer of a reader just built, then
     remember the last table source (the continuity part's input)."""
+    projected = wf_ctx.pop("projected", None)
+    if projected is not None and projected[2] == step["id"]:
+        wf_ctx["projected"] = projected  # the select itself: bind the NEXT step
+    elif projected is not None and d is not None and d.projection:
+        step.setdefault("params", {})[projected[0]] = projected[1]
     reader = wf_ctx.pop("materialised", None)
     if reader is not None and reader[2] == step["id"]:  # the reader itself: keep it pending
         wf_ctx["materialised"] = reader
@@ -215,6 +283,8 @@ def suffix(special, flow: FLOW.Flow) -> str | None:
         return str(FLOW.finding_filter(flow).get("suffix") or FLOW.FINDINGS)
     if special[0] == FLOW.CONCLUSION:
         return str(flow.section(FLOW.CONCLUSION + "s").get("suffix") or FLOW.CONCLUSION)
+    if special[0] in (LIST_TABLE, PROJECTION):
+        return str(flow.section(LIST_TABLE).get("suffix") or LIST_TABLE)
     if special[0] == FLOW.MATERIALISE:
         return str(flow.section(FLOW.MATERIALISE)[special[1][0]]["suffix"])
     if special[0] == FLOW.UNION:
@@ -284,8 +354,18 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
                           for name, ref in spec["inputs"].items()}
         step["inputs"].update(dict.fromkeys(spec.get("author_inputs") or [], FLOW.TODO_AUTHOR))
         step["title"] = str(spec["title"])
+    elif kind == LIST_TABLE:  # rows = the author's (which list of objects), output → consumer
+        step["inputs"] = {"rows": FLOW.TODO_AUTHOR}
+        out = flow.section(LIST_TABLE).get("output") or "rows_templated"
+        wf_ctx["materialised"] = ("table", f"${{{step['id']}.{out}}}", step["id"])
+    elif kind == PROJECTION:  # the declared columns; the consumer's array input reads it
+        decl = json.loads(arg)
+        params["columns"] = decl["columns"]
+        step["inputs"] = {"rows": FLOW.TODO_AUTHOR}
+        out = flow.section(LIST_TABLE).get("output") or "rows_templated"
+        wf_ctx["projected"] = (decl["input"], f"${{{step['id']}.{out}}}", step["id"])
     elif kind == FLOW.CONTINUITY and wf_ctx.get("last_table"):
         step["inputs"] = {flow.section(FLOW.CONTINUITY)["input"]: wf_ctx["last_table"]}
 
 
-__all__ = ["DISPATCH", "FOLLOW_UP", "after_step", "extend", "fill", "forget_ref", "suffix"]
+__all__ = ["DISPATCH", "FOLLOW_UP", "LIST_TABLE", "PROJECTION", "after_step", "extend", "fill", "forget_ref", "suffix"]

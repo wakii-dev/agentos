@@ -99,6 +99,9 @@
               "s02a_read_rows"
             ],
             "id": "s02b_transform",
+            "inputs": {
+              "rows": "${s02a_read_rows.rows}"
+            },
             "params": {
               "checks": "TODO_AUTHOR"
             },
@@ -141,7 +144,7 @@
             },
             "skill_ref": {
               "skill_id": "grouped_rate",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#3",
             "title": "Tính tần suất, tỷ lệ, thâm niên <6 tháng",
@@ -159,7 +162,7 @@
             },
             "skill_ref": {
               "skill_id": "grouped_summary_report",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#4",
             "title": "Báo cáo luân chuyển theo vùng/chức danh/thâm niên",
@@ -183,6 +186,21 @@
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#5",
             "title": "Xuất DS luân chuyển chi tiết",
             "type": "activity"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s05_dataset_sink"
+            ],
+            "guard": "True",
+            "id": "s06_approval",
+            "payload": {
+              "approver_hint": "Điểm người xác nhận (HITL) của use case",
+              "summary": "Đề xuất HRBP kiểm tra số liệu trước khi phát hành"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-13#HITL",
+            "title": "Đề xuất HRBP kiểm tra số liệu trước khi phát hành",
+            "type": "approval"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -243,7 +261,29 @@
             "depends_on": [
               "s01b_get_ticket"
             ],
-            "id": "s02_detect",
+            "id": "s02a_select",
+            "inputs": {
+              "rows": "TODO_AUTHOR"
+            },
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-14#2.1",
+            "title": "Phân loại lý do nghỉ việc theo bảng nhóm (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_select"
+            ],
+            "id": "s02b_detect",
+            "inputs": {
+              "rows": "${s02a_select.rows_templated}"
+            },
             "params": {
               "checks": "TODO_AUTHOR"
             },
@@ -251,14 +291,14 @@
               "skill_id": "rule_partition",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-14#2",
-            "title": "Phân loại lý do nghỉ việc theo bảng nhóm",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-14#2.2",
+            "title": "Phân loại lý do nghỉ việc theo bảng nhóm (2.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s02_detect"
+              "s02b_detect"
             ],
             "guard": "True",
             "id": "s03_approval",
@@ -282,7 +322,7 @@
             },
             "skill_ref": {
               "skill_id": "grouped_summary_report",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-14#4",
             "title": "Báo cáo nghỉ việc + nhóm lý do",

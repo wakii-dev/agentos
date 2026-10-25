@@ -16,8 +16,9 @@ import pytest
 
 from services.runtime.ai.eval.workflow_golden_data import PII_PATTERNS, load_golden
 from services.tests._golden_fake_engine import (
-    GoldenMocks, PACKS, compile_workflows, realm_roles, run_golden,
+    GoldenMocks, PACKS, _interpret, compile_workflows, realm_roles, run_golden,
 )
+from services.tests.test_s2b_support import object_store, put  # noqa: F401 — fixture
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_FILE = "hr-h7-employee-support.json"
@@ -25,13 +26,77 @@ TENANTS = ("fptshop", "long_chau")
 WORKFLOWS = ("wf_hr_10", "wf_hr_11")
 
 
+#: S3i-gen: the certificate is READ (generated document parts) — synthetic birth
+#: certificates behind the mock refs of long-chill.list_uploads (one per mock campaign),
+#: as markdown so the real reader takes its text path (no OCR model needed offline).
+CERTS = {
+    "giay-khai-sinh-khop.md": ("Con Mẫu Một", "01/05/2020"),
+    "giay-khai-sinh-lech-ngay.md": ("Con Mẫu Một", "01/06/2020"),
+    "giay-khai-sinh-lech-ten.md": ("Con Mẫu Hai", "01/05/2020"),
+}
+
+
+def _cert(name: str, born: str) -> bytes:
+    return ("# GIẤY KHAI SINH (mẫu tổng hợp, không phải giấy tờ thật)\n\n"
+            f"Họ và tên người được khai sinh: {name}\n\nNgày sinh: {born}\n").encode()
+
+
+class Gateway:
+    """``LLMService`` double for the field model: quotes the (redacted) prompt VERBATIM —
+    a value it cannot quote stays null; grounding/threshold decide, never this double."""
+
+    def __init__(self, *_a, **_k):
+        pass
+
+    def complete_with_tool(self, *_a, user_prompt: str = "", tools=None, **_k):
+        import re
+        from types import SimpleNamespace
+
+        found = {"full_name": re.search(r"khai sinh: ([^\n]+)", user_prompt),
+                 "birth_date": re.search(r"Ngày sinh: (\d{2}/\d{2}/\d{4})", user_prompt)}
+        data, evidence = {}, {}
+        for name in tools[0]["input_schema"]["properties"]["data"]["properties"]:
+            quote = found[name].group(1).strip() if found.get(name) else None
+            value = quote
+            if quote and name == "birth_date":
+                d, m, y = quote.split("/")
+                value = f"{y}-{m}-{d}"
+            data[name] = value
+            evidence[name] = {"source_span": {"quote": quote} if quote else None}
+        return SimpleNamespace(tool_input={"data": data, "evidence": evidence})
+
+
+@pytest.fixture(autouse=True)
+def platform(object_store, monkeypatch):  # noqa: F811 — the object_store fixture
+    from services.runtime.ai import llm_service
+
+    for tenant in TENANTS:
+        for name, (child, born) in CERTS.items():
+            put(object_store, f"minio://mock/tenants/{tenant}/mcp/long-chill/NV-MOCK-0001/"
+                              f"{name}", _cert(child, born))
+    monkeypatch.setattr(llm_service, "LLMService", Gateway)
+
+
+_EXTRA: list[dict] = [{}]
+
+
+def _real_model(vars_: dict, step: dict, spec: dict) -> dict:
+    """A model-kind step (``extract``) runs the REAL interpreter (redaction → grounding →
+    review.route); only the LLM is the double above."""
+    from services.runtime.executor import _resolve_value
+
+    return _interpret(spec, _resolve_value(step["inputs"], vars_, fail_loud=True),
+                      vars_["run_id"], step["id"], _EXTRA[0])
+
+
 def _pack() -> dict:
     return json.loads((PACKS / PACK_FILE).read_text(encoding="utf-8"))
 
 
 def _run(tmp_path: Path, golden: Path, tenant: str, pack: dict | None = None):
+    _EXTRA[0] = {"tenant_id": tenant}
     return run_golden(golden, tmp_path, compile_workflows(pack or _pack(), tenant),
-                      tenant=tenant)
+                      tenant=tenant, model=_real_model, extra=_EXTRA[0])
 
 
 def _records(tmp_path: Path) -> dict[str, dict]:
@@ -143,7 +208,7 @@ ROWS = [{"ma_nv": "NV-MOCK-0301", "ho_ten": "Nhân Viên Mẫu Ba Một",
 def test_without_an_eho_format_file_the_upload_is_skipped_with_a_reason():
     run = _engine_run("fptshop", {"file": ROWS}, "approved")
     status = {s["step_id"]: s["status"] for s in run["steps"]}
-    assert status["s04_upload_content"] == "skipped"
+    assert status["s04b_upload_content"] == "skipped"
     assert run["status"] == "degraded" and "định dạng nạp EHO" in run["error"]
     assert not run["eho"]["writes"]
 
@@ -152,5 +217,5 @@ def test_hr_rejecting_the_merged_content_uploads_nothing():
     refs = {"eho_content_ref": "minio://mock/tenants/long_chau/uploads/up-1/a.xlsx",
             "eho_audience_ref": "minio://mock/tenants/long_chau/uploads/up-2/b.xlsx"}
     run = _engine_run("long_chau", {"file": ROWS, **refs}, "rejected")
-    assert "s04_upload_content" not in {s["step_id"] for s in run["steps"]}
+    assert "s04b_upload_content" not in {s["step_id"] for s in run["steps"]}
     assert not run["eho"]["writes"]
