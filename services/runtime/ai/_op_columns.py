@@ -185,6 +185,26 @@ def _derive_output_columns(columns: list[str], params: dict) -> list[str] | None
     return ordered_union([columns, names])
 
 
+def _unpivot_output_columns(columns: list[str], params: dict) -> list[str] | None:
+    """Columns after an ``unpivot`` (``operations/unpivot.py`` → ``pandas.melt``): the
+    ``id_vars`` in their stated order, then ``var_name`` / ``value_name`` (the op's defaults
+    ``variable`` / ``value`` when absent); the unfolded columns are gone. ``None`` when an
+    identifier is missing from the input or two output names collide (the executor refuses)."""
+    id_vars = _names(params.get("id_vars"))
+    var_name = params.get("var_name") or "variable"
+    value_name = params.get("value_name") or "value"
+    if not id_vars or not isinstance(var_name, str) or not isinstance(value_name, str):
+        return None
+    value_vars = params.get("value_vars")
+    unfolded = [c for c in columns if c not in id_vars] if value_vars is None \
+        else _names(value_vars)
+    out = [*id_vars, var_name, value_name]
+    if (not unfolded or any(c not in columns for c in [*id_vars, *unfolded])
+            or set(id_vars) & set(unfolded) or len(set(out)) != len(out)):
+        return None
+    return out
+
+
 def columns_after_op(
     op: dict[str, Any] | None, input_columns: list[list[str]] | None,
 ) -> list[str] | None:
@@ -212,6 +232,8 @@ def columns_after_op(
         return _aggregate_output_columns(inputs[0], params)
     if kind == "derive_column":
         return _derive_output_columns(inputs[0], params)
+    if kind == "unpivot":
+        return _unpivot_output_columns(inputs[0], params)
     # ``detect`` emits a findings table (row_index/check_id/severity), not the input frame;
     # every other kind is unmodelled. Both are an honest "cannot say".
     return None

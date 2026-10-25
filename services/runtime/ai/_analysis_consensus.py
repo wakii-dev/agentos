@@ -185,7 +185,9 @@ def _op_key(op: dict, sentences: list[str]) -> tuple[Any, Any]:
                                       e["operator"], sorted(fold(_canon(v)) for v in e["values"]),
                                       e.get("keep"), sorted(fold(c) for c in e["group_by"]),
                                       e["function"], [fold(c) for c in e["as"]],
-                                      sorted(e["normalizers"])])
+                                      sorted(e["normalizers"]),
+                                      sorted(fold(c) for c in e["value_columns"]),
+                                      [fold(c) for c in e["var_name"] + e["value_name"]]])
                               for e in rule_evidence(op)))
     return (kind, _where(op.get("quote"), sentences)), detail
 

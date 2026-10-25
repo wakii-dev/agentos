@@ -50,6 +50,11 @@ UNARY = frozenset({"is_empty", "not_empty"})
 #:   grounded; naming none, it needs the expression (``values``) — a constant / literal
 #:   expression is grounded by the op's quote, which the evidence check already verified.
 #:
+#: ``unpivot`` (wide → long: one row per value column) is a ``columns`` rule: its
+#: ``columns`` are the IDENTIFIER columns kept as they are, every one grounded. The columns
+#: it unfolds (``value_columns`` — omitted = every other column) and the two columns it
+#: creates (``var_name`` / ``value_name``) are not inputs and are never grounded as such.
+#:
 #: Values of non-``compare`` rules are not operands (an aggregate's function, a rename's new
 #: name, a derive's expression) and are never checked as literals.
 RULE_REQUIREMENTS: dict[str, str] = {
@@ -57,7 +62,7 @@ RULE_REQUIREMENTS: dict[str, str] = {
     "dedupe": "columns_if_named", "drop_empty": "columns_if_named",
     "rename": "columns", "derive": "derive",
     "normalize": "columns", "aggregate": "columns",
-    "sort": "columns",
+    "sort": "columns", "unpivot": "columns",
 }
 #: Rule types of the ``rule`` evidence object (schema vocabulary — imported by the schema).
 RULE_TYPES: tuple[str, ...] = tuple(RULE_REQUIREMENTS)
@@ -71,9 +76,15 @@ GROUP_KEYS: tuple[str, ...] = ("group_by", "by")
 FUNCTION_KEYS: tuple[str, ...] = ("function", "func", "aggregation", "agg", "arithmetic")
 AS_KEYS: tuple[str, ...] = ("as", "output_column", "new_name", "target_column")
 NORMALIZER_KEYS: tuple[str, ...] = ("normalizers", "normalize", "ops")
+#: ``unpivot`` parts: the columns it unfolds, and the names of the two columns it creates
+#: (the header a value came from / the value) — schema field first, then the intake builder's
+#: spellings (``_intake_build_transforms``).
+VALUE_COLUMN_KEYS: tuple[str, ...] = ("value_columns", "value_vars")
+VAR_NAME_KEYS: tuple[str, ...] = ("var_name", "var_col")
+VALUE_NAME_KEYS: tuple[str, ...] = ("value_name", "value_col")
 #: ``params_sketch`` / ``rule`` keys whose values NAME the columns an op creates (shared with
 #: the placement pass, ``_column_ownership``).
-CREATE_KEYS: frozenset[str] = frozenset(AS_KEYS)
+CREATE_KEYS: frozenset[str] = frozenset(AS_KEYS + VAR_NAME_KEYS + VALUE_NAME_KEYS)
 #: The reshape parts a ``params_sketch`` may state ONCE for all its items (``{"rules": [...],
 #: "group_by": [...]}``) — each part group is inherited by an item that names no key of it
 #: (:func:`rule_entries`). ``as`` included: one name stated for several measures then
@@ -89,7 +100,8 @@ PART_READERS: dict[tuple[str, ...], frozenset[str]] = {
     GROUP_KEYS: frozenset({"aggregate"}), FUNCTION_KEYS: frozenset({"aggregate", "derive"}),
     AS_KEYS: frozenset({"aggregate", "derive"}), NORMALIZER_KEYS: frozenset({"normalize"})}
 
-_COLUMN_KEYS = ("column", "columns", "column_role", "group_by", "old_name", "field", "by")
+_COLUMN_KEYS = ("column", "columns", "column_role", "group_by", "old_name", "field", "by",
+                "id_vars")
 
 
 def strings(v: Any) -> list[str]:
@@ -133,7 +145,10 @@ def _from_mapping(item: Mapping[str, Any], default_type: str = "") -> dict[str, 
           "group_by": _first(item, GROUP_KEYS),
           "function": [f.lower() for f in _first(item, FUNCTION_KEYS)],
           "as": _first(item, AS_KEYS),
-          "normalizers": [n.lower() for n in _first(item, NORMALIZER_KEYS)]}
+          "normalizers": [n.lower() for n in _first(item, NORMALIZER_KEYS)],
+          "value_columns": _first(item, VALUE_COLUMN_KEYS),
+          "var_name": _first(item, VAR_NAME_KEYS)[:1],
+          "value_name": _first(item, VALUE_NAME_KEYS)[:1]}
     ev["type"] = rtype or default_type or implied_type(ev)
     return ev
 
@@ -217,5 +232,6 @@ def rule_evidence(op: Mapping[str, Any]) -> list[dict[str, Any]]:
 __all__ = ["AS_KEYS", "CREATE_KEYS", "FUNCTION_KEYS", "GROUP_KEYS", "INHERITED_PARTS",
            "KIND_RULE_TYPE", "NORMALIZER_KEYS", "OPERATORS", "PART_READERS", "RULE_REQUIREMENTS",
            "RULE_TYPES",
-           "UNARY", "implied_type", "requirement", "rule_entries", "rule_evidence",
+           "UNARY", "VALUE_COLUMN_KEYS", "VALUE_NAME_KEYS", "VAR_NAME_KEYS", "implied_type",
+           "requirement", "rule_entries", "rule_evidence",
            "says_something", "strings"]
