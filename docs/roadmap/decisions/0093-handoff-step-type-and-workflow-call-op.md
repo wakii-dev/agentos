@@ -1,8 +1,9 @@
 # ADR-0093 — Add the `handoff` step type and the `workflow_call` op
 
-**Status:** Proposed (B signs; code lands behind this proposal in Stage 0C so B can review a working shape)
-**Date:** 2026-10-24
-**Decider:** B (Builder) — KhoiPD@fpt.com
+**Status:** Accepted (2026-10-25; proposed 2026-10-24, code landed in Stage 0C)
+**Date:** 2026-10-24 (proposed) · 2026-10-25 (accepted)
+**Decider:** khoipd (KhoiPD@fpt.com) — B, CTO, signing for the BOD. Authority, B in chat
+2026-10-25, verbatim: *"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu"*.
 **Affected pillars / streams:** Pillar 04 (BE platform — Orchestration, Governance)
 **Related plan(s):** `docs/specs/digital-worker-factory.html` §Design "Chuyển giao giữa workflow (AMS-61)", R-6, R-12, R-13, T-6; `docs/_handoff/digital-worker-factory.md` Stage 0C
 
@@ -76,3 +77,10 @@ every op belongs to exactly one skill type (`skill_types.SKILL_TYPE_OP_FAMILY`, 
 
 ### Tests
 - `services/tests/test_dwf_handoff.py`, `test_skill_types_registry.py`, `test_op_family.py`.
+
+## Decision record
+
+| Date | Status | By | Note |
+|---|---|---|---|
+| 2026-10-24 | Proposed | M | Code behind the proposal (Stage 0C, T-6). |
+| 2026-10-25 | Accepted | khoipd | Signed under the authority quoted above; no change to the decision text. |

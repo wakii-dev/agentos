@@ -3656,6 +3656,74 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  # ── MCP endpoint registry per FRT environment (B 2026-10-25) ─────────────
+  /admin/mcp/endpoints:
+    get:
+      operationId: list_mcp_endpoints
+      summary: Every registered system x ci/uat/prod, plus the endpoint this deployment calls.
+      description: |
+        Requires `mcp.admin`. Platform-level (no tenant). `active_environment` comes from
+        `AGENTOS_PLATFORM_ENVIRONMENT`; unset/unknown => `null` + `active_environment_error`
+        (never a default to prod).
+      tags: [mcp-admin]
+      responses:
+        '200':
+          description: The registry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpEndpointList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/mcp/endpoints/{server_key}/{environment}:
+    parameters:
+      - { name: server_key, in: path, required: true, schema: { type: string } }
+      - { name: environment, in: path, required: true, schema: { $ref: '#/components/schemas/McpEnvironment' } }
+    put:
+      operationId: put_mcp_endpoint
+      summary: Create or edit one system's endpoint in one environment (reason required, audited).
+      description: |
+        Requires `mcp.admin`; audit `admin.mcp.endpoint_upsert` with the field diff. Refused
+        (unknown server, unsafe URL, credential-shaped cell, invalid header, borrow with own URL)
+        => 422, nothing written. A material change on a verified row demotes it to `ready`.
+      tags: [mcp-admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpEndpointUpdateRequest' }
+      responses:
+        '200':
+          description: The stored row.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpEndpointRow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /admin/mcp/endpoints/{server_key}/{environment}/verify:
+    parameters:
+      - { name: server_key, in: path, required: true, schema: { type: string } }
+      - { name: environment, in: path, required: true, schema: { $ref: '#/components/schemas/McpEnvironment' } }
+    post:
+      operationId: verify_mcp_endpoint
+      summary: Mark a ready endpoint verified (swap checklist passed; audited).
+      description: Requires `mcp.admin`; audit `admin.mcp.endpoint_verify`. Not ready => 422.
+      tags: [mcp-admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpReasonRequest' }
+      responses:
+        '200':
+          description: The verified row.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpEndpointRow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   # ── auth (spec v3-sso-login R-2/R-5/R-8) ──────────────────────────────────
   /auth/providers:
     get:
@@ -8776,6 +8844,113 @@ components:
     McpUsageStatus:
       type: string
       enum: [ready, missing, binding_revoked, credential_revoked, expired, owner_changed, server_mismatch, no_credential_headers]
+    McpEnvironment:
+      type: string
+      enum: [ci, uat, prod]
+    McpEndpointStatus:
+      type: string
+      enum: [planned, ready, verified]
+    McpEndpointRow:
+      type: object
+      description: A system's endpoint in one FRT environment. No value here can be a secret.
+      required: [server_key, environment, base_url, auth_method, credential_headers, gateway_target,
+                 test_account, rate_limit, notes, cross_env_of, status, source, verified_at,
+                 verified_by, updated_by, created_at, updated_at]
+      properties:
+        server_key: { type: string }
+        environment: { $ref: '#/components/schemas/McpEnvironment' }
+        base_url: { type: string, description: "'' when cross_env_of is set or not yet known" }
+        auth_method: { type: string, enum: ['', pat, sso_passthrough, service_account, client_credentials, none] }
+        credential_headers: { type: array, items: { type: string } }
+        gateway_target: { type: string }
+        test_account: { type: string, description: Login NAME only, never a password. }
+        rate_limit: { type: string }
+        notes: { type: string }
+        cross_env_of:
+          description: Environment whose URL this one borrows; null = own URL.
+          oneOf:
+            - { $ref: '#/components/schemas/McpEnvironment' }
+            - { type: 'null' }
+        status: { $ref: '#/components/schemas/McpEndpointStatus' }
+        source: { type: string, enum: [admin, import] }
+        verified_at: { type: [string, 'null'], format: date-time }
+        verified_by: { type: [string, 'null'] }
+        updated_by: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      additionalProperties: false
+    McpActiveEndpoint:
+      type: object
+      required: [server_key, environment, source_environment, base_url, auth_method,
+                 credential_headers, gateway_target, status, cross_env]
+      properties:
+        server_key: { type: string }
+        environment: { $ref: '#/components/schemas/McpEnvironment' }
+        source_environment: { $ref: '#/components/schemas/McpEnvironment' }
+        base_url: { type: string }
+        auth_method: { type: string }
+        credential_headers: { type: array, items: { type: string } }
+        gateway_target: { type: string }
+        status: { $ref: '#/components/schemas/McpEndpointStatus' }
+        cross_env: { type: boolean }
+      additionalProperties: false
+    McpEndpointEnvironments:
+      type: object
+      required: [ci, uat, prod]
+      properties:
+        ci: { oneOf: [{ $ref: '#/components/schemas/McpEndpointRow' }, { type: 'null' }] }
+        uat: { oneOf: [{ $ref: '#/components/schemas/McpEndpointRow' }, { type: 'null' }] }
+        prod: { oneOf: [{ $ref: '#/components/schemas/McpEndpointRow' }, { type: 'null' }] }
+      additionalProperties: false
+    McpEndpointServer:
+      type: object
+      required: [server_key, environments, active, unresolved]
+      properties:
+        server_key: { type: string }
+        environments: { $ref: '#/components/schemas/McpEndpointEnvironments' }
+        active:
+          oneOf:
+            - { $ref: '#/components/schemas/McpActiveEndpoint' }
+            - { type: 'null' }
+        unresolved:
+          type: string
+          description: "'' or no_row | planned | cross_env_target_missing | cross_env_target_planned | unsafe_url"
+      additionalProperties: false
+    McpEndpointList:
+      type: object
+      required: [environments, auth_methods, statuses, active_environment, active_environment_error, servers]
+      properties:
+        environments: { type: array, items: { $ref: '#/components/schemas/McpEnvironment' } }
+        auth_methods: { type: array, items: { type: string } }
+        statuses: { type: array, items: { $ref: '#/components/schemas/McpEndpointStatus' } }
+        active_environment:
+          oneOf:
+            - { $ref: '#/components/schemas/McpEnvironment' }
+            - { type: 'null' }
+        active_environment_error: { type: string }
+        servers: { type: array, items: { $ref: '#/components/schemas/McpEndpointServer' } }
+      additionalProperties: false
+    McpEndpointUpdateRequest:
+      type: object
+      required: [reason]
+      properties:
+        base_url: { type: [string, 'null'], maxLength: 500 }
+        auth_method: { type: [string, 'null'], maxLength: 40 }
+        credential_headers: { type: [array, 'null'], items: { type: string }, maxItems: 8 }
+        gateway_target: { type: [string, 'null'], maxLength: 63 }
+        test_account: { type: [string, 'null'], maxLength: 120 }
+        rate_limit: { type: [string, 'null'], maxLength: 120 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        cross_env_of: { type: [string, 'null'], maxLength: 10, description: "'' clears the borrow" }
+        status: { type: [string, 'null'], enum: [planned, ready, null] }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      additionalProperties: false
+    McpReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      additionalProperties: false
     McpCredential:
       type: object
       description: Owner credential METADATA — no value, no vault reference.

@@ -64,7 +64,7 @@ def test_the_pack_lints_clean_and_needs_only_the_rai_item_from_ci():
 
     assert pack_lint.main([str(PACKS / PACK_FILE), "--rai-checklist", str(RAI_FIXTURE)]) == 0
     found = pack_lint.lint_pack(_pack(), build_context(library_paths=[PACKS / PACK_FILE]))
-    assert [f.check for f in found] == ["rai"]  # A signs the real checklist (T-14)
+    assert [f.check for f in found] == []  # A signed docs/governance/rai/ (T-14)
 
 
 @pytest.mark.parametrize("wf_id", ALL)

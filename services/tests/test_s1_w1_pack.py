@@ -56,9 +56,10 @@ def _entry(ctx, step: dict) -> dict:
 
 def test_the_only_lint_finding_is_the_rai_checklist(ctx):
     """Everything the author and the generator own is clean (S1d: cross-worker targets,
-    data-flow bindings, handoff input contracts); what remains is A's: RAI (L3)."""
+    data-flow bindings, handoff input contracts); A's RAI (L3) is the signed record
+    docs/governance/rai/ams-w1-ticket-coordination.json (T-14)."""
     found = _findings(_pack(), ctx)
-    assert [f.check for f in found] == ["rai"], [f.as_dict() for f in found]
+    assert [f.check for f in found] == [], [f.as_dict() for f in found]
 
 
 def test_a_left_author_marker_is_a_finding(ctx):

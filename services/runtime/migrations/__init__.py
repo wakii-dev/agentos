@@ -114,6 +114,7 @@ from .etl_bookkeeping import apply_postgres as _apply_etl_bookkeeping_postgres
 from .worker_members import apply_postgres as _apply_worker_members_postgres
 from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
 from .mcp_credentials import apply_postgres as _apply_mcp_credentials_postgres
+from .mcp_endpoints import apply_postgres as _apply_mcp_endpoints_postgres
 from .trigger_cursor import apply_postgres as _apply_trigger_cursor_postgres
 from .capability_cards import apply_postgres as _apply_capability_cards_postgres
 from .pack_tables import apply_postgres as _apply_pack_tables_postgres
@@ -423,6 +424,8 @@ def _apply_all(conn) -> None:
     _apply_worker_service_grants_postgres(conn)
     # mcp-enabler T-4/T-5: owner PAT per skill usage + ledger audit columns.
     _apply_mcp_credentials_postgres(conn)
+    # B 2026-10-25: endpoint registry per FRT environment (ci/uat/prod).
+    _apply_mcp_endpoints_postgres(conn)
     # digital-worker-factory T-5: ticket_poll cursor (stub until Stage 0C lands).
     _apply_trigger_cursor_postgres(conn)
     # capability-registry T-4b: capability cards (stub until Stage R1 lands).

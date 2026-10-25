@@ -1,0 +1,149 @@
+{
+  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "hr-h4-payroll-data-control",
+  "pack_version": "1.0.0",
+  "worker_id": "wk_hr_h4",
+  "effective_level": "L1",
+  "decision": "approved_with_conditions",
+  "signed_by": {
+    "sub": "khoipd",
+    "email": "KhoiPD@fpt.com",
+    "capacity": [
+      "A (Approver)",
+      "B (Builder)",
+      "CTO",
+      "đại diện BOD",
+      "domain owner",
+      "skill-library maintainer"
+    ]
+  },
+  "signed_at": "2026-10-25",
+  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "data_classes": {
+    "wf_hr_02": [
+      "payroll",
+      "employee_identifier"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": true,
+    "security_threats_assessed": true,
+    "human_oversight_defined": true,
+    "bias_fairness_evaluated": true,
+    "transparency_documented": true,
+    "error_handling_tested": true,
+    "performance_baselined": true,
+    "data_quality_validated": true,
+    "rollback_plan_ready": true,
+    "stakeholder_approval_obtained": true
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "conditional",
+      "evidence": [
+        "Chỉ đọc, tối thiểu trường (mã NV, kỳ, khoản mục, số tiền); không ghi hệ thống lương (data_purpose).",
+        "Đối chiếu là deterministic (rule table + duplicate + keyed reconcile) — không gọi LLM trên dữ liệu lương.",
+        "DPIA HR pilot ký 2026-10-25."
+      ],
+      "conditions": [
+        "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật.",
+        "Mẫu thật chỉ sau DPIA và bản ẩn danh (OQ-S2a-1)."
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "pass",
+      "evidence": [
+        "Không tool ghi (payroll.list_payroll_rows L0); ref theo tenant tenants/<t>/… (S2b tenant isolation, 13 test).",
+        "Lint 0 finding (stage-2-h4)."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "conditional",
+      "evidence": [
+        "s06_approval Tiền lương xác nhận file kết quả."
+      ],
+      "conditions": [
+        "Role stand-in hr.approver (OQ-H4-1)."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "conditional",
+      "evidence": [
+        "Kiểm lỗi dữ liệu theo luật C&B (bảng dữ liệu), không chấm điểm cá nhân.",
+        "Recall 0.882 (15/17), precision 1.0 trên golden synthetic."
+      ],
+      "conditions": [
+        "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic). Danh mục luật thật của Phòng Tiền lương (HRB-12) thay bảng synthetic."
+      ]
+    },
+    "transparency_documented": {
+      "status": "conditional",
+      "evidence": [
+        "Bảng luật cb_adjustment_rules là dữ liệu có version."
+      ],
+      "conditions": [
+        "Thông báo cho người dùng cuối rằng có AI tham gia (dòng ghi chú trong comment/chat do worker viết) chưa được kiểm trong golden — bổ sung trước khi bật cho người ngoài nhóm pilot."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "pass",
+      "evidence": [
+        "Bảng luật hỏng ⇒ fail loud (fold_rule_rows); golden _broken exit 1; 26 test (stage-2-h4)."
+      ]
+    },
+    "performance_baselined": {
+      "status": "conditional",
+      "evidence": [
+        "Metric factory sẵn có."
+      ],
+      "conditions": [
+        "Đo baseline latency p95, token/lượt, chi phí từ lane E2E kind + soak CI; đặt ngưỡng cảnh báo trên agentos_factory_runs_total và ai_invocations. Chưa đo."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "conditional",
+      "evidence": [
+        "Luật thiếu/sai thông tin cơ bản + trùng + đối chiếu hệ thống."
+      ],
+      "conditions": [
+        "6 chuẩn dữ liệu (Đúng/Đủ/Sạch/Sống/Thống nhất/Dùng chung) mới kiểm trên mock/synthetic; kiểm lại trên nguồn thật khi có thông tin hệ thống thật (OQ-4 / mcp-enabler OQ-1)."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "conditional",
+      "evidence": [
+        "workflow_versions bất biến; bảng luật version mới không cần code."
+      ],
+      "conditions": [
+        "Runbook D: đường tắt workflow trên CI (đưa về tested/archived hoặc gỡ binding credential để readiness gate chặn run) phải được chạy thử 1 lần và ghi lại."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pass",
+      "evidence": [
+        "khoipd ký (authority)."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật.",
+    "DPIA HR pilot: điều kiện trước dữ liệu thật (docs/governance/dpia/hr-pilot-2026-10.md §9)."
+  ],
+  "residual_risks_accepted": [
+    "2 lỗi 'giá trị sai hợp lý' không luật nào thấy — người duyệt Tiền lương chịu."
+  ],
+  "sources": [
+    "docs/specs/digital-worker-factory.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/roadmap/decisions/0009-maestro-threat-model.md",
+    "docs/roadmap/decisions/0093-handoff-step-type-and-workflow-call-op.md",
+    "docs/governance/dpia/hr-pilot-2026-10.md",
+    "docs/_handoff/digital-worker-factory-stage-2a-library.md",
+    "docs/_handoff/digital-worker-factory-stage-2-h4.md (branch feat/digital-worker-factory-s2)"
+  ],
+  "notes": [
+    "Effective L1: lint không bắt buộc RAI (RAI_FLOOR = 3); record ký tự nguyện vì dữ liệu lương.",
+    "Ký cho pack_version 1.0.0 (bản finished ở nhánh S2). Bản draft 0.1.0 trên nhánh này không được phủ."
+  ]
+}

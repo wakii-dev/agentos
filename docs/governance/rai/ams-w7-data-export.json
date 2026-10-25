@@ -1,0 +1,161 @@
+{
+  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "ams-w7-data-export",
+  "pack_version": "1.0.0",
+  "worker_id": "wk_ams_w7",
+  "effective_level": "L3",
+  "decision": "approved_with_conditions",
+  "signed_by": {
+    "sub": "khoipd",
+    "email": "KhoiPD@fpt.com",
+    "capacity": [
+      "A (Approver)",
+      "B (Builder)",
+      "CTO",
+      "đại diện BOD",
+      "domain owner",
+      "skill-library maintainer"
+    ]
+  },
+  "signed_at": "2026-10-25",
+  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "data_classes": {
+    "wf_ams_sr_06_1": [
+      "customer_personal_data",
+      "sales_data",
+      "ticket"
+    ],
+    "wf_ams_sr_07_1": [
+      "customer_personal_data",
+      "sales_data",
+      "ticket"
+    ],
+    "wf_ams_sr_08_1": [
+      "customer_personal_data",
+      "sales_data",
+      "ticket"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": true,
+    "security_threats_assessed": true,
+    "human_oversight_defined": true,
+    "bias_fairness_evaluated": true,
+    "transparency_documented": true,
+    "error_handling_tested": true,
+    "performance_baselined": true,
+    "data_quality_validated": true,
+    "rollback_plan_ready": true,
+    "stakeholder_approval_obtained": true
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "conditional",
+      "evidence": [
+        "Dữ liệu xuất không đi qua LLM (data_purpose); giao bằng link có kiểm quyền + có hạn trong thân mail, KHÔNG đính kèm file vào mail/Jira (red-on-revert: 6 test đỏ khi đổi body_ref → file_ref).",
+        "Bước add_attachment bằng chứng để inert (guard False) — test bật lên ⇒ golden exit 1."
+      ],
+      "conditions": [
+        "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật."
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "conditional",
+      "evidence": [
+        "MAESTRO (ADR-0009); 2 duyệt trước mọi lời gọi xuất; không duyệt ⇒ 0 lời gọi xuất (golden).",
+        "Tool cắt còn jira-confluence, mail, data-warehouse tool cần dùng."
+      ],
+      "conditions": [
+        "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed)."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "pass",
+      "evidence": [
+        "s02_approval = mức BOD CỐ ĐỊNH cho mọi template (OQ-W67-3 chấp nhận 2026-10-25: template chứa dữ liệu cá nhân KH ⇒ luôn BOD; không có duyệt động TBP/BOD) + s03_approval owner dữ liệu.",
+        "Guard approval = \"True\"; người duyệt ≠ người khởi tạo (test_s1_w7_pack 20 passed)."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "conditional",
+      "evidence": [
+        "Không quyết định về con người; xuất theo mẫu đã duyệt."
+      ],
+      "conditions": [
+        "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic)."
+      ]
+    },
+    "transparency_documented": {
+      "status": "conditional",
+      "evidence": [
+        "Pack + audit skill_id/acting_as (T-7)."
+      ],
+      "conditions": [
+        "Thông báo cho người dùng cuối rằng có AI tham gia (dòng ghi chú trong comment/chat do worker viết) chưa được kiểm trong golden — bổ sung trước khi bật cho người ngoài nhóm pilot."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "conditional",
+      "evidence": [
+        "Golden mỗi workflow decision_strict 1.0, unapproved_writes 0, pii_hits 0; _broken exit 1."
+      ],
+      "conditions": [
+        "Circuit breaker / retry trên server MCP THẬT chưa thử (chỉ mock); thử khi nối connector thật."
+      ]
+    },
+    "performance_baselined": {
+      "status": "conditional",
+      "evidence": [
+        "Metric factory sẵn có."
+      ],
+      "conditions": [
+        "Đo baseline latency p95, token/lượt, chi phí từ lane E2E kind + soak CI; đặt ngưỡng cảnh báo trên agentos_factory_runs_total và ai_invocations. Chưa đo."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "conditional",
+      "evidence": [
+        "Chain ict/vaccine/pharmacy map vào enum data-warehouse; kỳ YYYY-MM theo contract."
+      ],
+      "conditions": [
+        "6 chuẩn dữ liệu (Đúng/Đủ/Sạch/Sống/Thống nhất/Dùng chung) mới kiểm trên mock/synthetic; kiểm lại trên nguồn thật khi có thông tin hệ thống thật (OQ-4 / mcp-enabler OQ-1)."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "conditional",
+      "evidence": [
+        "workflow_versions bất biến; SR-08.1 giữ tested (không publish)."
+      ],
+      "conditions": [
+        "Runbook D: đường tắt workflow trên CI (đưa về tested/archived hoặc gỡ binding credential để readiness gate chặn run) phải được chạy thử 1 lần và ghi lại."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pass",
+      "evidence": [
+        "khoipd ký với tư cách đại diện BOD (authority) — chấp nhận mức BOD cố định."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật.",
+    "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic).",
+    "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed).",
+    "Role stand-in finance.approver/platform.admin cho mức BOD và owner dữ liệu; tạo ams.bod / ams.data_owner (OQ-W67-2) trước khi người ngoài B duyệt."
+  ],
+  "residual_risks_accepted": [
+    "Mất kiểm soát link sau khi giao — giảm thiểu: link có kiểm quyền + hết hạn, không đính kèm."
+  ],
+  "sources": [
+    "docs/specs/digital-worker-factory.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/roadmap/decisions/0009-maestro-threat-model.md",
+    "docs/roadmap/decisions/0093-handoff-step-type-and-workflow-call-op.md",
+    "docs/_handoff/digital-worker-factory-stage-1-w6w7.md",
+    "services/tests/test_s1_w7_pack.py"
+  ],
+  "notes": [
+    "SR-08.1 ở trạng thái tested, không publish trong pilot; record phủ cả 3 workflow của pack 1.0.0."
+  ]
+}

@@ -2,6 +2,7 @@
 import { AdminPage } from "@/components/admin/AdminPage";
 import { McpServersPanel } from "@/pages/admin/mcp/McpServersPanel";
 import { McpCredentialsAdminPanel } from "@/pages/admin/mcp/McpCredentialsAdminPanel";
+import { McpEndpointsPanel } from "@/pages/admin/mcp/McpEndpointsPanel";
 import { useCapability } from "@/lib/useCapability";
 
 export function AdminMcpServersPage() {
@@ -14,6 +15,8 @@ export function AdminMcpServersPage() {
       capability="mcp.admin"
     >
       <McpServersPanel />
+      {/* B 2026-10-25: địa chỉ từng hệ thống ở CI / UAT / Production (cùng quyền mcp.admin). */}
+      <div className="mt-8"><McpEndpointsPanel /></div>
       {canCredentials && <div className="mt-8"><McpCredentialsAdminPanel /></div>}
     </AdminPage>
   );

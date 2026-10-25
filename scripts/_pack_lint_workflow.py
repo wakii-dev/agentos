@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from _pack_lint_checks import TODO_MARKERS, Finding, is_v2
+from _pack_lint_rai import record_problems
 
 from services.runtime.ai.responsible_ai_check import validate_checklist
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY
@@ -354,11 +355,15 @@ def check_rai(pack: dict, definitions: list[dict], ctx) -> list[Finding]:
     level = effective_level(pack, definitions, ctx)
     if level < RAI_FLOOR:
         return []
-    checklist = ctx.rai_checklist
+    checklist = ctx.rai_checklist  # --rai-checklist override, else the signed record
     where = "$.worker"
     if not checklist:
-        return [Finding("rai", where, f"effective level L{level} needs a Responsible AI "
-                        "checklist (--rai-checklist) or an ADR waiver")]
+        record = (getattr(ctx, "rai_records", None) or {}).get(pack.get("pack_id"))
+        if record is not None:
+            return [Finding("rai", where, p) for p in record_problems(record, pack, level)]
+        return [Finding("rai", where, f"effective level L{level} needs a signed Responsible AI "
+                        f"record docs/governance/rai/{pack.get('pack_id')}.json "
+                        "(or --rai-checklist / an ADR waiver)")]
     adr = checklist.get("waiver_adr")
     if adr:
         rel = PurePosixPath(str(adr))

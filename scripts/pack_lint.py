@@ -19,7 +19,10 @@ Checks (code → spec Design item):
 Usage:
     python scripts/pack_lint.py services/runtime/workforce_seed/packs/hr-leave-request.json
     python scripts/pack_lint.py <pack>... --library <library-pack.json> --json
-    python scripts/pack_lint.py <pack> --rai-checklist <checklist.json>
+    python scripts/pack_lint.py <pack> --rai-checklist <checklist.json>   # override
+
+RAI (9): an effective L3+ worker passes with its signed record
+``docs/governance/rai/<pack_id>.json`` for THIS pack_version (``_pack_lint_rai``).
 
 Exit codes: 0 every pack clean · 1 at least one finding · 2 bad invocation / unreadable file.
 """
@@ -106,8 +109,10 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
                         help="extra library pack(s) skill_ref may resolve against "
                              "(every library pack in workforce_seed/packs is always read)")
     parser.add_argument("--rai-checklist", type=Path,
-                        help="Responsible AI checklist JSON (10 items) or {\"waiver_adr\": "
-                             "\"docs/adr/<file>\"} for an effective L3+ worker")
+                        help="override: Responsible AI checklist JSON (10 items) or "
+                             "{\"waiver_adr\": \"docs/adr/<file>\"} for an effective L3+ "
+                             "worker; default = the signed record "
+                             "docs/governance/rai/<pack_id>.json")
     parser.add_argument("--json", action="store_true", help="machine-readable output (CI)")
     return parser.parse_args(argv)
 

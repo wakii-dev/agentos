@@ -25,6 +25,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from _pack_lint_rai import load_rai_records
+
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_DIR = ROOT / "contracts" / "schemas"
 TOOLS_DIR = ROOT / "docs" / "specs" / "_tools"
@@ -144,6 +146,8 @@ class LintContext:
     tenants: frozenset[str]
     use_cases: frozenset[str]
     rai_checklist: dict | None = None
+    #: pack_id → signed RAI record (``docs/governance/rai``, ``_pack_lint_rai``)
+    rai_records: dict[str, dict] = field(default_factory=dict)
     repo_root: Path = ROOT
     human_only_servers: frozenset[str] = field(default_factory=frozenset)
     #: workflow id → tenants of its worker pack (``worker_workflows``)
@@ -167,7 +171,7 @@ def build_context(*, library_paths: list[Path] | None = None,
     return LintContext(
         catalog=catalog, validator=schema_validator(), library=library_index(paths),
         tenants=known_tenants(), use_cases=use_case_tokens(catalog),
-        rai_checklist=rai_checklist, human_only_servers=human,
+        rai_checklist=rai_checklist, rai_records=load_rai_records(), human_only_servers=human,
         workflows=worker_workflows(paths), workflow_inputs=workflow_inputs(paths))
 
 
