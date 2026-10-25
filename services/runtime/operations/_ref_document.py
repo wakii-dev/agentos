@@ -125,10 +125,9 @@ def _image_to_pdf(body: bytes, fmt: str) -> bytes:
 
 
 def _require_self_hosted_vision() -> None:
-    from services.api.config_llm import get_llm_tier_config
-    from services.runtime.ai.llm_cost import SELF_HOSTED_PROVIDER
+    from services.api.config_llm import tier_is_self_hosted  # the ONE classification (GOV2)
 
-    if get_llm_tier_config("vision").get("provider") != SELF_HOSTED_PROVIDER:
+    if not tier_is_self_hosted("vision"):
         raise OperationError("read_ref (document): OCR chỉ chạy trên tier vision tự host "
                              "(ảnh chứng từ không redact được) — tier vision hiện không "
                              "phải nhà cung cấp tự host", kind=KIND)

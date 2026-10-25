@@ -928,3 +928,12 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
             pass
         _pg_close_pool_for(url)
         _pg_terminate_and_drop(admin, name)
+
+
+@pytest.fixture
+def self_hosted_llm(monkeypatch):
+    """Every LLM tier on an internal openai_compat endpoint (the GOV2 personal-data guard
+    refuses to publish a PII workflow whose LLM steps run on a non-self-hosted tier)."""
+    for tier in ("LIGHT", "STANDARD", "VISION", "GUARD", "HEAVY", "DECISION"):
+        monkeypatch.setenv(f"LLM_PROVIDER_{tier}", "openai_compat")
+        monkeypatch.setenv(f"LLM_BASE_URL_{tier}", "http://10.1.2.3:8000/v1")

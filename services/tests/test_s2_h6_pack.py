@@ -193,6 +193,7 @@ def vault():
     return TestSessionVault()
 
 
+@pytest.mark.usefixtures("self_hosted_llm")
 def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vault):
     from services.runtime.workflow_versions import PublishRefused
 

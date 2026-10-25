@@ -155,8 +155,9 @@ def test_the_retention_setting_round_trips_with_audit(client):
     from services.runtime.sot_cache import invalidate
 
     rows = client.get(URL, params={"tenant_id": "fptshop"}, headers=_hdr()).json()["settings"]
-    assert [(r["key"], r["value"], r["source"], r["minimum"], r["maximum"]) for r in rows] == [
-        (workflow_ocr.KEY_RETENTION_DAYS, 30, "default", 1, 365)]
+    # GOV2: the panel also lists the artifact retention categories after the OCR row
+    assert [(r["key"], r["value"], r["source"], r["minimum"], r["maximum"])
+            for r in rows[:1]] == [(workflow_ocr.KEY_RETENTION_DAYS, 30, "default", 1, 365)]
     n0 = len(_audits(get_store(), "admin.workflow_ocr_setting.set"))
     resp = _put(client, 14)
     assert resp.status_code == 200, resp.text

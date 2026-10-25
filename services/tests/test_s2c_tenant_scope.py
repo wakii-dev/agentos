@@ -214,6 +214,7 @@ def _ssc_hub(monkeypatch, seen: list) -> None:
     monkeypatch.setattr(mcp_client_hub, "call_tool", call_tool)
 
 
+@pytest.mark.usefixtures("self_hosted_llm")
 def test_each_tenant_instance_polls_only_its_company(db, vault, temporal, monkeypatch,
                                                      tmp_path):
     from services.runtime.migrations.trigger_cursor import TABLE_CURSOR

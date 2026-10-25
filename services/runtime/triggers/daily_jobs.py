@@ -67,13 +67,14 @@ def run_credential_expiry_for_day(store: Any, day: str) -> dict[str, Any]:
 
 
 def run_ocr_expiry_for_day(store: Any, day: str, *, client: Any = None) -> dict[str, Any]:
-    """Claim the day, then delete the expired workflow OCR page images once."""
-    from ..workflow_ocr import expire_page_images
+    """Claim the day, then run the ONE retention sweep once: workflow OCR page images, then
+    uploads and run outputs (``artifact_retention.expire_all``, factory GOV2)."""
+    from ..artifact_retention import expire_all
 
     if not claim_day(store, OCR_EXPIRY_JOB, day):
         logger.info("workflow ocr expiry already ran on %s — skipped", day)
         return {"day": day, "skipped": "already_ran"}
-    result = expire_page_images(store, client=client)
+    result = expire_all(store, client=client)
     with store._conn() as conn:
         store._exec(conn, f"UPDATE {TABLE_JOB_DAYS} SET result = %s "
                           "WHERE job_name = %s AND job_day = %s",

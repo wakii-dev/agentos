@@ -471,7 +471,11 @@ export interface paths {
          *     names the TARGET tenant). Rows of `runtime.workflow_ocr`:
          *     `workflow.ocr.retention_days` (int 1–365, default 30 — how long OCR page
          *     images of workflow attachments under `tenants/<t>/workflow-ocr/` are kept
-         *     before the daily expiry job deletes them). Factory S2b.
+         *     before the daily expiry job deletes them). Factory S2b. Since factory GOV2 also
+         *     `workflow.artifacts.retention_days.<sensitive|personal|business|unclassified>`
+         *     (int 1–3650) — how long uploads and run outputs are kept per retention category
+         *     of the workflow's declared data classes (same daily job; files of a run with a
+         *     pending approval are kept).
          */
         get: operations["list_workflow_ocr_settings"];
         /**
