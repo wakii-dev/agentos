@@ -37,6 +37,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { runNativeCaptureScenario, runUnreachableCaptureScenario } from "./native-capture-e2e.mjs";
 import { runRecordScenarios } from "./record-e2e.mjs";
 
 /**
@@ -414,6 +415,20 @@ async function main() {
            typeof savedHtml === "string" && savedHtml.includes(CAPTURE_MARKER)
            && saved?.download?.bytes === Buffer.byteLength(savedHtml),
            `path=${saved?.download?.path} · ${savedHtml === null ? "KHÔNG đọc được" : `${savedHtml.length} ký tự`}`);
+
+    record("capture_page (không cờ capture): replay.done mang download, không capture",
+           typeof saved?.download === "object" && !("capture" in (saved ?? {})),
+           `keys=${Object.keys(saved ?? {}).join(",")}`);
+
+    // ── Scenario D — native capture (spec cowork-sheet-row-enrich R-17/R-18)
+    // The same capture_page, but through the production service worker with
+    // `capture:"native"` and a dedicated (minimized) window: chunks over the
+    // native channel, no Chrome download. See native-capture-e2e.mjs.
+    await runNativeCaptureScenario({ context, worker, check: record, downloadsDir: downloads });
+
+    // ── Scenario E — a link that never opens (R-20): Chrome's error page is
+    // refused as step_<seq>_page_unreachable on both capture paths.
+    await runUnreachableCaptureScenario({ worker, check: record, downloadsDir: downloads });
 
     // ── Record lane (spec cowork-recording-reliability T-4) ──────────────
     // After replay on purpose: the replay checks use "the active tab", and the

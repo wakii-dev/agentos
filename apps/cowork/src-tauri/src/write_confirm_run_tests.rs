@@ -333,3 +333,31 @@ async fn the_same_reference_handed_back_again_never_submits_twice() {
         ]
     );
 }
+
+#[tokio::test]
+async fn a_confirmed_submit_reads_its_page_through_downloads_not_chunks() {
+    // RED when the start keeps `capture: "native"`: a paused replay finishes
+    // under `replay.resume`, so chunks sent on the start's id would never meet
+    // the `replay.done.capture` that names them (every such job would fail
+    // `capture_mismatch`).
+    let mut job = job();
+    job.payload["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({ "seq": 4, "action": "capture_page" }));
+    assert!(
+        crate::jobs::native_capture::reads_page(&job),
+        "the fixture reads a page"
+    );
+    let runtime = machine();
+    let seen = extension(&runtime, paused());
+    let _ = run_answering(&runtime, &job, |_| Some(approved(None))).await;
+    let start = seen.lock().unwrap()[0].clone();
+    assert_eq!(start["type"], "replay.start");
+    assert!(
+        start
+            .get(crate::jobs::native_capture::CAPTURE_KEY)
+            .is_none(),
+        "{start}"
+    );
+}

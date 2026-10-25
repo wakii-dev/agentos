@@ -62,12 +62,56 @@ type Harness = {
    * Chrome really cut the session (R7) rather than infer it.
    */
   detaches: string[];
+  /**
+   * Every `chrome.downloads.onCreated` item id (Scenario D, R-18): the native
+   * capture path must create none.
+   */
+  downloadsCreated: number[];
+  /**
+   * Every `chrome.windows.onCreated` window as Chrome reported it, and every
+   * `onRemoved` id (Scenario D, R-17): the job window is born minimized and is
+   * gone after `replay.done`.
+   */
+  windowsCreated: { id?: number; state?: string; focused?: boolean; type?: string }[];
+  windowsRemoved: number[];
+  /**
+   * The arguments every `chrome.windows.create` call was made with — what the
+   * production code ASKED for. Needed next to `windowsCreated`: on macOS Chrome
+   * resolves a `state:"minimized"` create (and fires `onCreated`) with
+   * `state:"normal"` and minimizes ~200 ms later (measured), so the event alone
+   * cannot say what was asked.
+   */
+  windowCreateArgs: unknown[];
 };
 
 const sent: string[] = [];
 const detaches: string[] = [];
 chrome.debugger.onDetach.addListener((source, reason) => {
   detaches.push(`${source.tabId} ${reason}`);
+});
+
+const downloadsCreated: number[] = [];
+chrome.downloads.onCreated.addListener((item) => {
+  downloadsCreated.push(item.id);
+});
+const windowsCreated: Harness["windowsCreated"] = [];
+const windowsRemoved: number[] = [];
+chrome.windows.onCreated.addListener((window) => {
+  windowsCreated.push({ id: window.id, state: window.state, focused: window.focused, type: window.type });
+});
+chrome.windows.onRemoved.addListener((windowId) => {
+  windowsRemoved.push(windowId);
+});
+
+const windowCreateArgs: unknown[] = [];
+const realCreate = chrome.windows.create.bind(chrome.windows);
+Object.defineProperty(chrome.windows, "create", {
+  value: (data?: chrome.windows.CreateData) => {
+    windowCreateArgs.push(JSON.parse(JSON.stringify(data ?? {})));
+    return realCreate(data as chrome.windows.CreateData);
+  },
+  configurable: true,
+  writable: true,
 });
 
 const harness: Harness = {
@@ -123,6 +167,10 @@ const harness: Harness = {
     return (await chrome.tabs.query({})).length;
   },
   detaches,
+  downloadsCreated,
+  windowsCreated,
+  windowsRemoved,
+  windowCreateArgs,
   async tabAlive(tabId) {
     try {
       await chrome.tabs.get(tabId);

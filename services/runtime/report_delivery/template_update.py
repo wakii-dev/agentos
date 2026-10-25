@@ -99,6 +99,9 @@ REASON_TEXT: dict[str, str] = {
     "origin_mismatch": "link dẫn sang trang chưa được cho phép đọc",
     "step_failed": "một bước đọc trang bị lỗi",
     "capture_too_large": "trang quá lớn để lưu lại",
+    # R-20: the browser landed on its own network error page (extension
+    # ``capture_page`` refusal ``step_<n>_page_unreachable``), so nothing was read.
+    "page_unreachable": "không mở được trang (mạng/VPN chặn hoặc trang không phản hồi)",
 }
 
 

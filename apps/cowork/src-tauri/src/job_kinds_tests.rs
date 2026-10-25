@@ -635,8 +635,10 @@ fn every_new_kind_is_supported_and_never_submits() {
     );
 }
 
-/// One PUT, answered 200; yields `(lower-cased head, body)`.
-async fn fake_object_store() -> (u16, tokio::task::JoinHandle<Option<(String, Vec<u8>)>>) {
+/// One PUT, answered 200; yields `(lower-cased head, body)`. Shared with
+/// `browser_job_tests.rs`.
+pub(crate) async fn fake_object_store() -> (u16, tokio::task::JoinHandle<Option<(String, Vec<u8>)>>)
+{
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();

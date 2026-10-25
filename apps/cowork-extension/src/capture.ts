@@ -32,6 +32,36 @@ export const MAX_CAPTURE_BYTES = 12 * 1024 * 1024;
  */
 export const CAPTURED_URL_PREFIX = "<!--cowork:captured-url ";
 
+/**
+ * The scheme of the document Chromium (Chrome, Edge) shows in place of a page
+ * it could not load — DNS failure, timeout, connection refused/reset, a VPN or
+ * proxy block (`net::ERR_*`): `location.href` is `chrome-error://chromewebdata/`
+ * while the tab's title still names the site (R-20). Saving that document would
+ * hand the server a page with no data and the row would read "blocked or needs
+ * a login" — the wrong cause.
+ *
+ * The rule is this ONE scheme, not "any non-http(s) page": `about:blank`,
+ * `file:` and `data:` pages are captured as before (no first line); only the
+ * browser's own error document is refused, as `step_<seq>_page_unreachable`.
+ */
+export const UNREACHABLE_PAGE_PROTOCOL = "chrome-error:";
+
+/** The `capture_page` refusal code tail when the tab is on the browser's error page. */
+export const PAGE_UNREACHABLE = "page_unreachable";
+
+/**
+ * In-page statements declaring `line`: the first line above for an http(s)
+ * page, `""` otherwise — and `unreachable`: the page is the browser's network
+ * error document ([`UNREACHABLE_PAGE_PROTOCOL`]). Shared by the download path
+ * and the native-messaging path (`capture-native.ts`, R-18), so both save
+ * byte-identical files and refuse the same pages, in the same evaluate that
+ * reads the page.
+ */
+export const CAPTURED_LINE_SOURCE = `const href = String(location.href);
+    const unreachable = location.protocol === ${JSON.stringify(UNREACHABLE_PAGE_PROTOCOL)};
+    const web = location.protocol === "http:" || location.protocol === "https:";
+    const line = web ? ${JSON.stringify(CAPTURED_URL_PREFIX)} + href.replace(/-(?=-)/g, "%2D") + " -->\\n" : "";`;
+
 /** The page refused to be saved (`reason`), as opposed to a download that never came. */
 export type CaptureRefused = { refused: string };
 
@@ -39,8 +69,9 @@ export type CaptureRefused = { refused: string };
  * Saves the page and waits for the file like a `download` step does: same
  * watcher, same `timeoutMs`. Returns the completed download, `null` when none
  * finished in the budget (the caller's `step_<seq>_download_timeout`), or
- * `{refused}` (`step_<seq>_capture_too_large`, or `step_<seq>_capture_failed`
- * when the page gave no answer at all). The object URL is revoked once
+ * `{refused}` (`step_<seq>_page_unreachable` on the browser's error page — no
+ * download started; `step_<seq>_capture_too_large`; or
+ * `step_<seq>_capture_failed` when the page gave no answer at all). The object URL is revoked once
  * the wait is over, whichever way it ended.
  */
 export async function capturePage(
@@ -49,7 +80,12 @@ export async function capturePage(
   watcher: DownloadWatcher,
   timeoutMs: number,
 ): Promise<CompletedDownload | null | CaptureRefused> {
-  const saved = await evaluate<{ url?: string; bytes?: number }>(session, saveExpression(step));
+  const saved = await evaluate<{ url?: string; bytes?: number; unreachable?: boolean }>(
+    session, saveExpression(step),
+  );
+  if (saved?.unreachable === true) {
+    return { refused: `step_${step.seq}_${PAGE_UNREACHABLE}` };
+  }
   if (typeof saved?.url !== "string") {
     // Too large is the one refusal the page names; any other non-answer is a
     // failed step too, never a wait for a download nobody started.
@@ -71,9 +107,8 @@ export async function capturePage(
 function saveExpression(step: Step): string {
   const filename = step.filename ?? CAPTURE_DEFAULT_FILENAME;
   return `(() => {
-    const href = String(location.href);
-    const web = location.protocol === "http:" || location.protocol === "https:";
-    const line = web ? ${JSON.stringify(CAPTURED_URL_PREFIX)} + href.replace(/-(?=-)/g, "%2D") + " -->\\n" : "";
+    ${CAPTURED_LINE_SOURCE}
+    if (unreachable) { return { unreachable: true }; }
     const blob = new Blob([line, document.documentElement.outerHTML], { type: "text/html" });
     if (blob.size > ${MAX_CAPTURE_BYTES}) { return { bytes: blob.size }; }
     const url = URL.createObjectURL(blob);

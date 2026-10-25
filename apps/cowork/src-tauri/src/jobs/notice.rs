@@ -1,7 +1,8 @@
 //! The notification texts a job's login stop raises (R-6): which portal, which
 //! step, which row — with secret-looking parameters never named. Split from
 //! `jobs.rs` (size ratchet, §6.2); re-exported there as `jobs::login_notice` /
-//! `jobs::record_login_notice`, so callers are unchanged.
+//! `jobs::record_login_notice` / `jobs::read_notice_code`, so callers are
+//! unchanged.
 
 use url::Url;
 
@@ -13,6 +14,25 @@ pub fn record_login_notice(system: Option<&str>) -> String {
     match system.map(str::trim).filter(|s| !s.is_empty()) {
         Some(name) => format!("Cần đăng nhập {name}"),
         None => "Cần đăng nhập hệ thống".to_string(),
+    }
+}
+
+/// A recording's `notice`, passed through only when it is a **code**
+/// (`[a-z0-9_:]`, ≤ 64 chars). The window maps codes to its own copy; anything
+/// else — free text, a URL, a page title — must not ride into the UI, so it is
+/// dropped and logged rather than shown.
+pub fn read_notice_code(value: Option<&serde_json::Value>) -> Option<String> {
+    let raw = value?.as_str()?;
+    let is_code = !raw.is_empty()
+        && raw.len() <= 64
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == ':');
+    if is_code {
+        Some(raw.to_string())
+    } else {
+        crate::edge::observe("record_stop", "notice_dropped:not_a_code");
+        None
     }
 }
 

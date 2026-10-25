@@ -73,12 +73,13 @@ function activeTabUntouched(): void {
 }
 
 describe("replay.start with tab: dedicated", () => {
-  it("runs in a new unfocused window and closes it when the job succeeds", async () => {
+  it("runs in a new minimized window and closes it when the job succeeds", async () => {
     const id = await host("replay.start", { job_id: JOB, steps: STEPS, tab: DEDICATED_TAB });
     expect(answer(id)).toMatchObject({ status: "success", steps_run: 2 });
     const window = jobWindow();
-    // RED when the window is opened focused / as a popup / at a page URL.
-    expect(window.props).toEqual({ url: "about:blank", focused: false, type: "normal" });
+    // RED when the window is opened focused / not minimized / as a popup / at a page URL (R-17).
+    expect(window.props).toEqual({ url: "about:blank", state: "minimized", type: "normal" });
+    expect(chrome.windowsUpdated).toEqual([]);
     expect(chrome.attachedTabs).toEqual([window.tabId]);
     expect(chrome.detachedTabs).toEqual([window.tabId]);
     // RED when `detach` stops closing the window: a 200-row run would leave 200.
@@ -86,6 +87,18 @@ describe("replay.start with tab: dedicated", () => {
     expect(chrome.commands.every((c) => c.tabId === window.tabId)).toBe(true);
     activeTabUntouched();
     expect(liveKind()).toBeUndefined();
+  });
+
+  it("falls back to an unfocused window minimized after, when Chrome refuses state at creation", async () => {
+    // RED when the fallback goes: a Chrome refusing `state` would fail every job.
+    chrome.rejectWindowState = true;
+    const id = await host("replay.start", { job_id: JOB, steps: STEPS, tab: DEDICATED_TAB });
+    expect(answer(id)).toMatchObject({ status: "success", steps_run: 2 });
+    const window = jobWindow();
+    expect(window.props).toEqual({ url: "about:blank", focused: false, type: "normal" });
+    expect(chrome.windowsUpdated).toEqual([{ id: window.windowId, props: { state: "minimized" } }]);
+    expect(chrome.windowsRemoved).toEqual([window.windowId]);
+    activeTabUntouched();
   });
 
   it("closes the window when the job fails", async () => {

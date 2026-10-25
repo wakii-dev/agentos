@@ -270,6 +270,10 @@ def test_reason_text_covers_codes_and_falls_back_with_the_code():
                  "drop_suspicious", "link_invalid"):
         assert reason_text(code) and code not in reason_text(code)
     assert reason_text("step_3_capture_too_large") == "trang quá lớn để lưu lại"
+    # R-20 — RED when the code falls back to the generic sentence (or to page_no_data's).
+    unreachable = "không mở được trang (mạng/VPN chặn hoặc trang không phản hồi)"
+    assert reason_text("step_1_page_unreachable") == unreachable
+    assert reason_text("page_unreachable") == unreachable
     assert reason_text("weird_code") == "lỗi khi đọc trang (weird_code)"
     assert reason_text(None) == "không rõ lý do"
 

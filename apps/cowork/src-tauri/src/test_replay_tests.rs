@@ -185,6 +185,14 @@ fn the_extension_reason_and_seq_reach_the_report_as_a_bounded_code() {
         "step_failed:2:step_2_element_not_found"
     );
 
+    // R-20: the capture refusals are kept as they are, never `reason_unparseable`.
+    for code in ["step_2_page_unreachable", "step_2_capture_too_large"] {
+        let refused = body(serde_json::json!({
+            "status": "failed", "reason": code, "failed_step_seq": 2,
+        }));
+        assert_eq!(reason_code(&refused), code);
+    }
+
     // No step named (refused before the first step): the code still travels.
     let busy = body(serde_json::json!({ "status": "failed", "reason": "busy" }));
     let report = replay_report(&with_steps(), &busy, None);

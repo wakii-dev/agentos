@@ -203,10 +203,9 @@ export const BLANK_URL = "about:blank";
 
 /**
  * `replay.start {tab: "dedicated"}` (spec cowork-sheet-row-enrich R-6): the job
- * runs in a window of its OWN, opened behind the person's work (`focused:
- * false`), so a 200-row run never takes over the tab they are using. The
- * debugger is attached to that window's one tab by id; the returned session's
- * `detach` also closes the window, so every way a job ends — success, failure,
+ * runs in a window of its OWN, minimized ([`createJobWindow`], R-17), so a
+ * 200-row run never takes over the tab they are using. The debugger is attached
+ * to that window's one tab by id; the returned session's `detach` also closes the window, so every way a job ends — success, failure,
  * cancel, a paused session expiring, Chrome cutting the session — closes it
  * through the one release path that already detaches the debugger.
  *
@@ -214,7 +213,7 @@ export const BLANK_URL = "about:blank";
  * and neither is read here).
  */
 export async function attachJobWindow(): Promise<CdpSession> {
-  const created = await chrome.windows.create({ url: BLANK_URL, focused: false, type: "normal" });
+  const created = await createJobWindow();
   const windowId = created?.id;
   const tabId = created?.tabs?.[0]?.id;
   if (typeof windowId !== "number") {
@@ -230,6 +229,30 @@ export async function attachJobWindow(): Promise<CdpSession> {
     await closeJobWindow(windowId);
     throw error;
   }
+}
+
+/**
+ * The job window, minimized (R-17, H12 §7) so a run never shows over the
+ * person's work. A Chrome that refuses `state: "minimized"` at creation gets
+ * the window opened behind (`focused: false`, as before R-17) and minimized
+ * right after; if even that is refused the job still runs, behind, and the
+ * refusal is logged.
+ */
+async function createJobWindow(): Promise<chrome.windows.Window | undefined> {
+  try {
+    return await chrome.windows.create({ url: BLANK_URL, state: "minimized", type: "normal" });
+  } catch (error) {
+    console.warn("[cowork] job window could not be created minimized", error);
+  }
+  const created = await chrome.windows.create({ url: BLANK_URL, focused: false, type: "normal" });
+  if (typeof created?.id === "number") {
+    try {
+      await chrome.windows.update(created.id, { state: "minimized" });
+    } catch (error) {
+      console.warn(`[cowork] job window ${created.id} could not be minimized`, error);
+    }
+  }
+  return created;
 }
 
 /** A session whose `detach` also closes the job's own window, once. */
