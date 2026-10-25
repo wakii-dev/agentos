@@ -252,6 +252,33 @@ def test_a_sensitive_criterion_column_value_or_reason_is_refused():
         "criteria[2].reason"]
 
 
+def _fed_workflow(feeder_params: dict, *, after: dict | None = None) -> dict:
+    steps = [{"id": "sel", "type": "ai_generated", "params": feeder_params,
+              "skill_ref": {"skill_id": "template_columns_select", "version": "1.0.1"}},
+             {"id": "s", "type": "ai_generated", "depends_on": ["sel"],
+              "params": {"evidence_columns": ["ma_ho_so", "c7"], "criteria": []},
+              "skill_ref": {"skill_id": "criteria_evidence_score", "version": "1.0.0"}}]
+    if after is not None:
+        steps.append({"id": "m", "type": "ai_generated", "depends_on": ["s"], "params": after,
+                      "skill_ref": {"skill_id": "group_pass_rate", "version": "1.2.0"}})
+    return {"definition": {"steps": steps}}
+
+
+def test_a_sensitive_attribute_aliased_upstream_of_the_scorer_is_refused():
+    """Senior review 2026-10-25 (R-16): ``{"field": "gioi_tinh", "as": "c7"}`` in a select
+    that feeds the scorer let it score gender under another name."""
+    found = sensitive.check_sensitive_attributes(_fed_workflow(
+        {"columns": [{"field": "ma_ho_so", "as": "ma_ho_so"},
+                     {"field": "gioi_tinh", "as": "c7"}]}), "$")
+    assert [f.where for f in found] == ["$.steps[0].params.columns[1].field"]
+
+
+def test_the_measurement_after_the_scorer_may_name_the_monitoring_group():
+    wf = _fed_workflow({"columns": [{"field": "ma_ho_so", "as": "ma_ho_so"}]},
+                       after={"group_column": "gioi_tinh", "outcome_column": "dat"})
+    assert sensitive.check_sensitive_attributes(wf, "$") == []
+
+
 def test_job_related_evidence_is_accepted():
     case = json.loads((PACK_DIR / "trials/library-hr.json").read_text(encoding="utf-8"))
     params = next(c for c in case["cases"] if c["skill_id"] == "criteria_evidence_score")["params"]

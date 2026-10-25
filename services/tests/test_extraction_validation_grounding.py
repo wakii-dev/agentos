@@ -179,7 +179,7 @@ async def test_extract_grounds_redacted_coordinates_before_restoring(monkeypatch
     }
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (redacted, {"skipped": False, "reason": "test"}, token_map),
+        lambda text, tenant, **_: (redacted, {"skipped": False, "reason": "test"}, token_map),
     )
     monkeypatch.setattr(
         LLMService,

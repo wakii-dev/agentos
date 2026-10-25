@@ -171,6 +171,10 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     target = load_target(store, target_id)
     assert_target_runnable(store, target, tenant_id=tenant_id, subject_sub=subject)
     check_declared_inputs(target.definition, inputs)
+    # Platform keys (``_*``, ``chain``) are stamped HERE, never carried from the step: a
+    # child trusts ``_run_chain`` / ``_session_worker_map`` as its tenant and sessions
+    # (senior review 2026-10-25).
+    inputs = {k: v for k, v in inputs.items() if not str(k).startswith("_") and k != "chain"}
     spawned = mint_spawned_run(
         store, key=spawn_key(ORIGIN, parent_run_id, step_id, item_key),
         tenant_id=tenant_id, origin=ORIGIN, source_ref=parent_run_id, item_key=item_key,

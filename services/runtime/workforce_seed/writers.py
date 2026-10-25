@@ -169,7 +169,9 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             " credential_headers = CASE WHEN ?::jsonb IS NULL "
             "                 THEN mcp_servers.credential_headers "
             "                 ELSE EXCLUDED.credential_headers END, "
-            " enabled = TRUE, updated_by = 'seed', updated_at = NOW()",
+            # An admin's disable is a decision, not drift: a re-seed (every api boot with
+            # demo packs) never re-enables a server or a tool (senior review 2026-10-25).
+            " updated_by = 'seed', updated_at = NOW()",
             (f"mcps_{uuid4().hex[:12]}", tenant_id, server_key,
              server.get("display_name") or "", base_url or "",
              server.get("token_strategy") or "user",
@@ -214,12 +216,11 @@ def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None
         " output_schema = EXCLUDED.output_schema, effects = EXCLUDED.effects, "
         " delegation_level = EXCLUDED.delegation_level, "
         " idempotency = EXCLUDED.idempotency, annotations = EXCLUDED.annotations, "
-        " enabled = TRUE, "
         " schema_hash = EXCLUDED.schema_hash, updated_by = 'seed', "
         " updated_at = NOW()",
         (f"mcpt_{uuid4().hex[:12]}", tenant_id, server_key, str(tool["name"]),
          tool.get("description") or "", store._json(input_schema),
-         store._json(output_schema), tool.get("effects") or "read",
+         store._json(output_schema), tool.get("effects") or "write",  # gate default
          tool.get("delegation_level") or "L3",
          tool.get("idempotency") or "run_step",
          store._json(tool["annotations"]) if isinstance(tool.get("annotations"), dict)

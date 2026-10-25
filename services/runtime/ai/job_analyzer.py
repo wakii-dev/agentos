@@ -160,7 +160,8 @@ def _ensure_policy_registered() -> None:
         reg.register(_ANALYZER_POLICY)
 
 
-def apply_redaction(text: str, tenant_id: str) -> tuple[str, dict[str, Any], Any]:
+def apply_redaction(text: str, tenant_id: str, *,
+                    force_strict: bool = False) -> tuple[str, dict[str, Any], Any]:
     """G4 — decide how the requirement text is redacted before the LLM.
 
     PUBLIC boundary: this is the ONE requirement-text redaction-policy entry that
@@ -169,7 +170,8 @@ def apply_redaction(text: str, tenant_id: str) -> tuple[str, dict[str, Any], Any
     private ``_apply_redaction`` alias below is kept for back-compat with existing
     references.
 
-    Honours the global controls (G7):
+    Honours the global controls (G7); ``force_strict`` (a run declaring personal data,
+    GOV2 / factory R-15) takes the strict branch whatever the flags say:
       - ``redaction_enabled()`` False → skip; reason ``redaction_disabled_globally``.
       - ``redaction_strict()`` True   → fail-closed: apply the analyzer identity
             policy to the text and return the redacted text for the LLM
@@ -188,10 +190,11 @@ def apply_redaction(text: str, tenant_id: str) -> tuple[str, dict[str, Any], Any
     # config-sot P3: honour per-tenant redaction overrides (security-sensitive —
     # the override write is audited). A blank tenant → global env/default.
     _rt = tenant_id or None
-    if not redaction_enabled(tenant_id=_rt):
+    if not force_strict and not redaction_enabled(tenant_id=_rt):
         return text, {"tokens_created": 0, "skipped": True,
                       "reason": "redaction_disabled_globally"}, None
-    if redaction_strict(tenant_id=_rt):
+    if force_strict or redaction_strict(tenant_id=_rt):
+        _ensure_policy_registered()  # the worker path never ran the analyzer's register
         policy = PolicyRegistry.get_instance().get("generic", "analyze_requirement")
         redactor = Redactor()
         redacted, token_map = redactor.redact(text, policy, tenant_id=tenant_id)
@@ -218,8 +221,7 @@ def apply_redaction(text: str, tenant_id: str) -> tuple[str, dict[str, Any], Any
                   "reason": "user_uploaded_doc_with_ui_disclaimer"}, None
 
 
-#: Back-compat alias — historical name pinned by docs/tests as the "single enforcement
-#: site". Points at the same function object; prefer the public :func:`apply_redaction`.
+#: Back-compat alias (historical "single enforcement site"); prefer :func:`apply_redaction`.
 _apply_redaction = apply_redaction
 
 

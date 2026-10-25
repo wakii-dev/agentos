@@ -114,7 +114,7 @@ def assert_target_runnable(store: Any, target: TargetWorkflow, *, tenant_id: str
     readiness scope (``"trigger:<id>"`` for a ticket poll: steps + that trigger)."""
     from ..workers.membership import may_run_as_subject
 
-    if target.tenant_id != tenant_id:
+    if not str(tenant_id or "").strip() or target.tenant_id != tenant_id:  # '' == '' is no tenant
         raise SpawnRefused(f"quy trình đích {target.id!r} thuộc đơn vị khác",
                            code="TargetForbidden")
     if target.status != "published":

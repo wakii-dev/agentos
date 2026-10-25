@@ -51,6 +51,7 @@ CLASS_CATEGORY: dict[str, str] = {
     "candidate_cv": SENSITIVE,
     "national_id": SENSITIVE,
     "biometric_data": SENSITIVE,
+    "labor_contract": SENSITIVE,         # salary + personal terms (H5)
     # personal data
     "employee_personal_data": PERSONAL,
     "employee_identifier": PERSONAL,
@@ -65,12 +66,19 @@ CLASS_CATEGORY: dict[str, str] = {
     "order": PERSONAL,
     "return_order": PERSONAL,
     "payment": PERSONAL,
+    "group_membership": PERSONAL,        # who is in which access group (W6)
+    "supplier_account": PERSONAL,        # may be a sole trader — kept personal (W6)
     # no personal data
     "fund_report": BUSINESS,
     "sales_data": BUSINESS,
     "accounting_voucher": BUSINESS,
     "internal_account": BUSINESS,
     "ticket_metadata": BUSINESS,
+    "hr_ticket_metadata": BUSINESS,      # queue/SLA fields, no ticket content (H1)
+    "headcount_aggregate": BUSINESS,     # groups < min_group_size are suppressed (H1/H8)
+    "org_unit": BUSINESS,
+    "shop_master_data": BUSINESS,
+    "purchase_order": BUSINESS,          # company-to-supplier order (W6)
 }
 
 

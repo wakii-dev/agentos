@@ -166,7 +166,10 @@ class LintContext:
 def build_context(*, library_paths: list[Path] | None = None,
                   rai_checklist: dict | None = None) -> LintContext:
     catalog = load_catalog()
-    human = frozenset(s[0] for s in catalog.SERVERS if _HUMAN_ONLY_MARK in str(s[3]))
+    from services.runtime.workforce_seed.pack_tools import human_only_servers
+
+    human = frozenset(s[0] for s in catalog.SERVERS
+                      if _HUMAN_ONLY_MARK in str(s[3])) | human_only_servers()
     paths = default_library_paths() + list(library_paths or [])
     return LintContext(
         catalog=catalog, validator=schema_validator(), library=library_index(paths),

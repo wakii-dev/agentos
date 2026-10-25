@@ -52,6 +52,19 @@ def _contract_file(server_key: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(t["name"]), json.dumps(t, ensure_ascii=False)) for t in doc["tools"])
 
 
+@lru_cache(maxsize=None)
+def human_only_servers() -> frozenset[str]:
+    """Servers whose contract says ``"human_only": true`` (factory R-11): only a person
+    runs their tools; the worker prepares data. THE structured flag — the loader and
+    ``scripts/pack_lint.py`` both read it (not a phrase of the catalog text)."""
+    out = set()
+    for path in sorted(CONTRACT_DIR.glob("*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if doc.get("human_only") is True:
+            out.add(str(doc.get("server_key")))
+    return frozenset(out)
+
+
 def contract_tools(server_key: str) -> dict[str, dict]:
     """The contract declarations of ``server_key`` (``{}`` when there is no contract file)."""
     return {name: json.loads(decl) for name, decl in _contract_file(server_key)}
@@ -104,6 +117,10 @@ def tool_index(pack: dict, catalog: CatalogLookup | None = None) -> dict[tuple[s
     index: dict[tuple[str, str], dict] = {}
     for server in pack.get("mcp_servers") or []:
         key = str(server.get("server_key"))
+        if key in human_only_servers():
+            raise PackToolsError(
+                f"server {key!r} is done by a person (contract human_only) — a pack never "
+                "installs it; the step is an approval that hands the prepared data over")
         if pack.get("schema") == SCHEMA_V2:
             tools = _v2_server(server, catalog)
         else:
@@ -128,4 +145,5 @@ def catalog_lookup(store, conn, tenant_id: str) -> CatalogLookup:
 
 
 __all__ = ["CONTRACT_DIR", "PackToolsError", "SOURCE_CATALOG", "SOURCE_CONTRACT",
-           "SOURCE_PACK", "catalog_lookup", "contract_tools", "tool_index"]
+           "SOURCE_PACK", "catalog_lookup", "contract_tools", "human_only_servers",
+           "tool_index"]

@@ -164,7 +164,7 @@
             },
             "skill_ref": {
               "skill_id": "group_pass_rate",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.5",
             "title": "Đo chênh lệch tỷ lệ đạt theo nhóm (quy tắc 4/5)",

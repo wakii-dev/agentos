@@ -5,7 +5,7 @@
 ## Nguồn
 
 - Template: `ams` = AMS-Top20-usecase-v02-template.xlsx, `hr` = HR-Workflow-AI-v02-template.xlsx
-- Thư viện: 126 định nghĩa published có khoá (library-ar, library-bapp, library-bravo, library-cms, library-data-warehouse, library-doc-library, library-dsms, library-econtract, library-eho, library-epayment, library-facebook, library-fptshop-web, library-fund-report, library-hr, library-iam, library-inside, library-jira-confluence, library-long-chill, library-mail, library-mrp, library-omni, library-outbound-fsell, library-outside, library-payroll, library-pim, library-pos, library-promotion, library-ptt-notify, library-reconcile, library-report, library-rsa, library-rules, library-sharepoint, library-ssc, library-survey-tool, library-table, library-text, library-uservices, library-workflow)
+- Thư viện: 127 định nghĩa published có khoá (library-ar, library-bapp, library-bravo, library-cms, library-data-warehouse, library-doc-library, library-dsms, library-econtract, library-eho, library-epayment, library-facebook, library-fptshop-web, library-fund-report, library-hr, library-iam, library-inside, library-jira-confluence, library-long-chill, library-mail, library-mrp, library-omni, library-outbound-fsell, library-outside, library-payroll, library-pim, library-pos, library-promotion, library-ptt-notify, library-reconcile, library-report, library-rsa, library-rules, library-sharepoint, library-ssc, library-survey-tool, library-table, library-text, library-uservices, library-workflow)
 
 ## Tổng
 
@@ -95,7 +95,7 @@
 | `document_ocr_fields@1.0.0` | 1 | WF-HR-08#2.2 |
 | `document_ocr_fields@1.0.1` | 3 | WF-HR-01#2, WF-HR-04#2, WF-HR-10#1.3 |
 | `document_text_extract@1.0.0` | 2 | WF-HR-08#2.1, WF-HR-10#1.2 |
-| `group_pass_rate@1.1.0` | 1 | WF-HR-04#3.5 |
+| `group_pass_rate@1.2.0` | 1 | WF-HR-04#3.5 |
 | `group_size_check@1.0.0` | 1 | WF-HR-06#4 |
 | `grouped_rate@1.1.0` | 1 | WF-HR-13#3 |
 | `grouped_summary_report@1.1.0` | 3 | WF-HR-03#3, WF-HR-13#4, WF-HR-14#4 |

@@ -824,6 +824,23 @@
       <tr><td>P3</td><td>Path handoff bài học trỏ worktree cũ; <code>tools/mcp_mock</code> dễ lẫn với <code>services/runtime/tools</code>.</td><td>Đã sửa.</td></tr>
     </table>
     <p class="muted">Còn P3 không sửa: thứ tự R-18 sau R-22; OQ đánh số không liên tục (giữ ID cũ để truy vết); Phụ lục nằm giữa References và Reviewer Log. Generator chạy lại 2 lần: byte-identical.</p>
+    <h3>Pass 2 — 2026-10-25</h3>
+    <p>Reviewer: senior architect (M), review code toàn nhánh <code>feat/digital-worker-factory-lib</code> @ <code>762156cd</code> so với <code>origin/ci</code> (878 file). Báo cáo đầy đủ: <code>docs/_handoff/digital-worker-factory-senior-review.md</code>. Chưa commit, chưa chạy kind.</p>
+    <table>
+      <tr><th>Sev</th><th>Finding</th><th>Fix</th></tr>
+      <tr><td>P0</td><td>R-9: cổng <code>assert_mcp_gate</code> coi mọi approval có guard là cổng; guard sai ⇒ engine tự duyệt (<code>system</code>) mà bước ghi vẫn chạy.</td><td>Approval chỉ tính khi guard = <code>True</code> hoặc trùng guard của bước ghi; <code>amount_expr</code> (tự duyệt dưới ngưỡng) không tính; lời gọi có quản trị trong <code>on_approve</code>/<code>on_reject</code> bị từ chối.</td></tr>
+      <tr><td>P1</td><td>Step inputs <code>tenant_id</code>/<code>_tenant_id</code> thắng chain của run ⇒ gọi server/credential tenant khác.</td><td>Cổng từ chối khoá nền tảng tự viết; <code>mcp_call</code> lấy tenant của run, khác ⇒ từ chối.</td></tr>
+      <tr><td>P1</td><td>R-13: <code>POST /runs</code> là cửa duy nhất không có cổng sẵn sàng credential.</td><td><code>assert_credentials_ready</code> trước khi tạo run (409).</td></tr>
+      <tr><td>P1</td><td>R-11: server chỉ người làm chỉ được lint nhận bằng chữ trong catalog.</td><td>Cờ <code>human_only</code> trong fixture; loader từ chối; lint đọc cùng cờ.</td></tr>
+      <tr><td>P1</td><td>R-15: <code>extract</code> mặc định không redact tài liệu tải lên (CV, giấy khai sinh).</td><td>Run khai dữ liệu cá nhân ⇒ luôn redact chặt.</td></tr>
+      <tr><td>P1</td><td>GOV2: chạy lại để sửa (<code>persist=False</code>) bỏ phạm vi data-class ⇒ không kiểm tier.</td><td>Luôn truyền store vào <code>run_scope</code>.</td></tr>
+      <tr><td>P1</td><td>8 data class trong pack Stage 3 chưa phân loại (test GOV2 đỏ sẵn ở HEAD).</td><td>Phân loại trong <code>data_classes.py</code>.</td></tr>
+      <tr><td>P1</td><td>R-16: một nhóm/thiếu nhóm đo đọc như "không chênh lệch"; thuộc tính nhạy cảm đổi tên ở bước trước bước chấm lọt lint.</td><td><code>group_pass_rate@1.2.0</code> (<code>khong_du_nhom</code>, <code>chua_gan_nhom</code>), H2 sinh lại; lint quét mọi bước nuôi bước chấm.</td></tr>
+      <tr><td>P1</td><td>R-6c: trang đầy của tool <code>updated_since</code> (thứ tự không biết) đẩy watermark qua ticket chưa trả ⇒ mất ticket.</td><td>Trang đầy, không có thứ tự ⇒ giữ watermark, audit <code>saturated</code>.</td></tr>
+      <tr><td>P1</td><td>R-12: khoá <code>_*</code> của bước chuyển giao đi thẳng vào run con (<code>_run_chain</code>, <code>_session_worker_map</code>).</td><td>Bỏ khoá <code>_*</code>/<code>chain</code> trước khi đóng dấu.</td></tr>
+      <tr><td>P2</td><td>Seed lại bật lại tool/server admin đã tắt; tool v1 thiếu effects ghi là <code>read</code>; target không tenant qua được cổng.</td><td>Sửa + test.</td></tr>
+    </table>
+    <p class="muted">20 P2/P3 còn lại ghi sổ: TD-2035..TD-2054 (TD-2035 cần B quyết: thông báo L2 có PII chưa có bước duyệt). Kết quả: 0 P0–P1 còn mở.</p>
   </section>
 
 </div>

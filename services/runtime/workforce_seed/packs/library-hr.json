@@ -1,6 +1,6 @@
 {
   "pack_id": "library-hr",
-  "pack_version": "1.3.0",
+  "pack_version": "1.4.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Wave L — HR family H1/H2/H5/H7/H8).",
@@ -10,7 +10,8 @@
     "Contract cases: packs/trials/library-hr.json; test services/tests/test_wl_hr_library_defs.py.",
     "1.1.0 (factory Wave L, WL-gen — OQ-WLhr-3, orchestrator decision): short_return_flag — rows whose stay length is at most max_days (DEFINITION parameter, default 5; a usage / the admin may change it) AND that came back to the original unit are flagged (matched) and the rest kept (unmatched); the source report must carry the stay length + return flag (no sequence capability: the A→B→A round trip is not rebuilt from raw transfer rows). 1.0.0 entries unchanged.",
     "1.2.0 (factory Stage 3, H2): criteria_evidence_score@1.0.1 — same operations as 1.0.0 plus the DATA declaration spec.provenance.follow_up (disparity_check: column_derive → table_lookup → group_pass_rate): the generator inserts it after every usage and pack_lint (follow_up) refuses a usage without it. 1.0.0 and every other entry unchanged.",
-    "S3i-gen 1.3.0: grouped_summary_report@1.1.0, grouped_rate@1.1.0, group_pass_rate@1.1.0 add min_group_size (default 5, never below 5): small groups are suppressed (only their COUNT reported) / reported 'không đủ mẫu' — 1.0.0 entries byte-identical."
+    "S3i-gen 1.3.0: grouped_summary_report@1.1.0, grouped_rate@1.1.0, group_pass_rate@1.1.0 add min_group_size (default 5, never below 5): small groups are suppressed (only their COUNT reported) / reported 'không đủ mẫu' — 1.0.0 entries byte-identical.",
+    "1.4.0 (senior review 2026-10-25): group_pass_rate@1.2.0 — a measurement with fewer than 2 groups of enough sample ('khong_du_nhom') or a record with no monitoring group ('chua_gan_nhom') is flagged in adverse_impact like an adverse impact (a single or missing group used to read as 'no disparity'). Every other entry byte-identical."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -2661,6 +2662,303 @@
                       "column": "enough_sample",
                       "op": "==",
                       "value": false
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "aggregate_only",
+            "kind": "row_count",
+            "expect": "Một dòng mỗi nhóm, chỉ cột tổng hợp; nhóm < 0.8 hoặc không đủ mẫu có mặt trong adverse_impact; ngưỡng 0.8 và cỡ tối thiểu 5 không do lượt dùng hạ được."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "evaluator:đo tỷ lệ đạt theo nhóm"
+        }
+      }
+    },
+    {
+      "skill_id": "group_pass_rate",
+      "version": "1.2.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "group_column",
+          "description": "Cột nhóm đo (chỉ dùng để đo, không dùng để chấm)",
+          "required": true
+        },
+        {
+          "name": "outcome_column",
+          "description": "Cột kết quả đạt (true/1/có = đạt)",
+          "required": true
+        },
+        {
+          "name": "min_group_size",
+          "description": "Số hồ sơ nhỏ nhất để một nhóm được kết luận (mặc định 5, không hạ dưới 5): nhóm nhỏ hơn được báo 'không đủ mẫu', KHÔNG coi là đạt.",
+          "required": false,
+          "default": 5
+        }
+      ],
+      "spec": {
+        "skill_id": "group_pass_rate",
+        "name": "Đo tỷ lệ đạt theo nhóm (kiểm thiên lệch)",
+        "skill_type": "evaluator",
+        "mission": "Đo thiên lệch của một bước sàng lọc: tỷ lệ đạt của từng nhóm, tỷ số so với nhóm cao nhất và đánh dấu nhóm dưới ngưỡng 4/5 (0.8, cố định trong định nghĩa — lượt dùng không hạ được). Chỉ trả số liệu tổng hợp theo nhóm (không trả dòng hồ sơ); tất định. Nhóm dưới min_group_size hồ sơ (mặc định 5, không hạ dưới 5) có four_fifths_ok trống và nằm trong adverse_impact với lý do 'không đủ mẫu' — không bao giờ được coi là đạt. Phép đo chỉ có giá trị khi có ít nhất 2 nhóm đủ mẫu và mọi hồ sơ đã gắn nhóm: thiếu một trong hai ⇒ adverse_impact có lý do 'không đủ nhóm' / 'chưa gắn nhóm' — không bao giờ coi là không chênh lệch.",
+        "inputs": [
+          {
+            "name": "results",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng kết quả (một dòng một hồ sơ: cột nhóm + cột đạt)"
+          },
+          {
+            "name": "group_column",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột nhóm đo (chỉ dùng để đo, không dùng để chấm)"
+          },
+          {
+            "name": "outcome_column",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột kết quả đạt (true/1/có = đạt)"
+          },
+          {
+            "name": "min_group_size",
+            "type": "integer",
+            "source": "const",
+            "required": false,
+            "default": 5,
+            "description": "Số hồ sơ nhỏ nhất để một nhóm được kết luận (mặc định 5, không hạ dưới 5): nhóm nhỏ hơn được báo 'không đủ mẫu', KHÔNG coi là đạt."
+          }
+        ],
+        "outputs": [
+          {
+            "name": "pass_rates",
+            "type": "table"
+          },
+          {
+            "name": "adverse_impact",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "marked",
+            "kind": "derive_column",
+            "input_ref": "results",
+            "description": "Mỗi hồ sơ đếm là 1; đạt = 1.",
+            "params": {
+              "derivations": [
+                {
+                  "as": "_n",
+                  "expr": "1"
+                },
+                {
+                  "as": "_pass",
+                  "expr": "1 if regex_match(cell_text(col['${outcome_column}']), '(?i)^\\\\s*(true|1|1[.]0|yes|có|x)\\\\s*$') else 0"
+                }
+              ]
+            }
+          },
+          {
+            "id": "per_group",
+            "kind": "aggregate",
+            "input_ref": "marked",
+            "description": "Số hồ sơ và số đạt của từng nhóm.",
+            "params": {
+              "group_by": [
+                "${group_column}"
+              ],
+              "aggregations": [
+                {
+                  "field": "_n",
+                  "func": "sum",
+                  "as": "candidates"
+                },
+                {
+                  "field": "_pass",
+                  "func": "sum",
+                  "as": "passed"
+                }
+              ]
+            }
+          },
+          {
+            "id": "rates",
+            "kind": "derive_column",
+            "input_ref": "per_group",
+            "description": "pass_rate = passed / candidates; _enough = 1 khi nhóm đủ mẫu.",
+            "params": {
+              "derivations": [
+                {
+                  "as": "pass_rate",
+                  "expr": "round(num(col['passed']) / num(col['candidates']), 4) if num(col['candidates']) > 0 else None"
+                },
+                {
+                  "as": "_all",
+                  "expr": "1"
+                },
+                {
+                  "as": "_enough",
+                  "expr": "1 if num(col['candidates']) >= max(5, num('${min_group_size}')) else 0"
+                }
+              ]
+            }
+          },
+          {
+            "id": "best",
+            "kind": "aggregate",
+            "input_ref": "rates",
+            "description": "Tỷ lệ đạt cao nhất trong các nhóm + số nhóm đủ mẫu.",
+            "params": {
+              "group_by": [
+                "_all"
+              ],
+              "aggregations": [
+                {
+                  "field": "pass_rate",
+                  "func": "max",
+                  "as": "best_rate"
+                },
+                {
+                  "field": "_enough",
+                  "func": "sum",
+                  "as": "groups_enough"
+                }
+              ]
+            }
+          },
+          {
+            "id": "with_best",
+            "kind": "merge",
+            "input_ref": [
+              "rates",
+              "best"
+            ],
+            "description": "Gắn tỷ lệ cao nhất vào từng nhóm.",
+            "params": {
+              "mode": "join",
+              "join_how": "left",
+              "join_key": [
+                "_all"
+              ]
+            }
+          },
+          {
+            "id": "impact",
+            "kind": "derive_column",
+            "input_ref": "with_best",
+            "description": "impact_ratio = pass_rate / best_rate.",
+            "params": {
+              "derivations": [
+                {
+                  "as": "impact_ratio",
+                  "expr": "round(num(col['pass_rate']) / num(col['best_rate']), 4) if num(col['best_rate']) > 0 else None"
+                },
+                {
+                  "as": "enough_sample",
+                  "expr": "num(col['candidates']) >= max(5, num('${min_group_size}'))"
+                },
+                {
+                  "as": "four_fifths_ok",
+                  "expr": "(num(col['impact_ratio']) >= 0.8 if not_null(col['impact_ratio']) else None) if num(col['candidates']) >= max(5, num('${min_group_size}')) else None"
+                }
+              ]
+            }
+          },
+          {
+            "id": "pass_rates",
+            "kind": "transform",
+            "input_ref": "impact",
+            "description": "Chỉ số liệu tổng hợp theo nhóm.",
+            "params": {
+              "rules": [
+                {
+                  "type": "select",
+                  "columns": [
+                    "${group_column}",
+                    "candidates",
+                    "passed",
+                    "pass_rate",
+                    "impact_ratio",
+                    "enough_sample",
+                    "four_fifths_ok",
+                    "groups_enough"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "adverse_impact",
+            "kind": "detect",
+            "input_ref": "pass_rates",
+            "description": "Nhóm có impact_ratio < 0.8, không đủ mẫu, chưa đủ 2 nhóm đủ mẫu, hoặc hồ sơ chưa gắn nhóm.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": [
+                {
+                  "id": "duoi_nguong_4_5",
+                  "severity": "warn",
+                  "reason": "Tỷ lệ đạt dưới 4/5 nhóm cao nhất — cần người rà soát tiêu chí",
+                  "conditions": [
+                    {
+                      "column": "impact_ratio",
+                      "op": "<",
+                      "value": 0.8
+                    },
+                    {
+                      "column": "enough_sample",
+                      "op": "==",
+                      "value": true
+                    }
+                  ]
+                },
+                {
+                  "id": "khong_du_mau",
+                  "severity": "warn",
+                  "reason": "Nhóm có ít hơn min_group_size hồ sơ — không đủ mẫu để kết luận, cần người rà soát",
+                  "conditions": [
+                    {
+                      "column": "enough_sample",
+                      "op": "==",
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "id": "khong_du_nhom",
+                  "severity": "warn",
+                  "reason": "Chưa có ít nhất 2 nhóm đủ mẫu — không so sánh được tỷ lệ đạt giữa các nhóm, cần người rà soát (không phải 'không chênh lệch')",
+                  "conditions": [
+                    {
+                      "column": "groups_enough",
+                      "op": "<",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "id": "chua_gan_nhom",
+                  "severity": "warn",
+                  "reason": "Có hồ sơ chưa gắn nhóm đo — phép đo chênh lệch chưa đầy đủ, cần người rà soát",
+                  "conditions": [
+                    {
+                      "column": "${group_column}",
+                      "op": "==",
+                      "value": ""
                     }
                   ]
                 }

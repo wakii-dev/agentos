@@ -28,6 +28,9 @@ ADMIN = "admin.sub-debt"
 # ── TD-1958: the poll call is in the tool ledger ─────────────────────────────
 
 
+_SEEN_CURSOR: list[dict] = []
+
+
 def _poll_search(store, monkeypatch, *, fail: bool = False):  # noqa: F811
     """Run ``ticket_poll._search`` once with the hub and the policy doubled."""
     from services.runtime.tools import mcp_client_hub, mcp_policy
@@ -58,6 +61,7 @@ def _poll_search(store, monkeypatch, *, fail: bool = False):  # noqa: F811
     monkeypatch.setattr(mcp_policy, "resolve_tool_policy", lambda conn, **kw: Policy())
     monkeypatch.setattr(mcp_client_hub, "call_tool", fake_call)
     cursor = ticket_poll._cursor(store, TENANT, f"{WF}#ticket0")
+    _SEEN_CURSOR.append(cursor)
     return asyncio.run(ticket_poll._search(store, cursor, load_target(store, WF)))
 
 
@@ -73,6 +77,8 @@ def test_a_ticket_poll_call_is_ledgered_under_a_trigger_scoped_key(store, tempor
     seed_worker_pack(store, wire_pack())
     out, _ = _poll_search(store, monkeypatch)
     assert out["issues"]
+    assert _SEEN_CURSOR[-1]["_ordered"] is True  # jql ⇒ ORDER BY updated ASC (full-page rule)
+    assert isinstance(_SEEN_CURSOR[-1]["_page_limit"], int)  # jira_search caps top_k
     _poll_search(store, monkeypatch)  # a second firing is a second read, never collapsed
     ledger = _ledger(store)
     assert len(ledger) == 2 and ledger[0]["idempotency_key"] != ledger[1]["idempotency_key"]

@@ -14,6 +14,7 @@ publish / activate  pre-publish hook ``mcp_credential`` on ``workflow_versions.
                     ``PublishRefused('mcp_credential')`` — the row stays ``tested``,
                     routes map it to 409.
 chat run            ``intent.dispatch.start_run`` → :func:`assert_run_ready`
+manual run          ``POST /runs`` (``_run_start_service.assert_credentials_ready``) → 409
 schedule firing     ``schedule_identity.apply_schedule_identity`` → non-retryable
                     ``CredentialNotReady`` activity error
 handoff             ``start_handoff_run`` (C-run) → :func:`assert_run_ready`

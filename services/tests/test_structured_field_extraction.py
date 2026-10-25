@@ -256,7 +256,7 @@ async def test_trial_handles_inline_document_without_calling_provider(monkeypatc
 
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (text, {"skipped": True, "reason": "test"}, None),
+        lambda text, tenant, **_: (text, {"skipped": True, "reason": "test"}, None),
     )
     ctx = OpContext(expr=ExprEngine(), extra={"trial": True, "tenant_id": "tenant-test"})
     output = await execute(
@@ -301,7 +301,7 @@ async def test_trial_resolves_spilled_document_envelope(monkeypatch):
     )
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (text, {"skipped": True, "reason": "test"}, None),
+        lambda text, tenant, **_: (text, {"skipped": True, "reason": "test"}, None),
     )
     ctx = OpContext(expr=ExprEngine(), extra={"trial": True, "document_store": store})
     output = await execute({"fields": _fields()}, envelope, ctx)
@@ -314,10 +314,34 @@ async def test_preflight_rejects_before_provider(monkeypatch):
 
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (text, {"skipped": True}, None),
+        lambda text, tenant, **_: (text, {"skipped": True}, None),
     )
     monkeypatch.setattr(extract.settings, "extract_max_input_tokens", 1)
     ctx = OpContext(expr=ExprEngine(), extra={})
     with pytest.raises(OperationError, match="Dữ liệu quá lớn"):
         await extract.execute({"fields": _fields()}, "nội dung", ctx)
     assert ctx.extra["_extract_preflight_rejections"][0]["actual"] > 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("classes,strict", [(["candidate_cv"], True), ([], False)])
+async def test_a_run_declaring_personal_data_is_always_redacted_strictly(
+        monkeypatch, classes, strict):
+    """Senior review 2026-10-25 (factory R-15): the default policy SKIPPED redaction of an
+    uploaded document ("UI disclaimer"), so a CV or a birth certificate reached the model
+    raw. A run that declares personal data forces the strict branch."""
+    from services.runtime.ai.llm_data_class_guard import scope
+    from services.runtime.operations.extract import execute
+
+    seen: list[bool] = []
+
+    def _redact(text, tenant, *, force_strict=False):
+        seen.append(force_strict)
+        return text, {"skipped": not force_strict, "reason": "test"}, None
+
+    monkeypatch.setattr("services.runtime.ai.job_analyzer.apply_redaction", _redact)
+    ctx = OpContext(expr=ExprEngine(), extra={"trial": True, "tenant_id": "tenant-test"})
+    with scope("run_x", "tenant-test", "wf_x", classes):
+        await execute({"fields": _fields()},
+                      {"content_kind": "document", "metadata": {}, "text": "Số 123/QĐ"}, ctx)
+    assert seen == [strict]

@@ -164,3 +164,33 @@ def test_guarded_fetch_live_mode_true_no_session_returns_409(app_mod, monkeypatc
     assert resp.status_code == 409, resp.text
     body = resp.json()
     assert body["code"] == "SESSION_REQUIRED"
+
+
+def test_owner_credential_not_ready_refuses_the_manual_run_before_any_row(app_mod, monkeypatch):
+    """Senior review 2026-10-25 (factory R-13): ``POST /runs`` is a run door like chat /
+    schedule / ticket / handoff — the owner-credential readiness gate refuses with 409
+    BEFORE the run row (it was the one door without it)."""
+    from services.runtime.tools import mcp_credential_gate as gate
+
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
+    _force_temporal_client_none(monkeypatch, app_mod)
+    client = _client_for(app_mod, "finance.lead")
+    wf_id = _create_workflow(client, {
+        "id": "owner-cred-wf", "name": "Owner credential",
+        "steps": [{"id": "s1", "type": "noop", "activity": "noop", "inputs": {}}]})
+    seen: list[str] = []
+
+    def _not_ready(target, *, tenant_id, workflow_id, definition=None, **_):
+        seen.append(workflow_id)
+        raise gate.CredentialNotReady([{"usage_id": "s1", "server_key": "tracker",
+                                        "skill_id": "x", "reason": "missing",
+                                        "message": "Kỹ năng 'x' chưa có kết nối Tracker."}])
+
+    monkeypatch.setattr(gate, "assert_run_ready", _not_ready)
+    resp = client.post("/runs", json={"workflow_id": wf_id, "inputs": {}})
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["code"] == "RESOURCE_CONFLICT" and seen == [wf_id]
+    with app_mod._store._conn() as c:
+        rows = app_mod._store._fetchone(
+            c, "SELECT count(*) AS n FROM runs WHERE workflow_id = %s", (wf_id,))
+    assert int(rows["n"]) == 0

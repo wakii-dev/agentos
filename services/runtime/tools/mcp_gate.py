@@ -184,15 +184,70 @@ def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
             if str(s.get("type")) == "approval" and str(s.get("id")) in ancestors]
 
 
+#: Step-input keys only the platform stamps on a governed call (tenant, identity, level,
+#: run) — the compiler never writes them (``ai.mcp_step._MCP_INPUT_KEYS``), so an
+#: authored one (PUT /workflows, pack data) could re-point the call at another tenant's
+#: server/credential or relabel who acts. Refused on every governed step.
+RESERVED_CALL_INPUTS = frozenset({"tenant_id", "_tenant_id", "worker_id", "principal_token",
+                                  "delegation_level", "run_id"})
+#: Activities a governed side effect dispatches (never allowed in an approval branch).
+_GOVERNED_ACTIVITIES = frozenset({MCP_ACTIVITY, DEVICE_SUBMIT_SHAPE["activity"]})
+
+
+def _enforces(approval: dict, write: dict) -> bool:
+    """Does this approval ancestor really put a human in front of ``write``?
+
+    * a guard that may be cleanly FALSE at run time auto-approves the barrier (decided by
+      ``system``, ``specs.guard.barrier_skip``) — so it only counts when it is the
+      always-true :data:`ENFORCED_APPROVAL_GUARD`, or the SAME expression as the write's
+      own guard (the write is skipped exactly when the approval is);
+    * an ``amount_expr`` lets the governance policy auto-approve below a threshold
+      (``executor_governance.evaluate_and_maybe_auto_approve``) — never a gate."""
+    if approval.get("amount_expr"):
+        return False
+    guard = str(approval.get("guard") or "").strip()
+    return bool(guard) and (guard == ENFORCED_APPROVAL_GUARD
+                            or guard == str(write.get("guard") or "").strip())
+
+
+def _assert_no_hidden_governed_calls(definition: dict) -> None:
+    """A governed call nested in an approval's ``on_approve`` / ``on_reject`` branch is
+    invisible to the level resolver and the credential gate, and ``on_reject`` runs AFTER
+    a human said no — refused; a side effect is a step of its own."""
+    for step in definition.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        for branch in ("on_approve", "on_reject"):
+            act = step.get(branch)
+            if isinstance(act, dict) and act.get("activity") in _GOVERNED_ACTIVITIES:
+                raise McpGateError(
+                    ERR_APPROVAL_REQUIRED,
+                    f"step {step.get('id')!r}: {branch} dispatches {act.get('activity')!r}"
+                    " — a governed call must be its own step behind the approval")
+
+
+def _assert_no_reserved_inputs(definition: dict) -> None:
+    for step in mcp_steps(definition):
+        inputs = step.get("inputs") if isinstance(step.get("inputs"), dict) else {}
+        clash = sorted(set(inputs) & RESERVED_CALL_INPUTS)
+        if clash:
+            raise McpGateError(
+                ERR_BINDING, f"step {step.get('id')!r}: input(s) {clash} are stamped by the "
+                "platform (tenant / identity / level) and may not be authored")
+
+
 def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
                     external_writes: dict[str, str] | None = None) -> None:
     """Resolve every MCP step's level and prove an ENFORCED ``approval`` ancestor gates
-    each L3+ one (a guardless approval was auto-approved by the pre-TD-1216 engine, so it
-    proves nothing for a pre-patch history). ``external_writes`` adds other governed steps
-    with their level (R-15: a notify step with extra recipients). Raises
-    :class:`McpGateError`; a definition with nothing to govern is a no-op."""
+    each L3+ one (:func:`_enforces`: always-true guard or the write's own guard, no
+    policy auto-approve). ``external_writes`` adds other governed steps with their level
+    (R-15: a notify step with extra recipients). Also refuses governed calls hidden in an
+    approval branch and authored platform keys. Raises :class:`McpGateError`; a
+    definition with nothing to govern is a no-op."""
+    _assert_no_hidden_governed_calls(definition)
     if not mcp_steps(definition) and not external_writes:
         return
+    _assert_no_reserved_inputs(definition)
     levels = {**mcp_step_levels(definition, tool_lookup=tool_lookup),
               **(external_writes or {})}
     try:
@@ -200,14 +255,17 @@ def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
     except ValueError as exc:
         raise McpGateError(ERR_APPROVAL_REQUIRED, str(exc)) from exc
     steps = list(definition.get("steps") or [])
+    by_id = {str(s.get("id")): s for s in steps if isinstance(s, dict)}
     for step_id, level in levels.items():
+        write = by_id.get(step_id, {})
         if requires_approval(level) and not any(
-                a.get("guard") for a in _gating_approvals(steps, step_id)):
+                _enforces(a, write) for a in _gating_approvals(steps, step_id)):
             raise McpGateError(
                 ERR_APPROVAL_REQUIRED,
-                f"step {step_id!r} calls an {level} tool but every approval upstream of it "
-                f"has no guard — a pre-TD-1216 engine auto-approves a guardless approval, "
-                f"so the write could run un-approved")
+                f"step {step_id!r} calls an {level} tool but no approval upstream of it is "
+                f"enforced — each one has no guard, a condition the write does not share "
+                f"(a false guard auto-approves the barrier) or an amount_expr the policy "
+                f"may auto-approve, so the write could run un-approved")
 
 
 def govern_mcp_writes(definition: dict) -> None:

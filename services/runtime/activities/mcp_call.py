@@ -224,12 +224,15 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             "Tham số 'arguments' phải là một đối tượng.", reason="policy")
     run_id = inputs.get("run_id") or ctx.get("run_id")
     step_id = inputs.get("step_id")
-    tenant_id = (
-        inputs.get("tenant_id")
-        or (ctx.get("vars") or {}).get("chain")
-        or inputs.get("_tenant_id")
-        or ""
-    )
+    # The RUN's tenant (the chain the engine stamped) wins; an input naming another tenant
+    # is refused, never followed — it would resolve another tenant's server/credential
+    # (senior review 2026-10-25; the activation gate refuses authored keys too).
+    run_tenant = (ctx.get("vars") or {}).get("chain") or inputs.get("_tenant_id") or ""
+    asked = inputs.get("tenant_id")
+    if run_tenant and asked and str(asked) != str(run_tenant):
+        raise McpCallActivityError(
+            "Lời gọi công cụ nêu một đơn vị khác với đơn vị của lượt chạy.", reason="policy")
+    tenant_id = run_tenant or asked or ""
     if not tenant_id:
         raise McpCallActivityError(
             "Không xác định được đơn vị (tenant) cho lời gọi công cụ.",

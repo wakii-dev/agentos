@@ -1211,6 +1211,117 @@
           }
         ]
       }
+    },
+    {
+      "skill_id": "group_pass_rate",
+      "version": "1.2.0",
+      "params": {
+        "group_column": "nhom",
+        "outcome_column": "vao_danh_sach"
+      },
+      "inputs": {
+        "results": [
+          {
+            "ma_ho_so": "HS-MOCK-01",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-02",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-03",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-04",
+            "nhom": "A",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-05",
+            "nhom": "A",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-06",
+            "nhom": "A",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-07",
+            "nhom": "B",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-08",
+            "nhom": "B",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-09",
+            "nhom": "B",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-10",
+            "nhom": "B",
+            "vao_danh_sach": true
+          },
+          {
+            "ma_ho_so": "HS-MOCK-11",
+            "nhom": "B",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-12",
+            "nhom": "B",
+            "vao_danh_sach": false
+          },
+          {
+            "ma_ho_so": "HS-MOCK-13",
+            "nhom": null,
+            "vao_danh_sach": false
+          }
+        ]
+      },
+      "expect": {
+        "pass_rates": [
+          {
+            "nhom": "A",
+            "candidates": 6,
+            "passed": 4,
+            "enough_sample": true,
+            "four_fifths_ok": true,
+            "groups_enough": 2
+          },
+          {
+            "nhom": "B",
+            "candidates": 6,
+            "passed": 4,
+            "enough_sample": true,
+            "four_fifths_ok": true,
+            "groups_enough": 2
+          },
+          {
+            "nhom": null,
+            "candidates": 1,
+            "passed": 0,
+            "enough_sample": false,
+            "four_fifths_ok": null,
+            "groups_enough": 2
+          }
+        ],
+        "adverse_impact": [
+          {
+            "nhom": null,
+            "check_id": "khong_du_mau; chua_gan_nhom"
+          }
+        ]
+      }
     }
   ]
 }
