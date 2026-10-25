@@ -77,32 +77,34 @@ function RunResultDiff({ rows }: { rows: readonly RunResultDiffRow[] }) {
   const shown = all ? rows : rows.slice(0, DIFF_PREVIEW_ROWS);
   return (
     <div className="flex flex-col gap-1" data-testid="run-result-diff">
-      <table className="w-full border-collapse text-left text-xs">
-        <caption className="sr-only">Các ô đã thay đổi trong bản sao</caption>
-        <thead>
-          <tr className="border-b border-line text-muted">
-            <th scope="col" className="py-1 pr-2 font-medium">Dòng</th>
-            <th scope="col" className="py-1 pr-2 font-medium">Cột</th>
-            <th scope="col" className="py-1 pr-2 font-medium">Cũ → Mới</th>
-            <th scope="col" className="py-1 font-medium">Ghi chú</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((row) => (
-            <tr key={`${row.row_key}:${row.field}`} data-row-key={row.row_key} data-field={row.field}
-              className="border-b border-line-soft align-top text-ink">
-              <td className="py-1 pr-2">{row.label}</td>
-              <td className="py-1 pr-2">{row.field}</td>
-              <td className="py-1 pr-2 whitespace-nowrap">
-                {row.new === null
-                  ? <span className="text-muted"><OldCell value={row.old} /> (giữ nguyên)</span>
-                  : <><OldCell value={row.old} /> → <NewCell value={row.new} approx={row.approx} /></>}
-              </td>
-              <td className="py-1 text-muted">{row.note}</td>
+      <div className="relative overflow-x-auto">
+        <table className="w-full border-collapse text-left text-xs">
+          <caption className="sr-only">Các ô đã thay đổi trong bản sao</caption>
+          <thead>
+            <tr className="border-b border-line text-muted">
+              <th scope="col" className="py-1 pr-2 font-medium">Dòng</th>
+              <th scope="col" className="py-1 pr-2 font-medium">Cột</th>
+              <th scope="col" className="py-1 pr-2 font-medium">Cũ → Mới</th>
+              <th scope="col" className="py-1 font-medium">Ghi chú</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {shown.map((row) => (
+              <tr key={`${row.row_key}:${row.field}`} data-row-key={row.row_key} data-field={row.field}
+                className="border-b border-line-soft align-top text-ink">
+                <td className="py-1 pr-2">{row.label}</td>
+                <td className="py-1 pr-2">{row.field}</td>
+                <td className="py-1 pr-2 whitespace-nowrap">
+                  {row.new === null
+                    ? <span className="text-muted"><OldCell value={row.old} /> (giữ nguyên)</span>
+                    : <><OldCell value={row.old} /> → <NewCell value={row.new} approx={row.approx} /></>}
+                </td>
+                <td className="py-1 text-muted">{row.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {rows.length > DIFF_PREVIEW_ROWS && (
         <button type="button" data-testid="run-result-diff-toggle" onClick={() => setAll((v) => !v)}
           className="self-start rounded text-xs text-accent underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
