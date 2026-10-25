@@ -331,6 +331,7 @@ def include_v3_routers(app: Any) -> None:
         routes_kb_chat_intent,
         routes_kb_unanswered,
         routes_mcp_credentials,
+        routes_mcp_endpoints,
         routes_mcp_servers,
         routes_service_grants,
         routes_skills,
@@ -367,6 +368,8 @@ def include_v3_routers(app: Any) -> None:
     app.include_router(routes_devices.router)
     # spec mcp-enablement R-2: MCP catalog admin (/admin/mcp/*, mcp.admin).
     app.include_router(routes_mcp_servers.router)
+    # B 2026-10-25: endpoint registry per FRT environment (/admin/mcp/endpoints).
+    app.include_router(routes_mcp_endpoints.router)
     # mcp-enabler T-7: owner credentials per skill usage ("Kết nối"). Stub until 0C.
     app.include_router(routes_mcp_credentials.router)
     # capability-registry T-4: GET /capabilities (allowed_labels-filtered). Stub until R1.

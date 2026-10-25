@@ -147,6 +147,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/mcp/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every registered system x ci/uat/prod, plus the endpoint this deployment calls.
+         * @description Requires `mcp.admin`. Platform-level (no tenant). `active_environment` comes from
+         *     `AGENTOS_PLATFORM_ENVIRONMENT`; unset/unknown => `null` + `active_environment_error`
+         *     (never a default to prod).
+         */
+        get: operations["list_mcp_endpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/endpoints/{server_key}/{environment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment: components["schemas"]["McpEnvironment"];
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or edit one system's endpoint in one environment (reason required, audited).
+         * @description Requires `mcp.admin`; audit `admin.mcp.endpoint_upsert` with the field diff. Refused
+         *     (unknown server, unsafe URL, credential-shaped cell, invalid header, borrow with own URL)
+         *     => 422, nothing written. A material change on a verified row demotes it to `ready`.
+         */
+        put: operations["put_mcp_endpoint"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/endpoints/{server_key}/{environment}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment: components["schemas"]["McpEnvironment"];
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a ready endpoint verified (swap checklist passed; audited).
+         * @description Requires `mcp.admin`; audit `admin.mcp.endpoint_verify`. Not ready => 422.
+         */
+        post: operations["verify_mcp_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/mcp/refresh": {
         parameters: {
             query?: never;
@@ -7360,6 +7430,17 @@ export interface components {
             sources: string[];
             step_ids: string[];
         };
+        McpActiveEndpoint: {
+            auth_method: string;
+            base_url: string;
+            credential_headers: string[];
+            cross_env: boolean;
+            environment: components["schemas"]["McpEnvironment"];
+            gateway_target: string;
+            server_key: string;
+            source_environment: components["schemas"]["McpEnvironment"];
+            status: components["schemas"]["McpEndpointStatus"];
+        };
         McpAdminCredentialList: {
             items: components["schemas"]["McpCredential"][];
             tenant_id: string;
@@ -7440,6 +7521,72 @@ export interface components {
         McpDelegationLevel: "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
         /** @enum {string} */
         McpEffects: "read" | "write";
+        McpEndpointEnvironments: {
+            ci: components["schemas"]["McpEndpointRow"] | null;
+            prod: components["schemas"]["McpEndpointRow"] | null;
+            uat: components["schemas"]["McpEndpointRow"] | null;
+        };
+        McpEndpointList: {
+            active_environment: components["schemas"]["McpEnvironment"] | null;
+            active_environment_error: string;
+            auth_methods: string[];
+            environments: components["schemas"]["McpEnvironment"][];
+            servers: components["schemas"]["McpEndpointServer"][];
+            statuses: components["schemas"]["McpEndpointStatus"][];
+        };
+        /** @description A system's endpoint in one FRT environment. No value here can be a secret. */
+        McpEndpointRow: {
+            /** @enum {string} */
+            auth_method: "" | "pat" | "sso_passthrough" | "service_account" | "client_credentials" | "none";
+            /** @description '' when cross_env_of is set or not yet known */
+            base_url: string;
+            /** Format: date-time */
+            created_at: string;
+            credential_headers: string[];
+            /** @description Environment whose URL this one borrows; null = own URL. */
+            cross_env_of: components["schemas"]["McpEnvironment"] | null;
+            environment: components["schemas"]["McpEnvironment"];
+            gateway_target: string;
+            notes: string;
+            rate_limit: string;
+            server_key: string;
+            /** @enum {string} */
+            source: "admin" | "import";
+            status: components["schemas"]["McpEndpointStatus"];
+            /** @description Login NAME only */
+            test_account: string;
+            /** Format: date-time */
+            updated_at: string;
+            updated_by: string;
+            /** Format: date-time */
+            verified_at: string | null;
+            verified_by: string | null;
+        };
+        McpEndpointServer: {
+            active: components["schemas"]["McpActiveEndpoint"] | null;
+            environments: components["schemas"]["McpEndpointEnvironments"];
+            server_key: string;
+            /** @description '' or no_row | planned | cross_env_target_missing | cross_env_target_planned | unsafe_url */
+            unresolved: string;
+        };
+        /** @enum {string} */
+        McpEndpointStatus: "planned" | "ready" | "verified";
+        McpEndpointUpdateRequest: {
+            auth_method?: string | null;
+            base_url?: string | null;
+            credential_headers?: string[] | null;
+            /** @description '' clears the borrow */
+            cross_env_of?: string | null;
+            gateway_target?: string | null;
+            notes?: string | null;
+            rate_limit?: string | null;
+            reason: string;
+            /** @enum {string|null} */
+            status?: "planned" | "ready" | null;
+            test_account?: string | null;
+        };
+        /** @enum {string} */
+        McpEnvironment: "ci" | "uat" | "prod";
         McpMyCredentials: {
             consent: {
                 text: string;
@@ -7453,6 +7600,9 @@ export interface components {
             display_name: string;
             enabled: boolean;
             server_key: string;
+        };
+        McpReasonRequest: {
+            reason: string;
         };
         McpRefreshReport: {
             disabled: string[];
@@ -9280,6 +9430,7 @@ export type SchemaKbUploadAccepted = components['schemas']['KbUploadAccepted'];
 export type SchemaKbUploadForm = components['schemas']['KbUploadForm'];
 export type SchemaKbWorklistCounts = components['schemas']['KbWorklistCounts'];
 export type SchemaMapFoldProposal = components['schemas']['MapFoldProposal'];
+export type SchemaMcpActiveEndpoint = components['schemas']['McpActiveEndpoint'];
 export type SchemaMcpAdminCredentialList = components['schemas']['McpAdminCredentialList'];
 export type SchemaMcpAdminRevokeRequest = components['schemas']['McpAdminRevokeRequest'];
 export type SchemaMcpAllowTools = components['schemas']['McpAllowTools'];
@@ -9294,8 +9445,16 @@ export type SchemaMcpCredentialRotateRequest = components['schemas']['McpCredent
 export type SchemaMcpCredentialStatus = components['schemas']['McpCredentialStatus'];
 export type SchemaMcpDelegationLevel = components['schemas']['McpDelegationLevel'];
 export type SchemaMcpEffects = components['schemas']['McpEffects'];
+export type SchemaMcpEndpointEnvironments = components['schemas']['McpEndpointEnvironments'];
+export type SchemaMcpEndpointList = components['schemas']['McpEndpointList'];
+export type SchemaMcpEndpointRow = components['schemas']['McpEndpointRow'];
+export type SchemaMcpEndpointServer = components['schemas']['McpEndpointServer'];
+export type SchemaMcpEndpointStatus = components['schemas']['McpEndpointStatus'];
+export type SchemaMcpEndpointUpdateRequest = components['schemas']['McpEndpointUpdateRequest'];
+export type SchemaMcpEnvironment = components['schemas']['McpEnvironment'];
 export type SchemaMcpMyCredentials = components['schemas']['McpMyCredentials'];
 export type SchemaMcpOwnerSecretServer = components['schemas']['McpOwnerSecretServer'];
+export type SchemaMcpReasonRequest = components['schemas']['McpReasonRequest'];
 export type SchemaMcpRefreshReport = components['schemas']['McpRefreshReport'];
 export type SchemaMcpRefreshRequest = components['schemas']['McpRefreshRequest'];
 export type SchemaMcpServer = components['schemas']['McpServer'];
@@ -9634,6 +9793,88 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_mcp_endpoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpEndpointList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    put_mcp_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment: components["schemas"]["McpEnvironment"];
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpEndpointUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpEndpointRow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    verify_mcp_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment: components["schemas"]["McpEnvironment"];
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The verified row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpEndpointRow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
         };
     };

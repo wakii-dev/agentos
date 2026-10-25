@@ -58,6 +58,10 @@ env:
   # have no gateway yet. The URL also backs the admin catalog refresh.
   AGENTOS_MCP_TRANSPORT: "gateway"
   AGENTOS_MCP_GATEWAY_URL: "http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp"
+  # FRT environment of this deployment (B 2026-10-25): kind calls the CI systems, so
+  # each MCP server's active endpoint is its `ci` row in the registry (mcp_endpoints).
+  # Required — no code default (a missing value must never fall through to prod).
+  AGENTOS_PLATFORM_ENVIRONMENT: "ci"
   # ── Presigned object-store host: the kind ingress, WITH its hostPort ───────
   # Byte-identical to infra/helm/agentos-api/values-local.yaml on purpose, and
   # this is the copy that actually matters for a machine step: the WORKER mints

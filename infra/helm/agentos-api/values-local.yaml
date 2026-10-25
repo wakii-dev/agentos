@@ -74,6 +74,10 @@ env:
   # have no gateway yet. The URL also backs the admin catalog refresh.
   AGENTOS_MCP_TRANSPORT: "gateway"
   AGENTOS_MCP_GATEWAY_URL: "http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp"
+  # FRT environment of this deployment (B 2026-10-25): kind calls the CI systems, so
+  # each MCP server's active endpoint is its `ci` row in the registry (mcp_endpoints).
+  # Required — no code default (a missing value must never fall through to prod).
+  AGENTOS_PLATFORM_ENVIRONMENT: "ci"
   # CORS + the OIDC redirect target: this cluster is reached on the ingress
   # hostPort 8443, so the origin carries the port (v2 is the one on :443).
   AGENTOS_CORS_ALLOWED_ORIGINS: "https://agentos.test:8443"
