@@ -8,18 +8,20 @@ import { Badge, Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { AdminTable } from "@/components/admin/adminUi";
 import { fmtDateTime } from "@/lib/format";
 import {
-  CREDENTIAL_STATUS_LABEL, connectionErrorMessage, credentialKeys, endOfDayIso, mcpCredentialsApi,
-  type McpCredential, type MyCredentials,
+  CREDENTIAL_STATUS_LABEL, connectionErrorMessage, credentialKeys, endOfDayIso, foreignTenant,
+  mcpCredentialsApi, type McpCredential, type MyCredentials,
 } from "@/lib/mcpCredentialsApi";
 import { dateInDays } from "./CredentialRegisterForm";
 
-function RotateForm({ cred, maxDays, onDone }: { cred: McpCredential; maxDays: number; onDone: (m: string) => void }) {
+function RotateForm({ cred, maxDays, tenant, onDone }: {
+  cred: McpCredential; maxDays: number; tenant?: string; onDone: (m: string) => void;
+}) {
   const qc = useQueryClient();
   const [secret, setSecret] = useState("");
   const [expiry, setExpiry] = useState(dateInDays(90));
   const idp = `rotate-${cred.id}`;
   const save = useMutation({
-    mutationFn: () => mcpCredentialsApi.rotate(cred.id, { secret, expires_at: endOfDayIso(expiry) }),
+    mutationFn: () => mcpCredentialsApi.rotate(cred.id, { secret, expires_at: endOfDayIso(expiry) }, tenant),
     onSuccess: () => {
       setSecret("");
       qc.invalidateQueries({ queryKey: credentialKeys.all });
@@ -42,8 +44,8 @@ function RotateForm({ cred, maxDays, onDone }: { cred: McpCredential; maxDays: n
   );
 }
 
-function CredentialRow({ cred, serverName, maxDays, onDone }: {
-  cred: McpCredential; serverName: string; maxDays: number; onDone: (m: string) => void;
+function CredentialRow({ cred, serverName, maxDays, tenant, onDone }: {
+  cred: McpCredential; serverName: string; maxDays: number; tenant?: string; onDone: (m: string) => void;
 }) {
   const qc = useQueryClient();
   const [rotating, setRotating] = useState(false);
@@ -51,7 +53,7 @@ function CredentialRow({ cred, serverName, maxDays, onDone }: {
   const status = CREDENTIAL_STATUS_LABEL[cred.status];
   const name = cred.label || serverName;
   const revoke = useMutation({
-    mutationFn: () => mcpCredentialsApi.revoke(cred.id),
+    mutationFn: () => mcpCredentialsApi.revoke(cred.id, tenant),
     onSuccess: (r) => {
       setConfirming(false);
       qc.invalidateQueries({ queryKey: credentialKeys.all });
@@ -64,7 +66,7 @@ function CredentialRow({ cred, serverName, maxDays, onDone }: {
       <td className="px-4 py-3 text-ink">
         <p className="font-semibold">{name}</p>
         <p className="text-xs text-muted">{serverName}</p>
-        {rotating && <RotateForm cred={cred} maxDays={maxDays} onDone={(m) => { setRotating(false); onDone(m); }} />}
+        {rotating && <RotateForm cred={cred} maxDays={maxDays} tenant={tenant} onDone={(m) => { setRotating(false); onDone(m); }} />}
         {revoke.isError && <ErrorNote message={connectionErrorMessage(revoke.error, "Không thu hồi được.")} />}
       </td>
       <td className="px-4 py-3"><Badge className={status.cls}>{status.text}</Badge></td>
@@ -91,7 +93,7 @@ export function CredentialList({ data, onDone }: { data: MyCredentials; onDone: 
     <AdminTable caption="Kết nối của tôi" columns={["Kết nối", "Trạng thái", "Hết hạn", "Thao tác"]} minWidth="40rem">
       {data.items.map((cred) => (
         <CredentialRow key={cred.id} cred={cred} serverName={names.get(cred.server_key) ?? cred.server_key}
-          maxDays={data.max_days} onDone={onDone} />
+          maxDays={data.max_days} tenant={foreignTenant(data)} onDone={onDone} />
       ))}
     </AdminTable>
   );

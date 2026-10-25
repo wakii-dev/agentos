@@ -22,10 +22,15 @@ NO response, log line or audit row carries it or its vault reference. The regist
 body is validated by this module, not by FastAPI, so a 422 never echoes the request (the
 framework's validation error carries the offending ``input`` — the PAT). A credential or
 workflow outside the caller's reach is a 404, never a 403 that would confirm it exists.
+
+HO-shared workers (X1): every owner route takes an optional ``tenant`` (query; ``tenant``
+in the register body) naming the tenant of ONE instance of the worker family. Allowed for
+``mcp.credential.admin`` and for the owner of that family
+(``view.acting_tenant`` → ``mcp_credentials_shared.may_act_in_tenant``); 404 otherwise.
+The writers' audit rows then carry ``acting_tenant`` (the caller's home tenant).
 """
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
@@ -52,36 +57,24 @@ def _vault():
     return _get_vault()
 
 
-def _scope(p: Principal) -> str | None:
-    """The tenant predicate of an owner request: the caller's tenant, ``None`` for a
-    platform admin (oversight, same posture as ``_workflows_lifecycle_state._load``)."""
-    return None if p.is_admin else tenant_of(p)
+def _can_admin(p: Principal) -> bool:
+    """Cross-tenant oversight: platform admin, or whoever holds ``mcp.credential.admin``."""
+    from .authz_evaluator import authorize
+
+    return p.is_admin or authorize(p, _ADMIN).allow
 
 
-def _secret_fields(body: dict, *, need_server: bool) -> dict[str, Any]:
-    """Validate the PAT-carrying body by hand (see module docstring)."""
-    if not isinstance(body, dict):
-        raise view.input_problem("body", "Yêu cầu không hợp lệ.")
-    secret = body.get("secret")
-    if not isinstance(secret, str) or not secret.strip():
-        raise view.input_problem("secret", "Thiếu mã truy cập.")
-    raw_expiry = body.get("expires_at")
-    try:
-        expires_at = datetime.fromisoformat(str(raw_expiry).replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise view.input_problem("expires_at", "Hạn dùng không hợp lệ.") from exc
-    out: dict[str, Any] = {"secret": secret, "expires_at": expires_at}
-    if need_server:
-        server_key = body.get("server_key")
-        if not isinstance(server_key, str) or not server_key.strip():
-            raise view.input_problem("server_key", "Chọn hệ thống cần kết nối.")
-        if body.get("consent_text_version") != view.CONSENT_TEXT_VERSION:
-            raise view.input_problem("consent_required",
-                                     "Hãy đọc và đồng ý văn bản ủy quyền đang hiển thị.")
-        label = body.get("label") or ""
-        out.update(server_key=server_key.strip(),
-                   label=label if isinstance(label, str) else "")
-    return out
+def _tenant(conn, p: Principal, requested: str | None, *, worker_id: str | None = None,
+            can_admin: bool | None = None) -> tuple[str, str | None]:
+    """``(target tenant, acting_tenant for the audit)`` of an owner request (X1)."""
+    home = tenant_of(p)
+    admin = _can_admin(p) if can_admin is None else can_admin
+    target = view.acting_tenant(conn, user=p.username, home=home, requested=requested,
+                                can_admin=admin, worker_id=worker_id)
+    return target, view.acting_payload(home, target)
+
+
+_TENANT_Q = Query(None, max_length=63, description="Tenant of an HO-shared worker instance")
 
 
 def _owned_credential(conn, p: Principal, credential_id: str, tenant_id: str) -> dict:
@@ -97,14 +90,19 @@ def _owned_credential(conn, p: Principal, credential_id: str, tenant_id: str) ->
 
 
 @router.get("/mcp/credentials")
-async def list_my_credentials(p: Principal = Depends(require_permission(_MANAGE))) -> dict:
+async def list_my_credentials(
+    tenant: str | None = _TENANT_Q, p: Principal = Depends(require_permission(_MANAGE)),
+) -> dict:
     from ..runtime.tools.mcp_credentials import MAX_CREDENTIAL_DAYS, list_credentials
+    from ..runtime.tools.mcp_credentials_shared import manageable_tenants
 
-    tenant_id = tenant_of(p)
     with _store()._conn() as conn:
+        tenant_id, _ = _tenant(conn, p, tenant)
         rows = list_credentials(conn, tenant_id=tenant_id, owner_sub=p.username)
         servers = view.owner_secret_servers(conn, tenant_id)
-    return {"items": [view.credential_out(r) for r in rows],
+        tenants = manageable_tenants(conn, owner_sub=p.username, home_tenant=tenant_of(p))
+    return {"tenant_id": tenant_id, "tenants": tenants,
+            "items": [view.credential_out(r) for r in rows],
             "servers": list(servers.values()), "max_days": MAX_CREDENTIAL_DAYS,
             "consent": {"version": view.CONSENT_TEXT_VERSION, "text": view.CONSENT_TEXT}}
 
@@ -117,15 +115,16 @@ async def register_my_credential(
     from ..runtime.tools.mcp_credentials import CredentialRefused, register_credential
     from ..runtime.tools.mcp_credentials_resolve import CredentialUnavailable
 
-    fields = _secret_fields(body, need_server=True)
-    tenant_id = tenant_of(p)
+    fields = view.secret_fields(body, need_server=True)
     with _store()._conn() as conn:
+        tenant_id, acting = _tenant(conn, p, fields["tenant"])
         try:
             row = register_credential(
                 conn, _vault(), tenant_id=tenant_id, owner_sub=p.username,
                 server_key=fields["server_key"], secret=fields["secret"],
                 expires_at=fields["expires_at"], label=fields["label"],
-                consent_text_version=view.CONSENT_TEXT_VERSION, actor=p.username)
+                consent_text_version=view.CONSENT_TEXT_VERSION, actor=p.username,
+                acting_tenant=acting)
         except CredentialRefused as exc:
             raise view.refusal_problem(exc) from exc
         except CredentialUnavailable as exc:
@@ -136,20 +135,20 @@ async def register_my_credential(
 @router.put("/mcp/credentials/{credential_id}")
 @canonical_errors("VALIDATION_ERROR", "PERMISSION_DENIED", "RESOURCE_CONFLICT")
 async def rotate_my_credential(
-    credential_id: str, body: Any = Body(...),
+    credential_id: str, body: Any = Body(...), tenant: str | None = _TENANT_Q,
     p: Principal = Depends(require_permission(_MANAGE)),
 ) -> dict:
     from ..runtime.tools.mcp_credentials import CredentialRefused, rotate_credential
 
-    fields = _secret_fields(body, need_server=False)
-    tenant_id = tenant_of(p)
+    fields = view.secret_fields(body, need_server=False)
     with _store()._conn() as conn:
+        tenant_id, acting = _tenant(conn, p, tenant)
         _owned_credential(conn, p, credential_id, tenant_id)
         try:
             row = rotate_credential(
                 conn, _vault(), tenant_id=tenant_id, credential_id=credential_id,
                 secret=fields["secret"], expires_at=fields["expires_at"],
-                actor=p.username, is_admin=p.is_admin)
+                actor=p.username, is_admin=p.is_admin, acting_tenant=acting)
         except CredentialRefused as exc:
             raise view.refusal_problem(exc) from exc
     return view.credential_out(row)
@@ -158,50 +157,59 @@ async def rotate_my_credential(
 @router.delete("/mcp/credentials/{credential_id}")
 @canonical_errors("PERMISSION_DENIED")
 async def revoke_my_credential(
-    credential_id: str, p: Principal = Depends(require_permission(_MANAGE)),
+    credential_id: str, tenant: str | None = _TENANT_Q,
+    p: Principal = Depends(require_permission(_MANAGE)),
 ) -> dict:
     from ..runtime.tools.mcp_credentials import CredentialRefused, revoke_credential
 
-    tenant_id = tenant_of(p)
     store = _store()
     with store._conn() as conn:
+        tenant_id, acting = _tenant(conn, p, tenant)
         _owned_credential(conn, p, credential_id, tenant_id)
         flows = view.credential_workflows(conn, tenant_id=tenant_id, credential_id=credential_id)
         try:
             unbound = revoke_credential(conn, _vault(), tenant_id=tenant_id,
                                         credential_id=credential_id, actor=p.username,
-                                        is_admin=p.is_admin)
+                                        is_admin=p.is_admin, acting_tenant=acting)
         except CredentialRefused as exc:
             raise view.refusal_problem(exc) from exc
     view.resync_after_binding(store, flows)
     return {"status": "revoked", "credential_id": credential_id, "bindings_revoked": unbound}
 
 
-def _workflow_for(conn, p: Principal, workflow_id: str) -> dict:
-    wf = view.workflow_row(conn, tenant_id=_scope(p), workflow_id=workflow_id)
-    if wf is None or (wf.get("owner") != p.username and not p.is_admin):
+def _workflow_for(conn, p: Principal, workflow_id: str,
+                  tenant: str | None) -> tuple[dict, str | None]:
+    """The workflow + the audit ``acting_tenant``. No ``tenant``: as before (admin
+    oversight unscoped, else the caller's tenant). With ``tenant``: that tenant only, and
+    the workflow's worker must be an instance of a family the caller owns (X1)."""
+    admin = _can_admin(p)
+    if tenant is None:
+        scope = None if p.is_admin else tenant_of(p)
+        wf, acting = view.workflow_row(conn, tenant_id=scope, workflow_id=workflow_id), None
+        if wf is not None and wf["tenant_id"] != tenant_of(p):
+            acting = tenant_of(p)
+    else:
+        target = normalize_tenant_slug_or_problem(tenant)
+        wf = view.workflow_row(conn, tenant_id=target, workflow_id=workflow_id)
+        if wf is None:
+            raise HTTPException(404, "workflow not found")
+        _, acting = _tenant(conn, p, target, worker_id=wf.get("worker_id"), can_admin=admin)
+    if wf is None or (wf.get("owner") != p.username and not admin):
         raise HTTPException(404, "workflow not found")
-    return wf
-
-
-def _bind_candidates(conn, wf: dict, servers: dict) -> list[dict]:
-    """The workflow owner's ACTIVE credentials — the only ones a binding may use."""
-    from ..runtime.tools.mcp_credentials import list_credentials
-
-    rows = list_credentials(conn, tenant_id=wf["tenant_id"], owner_sub=wf.get("owner"))
-    return [view.credential_out(r) for r in rows
-            if r["status"] == "active" and r["server_key"] in servers]
+    return wf, acting
 
 
 @router.get("/mcp/credentials/workflows/{workflow_id}")
 async def workflow_credential_readiness(
-    workflow_id: str, p: Principal = Depends(require_permission(_MANAGE)),
+    workflow_id: str, tenant: str | None = _TENANT_Q,
+    p: Principal = Depends(require_permission(_MANAGE)),
 ) -> dict:
     with _store()._conn() as conn:
-        wf = _workflow_for(conn, p, workflow_id)
+        wf, _ = _workflow_for(conn, p, workflow_id, tenant)
         servers = view.owner_secret_servers(conn, wf["tenant_id"])
         out = view.workflow_readiness(conn, wf, servers=servers, show_ids=True)
-        out["candidates"] = _bind_candidates(conn, wf, servers)
+        out["tenant_id"] = wf["tenant_id"]
+        out["candidates"] = view.bind_candidates(conn, wf, servers)
     return out
 
 
@@ -216,19 +224,19 @@ class BindBody(BaseModel):
 @canonical_errors("VALIDATION_ERROR", "PERMISSION_DENIED", "RESOURCE_CONFLICT",
                   "WORKFLOW_NOT_FOUND")
 async def bind_usage_credential(
-    workflow_id: str, usage_id: str, body: BindBody,
+    workflow_id: str, usage_id: str, body: BindBody, tenant: str | None = _TENANT_Q,
     p: Principal = Depends(require_permission(_MANAGE)),
 ) -> dict:
     from ..runtime.tools.mcp_credentials import CredentialRefused, bind_credential
 
     store = _store()
     with store._conn() as conn:
-        wf = _workflow_for(conn, p, workflow_id)
+        wf, acting = _workflow_for(conn, p, workflow_id, tenant)
         try:
             bind_credential(conn, _vault(), tenant_id=wf["tenant_id"],
                             workflow_id=workflow_id, usage_id=usage_id,
                             server_key=body.server_key, credential_id=body.credential_id,
-                            actor=p.username, is_admin=p.is_admin)
+                            actor=p.username, is_admin=p.is_admin, acting_tenant=acting)
         except CredentialRefused as exc:
             raise view.refusal_problem(exc) from exc
     view.resync_after_binding(store, [workflow_id])
@@ -241,17 +249,17 @@ async def bind_usage_credential(
 @canonical_errors("PERMISSION_DENIED", "WORKFLOW_NOT_FOUND")
 async def unbind_usage_credential(
     workflow_id: str, usage_id: str, server_key: str = Query(..., min_length=1),
-    p: Principal = Depends(require_permission(_MANAGE)),
+    tenant: str | None = _TENANT_Q, p: Principal = Depends(require_permission(_MANAGE)),
 ) -> dict:
     from ..runtime.tools.mcp_credentials import CredentialRefused, unbind_credential
 
     store = _store()
     with store._conn() as conn:
-        wf = _workflow_for(conn, p, workflow_id)
+        wf, acting = _workflow_for(conn, p, workflow_id, tenant)
         try:
             unbind_credential(conn, tenant_id=wf["tenant_id"], workflow_id=workflow_id,
                               usage_id=usage_id, server_key=server_key, actor=p.username,
-                              is_admin=p.is_admin)
+                              is_admin=p.is_admin, acting_tenant=acting)
         except CredentialRefused as exc:
             raise view.refusal_problem(exc) from exc
     view.resync_after_binding(store, [workflow_id])
@@ -260,31 +268,48 @@ async def unbind_usage_credential(
         return view.workflow_readiness(conn, wf, servers=servers, show_ids=True)
 
 
-def _worker_for(conn, p: Principal, worker_id: str) -> dict:
-    wk = view.worker_row(conn, tenant_id=_scope(p), worker_id=worker_id)
-    if wk is None or (wk.get("owner_sub") != p.username and not p.is_admin):
+def _worker_for(conn, p: Principal, worker_id: str,
+                tenant: str | None) -> tuple[dict, str | None]:
+    """Same rule as :func:`_workflow_for`, for the worker row itself."""
+    admin = _can_admin(p)
+    if tenant is None:
+        scope = None if p.is_admin else tenant_of(p)
+        wk, acting = view.worker_row(conn, tenant_id=scope, worker_id=worker_id), None
+        if wk is not None and wk["tenant_id"] != tenant_of(p):
+            acting = tenant_of(p)
+    else:
+        target, acting = _tenant(conn, p, tenant, worker_id=worker_id, can_admin=admin)
+        wk = view.worker_row(conn, tenant_id=target, worker_id=worker_id)
+    if wk is None or (wk.get("owner_sub") != p.username and not admin):
         raise HTTPException(404, "worker not found")
-    return wk
+    wk["_admin"] = admin
+    return wk, acting
 
 
-def _worker_readiness(conn, wk: dict) -> dict[str, Any]:
+def _worker_readiness(conn, wk: dict, user: str) -> dict[str, Any]:
+    from ..runtime.tools.mcp_credentials_shared import family_instances
+
     servers = view.owner_secret_servers(conn, wk["tenant_id"])
     flows = [view.workflow_readiness(conn, wf, servers=servers, show_ids=True)
              for wf in view.worker_workflows(conn, tenant_id=wk["tenant_id"],
                                              worker_id=wk["worker_id"])]
     flows = [f for f in flows if f["usages"]]
     used = sorted({u["server_key"] for f in flows for u in f["usages"]})
+    instances = family_instances(conn, tenant_id=wk["tenant_id"], worker_id=wk["worker_id"],
+                                 owner_sub=None if wk.get("_admin") else user)
     return {"worker_id": wk["worker_id"], "worker_name": wk.get("display_name"),
+            "tenant_id": wk["tenant_id"], "instances": instances,
             "ready": all(f["ready"] for f in flows), "workflows": flows,
             "servers": [servers[k] for k in used]}
 
 
 @router.get("/mcp/credentials/workers/{worker_id}")
 async def worker_credential_readiness(
-    worker_id: str, p: Principal = Depends(require_permission(_MANAGE)),
+    worker_id: str, tenant: str | None = _TENANT_Q,
+    p: Principal = Depends(require_permission(_MANAGE)),
 ) -> dict:
     with _store()._conn() as conn:
-        return _worker_readiness(conn, _worker_for(conn, p, worker_id))
+        return _worker_readiness(conn, _worker_for(conn, p, worker_id, tenant)[0], p.username)
 
 
 class BulkBindBody(BaseModel):
@@ -297,7 +322,7 @@ class BulkBindBody(BaseModel):
 @canonical_errors("VALIDATION_ERROR", "PERMISSION_DENIED", "RESOURCE_CONFLICT",
                   "WORKFLOW_NOT_FOUND")
 async def bind_worker_server_credential(
-    worker_id: str, server_key: str, body: BulkBindBody,
+    worker_id: str, server_key: str, body: BulkBindBody, tenant: str | None = _TENANT_Q,
     p: Principal = Depends(require_permission(_MANAGE)),
 ) -> dict:
     """"Gắn credential này cho mọi lượt dùng server X trong worker" — still one binding
@@ -306,12 +331,12 @@ async def bind_worker_server_credential(
 
     store = _store()
     with store._conn() as conn:
-        wk = _worker_for(conn, p, worker_id)
+        wk, acting = _worker_for(conn, p, worker_id, tenant)
         try:
             bound = bind_credential_for_server(
                 conn, _vault(), tenant_id=wk["tenant_id"], worker_id=worker_id,
                 server_key=server_key, credential_id=body.credential_id,
-                actor=p.username, is_admin=p.is_admin)
+                actor=p.username, is_admin=p.is_admin, acting_tenant=acting)
         except CredentialRefused as exc:
             raise view.refusal_problem(exc) from exc
         if not bound:
@@ -319,7 +344,7 @@ async def bind_worker_server_credential(
                 "server_key", "Nhân viên số không có bước nào gọi hệ thống này.")
     view.resync_after_binding(store, [b["workflow_id"] for b in bound])
     with store._conn() as conn:
-        out = _worker_readiness(conn, wk)
+        out = _worker_readiness(conn, wk, p.username)
     out["bound"] = len(bound)
     return out
 

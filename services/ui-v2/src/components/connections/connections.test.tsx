@@ -41,7 +41,7 @@ const CRED: McpCredential = {
   updated_at: "2026-10-24T00:00:00+00:00", revoked_at: null, revoked_by: null,
 };
 const MINE: MyCredentials = {
-  items: [CRED], max_days: 365,
+  tenant_id: "fptshop", tenants: ["fptshop"], items: [CRED], max_days: 365,
   servers: [{ server_key: "jira-confluence", display_name: "Jira", enabled: true }],
   consent: { version: "mcp-owner-consent-v1", text: "Tôi cho phép nhân viên số dùng mã để gọi {server}." },
 };
@@ -94,7 +94,7 @@ describe("Kết nối của tôi", () => {
     expect(api.revoke).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận thu hồi Jira của tôi" }));
     await screen.findByText("Đã thu hồi “Jira của tôi” và gỡ khỏi 2 bước.");
-    expect(api.revoke).toHaveBeenCalledWith("mcpc_1");
+    expect(api.revoke).toHaveBeenCalledWith("mcpc_1", undefined);
   });
 });
 
@@ -106,7 +106,7 @@ describe("tab Kết nối của từng bước", () => {
     expect(screen.getByText("Chưa sẵn sàng")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Kết nối" })[0]);
     fireEvent.click(screen.getByRole("button", { name: "Gắn kết nối" }));
-    await waitFor(() => expect(api.bind).toHaveBeenCalledWith("wf_1", "s_a", "jira-confluence", "mcpc_1"));
+    await waitFor(() => expect(api.bind).toHaveBeenCalledWith("wf_1", "s_a", "jira-confluence", "mcpc_1", undefined));
   });
 
   it("gỡ kết nối của bước đã gắn", async () => {
@@ -115,7 +115,7 @@ describe("tab Kết nối của từng bước", () => {
     await screen.findByText("✓ Đã có kết nối");
     fireEvent.click(screen.getAllByRole("button", { name: "Kết nối" })[1]);
     fireEvent.click(screen.getByRole("button", { name: "Gỡ kết nối" }));
-    await waitFor(() => expect(api.unbind).toHaveBeenCalledWith("wf_1", "s_b", "jira-confluence"));
+    await waitFor(() => expect(api.unbind).toHaveBeenCalledWith("wf_1", "s_b", "jira-confluence", undefined));
   });
 
   it("người không phải chủ (404) không thấy gì", async () => {
@@ -129,7 +129,7 @@ describe("tab Kết nối của từng bước", () => {
 describe("kết nối của nhân viên số", () => {
   it("gắn một kết nối cho mọi bước gọi hệ thống", async () => {
     const worker = {
-      worker_id: "wk_1", worker_name: "An", ready: false, workflows: [READINESS],
+      worker_id: "wk_1", worker_name: "An", tenant_id: "fptshop", instances: [], ready: false, workflows: [READINESS],
       servers: [{ server_key: "jira-confluence", display_name: "Jira", enabled: true }],
     };
     api.worker.mockResolvedValue(worker);
@@ -139,7 +139,7 @@ describe("kết nối của nhân viên số", () => {
     await waitFor(() => expect((bulk as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(bulk);
     await screen.findByText("Đã gắn cho 2 bước gọi Jira.");
-    expect(api.bindWorkerServer).toHaveBeenCalledWith("wk_1", "jira-confluence", "mcpc_1");
+    expect(api.bindWorkerServer).toHaveBeenCalledWith("wk_1", "jira-confluence", "mcpc_1", undefined);
   });
 });
 

@@ -975,6 +975,14 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Nhiều bước gọi cùng hệ thống? Ở hồ sơ nhân viên số (<code>/workforce/…</code>), khối <b>Kết nối hệ thống</b> có nút <b>Gắn cho mọi bước</b> — hệ thống vẫn ghi riêng từng bước.</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Mỗi bước có kết nối riêng: cùng một kỹ năng dùng ở hai quy trình (hoặc hai bước) được gắn riêng, không mượn của nhau và không bao giờ dùng mã của người đang yêu cầu chạy. Quy trình còn bước <b>Thiếu kết nối</b> thì <b>không phát hành được và không chạy</b>; trang chạy quy trình hiện dòng <b>Kết nối hệ thống: Thiếu kết nối</b>. Đổi chủ sở hữu nhân viên số thì mọi kết nối đã gắn bị gỡ — chủ mới gắn lại bằng kết nối của mình.</div>
+<h3 id="my-connections-shared">Nhân viên số dùng chung cho nhiều đơn vị (HO)</h3>
+<p>Nhân viên số do HO dùng chung (vd HR) có <b>một bản cho mỗi đơn vị</b> (FPTShop, Long Châu…). Kết nối và bản ghi gắn luôn thuộc <b>đúng một đơn vị</b>, nên chủ sở hữu quản kết nối cho từng bản:</p>
+<ol>
+  <li>Ở <b>Kết nối của tôi</b>, ô <b>Đơn vị</b> hiện khi bạn là chủ sở hữu một nhân viên số dùng chung. Chọn đơn vị để xem, đăng ký, thay mã hay thu hồi kết nối của đơn vị đó.</li>
+  <li>Hệ thống của các đơn vị <b>khác nhau</b> (mỗi chuỗi một Jira): đăng ký mã riêng ở từng đơn vị. Hệ thống <b>dùng chung</b>: khi đăng ký, tick <b>Đăng ký cùng mã cho cả đơn vị …</b> — mã được lưu (mã hoá) ở từng đơn vị.</li>
+  <li>Ở hồ sơ nhân viên số, khối <b>Kết nối hệ thống</b> chia theo <b>Đơn vị</b>: mỗi đơn vị có nút <b>Gắn cho mọi bước</b> riêng; với bản ở đơn vị khác, bấm <b>Gắn từng bước</b> cạnh quy trình để gắn/gỡ từng bước.</li>
+</ol>
+<div class="callout role"><b>Quyền.</b> Chỉ <b>chủ sở hữu</b> của chính nhân viên số dùng chung đó (hoặc quản trị <code>mcp.credential.admin</code>) mới thao tác được ở đơn vị khác; người khác — kể cả người cùng đơn vị — không thấy gì. Nhật ký ghi ở đơn vị nhận thay đổi, kèm đơn vị của người thao tác.</div>
 <div class="callout role"><b>Quyền.</b> Ai đã đăng nhập cũng đăng ký được kết nối của chính mình; chỉ <b>chủ sở hữu</b> quy trình/nhân viên số (hoặc quản trị) mới thấy và gắn kết nối của các bước. Quản trị (<code>mcp.credential.admin</code>) xem thông tin kết nối và thu hồi kèm lý do — không ai xem được giá trị mã.</div></section></div><div class="group" id="grp-build"><div class="group-band">Xây dựng đội nhóm AI</div><section id="teams" class="feature"><h2>Đội nhóm AI (Teams) — danh sách & quản lý</h2>
 
 <p class="meta">Vị trí: <b>Đội nhóm AI</b> · Đường dẫn <code>/teams</code> · Vai trò: <b>Người xây dựng (builder)</b></p>

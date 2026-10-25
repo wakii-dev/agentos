@@ -3,6 +3,10 @@
  * (spec mcp-enabler R-6): chọn hệ thống, đặt tên, dán mã, chọn hạn dùng, đồng ý văn bản
  * ủy quyền đang hiển thị (phiên bản gửi kèm — server từ chối phiên bản cũ).
  *
+ * Nhân viên số dùng chung HO (X1): form đăng ký vào đơn vị đang xem; ô "Đăng ký cùng mã cho …"
+ * gửi thêm một bản (cùng mã) vào từng đơn vị khác bạn quản — dùng khi các đơn vị cùng một
+ * hệ thống. Mỗi đơn vị vẫn giữ kết nối riêng (kết nối và bản ghi gắn thuộc đúng một đơn vị).
+ *
  * Mã chỉ nằm trong state của form tới khi gửi, rồi bị xoá; server không bao giờ trả lại.
  */
 import { useState, type FormEvent } from "react";
@@ -10,7 +14,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { CheckboxField, SelectInput } from "@/components/admin/adminUi";
 import {
-  connectionErrorMessage, credentialKeys, endOfDayIso, mcpCredentialsApi, type MyCredentials,
+  connectionErrorMessage, credentialKeys, endOfDayIso, foreignTenant, mcpCredentialsApi,
+  type MyCredentials,
 } from "@/lib/mcpCredentialsApi";
 
 /** yyyy-mm-dd của hôm nay + `days` (giờ địa phương) — giá trị cho `<input type="date">`. */
@@ -28,18 +33,28 @@ export function CredentialRegisterForm({ data, onDone }: { data: MyCredentials; 
   const [secret, setSecret] = useState("");
   const [expiry, setExpiry] = useState(dateInDays(90));
   const [agreed, setAgreed] = useState(false);
+  const [alsoOthers, setAlsoOthers] = useState(false);
+  const others = (data.tenants ?? []).filter((t) => t !== data.tenant_id);
   const serverName = servers.find((s) => s.server_key === server)?.display_name ?? server;
 
   const save = useMutation({
-    mutationFn: () => mcpCredentialsApi.register({
-      server_key: server, secret, label: label.trim(), expires_at: endOfDayIso(expiry),
-      consent_text_version: data.consent.version,
-    }),
-    onSuccess: (row) => {
-      setSecret(""); setLabel(""); setAgreed(false);
-      qc.invalidateQueries({ queryKey: credentialKeys.all });
-      onDone(`Đã lưu kết nối “${row.label || serverName}”. Mã truy cập không hiển thị lại.`);
+    mutationFn: async () => {
+      const body = {
+        server_key: server, secret, label: label.trim(), expires_at: endOfDayIso(expiry),
+        consent_text_version: data.consent.version,
+      };
+      const tenant = foreignTenant(data);
+      const row = await mcpCredentialsApi.register(tenant ? { ...body, tenant } : body);
+      const extra = alsoOthers ? others : [];
+      for (const t of extra) await mcpCredentialsApi.register({ ...body, tenant: t });
+      return { row, extra };
     },
+    onSuccess: ({ row, extra }) => {
+      setSecret(""); setLabel(""); setAgreed(false); setAlsoOthers(false);
+      const where = extra.length ? ` (cả đơn vị ${extra.join(", ")})` : "";
+      onDone(`Đã lưu kết nối “${row.label || serverName}”${where}. Mã truy cập không hiển thị lại.`);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: credentialKeys.all }),
   });
 
   if (servers.length === 0) {
@@ -74,6 +89,11 @@ export function CredentialRegisterForm({ data, onDone }: { data: MyCredentials; 
       <CheckboxField id="cred-consent" checked={agreed} onChange={(e) => setAgreed(e.target.checked)}
         label={data.consent.text.replace("{server}", serverName)}
         hint={`Văn bản ủy quyền phiên bản ${data.consent.version}.`} />
+      {others.length > 0 && (
+        <CheckboxField id="cred-also-others" checked={alsoOthers} onChange={(e) => setAlsoOthers(e.target.checked)}
+          label={`Đăng ký cùng mã cho cả đơn vị ${others.join(", ")}`}
+          hint="Chỉ dùng khi các đơn vị cùng một hệ thống; nếu hệ thống khác nhau, đăng ký mã riêng ở từng đơn vị." />
+      )}
       {save.isError && <ErrorNote message={connectionErrorMessage(save.error, "Không lưu được kết nối.")} />}
       <div>
         <Button type="submit" disabled={!secret.trim() || !agreed || !expiry || save.isPending}>

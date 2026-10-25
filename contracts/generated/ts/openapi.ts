@@ -3046,7 +3046,14 @@ export interface paths {
     };
     "/mcp/credentials/{credential_id}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 credential_id: string;
@@ -3072,7 +3079,14 @@ export interface paths {
     };
     "/mcp/credentials/workers/{worker_id}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 worker_id: string;
@@ -3094,7 +3108,14 @@ export interface paths {
     };
     "/mcp/credentials/workers/{worker_id}/servers/{server_key}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 server_key: string;
@@ -3117,7 +3138,14 @@ export interface paths {
     };
     "/mcp/credentials/workflows/{workflow_id}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 workflow_id: string;
@@ -3140,7 +3168,14 @@ export interface paths {
     };
     "/mcp/credentials/workflows/{workflow_id}/usages/{usage_id}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 /** @description Step id of the usage. */
@@ -7507,6 +7542,8 @@ export interface components {
             label?: string;
             secret: string;
             server_key: string;
+            /** @description Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant. */
+            tenant?: string | null;
         };
         McpCredentialRevokeResult: {
             bindings_revoked: number;
@@ -7599,6 +7636,10 @@ export interface components {
             items: components["schemas"]["McpCredential"][];
             max_days: number;
             servers: components["schemas"]["McpOwnerSecretServer"][];
+            /** @description The tenant listed (the `tenant` asked for */
+            tenant_id: string;
+            /** @description Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1). */
+            tenants: string[];
         };
         McpOwnerSecretServer: {
             display_name: string;
@@ -7733,8 +7774,14 @@ export interface components {
         McpWorkerReadiness: {
             /** @description Only on the bulk bind response. */
             bound?: number;
+            /** @description Instances of the same HO-shared worker family the caller owns (all for an admin); `[]` for an ordinary worker (X1). */
+            instances: {
+                tenant_id: string;
+                worker_id: string;
+            }[];
             ready: boolean;
             servers: components["schemas"]["McpOwnerSecretServer"][];
+            tenant_id: string;
             worker_id: string;
             worker_name: string | null;
             workflows: components["schemas"]["McpWorkflowReadiness"][];
@@ -7744,6 +7791,8 @@ export interface components {
             candidates?: components["schemas"]["McpCredential"][];
             owner_sub: string | null;
             ready: boolean;
+            /** @description Only on GET — the tenant of the workflow (X1). */
+            tenant_id?: string;
             usages: components["schemas"]["McpSkillUsage"][];
             worker_id: string | null;
             workflow_id: string;
@@ -9185,6 +9234,12 @@ export interface components {
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         Cursor: string;
         DeviceId: components["schemas"]["DeviceId"];
+        /**
+         * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+         *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+         *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+         */
+        HoSharedTenant: string;
         IssueId: components["schemas"]["IssueId"];
         /** @description Page size. */
         Limit: number;
@@ -9619,6 +9674,7 @@ export type ResponseUnprocessableEntity = components['responses']['Unprocessable
 export type ParameterAgentOsDoor = components['parameters']['AgentOSDoor'];
 export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterDeviceId = components['parameters']['DeviceId'];
+export type ParameterHoSharedTenant = components['parameters']['HoSharedTenant'];
 export type ParameterIssueId = components['parameters']['IssueId'];
 export type ParameterLimit = components['parameters']['Limit'];
 export type ParameterRecordingId = components['parameters']['RecordingId'];
@@ -13233,7 +13289,14 @@ export interface operations {
     };
     list_my_mcp_credentials: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -13283,7 +13346,14 @@ export interface operations {
     };
     rotate_my_mcp_credential: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 credential_id: string;
@@ -13313,7 +13383,14 @@ export interface operations {
     };
     revoke_my_mcp_credential: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 credential_id: string;
@@ -13337,7 +13414,14 @@ export interface operations {
     };
     get_worker_mcp_credential_readiness: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 worker_id: string;
@@ -13361,7 +13445,14 @@ export interface operations {
     };
     bind_mcp_credential_for_worker_server: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 server_key: string;
@@ -13393,7 +13484,14 @@ export interface operations {
     };
     get_workflow_mcp_credential_readiness: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 workflow_id: string;
@@ -13417,7 +13515,14 @@ export interface operations {
     };
     bind_mcp_credential_to_usage: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 /** @description Step id of the usage. */
@@ -13452,6 +13557,12 @@ export interface operations {
         parameters: {
             query: {
                 server_key: string;
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
             };
             header?: never;
             path: {

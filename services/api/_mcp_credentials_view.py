@@ -196,6 +196,75 @@ def credential_workflows(conn, *, tenant_id: str, credential_id: str) -> list[st
         return [r["workflow_id"] for r in cur.fetchall()]
 
 
+def secret_fields(body: Any, *, need_server: bool) -> dict[str, Any]:
+    """Validate the PAT-carrying register/rotate body by hand (the route docstring says
+    why: FastAPI's 422 would echo the PAT). ``tenant`` (register only) is the optional
+    target tenant of an HO-shared worker instance (X1) — checked by the route."""
+    if not isinstance(body, dict):
+        raise input_problem("body", "Yêu cầu không hợp lệ.")
+    secret = body.get("secret")
+    if not isinstance(secret, str) or not secret.strip():
+        raise input_problem("secret", "Thiếu mã truy cập.")
+    raw_expiry = body.get("expires_at")
+    try:
+        expires_at = datetime.fromisoformat(str(raw_expiry).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise input_problem("expires_at", "Hạn dùng không hợp lệ.") from exc
+    out: dict[str, Any] = {"secret": secret, "expires_at": expires_at}
+    if need_server:
+        server_key = body.get("server_key")
+        if not isinstance(server_key, str) or not server_key.strip():
+            raise input_problem("server_key", "Chọn hệ thống cần kết nối.")
+        if body.get("consent_text_version") != CONSENT_TEXT_VERSION:
+            raise input_problem("consent_required",
+                                "Hãy đọc và đồng ý văn bản ủy quyền đang hiển thị.")
+        label, tenant = body.get("label") or "", body.get("tenant")
+        if tenant is not None and not isinstance(tenant, str):
+            raise input_problem("tenant", "Đơn vị không hợp lệ.")
+        out.update(server_key=server_key.strip(), tenant=tenant or None,
+                   label=label if isinstance(label, str) else "")
+    return out
+
+
+def bind_candidates(conn, wf: dict, servers: dict) -> list[dict]:
+    """The workflow owner's ACTIVE credentials in the workflow's tenant — the only ones
+    a binding may use (the run-time resolver joins credential and binding on tenant)."""
+    from ..runtime.tools.mcp_credentials import list_credentials
+
+    rows = list_credentials(conn, tenant_id=wf["tenant_id"], owner_sub=wf.get("owner"))
+    return [credential_out(r) for r in rows
+            if r["status"] == "active" and r["server_key"] in servers]
+
+
+def acting_tenant(conn, *, user: str, home: str, requested: str | None,
+                  can_admin: bool, worker_id: str | None = None) -> str:
+    """The tenant an owner-surface request acts in (X1, HO-shared workers).
+
+    No ``tenant`` (or the caller's own) ⇒ the home tenant, the ordinary path. Another
+    tenant ⇒ only for ``mcp.credential.admin``, or for the owner of an HO-shared worker
+    family acting on an instance of THAT family
+    (``mcp_credentials_shared.may_act_in_tenant``). Anything else is a 404 — it never
+    confirms that the tenant or the worker exists."""
+    from fastapi import HTTPException
+
+    from ..runtime.tools.mcp_credentials_shared import may_act_in_tenant
+    from ._admin_helpers import normalize_tenant_slug_or_problem
+
+    if not requested or requested == home:
+        return home
+    target = normalize_tenant_slug_or_problem(requested)
+    if can_admin or may_act_in_tenant(conn, owner_sub=user, home_tenant=home,
+                                      target_tenant=target, worker_id=worker_id):
+        return target
+    raise HTTPException(404, "not found")
+
+
+def acting_payload(home: str, target: str) -> str | None:
+    """``acting_tenant`` for the writers' audit rows: the caller's home tenant when the
+    write lands in another tenant, ``None`` (no extra field) on the ordinary path."""
+    return home if target != home else None
+
+
 def resync_after_binding(store, workflow_ids) -> None:
     """After a bind / bulk bind / unbind COMMIT: re-arm (or disarm) the workflows'
     triggers now, through the ONE arming path (``triggers.arming.resync_triggers`` —
@@ -212,12 +281,16 @@ __all__ = [
     "CONSENT_TEXT",
     "CONSENT_TEXT_VERSION",
     "credential_out",
+    "acting_payload",
+    "acting_tenant",
+    "bind_candidates",
     "credential_workflows",
     "input_problem",
     "iso",
     "owner_secret_servers",
     "refusal_problem",
     "resync_after_binding",
+    "secret_fields",
     "unavailable_problem",
     "worker_row",
     "worker_workflows",

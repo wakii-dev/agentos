@@ -8,6 +8,9 @@
  *
  * Chỉ chủ sở hữu / quản trị thấy (server trả 404 cho người khác ⇒ không hiện gì). Quy trình
  * không có bước nào cần kết nối cá nhân ⇒ không hiện gì.
+ *
+ * `tenant` (X1): bản ở đơn vị khác của một nhân viên số dùng chung HO — mở từ khối kết nối
+ * của nhân viên số; mọi lệnh gửi kèm đơn vị đó.
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -19,8 +22,8 @@ import {
   type McpCredential, type SkillUsage,
 } from "@/lib/mcpCredentialsApi";
 
-function UsageRow({ workflowId, usage, candidates }: {
-  workflowId: string; usage: SkillUsage; candidates: McpCredential[];
+function UsageRow({ workflowId, usage, candidates, tenant }: {
+  workflowId: string; usage: SkillUsage; candidates: McpCredential[]; tenant?: string;
 }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -28,14 +31,14 @@ function UsageRow({ workflowId, usage, candidates }: {
   const [choice, setChoice] = useState(usage.credential_id ?? options[0]?.id ?? "");
   const chip = usageStatusChip(usage.status);
   const label = usage.skill_id ?? usage.usage_id;
-  const panelId = `conn-${usage.usage_id}-${usage.server_key}`;
+  const panelId = `conn-${workflowId}-${usage.usage_id}-${usage.server_key}`;
   const done = () => qc.invalidateQueries({ queryKey: credentialKeys.all });
   const bind = useMutation({
-    mutationFn: () => mcpCredentialsApi.bind(workflowId, usage.usage_id, usage.server_key, choice),
+    mutationFn: () => mcpCredentialsApi.bind(workflowId, usage.usage_id, usage.server_key, choice, tenant),
     onSuccess: done,
   });
   const unbind = useMutation({
-    mutationFn: () => mcpCredentialsApi.unbind(workflowId, usage.usage_id, usage.server_key),
+    mutationFn: () => mcpCredentialsApi.unbind(workflowId, usage.usage_id, usage.server_key, tenant),
     onSuccess: done,
   });
   const error = bind.error ?? unbind.error;
@@ -79,10 +82,10 @@ function UsageRow({ workflowId, usage, candidates }: {
   );
 }
 
-export function WorkflowConnectionsPanel({ workflowId }: { workflowId: string }) {
+export function WorkflowConnectionsPanel({ workflowId, tenant }: { workflowId: string; tenant?: string }) {
   const q = useQuery({
-    queryKey: credentialKeys.workflow(workflowId),
-    queryFn: () => mcpCredentialsApi.workflow(workflowId),
+    queryKey: credentialKeys.workflow(workflowId, tenant),
+    queryFn: () => mcpCredentialsApi.workflow(workflowId, tenant),
     enabled: workflowId !== "",
     retry: false,
   });
@@ -102,7 +105,7 @@ export function WorkflowConnectionsPanel({ workflowId }: { workflowId: string })
       <ul>
         {data.usages.map((u) => (
           <UsageRow key={`${u.usage_id}-${u.server_key}-${u.credential_id ?? ""}`} workflowId={workflowId}
-            usage={u} candidates={data.candidates ?? []} />
+            usage={u} candidates={data.candidates ?? []} tenant={tenant} />
         ))}
       </ul>
     </Card>

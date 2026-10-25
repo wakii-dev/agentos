@@ -5,6 +5,10 @@
  * rules §5.6), gọi qua `call()` của `lib/http.ts`. Module riêng theo mẫu `mcpAdminApi`
  * (mỗi bề mặt một client) để `api.ts` không vượt ngân sách dòng.
  *
+ * Nhân viên số dùng chung HO (X1): mỗi đơn vị (chuỗi) có một bản của nhân viên số; chủ sở
+ * hữu quản kết nối của MỌI bản bằng tham số `tenant` (server chỉ cho chủ của đúng họ
+ * nhân viên số đó hoặc quản trị — người khác nhận 404). Bỏ `tenant` = đơn vị của mình.
+ *
  * Mã truy cập (PAT) chỉ ĐI VÀO (`register` / `rotate`); không response nào trả lại nó —
  * kiểu dữ liệu dưới đây cố ý không có field giá trị.
  */
@@ -42,6 +46,10 @@ export interface OwnerSecretServer {
 }
 
 export interface MyCredentials {
+  /** Đơn vị của danh sách này. */
+  tenant_id: string;
+  /** Các đơn vị bạn được quản kết nối: đơn vị của bạn trước, rồi đơn vị của các bản nhân viên số dùng chung bạn sở hữu. */
+  tenants: string[];
   items: McpCredential[];
   servers: OwnerSecretServer[];
   max_days: number;
@@ -55,6 +63,8 @@ export interface CredentialRegister {
   /** ISO 8601 có múi giờ. */
   expires_at: string;
   consent_text_version: string;
+  /** Đơn vị của một bản nhân viên số dùng chung; bỏ trống = đơn vị của bạn. */
+  tenant?: string;
 }
 
 export interface SkillUsage {
@@ -76,13 +86,24 @@ export interface WorkflowReadiness {
   owner_sub: string | null;
   ready: boolean;
   usages: SkillUsage[];
+  /** Chỉ có ở GET quy trình: đơn vị của quy trình. */
+  tenant_id?: string;
   /** Chỉ có ở GET quy trình: kết nối đang hiệu lực của chủ sở hữu. */
   candidates?: McpCredential[];
+}
+
+/** Một bản (theo đơn vị) của nhân viên số dùng chung HO. */
+export interface WorkerInstance {
+  worker_id: string;
+  tenant_id: string;
 }
 
 export interface WorkerReadiness {
   worker_id: string;
   worker_name: string | null;
+  tenant_id: string;
+  /** Mọi bản của nhân viên số dùng chung mà bạn quản (rỗng với nhân viên số thường). */
+  instances: WorkerInstance[];
   ready: boolean;
   workflows: WorkflowReadiness[];
   servers: OwnerSecretServer[];
@@ -113,6 +134,13 @@ export function endOfDayIso(date: string): string {
   return new Date(y, (m ?? 1) - 1, d ?? 1, 23, 59, 0).toISOString();
 }
 
+/** Đơn vị cần gửi kèm (`tenant`) khi danh sách đang xem là của đơn vị khác — bản nhân viên
+ * số dùng chung HO (X1); `undefined` với đơn vị của mình (đơn vị đầu của `tenants`). */
+export function foreignTenant(data: Pick<MyCredentials, "tenant_id" | "tenants">): string | undefined {
+  const home = data.tenants?.[0];
+  return home && data.tenant_id && data.tenant_id !== home ? data.tenant_id : undefined;
+}
+
 /** Câu lỗi cho người dùng: 404 của bề mặt này = không thuộc quyền của bạn. */
 export function connectionErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError && error.status === 404) {
@@ -122,39 +150,41 @@ export function connectionErrorMessage(error: unknown, fallback: string): string
 }
 
 const enc = encodeURIComponent;
+/** `?tenant=` chỉ khi có (bỏ trống = đơn vị của mình; `qs` bỏ giá trị rỗng). */
+const t = (tenant?: string) => qs({ tenant });
 
 export const mcpCredentialsApi = {
-  listMine(): Promise<MyCredentials> {
-    return call<MyCredentials>("/mcp/credentials");
+  listMine(tenant?: string): Promise<MyCredentials> {
+    return call<MyCredentials>(`/mcp/credentials${t(tenant)}`);
   },
   register(body: CredentialRegister): Promise<McpCredential> {
     return call<McpCredential>("/mcp/credentials", { method: "POST", body });
   },
-  rotate(id: string, body: { secret: string; expires_at: string }): Promise<McpCredential> {
-    return call<McpCredential>(`/mcp/credentials/${enc(id)}`, { method: "PUT", body });
+  rotate(id: string, body: { secret: string; expires_at: string }, tenant?: string): Promise<McpCredential> {
+    return call<McpCredential>(`/mcp/credentials/${enc(id)}${t(tenant)}`, { method: "PUT", body });
   },
-  revoke(id: string): Promise<RevokeResult> {
-    return call<RevokeResult>(`/mcp/credentials/${enc(id)}`, { method: "DELETE" });
+  revoke(id: string, tenant?: string): Promise<RevokeResult> {
+    return call<RevokeResult>(`/mcp/credentials/${enc(id)}${t(tenant)}`, { method: "DELETE" });
   },
-  workflow(workflowId: string): Promise<WorkflowReadiness> {
-    return call<WorkflowReadiness>(`/mcp/credentials/workflows/${enc(workflowId)}`);
+  workflow(workflowId: string, tenant?: string): Promise<WorkflowReadiness> {
+    return call<WorkflowReadiness>(`/mcp/credentials/workflows/${enc(workflowId)}${t(tenant)}`);
   },
-  bind(workflowId: string, usageId: string, serverKey: string, credentialId: string): Promise<WorkflowReadiness> {
-    return call<WorkflowReadiness>(`/mcp/credentials/workflows/${enc(workflowId)}/usages/${enc(usageId)}`, {
+  bind(workflowId: string, usageId: string, serverKey: string, credentialId: string, tenant?: string): Promise<WorkflowReadiness> {
+    return call<WorkflowReadiness>(`/mcp/credentials/workflows/${enc(workflowId)}/usages/${enc(usageId)}${t(tenant)}`, {
       method: "PUT", body: { server_key: serverKey, credential_id: credentialId },
     });
   },
-  unbind(workflowId: string, usageId: string, serverKey: string): Promise<WorkflowReadiness> {
+  unbind(workflowId: string, usageId: string, serverKey: string, tenant?: string): Promise<WorkflowReadiness> {
     return call<WorkflowReadiness>(
-      `/mcp/credentials/workflows/${enc(workflowId)}/usages/${enc(usageId)}${qs({ server_key: serverKey })}`,
+      `/mcp/credentials/workflows/${enc(workflowId)}/usages/${enc(usageId)}${qs({ server_key: serverKey, tenant })}`,
       { method: "DELETE" },
     );
   },
-  worker(workerId: string): Promise<WorkerReadiness> {
-    return call<WorkerReadiness>(`/mcp/credentials/workers/${enc(workerId)}`);
+  worker(workerId: string, tenant?: string): Promise<WorkerReadiness> {
+    return call<WorkerReadiness>(`/mcp/credentials/workers/${enc(workerId)}${t(tenant)}`);
   },
-  bindWorkerServer(workerId: string, serverKey: string, credentialId: string): Promise<WorkerReadiness> {
-    return call<WorkerReadiness>(`/mcp/credentials/workers/${enc(workerId)}/servers/${enc(serverKey)}`, {
+  bindWorkerServer(workerId: string, serverKey: string, credentialId: string, tenant?: string): Promise<WorkerReadiness> {
+    return call<WorkerReadiness>(`/mcp/credentials/workers/${enc(workerId)}/servers/${enc(serverKey)}${t(tenant)}`, {
       method: "PUT", body: { credential_id: credentialId },
     });
   },
@@ -171,8 +201,8 @@ export const mcpCredentialsApi = {
 /** Khoá TanStack Query dùng chung — mọi mutation invalidate cả nhánh `["mcp-credentials"]`. */
 export const credentialKeys = {
   all: ["mcp-credentials"] as const,
-  mine: ["mcp-credentials", "mine"] as const,
-  workflow: (id: string) => ["mcp-credentials", "workflow", id] as const,
-  worker: (id: string) => ["mcp-credentials", "worker", id] as const,
+  mine: (tenant = "") => ["mcp-credentials", "mine", tenant] as const,
+  workflow: (id: string, tenant = "") => ["mcp-credentials", "workflow", id, tenant] as const,
+  worker: (id: string, tenant = "") => ["mcp-credentials", "worker", id, tenant] as const,
   admin: (tenantId: string) => ["mcp-credentials", "admin", tenantId] as const,
 };

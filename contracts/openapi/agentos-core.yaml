@@ -3449,6 +3449,8 @@ paths:
       summary: My owner credentials, the servers that take one, and the consent text.
       description: Requires `mcp.credential.manage` (self-service, owner-scoped).
       tags: [mcp-credentials]
+      parameters:
+        - { $ref: '#/components/parameters/HoSharedTenant' }
       responses:
         '200':
           description: Metadata only — never the value.
@@ -3483,6 +3485,7 @@ paths:
   /mcp/credentials/{credential_id}:
     parameters:
       - { name: credential_id, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
     put:
       operationId: rotate_my_mcp_credential
       summary: Replace the token (same id, every binding keeps working).
@@ -3519,6 +3522,7 @@ paths:
   /mcp/credentials/workflows/{workflow_id}:
     parameters:
       - { name: workflow_id, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
     get:
       operationId: get_workflow_mcp_credential_readiness
       summary: Readiness of every owner-credential skill usage of a workflow.
@@ -3538,6 +3542,7 @@ paths:
     parameters:
       - { name: workflow_id, in: path, required: true, schema: { type: string } }
       - { name: usage_id, in: path, required: true, description: Step id of the usage., schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
     put:
       operationId: bind_mcp_credential_to_usage
       summary: Bind one owner credential to ONE skill usage.
@@ -3577,6 +3582,7 @@ paths:
   /mcp/credentials/workers/{worker_id}:
     parameters:
       - { name: worker_id, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
     get:
       operationId: get_worker_mcp_credential_readiness
       summary: Readiness of every workflow of a digital worker that uses owner credentials.
@@ -3594,6 +3600,7 @@ paths:
     parameters:
       - { name: worker_id, in: path, required: true, schema: { type: string } }
       - { name: server_key, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
     put:
       operationId: bind_mcp_credential_for_worker_server
       summary: Bind one credential to every usage of a server in the worker (one row per usage).
@@ -6576,6 +6583,15 @@ components:
         in the OS keychain.
 
   parameters:
+    HoSharedTenant:
+      name: tenant
+      in: query
+      required: false
+      description: |
+        Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+        the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+        other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+      schema: { type: string, maxLength: 63 }
     Cursor:
       name: cursor
       in: query
@@ -8987,8 +9003,13 @@ components:
       additionalProperties: false
     McpMyCredentials:
       type: object
-      required: [items, servers, max_days, consent]
+      required: [tenant_id, tenants, items, servers, max_days, consent]
       properties:
+        tenant_id: { type: string, description: The tenant listed (the `tenant` asked for, else home). }
+        tenants:
+          type: array
+          description: Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1).
+          items: { type: string }
         items: { type: array, items: { $ref: '#/components/schemas/McpCredential' } }
         servers: { type: array, items: { $ref: '#/components/schemas/McpOwnerSecretServer' } }
         max_days: { type: integer, minimum: 1 }
@@ -9009,6 +9030,10 @@ components:
         label: { type: string, maxLength: 120 }
         expires_at: { type: string, format: date-time }
         consent_text_version: { type: string }
+        tenant:
+          type: [string, 'null']
+          maxLength: 63
+          description: Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant.
     McpCredentialRotateRequest:
       type: object
       required: [secret, expires_at]
@@ -9046,6 +9071,7 @@ components:
         owner_sub: { type: [string, 'null'] }
         ready: { type: boolean }
         usages: { type: array, items: { $ref: '#/components/schemas/McpSkillUsage' } }
+        tenant_id: { type: string, description: Only on GET — the tenant of the workflow (X1). }
         candidates:
           type: array
           description: Only on GET — the owner's active credentials for the servers used.
@@ -9053,10 +9079,21 @@ components:
       additionalProperties: false
     McpWorkerReadiness:
       type: object
-      required: [worker_id, worker_name, ready, workflows, servers]
+      required: [worker_id, worker_name, tenant_id, instances, ready, workflows, servers]
       properties:
         worker_id: { type: string }
         worker_name: { type: [string, 'null'] }
+        tenant_id: { type: string }
+        instances:
+          type: array
+          description: Instances of the same HO-shared worker family the caller owns (all for an admin); `[]` for an ordinary worker (X1).
+          items:
+            type: object
+            required: [worker_id, tenant_id]
+            properties:
+              worker_id: { type: string }
+              tenant_id: { type: string }
+            additionalProperties: false
         ready: { type: boolean }
         workflows: { type: array, items: { $ref: '#/components/schemas/McpWorkflowReadiness' } }
         servers: { type: array, items: { $ref: '#/components/schemas/McpOwnerSecretServer' } }

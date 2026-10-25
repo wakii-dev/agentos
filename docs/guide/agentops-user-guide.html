@@ -399,6 +399,14 @@
   <li><b>Bind for the whole worker</b> — on a digital worker's profile, <b>Kết nối hệ thống</b> → <b>Gắn cho mọi bước</b> binds one connection to every step calling that system (still recorded step by step).</li>
 </ul>
 <div class="callout warn"><b>Note.</b> Each step has its own binding: the same skill used in two workflows (or two steps) is bound separately, never borrowed, and never falls back to the token of the person who asked for the run. A workflow with a missing connection <b>cannot be published or run</b>; its run page shows <b>Kết nối hệ thống: Thiếu kết nối</b>. Changing a worker's owner unbinds every step — the new owner binds their own connection.</div>
+<h4 id="s6b-connections-shared">Digital workers shared across chains (HO)</h4>
+<p>A digital worker shared by HO (e.g. HR) has <b>one instance per chain</b> (FPTShop, Long Châu…). Connections and bindings always belong to <b>exactly one chain</b>, so the owner manages each instance:</p>
+<ul class="steps">
+  <li><b>Pick the chain</b> — on <b>Kết nối của tôi</b> a <b>Đơn vị</b> (chain) picker appears when you own a shared worker; choose a chain to list, register, replace or revoke its connections.</li>
+  <li><b>Different systems per chain</b> (one Jira each): register a separate token in each chain. <b>Same system</b>: when registering, tick <b>Đăng ký cùng mã cho cả đơn vị …</b> (register the same token for the other chains) — it is stored, encrypted, in every chain.</li>
+  <li><b>Bind per chain</b> — on the worker profile, <b>Kết nối hệ thống</b> is split by <b>Đơn vị</b>: each chain has its own <b>Gắn cho mọi bước</b>; for an instance in another chain, <b>Gắn từng bước</b> next to a workflow binds or unbinds single steps.</li>
+</ul>
+<div class="callout role"><b>Who.</b> Only the <b>owner</b> of that very shared worker (or an admin with <code>mcp.credential.admin</code>) can act in another chain; anyone else — colleagues in the same chain included — sees nothing. The audit row is written in the chain that changed and records the actor's own chain.</div>
 
 <h2 id="s6c">Policy Q&amp;A &amp; knowledge base</h2>
 <p>Menu items <b>Hỏi đáp quy định</b> (Policy Q&amp;A, <code>/kb-chat</code>) and <b>Quản trị kho văn bản</b> (Knowledge base admin, <code>/kb-admin</code>). Labels are the on-screen Vietnamese labels with an English gloss.</p>

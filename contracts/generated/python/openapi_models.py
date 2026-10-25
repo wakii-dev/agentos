@@ -2579,6 +2579,14 @@ class McpMyCredentials(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
+    tenant_id: str
+    """
+    The tenant listed (the `tenant` asked for
+    """
+    tenants: list[str]
+    """
+    Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1).
+    """
     items: list[McpCredential]
     servers: list[McpOwnerSecretServer]
     max_days: Annotated[int, Field(ge=1)]
@@ -2591,6 +2599,10 @@ class McpCredentialRegisterRequest(BaseModel):
     label: Annotated[str | None, Field(max_length=120)] = None
     expires_at: AwareDatetime
     consent_text_version: str
+    tenant: Annotated[str | None, Field(max_length=63)] = None
+    """
+    Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant.
+    """
 
 
 class McpCredentialRotateRequest(BaseModel):
@@ -2638,10 +2650,22 @@ class McpWorkflowReadiness(BaseModel):
     owner_sub: str | None
     ready: bool
     usages: list[McpSkillUsage]
+    tenant_id: str | None = None
+    """
+    Only on GET — the tenant of the workflow (X1).
+    """
     candidates: list[McpCredential] | None = None
     """
     Only on GET — the owner's active credentials for the servers used.
     """
+
+
+class Instance(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    worker_id: str
+    tenant_id: str
 
 
 class McpWorkerReadiness(BaseModel):
@@ -2650,6 +2674,11 @@ class McpWorkerReadiness(BaseModel):
     )
     worker_id: str
     worker_name: str | None
+    tenant_id: str
+    instances: list[Instance]
+    """
+    Instances of the same HO-shared worker family the caller owns (all for an admin); `[]` for an ordinary worker (X1).
+    """
     ready: bool
     workflows: list[McpWorkflowReadiness]
     servers: list[McpOwnerSecretServer]

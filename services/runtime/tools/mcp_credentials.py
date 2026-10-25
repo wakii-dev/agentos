@@ -67,7 +67,13 @@ def _one(cur, sql: str, params: tuple) -> dict | None:
     return dict(row) if row is not None else None
 
 
-def _audit(cur, *, tenant_id: str, actor: str, event_type: str, payload: dict) -> None:
+def _audit(cur, *, tenant_id: str, actor: str, event_type: str, payload: dict,
+           acting_tenant: str | None = None) -> None:
+    """``acting_tenant`` = the actor's home tenant when the write lands in ANOTHER tenant
+    (X1: the owner of an HO-shared worker family, or an admin) — ``None`` on the
+    ordinary path, so the row then carries no extra field."""
+    if acting_tenant:
+        payload = {**payload, "acting_tenant": acting_tenant}
     cur.execute(
         "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at, "
         "tenant_id) VALUES (NULL, %s, %s, %s::jsonb, NOW(), %s)",
@@ -104,7 +110,7 @@ def _require_actor(actor: str, owner_sub: str, *, is_admin: bool) -> None:
 def register_credential(
     conn, vault: Any, *, tenant_id: str, owner_sub: str, server_key: str, secret: str,
     expires_at: datetime, consent_text_version: str, actor: str, label: str = "",
-    is_admin: bool = False,
+    is_admin: bool = False, acting_tenant: str | None = None,
 ) -> dict[str, Any]:
     """Store a new owner credential; returns its METADATA (never the value)."""
     _require_actor(actor, owner_sub, is_admin=is_admin)
@@ -133,7 +139,8 @@ def register_credential(
         _audit(cur, tenant_id=tenant_id, actor=actor, event_type="mcp.credential.registered",
                payload={"credential_id": cred_id, "owner_sub": owner_sub,
                         "server": server_key, "expires_at": expires_at.isoformat(),
-                        "consent_text_version": consent_text_version.strip()})
+                        "consent_text_version": consent_text_version.strip()},
+               acting_tenant=acting_tenant)
     conn.commit()
     return get_credential(conn, tenant_id=tenant_id, credential_id=cred_id)
 
@@ -171,6 +178,7 @@ def _owned_live(cur, *, tenant_id: str, credential_id: str) -> dict:
 def rotate_credential(
     conn, vault: Any, *, tenant_id: str, credential_id: str, secret: str,
     expires_at: datetime, actor: str, is_admin: bool = False,
+    acting_tenant: str | None = None,
 ) -> dict[str, Any]:
     """Replace the value (same id ⇒ every binding keeps working). Not for a revoked row."""
     value, expires_at = _check_secret(secret), _check_expiry(expires_at)
@@ -187,14 +195,15 @@ def rotate_credential(
             "rotation_reminded_at = NULL, updated_at = NOW() WHERE tenant_id = %s AND id = %s",
             (expires_at, tenant_id, credential_id))
         _audit(cur, tenant_id=tenant_id, actor=actor, event_type="mcp.credential.rotated",
-               payload={"credential_id": credential_id, "expires_at": expires_at.isoformat()})
+               payload={"credential_id": credential_id, "expires_at": expires_at.isoformat()},
+               acting_tenant=acting_tenant)
     conn.commit()
     return get_credential(conn, tenant_id=tenant_id, credential_id=credential_id)
 
 
 def revoke_credential(
     conn, vault: Any, *, tenant_id: str, credential_id: str, actor: str,
-    is_admin: bool = False,
+    is_admin: bool = False, acting_tenant: str | None = None,
 ) -> int:
     """Revoke the credential AND every binding that uses it; returns bindings revoked."""
     with conn.cursor() as cur:
@@ -211,7 +220,8 @@ def revoke_credential(
             (actor, tenant_id, credential_id))
         unbound = cur.rowcount
         _audit(cur, tenant_id=tenant_id, actor=actor, event_type="mcp.credential.revoked",
-               payload={"credential_id": credential_id, "bindings_revoked": unbound})
+               payload={"credential_id": credential_id, "bindings_revoked": unbound},
+               acting_tenant=acting_tenant)
     conn.commit()
     vault.revoke(row["vault_ref"], actor=actor, tenant_id=tenant_id)
     return unbound
@@ -234,6 +244,7 @@ def bind_credential(
     conn, vault: Any, *, tenant_id: str, workflow_id: str, usage_id: str, server_key: str,
     credential_id: str, actor: str, is_admin: bool = False,
     skill_version: str | None = None, _commit: bool = True,
+    acting_tenant: str | None = None,
 ) -> dict[str, Any]:
     """Bind one owner credential to ONE skill usage (replaces that usage's binding)."""
     with conn.cursor() as cur:
@@ -268,7 +279,8 @@ def bind_credential(
         _audit(cur, tenant_id=tenant_id, actor=actor, event_type="mcp.credential.bound",
                payload={"credential_id": credential_id, "workflow_id": workflow_id,
                         "usage_id": usage_id, "server": server_key,
-                        "skill_id": usage.get("skill_id")})
+                        "skill_id": usage.get("skill_id")},
+               acting_tenant=acting_tenant)
     # The vault's service read requires the worker to be bound to the key.
     vault.bind_worker(cred["vault_ref"], wf["worker_id"], bound_by=actor)
     if _commit:
@@ -280,6 +292,7 @@ def bind_credential(
 def bind_credential_for_server(
     conn, vault: Any, *, tenant_id: str, worker_id: str, server_key: str,
     credential_id: str, actor: str, is_admin: bool = False,
+    acting_tenant: str | None = None,
 ) -> list[dict[str, Any]]:
     """Owner bulk action: bind to every usage of ``server_key`` in every workflow of the
     worker — still ONE row per usage (R-7, review Pass 1 P2). All-or-nothing."""
@@ -297,7 +310,7 @@ def bind_credential_for_server(
                             conn, vault, tenant_id=tenant_id, workflow_id=wf_id,
                             usage_id=usage["usage_id"], server_key=server_key,
                             credential_id=credential_id, actor=actor, is_admin=is_admin,
-                            _commit=False))
+                            _commit=False, acting_tenant=acting_tenant))
         except Exception:  # guardrail-ignore: rollback then re-raise (no swallow)
             conn.rollback()
             raise
@@ -306,7 +319,8 @@ def bind_credential_for_server(
 
 
 def unbind_credential(conn, *, tenant_id: str, workflow_id: str, usage_id: str,
-                      server_key: str, actor: str, is_admin: bool = False) -> bool:
+                      server_key: str, actor: str, is_admin: bool = False,
+                      acting_tenant: str | None = None) -> bool:
     """Soft-delete one usage's binding. ``False`` when nothing active matched."""
     with conn.cursor() as cur:
         wf = _workflow(cur, tenant_id=tenant_id, workflow_id=workflow_id)
@@ -320,7 +334,8 @@ def unbind_credential(conn, *, tenant_id: str, workflow_id: str, usage_id: str,
         if changed:
             _audit(cur, tenant_id=tenant_id, actor=actor, event_type="mcp.credential.unbound",
                    payload={"workflow_id": workflow_id, "usage_id": usage_id,
-                            "server": server_key})
+                            "server": server_key},
+               acting_tenant=acting_tenant)
     conn.commit()
     return changed
 
