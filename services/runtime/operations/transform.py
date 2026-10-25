@@ -223,7 +223,8 @@ def _select(df: pd.DataFrame, rule: dict) -> pd.DataFrame:
             )
         sources.append(src)
         names.append(str(name))
-    missing = [c for c in sources if c not in df.columns]
+    nested = {c: _nested_source(df, c) for c in sources if c not in df.columns}
+    missing = [c for c, head in nested.items() if head is None]
     if missing:
         raise OperationError(
             f"select columns absent: {missing}; available: {list(df.columns)}", kind="transform"
@@ -231,9 +232,41 @@ def _select(df: pd.DataFrame, rule: dict) -> pd.DataFrame:
     dupes = sorted({n for n in names if names.count(n) > 1})
     if dupes:
         raise OperationError(f"select produces duplicate column name(s) {dupes}", kind="transform")
-    out = df.loc[:, sources].copy()
-    out.columns = names
+    out = pd.DataFrame({name: (_nested_values(df, src, nested[src]) if src in nested
+                               else df[src]) for src, name in zip(sources, names)},
+                       index=df.index)
     return derive_lineage(df, out)
+
+
+def _nested_source(df: pd.DataFrame, source: str) -> str | None:
+    """S2c: the column a DOTTED select source starts with (``bhxh.insurance_no`` → the
+    object column ``bhxh``; longest column-name prefix wins), else ``None``."""
+    parts = source.split(".")
+    for cut in range(len(parts) - 1, 0, -1):
+        head = ".".join(parts[:cut])
+        if head in df.columns:
+            return head
+    return None
+
+
+def _nested_values(df: pd.DataFrame, source: str, head: str) -> pd.Series:
+    """The field at ``source``'s path inside each row's object in column ``head`` (the ONE
+    ref path walk, ``refs.walk_path``). An empty cell or an absent field is empty (an
+    OPTIONAL nested field); a non-object cell fails loud — never a silent ``None``."""
+    from services.runtime.refs import walk_path
+
+    rest = source[len(head) + 1:].split(".")
+    out = []
+    for i, cell in enumerate(df[head].tolist()):
+        if cell is None or (isinstance(cell, float) and cell != cell):
+            out.append(None)
+            continue
+        if not isinstance(cell, dict):
+            raise OperationError(
+                f"select {source!r}: row {i} column {head!r} is a {type(cell).__name__}, "
+                "not an object — cannot read a nested field", kind="transform")
+        out.append(walk_path(cell, rest))
+    return pd.Series(out, index=df.index, dtype=object)  # values as read (no int→float)
 
 
 def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:

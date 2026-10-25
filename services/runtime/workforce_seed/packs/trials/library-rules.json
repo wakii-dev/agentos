@@ -368,6 +368,139 @@
           "match": "operations/0/params/checks/0"
         }
       ]
+    },
+    {
+      "skill_id": "row_rule_check",
+      "version": "1.1.0",
+      "params": {
+        "checks": [
+          {
+            "id": "thieu_ma_nv",
+            "conditions": [
+              {
+                "column": "employee_id",
+                "op": "==",
+                "value": ""
+              }
+            ],
+            "reason": "Thiếu mã nhân viên",
+            "severity": "error"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-1",
+            "employee_id": "NV-MOCK-0001",
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 500000
+          },
+          {
+            "line": "D-2",
+            "employee_id": null,
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 300000
+          },
+          {
+            "line": "D-3",
+            "employee_id": "NV-MOCK-0003",
+            "period": "2026-10",
+            "item": "thuong",
+            "amount": -100000
+          },
+          {
+            "line": "D-4",
+            "employee_id": "NV-MOCK-0001",
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 500000
+          },
+          {
+            "line": "D-5",
+            "employee_id": "NV-MOCK-0005",
+            "period": "2026-10",
+            "item": "thuong",
+            "amount": 200000
+          },
+          {
+            "line": "D-6",
+            "employee_id": "NV-MOCK-0006",
+            "period": "2026-10",
+            "item": "khac",
+            "amount": 100000
+          }
+        ],
+        "rules": [
+          {
+            "check_id": "so_tien_am",
+            "column": "amount",
+            "op": "<",
+            "value": "0",
+            "ci": null,
+            "reason": "Số tiền điều chỉnh âm",
+            "severity": "error"
+          },
+          {
+            "check_id": "khoan_muc_sai",
+            "column": "item",
+            "op": "!=",
+            "value": "phu_cap",
+            "ci": false,
+            "reason": "Khoản mục không có trong danh mục",
+            "severity": "error"
+          },
+          {
+            "check_id": "khoan_muc_sai",
+            "column": "item",
+            "op": "!=",
+            "value": "thuong",
+            "ci": false,
+            "reason": "Khoản mục không có trong danh mục",
+            "severity": "error"
+          }
+        ]
+      },
+      "expect": {
+        "exceptions": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv",
+            "reason": "Thiếu mã nhân viên"
+          },
+          {
+            "line": "D-3",
+            "check_id": "so_tien_am",
+            "reason": "Số tiền điều chỉnh âm"
+          },
+          {
+            "line": "D-6",
+            "check_id": "khoan_muc_sai",
+            "reason": "Khoản mục không có trong danh mục"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "checks": "not-a-list"
+          },
+          "match": "operations/0/params/checks"
+        },
+        {
+          "params": {
+            "checks": [
+              {
+                "id": "x",
+                "predicate": "col['amount'] < 0"
+              }
+            ]
+          },
+          "match": "operations/0/params/checks/0"
+        }
+      ]
     }
   ]
 }

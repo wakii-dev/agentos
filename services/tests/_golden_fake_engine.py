@@ -152,11 +152,13 @@ class GoldenMocks:
             return {"server": server, **state.stats()}
         raise ValueError(f"unknown mock control {url}")
 
-    def run(self, server: str, tool: str, arguments: dict, *, key: str | None) -> dict:
+    def run(self, server: str, tool: str, arguments: dict, *, key: str | None,
+            tenant: str | None = None) -> dict:
+        """``tenant`` = the ``X-AgentOS-Tenant`` the hub sends (renders tenant-scoped refs)."""
         from tools.mcp_mock import run_call
 
         return run_call(self.state(server), server, tool, arguments,
-                        idempotency_key=key).output
+                        idempotency_key=key, tenant=tenant).output
 
     def rogue_write(self, qualified: str) -> None:
         """A side effect the engine must never cause — for gate red-on-change tests."""
@@ -173,8 +175,11 @@ class GoldenEngine:
 
     def __init__(self, workflows: dict[str, Compiled], mocks: GoldenMocks, *,
                  tenant: str | None = None, bindings: Bindings | None = None,
-                 model: Model | None = None, write_before_approval: str | None = None):
+                 model: Model | None = None, write_before_approval: str | None = None,
+                 extra: dict | None = None):
         self.workflows, self.mocks, self.tenant = workflows, mocks, tenant
+        #: interpreter ``extra`` a worker test supplies as DATA (e.g. ``template_files``)
+        self.extra = {"tenant_id": tenant, **(extra or {})} if tenant else dict(extra or {})
         self.bindings, self.model = bindings or {}, model
         self.write_before_approval = write_before_approval
         self.roles = realm_roles()
@@ -312,7 +317,8 @@ class GoldenEngine:
             args = _resolve_value(inputs.get("arguments") or {}, vars_, fail_loud=True)
             write = inputs.get("compiled_effects") == "write"
             return self.mocks.run(inputs["server"], inputs["tool"], args,
-                                  key=f"{run['run_id']}:{step['id']}" if write else None)
+                                  key=f"{run['run_id']}:{step['id']}" if write else None,
+                                  tenant=self.tenant)
         if step.get("activity") == "notify_send":
             self.notified.append({"run_id": run["run_id"], "step_id": step["id"],
                                   **(step.get("config") or {})})
@@ -327,12 +333,12 @@ class GoldenEngine:
         wiring = self.bindings.get(state["compiled"].canonical, {}).get(step["id"])
         if wiring is not None:
             return _interpret(spec, {n: src(vars_) for n, src in wiring.items()},
-                              run["run_id"], step["id"])
+                              run["run_id"], step["id"], self.extra)
         kinds = {op.get("kind") for op in spec.get("operations") or []}
         if isinstance(step.get("inputs"), dict) and step["inputs"] and not kinds & MODEL_KINDS:
             # the pack's own data-flow bindings (S1c-data) on the REAL interpreter
             return _interpret(spec, _resolve_value(step["inputs"], vars_, fail_loud=True),
-                              run["run_id"], step["id"])
+                              run["run_id"], step["id"], self.extra)
         if self.model is None:
             raise AssertionError(f"step {step['id']!r}: no offline double "
                                  f"({sorted(op['kind'] for op in spec['operations'])})")
@@ -348,7 +354,8 @@ def _record(run: dict, sid: str, status: str, outputs: Any) -> None:
     run["steps"].append({"step_id": sid, "status": status, "outputs": outputs})
 
 
-def _interpret(spec: dict, data: dict[str, Any], run_id: str, step_id: str) -> dict:
+def _interpret(spec: dict, data: dict[str, Any], run_id: str, step_id: str,
+               extra: dict | None = None) -> dict:
     import pandas as pd
 
     from services.runtime.specs.interpreter import Interpreter
@@ -356,7 +363,8 @@ def _interpret(spec: dict, data: dict[str, Any], run_id: str, step_id: str) -> d
 
     frames = {k: pd.DataFrame(v) if isinstance(v, list) else v for k, v in data.items()}
     coro = Interpreter().run_skill_spec(spec, frames,
-                                        extra={"run_id": run_id, "step_id": step_id})
+                                        extra={**(extra or {}), "run_id": run_id,
+                                               "step_id": step_id})
     # the fake HTTP handler runs inside the runner's event loop → own loop in a thread
     with ThreadPoolExecutor(max_workers=1) as pool:
         result = pool.submit(asyncio.run, coro).result()

@@ -14,7 +14,11 @@
     "handback (G-f): a row whose text matches marker hands back to that workflow (definition, suffix). dispatch (G-g): a handoff with no named target routes through table <team>_<table> (use-case code → workflow id, generated from the ticket-started use-case workflows) via route_definition.",
     "compare.after_read_rows (S2a): a row of these types OUTSIDE the leading read phase (it checks the workflow's own data against one system) gets the comparison part right after its mapped MCP read.",
     "materialise (S2b): an MCP READ whose definition outputs a name in <kind>.refs (an object-store ref) followed by a data part with a `table` / `document` input gets <kind>.definition in between: its `input` bound to the ref (a ref in wrapped_refs is wrapped as [{ref}]), the consumer's single input of that kind (or consumer_inputs[definition]) bound to its `output`.",
-    "continuity (S2b): a row of row_types whose step condition (templates[].conditions) carries a condition_words phrase gets `definition` right after its table source, `input` bound to that source."
+    "continuity (S2b): a row of row_types whose step condition (templates[].conditions) carries a condition_words phrase gets `definition` right after its table source, `input` bound to that source.",
+    "report_fold (S2-H4): a part on a report_definitions definition whose workflow already produced >= 2 finding tables (an earlier step output named in finding_outputs) gets N-1 `definition` (table union) parts before it folding them in step order; the report's `report_input` is bound to the fold — one result file lists every finding.",
+    "report_fold.finding_filter (S2c): a fold source that is a whole comparison (sources: its output name) first goes through `definition` (rule check — the author's checks name the finding buckets), its `input` bound to the comparison, the fold reads its `output` — the result file holds findings only.",
+    "code_map (S2c): a comparison row of row_types whose step condition carries a condition_words phrase ('sai loại') gets `definition` (table lookup) right before its comparison — a document label → the system's code through an authored pack table; unmapped ⇒ marked for a person.",
+    "notify_audiences (S2c): a notify row whose text names a token (word, case-insensitive) also gets the mapped tool key — the audience is messaged directly; the platform notify step (run owner) stays."
   ],
   "templates": [
     {
@@ -350,5 +354,42 @@
       "đứt quãng",
       "xuyên suốt"
     ]
+  },
+  "report_fold": {
+    "report_definitions": [
+      "table_report_file",
+      "template_report_fill"
+    ],
+    "finding_outputs": [
+      "exceptions",
+      "duplicates",
+      "reconciled"
+    ],
+    "definition": "table_union",
+    "suffix": "fold",
+    "output": "rows",
+    "report_input": "rows",
+    "finding_filter": {
+      "definition": "row_rule_check",
+      "suffix": "findings",
+      "sources": [
+        "reconciled"
+      ],
+      "input": "rows",
+      "output": "exceptions"
+    }
+  },
+  "code_map": {
+    "definition": "table_lookup",
+    "suffix": "code_map",
+    "row_types": [
+      "reconcile"
+    ],
+    "condition_words": [
+      "sai loại"
+    ]
+  },
+  "notify_audiences": {
+    "CBNV": "mcp:long-chill.send_employee_message"
   }
 }

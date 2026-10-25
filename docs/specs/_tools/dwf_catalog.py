@@ -207,7 +207,7 @@ SERVERS += [
         ("manager_of", R, "L1", "employee_id", "manager_username"),
     ]),
     ("ssc", "SSC (ticket HR)", "cả hai (HR = HO dùng chung)", "user; client_credentials chỉ đọc cho trigger", [
-        ("search_tickets", R, "L0", "category: bhxh|resignation|recruitment, status?, updated_since", "tickets[{id, category, status, requester, employee_id?, created_at, sla_due}]"),
+        ("search_tickets", R, "L0", "category: bhxh|resignation|recruitment, company_code? (lọc phạm vi tenant — pack HO dùng chung BẮT BUỘC gắn ${tenant.*}), status?, updated_since", "tickets[{id, category, company_code?, status, requester, employee_id?, created_at, sla_due}]"),
         ("get_ticket", R, "L0 (PII)", "ticket_id", "fields{}, attachments[{ref, mime}]"),
         ("add_ticket_comment", W, "L3", "ticket_id, body", "comment_id"),
         ("ticket_create", W, "L3", "type, start_date, days, requester, reason", "ticket_id, status, url"),

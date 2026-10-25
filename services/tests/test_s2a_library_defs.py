@@ -179,11 +179,15 @@ def test_the_hr_pilot_workflows_need_no_new_definition():
     assert seen == {"WF-HR-02", "WF-HR-08", "WF-HR-12"} and new == []
     assert kinds["WF-HR-02"] == ["uploaded_table_intake", "row_rule_check", "row_duplicate_flag",
                                  "mcp_payroll_list_payroll_rows", "ref_table_read",
-                                 "keyed_reconcile", "table_report_file", "approval"]  # + S2b
+                                 "keyed_reconcile", "row_rule_check",  # S2c findings only
+                                 "table_union", "table_union",  # S2-H4
+                                 "table_report_file", "approval"]  # + S2b
     assert kinds["WF-HR-08"] == ["mcp_ssc_search_tickets", "mcp_ssc_get_ticket",
                                  "document_text_extract", "document_ocr_fields",  # + S2b
                                  "mcp_inside_list_leave_records", "interval_continuity",
-                                 "keyed_reconcile", "table_report_file", "approval", "activity",
+                                 "table_lookup", "keyed_reconcile",  # S2c code map
+                                 "table_report_file", "approval", "activity",
+                                 "mcp_long_chill_send_employee_message",  # S2c CBNV message
                                  "template_report_fill", "approval"]
     assert kinds["WF-HR-12"] == ["mcp_inside_list_employee_changes", "template_columns_select",
                                  "row_rule_check", "approval"]
@@ -197,7 +201,10 @@ def test_the_bhxh_submission_stays_a_person_step():
     wf08 = next(w for w in doc["workflows"] if w["id"] == "wf_hr_08")
     last = wf08["definition"]["steps"][-1]
     assert last["type"] == "approval" and last["depends_on"] == ["s07_report"]
-    assert all(s["allow_tools"] and s["delegation_level"] == "L0" for s in doc["mcp_servers"])
+    # reads only, except the L2 message to the employee (S2c) — nothing submitted anywhere
+    assert all(s["allow_tools"] and s["delegation_level"] == "L0" for s in doc["mcp_servers"]
+               if s["server_key"] != "long-chill")
+    assert {s["server_key"]: s["delegation_level"] for s in doc["mcp_servers"]}["long-chill"] == "L2"
 
 
 # ── install → maintainer CLI trial → mark_tested → publish, both tenants (PG) ──
@@ -235,10 +242,16 @@ def test_s2a_definitions_are_trialled_and_published_in_both_tenants(db):
     assert {r["status"] for r in _rows(db)} == {"tested"}
     for pack_id in S2A_DEFS:
         seed_worker_pack(db, pack_id, maintainer_sub=MAINTAINER)
-    rows = _rows(db)
+    # S2-H4: row_rule_check@1.1.0 (optional rule-table input) is the current version; the
+    # S2a 1.0.0 rows are pinned unchanged.
+    later = {r["id"] for r in _rows(db) if r["version"] != "1.0.0"}
+    assert later == {library_row_id("row_rule_check", t) for t in TENANTS}
+    rows = [r for r in _rows(db) if r["version"] == "1.0.0"]
     assert len(rows) == len(S2A_IDS) * len(TENANTS)
-    assert {(r["status"], r["visibility"], r["owner_sub"], r["version"], r["current"])
+    assert {(r["status"], r["visibility"], r["owner_sub"], r["version"],
+             "1.0.0" if r["id"] in later else r["current"])
             for r in rows} == {("published", "ho", MAINTAINER, "1.0.0", "1.0.0")}
+    assert {r["current"] for r in _rows(db) if r["id"] in later} == {"1.1.0"}
     by_id: dict[str, set] = {}
     for r in rows:
         by_id.setdefault(r["id"].rsplit(".", 1)[0], set()).add(r["definition_hash"])

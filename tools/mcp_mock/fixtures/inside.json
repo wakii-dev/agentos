@@ -2,6 +2,7 @@
   "server_key": "inside",
   "display_name": "Inside (mock)",
   "_comment": "SYNTHETIC. Stands in for the company Inside HR system until the real SSO/MCP metadata lands (OQ-41/B-b). This file is the SINGLE source of the tool contract: the mock serves list_tools from it AND the seed writes the same schemas into mcp_server_tools, so test_mcp_mock_contract.py can deep-equal the two and a drift is impossible to ship.",
+  "_comment_bhxh": "list_employee_changes override 2026-09 and list_leave_records overrides NV-MOCK-0101..0104 serve the H6 BHXH goldens (factory S2) — synthetic: tăng / giảm / thai sản with two incomplete lines; continuous, broken, absent and maternity leave.",
   "_comment_onboarding": "new_hires + onboarding_update serve the mcp_onboarding E2E lane (spec mcp-enablement T-8). They are NOT in the leave pack: the tenant catalog gets them from the gateway refresh (R-2), so test_mcp_mock_contract.py checks pack ⊆ mock. All names are obviously synthetic.",
   "tools": [
     {
@@ -356,8 +357,10 @@
           ]
         }
       },
-      "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_by_argument": "period",
+      "fixture_overrides": {
+        "2026-09": {"items": [{"employee_id": "NV-MOCK-0201", "full_name": "Nhân Viên Mẫu Hai Lẻ Một", "position": "Chuyên viên", "department": "Phòng Mẫu", "change_type": "new_hire", "effective_date": "2026-09-01", "contract_end_date": "2027-08-31", "bhxh": {"insurance_no": "BHXH-MOCK-0201", "salary_basis": 8000000, "reason": "Tăng mới"}}, {"employee_id": "NV-MOCK-0202", "full_name": "Nhân Viên Mẫu Hai Lẻ Hai", "position": "Nhân viên", "department": "Phòng Mẫu", "change_type": "new_hire", "effective_date": "2026-09-15", "bhxh": {"insurance_no": "BHXH-MOCK-0202", "salary_basis": 7000000, "reason": "Tăng mới"}}, {"employee_id": "NV-MOCK-0203", "full_name": "Nhân Viên Mẫu Hai Lẻ Ba", "position": "Chuyên viên", "department": "Phòng Mẫu", "change_type": "resignation", "effective_date": "2026-09-30", "bhxh": {"insurance_no": "BHXH-MOCK-0203", "salary_basis": 9000000, "reason": "Nghỉ việc"}}, {"employee_id": "NV-MOCK-0204", "full_name": "", "position": "Nhân viên", "department": "Phòng Mẫu", "change_type": "maternity", "effective_date": "2026-09-10", "bhxh": {"insurance_no": "BHXH-MOCK-0204", "salary_basis": 7500000, "reason": "Thai sản"}}]}
+      }
     },
     {
       "name": "list_leave_records",
@@ -440,8 +443,14 @@
           ]
         }
       },
-      "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_by_argument": "employee_id",
+      "fixture_overrides": {
+        "NV-MOCK-0101": {"leaves": [{"type": "sick", "from": "2026-10-05", "to": "2026-10-09"}]},
+        "NV-MOCK-0102": {"leaves": [{"type": "sick", "from": "2026-10-05", "to": "2026-10-06"}, {"type": "sick", "from": "2026-10-08", "to": "2026-10-09"}]},
+        "NV-MOCK-0103": {"leaves": []},
+        "NV-MOCK-0104": {"leaves": [{"type": "maternity", "from": "2026-09-01", "to": "2027-02-28"}]},
+        "NV-MOCK-0106": {"leaves": [{"type": "sick", "from": "2026-10-14", "to": "2026-10-16"}]}
+      }
     },
     {
       "name": "get_dependents",

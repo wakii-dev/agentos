@@ -258,6 +258,11 @@
           "type": "string",
           "enum": ["conditions"],
           "description": "'conditions' = every check is structured conditions[] (no free predicate), so emptiness is judged by the ONE empty-cell rule (null / blank / missing value alike). A rule-table definition pins it; omit to allow predicates."
+        },
+        "checks_table": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Name of a TABLE input holding rule rows {check_id, column, op, value, ci, reason, severity} (operations/_rule_rows.py): rows sharing a check_id are one check (conditions AND-ed); folded checks are added to `checks`. Partition (emit) only. A rule catalogue then changes as data (a pack table), not code."
         }
       },
       "if": { "required": ["check_form"] },

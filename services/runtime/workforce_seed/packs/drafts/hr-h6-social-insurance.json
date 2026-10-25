@@ -29,6 +29,15 @@
     },
     {
       "allow_tools": [
+        "send_employee_message"
+      ],
+      "delegation_level": "L2",
+      "display_name": "Long Chill (app CBNV Long Châu)",
+      "server_key": "long-chill",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "get_ticket",
         "search_tickets"
       ],
@@ -70,7 +79,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_ssc_search_tickets",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#1.1",
             "title": "Lấy ticket chế độ BHXH + chứng từ (1.1)",
@@ -172,7 +181,24 @@
             "depends_on": [
               "s03b_continuity"
             ],
-            "id": "s03c_compare",
+            "id": "s03c_code_map",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#3.3",
+            "title": "Đối chiếu chứng từ với dữ liệu nghỉ Inside (3.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_code_map"
+            ],
+            "id": "s03d_compare",
             "params": {
               "compare_fields": "TODO_AUTHOR",
               "keys": "TODO_AUTHOR",
@@ -182,13 +208,13 @@
               "skill_id": "keyed_reconcile",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#3.3",
-            "title": "Đối chiếu chứng từ với dữ liệu nghỉ Inside (3.3)",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#3.4",
+            "title": "Đối chiếu chứng từ với dữ liệu nghỉ Inside (3.4)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03c_compare"
+              "s03d_compare"
             ],
             "id": "s04_report",
             "params": {
@@ -228,15 +254,32 @@
             "depends_on": [
               "s05_approval"
             ],
-            "id": "s06_notify",
+            "id": "s06a_notify",
             "inputs": {},
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#6",
-            "title": "Nhắn CBNV tình trạng ticket",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#6.1",
+            "title": "Nhắn CBNV tình trạng ticket (6.1)",
             "type": "activity"
           },
           {
             "depends_on": [
-              "s06_notify"
+              "s06a_notify"
+            ],
+            "id": "s06b_send_employee_message",
+            "params": {
+              "employee_id": "TODO_AUTHOR",
+              "text": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_long_chill_send_employee_message",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-08#6.2",
+            "title": "Nhắn CBNV tình trạng ticket (6.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_send_employee_message"
             ],
             "id": "s07_report",
             "params": {
@@ -331,7 +374,7 @@
             },
             "skill_ref": {
               "skill_id": "row_rule_check",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-12#3",
             "title": "Kiểm tra trường bắt buộc template BHXH",

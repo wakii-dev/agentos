@@ -130,6 +130,10 @@ def _validate_document(pack: dict, source: str) -> None:
     except (pack_v2.PackShapeError, LibraryError) as exc:
         raise PackValidationError(f"pack {source}: {exc}") from exc
     _validate_worker_name(pack, source)
+    try:  # S2c: a shared tool's tenant-scope input is bound per tenant
+        pack_checks.check_tenant_scoped_triggers(pack, workflows, _tool_index(pack))
+    except ValueError as exc:
+        raise PackValidationError(f"pack {source}: {exc}") from exc
     pack_tables.assert_tables(pack, f"pack {source}", PackValidationError)  # S1c-data
     for workflow in workflows:
         _validate_workflow(pack, workflow)

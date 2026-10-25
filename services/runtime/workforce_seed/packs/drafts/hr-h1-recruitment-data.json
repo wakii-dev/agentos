@@ -388,7 +388,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_ssc_search_tickets",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#1",
             "title": "Lấy ticket nghỉ việc + tuyển dụng",
@@ -421,7 +421,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_ssc_search_tickets",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#3",
             "title": "Theo dõi SLA ticket tuyển dụng",

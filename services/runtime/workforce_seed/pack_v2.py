@@ -15,6 +15,7 @@ No DB, no I/O. Knows no use case (rules §3.2): it reads keys, never values.
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
 
 from ..intent.labels import is_valid_label
@@ -126,6 +127,26 @@ def _check_triggers(wf_id: str, triggers: Any) -> None:
         if kind == "schedule" and len(str(trigger.get("cron") or "").split()) != 5:
             raise PackShapeError(f"workflow {wf_id!r}: a schedule trigger needs a 5-field "
                                  "'cron'")
+        if kind == "schedule":
+            _check_schedule_inputs(wf_id, trigger.get("inputs"))
+
+
+def _check_schedule_inputs(wf_id: str, inputs: Any) -> None:
+    """A relative-date input of a schedule (``relative_date``, resolved at each firing)
+    parses and names a format the resolver renders — an unknown one would silently
+    fall back to an ISO day at fire time (S2c: ``yyyy-MM`` periods)."""
+    from ..relative_date import is_known_format, is_relative_descriptor, resolve_relative
+
+    for name, value in (inputs or {}).items() if isinstance(inputs, dict) else ():
+        if not is_relative_descriptor(value):
+            continue
+        try:
+            resolve_relative(value["relative"], date(2000, 1, 1))
+        except ValueError as exc:
+            raise PackShapeError(f"workflow {wf_id!r}: schedule input {name!r}: {exc}") from exc
+        if value.get("format") is not None and not is_known_format(value.get("format")):
+            raise PackShapeError(f"workflow {wf_id!r}: schedule input {name!r}: format "
+                                 f"{value.get('format')!r} is not a relative-date format")
 
 
 def _check_ticket(wf_id: str, trigger: dict) -> None:

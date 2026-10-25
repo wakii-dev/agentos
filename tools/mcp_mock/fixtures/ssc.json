@@ -2,6 +2,8 @@
   "server_key": "ssc",
   "display_name": "SSC Ticket (mock)",
   "_comment": "SYNTHETIC. Stands in for the Shared Service Centre ticket system. ticket_create is the WRITE tool of Golden 2: it is L3, it must be gated by a human approval ancestor, and it honours Idempotency-Key so a Temporal retry or a double approval files exactly ONE ticket (asserted via GET /__stats).",
+  "_comment_bhxh": "get_ticket overrides SSC-MOCK-0101..0106 serve the H6 WF-HR-08 golden (factory S2): synthetic BHXH tickets; the chứng từ bytes behind the refs are generated in-test (services/tests/test_s2_h6_*), never a real document.",
+  "_comment_tenant_scope": "search_tickets company_code (S2c, OQ-H6-2): SSC is ONE system for every HO-shared tenant; the code of the company whose tickets to list is the tool's tenant-scope filter (x-agentos-tenant-scope). An HO-shared pack must bind it per tenant (${tenant.<name>}, deployment.tenant_params) — pack lint/loader refuse otherwise. Codes FPTSHOP/LONGCHAU are synthetic stand-ins for the real SSC company codes. Unscoped calls answer the legacy default.",
   "tools": [
     {
       "name": "ticket_create",
@@ -64,6 +66,13 @@
               "recruitment"
             ]
           },
+          "company_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "Mã công ty sở hữu ticket — bộ lọc phạm vi tenant",
+            "x-agentos-tenant-scope": true
+          },
           "status": {
             "type": "string",
             "minLength": 1,
@@ -106,6 +115,9 @@
                     "recruitment"
                   ]
                 },
+                "company_code": {
+                  "type": "string"
+                },
                 "status": {
                   "type": "string"
                 },
@@ -143,8 +155,11 @@
           ]
         }
       },
-      "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_by_argument": "company_code",
+      "fixture_overrides": {
+        "FPTSHOP": {"tickets": [{"id": "SSC-MOCK-0101", "category": "bhxh", "company_code": "FPTSHOP", "status": "open", "requester": "nv.mau0101", "employee_id": "NV-MOCK-0101", "created_at": "2026-10-20T08:00:00+07:00", "sla_due": "2026-10-23T17:00:00+07:00"}]},
+        "LONGCHAU": {"tickets": [{"id": "SSC-MOCK-0104", "category": "bhxh", "company_code": "LONGCHAU", "status": "open", "requester": "nv.mau0104", "employee_id": "NV-MOCK-0104", "created_at": "2026-10-20T09:00:00+07:00", "sla_due": "2026-10-23T17:00:00+07:00"}, {"id": "SSC-MOCK-0106", "category": "bhxh", "company_code": "LONGCHAU", "status": "open", "requester": "nv.mau0106", "employee_id": "NV-MOCK-0106", "created_at": "2026-10-20T10:00:00+07:00", "sla_due": "2026-10-23T17:00:00+07:00"}]}
+      }
     },
     {
       "name": "get_ticket",
@@ -217,8 +232,15 @@
           ]
         }
       },
-      "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_by_argument": "ticket_id",
+      "fixture_overrides": {
+        "SSC-MOCK-0101": {"fields": {"loai": "BHXH ốm đau", "employee_id": "NV-MOCK-0101"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0101/giay-nghi-om.pdf", "mime": "application/pdf"}]},
+        "SSC-MOCK-0102": {"fields": {"loai": "BHXH ốm đau", "employee_id": "NV-MOCK-0102"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0102/giay-nghi-om.pdf", "mime": "application/pdf"}]},
+        "SSC-MOCK-0103": {"fields": {"loai": "BHXH ốm đau", "employee_id": "NV-MOCK-0103"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0103/giay-nghi-om.pdf", "mime": "application/pdf"}]},
+        "SSC-MOCK-0104": {"fields": {"loai": "BHXH thai sản", "employee_id": "NV-MOCK-0104"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0104/giay-thai-san.png", "mime": "image/png"}]},
+        "SSC-MOCK-0105": {"fields": {"loai": "BHXH ốm đau", "employee_id": "NV-MOCK-0105"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0105/giay-nghi-om.pdf", "mime": "application/pdf"}]},
+        "SSC-MOCK-0106": {"fields": {"loai": "BHXH dưỡng sức", "employee_id": "NV-MOCK-0106"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0106/giay-nghi-duong-suc.pdf", "mime": "application/pdf"}]}
+      }
     },
     {
       "name": "add_ticket_comment",

@@ -112,7 +112,9 @@ def test_a_continuity_condition_gets_the_interval_part_after_the_table_source(li
         ("s03a_list_leave_records", "mcp_inside_list_leave_records", None, ["s02b_extractor"]),
         ("s03b_continuity", "interval_continuity",
          {"rows": "${s03a_list_leave_records.leaves}"}, ["s03a_list_leave_records"]),
-        ("s03c_compare", "keyed_reconcile", None, ["s03b_continuity"]),
+        # S2c: the same condition asks "sai loại?" ⇒ the code lookup before the comparison
+        ("s03c_code_map", "table_lookup", None, ["s03b_continuity"]),
+        ("s03d_compare", "keyed_reconcile", None, ["s03c_code_map"]),
     ]
     assert set(steps[5]["params"]) == {"keys", "start_field", "end_field"}
 
@@ -123,6 +125,7 @@ def test_no_continuity_part_without_the_phrase_or_without_the_config(library):
     assert "s03b_continuity" not in plain and plain[-1] == "s03b_compare"
     cfg = load_config()
     cfg.pop("continuity")
+    cfg.pop("code_map")  # S2c: the condition's "sai loại" would add the code lookup
     off = [s["id"] for s in _build(_doc_check_rows(), library, cfg, conditions=CONTINUITY)]
     assert off == plain
 
@@ -139,6 +142,7 @@ def test_the_hr_pilot_drafts_carry_both_rules():
 
     assert kinds("hr-h4-payroll-data-control", "wf_hr_02")[3:6] == [
         "mcp_payroll_list_payroll_rows", "ref_table_read", "keyed_reconcile"]
-    assert kinds("hr-h6-social-insurance", "wf_hr_08")[1:7] == [
+    assert kinds("hr-h6-social-insurance", "wf_hr_08")[1:8] == [
         "mcp_ssc_get_ticket", "document_text_extract", "document_ocr_fields",
-        "mcp_inside_list_leave_records", "interval_continuity", "keyed_reconcile"]
+        "mcp_inside_list_leave_records", "interval_continuity", "table_lookup",  # S2c code map
+        "keyed_reconcile"]

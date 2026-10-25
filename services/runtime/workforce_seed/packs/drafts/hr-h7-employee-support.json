@@ -203,24 +203,12 @@
             ],
             "id": "s04_send_employee_message",
             "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "required",
-                "definition_keys": [
-                  "mcp:long-chill.send_employee_message"
-                ],
-                "mcp": {
-                  "long-chill": [
-                    "send_employee_message"
-                  ]
-                },
-                "proposed_skill_id": "sk_long_chill_send_employee_message",
-                "skill_type": "notify",
-                "token_strategy": "skill_owner_secret"
-              }
+              "employee_id": "TODO_AUTHOR",
+              "text": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+              "skill_id": "mcp_long_chill_send_employee_message",
+              "version": "1.0.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-10#4",
             "title": "Trả kết quả cho CBNV",

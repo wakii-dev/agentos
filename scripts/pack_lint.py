@@ -12,7 +12,9 @@ Checks (code → spec Design item):
   raw_mcp_call / duplicate_definition (8b, R-19/R-21) · rai (9, v2) · tenants (R-14) ·
   library_ids (§3.2: no use-case id in a shared definition) · conditions (a filter
   condition shape the executor cannot evaluate) · tables / data_flow (S1c: pack tables,
-  step inputs + for_each against the definitions)
+  step inputs + for_each against the definitions) · rule_table (S2c: a pack table read as
+  a rule catalogue folds into checks) · tenants also covers a shared tool's tenant-scope
+  input (S2c, ``x-agentos-tenant-scope``)
 
 Usage:
     python scripts/pack_lint.py services/runtime/workforce_seed/packs/hr-leave-request.json
@@ -41,7 +43,8 @@ from _pack_lint_checks import (  # noqa: E402
 from _pack_lint_context import LintContext, build_context, load_json  # noqa: E402
 from _pack_lint_workflow import (  # noqa: E402
     check_approvals, check_data_flow, check_golden, check_guards, check_handoffs,
-    check_intent, check_rai, check_tables, check_tool_levels, check_tools, pack_tool_index,
+    check_intent, check_rai, check_rule_tables, check_tables, check_tool_levels, check_tools,
+    pack_tool_index,
 )
 
 from services.runtime.workforce_seed import loader, pack_v2  # noqa: E402
@@ -72,6 +75,7 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
         steps, found = resolve_usages(workflow, ctx, where)
         findings += found + check_handoffs(pack, steps, where, ctx)
         findings += check_data_flow(pack, workflow, steps, where)
+        findings += check_rule_tables(pack, steps, where)
         try:  # the seed's own validation, on the usages as the seed will resolve them
             loader._validate_workflow(pack, workflow, steps)
             definition = loader.published_definition(pack, workflow, steps)

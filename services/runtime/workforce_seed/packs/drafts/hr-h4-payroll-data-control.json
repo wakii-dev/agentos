@@ -71,7 +71,7 @@
             },
             "skill_ref": {
               "skill_id": "row_rule_check",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#2",
             "title": "Kiểm tra lỗi thông tin cơ bản theo rule",
@@ -155,7 +155,65 @@
             "depends_on": [
               "s04c_compare"
             ],
-            "id": "s05_report",
+            "id": "s05a_findings",
+            "inputs": {
+              "rows": "${s04c_compare.reconciled}"
+            },
+            "params": {
+              "checks": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.1.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5.1",
+            "title": "Xuất file kết quả đánh dấu lỗi/trùng (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_findings"
+            ],
+            "id": "s05b_fold",
+            "inputs": {
+              "first": "${s02_evaluator.exceptions}",
+              "second": "${s03_detect.duplicates}"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "table_union",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5.2",
+            "title": "Xuất file kết quả đánh dấu lỗi/trùng (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_fold"
+            ],
+            "id": "s05c_fold",
+            "inputs": {
+              "first": "${s05b_fold.rows}",
+              "second": "${s05a_findings.exceptions}"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "table_union",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5.3",
+            "title": "Xuất file kết quả đánh dấu lỗi/trùng (5.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_fold"
+            ],
+            "id": "s05d_report",
+            "inputs": {
+              "rows": "${s05c_fold.rows}"
+            },
             "params": {
               "filename": "TODO_AUTHOR"
             },
@@ -163,14 +221,14 @@
               "skill_id": "table_report_file",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5",
-            "title": "Xuất file kết quả đánh dấu lỗi/trùng",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5.4",
+            "title": "Xuất file kết quả đánh dấu lỗi/trùng (5.4)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s05_report"
+              "s05d_report"
             ],
             "guard": "True",
             "id": "s06_approval",

@@ -9,7 +9,8 @@ hand-back handoff of a row naming a workflow (G-f), plus (S1e) the N-way compari
 (pairwise totals + unions) and the duplicate-count part of a "double?" read row, plus (S2b)
 the interval-continuity part of a "continuous?" comparison row and, last, the ref reader
 between an MCP read that returns an object-store ref and the data part needing it (which
-may be the first part of the NEXT row: ``wf_ctx["pending_ref"]``). ``fill`` then writes the params a
+may be the first part of the NEXT row: ``wf_ctx["pending_ref"]``), and (S2-H4) the union
+parts folding the workflow's findings before a report part. ``fill`` then writes the params a
 generated part already knows (route keys, bound target, hand-back target); everything
 else stays ``TODO_AUTHOR`` for the author. A part is ``(status, definition, keys,
 special)``; ``special`` is ``None`` or ``(kind, arg)``.
@@ -85,6 +86,14 @@ def extend(parts: list, row: dict, flow: FLOW.Flow, wf_ctx: dict, library: list,
             spec = flow.section(FLOW.CONTINUITY)
             out.insert(at + 1, (mapped, _definition(library, spec["definition"], error), [],
                                 (FLOW.CONTINUITY, None)))
+    # S2c: "is the category right?" — the code lookup right before the row's comparison
+    if FLOW.asks_code_map(flow, row):
+        at = next((i for i, p in enumerate(out)
+                   if p[3] is not None and p[3][0] == FLOW.COMPARE), None)
+        if at is not None:
+            spec = flow.section(FLOW.CODE_MAP)
+            out.insert(at, (mapped, _definition(library, spec["definition"], error), [],
+                            (FLOW.CODE_MAP, None)))
     # G-f: a row naming a workflow hands back to it
     if target is not None and handoff_id:
         at = next((i for i, p in enumerate(out)
@@ -100,7 +109,27 @@ def extend(parts: list, row: dict, flow: FLOW.Flow, wf_ctx: dict, library: list,
         if spec and flow.conclusions.get(row["wf"]):
             out.insert(at, (mapped, _definition(library, spec["definition"], error), [],
                             (FLOW.CONCLUSION, row["wf"])))
-    return _materialise(out, flow, wf_ctx, library, mapped, error)
+    return _materialise(_fold(out, flow, wf_ctx, library, mapped, error), flow, wf_ctx,
+                        library, mapped, error)
+
+
+def _fold(parts: list, flow: FLOW.Flow, wf_ctx: dict, library: list, mapped: str,
+          error: type[Exception]) -> list:
+    """S2-H4: union parts before a report part, folding the workflow's ≥ 2 findings."""
+    sources = list(wf_ctx.get("findings") or [])
+    at = next((i for i, p in enumerate(parts)
+               if p[3] is None and FLOW.is_report(p[1], flow)), None)
+    if at is None or len(sources) < 2:
+        return parts
+    union = _definition(library, flow.section(FLOW.FOLD_SECTION)["definition"], error)
+    wf_ctx["fold_sources"], wf_ctx["folds"] = sources, []
+    spec = FLOW.finding_filter(flow)
+    filters = [(mapped, _definition(library, spec["definition"], error), [],
+                (FLOW.FINDINGS, i)) for i, src in enumerate(sources)
+               if spec and FLOW.needs_finding_filter(src, flow)]
+    folds = [(mapped, union, [], (FLOW.FOLD, i)) for i in range(len(sources) - 1)]
+    return [*parts[:at], *filters, *folds, (*parts[at][:3], (FLOW.FOLD_TARGET, None)),
+            *parts[at + 1:]]
 
 
 def _materialise(parts: list, flow: FLOW.Flow, wf_ctx: dict, library: list, mapped: str,
@@ -135,6 +164,9 @@ def after_step(step: dict, d, flow: FLOW.Flow, wf_ctx: dict) -> None:
         name = FLOW.consumer_input(d, reader[0], flow)
         if name:
             step["inputs"] = {name: reader[1]}
+    finding = FLOW.finding_output(d, flow)
+    if finding and step["id"] not in wf_ctx.get("finding_filters", ()):
+        wf_ctx.setdefault("findings", []).append(f"${{{step['id']}.{finding}}}")
     if FLOW.is_table_source(d, flow):
         types = set(flow.section(FLOW.COMPARE).get("source_output_types")
                     or ("array", "table"))  # the is_table_source default
@@ -144,8 +176,12 @@ def after_step(step: dict, d, flow: FLOW.Flow, wf_ctx: dict) -> None:
 
 
 def suffix(special, flow: FLOW.Flow) -> str | None:
-    if special is None or special[0] == DISPATCH:
+    if special is None or special[0] in (DISPATCH, FLOW.FOLD_TARGET):
         return None
+    if special[0] == FLOW.FOLD:
+        return str(flow.section(FLOW.FOLD_SECTION).get("suffix") or FLOW.FOLD)
+    if special[0] == FLOW.FINDINGS:
+        return str(FLOW.finding_filter(flow).get("suffix") or FLOW.FINDINGS)
     if special[0] == FLOW.CONCLUSION:
         return str(flow.section(FLOW.CONCLUSION + "s").get("suffix") or FLOW.CONCLUSION)
     if special[0] == FLOW.MATERIALISE:
@@ -191,6 +227,18 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
         wrapped = arg[1] in set(spec.get("wrapped_refs") or [])
         step["inputs"] = {spec["input"]: [{"ref": ref}] if wrapped else ref}
         wf_ctx["materialised"] = (arg[0], f"${{{step['id']}.{spec['output']}}}", step["id"])
+    elif kind == FLOW.FINDINGS:  # S2c: the whole comparison → its findings (authored checks)
+        spec = FLOW.finding_filter(flow)
+        step["inputs"] = {spec["input"]: wf_ctx["fold_sources"][arg]}
+        wf_ctx["fold_sources"][arg] = f"${{{step['id']}.{spec['output']}}}"
+        wf_ctx.setdefault("finding_filters", set()).add(step["id"])
+    elif kind == FLOW.FOLD:
+        step["inputs"] = FLOW.fold_inputs(flow, wf_ctx["fold_sources"], wf_ctx["folds"], arg)
+        wf_ctx["folds"].append(step["id"])
+    elif kind == FLOW.FOLD_TARGET:
+        spec = flow.section(FLOW.FOLD_SECTION)
+        step["inputs"] = {spec.get("report_input") or "rows":
+                          f"${{{wf_ctx['folds'][-1]}.{spec.get('output') or 'rows'}}}"}
     elif kind == FLOW.CONTINUITY and wf_ctx.get("last_table"):
         step["inputs"] = {flow.section(FLOW.CONTINUITY)["input"]: wf_ctx["last_table"]}
 

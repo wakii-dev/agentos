@@ -46,7 +46,22 @@ the config tables only (rules §3.2 — no use case, no team in code):
   bound to the reader's output. The next part may sit in the next row;
 * **continuity** (S2b, OQ-S2a-2) — a comparison row whose step condition asks whether
   date ranges are continuous (config ``continuity.condition_words``: "đứt quãng" …) gets
-  the interval-continuity part (``continuity.definition``) after its table source.
+  the interval-continuity part (``continuity.definition``) after its table source;
+* **report fold** (S2-H4) — a report part (config ``report_fold.report_definitions``) in a
+  workflow whose earlier steps produced ≥ 2 finding tables (outputs named in
+  ``report_fold.finding_outputs``) gets the union parts folding them first, and reports the
+  fold — one result file lists every finding, none silently left out; a finding source
+  that is a whole COMPARISON (``report_fold.finding_filter.sources``: every bucket) first
+  goes through the rule-check part (``finding_filter.definition``) — the author's checks
+  name which buckets are findings — so the file holds findings only (S2c);
+* **code map** (S2c, OQ-H6-1) — a comparison row whose condition asks whether a CATEGORY
+  is right (config ``code_map.condition_words``: "sai loại") gets a lookup part
+  (``code_map.definition``) right before its comparison: a label read from a document is
+  mapped to the system's code through a reviewed pack TABLE (authored), an unmapped label
+  is marked for a person — the comparison then compares codes, never free text;
+* **audience** (S2c) — a ``notify`` row whose text names an audience of config
+  ``notify_audiences`` (e.g. "CBNV") also messages that audience directly through the
+  mapped tool key; the platform notify step (the run owner, HR) stays — HR is CC'd.
 """
 from __future__ import annotations
 
@@ -58,6 +73,9 @@ TODO_AUTHOR = "TODO_AUTHOR"
 COMPARE, ROUTE, HANDBACK = "compare", "route", "handback"
 UNION, DUPLICATES, CONCLUSION = "union", "duplicates", "conclusion"
 MATERIALISE, CONTINUITY = "materialise", "continuity"
+FOLD, FOLD_TARGET = "fold", "fold_target"
+FOLD_SECTION = "report_fold"
+FINDINGS, CODE_MAP = "findings", "code_map"
 DATA_SOURCES = ("skill", "user", "upload", "fetch")  # data inputs (S1c data_flow)
 OWN_DATA = "own_data"  # wf_ctx flag: the leading read phase is over (S2a)
 
@@ -141,6 +159,19 @@ def with_notify_key(row: dict, keys: list[str], flow: Flow, notify_channels: dic
         if _norm(token) in system and key not in keys:
             return [*keys, key]
     return keys
+
+
+def with_audience_key(row: dict, keys: list[str], flow: Flow) -> list[str]:
+    """S2c: a ``notify`` row whose text names a configured audience (``notify_audiences``:
+    token → tool key) also sends to that audience directly; keys keep their order."""
+    if row.get("type") != "notify":
+        return keys
+    text = _norm(row.get("skill"))
+    out = list(keys)
+    for token, key in sorted((flow.cfg.get("notify_audiences") or {}).items()):
+        if re.search(rf"(?<!\w){re.escape(_norm(token))}(?!\w)", text) and key not in out:
+            out.append(key)
+    return out
 
 
 def order_parts(parts: list, flow: Flow) -> list:
@@ -250,6 +281,15 @@ def asks_continuity(flow: Flow, row: dict) -> bool:
     return any(_norm(w) in condition for w in spec.get("condition_words") or [])
 
 
+def asks_code_map(flow: Flow, row: dict) -> bool:
+    """S2c: a comparison row whose Bước condition asks "is the category right?" (config)."""
+    spec = flow.section(CODE_MAP)
+    if not spec or row["type"] not in set(spec.get("row_types") or []):
+        return False
+    condition = _norm((flow.wf_conditions.get(row["wf"]) or {}).get(int(row["tt"]), ""))
+    return any(_norm(w) in condition for w in spec.get("condition_words") or [])
+
+
 # ── materialise a ref (S2b) ──────────────────────────────────────────────────
 
 
@@ -307,6 +347,37 @@ def union_inputs(flow: Flow, compares: list[str], unions: list[str], index: int)
     return {"first": first, "second": f"${{{compares[index + 1]}.{out}}}"}
 
 
+def finding_output(d, flow: Flow) -> str | None:
+    """S2-H4: the output of ``d`` that is a finding table (config ``report_fold``)."""
+    names = list(flow.section(FOLD_SECTION).get("finding_outputs") or [])
+    return next((o for o in getattr(d, "outputs", ()) or () if o in names), None) \
+        if d is not None else None
+
+
+def finding_filter(flow: Flow) -> dict:
+    """``report_fold.finding_filter`` (S2c): ``{definition, suffix, sources, input,
+    output}`` — empty = no filter."""
+    return dict(flow.section(FOLD_SECTION).get("finding_filter") or {})
+
+
+def needs_finding_filter(source_ref: str, flow: Flow) -> bool:
+    """A fold source ``${step.<output>}`` whose output is a whole comparison."""
+    m = re.search(r"\.(\w+)\}$", source_ref)
+    return bool(m) and m.group(1) in set(finding_filter(flow).get("sources") or [])
+
+
+def is_report(d, flow: Flow) -> bool:
+    reports = set(flow.section(FOLD_SECTION).get("report_definitions") or [])
+    return d is not None and d.skill_id in reports
+
+
+def fold_inputs(flow: Flow, sources: list[str], folds: list[str], index: int) -> dict:
+    """Union ``index`` folds the previous fold (or the first finding) with the next one."""
+    out = flow.section(FOLD_SECTION).get("output") or "rows"
+    first = sources[0] if index == 0 else f"${{{folds[index - 1]}.{out}}}"
+    return {"first": first, "second": sources[index + 1]}
+
+
 def handback_target(row: dict, flow: Flow) -> str | None:
     """The workflow code a row hands back to (``… → WF-…`` in its text), else ``None``."""
     spec = flow.section("handback")
@@ -345,7 +416,9 @@ def route_binding(flow: Flow, route_step_id: str) -> str:
     return f"${{{route_step_id}.rows_mapped.0.{flow.section('dispatch')['value_column']}}}"
 
 
-__all__ = ["COMPARE", "CONCLUSION", "CONTINUITY", "DUPLICATES", "MATERIALISE",
+__all__ = ["CODE_MAP", "COMPARE", "CONCLUSION", "CONTINUITY", "DUPLICATES", "FINDINGS",
+           "FOLD", "FOLD_SECTION", "FOLD_TARGET", "asks_code_map", "finding_filter",
+           "needs_finding_filter", "with_audience_key", "MATERIALISE", "finding_output", "fold_inputs", "is_report",
            "asks_continuity", "consumer_input", "consumes", "data_inputs", "ref_output", "conclusion_table", "conclusion_table_name", "Flow", "HANDBACK", "ROUTE", "TODO_AUTHOR", "UNION",
            "asks_duplicates", "compare_row", "compares_after_read", "note_own_data",
            "comparison_plan", "is_table_source",

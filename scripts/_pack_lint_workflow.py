@@ -17,6 +17,8 @@ from _pack_lint_checks import TODO_MARKERS, Finding, is_v2
 from services.runtime.ai.responsible_ai_check import validate_checklist
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY
 from services.runtime.tools.mcp_policy import assert_approval_ancestor
+from services.runtime.workforce_seed.pack_checks import tenant_scope_problem
+from services.runtime.workforce_seed.pack_v2 import is_shared
 
 #: Authored intent minimum per workflow (factory R-7; M proposed, B may raise it).
 MIN_INTENT_EXAMPLES = 8
@@ -92,6 +94,9 @@ def check_tools(pack: dict, workflow: dict, definition: dict, tools: dict, ctx,
                     jsonschema.validate(value, props[name])
                 except jsonschema.ValidationError as exc:
                     out.append(Finding("mcp_tools", at, f"argument {name!r}: {exc.message}"))
+        problem = is_shared(pack) and tenant_scope_problem(at, server, tool, decl, args)
+        if problem:  # S2c: a shared tool's tenant scope, bound per tenant
+            out.append(Finding("tenants", at, problem))
     out += _ticket_triggers(workflow, where)
     return out
 
@@ -187,6 +192,47 @@ def check_data_flow(pack: dict, workflow: dict, steps: list, where: str) -> list
     inputs = (workflow.get("definition") or {}).get("inputs") or []
     return [Finding("data_flow", where, p)
             for p in check_workflow(inputs, steps, tables=names, strict_unbound=True)]
+
+
+_TABLE_REF = re.compile(r"^\$\{table\.([A-Za-z_][A-Za-z0-9_]*)\}$")
+
+
+def check_rule_tables(pack: dict, steps: list, where: str) -> list[Finding]:
+    """(S2c, H4 P3) a pack table bound to a definition input that an op reads as a RULE
+    table (``detect`` ``checks_table``) must fold into checks offline — the run's own rule
+    (``operations._rule_rows.fold_rule_rows``: missing check_id/column/op, a condition the
+    engines cannot evaluate, conflicting reason/severity, unknown severity) — and its check
+    ids must not clash with the usage's const ``checks``. Install would accept the table and
+    the FIRST RUN would fail; lint says so before."""
+    from services.runtime.operations._rule_rows import RuleRowsError, fold_rule_rows
+    from services.runtime.workforce_seed.pack_tables import pack_tables
+
+    tables = {str(t.get("name")): t for t in pack_tables(pack) if isinstance(t, dict)}
+    out = []
+    for step in steps:
+        spec = (step.get("config") or {}).get("skill_spec") if isinstance(step, dict) else None
+        if not isinstance(spec, dict):
+            continue
+        for op in spec.get("operations") or []:
+            params = op.get("params") if isinstance(op, dict) else None
+            name = (params or {}).get("checks_table")
+            ref = _TABLE_REF.match(str((step.get("inputs") or {}).get(name) or "")) \
+                if name else None
+            if ref is None or ref.group(1) not in tables:
+                continue  # unbound optional input / unknown table: data_flow reports it
+            at = f"{where}.step[{step.get('id')}].inputs.{name}"
+            try:
+                folded = fold_rule_rows(tables[ref.group(1)].get("rows"))
+            except RuleRowsError as exc:
+                out.append(Finding("rule_table", at, f"table {ref.group(1)!r}: {exc}"))
+                continue
+            const = {str(c.get("id")) for c in params.get("checks") or []
+                     if isinstance(c, dict)}
+            clash = sorted({c["id"] for c in folded} & const)
+            if clash:
+                out.append(Finding("rule_table", at, f"table {ref.group(1)!r}: check_id "
+                                   f"{clash} also in the usage's checks"))
+    return out
 
 
 def check_tool_levels(tools: dict, ctx) -> list[Finding]:

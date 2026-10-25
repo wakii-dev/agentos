@@ -195,8 +195,8 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
     flow = flow or FLOW.Flow()
     wf_ctx = wf_ctx if wf_ctx is not None else {}
     kind = _row_kind(row)
-    keys = FLOW.with_notify_key(row, [k for k, _ in INVENTORY.definition_keys(row)], flow,
-                                channels)
+    keys = FLOW.with_audience_key(row, FLOW.with_notify_key(
+        row, [k for k, _ in INVENTORY.definition_keys(row)], flow, channels), flow)
     binding = CATALOG.bind(row)
     tt = int(row["tt"])
     rec0 = {"wf": row["wf"], "tt": tt, "worker": row["worker"], "row_keys": keys,

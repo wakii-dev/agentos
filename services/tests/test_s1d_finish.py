@@ -27,7 +27,8 @@ from _pack_from_template_source import CATALOG  # noqa: E402
 
 PACKS = cli.PACK_DIR
 PILOTS = ("ams-w1-ticket-coordination", "ams-w3-finance-reconciliation",
-          "ams-w6-access-config-admin", "ams-w7-data-export")
+          "ams-w6-access-config-admin", "ams-w7-data-export",
+          "hr-h4-payroll-data-control", "hr-h6-social-insurance")  # Stage 2 HR pilots
 TEMPLATES = next((d for d in (ROOT / "tmp", ROOT.parent) if (d / "ams").is_dir()), ROOT / "tmp")
 AMS_XLSX = TEMPLATES / "ams" / "AMS-Top20-usecase-v02-template.xlsx"
 HR_XLSX = TEMPLATES / "hr" / "HR-Workflow-AI-v02-template.xlsx"

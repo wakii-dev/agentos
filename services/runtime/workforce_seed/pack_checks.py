@@ -71,6 +71,78 @@ def check_ticket_triggers(definition: dict, tools: dict[tuple[str, str], dict]) 
         if TICKET_INPUT not in names:
             raise ValueError(f"trigger {tid!r}: the workflow must declare input "
                              f"{TICKET_INPUT!r} (each new ticket is passed in it)")
+        poll_arguments(f"trigger {tid!r}", decl, str(trigger.get("query") or ""))
 
 
-__all__ = ["check_degrade_declaration", "check_skill_steps", "check_ticket_triggers"]
+# ── tenant scope of a shared tool (S2c) ─────────────────────────────────────
+
+#: A tool ``input_schema`` property marked ``"x-agentos-tenant-scope": true`` is the
+#: filter that keeps one tenant's records apart from another's in a system every tenant
+#: shares (SSC ``company_code``). The tool contract says it — never the pack.
+TENANT_SCOPE_KEY = "x-agentos-tenant-scope"
+
+
+def scope_arguments(decl: dict | None) -> list[str]:
+    """Names of the tenant-scope inputs of a tool declaration (sorted; ``[]`` = none)."""
+    props = ((decl or {}).get("input_schema") or {}).get("properties") or {}
+    return sorted(n for n, s in props.items()
+                  if isinstance(s, dict) and s.get(TENANT_SCOPE_KEY) is True)
+
+
+def poll_arguments(where: str, decl: dict, query: str) -> dict:
+    """The arguments a ticket poll would send (``ticket_query``, the poller's own rule) —
+    a query the tool cannot take fails at install, not at the first poll."""
+    from datetime import datetime, timezone
+
+    from ..triggers.targets import SpawnRefused
+    from ..triggers.ticket_query import build_poll_arguments
+
+    try:
+        return build_poll_arguments(decl.get("input_schema") or {}, query=query,
+                                    since=datetime(2000, 1, 1, tzinfo=timezone.utc))
+    except SpawnRefused as exc:
+        raise ValueError(f"{where}: {exc}") from exc
+
+
+def tenant_scope_problem(where: str, server: str, tool: str, decl: dict | None,
+                         arguments: dict) -> str | None:
+    """In an HO-shared pack every tenant-scope argument of ``server.tool`` carries a
+    ``${tenant.<name>}`` reference (bound per instance at install): an unscoped or literal
+    value would read every tenant's records — or one tenant's — from each instance."""
+    from .pack_v2 import TENANT_REF
+
+    for name in scope_arguments(decl):
+        value = arguments.get(name)
+        if not (isinstance(value, str) and TENANT_REF.search(value)):
+            return (f"{where}: {server}.{tool} input {name!r} is the tool's tenant scope "
+                    f"({TENANT_SCOPE_KEY}) — an ho_shared pack binds it per tenant "
+                    f"(${{tenant.<name>}} + deployment.tenant_params), got {value!r}")
+    return None
+
+
+def check_tenant_scoped_triggers(pack: dict, workflows: list[dict],
+                                 tools: dict[tuple[str, str], dict]) -> None:
+    """R-14 for a shared tool: the RAW (unbound) ticket triggers of an ``ho_shared`` pack
+    give the tool's tenant-scope inputs a ``${tenant.*}`` value. Raises ``ValueError``."""
+    from .pack_v2 import is_shared
+
+    if not is_shared(pack):
+        return
+    for wf in workflows:
+        for i, trigger in enumerate(wf.get("triggers") or []):
+            if not (isinstance(trigger, dict) and trigger.get("kind") == "ticket"):
+                continue
+            server, tool = str(trigger.get("server") or ""), str(trigger.get("tool") or "")
+            decl = tools.get((server, tool))
+            if decl is None or not scope_arguments(decl):
+                continue  # an undeclared tool is reported by check_ticket_triggers
+            where = f"workflow {wf.get('id')!r} ticket trigger {i}"
+            args = poll_arguments(where, decl, str(trigger.get("query") or ""))
+            problem = tenant_scope_problem(where, server, tool, decl, args)
+            if problem:
+                raise ValueError(problem)
+
+
+__all__ = ["TENANT_SCOPE_KEY", "check_degrade_declaration", "check_skill_steps",
+           "check_tenant_scoped_triggers", "check_ticket_triggers", "poll_arguments",
+           "scope_arguments", "tenant_scope_problem"]

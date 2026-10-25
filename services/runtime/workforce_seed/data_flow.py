@@ -37,6 +37,7 @@ import re
 from typing import Any
 
 from ..step_for_each import FOR_EACH_KEY, config_problems, item_var
+from ..refs import PROJECT_SEGMENT
 from .pack_tables import TABLE_REF_ROOT
 
 #: ``source`` values a usage binds through ``inputs`` (``const`` / unset ⇒ ``params``).
@@ -197,6 +198,8 @@ def _ref_kind(ref: str, step: dict, scope: _Scope, where: str) -> tuple[str, lis
     if parts[1] not in fields:
         return "any", [f"{where}: {parts[1]!r} is not an output of step {root!r} "
                        f"({sorted(fields)})"]
+    if len(parts) > 2 and PROJECT_SEGMENT in parts[2:]:
+        return "array", []  # ``${step.rows.*.col}``: a column → list (refs.walk_path)
     return (fields[parts[1]] if len(parts) == 2 else "any"), []
 
 

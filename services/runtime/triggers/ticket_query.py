@@ -8,6 +8,12 @@ says how that tool takes them. The rules, all read off ``input_schema`` /
 Arguments
   * the query goes to ``jql`` if the tool has it, else ``query``, else the ONLY other
     required property (e.g. a ``category`` enum) — anything else is ambiguous ⇒ fail;
+  * a tool with NEITHER ``jql`` nor ``query`` may instead take a query of named
+    arguments ``name=value; name=value`` (S2c — e.g. ``category=bhxh;
+    company_code=${tenant.ssc_company}``): every name is an input of the tool (not the
+    watermark), no name twice, no empty value, and every required input except the
+    watermark is given — else fail. This is how a filter the tool needs (a tenant scope,
+    ``x-agentos-tenant-scope``) travels in the ONE stored ``query`` text;
   * the watermark goes to ``updated_since`` (ISO-8601) if the tool has it; else, for a
     ``jql`` tool, into the JQL as ``AND updated >= "yyyy-MM-dd HH:mm" ORDER BY updated
     ASC`` (minute floor, inclusive — re-fetched tickets are absorbed by the ledger);
@@ -73,10 +79,54 @@ def _query_arg(props: dict[str, Any], required: list[str]) -> str:
         f"tham số bắt buộc) — có: {sorted(props)}", code="TicketToolUnsupported")
 
 
+#: ``name=value`` of a named-argument query (S2c); pairs are ``;``-separated.
+_PAIR = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$", re.DOTALL)
+
+
+def _refuse(message: str) -> SpawnRefused:
+    return SpawnRefused(message, code="TicketToolUnsupported")
+
+
+def named_arguments(input_schema: dict[str, Any], query: str) -> dict[str, str] | None:
+    """The query as named arguments (``name=value; …``), or ``None`` when it is a plain
+    query value (no ``=`` pair, or the tool takes ``jql`` / ``query``). Fails loud on a
+    malformed pair list — never a half-parsed query."""
+    props = dict((input_schema or {}).get("properties") or {})
+    if "jql" in props or "query" in props or "=" not in str(query or ""):
+        return None
+    pairs: dict[str, str] = {}
+    for chunk in str(query).split(";"):
+        if not chunk.strip():
+            continue
+        m = _PAIR.match(chunk)
+        if not m:
+            raise _refuse(f"truy vấn quét ticket: {chunk.strip()!r} không phải tên=giá trị")
+        name, value = m.group(1), m.group(2).strip()
+        if name in pairs:
+            raise _refuse(f"truy vấn quét ticket: tham số {name!r} xuất hiện hai lần")
+        if name == WATERMARK_ARG or name not in props:
+            raise _refuse(f"truy vấn quét ticket: {name!r} không phải tham số của công cụ "
+                          f"(có: {sorted(set(props) - {WATERMARK_ARG})})")
+        if not value:
+            raise _refuse(f"truy vấn quét ticket: tham số {name!r} rỗng")
+        pairs[name] = value
+    required = [str(r) for r in (input_schema or {}).get("required") or []]
+    missing = [r for r in required if r != WATERMARK_ARG and r not in pairs]
+    if missing:
+        raise _refuse(f"truy vấn quét ticket thiếu tham số bắt buộc {missing}")
+    return pairs
+
+
 def build_poll_arguments(input_schema: dict[str, Any], *, query: str,
                          since: datetime) -> dict[str, Any]:
     """The arguments for one poll call. ``since`` = watermark (or the arm time)."""
     props = dict((input_schema or {}).get("properties") or {})
+    named = named_arguments(input_schema, query)
+    if named is not None:
+        if WATERMARK_ARG not in props:
+            raise _refuse(f"công cụ quét ticket không nhận mốc thời gian ({WATERMARK_ARG}) "
+                          "— không quét gia tăng được")
+        return {**named, WATERMARK_ARG: since.isoformat()}
     required = [str(r) for r in (input_schema or {}).get("required") or []]
     arg = _query_arg(props, required)
     args: dict[str, Any] = {}
@@ -129,5 +179,5 @@ def next_watermark(current: str | None, items: list[TicketItem]) -> str | None:
     return best_raw
 
 
-__all__ = ["TicketItem", "build_poll_arguments", "extract_items", "next_watermark",
-           "parse_ts"]
+__all__ = ["TicketItem", "build_poll_arguments", "extract_items", "named_arguments",
+           "next_watermark", "parse_ts"]

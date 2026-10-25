@@ -5,17 +5,17 @@
 ## Nguồn
 
 - Template: `ams` = AMS-Top20-usecase-v02-template.xlsx, `hr` = HR-Workflow-AI-v02-template.xlsx
-- Thư viện: 53 định nghĩa published có khoá (library-bravo, library-data-warehouse, library-fund-report, library-iam, library-inside, library-jira-confluence, library-mail, library-payroll, library-promotion, library-ptt-notify, library-reconcile, library-report, library-rsa, library-rules, library-ssc, library-table, library-text, library-workflow)
+- Thư viện: 56 định nghĩa published có khoá (library-bravo, library-data-warehouse, library-fund-report, library-iam, library-inside, library-jira-confluence, library-long-chill, library-mail, library-payroll, library-promotion, library-ptt-notify, library-reconcile, library-report, library-rsa, library-rules, library-ssc, library-table, library-text, library-workflow)
 
 ## Tổng
 
-- Pack: **15** · workflow: **68** · step: **436** (ams 342, hr 94) từ **305** dòng skill
+- Pack: **15** · workflow: **68** · step: **443** (ams 342, hr 101) từ **305** dòng skill
 
 | Trạng thái | Số step |
 |---|---|
-| đã ánh xạ | 295 |
+| đã ánh xạ | 303 |
 | ánh xạ một phần | 0 |
-| cần skill mới | 93 |
+| cần skill mới | 92 |
 | bước thông báo (notify_send) | 5 |
 | bước duyệt (approval) | 37 |
 | bước người làm (approval + degrade) | 6 |
@@ -34,10 +34,10 @@
 | `hr-h1-recruitment-data` | ho_shared: fptshop, long_chau | 3 | 15 | 3 | 0 | 10 | 0 | 2 | 0 | bapp, inside, sharepoint, ssc |
 | `hr-h2-candidate-screening` | ho_shared: fptshop, long_chau | 1 | 5 | 0 | 0 | 4 | 0 | 1 | 0 | — |
 | `hr-h3-candidate-advisor` | ho_shared: fptshop, long_chau | 1 | 5 | 1 | 0 | 3 | 0 | 1 | 0 | mail |
-| `hr-h4-payroll-data-control` | ho_shared: fptshop, long_chau | 1 | 8 | 7 | 0 | 0 | 0 | 1 | 0 | payroll |
-| `hr-h5-labor-contract-review` | ho_shared: fptshop, long_chau | 2 | 24 | 5 | 0 | 12 | 2 | 5 | 0 | econtract, inside, mail |
-| `hr-h6-social-insurance` | ho_shared: fptshop, long_chau | 2 | 16 | 12 | 0 | 0 | 1 | 3 | 0 | inside, ssc |
-| `hr-h7-employee-support` | ho_shared: fptshop, long_chau | 3 | 11 | 1 | 0 | 8 | 0 | 2 | 0 | eho, inside, long-chill |
+| `hr-h4-payroll-data-control` | ho_shared: fptshop, long_chau | 1 | 11 | 10 | 0 | 0 | 0 | 1 | 0 | payroll |
+| `hr-h5-labor-contract-review` | ho_shared: fptshop, long_chau | 2 | 26 | 7 | 0 | 12 | 2 | 5 | 0 | econtract, inside, long-chill, mail |
+| `hr-h6-social-insurance` | ho_shared: fptshop, long_chau | 2 | 18 | 14 | 0 | 0 | 1 | 3 | 0 | inside, long-chill, ssc |
+| `hr-h7-employee-support` | ho_shared: fptshop, long_chau | 3 | 11 | 2 | 0 | 7 | 0 | 2 | 0 | eho, inside, long-chill |
 | `hr-h8-hr-analytics` | ho_shared: fptshop, long_chau | 2 | 10 | 2 | 0 | 7 | 0 | 1 | 0 | inside, ssc |
 
 ## Cần skill mới — theo khoá định nghĩa (backlog thư viện)
@@ -90,33 +90,32 @@
 | 44 | `mcp:jira-confluence.get_user_access` | 1 | SR-10.1#2.1 |
 | 45 | `mcp:jira-confluence.grant_user_access` | 1 | SR-10.1#4.1 |
 | 46 | `mcp:long-chill.list_uploads` | 1 | WF-HR-10#1 |
-| 47 | `mcp:long-chill.send_employee_message` | 1 | WF-HR-10#4 |
-| 48 | `mcp:mrp.classify_skus` | 1 | SR-12.1#2 |
-| 49 | `mcp:outside.get_supplier_account` | 1 | SR-12.1#1 |
-| 50 | `mcp:pim.get_transaction` | 1 | INC-12.1#2 |
-| 51 | `mcp:pos.get_order` | 1 | INC-18.1#2.1 |
-| 52 | `mcp:rsa.check_order_payment` | 1 | INC-14.1#3 |
-| 53 | `mcp:rsa.check_return` | 1 | INC-09.1#5 |
-| 54 | `mcp:rsa.get_shop` | 1 | SR-16.1#1 |
-| 55 | `mcp:rsa.get_voucher_state` | 1 | INC-03.2#4.2 |
-| 56 | `mcp:rsa.list_bill_payments` | 1 | INC-12.1#1 |
-| 57 | `mcp:rsa.list_calls` | 1 | SR-15.1#2.2 |
-| 58 | `mcp:rsa.list_user_actions` | 1 | SR-02.1#1.2 |
-| 59 | `mcp:sharepoint.list_rows` | 1 | WF-HR-01#1.1 |
-| 60 | `narrative:hướng dẫn cbnv dùng` | 1 | WF-HR-05#1 |
-| 61 | `narrative:trả lời từ faq/chính` | 1 | WF-HR-09#3 |
-| 62 | `report:báo cáo luân chuyển` | 1 | WF-HR-13#4 |
-| 63 | `report:báo cáo nghỉ việc` | 1 | WF-HR-14#4 |
-| 64 | `report:báo cáo tình trạng` | 1 | WF-HR-03#3 |
-| 65 | `report:xuất báo cáo kết` | 1 | WF-HR-06#11 |
-| 66 | `report:xuất ds hợp lệ/không` | 1 | WF-HR-10#3 |
-| 67 | `report:đề xuất shortlist` | 1 | WF-HR-04#4 |
-| 68 | `transform:chuẩn hoá email, sđt` | 1 | WF-HR-01#3 |
-| 69 | `transform:lập ds theo template` | 1 | WF-HR-07#2 |
-| 70 | `transform:lọc theo rule` | 1 | WF-HR-13#2 |
-| 71 | `transform:trộn nội dung cá` | 1 | WF-HR-11#2 |
-| 72 | `transform:tính tần suất, tỷ` | 1 | WF-HR-13#3 |
-| 73 | `transform:tổng hợp điểm theo` | 1 | WF-HR-06#9 |
+| 47 | `mcp:mrp.classify_skus` | 1 | SR-12.1#2 |
+| 48 | `mcp:outside.get_supplier_account` | 1 | SR-12.1#1 |
+| 49 | `mcp:pim.get_transaction` | 1 | INC-12.1#2 |
+| 50 | `mcp:pos.get_order` | 1 | INC-18.1#2.1 |
+| 51 | `mcp:rsa.check_order_payment` | 1 | INC-14.1#3 |
+| 52 | `mcp:rsa.check_return` | 1 | INC-09.1#5 |
+| 53 | `mcp:rsa.get_shop` | 1 | SR-16.1#1 |
+| 54 | `mcp:rsa.get_voucher_state` | 1 | INC-03.2#4.2 |
+| 55 | `mcp:rsa.list_bill_payments` | 1 | INC-12.1#1 |
+| 56 | `mcp:rsa.list_calls` | 1 | SR-15.1#2.2 |
+| 57 | `mcp:rsa.list_user_actions` | 1 | SR-02.1#1.2 |
+| 58 | `mcp:sharepoint.list_rows` | 1 | WF-HR-01#1.1 |
+| 59 | `narrative:hướng dẫn cbnv dùng` | 1 | WF-HR-05#1 |
+| 60 | `narrative:trả lời từ faq/chính` | 1 | WF-HR-09#3 |
+| 61 | `report:báo cáo luân chuyển` | 1 | WF-HR-13#4 |
+| 62 | `report:báo cáo nghỉ việc` | 1 | WF-HR-14#4 |
+| 63 | `report:báo cáo tình trạng` | 1 | WF-HR-03#3 |
+| 64 | `report:xuất báo cáo kết` | 1 | WF-HR-06#11 |
+| 65 | `report:xuất ds hợp lệ/không` | 1 | WF-HR-10#3 |
+| 66 | `report:đề xuất shortlist` | 1 | WF-HR-04#4 |
+| 67 | `transform:chuẩn hoá email, sđt` | 1 | WF-HR-01#3 |
+| 68 | `transform:lập ds theo template` | 1 | WF-HR-07#2 |
+| 69 | `transform:lọc theo rule` | 1 | WF-HR-13#2 |
+| 70 | `transform:trộn nội dung cá` | 1 | WF-HR-11#2 |
+| 71 | `transform:tính tần suất, tỷ` | 1 | WF-HR-13#3 |
+| 72 | `transform:tổng hợp điểm theo` | 1 | WF-HR-06#9 |
 
 ## Đã ánh xạ — định nghĩa thư viện được dùng
 
@@ -128,7 +127,7 @@
 | `document_text_extract@1.0.0` | 1 | WF-HR-08#2.1 |
 | `interval_continuity@1.0.0` | 1 | WF-HR-08#3.2 |
 | `key_duplicate_count@1.0.0` | 3 | INC-16.1#1.2, INC-16.1#2.2, INC-16.2#1.2 |
-| `keyed_reconcile@1.0.0` | 16 | INC-03.1#2.3, INC-03.1#3.2, INC-03.2#2.3, INC-03.2#3.2, INC-07.1#2.2, INC-20.1#2.3, INC-20.1#3.2, INC-01.1#2.2, INC-16.1#2.3, INC-16.2#2.2, INC-06.1#3, INC-18.1#2.2, SR-01.1#2.3, SR-01.2#2.3, WF-HR-02#4.3, WF-HR-08#3.3 |
+| `keyed_reconcile@1.0.0` | 16 | INC-03.1#2.3, INC-03.1#3.2, INC-03.2#2.3, INC-03.2#3.2, INC-07.1#2.2, INC-20.1#2.3, INC-20.1#3.2, INC-01.1#2.2, INC-16.1#2.3, INC-16.2#2.2, INC-06.1#3, INC-18.1#2.2, SR-01.1#2.3, SR-01.2#2.3, WF-HR-02#4.3, WF-HR-08#3.4 |
 | `keyed_totals_reconcile@1.0.0` | 2 | INC-05.1#2.4, INC-05.1#2.5 |
 | `mcp_bravo_list_receipt_vouchers@1.0.0` | 1 | INC-05.1#2.2 |
 | `mcp_data_warehouse_export_by_template@1.0.0` | 3 | SR-06.1#4.1, SR-07.1#4.1, SR-08.1#4.1 |
@@ -147,6 +146,7 @@
 | `mcp_jira_confluence_jira_search@1.0.0` | 2 | WF-W1-01#1.3, WF-W1-03#1 |
 | `mcp_jira_confluence_jira_transition@1.0.0` | 1 | WF-W1-02#7 |
 | `mcp_jira_confluence_jira_update_issue@1.0.0` | 2 | WF-W1-01#6, WF-W1-02#6.3 |
+| `mcp_long_chill_send_employee_message@1.0.0` | 4 | WF-HR-07#7.2, WF-HR-07#12.2, WF-HR-08#6.2, WF-HR-10#4 |
 | `mcp_mail_search_messages@1.0.0` | 1 | INC-13.1#1.1 |
 | `mcp_mail_send_mail@1.0.0` | 6 | SR-06.1#4.2, SR-07.1#4.2, SR-08.1#4.2, WF-HR-09#5, WF-HR-06#6, WF-HR-06#7 |
 | `mcp_payroll_list_payroll_rows@1.0.0` | 1 | WF-HR-02#4.1 |
@@ -158,15 +158,15 @@
 | `mcp_rsa_get_return_order@1.0.0` | 3 | INC-16.2#1.1, INC-09.1#2, INC-09.1#3 |
 | `mcp_rsa_get_vaccination_history@1.0.0` | 3 | SR-14.1#1.2, SR-18.2#1, SR-19.1#1.2 |
 | `mcp_ssc_get_ticket@1.0.0` | 3 | WF-HR-15#2, WF-HR-08#1.2, WF-HR-14#1.2 |
-| `mcp_ssc_search_tickets@1.0.0` | 4 | WF-HR-15#1, WF-HR-15#3, WF-HR-08#1.1, WF-HR-14#1.1 |
+| `mcp_ssc_search_tickets@1.1.0` | 4 | WF-HR-15#1, WF-HR-15#3, WF-HR-08#1.1, WF-HR-14#1.1 |
 | `ref_table_read@1.0.0` | 1 | WF-HR-02#4.2 |
 | `row_duplicate_flag@1.0.0` | 1 | WF-HR-02#3 |
-| `row_rule_check@1.0.0` | 2 | WF-HR-02#2, WF-HR-12#3 |
+| `row_rule_check@1.1.0` | 3 | WF-HR-02#2, WF-HR-02#5.1, WF-HR-12#3 |
 | `rule_check_summary@1.1.0` | 1 | WF-W1-01#3 |
 | `rule_table_decision@1.1.0` | 33 | INC-03.1#6.1, INC-03.2#6.1, INC-07.1#3.1, INC-08.1#3.1, INC-10.1#5.1, INC-11.1#3.1, INC-14.1#4.1, INC-15.1#4.1, INC-15.2#4.1, INC-20.1#6.1, SR-02.1#2.1, SR-03.1#2.1, SR-13.1#3, SR-13.1#4.1, INC-01.1#3, INC-01.1#5.1, INC-05.1#4.1, INC-12.1#4.1, INC-13.1#4.1, INC-16.1#3.1, INC-16.2#3, INC-16.2#4.1, INC-19.1#3.1, INC-02.1#8.1, INC-02.2#3.1, INC-02.3#3.1, INC-04.1#3, INC-04.1#5.1, INC-04.2#3, INC-04.2#5.1, INC-06.1#4.1, INC-09.1#6.1, INC-18.1#3.1 |
-| `table_lookup@1.0.0` | 15 | WF-W1-01#7.1, WF-W1-02#1, WF-W1-02#3, INC-07.1#3.2, INC-01.1#4, INC-01.1#5.2, INC-05.1#3, INC-05.1#4.2, INC-13.1#4.2, INC-16.1#3.2, INC-16.2#4.2, INC-04.1#4, INC-04.1#5.2, INC-04.2#4, INC-04.2#5.2 |
-| `table_report_file@1.0.0` | 2 | WF-HR-02#5, WF-HR-08#4 |
-| `table_union@1.0.0` | 1 | INC-05.1#2.6 |
+| `table_lookup@1.0.0` | 16 | WF-W1-01#7.1, WF-W1-02#1, WF-W1-02#3, INC-07.1#3.2, INC-01.1#4, INC-01.1#5.2, INC-05.1#3, INC-05.1#4.2, INC-13.1#4.2, INC-16.1#3.2, INC-16.2#4.2, INC-04.1#4, INC-04.1#5.2, INC-04.2#4, INC-04.2#5.2, WF-HR-08#3.3 |
+| `table_report_file@1.0.0` | 2 | WF-HR-02#5.4, WF-HR-08#4 |
+| `table_union@1.0.0` | 3 | INC-05.1#2.6, WF-HR-02#5.2, WF-HR-02#5.3 |
 | `template_columns_select@1.0.0` | 1 | WF-HR-12#2 |
 | `template_report_fill@1.0.0` | 1 | WF-HR-08#7 |
 | `text_draft@1.0.0` | 2 | WF-W1-02#4, WF-W1-04#2 |

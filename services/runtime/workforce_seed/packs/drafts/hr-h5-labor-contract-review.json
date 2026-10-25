@@ -42,6 +42,15 @@
     },
     {
       "allow_tools": [
+        "send_employee_message"
+      ],
+      "delegation_level": "L2",
+      "display_name": "Long Chill (app CBNV Long Châu)",
+      "server_key": "long-chill",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "send_mail"
       ],
       "delegation_level": "L2",
@@ -451,15 +460,32 @@
             "depends_on": [
               "s06_submit_contract_signing"
             ],
-            "id": "s07_notify",
+            "id": "s07a_notify",
             "inputs": {},
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#7",
-            "title": "Nhắn CBNV kí HĐ",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#7.1",
+            "title": "Nhắn CBNV kí HĐ (7.1)",
             "type": "activity"
           },
           {
             "depends_on": [
-              "s07_notify"
+              "s07a_notify"
+            ],
+            "id": "s07b_send_employee_message",
+            "params": {
+              "employee_id": "TODO_AUTHOR",
+              "text": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_long_chill_send_employee_message",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#7.2",
+            "title": "Nhắn CBNV kí HĐ (7.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07b_send_employee_message"
             ],
             "id": "s08_list_signing_status",
             "params": {
@@ -599,11 +625,28 @@
             "depends_on": [
               "s11b_attach_contract"
             ],
-            "id": "s12_notify",
+            "id": "s12a_notify",
             "inputs": {},
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#12",
-            "title": "Nhắn CBNV lấy HĐ trên Inside",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#12.1",
+            "title": "Nhắn CBNV lấy HĐ trên Inside (12.1)",
             "type": "activity"
+          },
+          {
+            "depends_on": [
+              "s12a_notify"
+            ],
+            "id": "s12b_send_employee_message",
+            "params": {
+              "employee_id": "TODO_AUTHOR",
+              "text": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_long_chill_send_employee_message",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#12.2",
+            "title": "Nhắn CBNV lấy HĐ trên Inside (12.2)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",

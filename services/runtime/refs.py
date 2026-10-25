@@ -73,8 +73,17 @@ def walk_path(cur: Any, parts: list[str], *, index_lists: bool = True) -> Any:
     of range or a ``None`` on the way resolves to ``None``; a frame ENVELOPE indexes its
     ``records`` like the list form — the callers' fail-loud
     rules (``UnresolvedReferenceError``) apply unchanged. ``index_lists=False`` (a
-    pre-:data:`LIST_INDEX_PATCH` run) keeps the legacy walk: a digit on a list is ``None``."""
-    for p in parts:
+    pre-:data:`LIST_INDEX_PATCH` run) keeps the legacy walk: a digit on a list is ``None``.
+
+    A ``*`` segment on a list / table (S2c, column → list) PROJECTS the rest of the path
+    over every row: ``${s01.rows.*.employee_id}`` is the list of that column's values —
+    the distinct NON-EMPTY values in first-seen order (a key set for a filter argument:
+    an empty cell is not a key; a row repeating a key adds nothing). Nothing to project
+    (no rows, every value empty) is ``None``, so a required reference fails loud. Same
+    patch gate as the index segment (a pre-patch run resolves ``*`` to ``None``)."""
+    for n, p in enumerate(parts):
+        if p == PROJECT_SEGMENT and index_lists:
+            return _project(cur, parts[n + 1:])
         if isinstance(cur, dict) and p.isdigit() and index_lists \
                 and cur.get("__kind__") == FRAME_ENVELOPE_KIND:
             # A table that crossed the activity boundary as a frame ENVELOPE (it carries
@@ -98,6 +107,38 @@ def walk_path(cur: Any, parts: list[str], *, index_lists: bool = True) -> Any:
         if cur is None:
             return None
     return cur
+
+
+#: The projection segment of :func:`walk_path` (``${a.rows.*.col}``).
+PROJECT_SEGMENT = "*"
+
+
+def _rows_of(cur: Any) -> list | None:
+    """The rows of a list / frame envelope / frame-like value, else ``None``."""
+    if isinstance(cur, dict) and cur.get("__kind__") == FRAME_ENVELOPE_KIND:
+        return list(cur.get("records") or [])
+    if isinstance(cur, (list, tuple)):
+        return list(cur)
+    if hasattr(cur, "iloc") and hasattr(cur, "columns") and hasattr(cur, "to_dict"):
+        return cur.to_dict(orient="records")
+    return None
+
+
+def _empty(value: Any) -> bool:
+    return value is None or (isinstance(value, float) and value != value) or (
+        isinstance(value, str) and not value.strip())
+
+
+def _project(cur: Any, rest: list[str]) -> list | None:
+    rows = _rows_of(cur)
+    if rows is None:
+        return None
+    out: list = []
+    for row in rows:
+        value = walk_path(row, rest) if rest else row
+        if not _empty(value) and value not in out:
+            out.append(value)
+    return out or None
 
 
 def maybe_literal(token: str) -> tuple[bool, Any]:

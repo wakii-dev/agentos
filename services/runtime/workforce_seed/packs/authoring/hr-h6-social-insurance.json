@@ -1,0 +1,443 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/hr-h6-social-insurance.json (factory S2, H6): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/hr-h6-social-insurance.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "H6 'QHLĐ – BHXH' — FINISHED pack = drafts/hr-h6-social-insurance.json + authoring/hr-h6-social-insurance.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "PILOT: WF-HR-08 (chứng từ chế độ BHXH) and WF-HR-12 (tăng/giảm BHXH), HO shared service ⇒ fptshop + long_chau. Both request 'published' (seed lands 'tested' until the owner binds credentials).",
+      "The worker NEVER submits to the BHXH software: WF-HR-08 ends on a filled template file + HR approval, WF-HR-12 on the template rows + flagged lines + HR approval; HR submits outside AgentOS (R-11). The pack has no write tool.",
+      "Personal / health data (chứng từ ốm đau, thai sản): minimal fields only (họ tên, loại chế độ, từ ngày, đến ngày); the chứng từ text reaches the model only through the ONE extract op (redaction fail-closed, verbatim-quote grounding); a required field below 0.95 ⇒ a person (review.route = human). Real documents only after the DPIA (OQ-7). Approver role hr.approver is the realm stand-in for 'HR QHLĐ' (R-18).",
+      "S2c: the SSC ticket trigger is tenant-scoped — search_tickets' company_code (tool contract x-agentos-tenant-scope) = ${tenant.ssc_company} (FPTSHOP / LONGCHAU, synthetic stand-ins for the real SSC codes, OQ-H6-2): each instance polls only its own company's BHXH tickets. Leave type: the document label is mapped to the Inside code through the pack table hr_leave_type_codes and COMPARED (an unmapped label ⇒ no comparison, a person). CBNV is messaged directly on Long Chill (s06b, L2), HR stays CC'd (s06a)."
+    ],
+    "pack_version": "1.0.0",
+    "requested_by": "khoipd",
+    "worker": {
+      "owner_sub": "khoipd"
+    },
+    "tenant_params": {
+      "fptshop": {
+        "ssc_company": "FPTSHOP"
+      },
+      "long_chau": {
+        "ssc_company": "LONGCHAU"
+      }
+    },
+    "tables": [
+      {
+        "name": "hr_leave_type_codes",
+        "version": "1.0.0",
+        "description": "Loại chế độ in trên chứng từ BHXH → mã loại nghỉ trên Inside (bảng do HR QHLĐ duyệt; SYNTHETIC tới khi HR xác nhận danh mục thật — OQ-H6-1). Loại không có trong bảng ⇒ không đối chiếu, chuyển người (HR bổ sung bảng = đổi dữ liệu, không đổi code).",
+        "columns": [
+          {
+            "name": "document_label",
+            "type": "string"
+          },
+          {
+            "name": "type",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "document_label": "Om dau",
+            "type": "sick"
+          },
+          {
+            "document_label": "Ốm đau",
+            "type": "sick"
+          },
+          {
+            "document_label": "Thai san",
+            "type": "maternity"
+          },
+          {
+            "document_label": "Thai sản",
+            "type": "maternity"
+          }
+        ]
+      }
+    ]
+  },
+  "workflows": {
+    "wf_hr_08": {
+      "data_classes": [
+        "employee_personal_data",
+        "health_data",
+        "social_insurance",
+        "ticket_attachment"
+      ],
+      "data_purpose": "Kiểm chứng từ chế độ BHXH (ốm đau, thai sản) của một ticket SSC: đọc họ tên, loại chế độ, khoảng ngày nghỉ, đối chiếu với dữ liệu nghỉ trên Inside (có/không, đúng ngày, liên tục hay đứt quãng) và lập file theo mẫu nộp BHXH cho HR kiểm tra; HR tự nộp trên phần mềm BHXH. Chỉ đọc, tối thiểu trường (Nghị định 13/2023, dữ liệu sức khoẻ).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_08.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Ticket SSC chế độ BHXH",
+          "name": "ticket",
+          "required": true,
+          "type": "object",
+          "note": "Một ticket do bộ quét SSC đưa vào (id, category, company_code, status, requester, employee_id, created_at, sla_due); chạy tay: {\"id\": \"<mã ticket>\"}."
+        },
+        {
+          "advanced": false,
+          "label": "File mẫu nộp chế độ BHXH (HR cung cấp)",
+          "name": "bhxh_template",
+          "required": false,
+          "type": "file",
+          "note": "Một lượt do bộ quét SSC khởi chạy không có file mẫu: đối chiếu + nhắn CBNV vẫn chạy, bước lập file nộp BHXH được bỏ qua kèm lý do (HR chạy lại với file mẫu)."
+        },
+        {
+          "advanced": true,
+          "label": "Quét hàng đợi ticket BHXH từ thời điểm (ISO 8601, tuỳ chọn)",
+          "name": "queue_since",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "kiểm chứng từ BHXH ticket SSC-0101",
+          "kiểm tra chứng từ chế độ ốm đau của nhân viên trên ticket SSC",
+          "đối chiếu giấy nghỉ ốm với dữ liệu nghỉ trên inside",
+          "xử lý ticket chế độ BHXH mới",
+          "đọc chứng từ thai sản và so với ngày nghỉ trên inside",
+          "kiểm tra nghỉ xuyên suốt hay đứt quãng theo chứng từ BHXH",
+          "lập file nộp chế độ BHXH cho ticket đã đủ chứng từ",
+          "ticket SSC chế độ BHXH cần kiểm chứng từ"
+        ],
+        "negative_examples": [
+          "báo tăng giảm lao động BHXH tháng này",
+          "tính lương tháng 10 cho nhân viên",
+          "tạo đơn xin nghỉ phép năm",
+          "tra cứu số ngày phép còn lại của tôi"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01a_search_tickets": {
+          "guard": "queue_since",
+          "params": {
+            "category": "bhxh",
+            "updated_since": "${queue_since}",
+            "company_code": "${tenant.ssc_company}"
+          }
+        },
+        "s01b_get_ticket": {
+          "params": {
+            "ticket_id": "${ticket.id}"
+          }
+        },
+        "s02b_extractor": {
+          "params": {
+            "fields": [
+              {
+                "instruction": "Họ và tên người lao động in trên chứng từ",
+                "name": "ho_ten",
+                "type": "string"
+              },
+              {
+                "instruction": "Loại chế độ / lý do nghỉ in trên chứng từ (vd: ốm đau, thai sản)",
+                "name": "loai_nghi",
+                "type": "string"
+              },
+              {
+                "instruction": "Ngày bắt đầu nghỉ in trên chứng từ",
+                "name": "tu_ngay",
+                "type": "date"
+              },
+              {
+                "instruction": "Ngày kết thúc nghỉ in trên chứng từ",
+                "name": "den_ngay",
+                "type": "date"
+              }
+            ],
+            "required_fields": [
+              "ho_ten",
+              "loai_nghi",
+              "tu_ngay",
+              "den_ngay"
+            ]
+          }
+        },
+        "s03a_list_leave_records": {
+          "degrade_when_skipped": {
+            "reason": "Chứng từ chưa đọc chắc chắn đủ trường bắt buộc (dưới ngưỡng 0.95) — chưa đối chiếu Inside; HR kiểm tra chứng từ và yêu cầu CBNV bổ sung."
+          },
+          "guard": "s02b_extractor.extraction.review.route == 'auto'",
+          "params": {
+            "employee_id": "${s01b_get_ticket.fields.employee_id}",
+            "from": "${s02b_extractor.extraction.data.tu_ngay}",
+            "to": "${s02b_extractor.extraction.data.den_ngay}"
+          }
+        },
+        "s03b_continuity": {
+          "guard": "s02b_extractor.extraction.review.route == 'auto' and s03a_list_leave_records.leaves.0.from",
+          "params": {
+            "end_field": "to",
+            "keys": [],
+            "start_field": "from"
+          }
+        },
+        "s03c_code_map": {
+          "guard": "s02b_extractor.extraction.review.route == 'auto'",
+          "inputs": {
+            "reference": "${table.hr_leave_type_codes}",
+            "rows": [
+              {
+                "from": "${s02b_extractor.extraction.data.tu_ngay}",
+                "loai_nghi": "${s02b_extractor.extraction.data.loai_nghi}",
+                "to": "${s02b_extractor.extraction.data.den_ngay}"
+              }
+            ]
+          },
+          "params": {
+            "left_on": [
+              "loai_nghi"
+            ],
+            "right_on": [
+              "document_label"
+            ]
+          }
+        },
+        "s03d_compare": {
+          "guard": "s02b_extractor.extraction.review.route == 'auto' and s03c_code_map.rows_mapped.0._join_status != 'left_only'",
+          "inputs": {
+            "left": "${s03c_code_map.rows_mapped}",
+            "right": "${s03a_list_leave_records.leaves}"
+          },
+          "params": {
+            "compare_fields": [
+              "type"
+            ],
+            "keys": [
+              "from",
+              "to"
+            ],
+            "tolerance": 0
+          },
+          "degrade_when_skipped": {
+            "reason": "Chưa đối chiếu loại nghỉ: chứng từ chưa đọc chắc chắn, hoặc loại chế độ trên chứng từ chưa có trong bảng mã loại nghỉ — HR kiểm tra và bổ sung bảng mã nếu cần."
+          }
+        },
+        "s04_report": {
+          "guard": "s02b_extractor.extraction.review.route == 'auto' and s03c_code_map.rows_mapped.0._join_status != 'left_only'",
+          "inputs": {
+            "rows": "${s03d_compare.reconciled}"
+          },
+          "params": {
+            "filename": "doi-chieu-chung-tu-bhxh.xlsx"
+          }
+        },
+        "s05_approval": {
+          "approver_role": "hr.approver"
+        },
+        "s06b_send_employee_message": {
+          "params": {
+            "employee_id": "${s01b_get_ticket.fields.employee_id}",
+            "text": "Ticket ${ticket.id} (chế độ BHXH) của anh/chị đã được HR kiểm tra. Nếu cần bổ sung hoặc sửa chứng từ, HR sẽ liên hệ trực tiếp trên ticket."
+          }
+        },
+        "s07_report": {
+          "degrade_when_skipped": {
+            "reason": "Chưa lập file nộp BHXH: chứng từ chưa khớp dữ liệu nghỉ Inside, nghỉ đứt quãng, hoặc lượt chạy chưa có file mẫu nộp BHXH — HR xử lý theo kết quả đối chiếu (chạy lại kèm file mẫu nếu chứng từ đúng)."
+          },
+          "guard": "bhxh_template and s02b_extractor.extraction.review.route == 'auto' and s03c_code_map.rows_mapped.0._join_status != 'left_only' and s03b_continuity.continuity.0.continuous == True and s03d_compare.reconciled.0._match == 'match'",
+          "inputs": {
+            "rows": [
+              {
+                "den_ngay": "${s02b_extractor.extraction.data.den_ngay}",
+                "ho_ten": "${s02b_extractor.extraction.data.ho_ten}",
+                "loai_che_do": "${s02b_extractor.extraction.data.loai_nghi}",
+                "ma_nv": "${s01b_get_ticket.fields.employee_id}",
+                "tu_ngay": "${s02b_extractor.extraction.data.tu_ngay}"
+              }
+            ]
+          },
+          "params": {
+            "filename": "ho-so-che-do-bhxh.xlsx",
+            "sheet": "Danh sach",
+            "template_input": "bhxh_template"
+          }
+        },
+        "s08_approval": {
+          "approver_role": "hr.approver",
+          "guard": "bhxh_template and s02b_extractor.extraction.review.route == 'auto' and s03c_code_map.rows_mapped.0._join_status != 'left_only' and s03b_continuity.continuity.0.continuous == True and s03d_compare.reconciled.0._match == 'match'"
+        }
+      },
+      "triggers": [
+        {
+          "kind": "chat"
+        },
+        {
+          "interval_s": 180,
+          "kind": "ticket",
+          "server": "ssc",
+          "tool": "search_tickets",
+          "query": "category=bhxh; company_code=${tenant.ssc_company}"
+        }
+      ]
+    },
+    "wf_hr_12": {
+      "data_classes": [
+        "employee_personal_data",
+        "social_insurance"
+      ],
+      "data_purpose": "Chuyển biến động tăng/giảm lao động trong kỳ trên Inside sang các cột của mẫu tăng/giảm BHXH và đánh dấu dòng thiếu trường bắt buộc để HR kiểm tra; HR tự thao tác trên phần mềm BHXH. Chỉ đọc (Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_12.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Kỳ biến động (YYYY-MM)",
+          "name": "period",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "báo tăng giảm lao động BHXH tháng này",
+          "chuyển biến động nhân sự tháng 9 sang mẫu tăng giảm BHXH",
+          "lập danh sách tăng BHXH cho nhân viên mới ký hợp đồng",
+          "lập danh sách giảm BHXH cho nhân viên nghỉ việc, thai sản",
+          "kiểm tra dữ liệu tăng giảm BHXH còn thiếu trường bắt buộc",
+          "xuất biến động lao động trong kỳ theo template BHXH",
+          "chuẩn bị dữ liệu tăng giảm BHXH để HR nhập phần mềm BHXH",
+          "biến động tăng giảm BHXH kỳ 2026-09"
+        ],
+        "negative_examples": [
+          "kiểm chứng từ BHXH ticket SSC-0101",
+          "đối chiếu giấy nghỉ ốm với inside",
+          "kiểm tra file điều chỉnh lương C&B",
+          "tra cứu số ngày phép còn lại của tôi"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_list_employee_changes": {
+          "params": {
+            "period": "${period}"
+          }
+        },
+        "s02_transform": {
+          "inputs": {
+            "rows": "${s01_list_employee_changes.items}"
+          },
+          "params": {
+            "columns": [
+              {
+                "as": "Mã NV",
+                "field": "employee_id"
+              },
+              {
+                "as": "Họ và tên",
+                "field": "full_name"
+              },
+              {
+                "as": "Chức danh",
+                "field": "position"
+              },
+              {
+                "as": "Đơn vị",
+                "field": "department"
+              },
+              {
+                "as": "Loại biến động",
+                "field": "change_type"
+              },
+              {
+                "as": "Ngày hiệu lực",
+                "field": "effective_date"
+              },
+              {
+                "as": "Ngày hết hạn HĐ",
+                "field": "contract_end_date"
+              },
+              {
+                "as": "Số sổ BHXH",
+                "field": "bhxh.insurance_no"
+              },
+              {
+                "as": "Mức lương đóng BHXH",
+                "field": "bhxh.salary_basis"
+              },
+              {
+                "as": "Lý do biến động",
+                "field": "bhxh.reason"
+              }
+            ]
+          }
+        },
+        "s03_evaluator": {
+          "inputs": {
+            "rows": "${s02_transform.rows_templated}"
+          },
+          "params": {
+            "checks": [
+              {
+                "conditions": [
+                  {
+                    "column": "Họ và tên",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "thieu_ho_ten",
+                "reason": "Thiếu họ và tên",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "Ngày hiệu lực",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "thieu_ngay_hieu_luc",
+                "reason": "Thiếu ngày hiệu lực của biến động",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "Loại biến động",
+                    "op": "==",
+                    "value": "new_hire"
+                  },
+                  {
+                    "column": "Ngày hết hạn HĐ",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "tang_moi_thieu_han_hd",
+                "reason": "Tăng mới (ký HĐLĐ) thiếu ngày hết hạn hợp đồng",
+                "severity": "error"
+              }
+            ]
+          }
+        },
+        "s04_approval": {
+          "approver_role": "hr.approver"
+        }
+      },
+      "triggers": [
+        {
+          "kind": "chat"
+        },
+        {
+          "cron": "0 8 1 * *",
+          "inputs": {
+            "period": {
+              "format": "yyyy-MM",
+              "relative": "M-1"
+            }
+          },
+          "kind": "schedule",
+          "time_zone": "Asia/Ho_Chi_Minh"
+        }
+      ]
+    }
+  }
+}
