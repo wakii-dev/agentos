@@ -2465,6 +2465,15 @@ class TokenStrategy(StrEnum):
     client_credentials = 'client_credentials'
 
 
+class Transport(Enum):
+    """
+    Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
+    """
+
+    aegis = 'aegis'
+    NoneType_None = None
+
+
 class McpServer(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2478,6 +2487,10 @@ class McpServer(BaseModel):
     token_strategy: TokenStrategy
     allow_tools: list[str] | None
     tools: list[McpTool]
+    transport: Transport | None = None
+    """
+    Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
+    """
 
 
 class McpServerCreateRequest(BaseModel):
@@ -2506,7 +2519,7 @@ class McpServerUpdateRequest(BaseModel):
     reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
-class Transport(StrEnum):
+class Transport1(StrEnum):
     gateway = 'gateway'
     legacy_http = 'legacy_http'
 
@@ -2516,7 +2529,7 @@ class Gateway(BaseModel):
         extra='forbid',
     )
     configured: bool
-    transport: Transport
+    transport: Transport1
 
 
 class McpServerList(BaseModel):
@@ -2543,6 +2556,15 @@ class SkippedItem(BaseModel):
     reason: str
 
 
+class PerServerError(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    reason: str
+    error: str
+
+
 class McpRefreshReport(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2557,6 +2579,11 @@ class McpRefreshReport(BaseModel):
     Write tools the upstream now annotates read-only. A refresh never relabels a
     write as a read (annotations are untrusted); they stay write until an admin
     overrides the label with a reason.
+
+    """
+    per_server_errors: list[PerServerError]
+    """
+    transport=aegis servers whose tools/list failed. Reported, never fatal: the other servers still refresh (spec mcp-aegis-inside R-4).
 
     """
 

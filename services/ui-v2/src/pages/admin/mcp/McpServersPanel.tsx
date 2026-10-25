@@ -47,6 +47,11 @@ function RefreshSummary({ report }: { report: McpRefreshReport }) {
       {report.skipped.map((s) => (
         <p key={s.name} className="text-status-warn">Bỏ qua {s.name}: {s.reason}</p>
       ))}
+      {report.per_server_errors.map((e) => (
+        <p key={e.server_key} className="text-status-warn">
+          Không làm mới được máy chủ {e.server_key} (các máy chủ khác vẫn được làm mới): {e.error}
+        </p>
+      ))}
     </Card>
   );
 }

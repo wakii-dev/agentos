@@ -102,6 +102,22 @@ def _tool_entry(server_key: str, tool_name: str) -> dict[str, Any]:
     raise MockFixtureError(f"server {server_key!r} has no tool {tool_name!r}")
 
 
+def wire_config(server_key: str) -> dict[str, Any]:
+    """Wire/transport configuration for one mock server (MCP path, schema publishing, etc).
+
+    Fixture may omit wire; defaults apply: standard MCP at /mcp, with annotations +
+    outputSchema + structuredContent (inside/ssc behaviour). Only lc-inside-service
+    carries an explicit wire config.
+    """
+    fixture = load_fixture(server_key)
+    default = {
+        "mcp_path": "/mcp",
+        "annotations": True,
+        "output_schema": True,
+        "structured_content": True,
+    }
+    return {**default, **(fixture.get("wire") or {})}
+
 def tool_descriptors(server_key: str) -> list[dict[str, Any]]:
     """The MCP descriptors this server publishes — i.e. exactly what
     ``list_tools`` returns, as plain dicts.
@@ -109,14 +125,23 @@ def tool_descriptors(server_key: str) -> list[dict[str, Any]]:
     ``server.py`` turns each dict into a ``Tool(**d)``, so testing THIS is testing
     what the server serves, not a parallel copy of it. Order follows the fixture
     file so a deep-equal against the DB snapshot is order-stable.
+
+    Per wire config: if wire.output_schema is false, omit the key entirely (aegis).
+    Otherwise include it (may be {} or full schema).
     """
     out: list[dict[str, Any]] = []
+    wire = wire_config(server_key)
     for tool in load_fixture(server_key)["tools"]:
-        missing = [f for f in _DESCRIPTOR_FIELDS if f not in tool]
+        required = [f for f in _DESCRIPTOR_FIELDS if f != "output_schema"]
+        missing = [f for f in required if f not in tool]
         if missing:
             raise MockFixtureError(
                 f"tool {tool.get('name')!r} of {server_key!r} is missing {missing}")
-        out.append({field: tool[field] for field in _DESCRIPTOR_FIELDS})
+        descriptor = {field: tool[field] for field in _DESCRIPTOR_FIELDS if field != "output_schema"}
+        # Conditionally include output_schema based on wire config
+        if wire["output_schema"]:
+            descriptor["output_schema"] = tool.get("output_schema", {})
+        out.append(descriptor)
     return out
 
 
@@ -212,7 +237,7 @@ class MockState:
 
 def resolve_output(
     server_key: str, tool_name: str, arguments: dict[str, Any], *, mode: str = DEFAULT_MODE,
-) -> dict[str, Any]:
+) -> dict[str, Any] | list[dict[str, Any]]:
     """The canned output for one call.
 
     Precedence, most specific first:
@@ -226,6 +251,8 @@ def resolve_output(
     error, not an empty object: returning ``{}`` would fail the caller's
     ``output_schema`` validation with a confusing message instead of naming the
     real problem (an incomplete fixture).
+
+    Note: aegis createLeaveRequest returns a JSON array, so we preserve list fixtures as-is.
     """
     entry = _tool_entry(server_key, tool_name)
     fixtures = entry.get("fixtures") or {}
@@ -233,17 +260,21 @@ def resolve_output(
         if mode not in fixtures:
             raise MockFixtureError(
                 f"tool {server_key}.{tool_name} has no fixture mode {mode!r}")
-        return dict(fixtures[mode])
+        fixture = fixtures[mode]
+        # Preserve list fixtures (aegis); convert dict fixtures to a copy
+        return list(fixture) if isinstance(fixture, list) else dict(fixture)
     by_argument = entry.get("fixture_by_argument")
     if by_argument:
         selector = arguments.get(by_argument)
         override = (entry.get("fixture_overrides") or {}).get(selector)
         if override is not None:
-            return dict(override)
+            fixture = override
+            return list(fixture) if isinstance(fixture, list) else dict(fixture)
     if DEFAULT_MODE not in fixtures:
         raise MockFixtureError(
             f"tool {server_key}.{tool_name} has no 'default' fixture")
-    return dict(fixtures[DEFAULT_MODE])
+    fixture = fixtures[DEFAULT_MODE]
+    return list(fixture) if isinstance(fixture, list) else dict(fixture)
 
 
 def validate_arguments(server_key: str, tool_name: str, arguments: dict[str, Any]) -> None:

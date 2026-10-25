@@ -1,0 +1,135 @@
+"""Build-time selftest of every mock server (``python -m tools.mcp_mock.server --selftest``).
+
+Runs inside the Docker build (``tools/mcp_mock/Dockerfile``), so an image that cannot
+construct its own tools, or that serves the wrong wire shape, fails at build time rather
+than at the first golden step. This is the only place the ``Tool(**d)`` wrapping and the
+real ASGI app are exercised: the SDK is deliberately absent from the services virtualenv
+(``services/tests/test_mcp_mock_contract.py`` pins that).
+
+Per server key it proves:
+
+* every descriptor round-trips through ``mcp.types.Tool`` and its schemas are valid;
+* ``/mcp`` (the fixture's ``wire.mcp_path``) refuses a request without a bearer (401);
+* ``tools/list`` publishes ``annotations`` / ``outputSchema`` exactly when ``wire`` says so;
+* each tool callable with a minimal schema-derived input answers ``tools/call`` with
+  ``structuredContent`` exactly when ``wire`` says so, and its text block is JSON;
+* a tool whose fixture answers with a JSON list is served as a text JSON array.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from typing import Any
+
+import jsonschema
+from mcp.types import Tool
+
+from . import load_fixture, resolve_output, seed_rows, server_keys, tool_descriptors, wire_config
+from .server import build_app, require_bearer_on_mcp
+
+_ACCEPT = "application/json, text/event-stream"  # streamable HTTP requires both
+
+
+def _fail(message: str) -> int:
+    print(f"FAIL {message}", file=sys.stderr)
+    return 1
+
+
+def _rpc(client, path: str, method: str, params: dict | None = None,
+         bearer: bool = True) -> Any:
+    headers = {"accept": _ACCEPT}
+    if bearer:
+        headers["authorization"] = "Bearer selftest"
+    body: dict[str, Any] = {"jsonrpc": "2.0", "id": 1, "method": method}
+    if params is not None:
+        body["params"] = params
+    return client.post(path, json=body, headers=headers)
+
+
+def _check_descriptors(key: str) -> int:
+    for descriptor in tool_descriptors(key):
+        tool = Tool(**descriptor)
+        # A plain dump is snake_case (by_alias would render the camelCase wire form),
+        # so this compares like-for-like with the fixture.
+        dumped = tool.model_dump(exclude_none=True)
+        for field, expected in descriptor.items():
+            if dumped.get(field) != expected:
+                return _fail(f"{key}.{tool.name}: field {field!r} did not round-trip "
+                             "through mcp.types.Tool")
+        jsonschema.Draft202012Validator.check_schema(descriptor["input_schema"])
+        if "output_schema" in descriptor:
+            jsonschema.Draft202012Validator.check_schema(descriptor["output_schema"])
+    return 0
+
+
+def _check_list(key: str, client, wire: dict) -> tuple[int, list[dict]]:
+    path = wire["mcp_path"]
+    unauth = _rpc(client, path, "tools/list", bearer=False)
+    if unauth.status_code != 401:
+        return _fail(f"{key}: no bearer must be 401, got {unauth.status_code}"), []
+    listed = _rpc(client, path, "tools/list")
+    if listed.status_code != 200:
+        return _fail(f"{key}: tools/list returned {listed.status_code}"), []
+    tools = listed.json().get("result", {}).get("tools", [])
+    for tool in tools:
+        for key_name, flag in (("annotations", "annotations"), ("outputSchema", "output_schema")):
+            if (key_name in tool) != bool(wire[flag]):
+                return _fail(f"{key}.{tool['name']}: '{key_name}' present={key_name in tool}, "
+                             f"wire.{flag}={wire[flag]}"), []
+    return 0, tools
+
+
+def _minimal_arguments(input_schema: dict) -> dict[str, str] | None:
+    """The smallest input the schema accepts when every required field is a string
+    (``None`` when a required field is not, so the tool is not called blind)."""
+    props = input_schema.get("properties") or {}
+    args: dict[str, str] = {}
+    for name in input_schema.get("required") or []:
+        prop = props.get(name) or {}
+        if prop.get("type") != "string" or "pattern" in prop or "enum" in prop:
+            return None
+        args[name] = "x" * max(int(prop.get("minLength", 1)), 1)
+    return args
+
+
+def _check_calls(key: str, client, wire: dict) -> int:
+    path = wire["mcp_path"]
+    for entry in load_fixture(key)["tools"]:
+        args = _minimal_arguments(entry.get("input_schema") or {})
+        if args is None:
+            continue
+        call = _rpc(client, path, "tools/call", {"name": entry["name"], "arguments": args})
+        if call.status_code != 200:
+            return _fail(f"{key}.{entry['name']}: tools/call returned {call.status_code}")
+        result = call.json().get("result", {})
+        if result.get("isError"):
+            return _fail(f"{key}.{entry['name']}: tools/call is an error result")
+        if ("structuredContent" in result) != bool(wire["structured_content"]):
+            return _fail(f"{key}.{entry['name']}: structuredContent present="
+                         f"{'structuredContent' in result}, wire={wire['structured_content']}")
+        try:
+            served = json.loads((result.get("content") or [{}])[0].get("text", ""))
+        except ValueError:
+            return _fail(f"{key}.{entry['name']}: text block is not JSON")
+        expected = resolve_output(key, entry["name"], args)
+        if isinstance(expected, list) and not isinstance(served, list):
+            return _fail(f"{key}.{entry['name']}: a list fixture must be served as a JSON array")
+    return 0
+
+
+def selftest() -> int:
+    from starlette.testclient import TestClient
+
+    for key in server_keys():
+        if _check_descriptors(key):
+            return 1
+        wire = wire_config(key)
+        # The bearer check lives in the wrapper main() serves; `with` runs the lifespan
+        # that starts the SDK's streamable-HTTP session manager.
+        with TestClient(require_bearer_on_mcp(build_app(key))) as client:
+            status, tools = _check_list(key, client, wire)
+            if status or _check_calls(key, client, wire):
+                return 1
+        print(f"selftest OK: {key} — {len(tools)} tools, {len(seed_rows(key))} seed rows, "
+              "wire contract verified")
+    return 0
