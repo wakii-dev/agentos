@@ -2704,12 +2704,14 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <ul>
   <li><b>Ngôn ngữ thẻ năng lực cho mô hình quyết định</b> (mặc định <code>vi</code>): <code>vi</code> chỉ tiếng Việt · <code>en</code> chỉ tiếng Anh (thẻ chưa duyệt bản EN dùng tên mặc định) · <code>bilingual</code> cả hai.</li>
   <li><b>Khoảng cách tối thiểu để tự chạy quy trình thay vì hỏi lại</b> (mặc định 0,02, từ 0 tới 0,5): một quy trình có tác động (ví dụ chạy đối soát) phải hơn lựa chọn an toàn (hỏi đáp, xem trạng thái…) ít nhất bấy nhiêu điểm thì hệ thống mới tự chạy; sát hơn thì hệ thống hiện thẻ hỏi lại. Số càng lớn càng thận trọng.</li>
+  <li><b>Dùng mô hình quyết định để chọn việc</b> (mặc định <b>tắt</b>): tắt thì hệ thống chọn bằng so khớp ví dụ và hỏi lại khi chưa chắc. Chỉ bật khi báo cáo so sánh mô hình (bake-off) đã có một mô hình chuyên dụng đạt cổng chọn; mô hình ngôn ngữ tổng quát không bao giờ được dùng để chọn việc (ADR-0094).</li>
+  <li><b>Cho mô hình đề xuất thông tin còn thiếu từ câu chat</b> (mặc định <b>tắt</b>): máy luôn tự đọc ngày (hôm nay, hôm qua, 25/10/2026…), kỳ (tháng trước, T9/2026…), mã đúng định dạng và lựa chọn trong danh sách trước. Bật thì mô hình nhỏ đề xuất thêm trường chữ/số còn thiếu; giá trị phải có trong câu và đúng định dạng, không thì hệ thống hỏi lại. Câu có hai cách hiểu (hai ngày, hai mã) luôn được hỏi lại. Trên thẻ <b>Xác nhận</b>, giá trị máy đọc từ câu chat có ghi chú “em hiểu từ câu chat — anh chị kiểm lại”.</li>
 </ul>
 <ol>
   <li>Chọn <b>Chuỗi (tenant)</b>. Cột <b>Nguồn</b> cho biết giá trị đang dùng là <b>Mặc định</b> hay <b>Đã lưu trên Portal</b>.</li>
-  <li>Chọn chế độ ngôn ngữ trong danh sách, hoặc nhập số khoảng cách, rồi bấm <b>Lưu</b> trên dòng đó. Số ngoài khoảng cho phép bị chặn ngay dưới ô nhập, chưa lưu gì.</li>
+  <li>Chọn chế độ ngôn ngữ trong danh sách, hoặc nhập số khoảng cách, rồi bấm <b>Lưu</b> trên dòng đó; hai công tắc bật/tắt lưu ngay khi tích ô <b>Bật</b>. Số ngoài khoảng cho phép bị chặn ngay dưới ô nhập, chưa lưu gì.</li>
 </ol>
-<div class="callout warn"><b>Lưu ý.</b> Thay đổi có hiệu lực ở câu chat kế tiếp, không cần triển khai lại, và được ghi kiểm toán (<code>admin.intent_setting.set</code>, kèm giá trị trước/sau). Hai cấu hình này không có biến môi trường: chưa đặt thì dùng mặc định của hệ thống.</div>
+<div class="callout warn"><b>Lưu ý.</b> Thay đổi có hiệu lực ở câu chat kế tiếp, không cần triển khai lại, và được ghi kiểm toán (<code>admin.intent_setting.set</code>, kèm giá trị trước/sau). Các cấu hình này không có biến môi trường: chưa đặt thì dùng mặc định của hệ thống.</div>
 <h3 id="admin-settings-workflow-ocr">Ảnh OCR chứng từ</h3>
 <p>Panel <b>Ảnh OCR chứng từ</b> (cùng trang <code>/admin/settings</code>, quyền <code>admin_flags.manage</code>) đặt, cho từng chuỗi, <b>Số ngày giữ ảnh trang chứng từ đã OCR</b> (mặc định 30, từ 1 tới 365). Khi một quy trình đọc chứng từ dạng ảnh hoặc PDF scan (ví dụ giấy nghỉ ốm trên ticket SSC), hệ thống lưu tạm ảnh từng trang trong vùng dữ liệu của chuỗi để mô hình đọc chữ; việc dọn chạy hằng ngày xoá các ảnh quá số ngày này.</p>
 <ol>

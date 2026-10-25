@@ -2,7 +2,7 @@
 ``/admin/settings``, TD-1964 / IR-R2b-1).
 
 Harness component: **Governance** (the human sets the router's thresholds as audited DATA)
-over **Context** (which card text the decision tier reads). Two settings, both per-tenant
+over **Context** (which card text the decision tier reads). Settings, both per-tenant
 ``tenant_config`` rows read per turn by :func:`services.runtime.intent.config.load`:
 
 * ``intent.card_language_mode`` — owned by :mod:`services.runtime.intent.card_language`
@@ -25,7 +25,10 @@ from .admin_settings import (
     SettingDef, SettingValueError, coerce_setting, parse_setting, serialize_setting,
 )
 from .intent import card_language
-from .intent.config import DEFAULT_EFFECTFUL_MARGIN, KEY_EFFECTFUL_MARGIN
+from .intent.config import (
+    DEFAULT_DECISION_ENABLED, DEFAULT_EFFECTFUL_MARGIN, DEFAULT_SLOT_MODEL_FILL,
+    KEY_DECISION_ENABLED, KEY_EFFECTFUL_MARGIN, KEY_SLOT_MODEL_FILL,
+)
 from .tenant_config_store import get_value, set_value
 
 #: Bounds of ``intent.effectful_margin`` on the router's balanced score (0..1). ``0`` =
@@ -39,8 +42,22 @@ EFFECTFUL_MARGIN_SETTING = SettingDef(
     seed_resolver=lambda: DEFAULT_EFFECTFUL_MARGIN,
     minimum=EFFECTFUL_MARGIN_MIN, maximum=EFFECTFUL_MARGIN_MAX)
 
+#: ``intent.decision_enabled`` (spec R-11 / T-21, ADR-0094): Stage B (the decision model)
+#: is consulted for this tenant. Default off; turned on only after a candidate passed the
+#: bake-off selection gate — the admin row is the switch, the bake-off report the evidence.
+DECISION_ENABLED_SETTING = SettingDef(
+    key=KEY_DECISION_ENABLED, env_key="", kind="bool", group="intent",
+    seed_resolver=lambda: DEFAULT_DECISION_ENABLED)
+
+#: ``intent.slot_model_fill`` (spec R-9 / T-11, IR-7): the light tier may propose a value
+#: for a string/enum/number input the deterministic pass left empty (checked + grounded).
+SLOT_MODEL_FILL_SETTING = SettingDef(
+    key=KEY_SLOT_MODEL_FILL, env_key="", kind="bool", group="intent",
+    seed_resolver=lambda: DEFAULT_SLOT_MODEL_FILL)
+
 #: Settings this module owns itself (``card_language`` rows come from their owner).
-_OWN: dict[str, SettingDef] = {EFFECTFUL_MARGIN_SETTING.key: EFFECTFUL_MARGIN_SETTING}
+_OWN: dict[str, SettingDef] = {d.key: d for d in (
+    EFFECTFUL_MARGIN_SETTING, DECISION_ENABLED_SETTING, SLOT_MODEL_FILL_SETTING)}
 _DELEGATED = frozenset(d.key for d in card_language.INTENT_SETTINGS)
 
 
@@ -84,5 +101,5 @@ def set_setting(store: Any, tenant_id: str, key: str, value: object) -> tuple[di
     return before, _describe(store, tenant_id, defn)
 
 
-__all__ = ["EFFECTFUL_MARGIN_MAX", "EFFECTFUL_MARGIN_MIN", "EFFECTFUL_MARGIN_SETTING",
+__all__ = ["DECISION_ENABLED_SETTING", "SLOT_MODEL_FILL_SETTING", "EFFECTFUL_MARGIN_MAX", "EFFECTFUL_MARGIN_MIN", "EFFECTFUL_MARGIN_SETTING",
            "list_settings", "set_setting"]

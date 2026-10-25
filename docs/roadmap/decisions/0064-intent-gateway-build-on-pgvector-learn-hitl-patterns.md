@@ -54,6 +54,15 @@ Luật (MUST):
 - **Golden ý định ≥ 300 câu**: **synthetic do một sub-agent độc lập sinh** (không thấy policy/prompt/ngưỡng), B/nghiệp vụ **duyệt mẫu 30 câu**; fixture tracked, PII-clean.
 - **Retention/partition** (board review §8 dòng 40): `intent_event` (và các bảng ghi nhiều khác) MUST **partition theo tháng + DETACH** theo khuôn `services/runtime/migrations/domain_period_dataset.py`, chạy cùng cron `services/runtime/memory/maintenance.py`.
 
+## Cập nhật (B, 2026-10-25 — ADR-0094)
+
+- **S3 (decision tier) chỉ chạy khi tenant bật `intent.decision_enabled`** (mặc định tắt) **và** tier đã triển khai. Tắt ⇒ Stage A + clarify tự quyết; đây là route mặc định (R-0).
+  - Router không bao giờ gọi LLM tổng quát (ADR-0094).
+- **S4 điền tham số trước khi compile.** Thứ tự: giá trị người gọi → giá trị code đọc được từ câu (`intent/slots.py`: ngày tương đối theo `tenant_timezone`, kỳ, mã theo `pattern`, enum, số, chữ trong ngoặc kép).
+  - Sau đó **chỉ khi** khoá `intent.slot_model_fill` bật: IR-7 tier `light` (`intent/slot_model.py`), kiểm schema + giá trị phải có trong câu.
+  - Hai cách đọc ⇒ hỏi lại, không đoán.
+  - Thẻ xác nhận đánh dấu giá trị máy đọc từ câu chat.
+
 ## Consequences
 
 ### Positive

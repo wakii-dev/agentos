@@ -235,6 +235,9 @@ def _route(conn, text, monkeypatch, *, choose=None, noul=None):
     # The double stands for a DEPLOYED decision tier (Stage B); with the tier off the
     # gateway decides on Stage A alone (spec capability-registry-orchestrator R-0).
     monkeypatch.setattr(stage_b, "tier_enabled", lambda: True)
+    # … switched on for the tenant (intent.decision_enabled, T-21; default off)
+    from services.runtime.intent import config as intent_config_
+    monkeypatch.setattr(intent_config_, "DEFAULT_DECISION_ENABLED", True)
     outcome = intent_gateway.gateway_turn(
         conn, principal=FakePrincipal(), surface="kb_chat", text=text,
         tenant_id=TENANT)

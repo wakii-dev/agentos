@@ -31,7 +31,7 @@ from typing import Any, Mapping, Sequence
 
 from . import config as intent_config
 from . import decision as t1
-from . import router, stage_a, stage_a_decide, stage_b
+from . import router, slots, stage_a, stage_a_decide, stage_b
 from .context import AllowedLabels, allowed_labels
 from .gate import GateDecision, effect_and_level, policy_gate
 from .labels import FALLBACK_LABEL, is_effectful_prefix, kind_of, split
@@ -249,7 +249,7 @@ def gateway_turn(
             labels=allowed.labels, owner_sub=sub)
         resolution = stage_a_decide.resolve(
             scored, settings, question=redacted, names=allowed.names,
-            tier_enabled=stage_b.tier_enabled())
+            tier_enabled=stage_b.decision_enabled(settings))
         verdict_t0 = _as_verdict(resolution)
         top = verdict_t0.top
         label_source = "t0"
@@ -299,14 +299,17 @@ def gateway_turn(
             tenant_id=tenant_id, principal_sub=sub, surface=surface,
             text=redacted, audit=audit)
 
-    # S4 — compile the plan in code.
+    # S4 — fill typed inputs from the turn (code first, never a guess), compile in code.
     schema = target_schema(conn, label, tenant_id=tenant_id)
+    filled = slots.fill(schema.fields, redacted, tenant_id=tenant_id, given=inputs,
+                        model_fill=settings.slot_model_fill)
     effects, level = effect_and_level(label, kind=kind_of(label))
     plan = compile_plan(
         label=label, turn_id=turn, label_source=label_source,
         confidence=verdict_t0.score if label_source != "t1"
         else max((t1_payload or {}).get("probs", {}).values(), default=0.0),
-        schema=schema, inputs=inputs, effects=effects, delegation_level=level)
+        schema=schema, inputs=filled.params, effects=effects, delegation_level=level,
+        context_refs=filled.context_refs() if schema.fields else None)
 
     # S5 — gate.
     gate = policy_gate(plan, allowed=allowed, policy_decision=policy_decision)

@@ -37,7 +37,11 @@ const MARGIN: KbSetting = {
   ...BASE, key: "intent.effectful_margin", kind: "float", value: 0.02, seed_value: 0.02,
   minimum: 0, maximum: 0.5, choices: [],
 };
-const VIEW = { tenant_id: "fptshop", settings: [MODE, MARGIN] };
+const DECISION: KbSetting = {
+  ...BASE, key: "intent.decision_enabled", kind: "bool", value: false, seed_value: false,
+  minimum: null, maximum: null, choices: [],
+};
+const VIEW = { tenant_id: "fptshop", settings: [MODE, MARGIN, DECISION] };
 
 const MODE_LABEL = "Ngôn ngữ thẻ năng lực cho mô hình quyết định";
 const MARGIN_LABEL = "Khoảng cách tối thiểu để tự chạy quy trình thay vì hỏi lại";
@@ -89,6 +93,16 @@ describe("IntentSettingsPanel", () => {
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Phải ≤ 0.5.");
     expect(screen.getByRole("button", { name: `Lưu ${MARGIN_LABEL}` })).toHaveProperty("disabled", true);
     expect(intentSettingsApi.set).not.toHaveBeenCalled();
+  });
+
+  it("turns the decision model on as a boolean, off by default", async () => {
+    renderPanel();
+    expect(await screen.findByText("Dùng mô hình quyết định để chọn việc")).toBeTruthy();
+    const toggle = screen.getByRole("checkbox", { name: "Bật" });
+    expect(toggle).toHaveProperty("checked", false);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(intentSettingsApi.set).toHaveBeenCalledWith(
+      "fptshop", "intent.decision_enabled", true));
   });
 
   it("names a refused save instead of failing silently", async () => {

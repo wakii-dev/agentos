@@ -1,12 +1,16 @@
 /**
  * Khối "Định tuyến ý định" trên `/admin/settings` (TD-1964 / capability registry R2b).
  *
- * Hai cấu hình theo từng chuỗi mà bộ định tuyến đọc mỗi lượt chat:
+ * Các cấu hình theo từng chuỗi mà bộ định tuyến đọc mỗi lượt chat:
  *  - `intent.card_language_mode` — mô hình quyết định đọc thẻ năng lực bằng tiếng Việt,
  *    tiếng Anh hay cả hai;
  *  - `intent.effectful_margin` — một quy trình (việc có tác động, ví dụ chạy đối soát) phải
  *    vượt lựa chọn an toàn (hỏi đáp, xem trạng thái…) bao nhiêu điểm thì mới tự chạy, gần hơn
- *    thì hệ thống hỏi lại.
+ *    thì hệ thống hỏi lại;
+ *  - `intent.decision_enabled` — bật mô hình quyết định (Stage B) cho chuỗi; mặc định tắt,
+ *    chỉ bật khi bản so sánh mô hình (bake-off) đã chọn được một mô hình đạt cổng;
+ *  - `intent.slot_model_fill` — cho mô hình nhỏ đề xuất giá trị trường mà máy chưa đọc được
+ *    từ câu chat (giá trị luôn được kiểm và phải có trong câu); mặc định tắt.
  * Giá trị lưu trong DB, có hiệu lực ngay, mọi thay đổi ghi kiểm toán. Không có biến môi
  * trường: chưa đặt thì dùng mặc định của hệ thống.
  */
@@ -28,14 +32,24 @@ const COPY: Record<string, KbSettingCopy> = {
     label: "Khoảng cách tối thiểu để tự chạy quy trình thay vì hỏi lại",
     hint: "Một quy trình phải hơn lựa chọn an toàn (hỏi đáp, xem trạng thái) ít nhất bấy nhiêu điểm thì hệ thống mới tự chạy; sát hơn thì hệ thống hỏi lại người dùng. Số càng lớn càng thận trọng.",
   },
+  "intent.decision_enabled": {
+    label: "Dùng mô hình quyết định để chọn việc",
+    hint: "Tắt: hệ thống chọn bằng so khớp ví dụ và hỏi lại khi chưa chắc. Chỉ bật khi báo cáo so sánh mô hình (bake-off) đã có mô hình đạt cổng chọn.",
+  },
+  "intent.slot_model_fill": {
+    label: "Cho mô hình đề xuất thông tin còn thiếu từ câu chat",
+    hint: "Máy luôn tự đọc ngày, kỳ, mã trước. Bật thì mô hình nhỏ đề xuất thêm các trường chữ/số còn thiếu; giá trị phải có trong câu và đúng định dạng, nếu không hệ thống hỏi lại.",
+  },
 };
 
 function copyOf(s: KbSetting): KbSettingCopy {
   return COPY[s.key] ?? { label: s.key, hint: "" };
 }
 
-function wireValue(value: KbSettingValue): string | number | null {
-  return typeof value === "number" || typeof value === "string" ? value : null;
+function wireValue(value: KbSettingValue): string | number | boolean | null {
+  return typeof value === "number" || typeof value === "string" || typeof value === "boolean"
+    ? value
+    : null;
 }
 
 export function IntentSettingsPanel() {
