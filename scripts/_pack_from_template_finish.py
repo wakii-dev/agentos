@@ -10,6 +10,7 @@ an id, a skill) goes to the generator. Shape::
               "tenant_params", "tables"},
      "workflows": {"<id>": {"deploy": false | absent, "status", "data_purpose",
                             "data_classes", "intent", "golden", "triggers",
+                            "approver_role" (of the generated notice approvals),
                             "inputs": [{"name", …attrs}],          # merged by name
                             "steps": {"<step id>": {"params" (merged by key),
                                       "config" (merged by key, an activity step's
@@ -23,7 +24,9 @@ an ``ho_shared`` deployment narrows to the tenants of the deployed workflows
 (``deployment.workflow_tenants``). Across ALL finished packs (``widen_contracts``): a
 dispatcher handoff (target bound at run time, ``allowed_targets``) must hand every
 target the SAME inputs, so each target declares the union of the targets' required
-inputs — its own stay required, the others are added optional (advanced).
+inputs — its own stay required, the others are added optional (advanced). A templated
+notice in a workflow declaring personal data gets an approval before it
+(``_pack_from_template_notice``, TD-2035).
 """
 from __future__ import annotations
 
@@ -32,10 +35,12 @@ import json
 import re
 from pathlib import Path
 
+import _pack_from_template_notice as NOTICE
+
 PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_params", "tables"}
 WORKER_KEYS = {"owner_sub"}
 WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
-           "triggers", "inputs", "steps", "version"}
+           "triggers", "inputs", "steps", "version", NOTICE.APPROVER_ROLE}
 STEP_KEYS = {"params", "config", "approver_role", "guard", "degrade_when_skipped",
              "inputs", "for_each", "derive"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
@@ -136,7 +141,12 @@ def _markers(value, path: str) -> list[str]:
 
 
 def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> dict:
-    """The finished pack of one overlay (module doc). Pure."""
+    """The finished pack of one overlay (module doc). Pure over the repo's catalog and
+    generator config."""
+    from _pack_from_template_source import CATALOG as catalog
+    from _pack_from_template_source import load_config
+
+    cfg = load_config()
     _unknown(overlay, {"_comment", "pack", "workflows"}, stem)
     pack = copy.deepcopy(draft)
     top = overlay.get("pack") or {}
@@ -175,6 +185,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> di
                     wf["definition"].get("inputs"), value, where)
             elif key != "deploy":
                 wf[key] = copy.deepcopy(value)
+        NOTICE.gate_personal_notices(wf, library, catalog, cfg, FinishError)
         kept.append(wf)
     if not kept:
         raise FinishError(f"{stem}: no workflow is deployed")

@@ -553,8 +553,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "finance.approver",
             "depends_on": [
               "s04b_update_customer"
+            ],
+            "guard": "True",
+            "id": "s06a_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Kết quả kiểm tra 2 mã KH ${customer_code} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã TCQG ${tcqg_code} đã gắn vào mã KH ${customer_code} và gỡ khỏi mã KH ${customer_code_other} sau khi AMS duyệt. Mã audit RSA: ${s04a_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'} / ${s04b_update_customer.audit_ref || 'chưa gỡ'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.1)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#6.1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.1)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s06a_jira_add_comment_notice_approval"
             ],
             "id": "s06a_jira_add_comment",
             "params": {
@@ -625,7 +644,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -1074,8 +1093,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "finance.approver",
             "depends_on": [
               "s04_update_customer"
+            ],
+            "guard": "True",
+            "id": "s06a_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Kết quả kiểm tra 2 mã KH ${customer_code} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã KH ${customer_code_other} đã được inactive (giữ mã chính ${customer_code}) sau khi AMS duyệt. Mã audit RSA: ${s04_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.1)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#6.1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (6.1)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s06a_jira_add_comment_notice_approval"
             ],
             "id": "s06a_jira_add_comment",
             "params": {
@@ -1146,7 +1184,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -1478,7 +1516,26 @@
         "name": "Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Ẩn/xóa lịch sử mua hàng của khách hàng",
         "steps": [
           {
+            "approver_role": "finance.approver",
             "depends_on": [],
+            "guard": "True",
+            "id": "s01_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "AMS đã nhận yêu cầu xoá lịch sử mua hàng. Lưu ý trước khi thực hiện: khách hàng sẽ mất toàn bộ lịch sử mua hàng và điểm tích luỹ — dữ liệu không thể khôi phục. Cần xác nhận đồng ý của khách hàng trên ticket và confirm của Trưởng bộ phận CSKH (duyệt trên AgentOS). (Bình luận do nhân viên số AgentOS soạn.)",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: SĐT KH; xác nhận KH đồng ý mất toàn bộ lịch sử mua hàng và điểm tích luỹ"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.1#1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: SĐT KH; xác nhận KH đồng ý mất toàn bộ lịch sử mua hàng và điểm tích luỹ",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s01_jira_add_comment_notice_approval"
+            ],
             "id": "s01_jira_add_comment",
             "params": {
               "comment_body": "AMS đã nhận yêu cầu xoá lịch sử mua hàng. Lưu ý trước khi thực hiện: khách hàng sẽ mất toàn bộ lịch sử mua hàng và điểm tích luỹ — dữ liệu không thể khôi phục. Cần xác nhận đồng ý của khách hàng trên ticket và confirm của Trưởng bộ phận CSKH (duyệt trên AgentOS). (Bình luận do nhân viên số AgentOS soạn.)",
@@ -1598,7 +1655,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -1930,7 +1987,26 @@
         "name": "Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Xóa tài khoản gia đình",
         "steps": [
           {
+            "approver_role": "finance.approver",
             "depends_on": [],
+            "guard": "True",
+            "id": "s01_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "AMS đã nhận yêu cầu huỷ tài khoản gia đình. Lưu ý trước khi thực hiện: khách hàng sẽ mất hết quyền lợi của tài khoản gia đình — dữ liệu không thể khôi phục. Cần xác nhận đồng ý của khách hàng trên ticket và confirm của Trưởng bộ phận CSKH (duyệt trên AgentOS). (Bình luận do nhân viên số AgentOS soạn.)",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: SĐT KH; xác nhận KH đồng ý mất hết quyền lợi"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: SĐT KH; xác nhận KH đồng ý mất hết quyền lợi",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s01_jira_add_comment_notice_approval"
+            ],
             "id": "s01_jira_add_comment",
             "params": {
               "comment_body": "AMS đã nhận yêu cầu huỷ tài khoản gia đình. Lưu ý trước khi thực hiện: khách hàng sẽ mất hết quyền lợi của tài khoản gia đình — dữ liệu không thể khôi phục. Cần xác nhận đồng ý của khách hàng trên ticket và confirm của Trưởng bộ phận CSKH (duyệt trên AgentOS). (Bình luận do nhân viên số AgentOS soạn.)",
@@ -2050,7 +2126,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -2397,8 +2473,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "finance.approver",
             "depends_on": [
               "s01_get_customer"
+            ],
+            "guard": "True",
+            "id": "s02a_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Đã kiểm mã tiêm chủng của KH ${customer_code} trên RSA: mã TCQG trên RSA = ${s01_get_customer.tcqg_code || 'chưa có'}; mã trên ticket = ${tcqg_code}. AMS đối chiếu và xử lý lỗi đẩy tiêm. (Bình luận do nhân viên số AgentOS soạn.)",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1#2.1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment_notice_approval"
             ],
             "id": "s02a_jira_add_comment",
             "params": {
@@ -2469,7 +2564,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -3257,7 +3352,26 @@
         "name": "Hỗ trợ kiểm tra thông tin ZNS/SMS",
         "steps": [
           {
+            "approver_role": "finance.approver",
             "depends_on": [],
+            "guard": "True",
+            "id": "s01_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "AMS đã nhận thông tin: kênh ${channel}, ngày ${message_date}, nội dung \"${message_content}\". Em kiểm log gửi tin và cuộc gọi trên hệ thống. (Bình luận do nhân viên số AgentOS soạn.)",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Thời gian nhận tin, kênh nhận tin, nội dung tin"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1#1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Thời gian nhận tin, kênh nhận tin, nội dung tin",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s01_jira_add_comment_notice_approval"
+            ],
             "id": "s01_jira_add_comment",
             "params": {
               "comment_body": "AMS đã nhận thông tin: kênh ${channel}, ngày ${message_date}, nội dung \"${message_content}\". Em kiểm log gửi tin và cuộc gọi trên hệ thống. (Bình luận do nhân viên số AgentOS soạn.)",
@@ -3398,7 +3512,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -3745,8 +3859,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "finance.approver",
             "depends_on": [
               "s01_get_shop"
+            ],
+            "guard": "True",
+            "id": "s02a_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Shop ${shop_code} trên RSA Vaccine: địa chỉ \"${s01_get_shop.address}\" (ticket: \"${shop_address}\"); account: ${s01_get_shop.accounts} (ticket: ${shop_account}). AMS đối chiếu và cập nhật account. (Bình luận do nhân viên số AgentOS soạn.)",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2.1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment_notice_approval"
             ],
             "id": "s02a_jira_add_comment",
             "params": {
@@ -3817,7 +3950,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -4164,8 +4297,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "finance.approver",
             "depends_on": [
               "s01_get_customer"
+            ],
+            "guard": "True",
+            "id": "s02a_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "KH ${customer_code} trên RSA Vaccine: mã LC Vaccine ${s01_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01_get_customer.tcqg_code || 'chưa có'}. Yêu cầu cập nhật: \"${dose_info}\" — AMS thực hiện sau khi đối chiếu. (Bình luận do nhân viên số AgentOS soạn.)",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#2.1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment_notice_approval"
             ],
             "id": "s02a_jira_add_comment",
             "params": {
@@ -4236,7 +4388,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -4583,8 +4735,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "finance.approver",
             "depends_on": [
               "s01_get_vaccination_history"
+            ],
+            "guard": "True",
+            "id": "s02a_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Mũi tiêm của KH ${customer_code} trên RSA Vaccine: ${s01_get_vaccination_history.doses}. Mũi user yêu cầu xoá: ${dose_id}. Nhân viên số không xoá dữ liệu tiêm chủng — AMS xác nhận và thực hiện. (Bình luận do nhân viên số AgentOS soạn.)",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.2#2.1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment_notice_approval"
             ],
             "id": "s02a_jira_add_comment",
             "params": {
@@ -4655,7 +4826,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [

@@ -35,9 +35,30 @@ def _finished() -> dict[str, str]:
     return {stem: dump(pack) for stem, pack in done.items()}
 
 
+#: Suffix of the approval ``--finish`` inserts before a personal-data notice (TD-2035).
+NOTICE_GATE_SUFFIX = "_notice_approval"
+
+
+def without_notice_gates(steps: list[dict]) -> list[dict]:
+    """``steps`` minus the generated personal-data notice approvals, each write re-pointed
+    at the approval's own parents — i.e. the draft's structure (for draft-shape tests)."""
+    gates = {s["id"]: s for s in steps if s["id"].endswith(NOTICE_GATE_SUFFIX)}
+    out = []
+    for s in steps:
+        if s["id"] in gates:
+            continue
+        deps = s.get("depends_on")
+        if deps and any(d in gates for d in deps):
+            s = {**s, "depends_on": [p for d in deps
+                                     for p in (gates[d].get("depends_on") or [] if d in gates
+                                               else [d])]}
+        out.append(s)
+    return out
+
+
 def finished_text(stem: str) -> str:
     """The finished pack ``stem`` as ``--finish`` writes it (checked-in drafts + overlays)."""
     return _finished()[stem]
 
 
-__all__ = ["finished_text"]
+__all__ = ["NOTICE_GATE_SUFFIX", "finished_text", "without_notice_gates"]

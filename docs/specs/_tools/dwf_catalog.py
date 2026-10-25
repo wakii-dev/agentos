@@ -344,14 +344,22 @@ def check_coverage(skills: list[dict]) -> None:
 AFTER_APPROVAL = "Agent sau duyệt"
 
 
-def gated_writes(tools: dict[str, list[str]]) -> list[str]:
+#: Level of a templated notice (comment, mail, message, attachment, new ticket): gated
+#: only when the workflow carries personal data (Changelog 2026-10-24, TD-2035).
+NOTICE_LEVEL = "L2"
+
+
+def gated_writes(tools: dict[str, list[str]], *, personal: bool = False) -> list[str]:
     """``server.tool`` of every catalog L3/L4 WRITE among ``tools`` ({server: [tool]}) —
-    the calls that need an approval of the same workflow before them. Shared by
-    :func:`check_approvals` (template rows) and ``scripts/pack_lint.py`` (pack steps), so
-    the two can never disagree. A tool unknown to the catalog is not gated here (callers
-    report unknown tools on their own)."""
+    the calls that need an approval of the same workflow before them; with ``personal``
+    (the workflow declares personal / sensitive data) also every L2 notice write
+    ("thông báo theo mẫu — có PII thì workflow phải có duyệt"). Shared by
+    :func:`check_approvals` (template rows), ``scripts/pack_lint.py`` (pack steps) and
+    the pack generator's ``--finish``, so they can never disagree. A tool unknown to the
+    catalog is not gated here (callers report unknown tools on their own)."""
+    levels = ("L3", "L4", NOTICE_LEVEL) if personal else ("L3", "L4")
     return [f"{k}.{t}" for k, ts in tools.items() for t in ts
-            if TOOL_EFFECT.get((k, t)) == W and TOOL_LEVEL[(k, t)][:2] in ("L3", "L4")]
+            if TOOL_EFFECT.get((k, t)) == W and TOOL_LEVEL[(k, t)][:2] in levels]
 
 
 def check_approvals(skills: list[dict]) -> None:

@@ -364,6 +364,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="tenant instance to run for an ho_shared pack (<id>.<tenant>)")
     parser.add_argument("--kube-context", default="kind-agentos")
     parser.add_argument("--namespace", default="agentos")
+    parser.add_argument("--container", default="worker",
+                        help="worker container to exec into (CI names it 'python')")
     parser.add_argument("--no-resume", action="store_true")
     return parser
 
@@ -385,7 +387,8 @@ def main(argv: list[str] | None = None, *, mocks: MockControl | None = None,
         return 2
     try:
         mocks = mocks or KubectlExecMockControl(context=args.kube_context,
-                                                namespace=args.namespace)
+                                                namespace=args.namespace,
+                                                container=args.container)
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

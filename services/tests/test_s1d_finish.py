@@ -25,6 +25,8 @@ import pack_from_template as cli  # noqa: E402
 from _pack_from_template_build import _level  # noqa: E402
 from _pack_from_template_source import CATALOG  # noqa: E402
 
+from services.tests._dwf_finish_support import without_notice_gates  # noqa: E402
+
 PACKS = cli.PACK_DIR
 PILOTS = ("ams-w1-ticket-coordination", "ams-w3-finance-reconciliation",
           "ams-w6-access-config-admin", "ams-w7-data-export",
@@ -91,7 +93,10 @@ def test_a_finished_pack_keeps_the_draft_structure(stem):
                            s.get("activity"), s.get("source_ref"))
                           for s in w["definition"]["steps"]] for w in pack["workflows"]}
 
-    draft, done = shape(_load(cli.DRAFT_DIR / f"{stem}.json")), shape(_load(PACKS / f"{stem}.json"))
+    shipped = _load(PACKS / f"{stem}.json")
+    for w in shipped["workflows"]:  # minus the generated notice approvals (TD-2035)
+        w["definition"]["steps"] = without_notice_gates(w["definition"]["steps"])
+    draft, done = shape(_load(cli.DRAFT_DIR / f"{stem}.json")), shape(shipped)
     assert {k: draft[k] for k in done} == done
 
 
@@ -130,10 +135,12 @@ def test_deploy_false_drops_the_workflow_its_label_its_tools_and_narrows_tenants
     assert [w["id"] for w in pack["workflows"]] == ["wf_ams_sr_07_1", "wf_ams_sr_08_1"]
     assert pack["intent_labels"] == ["workflow:wf_ams_sr_07_1", "workflow:wf_ams_sr_08_1"]
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["long_chau"]}
-    w3 = _finish("ams-w3-finance-reconciliation",
-                 _load(cli.AUTHORING_DIR / "ams-w3-finance-reconciliation.json"), library)
     draft = _load(cli.DRAFT_DIR / "ams-w3-finance-reconciliation.json")
     assert {"ar", "pim", "rsa-ecom"} <= {s["server_key"] for s in draft["mcp_servers"]}
+    w3_overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / "ams-w3-finance-reconciliation.json"))
+    for wf_id in ("wf_ams_inc_12_1", "wf_ams_inc_19_1"):  # the only users of ar/pim/rsa-ecom
+        w3_overlay["workflows"][wf_id] = {"deploy": False}
+    w3 = _finish("ams-w3-finance-reconciliation", w3_overlay, library)
     assert not {"ar", "pim", "rsa-ecom"} & {s["server_key"] for s in w3["mcp_servers"]}
 
 

@@ -922,7 +922,8 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0",
+      "status": "published"
     },
     "wf_ams_w1_02": {
       "data_classes": [
@@ -1118,7 +1119,8 @@
             "transition_name": "${transition_name}"
           }
         }
-      }
+      },
+      "status": "published"
     },
     "wf_ams_w1_03": {
       "data_classes": [
@@ -1174,7 +1176,8 @@
           "kind": "schedule",
           "time_zone": "Asia/Ho_Chi_Minh"
         }
-      ]
+      ],
+      "status": "published"
     },
     "wf_ams_w1_04": {
       "data_classes": [
@@ -1232,7 +1235,8 @@
             "issue_key": "${issue_key}"
           }
         }
-      }
+      },
+      "status": "published"
     }
   }
 }

@@ -1560,7 +1560,7 @@
       },
       "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1",
-      "status": "tested",
+      "status": "published",
       "triggers": [
         {
           "kind": "chat"

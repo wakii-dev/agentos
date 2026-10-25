@@ -22,6 +22,7 @@ from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
     realm_roles, seed_cli, set_header_names, workflow_row,
 )
+from services.tests._dwf_finish_support import without_notice_gates
 
 PACK_ID = "ams-w2-order-payment-investigation"
 PACK_FILE = f"{PACK_ID}.json"
@@ -115,7 +116,8 @@ def test_only_author_data_differs_from_the_generator_draft():
         # ``version`` is authored since S3i-gen (a changed published definition is bumped)
         for key in ("name", "source_ref", "triggers", "description"):
             assert wf[key] == src[key], (wf["id"], key)
-        got, gen = wf["definition"]["steps"], src["definition"]["steps"]
+        got = without_notice_gates(wf["definition"]["steps"])
+        gen = src["definition"]["steps"]
         assert [s["id"] for s in got] == [s["id"] for s in gen]
         for a, b in zip(got, gen, strict=True):
             assert {k: v for k, v in a.items() if k not in AUTHOR_KEYS} == \

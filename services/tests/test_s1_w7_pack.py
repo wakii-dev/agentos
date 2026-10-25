@@ -80,9 +80,11 @@ def test_only_author_data_differs_from_the_generator_draft(wf_id):
     assert "TODO_" not in json.dumps(_pack(), ensure_ascii=False)
 
 
-def test_pilots_request_publish_and_sr08_is_not_deployed():
+def test_every_workflow_requests_publish():
     status = {w["id"]: w["status"] for w in _pack()["workflows"]}
-    assert status == {**{w: "published" for w in PILOTS}, PARKED: "tested"}
+    # S4: G-3 (per-workflow tenant scope) is fixed — SR-08.1 is long_chau-only through
+    # deployment.workflow_tenants, so it declares 'published' like every finished pack
+    assert status == {w: "published" for w in ALL}
 
 
 @pytest.mark.parametrize("wf_id", ALL)
@@ -184,15 +186,15 @@ def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vau
             if wf not in scoped:
                 assert pg_conn.execute("SELECT 1 FROM workflows WHERE id = %s",
                                        (f"{wf}.{tenant}",)).fetchone() is None
-        for wf in [w for w in PILOTS if w in scoped]:
+        for wf in [w for w in ALL if w in scoped]:  # S4: SR-08.1 publishes like the pilots
             wf_id = f"{wf}.{tenant}"
             with pytest.raises(PublishRefused) as exc:
                 publish(pg_conn, wf_id, tenant, owner)
             pg_conn.rollback()
             assert exc.value.reason == "mcp_credential"
-            assert bind_owner_credentials(pg_conn, vault, tenant=tenant, workflow_id=wf_id,
-                                          owner=owner) == 5
+            bound = bind_owner_credentials(pg_conn, vault, tenant=tenant, workflow_id=wf_id,
+                                           owner=owner)
+            assert bound == 5 if wf in PILOTS else bound >= 1
             publish(pg_conn, wf_id, tenant, owner)
             assert workflow_row(pg_conn, wf_id)["status"] == "published"
-        if PARKED in scoped:
-            assert workflow_row(pg_conn, f"{PARKED}.{tenant}")["status"] == "tested"
+

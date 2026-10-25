@@ -24,6 +24,7 @@ from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
     realm_roles, seed_cli, set_header_names, workflow_row,
 )
+from services.tests._dwf_finish_support import without_notice_gates
 
 PACK_ID = "ams-w5-customer-vaccination-data"
 PACK_FILE = f"{PACK_ID}.json"
@@ -93,7 +94,7 @@ def test_only_author_data_differs_from_the_generator_draft():
     assert _ids() == [w["id"] for w in draft["workflows"]]
     for wf_id in _ids():
         src = _wf(draft, wf_id)["definition"]["steps"]
-        got = _wf(_pack(), wf_id)["definition"]["steps"]
+        got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
         assert [s["id"] for s in got] == [s["id"] for s in src]
         for a, b in zip(got, src, strict=True):
             assert {k: v for k, v in a.items() if k not in AUTHOR_KEYS} == \

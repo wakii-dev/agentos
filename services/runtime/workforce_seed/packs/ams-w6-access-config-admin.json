@@ -2935,8 +2935,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "finance.approver",
             "depends_on": [
               "s02_classify_skus"
+            ],
+            "guard": "True",
+            "id": "s03a_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Kết quả kiểm tra PO ${po_no} cho NCC ${supplier_code}: account Outside '${s01_get_supplier_account.account}', nhóm quyền ${s01_get_supplier_account.permission_groups}, nhãn được phân quyền ${s01_get_supplier_account.brands}. Ngành/loại/nhãn SKU trong PO (MRP): ${s02_classify_skus.items}. AMS đối chiếu nhãn SKU có nằm trong quyền của NCC rồi xử lý phân quyền nhãn nếu thiếu.",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.1)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.1)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03a_jira_add_comment_notice_approval"
             ],
             "id": "s03a_jira_add_comment",
             "params": {
@@ -3007,7 +3026,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [

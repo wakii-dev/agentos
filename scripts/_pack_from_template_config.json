@@ -754,6 +754,10 @@
   "hitl_approval": {
     "approver_hint": "Điểm người xác nhận (HITL) của use case"
   },
+  "personal_notice_approval": {
+    "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+    "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): {step}"
+  },
   "file_parts": {
     "row_types": [
       "dataset_sink"

@@ -233,6 +233,21 @@ def test_kubectl_mock_control_passes_values_as_argv_and_fails_loud():
         bad.call("GET", "http://m:8000/__stats")
 
 
+@pytest.mark.parametrize("extra, expected", [([], "worker"), (["--container", "python"], "python")])
+def test_container_flag_reaches_the_kubectl_exec(tmp_path, monkeypatch, extra, expected):
+    seen = {}
+
+    def fake_ctl(**kwargs):
+        seen.update(kwargs)
+        raise ValueError("stop before any side effect")
+
+    monkeypatch.setattr(run, "KubectlExecMockControl", fake_ctl)
+    out = tmp_path / "never"
+    code = run.main(["--golden", str(GOLDEN), "--out", str(out), "--password", "x", *extra])
+    assert code == 2 and not out.exists()
+    assert seen["container"] == expected
+
+
 def test_run_json_records_golden_identity(tmp_path):
     mocks = FakeMocks()
     _main(tmp_path, FakePlatform(mocks), mocks, "--limit", "1")

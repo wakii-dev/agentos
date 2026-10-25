@@ -80,9 +80,15 @@ def test_the_w3_pack_ships_the_generated_table_and_a_lookup_before_each_hand_bac
     assert {c["name"]: c["type"] for c in table["columns"]}["labels"] == "array"
     assert {r["use_case"] for r in table["rows"]} == {"INC-01.1", "INC-05.1", "INC-13.1",
                                                        "INC-16.1", "INC-16.2"}
+    concluded = {r["use_case"] for r in table["rows"]}
     for wf in pack["workflows"]:
         steps = wf["definition"]["steps"]
         at = next(i for i, s in enumerate(steps) if s["id"].endswith("_handoff"))
+        if wf["source_ref"].rsplit(":", 1)[-1] not in concluded:
+            # S4: INC-12.1 / INC-19.1 — the template names no conclusion, so no table row
+            # and no lookup; AMS gives the PL (run input) and the hand-back carries it
+            assert steps[at]["params"]["handoff_inputs"]["pl"] == "${pl}", wf["id"]
+            continue
         assert steps[at - 1]["id"].endswith("_conclusion")
         assert steps[at - 1]["inputs"]["reference"] == "${table.ams_conclusions}"
         assert "labels" in steps[at]["params"]["handoff_inputs"]

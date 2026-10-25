@@ -555,7 +555,26 @@
         "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn",
         "steps": [
           {
+            "approver_role": "platform.admin",
             "depends_on": [],
+            "guard": "not payment_proof_attachment_id",
+            "id": "s01_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "AMS cần ảnh khách hàng thanh toán thành công của đơn ${order_code} để kiểm tra. Anh/chị đính kèm ảnh vào ticket giúp AMS.",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh KH thanh toán thành công"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh KH thanh toán thành công",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s01_jira_add_comment_notice_approval"
+            ],
             "guard": "not payment_proof_attachment_id",
             "id": "s01_jira_add_comment",
             "params": {
@@ -710,8 +729,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "platform.admin",
             "depends_on": [
               "s04_get_order"
+            ],
+            "guard": "True",
+            "id": "s05_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Kết quả kiểm tra đơn ${order_code} trên RSA Ecom: isPayment = ${s04_get_order.is_payment}; đối chiếu số đơn KH đã thanh toán: ${s03b_compare.reconciled.0._match || 'chưa đối chiếu'}.",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh chụp kết quả kiểm tra"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#5",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh chụp kết quả kiểm tra",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s05_jira_add_comment_notice_approval"
             ],
             "id": "s05_jira_add_comment",
             "params": {
@@ -926,7 +964,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -1283,7 +1321,26 @@
         "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng",
         "steps": [
           {
+            "approver_role": "platform.admin",
             "depends_on": [],
+            "guard": "not payment_proof_attachment_id",
+            "id": "s01_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "AMS cần ảnh khách hàng thanh toán thành công của đơn ${order_code} để kiểm tra. Anh/chị đính kèm ảnh vào ticket giúp AMS.",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh KH thanh toán thành công"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh KH thanh toán thành công",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s01_jira_add_comment_notice_approval"
+            ],
             "guard": "not payment_proof_attachment_id",
             "id": "s01_jira_add_comment",
             "params": {
@@ -1454,8 +1511,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "platform.admin",
             "depends_on": [
               "s04b_get_voucher_state"
+            ],
+            "guard": "True",
+            "id": "s05_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Kết quả kiểm tra đơn ${order_code} trên RSAECOM: isPayment = ${s04a_get_order.is_payment}; trạng thái voucher ${s04b_get_voucher_state.vouchers.0.state || 'không có'}; đối chiếu số đơn KH đã thanh toán: ${s03b_compare.reconciled.0._match || 'chưa đối chiếu'}.",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh chụp kết quả kiểm tra"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#5",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh chụp kết quả kiểm tra",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s05_jira_add_comment_notice_approval"
             ],
             "id": "s05_jira_add_comment",
             "params": {
@@ -1703,7 +1779,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -5796,7 +5872,26 @@
         "name": "Lỗi không map tiền, không đẩy đơn",
         "steps": [
           {
+            "approver_role": "platform.admin",
             "depends_on": [],
+            "guard": "not payment_proof_attachment_id",
+            "id": "s01_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "AMS cần ảnh khách hàng thanh toán thành công của đơn ${order_code} để kiểm tra. Anh/chị đính kèm ảnh vào ticket giúp AMS.",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh KH thanh toán thành công"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh KH thanh toán thành công",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s01_jira_add_comment_notice_approval"
+            ],
             "guard": "not payment_proof_attachment_id",
             "id": "s01_jira_add_comment",
             "params": {
@@ -5951,8 +6046,27 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "platform.admin",
             "depends_on": [
               "s04_get_order"
+            ],
+            "guard": "True",
+            "id": "s05_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Kết quả kiểm tra đơn ${order_code} trên RSA Ecom: isPayment = ${s04_get_order.is_payment}; đối chiếu số đơn KH đã thanh toán: ${s03b_compare.reconciled.0._match || 'chưa đối chiếu'}.",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh chụp kết quả kiểm tra"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#5",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Ảnh chụp kết quả kiểm tra",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s05_jira_add_comment_notice_approval"
             ],
             "id": "s05_jira_add_comment",
             "params": {
@@ -6167,7 +6281,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -7524,7 +7638,26 @@
         "name": "Kiểm tra SMS/ZNS/OTP",
         "steps": [
           {
+            "approver_role": "platform.admin",
             "depends_on": [],
+            "guard": "not message_date",
+            "id": "s01_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "AMS cần thêm thông tin để kiểm tra tin nhắn: ngày giờ nhận tin, kênh nhận tin (SMS/ZNS/OTP) và nội dung tin. Anh/chị bổ sung vào ticket giúp AMS.",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Thời gian nhận tin, kênh nhận tin, nội dung tin"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Báo: Thời gian nhận tin, kênh nhận tin, nội dung tin",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s01_jira_add_comment_notice_approval"
+            ],
             "guard": "not message_date",
             "id": "s01_jira_add_comment",
             "params": {
@@ -7729,7 +7862,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ]
 }

@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from services.runtime.workforce_seed import load_pack, seed_worker_pack
+from services.tests._dwf_finish_support import without_notice_gates
 from services.tests._dwf_wire_support import (  # noqa: F401 — fixtures
     rows, store, temporal,
 )
@@ -27,11 +28,14 @@ PACK_ID = "ams-w3-finance-reconciliation"
 TENANT = "long_chau"  # every W3 pilot use case is TADS/VADS (template Project)
 OWNER = "finance.lead"
 MAINTAINER = "maint.sub-w3"
-PILOT = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_13_1", "wf_ams_inc_16_1",
-         "wf_ams_inc_16_2")
+#: S4-close: finished once Wave L defined their reads (PIM, AR, RSA Ecom).
+FINISHED = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1", "wf_ams_inc_13_1",
+            "wf_ams_inc_16_1", "wf_ams_inc_16_2", "wf_ams_inc_19_1")
+#: Workflows of the long_chau instance (INC-12.1 is fptshop's, template Project FADS).
+LONG_CHAU = tuple(w for w in FINISHED if w != "wf_ams_inc_12_1")
 LIBRARIES = ("library-rsa", "library-fund-report", "library-bravo", "library-jira-confluence",
              "library-mail", "library-rules", "library-table", "library-reconcile",
-             "library-workflow")
+             "library-workflow", "library-ar", "library-pim")
 #: Synthetic, test-only token value (not a secret).
 PAT = "pat-w3-test-EEEE5555FFFF6666"
 #: Author-only fields of a step (everything else is the generator's structure).
@@ -55,25 +59,31 @@ def test_the_pack_only_fills_the_generated_draft():
     pack = load_pack(PACK_ID)
     draft = json.loads((PACKS / "drafts" / f"{PACK_ID}.json").read_text(encoding="utf-8"))
     assert "TODO_" not in json.dumps(pack, ensure_ascii=False)
-    assert [w["id"] for w in pack["workflows"]] == list(PILOT)
-    assert {w["id"] for w in draft["workflows"]} - set(PILOT) == {"wf_ams_inc_12_1",
-                                                                  "wf_ams_inc_19_1"}
+    assert [w["id"] for w in pack["workflows"]] == list(FINISHED)
+    assert {w["id"] for w in draft["workflows"]} == set(FINISHED)
     drafted = {w["id"]: w for w in draft["workflows"]}
     for wf in pack["workflows"]:
-        mine, gen = wf["definition"]["steps"], drafted[wf["id"]]["definition"]["steps"]
+        mine = without_notice_gates(wf["definition"]["steps"])
+        gen = drafted[wf["id"]]["definition"]["steps"]
         strip = [{k: v for k, v in s.items() if k not in AUTHOR_STEP_KEYS} for s in mine]
         assert strip == [{k: v for k, v in s.items() if k not in AUTHOR_STEP_KEYS}
                          for s in gen], wf["id"]
         for m, g in zip(mine, gen, strict=True):
             assert set(m.get("params") or {}) >= set(g.get("params") or {})
-        for key in ("name", "source_ref", "status"):  # version: authored (S3i-gen bumps)
+        for key in ("name", "source_ref"):  # version, status: authored (S4: published)
             assert wf[key] == drafted[wf["id"]][key]
+        assert wf["status"] == "published"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
-    assert set(servers) == {"rsa-by-project", "fund-report", "bravo", "jira-confluence", "mail"}
+    assert set(servers) == {"rsa-by-project", "fund-report", "bravo", "jira-confluence", "mail",
+                            "rsa-ecom", "pim", "ar"}  # + INC-12.1 / INC-19.1 reads (S4)
     drafted_servers = {s["server_key"]: s for s in draft["mcp_servers"]}
     for key, server in servers.items():  # only pruned to the tools the pilots call
         assert set(server["allow_tools"]) <= set(drafted_servers[key]["allow_tools"])
-    assert pack["deployment"] == {"kind": "ho_shared", "tenants": [TENANT]}
+    # S4: INC-12.1 is fptshop's (FADS) — the pack serves both tenants, each workflow its own
+    assert pack["deployment"] == {
+        "kind": "ho_shared", "tenants": ["fptshop", TENANT],
+        "workflow_tenants": {**{w: [TENANT] for w in LONG_CHAU},
+                             "wf_ams_inc_12_1": ["fptshop"]}}
     assert pack["worker"] == {**draft["worker"], "owner_sub": OWNER}
 
 
@@ -166,7 +176,7 @@ def test_installs_tested_refuses_publish_until_bound_then_publishes(db, vault, t
     _install_libraries(db)
     assert _cli("seed_worker_pack")(["--pack", PACK_ID, "--tenant", TENANT]) == 0
     assert '"workflow_ids"' in capsys.readouterr().out
-    ids = [f"{w}.{TENANT}" for w in PILOT]
+    ids = [f"{w}.{TENANT}" for w in LONG_CHAU]
     assert {_status(db, w) for w in ids} == {"tested"}
     assert rows(db, "SELECT owner_sub FROM workers WHERE worker_id = %s",
                 (f"wk_ams_w3.{TENANT}",))[0]["owner_sub"] == OWNER

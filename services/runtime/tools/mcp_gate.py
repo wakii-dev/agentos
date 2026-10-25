@@ -210,6 +210,13 @@ def _enforces(approval: dict, write: dict) -> bool:
                             or guard == str(write.get("guard") or "").strip())
 
 
+def enforced_approval_upstream(steps: list[dict], write: dict) -> bool:
+    """Is at least one approval ancestor of ``write`` ENFORCED (:func:`_enforces`)? Pure
+    over ``depends_on`` — the one rule shared by the gate below, the pack lint and the
+    pack generator (a personal-data notice, factory TD-2035)."""
+    return any(_enforces(a, write) for a in _gating_approvals(steps, str(write.get("id"))))
+
+
 def _assert_no_hidden_governed_calls(definition: dict) -> None:
     """A governed call nested in an approval's ``on_approve`` / ``on_reject`` branch is
     invisible to the level resolver and the credential gate, and ``on_reject`` runs AFTER
@@ -258,8 +265,7 @@ def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
     by_id = {str(s.get("id")): s for s in steps if isinstance(s, dict)}
     for step_id, level in levels.items():
         write = by_id.get(step_id, {})
-        if requires_approval(level) and not any(
-                _enforces(a, write) for a in _gating_approvals(steps, step_id)):
+        if requires_approval(level) and not enforced_approval_upstream(steps, write):
             raise McpGateError(
                 ERR_APPROVAL_REQUIRED,
                 f"step {step_id!r} calls an {level} tool but no approval upstream of it is "

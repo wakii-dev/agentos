@@ -5,7 +5,7 @@
   "pack": {
     "_comment": [
       "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-      "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 and INC-19.1 are deploy:false (todo_new_skill steps). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's.",
+      "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 (fptshop) and INC-19.1 (long_chau) finished at S4 once Wave L defined their reads (PIM, AR, RSA Ecom); the template names no PL for them, so AMS gives it (run input pl). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's.",
       "S1e: INC-05.1 compares RSA ↔ Báo cáo quỹ ↔ Bravo (per-key totals of consecutive sources, folded by table_union — TD-1971); INC-16.1/16.2 count duplicated lines per key (key_duplicate_count — TD-1972) before the comparison; rule tables on rule_table_decision@1.1.0 (conditions only — TD-1975).",
       "S1e TD-1977: every hand-back to WF-W1-02 looks its conclusion up in the generated table ams_conclusions (template 'Kết quả cuối có thể có' → masterdata PL code + label list) and carries pl + labels; decision ids are the generated conclusion ids (pl_<slug>/label_<slug>)."
     ],
@@ -253,7 +253,8 @@
           }
         }
       },
-      "version": "1.1.0"
+      "version": "1.1.0",
+      "status": "published"
     },
     "wf_ams_inc_05_1": {
       "data_classes": [
@@ -401,10 +402,264 @@
           }
         }
       },
-      "version": "1.1.0"
+      "version": "1.1.0",
+      "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "deploy": false
+      "data_classes": [
+        "payment",
+        "customer_reference",
+        "ticket_attachment"
+      ],
+      "data_purpose": "Đối chiếu trạng thái giao dịch thu hộ / thẻ nạp của một khách giữa RSA Ecom, PIM và portal nhà cung cấp (ảnh Requester đính kèm) để kết luận hướng xử lý ticket; chỉ đọc, không ghi hệ thống nào.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
+      "inputs": [
+        {
+          "label": "Mã giao dịch/đơn hàng",
+          "name": "transaction_ref",
+          "required": false,
+          "type": "string",
+          "note": "Mã đơn của giao dịch trên ticket; trống ⇒ lấy mã đơn của giao dịch tìm được theo SĐT ở Bước 4.1."
+        },
+        {
+          "label": "Ngày giao dịch",
+          "name": "transaction_date",
+          "required": false,
+          "type": "string",
+          "note": "Ngày khách thực hiện giao dịch (YYYY-MM-DD) — khoảng tra giao dịch thu hộ theo SĐT trên RSA Ecom (Bước 4.1); trống ⇒ bỏ qua Bước 4.1, dùng mã giao dịch trên ticket."
+        },
+        {
+          "label": "Mã tệp ảnh trạng thái trên portal NCC",
+          "name": "portal_attachment_id",
+          "required": false,
+          "type": "string",
+          "note": "Mã tệp đính kèm (attachment id) của ảnh trạng thái trên portal nhà cung cấp mà Requester đính kèm ticket (Bước 4.3); trống ⇒ không đọc ảnh, AMS xem ticket."
+        },
+        {
+          "label": "Trạng thái trên portal NCC (đọc trên ảnh)",
+          "name": "portal_status",
+          "required": false,
+          "type": "string",
+          "note": "AMS hoặc bước nhận diện của W1 đọc trên ảnh portal NCC, cùng bộ giá trị trạng thái PIM: success / failed / pending / refunded; trống ⇒ không kết luận được, không chuyển WF-W1-02, lý do được ghi."
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "giao dịch thu hộ đã có tiền nhưng chưa cập nhật trạng thái cuối",
+          "thẻ nạp topup của khách bị pending, không đồng bộ hoàn tất",
+          "khách đã thanh toán thẻ nạp nhưng chưa nhận được kết quả",
+          "phiếu nộp tiền ngân hàng treo trạng thái Đang xử lý",
+          "nộp tiền ngân hàng đã trừ tiền công ty mà chưa hoàn tất",
+          "SIM eSIM du lịch đã thanh toán nhưng chưa gửi mã QR cho khách",
+          "trạng thái giao dịch trên PIM khác với portal nhà cung cấp",
+          "kiểm tra giúp giao dịch thu hộ hóa đơn của SĐT khách chưa trả kết quả"
+        ],
+        "negative_examples": [
+          "đơn hủy cọc nhưng chưa chi tiền cho khách",
+          "khách chuyển khoản thành công nhưng đơn web chưa đẩy về shop",
+          "đơn hàng bị thiếu phiếu thu trên Bravo",
+          "khách không nhận được tin nhắn OTP"
+        ]
+      },
+      "steps": {
+        "s01_list_bill_payments": {
+          "params": {
+            "from": "${transaction_date}",
+            "phone": "${customer_phone}",
+            "to": "${transaction_date}"
+          },
+          "guard": "transaction_date"
+        },
+        "s02_get_transaction": {
+          "guard": "transaction_ref or s01_list_bill_payments.transactions",
+          "params": {
+            "order_code": "${transaction_ref || s01_list_bill_payments.transactions.0.order_code}"
+          }
+        },
+        "s03_jira_get_attachment": {
+          "params": {
+            "attachment_id": "${portal_attachment_id}",
+            "issue_key": "${issue_key}"
+          },
+          "guard": "portal_attachment_id"
+        },
+        "s04a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "pim_status": "${s02_get_transaction.status?}",
+                "pim_type": "${s02_get_transaction.type?}",
+                "pim_amount": "${s02_get_transaction.amount?}",
+                "portal_status": "${portal_status?}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "portal_status",
+                    "op": "==",
+                    "value": "success"
+                  },
+                  {
+                    "column": "pim_status",
+                    "op": "!=",
+                    "value": "success"
+                  }
+                ],
+                "id": "status_differs_from_portal",
+                "reason": "Bước 4.3: trạng thái giao dịch trên PIM khác trạng thái trên portal NCC do Requester đính kèm → Bước 5: gán PL (PL chưa nêu trong v01 — AMS kết luận PL)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "portal_status",
+                    "op": "==",
+                    "value": "failed"
+                  },
+                  {
+                    "column": "pim_status",
+                    "op": "!=",
+                    "value": "failed"
+                  }
+                ],
+                "id": "status_differs_from_portal",
+                "reason": "Bước 4.3: trạng thái giao dịch trên PIM khác trạng thái trên portal NCC do Requester đính kèm → Bước 5: gán PL (PL chưa nêu trong v01 — AMS kết luận PL)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "portal_status",
+                    "op": "==",
+                    "value": "pending"
+                  },
+                  {
+                    "column": "pim_status",
+                    "op": "!=",
+                    "value": "pending"
+                  }
+                ],
+                "id": "status_differs_from_portal",
+                "reason": "Bước 4.3: trạng thái giao dịch trên PIM khác trạng thái trên portal NCC do Requester đính kèm → Bước 5: gán PL (PL chưa nêu trong v01 — AMS kết luận PL)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "portal_status",
+                    "op": "==",
+                    "value": "refunded"
+                  },
+                  {
+                    "column": "pim_status",
+                    "op": "!=",
+                    "value": "refunded"
+                  }
+                ],
+                "id": "status_differs_from_portal",
+                "reason": "Bước 4.3: trạng thái giao dịch trên PIM khác trạng thái trên portal NCC do Requester đính kèm → Bước 5: gán PL (PL chưa nêu trong v01 — AMS kết luận PL)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "portal_status",
+                    "op": "==",
+                    "value": "success"
+                  },
+                  {
+                    "column": "pim_status",
+                    "op": "==",
+                    "value": "success"
+                  }
+                ],
+                "id": "status_matches_portal",
+                "reason": "Trạng thái trên PIM trùng trạng thái trên portal NCC — trường hợp khớp chưa nêu trong v01, AMS xác nhận hướng xử lý",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "portal_status",
+                    "op": "==",
+                    "value": "failed"
+                  },
+                  {
+                    "column": "pim_status",
+                    "op": "==",
+                    "value": "failed"
+                  }
+                ],
+                "id": "status_matches_portal",
+                "reason": "Trạng thái trên PIM trùng trạng thái trên portal NCC — trường hợp khớp chưa nêu trong v01, AMS xác nhận hướng xử lý",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "portal_status",
+                    "op": "==",
+                    "value": "pending"
+                  },
+                  {
+                    "column": "pim_status",
+                    "op": "==",
+                    "value": "pending"
+                  }
+                ],
+                "id": "status_matches_portal",
+                "reason": "Trạng thái trên PIM trùng trạng thái trên portal NCC — trường hợp khớp chưa nêu trong v01, AMS xác nhận hướng xử lý",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "portal_status",
+                    "op": "==",
+                    "value": "refunded"
+                  },
+                  {
+                    "column": "pim_status",
+                    "op": "==",
+                    "value": "refunded"
+                  }
+                ],
+                "id": "status_matches_portal",
+                "reason": "Trạng thái trên PIM trùng trạng thái trên portal NCC — trường hợp khớp chưa nêu trong v01, AMS xác nhận hướng xử lý",
+                "severity": "warn"
+              }
+            ]
+          }
+        },
+        "s04b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Template chưa nêu PL của use case: AMS khai PL rồi chuyển WF-W1-02; trạng thái PIM trùng portal NCC ⇒ AMS xác nhận hướng xử lý (trường hợp khớp chưa nêu trong v01)."
+          },
+          "guard": "pl and s04a_detect.decisions.0.check_id == 'status_differs_from_portal'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        }
+      },
+      "version": "1.0.0",
+      "status": "published"
     },
     "wf_ams_inc_13_1": {
       "data_classes": [
@@ -535,7 +790,10 @@
           "kind": "schedule",
           "time_zone": "Asia/Ho_Chi_Minh"
         }
-      ]
+      ],
+      "approver_role": "finance.approver",
+      "version": "1.1.0",
+      "status": "published"
     },
     "wf_ams_inc_16_1": {
       "data_classes": [
@@ -659,7 +917,8 @@
           }
         }
       },
-      "version": "1.1.0"
+      "version": "1.1.0",
+      "status": "published"
     },
     "wf_ams_inc_16_2": {
       "data_classes": [
@@ -811,10 +1070,141 @@
           }
         }
       },
-      "version": "1.1.0"
+      "version": "1.1.0",
+      "status": "published"
     },
     "wf_ams_inc_19_1": {
-      "deploy": false
+      "data_classes": [
+        "order",
+        "payment",
+        "fund_report",
+        "customer_reference"
+      ],
+      "data_purpose": "Đối chiếu trạng thái đơn huỷ cọc trên RSA và Báo cáo quỹ với trạng thái chi tiền huỷ cọc trên AR để kết luận hướng xử lý ticket; chỉ đọc, không ghi hệ thống nào.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_19_1.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "đơn hàng hủy cọc nhưng không chi tiền cho khách",
+          "khách hủy cọc mà chưa được hoàn tiền cọc",
+          "kiểm tra giúp đơn hủy cọc đã chi tiền trên AR chưa",
+          "đơn đặt cọc đã hủy nhưng AR chưa chi tiền",
+          "tiền cọc của đơn đã hủy chưa trả lại khách",
+          "đơn hủy cọc không thấy phiếu chi hoàn cọc",
+          "tra trạng thái hoàn cọc trên AR của đơn đã hủy",
+          "khách báo hủy cọc lâu rồi vẫn chưa nhận tiền"
+        ],
+        "negative_examples": [
+          "giao dịch thẻ nạp đã trừ tiền nhưng chưa trả kết quả",
+          "đơn trả hàng bị double phiếu chi sang Bravo",
+          "phiếu chi của đơn không đẩy qua Bravo",
+          "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
+        ]
+      },
+      "steps": {
+        "s01a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s01b_list_fund_lines": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02_get_deposit_refund": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s03a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "order_status": "${s01a_get_order.status}",
+                "payment_method": "${s01a_get_order.payment_method}",
+                "refund_status": "${s02_get_deposit_refund.refund_status}",
+                "ar_order_no": "${s02_get_deposit_refund.ar_order_no}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "!=",
+                    "value": "cancelled"
+                  }
+                ],
+                "id": "order_not_cancelled",
+                "reason": "Bước 4.1: đơn chưa ở trạng thái huỷ trên RSA — không phải đơn huỷ cọc, AMS xác nhận lại với Requester",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "==",
+                    "value": "cancelled"
+                  },
+                  {
+                    "column": "refund_status",
+                    "op": "!=",
+                    "value": "refunded"
+                  }
+                ],
+                "id": "deposit_not_refunded",
+                "reason": "Bước 4.2: AR chưa chi tiền huỷ cọc của đơn đã huỷ — kết quả chưa nêu trong v01, AMS kết luận PL",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "==",
+                    "value": "cancelled"
+                  },
+                  {
+                    "column": "refund_status",
+                    "op": "==",
+                    "value": "refunded"
+                  }
+                ],
+                "id": "deposit_refunded",
+                "reason": "Bước 4.2: AR đã chi tiền huỷ cọc — AMS phản hồi Requester kèm số chứng từ AR",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s03b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Template chưa nêu kết quả của use case: AMS khai PL rồi chuyển WF-W1-02; đơn chưa huỷ hoặc AR đã chi ⇒ AMS phản hồi Requester."
+          },
+          "guard": "pl and s03a_detect.decisions.0.check_id == 'deposit_not_refunded'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        }
+      },
+      "version": "1.0.0",
+      "status": "published"
     }
   }
 }

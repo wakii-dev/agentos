@@ -287,7 +287,8 @@
           }
         }
       },
-      "version": "1.1.0"
+      "version": "1.2.0",
+      "approver_role": "platform.admin"
     },
     "wf_ams_inc_03_2": {
       "data_classes": [
@@ -606,7 +607,8 @@
           }
         }
       },
-      "version": "1.1.0"
+      "version": "1.2.0",
+      "approver_role": "platform.admin"
     },
     "wf_ams_inc_07_1": {
       "data_classes": [
@@ -1882,7 +1884,8 @@
           }
         }
       },
-      "version": "1.1.0"
+      "version": "1.2.0",
+      "approver_role": "platform.admin"
     },
     "wf_ams_sr_02_1": {
       "data_classes": [
@@ -2312,7 +2315,8 @@
           }
         }
       },
-      "version": "1.1.0"
+      "version": "1.2.0",
+      "approver_role": "platform.admin"
     }
   }
 }

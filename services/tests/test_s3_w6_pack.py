@@ -25,6 +25,7 @@ from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
     realm_roles, seed_cli, set_header_names, workflow_row,
 )
+from services.tests._dwf_finish_support import without_notice_gates
 
 PACK_ID = "ams-w6-access-config-admin"
 PACK_FILE = f"{PACK_ID}.json"
@@ -123,7 +124,8 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
 @pytest.mark.parametrize("wf_id", NEW)
 def test_only_author_data_differs_from_the_generator_draft(wf_id):
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
-    got, src = _steps(_pack(), wf_id), _steps(draft, wf_id)
+    got = {s["id"]: s for s in without_notice_gates(list(_steps(_pack(), wf_id).values()))}
+    src = _steps(draft, wf_id)
     assert list(got) == list(src)
     for sid, step in got.items():
         fixed = {k: v for k, v in src[sid].items() if k not in AUTHOR_KEYS}
@@ -150,7 +152,10 @@ def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
     writes = [sid for sid, call in _mcp_steps(wf_id).items() if call in L3_WRITES]
     if wf_id in ("wf_ams_sr_12_1", "wf_ams_sr_17_1"):
         assert writes == []  # read + an L2 Jira comment only
-        assert not [s for s in steps.values() if s["type"] == "approval"]
+        # no L3 approval; SR-12.1 (supplier_account: personal) gets only the generated
+        # personal-data notice approval before its comment (TD-2035)
+        assert [sid for sid, s in steps.items() if s["type"] == "approval"] == (
+            ["s03a_jira_add_comment_notice_approval"] if wf_id == "wf_ams_sr_12_1" else [])
         return
     assert writes
     for sid in writes:

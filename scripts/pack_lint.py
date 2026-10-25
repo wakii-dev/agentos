@@ -101,7 +101,8 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
         definitions.append(definition)
         findings += check_readiness(workflow, definition, ctx, where)
         findings += check_tools(pack, workflow, definition, tools, ctx, where)
-        findings += check_approvals(definition, ctx, where)
+        findings += check_approvals(definition, ctx, where,
+                                    workflow.get("data_classes"))
         findings += check_guards(definition, ctx, where)
         findings += check_intent(pack, workflow, ctx, where)
         findings += check_golden(pack, workflow, ctx, where)

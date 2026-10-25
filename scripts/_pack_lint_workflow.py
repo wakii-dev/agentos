@@ -16,7 +16,8 @@ from _pack_lint_checks import TODO_MARKERS, Finding, is_v2
 from _pack_lint_rai import record_problems
 
 from services.runtime.ai.responsible_ai_check import validate_checklist
-from services.runtime.tools.mcp_gate import MCP_ACTIVITY
+from services.runtime.data_classes import PERSONAL_CATEGORIES, category_of, personal_classes
+from services.runtime.tools.mcp_gate import MCP_ACTIVITY, enforced_approval_upstream
 from services.runtime.tools.mcp_policy import assert_approval_ancestor
 from services.runtime.workforce_seed.pack_checks import tenant_scope_problem
 from services.runtime.workforce_seed.pack_v2 import is_shared
@@ -270,11 +271,17 @@ def _ticket_triggers(workflow: dict, where: str) -> list[Finding]:
     return out
 
 
-def check_approvals(definition: dict, ctx, where: str) -> list[Finding]:
+def check_approvals(definition: dict, ctx, where: str,
+                    data_classes: list | None = None) -> list[Finding]:
     """(3, R-9) every call the CATALOG marks as an L3/L4 write (``dwf_catalog.gated_writes``,
     the rule of ``check_approvals``) has an ``approval`` step as an ancestor
-    (``mcp_policy.assert_approval_ancestor``, the seed gate's own check)."""
+    (``mcp_policy.assert_approval_ancestor``, the seed gate's own check). In a workflow
+    whose ``data_classes`` are personal / sensitive (``runtime.data_classes``), every L2
+    notice write also needs an ENFORCED approval ancestor (``mcp_gate``'s own rule) —
+    Changelog 2026-10-24 "có PII thì workflow phải có duyệt" (TD-2035)."""
+    personal = category_of(data_classes) in PERSONAL_CATEGORIES
     levels: dict[str, str] = {}
+    notices: list[dict] = []
     unknown: list[Finding] = []
     for step in mcp_calls(definition):
         inputs = step.get("inputs") or {}
@@ -285,12 +292,24 @@ def check_approvals(definition: dict, ctx, where: str) -> list[Finding]:
                                    "approval level is unknown (add it to dwf_catalog)"))
         elif ctx.catalog.gated_writes({server: [tool]}):
             levels[str(step.get("id"))] = ctx.catalog_tool(server, tool)[1]
+        elif ctx.catalog.gated_writes({server: [tool]}, personal=personal):
+            notices.append(step)
     out = unknown
     for step_id, level in levels.items():
         try:
             assert_approval_ancestor(definition, levels={step_id: level})
         except ValueError as exc:
             out.append(Finding("approval", f"{where}.step[{step_id}]", str(exc)))
+    steps = list(definition.get("steps") or [])
+    for step in notices:
+        if not enforced_approval_upstream(steps, step):
+            inputs = step.get("inputs") or {}
+            out.append(Finding(
+                "approval", f"{where}.step[{step.get('id')}]",
+                f"{inputs.get('server')}.{inputs.get('tool')} sends a templated notice in a "
+                f"workflow declaring personal data {personal_classes(data_classes)} but no "
+                "enforced approval is upstream of it (Changelog 2026-10-24: có PII thì "
+                "workflow phải có duyệt)"))
     return out
 
 
