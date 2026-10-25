@@ -272,6 +272,8 @@ class LLMService:
         # deploy swaps ollama ↔ vLLM ↔ Anthropic with no code change.
         _tier, tier_cfg = _resolve_tier_config(feature, model_tier, tenant_id)
         _check_opt_in_route(_tier, model_tier, metadata)  # ADR-0084: before anything is sent
+        from .llm_data_class_guard import check_call  # GOV2: personal data ⇒ self-hosted tier
+        check_call(_tier, feature)
         model, provider = tier_cfg["model"], tier_cfg["provider"]
         tier_cfg = {**tier_cfg, "timeout": timeout} if timeout else tier_cfg  # openai_compat only
         _check_breaker(tenant_id)

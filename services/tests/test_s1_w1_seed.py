@@ -39,6 +39,9 @@ def db(pg_store, monkeypatch):
 
     monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GATEWAY_URL)
     monkeypatch.setattr(config, "get_db_url", lambda: "postgresql://test/agentos")
+    # GOV2: AMS workflows declare personal data ⇒ they publish only on self-hosted LLM tiers
+    for tier in ("LIGHT", "STANDARD", "VISION"):
+        monkeypatch.setenv(f"LLM_PROVIDER_{tier}", "openai_compat")
     monkeypatch.setattr(store_mod, "Store", lambda: pg_store)
     with pg_store._conn() as conn:
         apply_to(conn)

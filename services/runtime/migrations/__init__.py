@@ -117,6 +117,7 @@ from .mcp_credentials import apply_postgres as _apply_mcp_credentials_postgres
 from .trigger_cursor import apply_postgres as _apply_trigger_cursor_postgres
 from .capability_cards import apply_postgres as _apply_capability_cards_postgres
 from .pack_tables import apply_postgres as _apply_pack_tables_postgres
+from .workflow_data_classes import apply_postgres as _apply_workflow_data_classes
 from .worker_persona_per_tenant import apply_postgres as _apply_worker_persona_per_tenant_postgres
 from .unattributed_worker import apply_postgres as _apply_unattributed_worker_postgres
 from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
@@ -429,6 +430,7 @@ def _apply_all(conn) -> None:
     _apply_capability_cards_postgres(conn)
     # digital-worker-factory S1c-data: named reference tables of worker packs.
     _apply_pack_tables_postgres(conn)
+    _apply_workflow_data_classes(conn)  # factory GOV2: declared data classes
     # digital-worker-factory OQ-1b: persona names unique per tenant (stub until B-lib2).
     _apply_worker_persona_per_tenant_postgres(conn)
     _apply_unattributed_worker_postgres(conn)  # TD-0373: owner-less invocations' FK target

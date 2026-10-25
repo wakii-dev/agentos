@@ -145,6 +145,10 @@ def _jira_double(monkeypatch, seen: list):
 def db(store, monkeypatch):  # noqa: F811
     from services.runtime import store as store_mod
 
+    # GOV2: AMS workflows declare personal data ⇒ they publish only on self-hosted LLM tiers
+    for tier in ("LIGHT", "STANDARD", "VISION"):
+        monkeypatch.setenv(f"LLM_PROVIDER_{tier}", "openai_compat")
+
     monkeypatch.setattr(store_mod, "Store", lambda: store)
     return store
 

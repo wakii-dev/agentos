@@ -6,9 +6,12 @@ factory S2b — page images the ``read_ref`` OCR writes under ``tenants/<t>/work
   - ``PUT /admin/workflow-ocr-settings`` — ``{tenant_id, key, value}``; ``value: null`` removes
     the tenant's override (the default of 30 days applies again)
 
-Setting: ``workflow.ocr.retention_days`` (int 1–365, default 30), read by the daily expiry
-job (``runtime.workflow_ocr.expire_page_images``). Data in ``runtime.workflow_ocr``
-(per-tenant ``tenant_config`` row); this module is auth + error mapping + audit, the same
+Settings: ``workflow.ocr.retention_days`` (int 1–365, default 30) and, since factory GOV2,
+``workflow.artifacts.retention_days.<category>`` (int 1–3650, seed from
+``config_tunables.get_artifact_retention_days``) for uploads and run outputs per retention
+category of the workflow's data classes — all read by the ONE daily sweep
+(``runtime.artifact_retention.expire_all``). Data in per-tenant ``tenant_config`` rows
+(``runtime.artifact_retention``); this module is auth + error mapping + audit, the same
 shape as ``routes_admin_intent_settings``. Unknown key ⇒ 400 ``UNKNOWN_FLAG``; wrong type /
 out of range ⇒ 422 ``VALIDATION_ERROR``; nothing is written.
 
@@ -23,7 +26,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, StrictInt
 
-from ..runtime import workflow_ocr as ocr_settings
+from ..runtime import artifact_retention as ocr_settings  # OCR + artifact retention (GOV2)
 from ..runtime.admin_settings import SettingValueError
 from ._admin_helpers import normalize_tenant_slug_or_problem
 from .auth import Principal, require_permission
@@ -75,8 +78,8 @@ async def set_workflow_ocr_setting(
     except KeyError:
         raise workflow_problem(
             "UNKNOWN_FLAG",
-            detail=f"Không có cấu hình ảnh OCR chứng từ '{body.key}'.",
-            detail_en=f"There is no workflow OCR setting '{body.key}'.",
+            detail=f"Không có cấu hình lưu giữ tệp quy trình '{body.key}'.",
+            detail_en=f"There is no workflow file retention setting '{body.key}'.",
             resolution="Tải lại trang rồi chọn một cấu hình trong danh sách.",
             resolution_en="Reload the page and pick a setting from the list.",
             step_name="Đặt cấu hình", step_name_en="Set setting",

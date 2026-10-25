@@ -470,3 +470,17 @@ def get_teach_lesson_idle_timeout_min() -> int:
     """Seed of the lesson idle timeout in minutes (``AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN``)."""
     return _at_least_one("AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN",
                          TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT)
+
+
+# ── Workflow artifact retention seeds (factory GOV2, DPIA HR pilot C-3) ───────
+# Days an upload / run output is kept, per retention category of the workflow's declared
+# data classes (``runtime.data_classes``). Per-tenant admin DATA
+# (``runtime.artifact_retention``, ``/admin/settings``); these env vars only SEED it.
+ARTIFACT_RETENTION_DAYS_DEFAULT = {"sensitive": 30, "personal": 90, "business": 365,
+                                   "unclassified": 365}
+
+
+def get_artifact_retention_days(category: str) -> int:
+    """Seed of the retention of ``category`` (``AGENTOS_ARTIFACT_RETENTION_DAYS_<CAT>``)."""
+    return _at_least_one(f"AGENTOS_ARTIFACT_RETENTION_DAYS_{category.upper()}",
+                         ARTIFACT_RETENTION_DAYS_DEFAULT[category])

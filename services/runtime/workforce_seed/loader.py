@@ -299,8 +299,8 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         conn,
         "INSERT INTO workflows (id, tenant_id, name, description, domain, "
         " worker_id, visibility, status, version, owner_role, definition_json, "
-        " created_by, owner_sub, published_at) "
-        "VALUES (?,?,?,?,?,?,?,'tested',?,?,?,'seed',?,NOW()) "
+        " created_by, owner_sub, published_at, data_classes) "
+        "VALUES (?,?,?,?,?,?,?,'tested',?,?,?,'seed',?,NOW(),?) "
         "ON CONFLICT (id) DO UPDATE SET "
         " tenant_id = EXCLUDED.tenant_id, name = EXCLUDED.name, "
         " description = EXCLUDED.description, domain = EXCLUDED.domain, "
@@ -309,7 +309,8 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         " owner_role = EXCLUDED.owner_role, "
         # a person re-assigned in the Portal keeps it; only an unowned row takes the pack's
         " owner_sub = COALESCE(NULLIF(workflows.owner_sub, ''), EXCLUDED.owner_sub), "
-        " definition_json = EXCLUDED.definition_json, updated_at = NOW()",
+        " definition_json = EXCLUDED.definition_json, "
+        " data_classes = EXCLUDED.data_classes, updated_at = NOW()",
         (wf_id, tenant_id, workflow.get("name") or wf_id,
          workflow.get("description") or "", workflow.get("domain") or "",
          worker_id, workflow.get("visibility") or "tenant", version,
@@ -318,7 +319,9 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
          # already resolves (triggers.targets.OWNER_SQL: worker owner first). Without it
          # the run/lifecycle rules (run_owner, owner_of) fell back to created_by='seed',
          # so the owner could neither open a ticket-poll run nor retire the workflow.
-         str((pack.get("worker") or {}).get("owner_sub") or "").strip()),
+         str((pack.get("worker") or {}).get("owner_sub") or "").strip(),
+         # GOV2: the declared classes the LLM guard + retention read (not in the hash)
+         store._json(sorted(set(workflow.get("data_classes") or [])))),
     )
     if existing is None:
         # TD-0441: the ONE writer of workflow_versions (§13.1.3) — same id shape,

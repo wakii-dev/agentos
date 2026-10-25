@@ -79,4 +79,16 @@ describe("WorkflowOcrSettingsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: `Lưu ${LABEL}` }));
     expect(await screen.findByText(/Giá trị không hợp lệ/)).toBeTruthy();
   });
+
+  it("shows and saves the per-category retention of workflow files (GOV2)", async () => {
+    const personal: KbSetting = { ...RETENTION, key: "workflow.artifacts.retention_days.personal",
+      group: "workflow_artifacts", value: 90, seed_value: 90, maximum: 3650 };
+    vi.mocked(workflowOcrSettingsApi.get).mockResolvedValue({ ...VIEW, settings: [RETENTION, personal] });
+    renderPanel();
+    const label = "Số ngày giữ tệp — dữ liệu cá nhân";
+    fireEvent.change(await screen.findByLabelText(label), { target: { value: "60" } });
+    fireEvent.click(screen.getByRole("button", { name: `Lưu ${label}` }));
+    await waitFor(() => expect(workflowOcrSettingsApi.set).toHaveBeenCalledWith(
+      "long_chau", "workflow.artifacts.retention_days.personal", 60));
+  });
 });

@@ -57,7 +57,7 @@
         "Bước add_attachment bằng chứng để inert (guard False) — test bật lên ⇒ golden exit 1."
       ],
       "conditions": [
-        "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật."
+        "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật. [Sửa đổi 1.1, 2026-10-25, GOV2: phần RÒ RỈ đã chặn bằng code — workflow khai báo dữ liệu cá nhân chỉ publish/gọi LLM trên tier tự host (llm_data_class_guard, fail-closed, metric + audit); điều kiện còn lại = tier trên CI phải tự host để workflow publish được. Một phần đạt.]"
       ]
     },
     "security_threats_assessed": {
@@ -139,7 +139,7 @@
     }
   },
   "conditions_before_real_data": [
-    "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật.",
+    "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật. [Sửa đổi 1.1, 2026-10-25, GOV2: phần RÒ RỈ đã chặn bằng code — workflow khai báo dữ liệu cá nhân chỉ publish/gọi LLM trên tier tự host (llm_data_class_guard, fail-closed, metric + audit); điều kiện còn lại = tier trên CI phải tự host để workflow publish được. Một phần đạt.]",
     "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic).",
     "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed).",
     "Role stand-in finance.approver/platform.admin cho mức BOD và owner dữ liệu; tạo ams.bod / ams.data_owner (OQ-W67-2) trước khi người ngoài B duyệt."
@@ -157,5 +157,17 @@
   ],
   "notes": [
     "SR-08.1 ở trạng thái tested, không publish trong pilot; record phủ cả 3 workflow của pack 1.0.0."
+  ],
+  "revisions": [
+    {
+      "revision": "1.1",
+      "date": "2026-10-25",
+      "source": "factory GOV2 — docs/_handoff/digital-worker-factory-gov2.md",
+      "signature": "không đổi — chữ ký signed_by/signed_at của bản 1.0 giữ nguyên; sửa đổi chỉ thêm kiểm soát, không đổi quyết định",
+      "changes": [
+        "Guard data-class cho LLM (C-1 phần rò rỉ): đạt trong code, xem điều kiện đã chú thích.",
+        "Hạn lưu tệp tải lên + kết quả chạy theo nhóm dữ liệu, job xoá hằng ngày, giữ khi còn phiếu duyệt pending: wf_ams_sr_06_1 = personal, wf_ams_sr_07_1 = personal, wf_ams_sr_08_1 = personal (mặc định nhạy cảm 30 / cá nhân 90 / không cá nhân 365 ngày, theo tenant trên Portal)."
+      ]
+    }
   ]
 }
