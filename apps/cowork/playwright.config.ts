@@ -61,5 +61,12 @@ export default defineConfig({
       testMatch: /golden2\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      // R-1 (cowork-chat-sessions): the window never scrolls. The core is faked
+      // at `/api` (page.route), so this lane needs no cluster.
+      name: "layout",
+      testMatch: /layout\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
   ],
 });

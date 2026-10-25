@@ -19,25 +19,27 @@ export function WriteConfirmSummary({ row }: { row: WriteConfirmationRow }) {
         <Laptop className="inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />{" "}
         máy <span className="font-medium text-ink">{row.device_name || row.device_id}</span>
       </p>
-      <table className="w-full text-left text-xs">
-        <caption className="sr-only">Các ô máy đã điền trong biểu mẫu</caption>
-        <thead>
-          <tr className="border-b border-line text-muted">
-            <th scope="col" className="py-1 pr-3 font-medium">Ô</th>
-            <th scope="col" className="py-1 font-medium">Giá trị đã điền</th>
-          </tr>
-        </thead>
-        <tbody>
-          {s.fields.map((f) => (
-            <tr key={f.seq} data-testid={`write-confirm-field-${id}-${f.seq}`} className="border-b border-line-soft">
-              <th scope="row" className="py-1 pr-3 font-normal text-muted">{f.label}</th>
-              <td className={f.sensitive || f.value === null ? "py-1 text-muted" : "py-1 text-ink"}>
-                {fieldDisplayValue(f)}
-              </td>
+      <div className="relative overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <caption className="sr-only">Các ô máy đã điền trong biểu mẫu</caption>
+          <thead>
+            <tr className="border-b border-line text-muted">
+              <th scope="col" className="py-1 pr-3 font-medium">Ô</th>
+              <th scope="col" className="py-1 font-medium">Giá trị đã điền</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {s.fields.map((f) => (
+              <tr key={f.seq} data-testid={`write-confirm-field-${id}-${f.seq}`} className="border-b border-line-soft">
+                <th scope="row" className="py-1 pr-3 font-normal text-muted">{f.label}</th>
+                <td className={f.sensitive || f.value === null ? "py-1 text-muted" : "py-1 text-ink"}>
+                  {fieldDisplayValue(f)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="text-xs text-muted">{expiryLabel(row.expires_at)}</p>
     </div>
   );

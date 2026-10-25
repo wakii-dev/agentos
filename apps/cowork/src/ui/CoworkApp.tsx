@@ -187,7 +187,10 @@ export function CoworkApp() {
   };
 
   return (
-    <div id="app" data-authenticated={String(status.authenticated)} className="flex h-screen flex-col bg-bg text-ink">
+    // R-1 (cowork-chat-sessions): the window never scrolls — #app is the clipped,
+    // positioned root; only the chat feed and the aside scroll inside it.
+    <div id="app" data-authenticated={String(status.authenticated)}
+      className="relative flex h-screen flex-col overflow-hidden bg-bg text-ink">
       <header className="bg-sidebar-gradient flex items-center justify-between gap-3 px-5 py-3 text-sidebar-ink">
         <div className="flex items-center gap-3">
           <TimAvatar size={32} />
@@ -220,7 +223,7 @@ export function CoworkApp() {
               onOpenRun={desktop ? openRun : undefined} />
             <ChatAsideSplitter width={asideWidth} onWidth={setAsideWidth} />
             <aside
-              className="flex min-h-0 shrink-0 flex-col gap-3 overflow-y-auto"
+              className="relative flex min-h-0 shrink-0 flex-col gap-3 overflow-y-auto"
               style={{ width: `${asideWidth}px` }}
             >
               {desktop && (

@@ -47,7 +47,7 @@ export function SheetPreviewView({ card }: { card: SheetPreviewCard }) {
           </p>
         )}
         {card.columns.length > 0 && (
-          <div className="overflow-x-auto rounded-xl border border-line">
+          <div className="relative overflow-x-auto rounded-xl border border-line">
             <table className="w-full border-collapse text-left text-xs">
               <caption className="sr-only">
                 {card.sample_rows.length} dòng đầu của {card.filename}

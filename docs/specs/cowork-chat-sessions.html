@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork — khung chat gọn + quản lý phiên</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork — khung chat gọn + quản lý phiên</h1>
+  <div class="sub">Spec slug <code>cowork-chat-sessions</code> · Nhánh <code>feat/datnm11/cowork-chat-sessions</code> · Born 2026-10-25</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-25</td><td><b>Rev 1</b> — B test app thật sau O1c: (1) cả trang cuộn, khoảng trống lớn dưới ô nhập; (2) khung chat lộn xộn (thẻ chồng chất, kết quả lặp ở chat + khung bên, lộ mã kỹ thuật); (3) muốn quản lý phiên chat + phiên làm việc. Discovery bằng 1 sub-agent (chỉ đọc) — xem Reviewer Log. <b>B duyệt 2026-10-25</b> (OQ-1…OQ-4 theo đề xuất).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Vấn đề (ảnh chụp B 2026-10-25 18:56)</h3>
+    <ul>
+      <li><b>Cuộn sai:</b> sau vài lượt có thẻ bảng, cả cửa sổ cuộn lên, ô nhập không còn ở đáy, nửa dưới trống.</li>
+      <li><b>Lộn xộn:</b> mỗi thẻ (xem trước file, kế hoạch, cho phép, đang chạy, kết quả, cách xử lý) là một khối to xếp chồng; thẻ trạng thái lượt chạy luôn bị đẩy xuống cuối; kết quả hiện 2 lần (chat + khung "Lượt chạy"); hiện <code>run_d97bb…</code>, <code>result_rows</code>, <code>reactions</code>; cột "Dòng" lại hiện tên cột (TD-1934).</li>
+      <li><b>Mất lịch sử:</b> chat chỉ nằm trong bộ nhớ — tải lại / mở lại app là mất; không có danh sách hội thoại, không tìm lại được việc đã chạy từ chat.</li>
+    </ul>
+    <h3>Discovery — đã có (kiểm code 2026-10-25)</h3>
+    <table>
+      <tr><th>Mảng</th><th>Hiện trạng</th></tr>
+      <tr><td>Bố cục</td><td><code>apps/cowork/src/CoworkApp.tsx:189-262</code>: cột chat (<code>ChatPanel.tsx:83-117</code>, danh sách <code>overflow-y-auto</code>) + thanh kéo + khung bên 4 tab (Hộp việc, Máy này, Dạy việc, Lượt chạy). Chuỗi chiều cao đúng; <b>gốc lỗi cuộn</b>: chú thích bảng <code>sr-only</code> (<code>position:absolute</code>) không có tổ tiên <code>relative</code> ⇒ thoát vùng cuộn, kéo dài cả trang; <code>body</code>/<code>#app</code> không chặn tràn (<code>RunResultView.tsx:81</code>, <code>SheetPreviewView.tsx:52</code>, <code>WriteConfirmSummary.tsx:23</code>, <code>TestReplayResult.tsx:36</code>). Tự cuộn xuống đáy mỗi khi có khung mới, kể cả khi người dùng đang đọc phía trên (<code>ChatPanel.tsx:74-76</code>).</td></tr>
+      <tr><td>Mô hình chat</td><td><code>useCoworkChat.ts</code>: <code>turns[]</code> + <code>runs{}</code> chỉ trong bộ nhớ; <code>conversation_id</code> sinh ở client (<code>api.ts:96</code>). Registry thẻ có kiểu <code>cards.ts:211-226</code> + <code>CardView.tsx:109-180</code> (giữ nguyên nguyên tắc: LLM không sinh UI).</td></tr>
+      <tr><td>Server</td><td><code>POST /chat</code> không lưu bản ghi hội thoại; mỗi câu hỏi KB tạo 1 <code>kb_conversation</code> mới (<code>surface_cowork.py:218-229</code>) ⇒ rác lịch sử Portal. Đã có: <code>GET /runs</code> (của chính người dùng), <code>/runs/{id}/events|summary</code>, <code>GET /teach?mine=1</code>, KB <code>GET /kb/conversations</code> (Portal). Thiếu: kho hội thoại Cowork, gắn <code>conversation_id</code> vào lượt chạy/xác nhận, API danh sách/đổi tên/ẩn/tìm.</td></tr>
+      <tr><td>Tái dùng được</td><td>Portal: <code>ConversationList.tsx</code> (phân trang + tìm), <code>useTranscriptScroll.ts</code> (bám đáy có điều kiện, giữ vị trí khi tải cũ), <code>RunSummaryCard</code>. Cowork: <code>TeachSessionList.tsx</code> ("Phiên dạy của tôi").</td></tr>
+    </table>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <h3>Nguyên tắc (giữ của B — memory <code>cowork-ux-principles</code>)</h3>
+    <ul>
+      <li>Một khung chat thống nhất, không chọn chế độ; thẻ đến từ hợp đồng có kiểu + registry; giữ mọi tab hiện có, chỉ thêm.</li>
+      <li>Desktop-first; người dùng luôn biết AI hiểu gì · đang làm gì · cần cho phép gì · xong chưa · kết quả ở đâu.</li>
+      <li>Không lộ mã kỹ thuật ngoài mục "Chi tiết".</li>
+    </ul>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Outcome</th><th>Pri</th></tr>
+      <tr><td>R-1</td><td><b>Bố cục cố định</b>: cửa sổ không bao giờ cuộn; chỉ danh sách tin nhắn cuộn; ô nhập luôn ở đáy; khung bên cuộn riêng. Bám đáy có điều kiện: đang ở đáy ⇒ tự theo tin mới; đang đọc phía trên ⇒ giữ nguyên + nút "Tin mới ↓".</td><td>Chat 30 lượt có bảng 200 dòng ở 1280×800 và 1920×1080: <code>document.scrollingElement.scrollHeight == innerHeight</code>; ô nhập luôn trong khung nhìn (Playwright trên bản web Cowork). Test đỏ-khi-gỡ.</td><td>O-1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Một việc = một khối</b>: các thẻ của cùng một việc (xem trước file → kế hoạch → cho phép → đang chạy → kết quả → cách xử lý) gộp thành <b>một khối việc</b> trong chat, đứng đúng chỗ lượt hỏi đã tạo ra nó, có tiêu đề đời thường ("Cập nhật 5 link TikTok · 18:55") và trạng thái gọn; bước đã xong thu gọn thành 1 dòng; kết quả là phần chính khi xong. Thông báo chờ không lặp mỗi khung.</td><td>Luồng TC-FB/TikTok: chat có đúng 1 khối việc; không thẻ trạng thái nào trôi xuống cuối; 0 thông báo chờ trùng. Vitest gom nhóm theo <code>run_id</code>/<code>turn_id</code>.</td><td>O-2</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Một nơi cho kết quả</b>: chat hiện tóm tắt + nút tải + "Xem chi tiết"; tab "Lượt chạy" là nơi xem từng dòng/nhật ký — không lặp nguyên bảng ở cả hai. Kết quả về muộn (sau khung chờ của lượt chat) vẫn cập nhật vào khối việc trong chat.</td><td>Lượt chạy &gt; khung chờ ⇒ khối việc tự chuyển "Xong" + kết quả; bảng đầy đủ chỉ ở tab Lượt chạy.</td><td>O-2</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Không lộ mã</b>: bỏ <code>run_…</code>, <code>result_rows</code>, id trường khỏi bề mặt chính; bảng cũ → mới: cột "Dòng" = số dòng Excel, "Cột" = tên cột người dùng (đóng TD-1934); mã chỉ trong "Chi tiết".</td><td>Snapshot/vitest: không chuỗi <code>run_</code>/<code>ej_</code>/<code>conv_</code> ngoài vùng Chi tiết.</td><td>O-2</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Lưu hội thoại Cowork</b> ở server: hội thoại (tiêu đề, thời gian, trạng thái) + các lượt (vai trò, chữ, <b>thẻ có kiểu</b> đã kiểm schema) + liên kết lượt chạy/xác nhận/phiên dạy với hội thoại; câu hỏi KB trong một hội thoại Cowork dùng <b>một</b> <code>kb_conversation</code> (hết rác Portal). Chỉ chủ sở hữu đọc (RLS tenant + owner).</td><td>Mở lại app ⇒ hội thoại gần nhất hiện đủ chữ + thẻ (tái dựng từ dữ liệu, không từ HTML); người khác ⇒ 404. Migration idempotent; pytest PG.</td><td>O-3</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Danh sách hội thoại</b> trong Cowork: thanh trái thu gọn được — "Hội thoại mới", danh sách theo thời gian (Hôm nay / 7 ngày / Cũ hơn), tìm theo chữ, đổi tên, ẩn (soft-delete), tiêu đề tự đặt từ câu đầu (không gọi LLM). Chuyển hội thoại không mất việc đang chạy.</td><td>Playwright: tạo 3 hội thoại, đổi tên, tìm, ẩn, mở lại đúng nội dung.</td><td>O-3</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td><b>Phiên làm việc</b>: tab mới "Việc của tôi" trong khung bên (giữ 4 tab cũ) liệt kê lượt chạy + phiên dạy của chính người dùng (trạng thái, thời gian, tên việc đời thường) với lọc Đang chạy / Cần tôi / Xong / Lỗi; mở một việc ⇒ tab Lượt chạy; có nút "Mở hội thoại" nếu việc sinh từ chat.</td><td>Danh sách khớp <code>GET /runs</code> + <code>/teach?mine=1</code>; mở đúng việc; không lộ mã.</td><td>O-3</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Bố cục đích</h3>
+    <div class="diagram"><div class="layers">
+      <div class="layer"><span class="label">Cửa sổ</span><div class="nodes">
+        <div class="node"><span class="t">Thanh hội thoại (mới)</span><span class="d">thu gọn được · Hội thoại mới · tìm · Hôm nay / 7 ngày / cũ hơn</span></div>
+        <div class="node"><span class="t">Cột chat</span><span class="d">danh sách cuộn riêng · khối việc · ô nhập cố định đáy</span></div>
+        <div class="node"><span class="t">Khung bên (giữ)</span><span class="d">Hộp việc · Máy này · Dạy việc · Lượt chạy · <b>Việc của tôi (mới)</b></span></div>
+      </div></div>
+      <div class="layer"><span class="label">Host</span><div class="nodes">
+        <div class="node"><span class="t">Lệnh IPC mới</span><span class="d">conversations_list/get/rename/hide · runs_mine</span></div>
+      </div></div>
+      <div class="layer"><span class="label">Server</span><div class="nodes">
+        <div class="node"><span class="t">Kho hội thoại Cowork</span><span class="d">bảng hội thoại + lượt (thẻ JSONB đã kiểm schema) · RLS</span></div>
+        <div class="node"><span class="t">Gắn liên kết</span><span class="d">conversation_id trên lượt chạy / xác nhận / KB</span></div>
+        <div class="node"><span class="t">API</span><span class="d">GET/PATCH/hide hội thoại · danh sách việc của tôi</span></div>
+      </div></div>
+    </div></div>
+    <h3>Khối việc (R-2/R-3)</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">Hiểu việc</span><span class="d">xem trước file (thu gọn khi xong)</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">Kế hoạch</span><span class="d">các bước + nhãn</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Cần cho phép</span><span class="d">nút duy nhất đang chờ</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">Đang chạy</span><span class="d">dòng x/N · còn ~phút</span></div><div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Kết quả</span><span class="d">tóm tắt · tải · Xem chi tiết → tab Lượt chạy</span></div>
+    </div>
+    <p>Khối việc là <b>một component chứa</b> dùng lại các view thẻ hiện có (không viết lại thẻ, không đổi hợp đồng thẻ); nhóm theo <code>run_id</code> và lượt sinh ra nó. Bố cục sửa ở gốc: <code>relative</code> cho danh sách/khung bên/thẻ, <code>overflow-hidden</code> cho <code>#app</code>, bám đáy theo khuôn <code>useTranscriptScroll</code> của Portal.</p>
+    <h3>Câu hỏi thiết kế cần B chốt</h3>
+    <p>Xem Open Questions OQ-1…OQ-4.</p>
+    <h3>Autonomous Decisions</h3>
+    <ul><li>O-1: tự gửi tin khi đang đọc phía trên ⇒ về đáy (như mọi app chat); chỉ nội dung đến mới giữ chỗ đọc + nút "Tin mới ↓".</li><li>O-1: không đổi CSS dùng chung với Portal; chặn tràn ở <code>#app</code> của Cowork (cửa sổ duyệt vẫn cần cuộn).</li></ul>
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện; dùng React/Tailwind v4 token + TanStack Query hiện có của Cowork/Portal. Context7: <span class="tag">unverified</span> tới khi thực hiện.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <h3>Thứ tự outcome (làm cái đầu tiên chưa đạt)</h3>
+    <table>
+      <tr><th>#</th><th>Outcome</th><th>Exit</th></tr>
+      <tr><td><b>O-1</b></td><td>Cửa sổ không cuộn, ô nhập luôn ở đáy, bám đáy thông minh</td><td>R-1 Playwright + B test app thật — <b>code ✅ 2026-10-25</b> (MR riêng <code>fix/datnm11/cowork-chat-layout</code>): chiều cao tài liệu 31 920 → 800 / 1080 px; layout 6/6, đỏ 4/4 khi gỡ bản sửa; <b>B test app thật OK</b></td></tr>
+      <tr><td><b>O-2</b></td><td>Chat gọn: một khối mỗi việc, một nơi cho kết quả, không lộ mã</td><td>R-2…R-4 + B test luồng TikTok/FB</td></tr>
+      <tr><td><b>O-3</b></td><td>Lưu + quản lý hội thoại và việc của tôi</td><td>R-5…R-7, E2E qua ingress kind + app thật</td></tr>
+    </table>
+    <p class="muted">Tasks chi tiết (DAG, file mỗi agent) viết sau khi B duyệt + chốt OQ, vào <code>docs/_handoff/cowork-chat-sessions.md</code>. O-1 nhỏ (1 lát FE) — có thể giao ngay khi duyệt.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>O-1: Playwright trên bản web Cowork (<code>apps/cowork/e2e</code>) đo chiều cao tài liệu + vị trí ô nhập sau 30 lượt có bảng; vitest bám đáy.</li>
+      <li>O-2: vitest gom khối + không chuỗi mã ngoài Chi tiết; B chạy lại luồng TikTok/FB, so ảnh trước/sau.</li>
+      <li>O-3: pytest PG (migration 2 lần, RLS, owner 404), E2E qua ingress (tạo → đổi tên → tìm → ẩn → mở lại), Playwright danh sách; KB Portal không còn hội thoại rác từ Cowork.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất</th><th>Decision</th></tr>
+      <tr><td>OQ-1</td><td>Danh sách hội thoại đặt ở đâu?</td><td>Thanh trái thu gọn được (như ChatGPT/Claude), mặc định mở ở cửa sổ ≥ 1280 px, thu gọn ở cửa sổ hẹp</td><td><b>Theo đề xuất</b> — 2026-10-25 (B)</td></tr>
+      <tr><td>OQ-2</td><td>Giữ lịch sử bao lâu? Ai xem được?</td><td>Giữ tới khi người dùng ẩn; chỉ chính chủ; ẩn = soft-delete, xoá hẳn theo chính sách lưu trữ chung (ngoài phạm vi)</td><td><b>Theo đề xuất</b> — 2026-10-25 (B)</td></tr>
+      <tr><td>OQ-3</td><td>Lưu nguyên chữ người dùng gõ (có thể có thông tin nhạy cảm) hay bản đã che PII?</td><td>Lưu nguyên văn như KB đang làm (chỉ chính chủ đọc); bản gửi LLM vẫn che PII như hiện nay</td><td><b>Theo đề xuất</b> — 2026-10-25 (B)</td></tr>
+      <tr><td>OQ-4</td><td>Thứ tự làm: O-1 → O-2 → O-3 trong cùng nhánh, hay O-1 ra MR riêng ngay?</td><td>O-1 MR riêng ngay (sửa lỗi nhỏ, đỡ khó chịu hằng ngày); O-2 + O-3 nhánh này</td><td><b>Theo đề xuất</b> — 2026-10-25 (B)</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec <code>cowork-sheet-row-enrich.html</code> (§Design "Registry thẻ", nguyên tắc giao diện Cowork).</li>
+      <li>Code: <code>apps/cowork/src/{CoworkApp,ui/ChatPanel,ui/useCoworkChat,cards,ui/CardView,ui/RunResultView,ui/RunLivePanel}.tsx/ts</code>; server <code>services/api/routes_chat_gateway.py</code>, <code>_chat_dispatch.py</code>, <code>services/runtime/ai/surface_cowork.py</code>, <code>routes_runs.py</code>, <code>routes_teams_drafts.py</code>.</li>
+      <li>Portal tái dùng: <code>services/ui-v2/src/components/kb/{ConversationList.tsx,useTranscriptScroll.ts}</code>.</li>
+      <li>Nợ: TD-1934 (nhãn bảng cũ → mới), TD-1936 (đóng cửa sổ cho phép).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Discovery — 2026-10-25</h3>
+    <p>1 sub-agent đọc code (chỉ đọc), orchestrator đối chiếu. Gốc lỗi cuộn: <code>sr-only</code> (<code>position:absolute</code>) trong bảng thẻ không có tổ tiên <code>relative</code> + <code>body</code> không chặn tràn — chưa tái hiện trong WKWebView (độ tin cậy cao, sẽ tái hiện bằng Playwright ở O-1 trước khi sửa, theo rules §13.3). Lặp kết quả: <code>CardView.tsx:168,176</code> và <code>RunLivePanel.tsx:127-128</code>. Thẻ trạng thái luôn ở cuối: <code>ChatPanel.tsx:117</code>. Không lưu hội thoại: <code>useCoworkChat.ts:99-100</code>, <code>routes_chat_gateway.py:332</code>. KB rác: <code>surface_cowork.py:218-229</code>.</p>
+    <h3>O-1 — 2026-10-25</h3>
+    <p><b>Lỗi:</b> cả cửa sổ cuộn. <b>Tái hiện:</b> Playwright 30 lượt có bảng 200 dòng ⇒ chiều cao tài liệu 31 920 px (cửa sổ 800/1080). <b>Gốc (đã đo):</b> chú thích bảng <code>sr-only</code> (<code>position:absolute</code>) không có tổ tiên <code>relative</code> nên thoát vùng cuộn của danh sách (<code>RunResultView.tsx:81</code>, <code>SheetPreviewView.tsx:52</code>, <code>WriteConfirmSummary.tsx:23</code>, <code>TestReplayResult.tsx:36</code>); <code>#app</code> không chặn tràn; tự cuộn vô điều kiện (<code>ChatPanel.tsx:74-76</code>). <b>Vì sao trước không bắt:</b> không có test đo cấp cửa sổ, jsdom không có layout. Sửa: <code>relative</code> cho danh sách/khung bên/bọc bảng, <code>#app overflow-hidden</code>, hook <code>useStickToBottom</code> + nút "Tin mới ↓". Có sẵn trên <code>ci</code>: test golden2 "writes no token to browser storage" đỏ vì <code>cowork.asideWidth</code> ⇒ TD-1937.</p>
+  </section>
+
+</div>
+</body>
+</html>
