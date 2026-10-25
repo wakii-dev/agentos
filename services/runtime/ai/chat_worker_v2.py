@@ -116,7 +116,10 @@ def exec_build_team_v2(tool_input: dict[str, Any], sess: dict[str, Any], *, stor
     fresh = store.get(session_id) or {}
     out: dict[str, Any] = {"ok": True, "applied": "answer" if answering else "team",
                            "skill_count": len(result.get("skills") or []),
-                           **record_build(state, fresh.get("team_proposal"),
+                           # no skills in the result (a clarify answer that only patched
+                           # the process) ⇒ no team was (re)built ⇒ nothing to summarise.
+                           **record_build(state, fresh.get("team_proposal")
+                                          if result.get("skills") else None,
                                           fresh.get("current_graph")),
                            "version": receipt["after_version"],
                            "mutation_receipt": _queue_receipt(state, _Receipt(receipt))}
