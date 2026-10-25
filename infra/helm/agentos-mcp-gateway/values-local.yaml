@@ -59,6 +59,21 @@ agentgateway-standalone:
             # targets (an allow-list), never on a user-token system such as inside/ssc.
             # Every tool is gated again in AgentOS (mcp_gate approval + catalog level).
             - 'mcp.tool.target == "jira-confluence" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            # One rule per target a shipped worker pack declares skill_owner_secret (E2E-3:
+            # the AMS pilot packs) — pinned by test_dwf_gate_identity.
+            - 'mcp.tool.target == "bravo" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "data-warehouse" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "fund-report" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "iam" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "mail" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "rsa-by-project" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            # HR pilot (H4/H6): whole-target rules for owner-only systems …
+            - 'mcp.tool.target == "long-chill" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "payroll" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            # … and PER-TOOL rules on inside/ssc, which also serve user-token (BYOT) calls:
+            # the service identity reaches only the tools an owner pack declares.
+            - 'mcp.tool.target == "inside" && mcp.tool.name in ["list_employee_changes", "list_leave_records"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "ssc" && mcp.tool.name in ["get_ticket", "search_tickets"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
       targets:
         # Target names may not contain "_" (the gateway's prefix separator).
         - name: inside

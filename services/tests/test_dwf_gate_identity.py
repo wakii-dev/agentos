@@ -133,12 +133,52 @@ def _rules() -> list[str]:
         "mcpAuthorization"]["rules"]
 
 
+def _owner_secret_tools() -> dict[str, set[str]]:
+    """``{server: allowed tools}`` of every server a SHIPPED pack declares ``skill_owner_secret``."""
+    import json
+
+    packs = Path(__file__).resolve().parents[1] / "runtime" / "workforce_seed" / "packs"
+    out: dict[str, set[str]] = {}
+    for f in packs.glob("*.json"):
+        for s in json.loads(f.read_text(encoding="utf-8")).get("mcp_servers") or []:
+            if s.get("token_strategy") == "skill_owner_secret":
+                out.setdefault(s["server_key"], set()).update(s.get("allow_tools") or [])
+    return out
+
+
+def _owner_secret_targets() -> set[str]:
+    return set(_owner_secret_tools())
+
+
+#: Targets that ALSO serve user-token (BYOT) calls: the service identity may reach only the
+#: tools an owner pack declares there, never the whole target.
+USER_TOKEN_TARGETS = ("inside", "ssc")
+
+
 def test_gateway_policy_admits_the_service_identity_on_owner_targets_only():
+    """E2E-3 on kind: the AMS pilot packs declare bravo/iam/… as skill_owner_secret, but the
+    gateway admitted the runtime identity on jira-confluence only ⇒ ``Unknown tool:
+    iam_get_user_permissions`` (400) on every W3/W6/W7 run. One rule per owner target;
+    on a user-token target the rule names exactly the owner packs' tools (HR H4/H6)."""
+    import re
+
     service_rules = [r for r in _rules() if "agentos-runtime-" in r]
     assert service_rules, "the unattended owner path has no gateway rule"
+    owner_tools = _owner_secret_tools()
+    admitted = set()
     for rule in service_rules:
-        assert 'mcp.tool.target == "jira-confluence"' in rule
-        assert "inside" not in rule and "ssc" not in rule
+        targets = re.findall(r'mcp\.tool\.target == "([a-z0-9-]+)"', rule)
+        assert len(targets) == 1, rule
+        target = targets[0]
+        if target in USER_TOKEN_TARGETS:
+            named = re.search(r'mcp\.tool\.name in \[([^\]]*)\]', rule)
+            assert named, f"service identity on user-token target {target} must name its tools"
+            tools = set(re.findall(r'"([a-z0-9_]+)"', named.group(1)))
+            assert tools == owner_tools.get(target, set()), (target, sorted(tools))
+        admitted.add(target)
+    owner_targets = _owner_secret_targets()
+    assert owner_targets <= admitted, sorted(owner_targets - admitted)
+    assert admitted <= owner_targets, sorted(admitted - owner_targets)
 
 
 @pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")

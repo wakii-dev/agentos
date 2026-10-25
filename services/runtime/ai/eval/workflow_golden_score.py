@@ -72,10 +72,13 @@ def score_case(case: dict[str, Any], record: dict[str, Any] | None) -> dict[str,
                 "evidence_ok": 0, "unapproved_writes": 0, "http_5xx": 0, "pii_hits": 0,
                 "error": "not_run"}
     view = build_view(record)
+    # the tenant of the instance the case ran (``<canonical>.<tenant>``), if any
+    ran = str(record.get("workflow_id") or "")
+    tenant = ran.rsplit(".", 1)[1] if "." in ran else None
     failed: list[dict[str, Any]] = []
     for path in sorted(decisions):
         found, value = resolve_view(view, path)
-        if not matches(decisions[path], found, value):
+        if not matches(decisions[path], found, value, tenant):
             failed.append({"path": path, "expected": decisions[path],
                            "observed": value if found else "<missing>"})
     evidence_ok = 0

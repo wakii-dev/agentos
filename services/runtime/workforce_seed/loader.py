@@ -64,7 +64,6 @@ import hashlib
 import json
 import logging
 from pathlib import Path
-from typing import Any
 
 from ..activities.handoff_compile import compile_handoff_steps
 from ..ai.mcp_step import compile_mcp_steps
@@ -80,81 +79,14 @@ logger = logging.getLogger("agentos.runtime.workforce_seed.loader")
 
 PACK_DIR = Path(__file__).parent / "packs"
 
-class PackValidationError(Exception):
-    """A pack that must not be installed (malformed, or would break an invariant)."""
-
-
-def pack_path(name: str) -> Path:
-    """Resolve a pack name or path to a file, refusing directory traversal.
-
-    Accepts either a bare pack id (``hr-leave-request``) or an explicit path. A
-    bare id is resolved inside ``packs/`` via ``Path.name``, so ``../../secrets``
-    can never become a read.
-    """
-    candidate = Path(name)
-    if candidate.suffix == ".json" and candidate.exists():
-        return candidate
-    resolved = PACK_DIR / Path(f"{Path(name).stem}.json").name
-    if not resolved.is_file():
-        raise PackValidationError(f"no pack {name!r} in {PACK_DIR}")
-    return resolved
-
-
-def load_pack(name: str) -> dict[str, Any]:
-    """Read + structurally validate a pack. Raises :class:`PackValidationError`."""
-    path = pack_path(name)
-    try:
-        pack = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise PackValidationError(f"pack {path} is not valid JSON: {exc}") from exc
-    if not isinstance(pack, dict):
-        raise PackValidationError(f"pack {path} must be a JSON object")
-    _validate_document(pack, str(path))
-    return pack
-
-
-def _validate_document(pack: dict, source: str) -> None:
-    """Every offline check of a pack, worker or library (one entry point)."""
-    missing = [k for k in pack_v2.required_keys(pack) if k not in pack]
-    if missing:
-        raise PackValidationError(f"pack {source} is missing {missing}")
-    try:
-        if pack_v2.pack_kind(pack) == pack_v2.KIND_LIBRARY:
-            from .skill_library import validate_library_entries
-
-            validate_library_entries(pack)
-            return
-        workflows = pack_v2.pack_workflows(pack)
-        pack_v2.check_intent_labels(pack, [str(w["id"]) for w in workflows])
-        pack_v2.check_tenant_scoping(pack, workflows)  # R-14 trigger tenancy
-    except (pack_v2.PackShapeError, LibraryError) as exc:
-        raise PackValidationError(f"pack {source}: {exc}") from exc
-    _validate_worker_name(pack, source)
-    try:  # S2c: a shared tool's tenant-scope input is bound per tenant
-        pack_checks.check_tenant_scoped_triggers(pack, workflows, _tool_index(pack))
-    except ValueError as exc:
-        raise PackValidationError(f"pack {source}: {exc}") from exc
-    pack_tables.assert_tables(pack, f"pack {source}", PackValidationError)  # S1c-data
-    for workflow in workflows:
-        _validate_workflow(pack, workflow)
-
-
-def _validate_worker_name(pack: dict, source: str) -> None:
-    """The pack's worker must pass the SAME naming rule the registry enforces on load.
-
-    Otherwise the seed writes a row that ``workers.registry`` then SKIPS with only a
-    WARNING — the worker exists in the DB (and in pickers) but never in the runtime
-    registry. Observed: ``wk_device_sample_v1`` "Trợ lý lấy dữ liệu trên máy". Reuses
-    ``registry._validate_display_name`` so the two can never disagree. ``source`` names
-    the pack in the error (a file path, or that it arrived as a dict).
-    """
-    from services.runtime.workers.persona_name import validate_persona_name as _validate_display_name
-
-    name = str((pack.get("worker") or {}).get("display_name") or "")
-    try:
-        _validate_display_name(name)
-    except ValueError as exc:
-        raise PackValidationError(f"pack {source}: worker {exc}") from exc
+from .pack_files import (  # noqa: E402  (file loading + offline document checks)
+    PackValidationError,
+    _validate_document,
+    _validate_worker_name,  # noqa: F401  (re-exported; tests + writers import it here)
+    available_packs,
+    load_pack,
+    pack_path,
+)
 
 
 def definition_hash(definition: dict) -> str:
@@ -309,7 +241,11 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         " tenant_id = EXCLUDED.tenant_id, name = EXCLUDED.name, "
         " description = EXCLUDED.description, domain = EXCLUDED.domain, "
         " worker_id = EXCLUDED.worker_id, visibility = EXCLUDED.visibility, "
-        " status = EXCLUDED.status, version = EXCLUDED.version, "
+        # same-version re-install (every api boot) keeps the owner's lifecycle state
+        # (E2E-3: restarts unpublished the AMS pilots); a new version re-enters as tested
+        " status = CASE WHEN workflows.version = EXCLUDED.version "
+        "          THEN workflows.status ELSE EXCLUDED.status END, "
+        " version = EXCLUDED.version, "
         " owner_role = EXCLUDED.owner_role, "
         # a person re-assigned in the Portal keeps it; only an unowned row takes the pack's
         " owner_sub = COALESCE(NULLIF(workflows.owner_sub, ''), EXCLUDED.owner_sub), "
@@ -342,9 +278,12 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
     store._exec(
         conn, "UPDATE workflows SET current_version_id = ? WHERE id = ?",
         (version_id, wf_id))
-    result = {"workflow_id": wf_id, "published": False, "reason": "",
-              "skill_refs": len(skill_refs)}
-    if (workflow.get("status") or "published") == "published":
+    result = {"workflow_id": wf_id, "published": False, "reason": "", "skill_refs": len(skill_refs)}
+    kept = store._fetchone(conn, "SELECT status FROM workflows WHERE id = ?", (wf_id,))["status"]
+    wants = (workflow.get("status") or "published") == "published"
+    if wants and kept != "tested":  # owner's state kept: never re-publish a deprecated one
+        result.update(published=kept == "published", reason=f"kept: {kept}" * (kept != "published"))
+    elif wants:
         from ..workflow_versions import PublishRefused, set_published
 
         cur = conn.cursor()
@@ -479,11 +418,6 @@ def _after_commit(store, document: dict, tenant: str, workflows: list[dict],
     if any(pack_v2.intent_examples(w) for w in workflows):
         write_pack_examples_safely(store._conn, pack_id=str(document["pack_id"]),
                                    tenant_id=tenant, workflows=workflows)
-
-
-def available_packs() -> tuple[str, ...]:
-    """Pack ids shipped in ``packs/`` (sorted, stable)."""
-    return tuple(sorted(p.stem for p in PACK_DIR.glob("*.json")))
 
 
 __all__ = [

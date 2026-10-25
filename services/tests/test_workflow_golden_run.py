@@ -239,3 +239,55 @@ def test_run_json_records_golden_identity(tmp_path):
     meta = json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
     assert meta["golden_sha256"] == load_golden(GOLDEN).sha256
     assert meta["workflow_id"] == "wf_leave_request" and meta["completed"] == 1
+
+
+def _mock_services() -> set[str]:
+    """Service names of the in-cluster mocks (the only control endpoints that exist)."""
+    import yaml
+
+    manifest = Path(__file__).resolve().parents[2] / "infra" / "kind" / "mcp-mocks.yaml"
+    return {doc["metadata"]["name"] for doc in yaml.safe_load_all(manifest.read_text())
+            if doc and doc.get("kind") == "Service"}
+
+
+@pytest.mark.parametrize("golden", sorted(FIXTURES.glob("*.jsonl")), ids=lambda p: p.name)
+def test_every_golden_controls_a_mock_that_exists(golden):
+    """E2E-3 on kind: the W1 goldens named ``mcp-mock-jira-confluence`` — no such Service, so
+    every case would be a mock-control error. A shared-mock base is ``mcp-mock/<server>``."""
+    from urllib.parse import urlsplit
+
+    services = _mock_services()
+    for server, base in (load_golden(golden).config.get("mock_servers") or {}).items():
+        url = urlsplit(str(base))
+        host = url.hostname.split(".")[0]
+        assert host in services, f"{golden.name}: {server} → {base}"
+        if host == "mcp-mock":
+            assert url.path.rstrip("/") == f"/{server}", f"{golden.name}: {server} → {base}"
+
+
+def test_a_case_seeds_the_records_its_tools_read_after_its_fixtures(tmp_path):
+    """E2E-3: W1-01's get_issue answered the canned AMS-101 for every case on kind; a case
+    now seeds the ticket it is about (``mock.records`` → ``POST /<server>/__records``)."""
+    lines = GOLDEN.read_text(encoding="utf-8").splitlines()
+    case = json.loads(lines[1])
+    server = sorted(load_golden(GOLDEN).config["mock_servers"])[0]
+    case.setdefault("mock", {})["records"] = {server: [{"key": "K-1", "outputs": {}}]}
+    golden = tmp_path / "g.jsonl"
+    golden.write_text("\n".join([lines[0], json.dumps(case, ensure_ascii=False)]) + "\n",
+                      encoding="utf-8")
+    mocks = FakeMocks()
+    http = FakePlatform(mocks).client()
+    try:
+        run.main(["--golden", str(golden), "--out", str(tmp_path / "o"), "--poll-s", "0"],
+                 mocks=mocks, http=http)
+    finally:
+        asyncio.run(http.aclose())
+    posts = [url for method, url in mocks.log if method == "POST"]
+    seeded = [i for i, u in enumerate(posts) if u.endswith("/__records")]
+    assert len(seeded) == 1 and server in posts[seeded[0]]
+    assert seeded[0] > max(i for i, u in enumerate(posts[: seeded[0]]) if u.endswith("/__reset"))
+    bad = dict(case, mock={"records": {"no-such-server": [{"key": "K"}]}})
+    golden.write_text("\n".join([lines[0], json.dumps(bad, ensure_ascii=False)]) + "\n",
+                      encoding="utf-8")
+    with pytest.raises(ValueError, match="mock records server"):
+        load_golden(golden)

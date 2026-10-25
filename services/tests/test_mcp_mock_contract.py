@@ -351,7 +351,8 @@ def test_a_write_returns_an_audit_ref_in_its_output_when_the_contract_declares_i
     assert first.audit_ref and first.output["audit_ref"] == first.audit_ref
     assert first.replayed is False
     assert state.stats()["writes"] == [{"tool": "iam.grant_permission",
-                                        "audit_ref": first.audit_ref, "idempotency_key": True}]
+                                        "audit_ref": first.audit_ref, "idempotency_key": True,
+                                        "arguments": args}]
 
 
 def test_a_replayed_write_has_the_same_answer_and_no_second_side_effect(mock_pkg):

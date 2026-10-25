@@ -27,7 +27,8 @@ A case::
     id, kind         unique id; free-form kind used for per-kind breakdowns
     trigger          {"type": "run", "inputs": {...}}  — ``${today+N}`` → ISO date
     as_user          a role of ``users``: who starts the run
-    mock             {"fixtures": {server_key: {"<server>.<tool>": "<mode>"}}}
+    mock             {"fixtures": {server_key: {"<server>.<tool>": "<mode>"}},
+                      "records": {server_key: [<record>, …]}}  (records: tools/mcp_mock/records.py)
     approvals        ordered [{"step_id", "decision": approved|rejected, "as_user"}]
     expect.decisions {path: expected} — the business decision, scored strict per case
     expect.evidence  [{"conclusion": path, "tools": ["<server>.<tool>", ...]}] (≥ 1)
@@ -146,6 +147,11 @@ def _check_case(case: dict[str, Any], config: dict[str, Any], seen: set[str]) ->
         for qualified in modes:
             if not str(qualified).startswith(f"{server}."):
                 raise GoldenError(f"{where}: fixture {qualified!r} is not a tool of {server!r}")
+    for server, records in ((case.get("mock") or {}).get("records") or {}).items():
+        if server not in servers:
+            raise GoldenError(f"{where}: mock records server {server!r} not in mock_servers")
+        if not isinstance(records, list) or not records:
+            raise GoldenError(f"{where}: mock records of {server!r} must be a non-empty list")
     for appr in case.get("approvals") or []:
         if not isinstance(appr, dict) or not appr.get("step_id"):
             raise GoldenError(f"{where}: every approval needs a step_id")
@@ -290,10 +296,30 @@ def build_view(record: dict[str, Any]) -> dict[str, Any]:
     mock = record.get("mock") or {}
     final = mock.get("final") or {}
     before = mock.get("before_approval")
+    outputs = run.get("outputs") or {}
+    steps = {s.get("step_id"): s for s in run.get("steps") or []}
+    # A guard-false step never runs, so the durable engine writes no step row for it —
+    # only ``outputs[<id>] = {"skipped": true, "guard": …}`` (workflow.py). It IS a
+    # skipped step: give it one, so ``steps.<id>.status`` means the same on kind as on
+    # the offline engine (E2E-3: INC-05.1 / W1-01 skipped hand-offs read "<missing>").
+    for step_id, out in outputs.items():
+        if step_id not in steps and isinstance(out, dict) and out.get("skipped") is True:
+            steps[step_id] = {"step_id": step_id, "status": "skipped"}
+    # A ``for_each`` step runs one row per item (``<id>[0]``, ``<id>[1]`` …): the step's
+    # own status is succeeded only when every item succeeded, else the first other one.
+    items: dict[str, list[str]] = {}
+    for step_id, row in steps.items():
+        match = _ITEM_ROW.match(str(step_id))
+        if match:
+            items.setdefault(match.group(1), []).append(str(row.get("status")))
+    for step_id, statuses in items.items():
+        if step_id not in steps:
+            other = [x for x in statuses if x != "succeeded"]
+            steps[step_id] = {"step_id": step_id, "status": other[0] if other else "succeeded"}
     return {
         "run": {"status": run.get("status"), "error": run.get("error")},
-        "outputs": run.get("outputs") or {},
-        "steps": {s.get("step_id"): s for s in run.get("steps") or []},
+        "outputs": outputs,
+        "steps": steps,
         "approvals": {a.get("step_id"): a.get("status") for a in run.get("approvals") or []},
         "human_approvals": len(record.get("decided") or []),
         "calls": _sum_calls(final),
@@ -334,11 +360,40 @@ def resolve_view(view: dict[str, Any], path: str) -> tuple[bool, Any]:
     return found, value
 
 
-def matches(expected: Any, found: bool, value: Any) -> bool:
+#: ``__kind__`` of a serialised frame (records + columns). Its ``columns`` is the frame's
+#: column SET for a decision: the real interpreter and the offline engine order columns
+#: differently (E2E-3: an empty ``decisions`` frame failed on column order alone).
+FRAME_KIND = "agentos.frame_envelope/v1"
+#: A per-item step row of a ``for_each`` step: ``<step id>[<n>]``.
+_ITEM_ROW = re.compile(r"^(.+)\[\d+\]$")
+
+
+def _same(expected: Any, value: Any, tenant: str | None) -> bool:
+    if isinstance(expected, str) and tenant and isinstance(value, str) \
+            and value == pack_v2.instance_id(expected, tenant, True):
+        # a golden names workflows canonically; a tenant instance answers with the
+        # instance id (pack_v2.instance_id — the one naming rule), e.g. a hand-off target
+        return True
+    if isinstance(expected, dict) and isinstance(value, dict):
+        if expected.get("__kind__") == FRAME_KIND and value.get("__kind__") == FRAME_KIND:
+            rest = set(expected) | set(value)
+            return (sorted(expected.get("columns") or []) == sorted(value.get("columns") or [])
+                    and all(_same(expected.get(k), value.get(k), tenant)
+                            for k in rest - {"columns"}))
+        return set(expected) == set(value) and all(
+            _same(expected[k], value[k], tenant) for k in expected)
+    if isinstance(expected, list) and isinstance(value, list):
+        return len(expected) == len(value) and all(
+            _same(e, v, tenant) for e, v in zip(expected, value, strict=True))
+    return value == expected
+
+
+def matches(expected: Any, found: bool, value: Any, tenant: str | None = None) -> bool:
+    """``tenant``: the instance's tenant when the case ran a shared-pack instance."""
     if isinstance(expected, dict) and set(expected) == {"$present"}:
         present = found and value is not None and value != ""
         return present is bool(expected["$present"])
-    return found and value == expected
+    return found and _same(expected, value, tenant)
 
 
 def pii_hits(record: dict[str, Any]) -> int:

@@ -25,7 +25,7 @@ from typing import Any, Iterable, Mapping, Sequence
 from .chat_card_schema import (
     CARD_APPROVAL, CARD_CITATION, CARD_CLARIFY, CARD_CONFIRM, CARD_FORM,
     CARD_HELD, CARD_NEXT_STEPS, CARD_RUN_STATUS, CARD_THINKING,
-    MANAGER_SOURCES, RUN_PHASES, validate_card,
+    MANAGER_SOURCES, RUN_PHASES, card_clarify_reason, validate_card,
 )
 from .chat_card_values import _coerce, _default_of, _field_type, derive_date  # noqa: F401
 
@@ -102,7 +102,7 @@ def clarify(*, turn_id: str, reason: str, question: str,
                  "p": float(option.get("p") or 0.0)}
                 for option in list(options)[:MAX_NEXT_STEPS]]
     return validate_card({
-        "card": CARD_CLARIFY, "turn_id": str(turn_id), "reason": str(reason),
+        "card": CARD_CLARIFY, "turn_id": str(turn_id), "reason": card_clarify_reason(reason),
         "question": str(question), "allow_free_text": bool(allow_free_text),
         "options": rendered})
 

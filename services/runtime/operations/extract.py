@@ -45,6 +45,10 @@ def _metadata(ctx: OpContext, *, preflight_tokens: int, limit: int, redaction_re
         key: value
         for key, value in {
             "tenant_id": ctx.extra.get("tenant_id") or ctx.extra.get("tenant_of"),
+            # the M1 dataset gate (ai/dataset_gate.py) — same default as the canonical
+            # gateway.complete_text stamps; without it every extraction step of a pack
+            # run failed on kind (E2E-3: W1-01 "dataset_kind=None not in {...}")
+            "dataset_kind": ctx.extra.get("dataset_kind") or "synthetic",
             "run_id": ctx.extra.get("run_id"),
             "step_id": ctx.extra.get("step_id") or ctx.extra.get("_current_op_id"),
             "worker_id": ctx.extra.get("worker_id"),

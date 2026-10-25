@@ -150,6 +150,8 @@ class GoldenMocks:
             return {"ok": True}
         if op == "__stats":
             return {"server": server, **state.stats()}
+        if op == "__records":
+            return {"ok": True, "records": state.seed_records((body or {}).get("records"))}
         raise ValueError(f"unknown mock control {url}")
 
     def run(self, server: str, tool: str, arguments: dict, *, key: str | None,

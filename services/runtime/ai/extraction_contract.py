@@ -141,6 +141,12 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]]) -> dict[str, 
         if not isinstance(ev, dict) or set(ev) != {"source_span"}:
             raise _error(f"Evidence của trường {name!r} không hợp lệ.")
         span = ev["source_span"]
+        if isinstance(span, str) and span.strip():
+            # The self-hosted tier does not enforce the nested tool schema and answers
+            # ``"source_span": "<quote>"`` (E2E-3, gemma-4 on kind: every W1-01 run
+            # failed). The SAME evidence, unambiguously: normalise to ``{"quote": …}``.
+            # Phase C still grounds the quote verbatim in the source — nothing is trusted.
+            span = ev["source_span"] = {"quote": span}
         if value is None:
             if span is not None:
                 raise _error(f"Trường {name!r} null thì source_span cũng phải null.")

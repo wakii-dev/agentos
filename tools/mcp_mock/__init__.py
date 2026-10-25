@@ -47,6 +47,8 @@ from .contract import (
     validate_fixture,
     wire_tool,
 )
+from .records import RecordError, check_records
+from .records import answer as record_answer
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 
@@ -174,6 +176,7 @@ class MockState:
         self._idempotent: dict[tuple[str | None, str], dict[str, Any]] = {}
         self._audit: dict[tuple[str | None, str], str] = {}
         self._writes: list[dict[str, Any]] = []
+        self._records: list[dict[str, Any]] = []
 
     # ── counters ─────────────────────────────────────────────────────────────
     def record_call(self, server_key: str, tool_name: str) -> int:
@@ -192,6 +195,7 @@ class MockState:
                 "modes": dict(self._modes),
                 "idempotency_keys": sorted({k for _, k in self._idempotent}),
                 "writes": [dict(w) for w in self._writes],
+                "records": len(self._records),
             }
 
     def reset(self) -> None:
@@ -201,9 +205,28 @@ class MockState:
             self._idempotent.clear()
             self._audit.clear()
             self._writes.clear()
+            self._records.clear()
+
+    # ── seeded records (records.py) ──────────────────────────────────────────
+    def seed_records(self, records: Any) -> int:
+        """Append validated records of THIS server (``POST /__records``); ``reset`` clears."""
+        if self.server_key is None:
+            raise MockFixtureError("records need a server-scoped state")
+        try:
+            checked = check_records(load_fixture(self.server_key), records)
+        except RecordError as exc:
+            raise MockFixtureError(str(exc)) from exc
+        with _lock:
+            self._records.extend(checked)
+            return len(self._records)
+
+    def records(self) -> list[dict[str, Any]]:
+        with _lock:
+            return list(self._records)
 
     # ── write ledger ─────────────────────────────────────────────────────────
-    def record_write(self, qualified_tool: str, *, keyed: bool) -> str:
+    def record_write(self, qualified_tool: str, *, keyed: bool,
+                     arguments: dict[str, Any] | None = None) -> str:
         """Append one mutation and return its ``audit_ref`` (deterministic per process).
 
         Only a WRITE tool that really ran reaches this: a replay and every read —
@@ -213,7 +236,8 @@ class MockState:
         with _lock:
             ref = f"AUD-MOCK-{qualified_tool.replace('.', '-')}-{len(self._writes) + 1:06d}"
             self._writes.append({"tool": qualified_tool, "audit_ref": ref,
-                                 "idempotency_key": keyed})
+                                 "idempotency_key": keyed,
+                                 "arguments": dict(arguments or {})})
             return ref
 
     # ── fixture mode ─────────────────────────────────────────────────────────
@@ -328,11 +352,12 @@ def run_call(
         if replayed is not None:
             return CallOutcome(replayed, True, state.audit_ref_of(idempotency_key, qualified))
     output = render_tenant(
-        resolve_output(server_key, tool_name, arguments, mode=state.mode_of(qualified)), tenant)
+        resolve_output(server_key, tool_name, arguments, mode=state.mode_of(qualified),
+                       records=state.records()), tenant)
     state.record_call(server_key, tool_name)
     if not write:
         return CallOutcome(output, False, None)
-    audit_ref = state.record_write(qualified, keyed=bool(idempotency_key))
+    audit_ref = state.record_write(qualified, keyed=bool(idempotency_key), arguments=arguments)
     if declares_audit_ref(entry):
         output["audit_ref"] = audit_ref
     state.remember(idempotency_key, output, tool=qualified, audit_ref=audit_ref)
@@ -352,6 +377,7 @@ def validate_server(server_key: str) -> None:
 
 def resolve_output(
     server_key: str, tool_name: str, arguments: dict[str, Any], *, mode: str = DEFAULT_MODE,
+    records: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The canned output for one call.
 
@@ -374,6 +400,12 @@ def resolve_output(
             raise MockFixtureError(
                 f"tool {server_key}.{tool_name} has no fixture mode {mode!r}")
         return dict(fixtures[mode])
+    try:  # 2. seeded records (records.py) — nothing seeded ⇒ None, unchanged behaviour
+        seeded = record_answer(entry, arguments, records or [])
+    except RecordError as exc:
+        raise MockFixtureError(str(exc)) from exc
+    if seeded is not None:
+        return seeded
     by_argument = entry.get("fixture_by_argument")
     if by_argument:
         selector = arguments.get(by_argument)
