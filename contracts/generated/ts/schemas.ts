@@ -572,6 +572,56 @@ export type TeachSkillLoopWiringCheckCode =
  */
 export type TeachSkillLoopExamVerdict = "pass" | "fail" | "key_error";
 /**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileKind".
+ */
+export type VendorProfileKind = "vendor_rest" | "vendor_mcp";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileAuthScheme".
+ */
+export type VendorProfileAuthScheme = "oauth2_bearer" | "oauth2_query_token" | "hmac_sha256_signed" | "static_header";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileRefresh".
+ */
+export type VendorProfileRefresh = "rotating" | "reusable" | "none";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileAccountKind".
+ */
+export type VendorProfileAccountKind = "page" | "ig_account" | "waba_phone" | "oa" | "shop" | "ad_account";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileLimitScope".
+ */
+export type VendorProfileLimitScope = "server" | "account";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileWaitUnit".
+ */
+export type VendorProfileWaitUnit = "s" | "min";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileQuotaScope".
+ */
+export type VendorProfileQuotaScope = "tenant" | "account";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileQuotaClass".
+ */
+export type VendorProfileQuotaClass = "read" | "write" | "all";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileHttpMethod".
+ */
+export type VendorProfileHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileAudience".
+ */
+export type VendorProfileAudience = "public" | "direct" | "none";
+/**
  * A seed pack: DATA that installs one digital worker (and its workflows) or a set of shared skill-library definitions through the ONE loader services/runtime/workforce_seed/loader.py::seed_worker_pack (spec digital-worker-factory R-2, R-19). One format, three closed shapes told apart by the `schema` key: v1 (no `schema`, or `schema: 1`) is the original single-`workflow` pack and stays valid unchanged; v2 worker (`schema: 2` + `worker` + `workflows[]`) whose skill steps only REFERENCE library definitions (`skill_ref` + `params`); v2 library (`schema: 2` + `skills[]`, no worker) that publishes the shared definitions. A pack never carries a secret: an MCP skill only declares `credential: required`, and the owner binds a credential to each skill usage after seeding (token_strategy `skill_owner_secret`, mcp-enabler R-6/R-7).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -756,6 +806,16 @@ export type ProcessIrElementRef1 = string;
  * via the `definition` "TeachSkillLoopWiringOutcome".
  */
 export type TeachSkillLoopWiringOutcome = "applied" | "proposed" | "rejected" | "unparsed";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileEnvironment".
+ */
+export type VendorProfileEnvironment = "ci" | "uat" | "prod";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileIdempotency".
+ */
+export type VendorProfileIdempotency = "required" | "none";
 
 /**
  * Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary.
@@ -771,6 +831,7 @@ export interface AgentosContracts {
   rule_ir?: RuleIr;
   skill_spec?: SkillSpec;
   teach_skill_loop?: TeachSkillLoop;
+  vendor_profile?: VendorProfile;
   worker_pack?: WorkerPack;
 }
 /**
@@ -2399,6 +2460,631 @@ export interface TeachSkillLoopPendingUnlock {
   turn: number;
 }
 /**
+ * One vendor plugged into the external MCP gateway as DATA (spec mcp-external-gateway R-13). Stored platform-level in vendor_profiles.profile (services/runtime/tools/vendor_profiles.py validates against this file, then applies the semantic rules the schema cannot express: every *_by_env URL passes the R-12 URL guard, app_ref_by_env.<env> names exactly that environment's app in vault scope mcp-ext, path templates carry no host or '..', egress_classes respect the data-class egress policy, no secret-shaped value). No secret ever lives here — app id/secret are vault references, tokens live in mcp_credentials.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfile".
+ */
+export interface VendorProfile {
+  /**
+   * Lowercase kebab-case, no '_' (the gateway's target prefix separator). Same key as mcp_servers / mcp_endpoints / the catalog fixture.
+   */
+  server_key: string;
+  /**
+   * Label of the 'Kết nối' button in the Portal.
+   */
+  display_name?: string;
+  kind: VendorProfileKind;
+  /**
+   * Value of the {api_version} placeholder in tool paths.
+   */
+  api_version?: string;
+  auth: VendorProfileAuth;
+  /**
+   * @minItems 1
+   */
+  account_kinds: [VendorProfileAccountKind, ...VendorProfileAccountKind[]];
+  rate_limit?: VendorProfileRateLimit;
+  mcp_url_by_env?: VendorProfileUrlByEnv1;
+  /**
+   * vendor_rest only: tool name -> HTTP mapping.
+   */
+  tools?: {
+    [k: string]: VendorProfileTool;
+  };
+  /**
+   * A fictitious vendor used only by tests/E2E (R-13 proof).
+   */
+  synthetic?: boolean;
+  base_url_by_env?: VendorProfileUrlByEnv2;
+  /**
+   * Values of path/query placeholders that are constant per vendor (e.g. api_version).
+   */
+  vars?: {
+    [k: string]: string;
+  };
+  timeout_s?: number;
+  errors?: VendorProfileErrors;
+  /**
+   * Annotation for reviewers (e.g. _comment, _pending_t1); never read by code.
+   *
+   * This interface was referenced by `VendorProfile`'s JSON-Schema definition
+   * via the `patternProperty` "^_[a-z0-9_]{1,40}$".
+   */
+  [k: string]:
+    | string
+    | string[]
+    | VendorProfileKind
+    | VendorProfileAuth
+    | [VendorProfileAccountKind, ...VendorProfileAccountKind[]]
+    | VendorProfileRateLimit
+    | VendorProfileUrlByEnv1
+    | {
+        [k: string]: VendorProfileTool;
+      }
+    | boolean
+    | VendorProfileUrlByEnv2
+    | {
+        [k: string]: string;
+      }
+    | number
+    | VendorProfileErrors
+    | undefined;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileAuth".
+ */
+export interface VendorProfileAuth {
+  scheme: VendorProfileAuthScheme;
+  oauth?: VendorProfileOauth;
+  app_ref_by_env: VendorProfileAppRefByEnv;
+  /**
+   * Header (named in mcp_servers.credential_headers) on which the hub hands the adapter the vendor token.
+   */
+  token_header?: string;
+  /**
+   * Header carrying the connected account_ref.
+   */
+  account_header?: string;
+  /**
+   * static_header / hmac_sha256_signed: the vendor's own header or parameter that carries the token.
+   */
+  header_name?: string;
+  signing?: VendorProfileSigning;
+  token_placement?: VendorProfileTokenPlacement;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileOauth".
+ */
+export interface VendorProfileOauth {
+  authorize_url_by_env: VendorProfileUrlByEnv;
+  token_url_by_env: VendorProfileUrlByEnv;
+  pkce?: boolean;
+  scopes: string[];
+  refresh: VendorProfileRefresh;
+  /**
+   * Seconds; 0 = the vendor issues non-expiring tokens.
+   */
+  token_ttl_hint_s?: number;
+  /**
+   * How the scopes are joined into the authorize URL's scope parameter.
+   */
+  scope_separator?: "space" | "comma";
+  authorize_params?: VendorProfileTemplate;
+  /**
+   * Extra query parameters the vendor adds to the redirect (e.g. an account id); exposed to templates as $.callback.<name>.
+   *
+   * @maxItems 5
+   */
+  callback_params?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string];
+  exchange?: VendorProfileOauthRequest;
+  upgrade?: VendorProfileOauthRequest1;
+  refresh_request?: VendorProfileOauthRequest2;
+  revoke?: VendorProfileOauthRequest3;
+  accounts?: VendorProfileOauthAccounts;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileUrlByEnv".
+ */
+export interface VendorProfileUrlByEnv {
+  ci?: string;
+  uat?: string;
+  prod?: string;
+}
+/**
+ * Query parameters of the authorize URL. Refs: $.client_id, $.redirect_uri, $.state, $.scope, $.code_challenge, $.code_challenge_method. Absent = standard OAuth 2.0 (RFC 6749 + RFC 7636).
+ */
+export interface VendorProfileTemplate {
+  [k: string]: unknown;
+}
+/**
+ * Authorization code → token. Absent = standard form POST to token_url.
+ */
+export interface VendorProfileOauthRequest {
+  /**
+   * Host of the request: the environment's token_url_by_env or base_url_by_env (no other URL).
+   */
+  url_from?: "token_url" | "base_url";
+  /**
+   * Replaces the token URL path / is appended to the base URL. No '..'.
+   */
+  path?: string;
+  method: "GET" | "POST" | "DELETE";
+  /**
+   * Where params go. Default: query for GET/DELETE, form for POST.
+   */
+  encoding?: "query" | "form" | "json";
+  params?: VendorProfileTemplate1;
+  headers?: {
+    [k: string]: string;
+  };
+  returns?: VendorProfileOauthReturns;
+  error_code_path?: string;
+  /**
+   * @maxItems 8
+   */
+  success_codes?:
+    | []
+    | [string | number]
+    | [string | number, string | number]
+    | [string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number, string | number]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ];
+}
+/**
+ * Mapping template (vr_mapping language: "$.ref", {"$const": v}, {"$json": …}, nested objects).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileTemplate".
+ */
+export interface VendorProfileTemplate1 {
+  [k: string]: unknown;
+}
+/**
+ * Where each token field sits in the vendor answer. *_expires_at = epoch seconds; *_expires_in = seconds from now.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileOauthReturns".
+ */
+export interface VendorProfileOauthReturns {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: string;
+  expires_at?: string;
+  refresh_expires_in?: string;
+  refresh_expires_at?: string;
+  scope?: string;
+  account_ref?: string;
+  display_name?: string;
+}
+/**
+ * Optional second step on the exchanged token (e.g. short → long-lived).
+ */
+export interface VendorProfileOauthRequest1 {
+  /**
+   * Host of the request: the environment's token_url_by_env or base_url_by_env (no other URL).
+   */
+  url_from?: "token_url" | "base_url";
+  /**
+   * Replaces the token URL path / is appended to the base URL. No '..'.
+   */
+  path?: string;
+  method: "GET" | "POST" | "DELETE";
+  /**
+   * Where params go. Default: query for GET/DELETE, form for POST.
+   */
+  encoding?: "query" | "form" | "json";
+  params?: VendorProfileTemplate1;
+  headers?: {
+    [k: string]: string;
+  };
+  returns?: VendorProfileOauthReturns;
+  error_code_path?: string;
+  /**
+   * @maxItems 8
+   */
+  success_codes?:
+    | []
+    | [string | number]
+    | [string | number, string | number]
+    | [string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number, string | number]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ];
+}
+/**
+ * Refresh token → new token pair. Absent = standard form POST to token_url (when refresh ≠ none).
+ */
+export interface VendorProfileOauthRequest2 {
+  /**
+   * Host of the request: the environment's token_url_by_env or base_url_by_env (no other URL).
+   */
+  url_from?: "token_url" | "base_url";
+  /**
+   * Replaces the token URL path / is appended to the base URL. No '..'.
+   */
+  path?: string;
+  method: "GET" | "POST" | "DELETE";
+  /**
+   * Where params go. Default: query for GET/DELETE, form for POST.
+   */
+  encoding?: "query" | "form" | "json";
+  params?: VendorProfileTemplate1;
+  headers?: {
+    [k: string]: string;
+  };
+  returns?: VendorProfileOauthReturns;
+  error_code_path?: string;
+  /**
+   * @maxItems 8
+   */
+  success_codes?:
+    | []
+    | [string | number]
+    | [string | number, string | number]
+    | [string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number, string | number]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ];
+}
+/**
+ * Optional vendor-side revocation of a token on disconnect.
+ */
+export interface VendorProfileOauthRequest3 {
+  /**
+   * Host of the request: the environment's token_url_by_env or base_url_by_env (no other URL).
+   */
+  url_from?: "token_url" | "base_url";
+  /**
+   * Replaces the token URL path / is appended to the base URL. No '..'.
+   */
+  path?: string;
+  method: "GET" | "POST" | "DELETE";
+  /**
+   * Where params go. Default: query for GET/DELETE, form for POST.
+   */
+  encoding?: "query" | "form" | "json";
+  params?: VendorProfileTemplate1;
+  headers?: {
+    [k: string]: string;
+  };
+  returns?: VendorProfileOauthReturns;
+  error_code_path?: string;
+  /**
+   * @maxItems 8
+   */
+  success_codes?:
+    | []
+    | [string | number]
+    | [string | number, string | number]
+    | [string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number, string | number]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ];
+}
+/**
+ * How one OAuth grant becomes one connection per vendor account (page, shop, OA…).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileOauthAccounts".
+ */
+export interface VendorProfileOauthAccounts {
+  from: "request" | "token_answer" | "callback";
+  /**
+   * GET on base_url with the granted token placed + signed like a tool call.
+   */
+  request?: {
+    path: string;
+    query?: VendorProfileTemplate1;
+  };
+  /**
+   * A list (or one object) of accounts.
+   */
+  list: string;
+  map: {
+    account_ref: string;
+    display_name?: string;
+    access_token?: string;
+  };
+  account_kind?: VendorProfileAccountKind;
+}
+/**
+ * vault:mcp-ext/<server_key>/app/<env> — one app per environment; ci/uat may never reference the prod app (R-11).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileAppRefByEnv".
+ */
+export interface VendorProfileAppRefByEnv {
+  ci?: string;
+  uat?: string;
+  prod?: string;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileSigning".
+ */
+export interface VendorProfileSigning {
+  algorithm: "hmac_sha256_hex";
+  sign_param?: string;
+  app_key_param?: string;
+  timestamp_param?: string;
+  exclude_params?: string[];
+  string_to_sign?: ("path" | "sorted_params" | "body")[];
+  wrap_with_secret?: boolean;
+}
+/**
+ * Where the adapter puts the vendor token on each request (T-5 IR-2, T-1: four styles).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileTokenPlacement".
+ */
+export interface VendorProfileTokenPlacement {
+  in: "header" | "query";
+  name: string;
+  prefix?: string;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileRateLimit".
+ */
+export interface VendorProfileRateLimit {
+  requests_per_s: number;
+  burst: number;
+  retry_after_header?: string;
+  quota_error_codes?: string[];
+  max_retries?: number;
+  max_wait_s?: number;
+  /**
+   * Extra token bucket per tool class (read = catalog readOnly, write = the rest); scope server = one per profile, account = one per vendor account (account header).
+   */
+  classes?: {
+    read?: VendorProfileClassBucket;
+    write?: VendorProfileClassBucket;
+  };
+  per_recipient?: VendorProfilePerRecipient;
+  /**
+   * Vendor usage headers read as retry/backoff hints for READS only (writes are never delayed into a retry or repeated).
+   *
+   * @maxItems 4
+   */
+  usage_headers?:
+    | []
+    | [VendorProfileUsageHeader]
+    | [VendorProfileUsageHeader, VendorProfileUsageHeader]
+    | [VendorProfileUsageHeader, VendorProfileUsageHeader, VendorProfileUsageHeader]
+    | [VendorProfileUsageHeader, VendorProfileUsageHeader, VendorProfileUsageHeader, VendorProfileUsageHeader];
+  /**
+   * Platform-side request budgets per tenant or per account over a sliding window; over budget = upstream_rate_limited before any request.
+   *
+   * @maxItems 8
+   */
+  quotas?:
+    | []
+    | [VendorProfileQuota]
+    | [VendorProfileQuota, VendorProfileQuota]
+    | [VendorProfileQuota, VendorProfileQuota, VendorProfileQuota]
+    | [VendorProfileQuota, VendorProfileQuota, VendorProfileQuota, VendorProfileQuota]
+    | [VendorProfileQuota, VendorProfileQuota, VendorProfileQuota, VendorProfileQuota, VendorProfileQuota]
+    | [
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota
+      ]
+    | [
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota
+      ]
+    | [
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota,
+        VendorProfileQuota
+      ];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileClassBucket".
+ */
+export interface VendorProfileClassBucket {
+  requests_per_s: number;
+  burst: number;
+  scope?: VendorProfileLimitScope;
+}
+/**
+ * At least min_interval_s between two calls of these tools to the same recipient (value of argument arg) of one account.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfilePerRecipient".
+ */
+export interface VendorProfilePerRecipient {
+  /**
+   * @minItems 1
+   */
+  tools: [string, ...string[]];
+  arg: string;
+  min_interval_s: number;
+}
+/**
+ * A response header holding JSON; every numeric wait_field anywhere in it is a time to regain access.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileUsageHeader".
+ */
+export interface VendorProfileUsageHeader {
+  header: string;
+  wait_field: string;
+  wait_unit: VendorProfileWaitUnit;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileQuota".
+ */
+export interface VendorProfileQuota {
+  name: string;
+  scope: VendorProfileQuotaScope;
+  class: VendorProfileQuotaClass;
+  limit: number;
+  window_s: number;
+}
+/**
+ * vendor_mcp only: the vendor's MCP endpoint per environment (relay mode).
+ */
+export interface VendorProfileUrlByEnv1 {
+  ci?: string;
+  uat?: string;
+  prod?: string;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileTool".
+ */
+export interface VendorProfileTool {
+  method: VendorProfileHttpMethod;
+  /**
+   * Path template; {name} placeholders only; no host, query or '..'.
+   */
+  path: string;
+  query?: {
+    [k: string]: string | {};
+  };
+  body?: {};
+  returns?: {};
+  audience: VendorProfileAudience;
+  /**
+   * Data classes allowed out; default []. A write with audience public/direct must declare ≥1.
+   */
+  egress_classes?: string[];
+  /**
+   * Default none; a tool with audience public/direct or method PUT/PATCH/DELETE must say required (read/write itself comes from the catalog readOnlyHint; conformance --strict covers the rest).
+   */
+  idempotency?: "required" | "none";
+  idempotency_header?: string;
+  /**
+   * Output carries user-generated vendor content ⇒ provenance external_untrusted (R-7).
+   */
+  untrusted_content?: boolean;
+  requires_consent?: boolean;
+}
+/**
+ * vendor_rest: API base per environment; its host must be in that environment's mcp_endpoints.allowed_hosts (vendor_profiles.profile_host_gaps).
+ */
+export interface VendorProfileUrlByEnv2 {
+  ci?: string;
+  uat?: string;
+  prod?: string;
+}
+/**
+ * How the adapter reads a vendor error body and maps vendor codes to its closed reason set.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileErrors".
+ */
+export interface VendorProfileErrors {
+  code_path?: string;
+  map?: {
+    [k: string]: string;
+  };
+  success_codes?: (number | string)[];
+}
+/**
  * Original pack: one worker, one workflow with embedded skill specs. Unchanged; still loads.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -3171,4 +3857,59 @@ export interface TeachSkillLoopWiringPending {
     [k: string]: TeachSkillLoopWiringApprovalTarget;
   };
   proposal_digest: ProcessIrDigest;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "VendorProfileOauthRequest".
+ */
+export interface VendorProfileOauthRequest4 {
+  /**
+   * Host of the request: the environment's token_url_by_env or base_url_by_env (no other URL).
+   */
+  url_from?: "token_url" | "base_url";
+  /**
+   * Replaces the token URL path / is appended to the base URL. No '..'.
+   */
+  path?: string;
+  method: "GET" | "POST" | "DELETE";
+  /**
+   * Where params go. Default: query for GET/DELETE, form for POST.
+   */
+  encoding?: "query" | "form" | "json";
+  params?: VendorProfileTemplate1;
+  headers?: {
+    [k: string]: string;
+  };
+  returns?: VendorProfileOauthReturns;
+  error_code_path?: string;
+  /**
+   * @maxItems 8
+   */
+  success_codes?:
+    | []
+    | [string | number]
+    | [string | number, string | number]
+    | [string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number]
+    | [string | number, string | number, string | number, string | number, string | number, string | number]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ]
+    | [
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number,
+        string | number
+      ];
 }

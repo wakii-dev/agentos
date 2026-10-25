@@ -1,0 +1,10 @@
+# vendor-rest MCP adapter — runtime closure (connector image only; NEVER services/).
+# Verified 2026-10-25 (Context7 /modelcontextprotocol/python-sdk v2.3.0 + `pip index versions`):
+# mcp 2.3.0 (latest; protocol 2026-07-28; brings starlette 1.9 / httpx2 2.16 / sse-starlette 3.5),
+# httpx2 2.16.0 (latest, pinned explicitly: the egress transport + proxy are built on it),
+# jsonschema 4.26.0, uvicorn 0.54.0, prometheus-client 0.26.0 — same pins as jira-confluence.
+mcp==2.3.0
+httpx2==2.16.0
+jsonschema==4.26.0
+uvicorn[standard]==0.54.0
+prometheus-client==0.26.0

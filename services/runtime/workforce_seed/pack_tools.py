@@ -52,6 +52,16 @@ def _contract_file(server_key: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(t["name"]), json.dumps(t, ensure_ascii=False)) for t in doc["tools"])
 
 
+@lru_cache(maxsize=None)
+def contract_zone(server_key: str) -> str | None:
+    """The zone the tool contract declares (``"zone"``, default ``internal``), ``None``
+    without a contract file (spec mcp-external-gateway R-8: one zone per server)."""
+    path = CONTRACT_DIR / f"{Path(server_key).name}.json"
+    if not path.is_file():
+        return None
+    return str(json.loads(path.read_text(encoding="utf-8")).get("zone") or "internal")
+
+
 def contract_tools(server_key: str) -> dict[str, dict]:
     """The contract declarations of ``server_key`` (``{}`` when there is no contract file)."""
     return {name: json.loads(decl) for name, decl in _contract_file(server_key)}
@@ -127,5 +137,5 @@ def catalog_lookup(store, conn, tenant_id: str) -> CatalogLookup:
     return lookup
 
 
-__all__ = ["CONTRACT_DIR", "PackToolsError", "SOURCE_CATALOG", "SOURCE_CONTRACT",
+__all__ = ["CONTRACT_DIR", "contract_zone", "PackToolsError", "SOURCE_CATALOG", "SOURCE_CONTRACT",
            "SOURCE_PACK", "catalog_lookup", "contract_tools", "tool_index"]

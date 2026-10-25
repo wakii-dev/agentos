@@ -78,7 +78,9 @@ def credential_out(row: dict) -> dict[str, Any]:
     """The wire shape of one credential: metadata only, ISO timestamps."""
     keys = ("id", "tenant_id", "owner_sub", "server_key", "label", "status", "expires_at",
             "consent_at", "consent_text_version", "rotation_reminded_at", "created_by",
-            "created_at", "updated_at", "revoked_at", "revoked_by")
+            "created_at", "updated_at", "revoked_at", "revoked_by",
+            # vendor connections (mcp-external-gateway T-8): opaque vendor ids, no secret
+            "credential_kind", "account_kind", "account_ref")
     return {k: iso(row.get(k)) for k in keys}
 
 
@@ -89,13 +91,15 @@ def owner_secret_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
     from ..runtime.tools.mcp_schema_ddl import TABLE_SERVERS
 
     with conn.cursor() as cur:
-        cur.execute(f"SELECT server_key, display_name, enabled FROM {TABLE_SERVERS} "
+        cur.execute(f"SELECT server_key, display_name, enabled, zone FROM {TABLE_SERVERS} "
                     "WHERE tenant_id = %s AND token_strategy = %s ORDER BY server_key",
                     (tenant_id, STRATEGY))
         rows = [dict(r) for r in cur.fetchall()]
     return {r["server_key"]: {"server_key": r["server_key"],
                               "display_name": r["display_name"] or r["server_key"],
-                              "enabled": bool(r["enabled"])} for r in rows}
+                              "enabled": bool(r["enabled"]),
+                              # external = a vendor (connected by OAuth, not a pasted PAT)
+                              "zone": r["zone"]} for r in rows}
 
 
 def workflow_row(conn, *, tenant_id: str | None, workflow_id: str) -> dict | None:

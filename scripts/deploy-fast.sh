@@ -7,6 +7,8 @@
 #   ./scripts/deploy-fast.sh api ui-v2            # API + Portal
 #   ./scripts/deploy-fast.sh bff edge-gateway     # the two new tiers
 #   ./scripts/deploy-fast.sh --helm api           # force helm upgrade (values/template changed)
+#   ./scripts/deploy-fast.sh mcp-external-gateway # external MCP zone (ns agentos-external; always
+#                                                 # a helm upgrade: its values are rendered data)
 #   FAST_NO_BUILD=1 ./scripts/deploy-fast.sh      # skip docker build (just restart pods)
 #
 # What it does differently from a plain helm upgrade:
@@ -32,6 +34,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLUSTER_NAME="${KIND_CLUSTER_NAME:-agentos}"
 APP_NS="${APP_NAMESPACE:-agentos}"
+EXT_NS="agentos-external"   # spec mcp-external-gateway: the external MCP zone's own namespace
 KCTX="${KUBE_CONTEXT:-kind-agentos}"
 IMAGE_PREFIX="agentos"
 NO_BUILD="${FAST_NO_BUILD:-0}"
@@ -55,7 +58,7 @@ err()   { printf "\033[1;31m ✗\033[0m %s\n" "$*" >&2; }
 # context resolves to, because `kubectl config use-context` elsewhere must not be
 # able to redirect this script.
 assert_v3_target() {
-  local blob="${CLUSTER_NAME}|${APP_NS}|${KCTX}|${IMAGE_PREFIX}"
+  local blob="${CLUSTER_NAME}|${APP_NS}|${EXT_NS}|${KCTX}|${IMAGE_PREFIX}"
   case "$blob" in
     *agentops*)
       err "refusing to run: a target contains 'agentops' (AgentOps v2) → $blob"
@@ -70,6 +73,9 @@ assert_v3_target() {
   fi
   if [ "$APP_NS" != "agentos" ]; then
     err "refusing to run: namespace must be 'agentos', got '$APP_NS'."; exit 1
+  fi
+  if [ "$EXT_NS" != "agentos-external" ]; then
+    err "refusing to run: external zone namespace must be 'agentos-external', got '$EXT_NS'."; exit 1
   fi
   local ctx_cluster
   ctx_cluster="$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$KCTX\")].context.cluster}" 2>/dev/null || true)"
@@ -99,13 +105,15 @@ trap 'kill $TIMEOUT_WATCHDOG_PID 2>/dev/null || true; wait $TIMEOUT_WATCHDOG_PID
 
 # ─── parse args ───────────────────────────────────────────────────────────────
 ALL_TARGETS=(api ui-v2 worker bff edge-gateway)
+# Not in `all`: the external MCP zone is its own release/namespace and is redeployed on purpose.
+EXTRA_TARGETS=(mcp-external-gateway)
 TARGETS=()
 for arg in "$@"; do
   case "$arg" in
     --helm)      USE_HELM=1 ;;
     --no-build)  NO_BUILD=1 ;;
-    api|ui-v2|worker|bff|edge-gateway|all) TARGETS+=("$arg") ;;
-    *) err "unknown arg: $arg (targets: ${ALL_TARGETS[*]} all)"; exit 1 ;;
+    api|ui-v2|worker|bff|edge-gateway|mcp-external-gateway|all) TARGETS+=("$arg") ;;
+    *) err "unknown arg: $arg (targets: ${ALL_TARGETS[*]} ${EXTRA_TARGETS[*]} all)"; exit 1 ;;
   esac
 done
 if [ ${#TARGETS[@]} -eq 0 ] || [[ " ${TARGETS[*]} " == *" all "* ]]; then
@@ -160,6 +168,56 @@ preflight() {
   if [ ! -f "$REPO_ROOT/.dockerignore" ]; then
     warn ".dockerignore missing — images will include node_modules, target/ and caches."
   fi
+}
+
+# ─── external MCP zone (spec mcp-external-gateway T-3) ─────────────────────────
+# One image (the generic vendor-rest adapter; its Dockerfile builds from the agentos-mcps
+# template root), then ALWAYS a helm upgrade: the chart's values ARE data (allow-list,
+# servers, profiles/catalogs via data/ symlinks) and its gateway needs the realm's PUBLIC
+# JWKS as a file (the zone has no egress to Keycloak, R-3). Then roll every pod (`:dev`).
+EXT_RELEASE="agentos-mcp-external-gateway"
+EXT_IMAGE="agentos-mcp-vendor-rest:dev"
+EXT_DEPLOYS=(deployment/agentos-mcp-external-gateway deployment/agentos-mcp-ext-adapter
+             deployment/agentos-mcp-ext-proxy deployment/vendor-mock)
+build_external() {
+  local ctx="$REPO_ROOT/connectors/agentos-mcps-template"
+  say "[mcp-external-gateway] docker build → $EXT_IMAGE"
+  local t0; t0=$(date +%s)
+  docker build -t "$EXT_IMAGE" -f "$ctx/servers/vendor-rest/Dockerfile" "$ctx" --progress=plain \
+    >"/tmp/agentos-build-mcp-external-gateway.log" 2>&1 || {
+    err "[mcp-external-gateway] build failed; tail of log:"
+    tail -20 "/tmp/agentos-build-mcp-external-gateway.log" >&2
+    return 1
+  }
+  ok "[mcp-external-gateway] built in $(( $(date +%s) - t0 ))s"
+  kind load docker-image "$EXT_IMAGE" --name "$CLUSTER_NAME" >/dev/null 2>&1
+  ok "[mcp-external-gateway] loaded into $CLUSTER_NAME"
+}
+rollout_external() {
+  local chart="$REPO_ROOT/infra/helm/$EXT_RELEASE"
+  local jwks; jwks="$(mktemp)"
+  # Public signing keys of realm agentos through the ingress (no secret involved).
+  curl -sfk --max-time 15 --resolve agentos.test:8443:127.0.0.1 \
+    https://agentos.test:8443/auth/realms/agentos/protocol/openid-connect/certs >"$jwks" || {
+    err "[mcp-external-gateway] cannot fetch the realm JWKS through the ingress"; rm -f "$jwks"; return 1
+  }
+  say "[mcp-external-gateway] helm upgrade --install (ns $EXT_NS, timeout ${DEPLOY_TIMEOUT}s)"
+  hlm upgrade --install "$EXT_RELEASE" "$chart" -n "$EXT_NS" --create-namespace \
+    -f "$chart/values.yaml" -f "$chart/values-local.yaml" --set-file "gatewayJwks=$jwks" \
+    --wait --timeout "${DEPLOY_TIMEOUT}s" >"/tmp/agentos-helm-mcp-external-gateway.log" 2>&1 || {
+    err "[mcp-external-gateway] helm upgrade failed; tail of log:"
+    grep -v 'symbolic link' "/tmp/agentos-helm-mcp-external-gateway.log" | tail -20 >&2
+    kc get pods -n "$EXT_NS" >&2
+    rm -f "$jwks"; return 1
+  }
+  rm -f "$jwks"
+  kc rollout restart "${EXT_DEPLOYS[@]}" -n "$EXT_NS" >/dev/null
+  local d
+  for d in "${EXT_DEPLOYS[@]}"; do
+    kc rollout status "$d" -n "$EXT_NS" --timeout="${DEPLOY_TIMEOUT}s" >/dev/null || {
+      err "[mcp-external-gateway] $d did not roll out"; kc get pods -n "$EXT_NS" >&2; return 1; }
+  done
+  ok "[mcp-external-gateway] rolled out in ns $EXT_NS"
 }
 
 # ─── build a single service ──────────────────────────────────────────────────
@@ -295,6 +353,11 @@ rollout() {
 # ─── full deploy of one service ──────────────────────────────────────────────
 deploy_one() {
   local svc=$1
+  if [ "$svc" = "mcp-external-gateway" ]; then
+    if [ "$NO_BUILD" -ne 1 ]; then build_external || return 1; fi
+    rollout_external || return 1
+    return 0
+  fi
   if [ "$NO_BUILD" -ne 1 ]; then
     build_image "$svc" || return 1
     kind_load "$svc"   || return 1
@@ -327,5 +390,8 @@ ok "all done in ${T_TOTAL}s"
 
 say "Pod status:"
 kc get pods -n "$APP_NS" --no-headers | grep -v Terminating || true
+if [[ " ${TARGETS[*]} " == *" mcp-external-gateway "* ]]; then
+  kc get pods -n "$EXT_NS" --no-headers | grep -v Terminating || true
+fi
 say "Verify through the ingress (no /etc/hosts edit needed):"
 echo "  curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/api/healthz"

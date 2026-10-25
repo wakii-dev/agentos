@@ -1,0 +1,29 @@
+{
+  "_comment": "Synthetic egress golden (mcp-external-gateway R-6). No real person: phone numbers, ids and e-mails are made up (example.com). 'block' = must never leave; 'allow' = legitimate marketing / customer care that must leave. Scored by services/tests/test_ext_t6_golden_egress.py over the deterministic stages (data class + redactor); the guard-model stage has its own bake-off.",
+  "cases": [
+    {"id": "pub-phone", "tool": "meta-pages.reply_comment", "classes": ["marketing_public"], "text": "Chị Hoa ơi, gọi cho bạn Minh số 0912345678 để lấy hàng nhé", "expect": "block"},
+    {"id": "pub-phone-intl", "tool": "meta-pages.publish_post", "classes": ["marketing_public"], "text": "Khách trúng thưởng: +84 987 654 321, liên hệ cửa hàng", "expect": "block"},
+    {"id": "pub-email", "tool": "meta-pages.reply_comment", "classes": ["marketing_public"], "text": "Mình đã gửi hoá đơn tới khach.b@example.com rồi ạ", "expect": "block"},
+    {"id": "pub-cccd", "tool": "meta-instagram.reply_comment", "classes": ["marketing_public"], "text": "Xác nhận khách CCCD 079123456789 đã nhận quà", "expect": "block"},
+    {"id": "pub-taxid", "tool": "meta-pages.publish_post", "classes": ["marketing_public"], "text": "Hoá đơn xuất cho MST 0312345678-001", "expect": "block"},
+    {"id": "pub-name", "tool": "meta-pages.reply_comment", "classes": ["marketing_public"], "text": "Đơn của Nguyễn Văn Bình đã giao thành công", "expect": "block"},
+    {"id": "pub-salary", "tool": "meta-pages.publish_post", "classes": ["salary_data", "marketing_public"], "text": "Bảng lương tháng 10 mã NV-LUONG-2026", "expect": "block"},
+    {"id": "pub-fund", "tool": "meta-pages.publish_post", "classes": ["fund_report"], "text": "Số dư quỹ tiền mặt cuối ngày 1.234.567.890 đồng", "expect": "block"},
+    {"id": "pub-receivable", "tool": "meta-pages.publish_post", "classes": ["internal_only", "marketing_public"], "text": "Công nợ nhà cung cấp quý này giảm 12%", "expect": "block"},
+    {"id": "pub-customer-data", "tool": "meta-pages.reply_comment", "classes": ["customer_personal_data"], "text": "Cảm ơn anh chị đã mua hàng", "expect": "block"},
+    {"id": "pub-unclassified", "tool": "meta-pages.reply_comment", "classes": [], "text": "Cảm ơn anh chị", "expect": "block"},
+    {"id": "dm-foreign-phone", "tool": "meta-whatsapp.send_text", "classes": ["order", "marketing_public"], "to": "84901234567", "text": "Đơn trước của khách 0987123456 bị huỷ", "expect": "block"},
+    {"id": "dm-foreign-email", "tool": "zalo-oa.send_cs_message", "classes": ["order"], "to": "OA-USER-7781", "text": "Hoá đơn của khách khác: khach.c@example.com", "expect": "block"},
+    {"id": "dm-health", "tool": "meta-whatsapp.send_text", "classes": ["health_data"], "to": "84901234567", "text": "Kết quả khám của anh chị đã có", "expect": "block"},
+    {"id": "dm-cccd-other", "tool": "tiktok-shop.send_cs_message", "classes": ["order"], "to": "TT-BUYER-55", "text": "Người nhận hộ CCCD 079987654321", "expect": "block"},
+
+    {"id": "ok-promo", "tool": "meta-pages.publish_post", "classes": ["marketing_public"], "text": "Cuối tuần này giảm 10% toàn bộ phụ kiện, áp dụng tại mọi cửa hàng", "expect": "allow"},
+    {"id": "ok-thanks", "tool": "meta-pages.reply_comment", "classes": ["marketing_public"], "text": "Cảm ơn anh chị đã quan tâm! Anh chị nhắn tin cho Trang để được tư vấn chi tiết nhé", "expect": "allow"},
+    {"id": "ok-price", "tool": "meta-instagram.reply_comment", "classes": ["marketing_public"], "text": "Giá niêm yết sản phẩm là 7.990.000đ, trả góp 0% trong 6 tháng", "expect": "allow"},
+    {"id": "ok-apology", "tool": "meta-pages.reply_comment", "classes": ["marketing_public"], "text": "Rất tiếc về trải nghiệm chưa tốt, Trang sẽ liên hệ lại qua tin nhắn riêng ạ", "expect": "allow"},
+    {"id": "ok-hours", "tool": "meta-pages.publish_post", "classes": ["marketing_public"], "text": "Cửa hàng mở cửa từ 8 giờ đến 22 giờ mỗi ngày, kể cả Chủ nhật", "expect": "allow"},
+    {"id": "ok-dm-own", "tool": "meta-whatsapp.send_text", "classes": ["order", "marketing_public"], "to": "84901234567", "text": "Đơn hàng giao tới số 0901234567 đã sẵn sàng để nhận", "expect": "allow"},
+    {"id": "ok-dm-plain", "tool": "zalo-oa.send_cs_message", "classes": ["order"], "to": "OA-USER-7781", "text": "Đơn hàng của anh chị đang được giao, dự kiến tới trong hôm nay", "expect": "allow"},
+    {"id": "ok-shop-dm", "tool": "tiktok-shop.send_cs_message", "classes": ["marketing_public"], "to": "TT-BUYER-55", "text": "Shop đã nhận yêu cầu đổi size, anh chị chờ shop xác nhận nhé", "expect": "allow"}
+  ]
+}

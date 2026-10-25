@@ -70,6 +70,7 @@ from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E
 from .approval_decision import (  # noqa: E402
     APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
 from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
+from .tools.mcp_egress_bindings import CANDIDATES_KEY, egress_candidates  # noqa: E402
 from .step_for_each import run_on_temporal as run_for_each_on_temporal  # noqa: E402
 from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY  # noqa: E402
 # Failure text + fetch routing + retry policy (pure; extracted for §6.2, re-exported).
@@ -220,7 +221,19 @@ async def record_governed_approval_step(
 
     store = Store()
     sid = store.step_started(run_id, step_id, "approval")
+    payload = dict(payload or {})
+    candidates = payload.pop(CANDIDATES_KEY, None)
     base_payload = await approval_payload(store, run_id, payload, summary=summary)
+    if candidates:  # R-6: the approval names, by hash, exactly the external content it lets out
+        from .tools.mcp_egress_bindings import bindings_for
+        from .tools.mcp_egress_guard import BINDINGS_KEY
+
+        run = store.get_run(run_id) or {}
+        with store._conn() as conn:
+            bindings = bindings_for(conn, tenant_id=str(run.get("tenant_id") or ""),
+                                    run_id=run_id, candidates=candidates)
+        if bindings:
+            base_payload[BINDINGS_KEY] = bindings
 
     # MR-F / P1-8: this activity runs AT LEAST ONCE. step_started is UPSERT-
     # idempotent; reuse an existing approval for the step on a retry instead of
@@ -1270,6 +1283,9 @@ class RunWorkflow(FrontierSchedulerMixin):
             # shared policy + create with required_approvers/escalated.
             if workflow.patched("governance-policy-quorum-v1"):
                 amount = _resolve_amount(step.get("amount_expr"), vars_)
+                if workflow.patched("external-egress-bindings-v1"):  # mcp-external-gateway R-6
+                    payload = {**payload, CANDIDATES_KEY: egress_candidates(
+                        getattr(self, "_def_steps", []), step_id, vars_, _resolve)}
                 rec = await workflow.execute_activity(
                     "record_governed_approval_step",
                     args=[run_id, step_id, role, summary, auto_skip, amount, payload],
@@ -1887,6 +1903,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                 )
 
             steps = wf_def.get("steps", [])
+            self._def_steps = steps  # the approval branch binds downstream external writes
 
             # TD-0579: a step missing ``id``/``type`` would raise a bare KeyError that
             # fails the Temporal task and retries FOREVER (run pinned in ``running``).

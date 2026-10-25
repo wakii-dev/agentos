@@ -49,6 +49,16 @@ BINDING_STATUSES: tuple[str, ...] = ("active", "revoked")
 #: under the workflow owner's credential bound to this skill usage.
 IDENTITY_KINDS: tuple[str, ...] = ("user", "service", "owner")
 
+#: ``pat`` = an owner-pasted PAT (mcp-enabler); ``vendor_oauth`` = a vendor OAuth token pair
+#: minted by "Kết nối" (spec mcp-external-gateway R-5/R-13), access + refresh in vault
+#: scope ``mcp-ext``.
+CREDENTIAL_KINDS: tuple[str, ...] = ("pat", "vendor_oauth")
+#: The vendor account a ``vendor_oauth`` credential acts for (one row per account).
+ACCOUNT_KINDS: tuple[str, ...] = ("page", "ig_account", "waba_phone", "oa", "shop",
+                                  "ad_account")
+#: ``account_ref`` = the VENDOR's opaque id of that account — never a name/phone/email.
+ACCOUNT_REF_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+
 #: Machine actor recorded when the owner-change trigger revokes a binding.
 OWNER_CHANGE_ACTOR = "system:owner_change"
 
@@ -162,6 +172,37 @@ def statements() -> tuple[str, ...]:
         ALTER TABLE tool_invocations ADD CONSTRAINT chk_tool_invocations_identity_kind
             CHECK (identity_kind IS NULL OR identity_kind IN ({_in_list(IDENTITY_KINDS)}))
         """,
+        # ── mcp-external-gateway T-4: vendor OAuth credentials (R-5) ────────────
+        # Reuses bindings / owner / consent / revoke / readiness unchanged; the token
+        # VALUES stay in the vault (``vault_ref`` = access, ``refresh_vault_ref``).
+        f"""
+        ALTER TABLE {TABLE_CREDENTIALS}
+            ADD COLUMN IF NOT EXISTS credential_kind TEXT NOT NULL DEFAULT 'pat'
+                CONSTRAINT chk_mcp_credentials_kind
+                CHECK (credential_kind IN ({_in_list(CREDENTIAL_KINDS)})),
+            ADD COLUMN IF NOT EXISTS account_kind TEXT
+                CONSTRAINT chk_mcp_credentials_account_kind
+                CHECK (account_kind IS NULL OR account_kind IN ({_in_list(ACCOUNT_KINDS)})),
+            ADD COLUMN IF NOT EXISTS account_ref TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS refresh_vault_ref TEXT,
+            ADD COLUMN IF NOT EXISTS scopes JSONB NOT NULL DEFAULT '[]'::jsonb,
+            ADD COLUMN IF NOT EXISTS refresh_expires_at TIMESTAMPTZ,
+            ADD COLUMN IF NOT EXISTS last_refreshed_at TIMESTAMPTZ
+        """,
+        f"ALTER TABLE {TABLE_CREDENTIALS} DROP CONSTRAINT IF EXISTS "
+        "chk_mcp_credentials_vendor_shape",
+        # A PAT carries no vendor-account fields; a vendor token always names the
+        # account it acts for, by the vendor's opaque id (no PII), and a scope array.
+        f"""
+        ALTER TABLE {TABLE_CREDENTIALS} ADD CONSTRAINT chk_mcp_credentials_vendor_shape
+            CHECK (jsonb_typeof(scopes) = 'array' AND CASE
+                WHEN credential_kind = 'pat' THEN account_kind IS NULL AND account_ref = ''
+                     AND refresh_vault_ref IS NULL AND refresh_expires_at IS NULL
+                ELSE account_kind IS NOT NULL AND account_ref ~ '{ACCOUNT_REF_PATTERN}' END)
+        """,
+        f"CREATE INDEX IF NOT EXISTS idx_mcp_credentials_refresh ON "
+        f"{TABLE_CREDENTIALS} (expires_at) "
+        "WHERE status = 'active' AND credential_kind = 'vendor_oauth'",
     )
 
 
@@ -174,7 +215,10 @@ def apply_to(conn) -> None:
 
 
 __all__ = [
+    "ACCOUNT_KINDS",
+    "ACCOUNT_REF_PATTERN",
     "BINDING_STATUSES",
+    "CREDENTIAL_KINDS",
     "CREDENTIAL_STATUSES",
     "IDENTITY_KINDS",
     "OWNER_CHANGE_ACTOR",

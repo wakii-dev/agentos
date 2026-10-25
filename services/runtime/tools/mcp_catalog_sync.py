@@ -51,6 +51,8 @@ from .mcp_catalog_levels import (  # noqa: F401 - re-exported (public names of t
     is_destructive,
     label_from_annotations,
 )
+from .mcp_catalog_zone import (EXTERNAL_ZONE, INTERNAL_ZONE, check_zone, disable_missing,
+                               ensure_server)
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS, TABLE_SERVERS
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_catalog_sync")
@@ -130,17 +132,6 @@ def parse_gateway_tool(tool: dict[str, Any]) -> tuple[dict[str, Any] | None, str
     }, None
 
 
-def _ensure_server(cur, tenant_id: str, server_key: str, endpoint: str, actor: str) -> None:
-    """Create the server row a refreshed tool hangs off (FK). An existing row —
-    seeded or created earlier — is left as the operator wrote it."""
-    cur.execute(
-        f"INSERT INTO {TABLE_SERVERS} (id, tenant_id, server_key, display_name, base_url, "
-        " token_strategy, delegation_level, source, updated_by) "
-        "VALUES (%s, %s, %s, %s, %s, 'user', 'L3', 'gateway', %s) "
-        "ON CONFLICT (tenant_id, server_key) DO NOTHING",
-        (f"mcps_{tenant_id}_{server_key}", tenant_id, server_key, server_key, endpoint, actor))
-
-
 def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
     """Upsert one source row. EFFECTIVE label = the admin override when present, else
     the freshly derived one — EXCEPT that a refresh never relabels a known write tool
@@ -211,8 +202,10 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
 
 
 def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint: str,
-                  actor: str) -> RefreshReport:
-    """Write one ``tools/list`` answer into the source (one transaction)."""
+                  actor: str, zone: str = INTERNAL_ZONE) -> RefreshReport:
+    """Write one ``tools/list`` answer of the ``zone`` gateway into the source (one
+    transaction). Zone rules: ``mcp_catalog_zone``."""
+    check_zone(zone)
     report = RefreshReport(tenant_id=tenant_id, seen=len(tools))
     rows: list[dict[str, Any]] = []
     for tool in tools:
@@ -222,41 +215,45 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
         else:
             rows.append(row)
     with conn.cursor() as cur:
+        kept = []
         for row in rows:
-            _ensure_server(cur, tenant_id, row["server_key"], endpoint, actor)
+            why = ensure_server(cur, tenant_id, row["server_key"], endpoint, actor, zone)
+            if why:
+                report.skipped.append({"name": catalog_name(row["server_key"],
+                                                            row["tool_name"]), "reason": why})
+                continue
+            kept.append(row)
             if _upsert_tool(cur, tenant_id, row, actor):
                 report.label_drift.append(catalog_name(row["server_key"], row["tool_name"]))
             report.upserted.append(catalog_name(row["server_key"], row["tool_name"]))
-        if rows:
-            keep = [f"{r['server_key']}\x1f{r['tool_name']}" for r in rows]
-            cur.execute(
-                f"UPDATE {TABLE_SERVER_TOOLS} SET enabled = FALSE, updated_at = NOW(), "
-                " updated_by = %s WHERE tenant_id = %s AND source = 'gateway' AND enabled "
-                " AND (server_key || chr(31) || tool_name) <> ALL(%s) "
-                "RETURNING server_key, tool_name",
-                (actor, tenant_id, keep))
+        if kept:
+            keep = [f"{r['server_key']}\x1f{r['tool_name']}" for r in kept]
             report.disabled = [catalog_name(r["server_key"], r["tool_name"])
-                               for r in cur.fetchall()]
+                               for r in disable_missing(cur, tenant_id, keep, actor, zone)]
     conn.commit()
     invalidate_catalog()
     return report
 
 
-async def refresh_catalog(conn, *, tenant_id: str, token: str, actor: str) -> RefreshReport:
-    """Pull the gateway's ``tools/list`` AS ``token`` and write it into the source.
+async def refresh_catalog(conn, *, tenant_id: str, token: str, actor: str,
+                          zone: str = INTERNAL_ZONE) -> RefreshReport:
+    """Pull the ``zone`` gateway's ``tools/list`` AS ``token`` and write it into the source.
 
-    ``token`` must be one the gateway shows the whole catalog to (the admin rule),
-    because CEL RBAC filters ``tools/list`` per caller."""
+    ``token`` must be one the gateway shows the whole catalog to (CEL RBAC filters
+    ``tools/list`` per caller). ``external`` runs only in the worker (AD-ORCH-1) with the
+    external-audience runtime identity; its URL missing ⇒ fail loud, never internal."""
     from services.api.config_integrations import get_mcp_gateway_url
 
     from . import mcp_wire
     from .mcp_client_hub import MCP_TIMEOUT_DEFAULT_S, McpCallError
+    from .mcp_external_identity import external_endpoint
 
-    endpoint = get_mcp_gateway_url()
+    endpoint = external_endpoint() if check_zone(zone) == EXTERNAL_ZONE else get_mcp_gateway_url()
     if not endpoint:
         raise McpCallError("Chưa cấu hình cổng MCP (AGENTOS_MCP_GATEWAY_URL).", reason="policy")
     tools = await mcp_wire.list_tools(endpoint, token=token, timeout_s=MCP_TIMEOUT_DEFAULT_S)
-    return apply_refresh(conn, tenant_id=tenant_id, tools=tools, endpoint=endpoint, actor=actor)
+    return apply_refresh(conn, tenant_id=tenant_id, tools=tools, endpoint=endpoint, actor=actor,
+                         zone=zone)
 
 
 def _tool_row(cur, tenant_id: str, server_key: str, tool_name: str) -> dict[str, Any]:

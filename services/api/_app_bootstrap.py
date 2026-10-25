@@ -337,6 +337,8 @@ def include_v3_routers(app: Any) -> None:
         routes_skills,
         routes_skills_lifecycle,
         routes_teach,
+        routes_vendor_oauth,
+        routes_vendor_profiles,
         routes_worker_members,
     )
 
@@ -372,6 +374,9 @@ def include_v3_routers(app: Any) -> None:
     app.include_router(routes_mcp_endpoints.router)
     # mcp-enabler T-7: owner credentials per skill usage ("Kết nối"). Stub until 0C.
     app.include_router(routes_mcp_credentials.router)
+    # mcp-external-gateway T-8: vendor "Kết nối" (OAuth) + vendor profiles admin.
+    app.include_router(routes_vendor_oauth.router)
+    app.include_router(routes_vendor_profiles.router)
     # capability-registry T-4: GET /capabilities (allowed_labels-filtered). Stub until R1.
     app.include_router(routes_capabilities.router)
 

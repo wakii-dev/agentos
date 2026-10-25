@@ -73,6 +73,7 @@ async def _resolve_pinned(client: Any, url: str, *, trusted: bool,
     )
 
     def _check() -> str:
+        refuse_external_zone(url)
         if trusted:
             return ssrf_check_internal_url(url)
         return ssrf_check_url(url, allow_public_http=allow_public_http)
@@ -84,6 +85,23 @@ async def _resolve_pinned(client: Any, url: str, *, trusted: bool,
     except TimeoutError:
         cause = httpx.ConnectTimeout(f"name resolution exceeded the {budget}s connect budget")
         raise ApiFetchError(f"Lỗi gọi API {_safe_url(url)}: {cause}") from cause
+
+
+def refuse_external_zone(url: str) -> None:
+    """R-12 (spec mcp-external-gateway): a vendor SaaS host (the external-zone registry,
+    ``external_zone_hosts``) is reached ONLY through the external MCP gateway — never by a
+    direct fetch, which would skip its egress guard, approval and token vault. Checked on
+    every hop (a redirect cannot land on a vendor either), before any DNS lookup."""
+    import httpx
+    from services.runtime.activities.api_fetch import ApiFetchError
+
+    from .external_zone_hosts import is_external_host
+
+    host = httpx.URL(url).host
+    if is_external_host(host):
+        raise ApiFetchError(
+            f"Host {host!r} thuộc vùng ngoài (hãng SaaS) — chỉ gọi qua cổng MCP ngoài, "
+            "không gọi trực tiếp.", reason="ssrf")
 
 
 async def fetch(
@@ -163,4 +181,4 @@ async def fetch(
     raise ApiFetchError(f"Redirect vượt giới hạn {policy.max_hops} hop.", reason="redirect")
 
 
-__all__ = ["HttpFetchPolicy", "HttpFetchResult", "fetch"]
+__all__ = ["HttpFetchPolicy", "HttpFetchResult", "fetch", "refuse_external_zone"]

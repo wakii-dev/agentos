@@ -80,13 +80,19 @@ def _server_base_url(store, conn, pack: dict, server: dict, tenant_id: str) -> s
             (tenant_id, key))
         if existing is not None:
             return None
-        from services.api.config_integrations import get_mcp_gateway_url
+        from services.api.config_integrations import (
+            get_mcp_external_gateway_url, get_mcp_gateway_url,
+        )
 
-        url = get_mcp_gateway_url()
+        # mcp-external-gateway (T-9 IR-2): a vendor server (contract zone external) is
+        # reached ONLY through the external gateway — never written onto the internal one.
+        external = _zone(key) == "external"
+        url = get_mcp_external_gateway_url() if external else get_mcp_gateway_url()
+        env = "AGENTOS_MCP_EXTERNAL_GATEWAY_URL" if external else "AGENTOS_MCP_GATEWAY_URL"
         if not url:
             raise _pack_error(
                 f"pack {pack.get('pack_id')!r}: server {key!r} is not registered for tenant "
-                f"{tenant_id!r} and no MCP gateway is configured (AGENTOS_MCP_GATEWAY_URL) — "
+                f"{tenant_id!r} and no MCP gateway is configured ({env}) — "
                 "register the server first")
     elif "base_url" not in server:
         raise _pack_error(f"pack {pack.get('pack_id')!r}: server {key!r} has no base_url")
@@ -98,6 +104,22 @@ def _server_base_url(store, conn, pack: dict, server: dict, tenant_id: str) -> s
         raise _pack_error(
             f"pack {pack.get('pack_id')!r}: server {key!r} base_url refused "
             f"({exc.code}): {exc}") from exc
+
+
+def _zone(server_key: str) -> str:
+    from .pack_tools import contract_zone
+
+    return contract_zone(server_key) or "internal"
+
+
+def _check_zone(store, conn, server_key: str, tenant_id: str) -> None:
+    """The row's zone is the contract's — a pack never moves a server between gateways."""
+    row = store._fetchone(conn, "SELECT zone FROM mcp_servers WHERE tenant_id = ? AND "
+                                "server_key = ?", (tenant_id, server_key))
+    want = _zone(server_key)
+    if row is not None and row["zone"] != want:
+        raise _pack_error(f"server {server_key!r} is registered in zone {row['zone']!r} but its "
+                          f"tool contract says {want!r} — zones are set by deploy, not packs")
 
 
 def _check_credential_headers(store, conn, server_key: str, tenant_id: str) -> None:
@@ -147,8 +169,8 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             conn,
             "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, "
             " base_url, token_strategy, delegation_level, allow_tools, timeout_s, "
-            " credential_headers, enabled, updated_by) "
-            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),TRUE,'seed') "
+            " credential_headers, enabled, updated_by, zone) "
+            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),TRUE,'seed',?) "
             "ON CONFLICT (tenant_id, server_key) DO UPDATE SET "
             " display_name = EXCLUDED.display_name, "
             " base_url = CASE WHEN ?::text IS NULL THEN mcp_servers.base_url "
@@ -176,8 +198,10 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
              server.get("delegation_level") or "L3",
              store._json(server.get("allow_tools")) if server.get("allow_tools")
              is not None else None,
-             int(server.get("timeout_s") or 30), headers_json, base_url, headers_json),
+             int(server.get("timeout_s") or 30), headers_json, _zone(server_key), base_url,
+             headers_json),
         )
+        _check_zone(store, conn, server_key, tenant_id)
         if headers:
             _check_credential_headers(store, conn, server_key, tenant_id)
         for (key, _name), tool in tools.items():

@@ -128,6 +128,14 @@ def get_mcp_gateway_url() -> str:
     return os.environ.get("AGENTOS_MCP_GATEWAY_URL", "").strip()
 
 
+def get_mcp_external_gateway_url() -> str:
+    """The EXTERNAL MCP gateway endpoint (``AGENTOS_MCP_EXTERNAL_GATEWAY_URL``, spec
+    mcp-external-gateway R-1/R-8), e.g. ``http://agentos-mcp-external-gateway.agentos-
+    external.svc.cluster.local/mcp``. Empty = not set: a ``zone=external`` call then
+    fails loud — never a fall back to the internal gateway."""
+    return os.environ.get("AGENTOS_MCP_EXTERNAL_GATEWAY_URL", "").strip()
+
+
 def get_mcp_transport() -> str:
     """Which wire path the MCP hub uses (``AGENTOS_MCP_TRANSPORT``).
 
@@ -142,6 +150,14 @@ def get_mcp_transport() -> str:
 
 #: FRT environments a company system can have (B 2026-10-25). Kind calls ``ci``.
 PLATFORM_ENVIRONMENTS: tuple[str, ...] = ("ci", "uat", "prod")
+
+
+def get_portal_public_url() -> str:
+    """Public https origin of THIS deployment's Portal (``AGENTOS_PORTAL_PUBLIC_URL``, e.g.
+    ``https://agentos.test:8443``) — the base of the vendor OAuth redirect URI registered
+    at each vendor (spec mcp-external-gateway T-8). Empty = not set: the "Kết nối" flow
+    then refuses (CONFIGURATION_REQUIRED), never guesses a host from the request."""
+    return os.environ.get("AGENTOS_PORTAL_PUBLIC_URL", "").strip().rstrip("/")
 
 
 def get_platform_environment() -> str:

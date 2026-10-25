@@ -407,6 +407,24 @@
   <li><b>Bind per chain</b> — on the worker profile, <b>Kết nối hệ thống</b> is split by <b>Đơn vị</b>: each chain has its own <b>Gắn cho mọi bước</b>; for an instance in another chain, <b>Gắn từng bước</b> next to a workflow binds or unbinds single steps.</li>
 </ul>
 <div class="callout role"><b>Who.</b> Only the <b>owner</b> of that very shared worker (or an admin with <code>mcp.credential.admin</code>) can act in another chain; anyone else — colleagues in the same chain included — sees nothing. The audit row is written in the chain that changed and records the actor's own chain.</div>
+<h4 id="s6b-connections-vendor">External vendor accounts (Facebook, TikTok, Zalo …)</h4>
+<p>The <b>Hãng ngoài</b> (external vendors) block on the same page connects a <b>vendor account</b> — a Facebook Page, Instagram account, WhatsApp Business number, Zalo OA, TikTok Shop or ad account — so a digital worker can read from it and, after a human approval, post or message on your behalf. The vendor list is whatever an admin enabled as a <a href="#s7-vendor-profiles">vendor profile</a>; no vendor is hard-coded.</p>
+<ul class="steps">
+  <li><b>Connect</b> — in <b>Kết nối hãng mới</b> pick <b>Hãng</b> (vendor), an optional <b>Tên gợi nhớ</b> (label), tick the consent text and click <b>Kết nối với …</b>. The browser goes to the vendor's consent page: sign in with an account that administers the Page/OA/shop and <b>select the accounts</b> to grant.</li>
+  <li><b>Back on the Portal</b> — the vendor returns you to <b>Kết nối của tôi</b>, which finishes on its own ("Đã kết nối N tài khoản"). Every granted account becomes <b>one connection</b> in <b>Kết nối hãng ngoài của tôi</b> (account, status, expiry; <b>Tự làm mới</b> = the platform renews the token itself). Bind it to steps exactly like a personal connection.</li>
+  <li><b>Vendors without OAuth</b> for a direct developer (e.g. WhatsApp system-user tokens): the form shows <b>Mã tài khoản của hãng</b> (the vendor's id — never a name or phone number), <b>Token hệ thống</b> (issued by Ban công nghệ) and <b>Hạn dùng</b>; click <b>Lưu kết nối</b>.</li>
+  <li><b>Reconnect / disconnect</b> — connecting the same account again updates that very connection (bound steps keep working). <b>Ngắt kết nối</b> → <b>Xác nhận ngắt</b> revokes at the vendor (when it supports it) and unbinds every step; the platform-side revoke always happens, even if the vendor is down.</li>
+</ul>
+<div class="callout warn"><b>Security.</b> Vendor tokens travel only from the vendor into the vault through the external gateway — never shown on the Portal, never logged, never sent to an AI model. If an automatic renewal fails, the owner gets an e-mail asking to reconnect. Cancelling on the vendor's page or taking longer than 10 minutes creates no connection.</div>
+<table><tr><th>Action</th><th>API</th></tr>
+<tr><td>Vendors + my vendor connections + consent text</td><td><code>GET /integrations/vendor-oauth</code></td></tr>
+<tr><td>Start "Kết nối" (state + PKCE, returns the vendor URL)</td><td><code>POST /integrations/vendor-oauth/{server_key}/start</code></td></tr>
+<tr><td>Vendor redirect (no Portal login; parks the code, back to the Portal)</td><td><code>GET /integrations/vendor-oauth/{server_key}/callback</code></td></tr>
+<tr><td>Finish (the same owner, single-use state)</td><td><code>POST /integrations/vendor-oauth/{server_key}/complete</code></td></tr>
+<tr><td>System token for a vendor without OAuth</td><td><code>POST /integrations/vendor-oauth/{server_key}/static-token</code></td></tr>
+<tr><td>Disconnect (vendor + platform)</td><td><code>DELETE /integrations/vendor-oauth/connections/{credential_id}</code></td></tr>
+</table>
+
 
 <h2 id="s6c">Policy Q&amp;A &amp; knowledge base</h2>
 <p>Menu items <b>Hỏi đáp quy định</b> (Policy Q&amp;A, <code>/kb-chat</code>) and <b>Quản trị kho văn bản</b> (Knowledge base admin, <code>/kb-admin</code>). Labels are the on-screen Vietnamese labels with an English gloss.</p>
@@ -525,6 +543,17 @@
   <tr><td>Mark verified (swap checklist passed)</td><td><code>POST /admin/mcp/endpoints/{server_key}/{environment}/verify</code></td></tr>
 </table>
 <p><b>How to use:</b> click <b>Sửa</b> on a cell, enter an https URL and the auth method, then save with a reason. The change is audited as <code>admin.mcp.endpoint_upsert</code> together with the diff. If a system has no environment of its own, pick <b>Dùng chung URL của môi trường khác</b>: the cell then shows the borrowed environment and the active column shows <b>Gọi chéo sang …</b>. After the swap checklist passes, click <b>Xác minh</b>. Changing the URL, auth method, headers or borrowed environment later demotes the cell back to <em>ready</em>. Private, loopback, metadata and http URLs are refused. So is any cell that looks like a password or token: the test account holds a login name only. To bulk-load the workbook sheet <b>Môi trường</b>, run <code>scripts/import_mcp_endpoints.py &lt;filled.xlsx&gt;</code>. By default it only dry-runs and prints the diff. Add <code>--apply --actor &lt;you&gt;</code> to write the rows with audit.</p>
+<p><b>External vendors:</b> in the <b>Sửa</b> form set <b>Vùng</b> (zone) to <b>Hãng ngoài (qua cổng ngoài)</b> and list <b>Host hãng được phép gọi</b> (exact host names, e.g. <code>graph.facebook.com</code>, comma-separated) — the external gateway's Internet allow-list for that environment. A system has one zone in every environment (<code>zone</code> + <code>allowed_hosts</code> on <code>PUT /admin/mcp/endpoints/…</code>).</p>
+<h4 id="s7-vendor-profiles">External vendor profiles</h4>
+<p><b>What it does:</b> the <b>Hồ sơ hãng ngoài</b> table (same page, <code>mcp.admin</code>) lists one row per vendor: name, kind (<code>vendor_rest</code> / <code>vendor_mcp</code>), status, version. Plugging in a vendor is <b>data</b>, not code: hosts per environment, OAuth grant rules, rate limits, tool → HTTP mapping.</p>
+<p><b>How to use:</b> <b>+ Thêm hồ sơ hãng</b> or <b>Sửa</b>, edit the JSON, give a reason, <b>Lưu hồ sơ</b>. It is validated against <code>contracts/schemas/vendor-profile.schema.json</code> plus safety rules (no secret-shaped value — app secrets are vault references; https only; one app per environment; writes need idempotency and allowed data classes); a refusal names the field. <b>Ngưng</b> (retire, reason required) removes the vendor from "Kết nối"; <b>Bật lại</b> re-checks every rule; <b>Lịch sử</b> shows every version.</p>
+<table><tr><th>Action</th><th>API</th></tr>
+<tr><td>List profiles</td><td><code>GET /admin/vendor-profiles</code></td></tr>
+<tr><td>Create / edit (reason required, audited <code>admin.vendor_profile_upsert</code>)</td><td><code>PUT /admin/vendor-profiles/{server_key}</code></td></tr>
+<tr><td>Retire / restore</td><td><code>POST /admin/vendor-profiles/{server_key}/retire</code> · <code>/restore</code></td></tr>
+<tr><td>Version history</td><td><code>GET /admin/vendor-profiles/{server_key}/versions</code></td></tr>
+</table>
+
 
 <h3 id="s7-capabilities">Capabilities &amp; cards (<code>/admin/capabilities</code>)</h3>
 <p><b>What it does:</b> review the bilingual <b>capability cards</b> the intent router reads (one per published workflow plus the system cards <code>kb:default</code>, <code>status</code>, <code>teach</code>, <code>smalltalk</code>, <code>out_of_scope</code>), edit their vi/en text, and curate confirmed chat turns into shared examples. Permission <code>capabilities.admin</code> (admin floor); entry is the admin area bar, item <b>Năng lực &amp; thẻ mô tả</b>. Every decision is audited (<code>capability_card.*</code>, <code>intent_example.curated</code> / <code>intent_example.curate_rejected</code>).</p>

@@ -115,6 +115,8 @@ from .worker_members import apply_postgres as _apply_worker_members_postgres
 from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
 from .mcp_credentials import apply_postgres as _apply_mcp_credentials_postgres
 from .mcp_endpoints import apply_postgres as _apply_mcp_endpoints_postgres
+from .vendor_profiles import apply_postgres as _apply_vendor_profiles_postgres
+from .vendor_oauth import apply_postgres as _apply_vendor_oauth_postgres
 from .trigger_cursor import apply_postgres as _apply_trigger_cursor_postgres
 from .capability_cards import apply_postgres as _apply_capability_cards_postgres
 from .pack_tables import apply_postgres as _apply_pack_tables_postgres
@@ -427,6 +429,8 @@ def _apply_all(conn) -> None:
     _apply_mcp_credentials_postgres(conn)
     # B 2026-10-25: endpoint registry per FRT environment (ci/uat/prod).
     _apply_mcp_endpoints_postgres(conn)
+    _apply_vendor_profiles_postgres(conn)  # mcp-external-gateway T-4: vendors as data
+    _apply_vendor_oauth_postgres(conn)  # mcp-external-gateway T-8: OAuth state rows
     # digital-worker-factory T-5: ticket_poll cursor (stub until Stage 0C lands).
     _apply_trigger_cursor_postgres(conn)
     # capability-registry T-4b: capability cards (stub until Stage R1 lands).

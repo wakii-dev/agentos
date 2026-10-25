@@ -46,7 +46,7 @@ _META_COLS = ("id, tenant_id, owner_sub, server_key, label, "
               "CASE WHEN status = 'active' AND expires_at <= NOW() THEN 'expired' "
               "ELSE status END AS status, expires_at, consent_at, consent_text_version, "
               "rotation_reminded_at, created_by, created_at, updated_at, revoked_at, "
-              "revoked_by")
+              "revoked_by, credential_kind, account_kind, account_ref")
 
 
 class CredentialRefused(ValueError):
@@ -167,7 +167,7 @@ def list_credentials(conn, *, tenant_id: str, owner_sub: str | None = None) -> l
 
 
 def _owned_live(cur, *, tenant_id: str, credential_id: str) -> dict:
-    row = _one(cur, f"SELECT id, owner_sub, server_key, vault_ref, status, "
+    row = _one(cur, f"SELECT id, owner_sub, server_key, vault_ref, status, credential_kind, "
                f"(expires_at <= NOW()) AS expired FROM {TABLE_CREDENTIALS} "
                "WHERE tenant_id = %s AND id = %s FOR UPDATE", (tenant_id, credential_id))
     if row is None:
@@ -188,6 +188,10 @@ def rotate_credential(
         if row["status"] == "revoked":
             raise CredentialRefused("credential_revoked",
                                     "Kết nối đã thu hồi — hãy đăng ký kết nối mới.")
+        if row["credential_kind"] != "pat":  # a vendor connection renews by "Kết nối"
+            raise CredentialRefused("vendor_connection",
+                                    "Kết nối hãng ngoài được làm mới bằng nút \"Kết nối\" "
+                                    "lại, không thay mã tay.")
         put_api_secret(vault, tenant_id=tenant_id, op_ref=vault_op_ref(credential_id),
                        kind=_VAULT_KIND, secret=value, actor=row["owner_sub"])
         cur.execute(
@@ -209,6 +213,8 @@ def revoke_credential(
     with conn.cursor() as cur:
         row = _owned_live(cur, tenant_id=tenant_id, credential_id=credential_id)
         _require_actor(actor, row["owner_sub"], is_admin=is_admin)
+        refresh_ref = _one(cur, f"SELECT refresh_vault_ref FROM {TABLE_CREDENTIALS} "
+                           "WHERE tenant_id = %s AND id = %s", (tenant_id, credential_id))
         cur.execute(
             f"UPDATE {TABLE_CREDENTIALS} SET status = 'revoked', revoked_at = NOW(), "
             "revoked_by = %s, updated_at = NOW() WHERE tenant_id = %s AND id = %s",
@@ -224,6 +230,9 @@ def revoke_credential(
                acting_tenant=acting_tenant)
     conn.commit()
     vault.revoke(row["vault_ref"], actor=actor, tenant_id=tenant_id)
+    # a vendor connection (spec mcp-external-gateway T-8) also holds a refresh token
+    if refresh_ref and refresh_ref["refresh_vault_ref"]:
+        vault.revoke(refresh_ref["refresh_vault_ref"], actor=actor, tenant_id=tenant_id)
     return unbound
 
 
@@ -363,6 +372,9 @@ def credentials_due_for_reminder(conn, *, days: int = REMINDER_DAYS) -> list[dic
         cur.execute(
             f"UPDATE {TABLE_CREDENTIALS} SET rotation_reminded_at = NOW() "
             "WHERE status = 'active' AND rotation_reminded_at IS NULL "
+            # a refreshable vendor token is renewed by the refresh job, not by its owner
+            # (mcp-external-gateway T-8); a failed refresh is reported by that job
+            "AND refresh_vault_ref IS NULL "
             "AND expires_at > NOW() AND expires_at <= NOW() + make_interval(days => %s) "
             "RETURNING id, tenant_id, owner_sub, server_key, label, expires_at", (days,))
         rows = [dict(r) for r in cur.fetchall()]

@@ -27,7 +27,8 @@ export function dateInDays(days: number, from: Date = new Date()): string {
 
 export function CredentialRegisterForm({ data, onDone }: { data: MyCredentials; onDone: (m: string) => void }) {
   const qc = useQueryClient();
-  const servers = data.servers.filter((s) => s.enabled);
+  // hãng ngoài kết nối bằng OAuth ở khối "Hãng ngoài" (mcp-external-gateway T-8)
+  const servers = data.servers.filter((s) => s.enabled && s.zone !== "external");
   const [server, setServer] = useState(servers[0]?.server_key ?? "");
   const [label, setLabel] = useState("");
   const [secret, setSecret] = useState("");

@@ -1,0 +1,339 @@
+{
+  "server_key": "tiktok-ads",
+  "display_name": "TikTok for Business — Marketing API",
+  "zone": "external",
+  "_comment": "SYNTHETIC. Mock of the external-zone server tiktok-ads (spec mcp-external-gateway T-5); 'vendor_http' = canned vendor answers for the adapter tests.",
+  "credential_headers": [
+    "X-Vendor-Token"
+  ],
+  "tools": [
+    {
+      "name": "list_campaigns",
+      "description": "Liệt kê chiến dịch của tài khoản quảng cáo TikTok đã kết nối.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20,
+            "description": "Số bản ghi tối đa"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "campaigns"
+        ],
+        "properties": {
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "campaign_id"
+              ],
+              "properties": {
+                "campaign_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "budget": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "campaigns": [
+            {
+              "campaign_id": "CMP-MOCK-1",
+              "name": "Chiến dịch mẫu",
+              "status": "ENABLE",
+              "budget": 500000.0
+            }
+          ],
+          "total": 1
+        }
+      },
+      "vendor_http": {
+        "default": {
+          "status": 200,
+          "json": {
+            "code": 0,
+            "message": "OK",
+            "data": {
+              "list": [
+                {
+                  "campaign_id": "CMP-MOCK-1",
+                  "campaign_name": "Chiến dịch mẫu",
+                  "operation_status": "ENABLE",
+                  "budget": 500000.0
+                }
+              ],
+              "page_info": {
+                "total_number": 1
+              }
+            }
+          }
+        },
+        "__rate_limited__": {
+          "status": 429,
+          "headers": {
+            "Retry-After": "1"
+          },
+          "json": {
+            "error": {
+              "message": "slow"
+            }
+          }
+        },
+        "__redirect_internal__": {
+          "status": 302,
+          "headers": {
+            "Location": "http://10.96.0.1/"
+          },
+          "json": {}
+        },
+        "__expired_token__": {
+          "status": 200,
+          "json": {
+            "code": 40105,
+            "message": "expired",
+            "data": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "get_report",
+      "description": "Báo cáo chi tiêu / hiển thị / lượt bấm theo ngày cho từng chiến dịch TikTok.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start_date",
+          "end_date"
+        ],
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "campaign_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "day": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "spend": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "impressions": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "clicks": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "rows": [
+            {
+              "campaign_id": "CMP-MOCK-1",
+              "day": "2026-10-24 00:00:00",
+              "spend": "120000",
+              "impressions": "5400",
+              "clicks": "210"
+            }
+          ]
+        }
+      },
+      "vendor_http": {
+        "default": {
+          "status": 200,
+          "json": {
+            "code": 0,
+            "message": "OK",
+            "data": {
+              "list": [
+                {
+                  "dimensions": {
+                    "campaign_id": "CMP-MOCK-1",
+                    "stat_time_day": "2026-10-24 00:00:00"
+                  },
+                  "metrics": {
+                    "spend": "120000",
+                    "impressions": "5400",
+                    "clicks": "210"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "update_campaign_status",
+      "description": "Bật / tạm dừng một chiến dịch quảng cáo TikTok (cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "key",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "campaign_id",
+          "status"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ENABLE",
+              "DISABLE"
+            ]
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "campaign_ids"
+        ],
+        "properties": {
+          "campaign_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "campaign_ids": [
+            "CMP-MOCK-1"
+          ]
+        }
+      },
+      "vendor_http": {
+        "default": {
+          "status": 200,
+          "json": {
+            "code": 0,
+            "message": "OK",
+            "data": {
+              "campaign_ids": [
+                "CMP-MOCK-1"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

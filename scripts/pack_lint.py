@@ -17,12 +17,16 @@ Checks (code → spec Design item):
   input (S2c, ``x-agentos-tenant-scope``) · sensitive_attribute (Wave L: a scoring usage
   names no sensitive attribute — data in ``_pack_lint_sensitive.json``) · follow_up
   (Stage 3: a usage of a definition declaring ``spec.provenance.follow_up`` is followed by
-  the declared, wired, unguarded steps — ``_pack_lint_follow_up``)
+  the declared, wired, unguarded steps — ``_pack_lint_follow_up``) · zone (mcp-external-gateway
+  T-9: a workflow calling an external-zone tool declares data_purpose + data_classes; the
+  internal gateway values (``--gateway-values``) register no external-zone server —
+  ``_pack_lint_zone``)
 
 Usage:
     python scripts/pack_lint.py services/runtime/workforce_seed/packs/hr-leave-request.json
     python scripts/pack_lint.py <pack>... --library <library-pack.json> --json
     python scripts/pack_lint.py <pack> --rai-checklist <checklist.json>   # override
+    python scripts/pack_lint.py <pack> --gateway-values infra/helm/agentos-mcp-gateway/values-local.yaml
 
 RAI (9): an effective L3+ worker passes with its signed record
 ``docs/governance/rai/<pack_id>.json`` for THIS pack_version (``_pack_lint_rai``).
@@ -35,6 +39,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+import yaml
 
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
@@ -54,6 +60,7 @@ from _pack_lint_workflow import (  # noqa: E402
     check_intent, check_rai, check_rule_tables, check_tables, check_tool_levels, check_tools,
     pack_tool_index,
 )
+from _pack_lint_zone import check_internal_gateway, check_zone  # noqa: E402
 
 from services.runtime.workforce_seed import loader, pack_v2  # noqa: E402
 
@@ -98,6 +105,7 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
         definitions.append(definition)
         findings += check_tools(pack, workflow, definition, tools, ctx, where)
         findings += check_approvals(definition, ctx, where)
+        findings += check_zone(workflow, definition, ctx, where)
         findings += check_guards(definition, ctx, where)
         findings += check_intent(pack, workflow, ctx, where)
         findings += check_golden(pack, workflow, ctx, where)
@@ -120,6 +128,9 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
                              "{\"waiver_adr\": \"docs/adr/<file>\"} for an effective L3+ "
                              "worker; default = the signed record "
                              "docs/governance/rai/<pack_id>.json")
+    parser.add_argument("--gateway-values", action="append", type=Path, default=[],
+                        help="INTERNAL MCP gateway values file(s): refuse any external-zone "
+                             "server registered on it (zone check)")
     parser.add_argument("--json", action="store_true", help="machine-readable output (CI)")
     return parser.parse_args(argv)
 
@@ -129,7 +140,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         rai = load_json(args.rai_checklist) if args.rai_checklist else None
         docs = [(p, load_json(p)) for p in args.packs]
-    except (OSError, json.JSONDecodeError) as exc:
+        gateways = [(p, yaml.safe_load(p.read_text(encoding="utf-8")))
+                    for p in args.gateway_values]
+    except (OSError, json.JSONDecodeError, yaml.YAMLError) as exc:
         print(f"pack_lint: cannot read input: {exc}", file=sys.stderr)
         return 2
     ctx = build_context(library_paths=list(args.library) + list(args.packs),
@@ -140,6 +153,10 @@ def main(argv: list[str] | None = None) -> int:
         report.append({"pack": str(path),
                        "pack_id": doc.get("pack_id") if isinstance(doc, dict) else None,
                        "ok": not found, "findings": [f.as_dict() for f in found]})
+    for path, values in gateways:
+        found = check_internal_gateway(values, ctx.catalog)
+        report.append({"pack": str(path), "pack_id": None, "ok": not found,
+                       "findings": [f.as_dict() for f in found]})
     ok = all(r["ok"] for r in report)
     if args.json:
         print(json.dumps({"ok": ok, "packs": report}, ensure_ascii=False, indent=2))

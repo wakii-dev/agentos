@@ -120,13 +120,17 @@ def build_ocr_expiry_schedule(*, task_queue: str = "agentos-default"):
 
 
 async def arm_daily_jobs(client: Any) -> list[str]:
-    """Create-or-update every daily job schedule (idempotent; called at worker boot)."""
+    """Create-or-update every platform job schedule (idempotent; called at worker boot):
+    the daily jobs + the vendor token refresh tick (mcp-external-gateway T-8 IR-4)."""
     from temporalio.client import ScheduleAlreadyRunningError, ScheduleUpdate
+
+    from ..tools.vendor_oauth_worker import REFRESH_SCHEDULE_ID, build_refresh_schedule
 
     armed = []
     for schedule_id, schedule in ((CREDENTIAL_EXPIRY_SCHEDULE_ID,
                                    build_credential_expiry_schedule()),
-                                  (OCR_EXPIRY_SCHEDULE_ID, build_ocr_expiry_schedule())):
+                                  (OCR_EXPIRY_SCHEDULE_ID, build_ocr_expiry_schedule()),
+                                  (REFRESH_SCHEDULE_ID, build_refresh_schedule())):
         try:
             await client.create_schedule(schedule_id, schedule)
         except ScheduleAlreadyRunningError:

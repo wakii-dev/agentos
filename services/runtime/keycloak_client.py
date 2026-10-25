@@ -31,10 +31,13 @@ class KeycloakServiceClient:
     # Refresh this many seconds before the token actually expires.
     _SKEW = 30
 
-    def __init__(self, client_id: str, client_secret: str) -> None:
+    def __init__(self, client_id: str, client_secret: str, scope: str | None = None) -> None:
         # client_id/secret are always supplied per-chain by get_runtime_keycloak_client.
+        # ``scope``: an OPTIONAL client scope to request (e.g. the external MCP gateway's
+        # audience, spec mcp-external-gateway R-4) — a default token never carries it.
         self._client_id = client_id
         self._client_secret = client_secret
+        self._scope = scope
         from services.api.config import get_keycloak_internal_url
         realm_base = get_keycloak_internal_url(
             default="http://keycloak.ho-agentos-infra.svc.cluster.local/realms/ho-agentos",
@@ -69,6 +72,7 @@ class KeycloakServiceClient:
                             "grant_type": "client_credentials",
                             "client_id": self._client_id,
                             "client_secret": self._client_secret,
+                            **({"scope": self._scope} if self._scope else {}),
                         },
                         timeout=10.0,
                     )
@@ -410,11 +414,11 @@ def get_keycloak_admin_client() -> KeycloakAdminClient:
         return _admin_client
 
 
-_by_chain: dict[str, KeycloakServiceClient] = {}
+_by_chain: dict[tuple[str, str | None], KeycloakServiceClient] = {}
 _by_chain_lock = threading.Lock()
 
 
-def get_runtime_keycloak_client(chain: str) -> KeycloakServiceClient:
+def get_runtime_keycloak_client(chain: str, scope: str | None = None) -> KeycloakServiceClient:
     """Return the per-chain runtime service client (Stage 3I).
 
     The runtime ALWAYS reads sessions through a chain-bound client
@@ -427,10 +431,11 @@ def get_runtime_keycloak_client(chain: str) -> KeycloakServiceClient:
     if not chain:
         raise RuntimeError("runtime session read requires a chain (tenant)")
     with _by_chain_lock:
-        client = _by_chain.get(chain)
+        client = _by_chain.get((chain, scope))
         if client is None:
             from services.api.config import get_keycloak_client_secret
             secret = get_keycloak_client_secret(chain)
-            client = KeycloakServiceClient(client_id=f"agentos-runtime-{chain}", client_secret=secret)
-            _by_chain[chain] = client
+            client = KeycloakServiceClient(client_id=f"agentos-runtime-{chain}",
+                                           client_secret=secret, scope=scope)
+            _by_chain[(chain, scope)] = client
         return client

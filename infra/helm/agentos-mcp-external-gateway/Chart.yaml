@@ -1,0 +1,16 @@
+apiVersion: v2
+name: agentos-mcp-external-gateway
+description: >-
+  AgentOS external MCP zone (spec mcp-external-gateway R-1..R-4): the ONE way AgentOS reaches
+  vendor SaaS (Meta, TikTok, Zalo, ...). Namespace agentos-external, default-deny network,
+  agentgateway (MCP, JWT strict) -> vendor-rest adapter -> FQDN allow-list egress proxy.
+  Separate release, namespace, ConfigMaps and ServiceAccounts from agentos-mcp-gateway.
+type: application
+version: 0.1.0
+appVersion: "v1.6.0"
+dependencies:
+  # Same product + pin as agentos-mcp-gateway (helm show chart 2026-10-25: 1.6.0 latest
+  # stable; 1.7.0-alpha.1 not used). The egress proxy runs the same image (T-2, AD-T2-1).
+  - name: agentgateway-standalone
+    version: v1.6.0
+    repository: oci://cr.agentgateway.dev/charts

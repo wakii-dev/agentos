@@ -247,6 +247,10 @@ SERVERS += [
 ]
 #: Servers whose contract is designed ahead of a named system (not bound in the template yet).
 PLANNED_SERVERS = frozenset({"survey-tool"})
+#: Network zone of a server (default "internal" = the internal MCP gateway). "external" =
+#: the separate external MCP gateway (spec mcp-external-gateway R-8): vendor SaaS reached
+#: only through ``agentos-mcp-external-gateway``. Vocabulary = ``mcp_schema_ddl.ZONES``.
+ZONE: dict[str, str] = {}
 #: Owner/provider of a server when it is NOT an external team (default: the system's team).
 #: An AgentOS-provided server is never asked of an external team (MCP requirements list).
 PROVIDERS = {"survey-tool": "AgentOS (planned sub-system)"}
@@ -319,14 +323,32 @@ def check_coverage(skills: list[dict]) -> None:
 AFTER_APPROVAL = "Agent sau duyệt"
 
 
+INTERNAL_ZONE, EXTERNAL_ZONE = "internal", "external"
+
+
+def zone_of(server: str) -> str:
+    """Zone of a catalog server (:data:`ZONE`; absent = ``internal``)."""
+    return ZONE.get(server, INTERNAL_ZONE)
+
+
+def gate_level(server: str, tool: str) -> str:
+    """The level the approval gate judges a catalog tool at: its catalog level, floored at
+    L3 for a WRITE on an external-zone server (every write that leaves FRT for a vendor
+    SaaS needs a human first — spec mcp-external-gateway R-8/§Governance)."""
+    level = str(TOOL_LEVEL[(server, tool)])[:2]
+    if TOOL_EFFECT[(server, tool)] == W and zone_of(server) == EXTERNAL_ZONE and level < "L3":
+        return "L3"
+    return level
+
+
 def gated_writes(tools: dict[str, list[str]]) -> list[str]:
-    """``server.tool`` of every catalog L3/L4 WRITE among ``tools`` ({server: [tool]}) —
-    the calls that need an approval of the same workflow before them. Shared by
-    :func:`check_approvals` (template rows) and ``scripts/pack_lint.py`` (pack steps), so
-    the two can never disagree. A tool unknown to the catalog is not gated here (callers
-    report unknown tools on their own)."""
+    """``server.tool`` of every catalog WRITE gated at L3/L4 (:func:`gate_level`) among
+    ``tools`` ({server: [tool]}) — the calls that need an approval of the same workflow
+    before them. Shared by :func:`check_approvals` (template rows) and
+    ``scripts/pack_lint.py`` (pack steps), so the two can never disagree. A tool unknown to
+    the catalog is not gated here (callers report unknown tools on their own)."""
     return [f"{k}.{t}" for k, ts in tools.items() for t in ts
-            if TOOL_EFFECT.get((k, t)) == W and TOOL_LEVEL[(k, t)][:2] in ("L3", "L4")]
+            if TOOL_EFFECT.get((k, t)) == W and gate_level(k, t) in ("L3", "L4")]
 
 
 def check_approvals(skills: list[dict]) -> None:

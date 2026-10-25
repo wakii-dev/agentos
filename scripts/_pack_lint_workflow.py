@@ -272,7 +272,8 @@ def _ticket_triggers(workflow: dict, where: str) -> list[Finding]:
 
 def check_approvals(definition: dict, ctx, where: str) -> list[Finding]:
     """(3, R-9) every call the CATALOG marks as an L3/L4 write (``dwf_catalog.gated_writes``,
-    the rule of ``check_approvals``) has an ``approval`` step as an ancestor
+    the rule of ``check_approvals``; an external-zone write is floored at L3 by
+    ``dwf_catalog.gate_level``) has an ``approval`` step as an ancestor
     (``mcp_policy.assert_approval_ancestor``, the seed gate's own check)."""
     levels: dict[str, str] = {}
     unknown: list[Finding] = []
@@ -284,7 +285,7 @@ def check_approvals(definition: dict, ctx, where: str) -> list[Finding]:
                                    f"{server}.{tool} is not in the MCP catalog — its "
                                    "approval level is unknown (add it to dwf_catalog)"))
         elif ctx.catalog.gated_writes({server: [tool]}):
-            levels[str(step.get("id"))] = ctx.catalog_tool(server, tool)[1]
+            levels[str(step.get("id"))] = ctx.catalog.gate_level(server, tool)
     out = unknown
     for step_id, level in levels.items():
         try:

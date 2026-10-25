@@ -37,12 +37,23 @@ export interface McpCredential {
   updated_at: string;
   revoked_at: string | null;
   revoked_by: string | null;
+  /** `pat` = mã cá nhân dán tay; `vendor_oauth` = kết nối hãng ngoài (xem `vendorOAuthApi`). */
+  credential_kind?: "pat" | "vendor_oauth";
+  account_kind?: string | null;
+  account_ref?: string;
+}
+
+/** Mã truy cập cá nhân (không phải kết nối hãng ngoài — khối riêng trên cùng trang). */
+export function isPat(c: Pick<McpCredential, "credential_kind">): boolean {
+  return (c.credential_kind ?? "pat") === "pat";
 }
 
 export interface OwnerSecretServer {
   server_key: string;
   display_name: string;
   enabled: boolean;
+  /** `external` = hãng ngoài: kết nối bằng "Kết nối" (OAuth), không dán mã. */
+  zone?: "internal" | "external";
 }
 
 export interface MyCredentials {

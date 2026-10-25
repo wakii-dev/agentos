@@ -283,15 +283,17 @@ TOOL_ERROR_REASONS: dict[str, str] = {
 }
 
 
-def _tool_error_meta(result: dict[str, Any]) -> tuple[str, bool]:
-    """``(reason, retryable)`` from ``_meta[ERROR_META_KEY]``. ``retryable`` is honoured
-    only when it is literally ``true`` — a missing or garbled verdict never retries."""
+def _tool_error_meta(result: dict[str, Any]) -> tuple[str, bool, str]:
+    """``(reason, retryable, code)`` from ``_meta[ERROR_META_KEY]``. ``retryable`` is
+    honoured only when it is literally ``true`` — a missing or garbled verdict never
+    retries. ``code`` is the contract code itself (``""`` when absent): a WRITE answered
+    ``conflict`` means "outcome unknown" to the external zone (T-10)."""
     meta = result.get("_meta")
     err = meta.get(ERROR_META_KEY) if isinstance(meta, dict) else None
     if not isinstance(err, dict):
-        return "http", False
-    reason = TOOL_ERROR_REASONS.get(str(err.get("code") or ""), "http")
-    return reason, err.get("retryable") is True
+        return "http", False, ""
+    code = str(err.get("code") or "")
+    return TOOL_ERROR_REASONS.get(code, "http"), err.get("retryable") is True, code
 
 
 def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
@@ -306,9 +308,9 @@ def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
              if isinstance(c, dict) and c.get("type") == "text"]
     if result.get("isError"):
         detail = (texts[0] if texts else "")[:300]
-        reason, retryable = _tool_error_meta(result)
+        reason, retryable, code = _tool_error_meta(result)
         raise McpCallError(f"{qualified} báo lỗi: {detail}", reason=reason,
-                           retryable=retryable)
+                           retryable=retryable, code=code)
     structured = result.get("structuredContent")
     if isinstance(structured, dict):
         return structured

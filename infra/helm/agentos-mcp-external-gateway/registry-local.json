@@ -1,0 +1,60 @@
+{
+  "_comment": "kind (environment ci) rows of mcp_endpoints for the external zone — DATA, the input of scripts/render_external_gateway_values.py. Every base_url is the in-zone vendor mock (no real vendor is called from kind); allowed_hosts are the vendor hosts each profile names for ci (profile_host_gaps must be empty). values-local.yaml is pinned to the render of these rows by services/tests/test_mcp_external_chart.py. acme-social is the SYNTHETIC vendor (R-13): every URL of its profile is the in-zone mock (its OAuth too — the T-10 'Kết nối' E2E); its one allowed host api.acme-social.test is the reserved .test name the registry requires (≥1 per external row) and never resolves, so the proxy can reach nothing through it.",
+  "environment": "ci",
+  "rows": {
+    "meta-pages": {
+      "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-pages",
+      "allowed_hosts": [
+        "graph.facebook.com",
+        "www.facebook.com"
+      ]
+    },
+    "meta-instagram": {
+      "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-instagram",
+      "allowed_hosts": [
+        "graph.facebook.com",
+        "www.facebook.com"
+      ]
+    },
+    "meta-whatsapp": {
+      "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-whatsapp",
+      "allowed_hosts": [
+        "graph.facebook.com"
+      ]
+    },
+    "tiktok-shop": {
+      "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-shop",
+      "allowed_hosts": [
+        "open-api.tiktokglobalshop.com",
+        "auth.tiktok-shops.com",
+        "services.tiktokshop.com"
+      ]
+    },
+    "tiktok-ads": {
+      "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-ads",
+      "allowed_hosts": [
+        "business-api.tiktok.com"
+      ]
+    },
+    "zalo-oa": {
+      "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/zalo-oa",
+      "allowed_hosts": [
+        "openapi.zalo.me"
+      ]
+    },
+    "acme-social": {
+      "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/acme-social",
+      "allowed_hosts": [
+        "api.acme-social.test"
+      ]
+    }
+  },
+  "common": {
+    "zone": "external",
+    "auth_method": "client_credentials",
+    "credential_headers": [
+      "X-Vendor-Token",
+      "X-Vendor-Account"
+    ]
+  }
+}

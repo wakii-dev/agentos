@@ -1,0 +1,64 @@
+{{- /*
+ServiceAccounts: one per role, NO API token mounted (T-2 AD-T2-2: the node-local k8s API is
+reachable on kind, so no pod in this zone may carry a token). No Role/RoleBinding anywhere.
+*/ -}}
+{{- range list "agentos-mcp-ext-gateway" (include "ext.adapter" .) (include "ext.proxy" .) (include "ext.mock" .) }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ . }}
+  namespace: agentos-external
+  labels:
+    app.kubernetes.io/part-of: agentos-mcp-external-gateway
+automountServiceAccountToken: false
+---
+{{- end }}
+{{- /*
+The gateway → adapter bearer. The adapter's SDK refuses a request without one; the real
+authorisation of that hop is the NetworkPolicy (adapter ingress = gateway pods only). Kept
+across upgrades (lookup), generated once, never in values, never printed.
+*/}}
+{{- $name := "agentos-mcp-ext-adapter-key" }}
+{{- $existing := lookup "v1" "Secret" (include "ext.ns" .) $name }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "ext.ns" . }}
+  labels:
+    {{- include "ext.labels" . | nindent 4 }}
+type: Opaque
+data:
+  {{- if and $existing $existing.data (index $existing.data "key") }}
+  key: {{ index $existing.data "key" }}
+  {{- else }}
+  key: {{ randAlphaNum 48 | b64enc }}
+  {{- end }}
+{{- with .Values.adapter.appCredentials.sampleValues }}
+---
+# kind/ci placeholders only (guard: environment=ci + SAMPLE- values). Real app secrets are
+# a GitOps Secret named by adapter.appCredentials.existingSecret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: agentos-mcp-ext-app-credentials
+  namespace: agentos-external
+  labels:
+    app.kubernetes.io/part-of: agentos-mcp-external-gateway
+type: Opaque
+stringData:
+  {{- range $k, $v := . }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+{{- end }}
+---
+# The IdP's public signing keys for jwtAuth (no IdP egress from this zone, R-3).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentos-mcp-ext-gateway-jwks
+  namespace: {{ include "ext.ns" . }}
+  labels:
+    {{- include "ext.labels" . | nindent 4 }}
+data:
+  jwks.json: {{ .Values.gatewayJwks | quote }}

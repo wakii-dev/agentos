@@ -25,12 +25,13 @@ Everything else — registry resolution, policy intersection, schema validation 
 ways, credential resolution, metrics — is shared, so the two paths cannot diverge
 on governance. Only :func:`_dial` differs.
 
-Consequence worth stating plainly: ``services/runtime/**`` does NOT import the
-``mcp`` SDK. It cannot — ``mcp 2.3.0`` requires ``sse-starlette>=3.0`` →
-``starlette>=0.49``, while the API image pins ``starlette<0.39`` for
-``fastapi 0.115.2``. The SDK therefore lives only in the mock's own container
-(``tools/mcp_mock/requirements.txt``), the same way ``tools/llm_sim`` keeps its
-own dependency closure out of the services image.
+``services/runtime/**`` does NOT import the ``mcp`` SDK (its starlette pin clashes with
+the API image's fastapi); the SDK lives only in the mock's/connectors' own containers.
+
+ZONES (spec mcp-external-gateway R-8): a ``zone='external'`` server (vendor SaaS) is
+dialled on the EXTERNAL gateway with the vendor identity, every write first passes the
+egress guard, and its output is labelled ``external_untrusted`` — all in
+:mod:`.mcp_external_call`, so the internal path is unchanged.
 
 EGRESS ALLOW-LIST BY CONSTRUCTION
 =================================
@@ -99,9 +100,10 @@ class McpCallError(Exception):
     failure without that verdict is never repeated by :func:`_dial`.
     """
 
-    def __init__(self, message: str, *, reason: str = "http", retryable: bool = False) -> None:
-        self.reason = reason
-        self.retryable = retryable
+    def __init__(self, message: str, *, reason: str = "http", retryable: bool = False,
+                 code: str = "") -> None:
+        self.reason, self.retryable = reason, retryable
+        self.code = code  #: the tool contract's error code, when the server sent one
         super().__init__(message)
 
 
@@ -116,12 +118,8 @@ class CallIdentity:
     ``kind='owner'`` — ``skill_owner_secret`` (``mcp_credentials_call``): the owner's
     credential bound to THIS skill usage, in ``headers``; ``sub`` = acting_as.
 
-    ``token`` is a LIVE credential and is excluded from ``repr`` on purpose: this
-    object is attached to the returned :class:`McpCallOutcome`, so a dataclass repr
-    carrying the bearer is one ``logger.debug("%r", outcome)`` (or one exception that
-    formats its arguments) away from writing a usable company-system credential into
-    the logs. ``field(repr=False)`` makes that impossible rather than relying on
-    every future caller remembering.
+    ``token`` / ``headers`` are LIVE credentials, excluded from ``repr`` on purpose (this
+    object rides on the returned :class:`McpCallOutcome`; one ``%r`` must never log one).
     """
 
     kind: str
@@ -143,16 +141,13 @@ class McpCallOutcome:
     policy: McpToolPolicy
     #: The identity the call was made as (``None`` only on paths that never dialled).
     identity: CallIdentity | None = None
+    #: Egress-guard audit fields of an external write (content hash, approver, classes).
+    egress: dict[str, Any] = field(default_factory=dict)
 
 
 def tool_url(base_url: str, tool_name: str) -> str:
-    """``{base_url}/tools/{tool}`` with exactly one separating slash.
-
-    ``tool_name`` is NOT url-quoted on purpose: it has already been matched
-    against a row in ``mcp_server_tools``, so it is a known identifier rather
-    than free input, and quoting here would silently rewrite a name the registry
-    accepted into one the server never published.
-    """
+    """``{base_url}/tools/{tool}`` with exactly one slash. ``tool_name`` is NOT quoted:
+    it already matched a ``mcp_server_tools`` row (a known identifier, not free input)."""
     return f"{base_url.rstrip('/')}/tools/{tool_name}"
 
 
@@ -165,11 +160,8 @@ def _host_of(url: str) -> str:
 
 
 def _validate(payload: Any, schema: dict, *, what: str) -> None:
-    """Validate against a stored JSON Schema. MCP SDK v2 dropped automatic
-    jsonschema validation (Context7-verified 2026-10-16), so this is OUR gate on
-    both directions, not a convenience. An empty schema validates everything —
-    that is a deliberate "not declared" rather than a silent pass, and the seed
-    loader refuses to install a tool without schemas."""
+    """Validate against a stored JSON Schema — OUR gate on both directions (MCP SDK v2
+    dropped automatic validation). The seed loader refuses a tool without schemas."""
     import jsonschema
 
     try:
@@ -191,28 +183,25 @@ async def _resolve_token(
     worker_id: str | None, conn: Any = None, principal_sub: str | None = None,
     usage: dict[str, Any] | None = None,
 ) -> CallIdentity:
-    """The credential to present, per the server's ``token_strategy``.
+    """The credential to present: the server's zone first, then its ``token_strategy``.
 
-    ``user`` (the DEFAULT — ``mcp_servers.token_strategy`` defaults to ``'user'`` in
-    the schema and the seed loader) — the requesting person's own access token is
-    forwarded, so Inside/SSC applies ITS authorisation to the real human instead of
-    to a platform identity. This is the behaviour fact-fix #27 / R-8b assumes and it
-    remains **unverified** until the company SSO metadata lands (OQ-8): the mock
-    asserts it receives a user bearer, which proves OUR side of the contract and
-    nothing about theirs.
-
-    ``client_credentials`` — a LICENSED exception (v3-teach-byot O-6). Before the
-    secret is read, :func:`service_grants.assert_service_identity_allowed` must find a
-    live grant for this (tenant, worker, server, tool); a ``write`` tool is refused
-    outright, with no row able to permit it. Only then is the service secret read
-    through the canonical vault door (:mod:`services.runtime.api_credentials`), never
-    a second secret store.
+    ``user`` (the DEFAULT) — the requesting person's own access token is forwarded, so
+    Inside/SSC applies ITS authorisation to the real human (fact-fix #27 / R-8b,
+    **unverified** until the company SSO metadata lands, OQ-8).
+    ``client_credentials`` — a LICENSED exception (v3-teach-byot O-6): a live
+    ``service_grants`` row for (tenant, worker, server, tool) first, a ``write`` refused
+    outright, then the secret through the one vault door (``api_credentials``).
+    ``skill_owner_secret`` — the owner credential bound to this skill usage.
 
     Fail-closed everywhere: a missing credential, a missing licence or a missing DB
     connection raises rather than calling anonymously or falling back to the person's
     token — an unauthenticated (or wrongly-attributed) call to a system of record may
     well succeed and do the wrong thing.
     """
+    if policy.zone == "external":  # vendor identity (R-5): never the person's own token
+        from .mcp_external_call import vendor_identity
+        return await vendor_identity(policy, vault=vault, worker_id=worker_id, conn=conn,
+                                     usage=usage or {})
     if policy.token_strategy == "user":
         if not principal_token:
             raise McpCallError(
@@ -264,13 +253,8 @@ async def _resolve_token(
 
 
 def _map_fetch_error(exc: Exception) -> McpCallError:
-    """Translate a gateway ``ApiFetchError`` into our bounded vocabulary.
-
-    Timeout is detected by the CAUSE's TYPE (``httpx.TimeoutException``), not by
-    matching message text: the gateway folds every transport fault into
-    ``reason='error'``, and a retry policy that cannot tell "upstream was slow"
-    from "upstream refused" would retry the wrong failures.
-    """
+    """Translate a gateway ``ApiFetchError`` into our bounded vocabulary. Timeout is
+    detected by the CAUSE's TYPE (``httpx.TimeoutException``), never message text."""
     import httpx
 
     reason = getattr(exc, "reason", "error")
@@ -350,6 +334,10 @@ async def _dial(
     configuration error (``reason="policy"``), never a fall back to ``base_url``."""
     from services.api.config_integrations import get_mcp_gateway_url, get_mcp_transport
 
+    if policy.zone == "external":  # the external gateway only — never base_url, never internal
+        from .mcp_external_call import dial_external
+        return await dial_external(policy, arguments, token=token,
+                                   idempotency_key=idempotency_key, extra_headers=extra_headers)
     try:
         transport = get_mcp_transport()
     except ValueError as exc:
@@ -405,6 +393,7 @@ async def call_tool(
     run_id: str | None = None,
     usage_id: str | None = None,
     workflow_id: str | None = None,
+    egress: Any = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output.
 
@@ -415,6 +404,8 @@ async def call_tool(
 
     ``run_id`` / ``usage_id`` (step id) / ``workflow_id`` name the SKILL USAGE whose
     owner credential a ``skill_owner_secret`` server needs (ignored otherwise).
+    ``egress`` (``mcp_external_call.EgressContext``) is what the egress guard needs for a
+    WRITE to the external zone; absent there ⇒ refused before any byte leaves (R-6).
 
     Ordering is the contract (ADR-0053): policy BEFORE schema BEFORE credential
     BEFORE network. A refusal therefore never performs a side effect, and a
@@ -452,6 +443,11 @@ async def call_tool(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, principal_sub=principal_sub,
             usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id})
+        guarded: dict[str, Any] = {}
+        if policy.zone == "external":  # R-6: data class + redactor + guard + approval hash
+            from .mcp_external_call import guard_write
+            guarded = guard_write(conn, policy, arguments, egress=egress,
+                                  requester=principal_sub)
         try:
             output, status = await _dial(
                 policy, arguments, token=identity.token, idempotency_key=idempotency_key,
@@ -464,6 +460,9 @@ async def call_tool(
             raise masked from None
         if policy.output_schema:
             _validate(output, policy.output_schema, what="Kết quả trả về")
+        if policy.zone == "external":  # R-7: what a vendor returns is data, never instruction
+            from .mcp_provenance import wrap_output
+            output = wrap_output(policy.server_key, output)
     except McpCallError as exc:
         MCP_CALLS_BY_STRATEGY.labels(policy.server_key, policy.token_strategy,
                                      exc.reason).inc()
@@ -482,7 +481,7 @@ async def call_tool(
     MCP_CALLS_BY_STRATEGY.labels(policy.server_key, policy.token_strategy, "ok").inc()
     return McpCallOutcome(
         output=output, status_code=status, latency_ms=int(elapsed * 1000),
-        policy=policy, identity=identity)
+        policy=policy, identity=identity, egress=guarded)
 
 
 __all__ = [

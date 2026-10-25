@@ -71,7 +71,22 @@ CLASS_CATEGORY: dict[str, str] = {
     "accounting_voucher": BUSINESS,
     "internal_account": BUSINESS,
     "ticket_metadata": BUSINESS,
+    # spec mcp-external-gateway (egress policy): business data that may never leave the
+    # company / business content reviewed as publishable (promotions, list prices, ads)
+    "internal_only": BUSINESS,
+    "marketing_public": BUSINESS,
 }
+
+# ── Egress tier (spec mcp-external-gateway R-6) ──────────────────────────────
+# Orthogonal to the category: may data of this class leave for the Internet at all?
+INTERNAL_ONLY = "internal_only"
+EXTERNAL_PUBLIC = "external_public"
+EGRESS_TIERS: tuple[str, ...] = (INTERNAL_ONLY, EXTERNAL_PUBLIC)
+
+#: The ONLY classes reviewed as publishable outside the company. Every other class —
+#: known or unknown, business included (funds, receivables, GL) — is ``internal_only``
+#: (fail-closed: a new class can never silently become publishable).
+EXTERNAL_PUBLIC_CLASSES: frozenset[str] = frozenset({"marketing_public"})
 
 
 def _clean(classes: Iterable[object] | None) -> list[str]:
@@ -102,6 +117,17 @@ def personal_classes(classes: Iterable[object] | None) -> list[str]:
     return sorted(c for c in _clean(classes) if category_of_class(c) in PERSONAL_CATEGORIES)
 
 
+def egress_tier_of_class(name: str) -> str:
+    """``external_public`` only for a reviewed publishable class; else ``internal_only``."""
+    clean = str(name or "").strip().lower()
+    return EXTERNAL_PUBLIC if clean in EXTERNAL_PUBLIC_CLASSES else INTERNAL_ONLY
+
+
+def internal_only_classes(classes: Iterable[object] | None) -> list[str]:
+    """The declared classes that must never leave for the Internet (sorted)."""
+    return sorted(c for c in _clean(classes) if egress_tier_of_class(c) == INTERNAL_ONLY)
+
+
 def merge_classes(*sources: Iterable[object] | None) -> list[str]:
     """Union of several declarations (workflow row + definition), cleaned, sorted."""
     merged: list[str] = []
@@ -110,6 +136,7 @@ def merge_classes(*sources: Iterable[object] | None) -> list[str]:
     return sorted(set(merged))
 
 
-__all__ = ["BUSINESS", "CATEGORIES", "CLASS_CATEGORY", "PERSONAL", "PERSONAL_CATEGORIES",
-           "SENSITIVE", "UNCLASSIFIED", "category_of", "category_of_class", "merge_classes",
-           "personal_classes"]
+__all__ = ["BUSINESS", "CATEGORIES", "CLASS_CATEGORY", "EGRESS_TIERS", "EXTERNAL_PUBLIC",
+           "EXTERNAL_PUBLIC_CLASSES", "INTERNAL_ONLY", "PERSONAL", "PERSONAL_CATEGORIES",
+           "SENSITIVE", "UNCLASSIFIED", "category_of", "category_of_class",
+           "egress_tier_of_class", "internal_only_classes", "merge_classes", "personal_classes"]

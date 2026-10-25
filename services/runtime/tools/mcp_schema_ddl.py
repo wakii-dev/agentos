@@ -99,6 +99,12 @@ LABEL_SOURCES: tuple[str, ...] = ("seed", "annotation", "default", "admin")
 #: "why was THIS person asked?" (§2.7).
 MANAGER_SOURCES: tuple[str, ...] = ("keycloak", "hrm", "user_override")
 
+#: Which gateway a server is reached through (spec mcp-external-gateway R-8): ``internal``
+#: = ``agentos-mcp-gateway`` (company systems); ``external`` = ``agentos-mcp-external-
+#: gateway`` (vendor SaaS, ns ``agentos-external``). Set by deploy/catalog sync, never by
+#: the Portal. Shared with ``mcp_endpoints.zone`` (one vocabulary).
+ZONES: tuple[str, ...] = ("internal", "external")
+
 
 def _in_list(values: tuple[str, ...]) -> str:
     """SQL value list. Values are code-controlled identifiers from this module —
@@ -286,6 +292,12 @@ def statements() -> tuple[str, ...]:
         ALTER TABLE {TABLE_SERVERS}
             ADD COLUMN IF NOT EXISTS credential_headers JSONB NOT NULL DEFAULT '{{}}'::jsonb
         """,
+        # ── mcp-external-gateway T-4: which gateway serves the server ────────
+        f"""
+        ALTER TABLE {TABLE_SERVERS}
+            ADD COLUMN IF NOT EXISTS zone TEXT NOT NULL DEFAULT 'internal'
+                {_chk(TABLE_SERVERS, 'zone', ZONES)}
+        """,
     )
 
 
@@ -312,6 +324,7 @@ __all__ = [
     "TABLE_SERVER_TOOLS",
     "TOKEN_STRATEGIES",
     "TOOL_EFFECTS",
+    "ZONES",
     "apply_to",
     "statements",
 ]

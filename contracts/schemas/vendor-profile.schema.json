@@ -1,0 +1,910 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos/contracts/vendor-profile.schema.json",
+  "title": "VendorProfile",
+  "description": "One vendor plugged into the external MCP gateway as DATA (spec mcp-external-gateway R-13). Stored platform-level in vendor_profiles.profile (services/runtime/tools/vendor_profiles.py validates against this file, then applies the semantic rules the schema cannot express: every *_by_env URL passes the R-12 URL guard, app_ref_by_env.<env> names exactly that environment's app in vault scope mcp-ext, path templates carry no host or '..', egress_classes respect the data-class egress policy, no secret-shaped value). No secret ever lives here — app id/secret are vault references, tokens live in mcp_credentials.",
+  "type": "object",
+  "required": [
+    "server_key",
+    "kind",
+    "auth",
+    "account_kinds"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "server_key": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+      "description": "Lowercase kebab-case, no '_' (the gateway's target prefix separator). Same key as mcp_servers / mcp_endpoints / the catalog fixture."
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Label of the 'Kết nối' button in the Portal."
+    },
+    "kind": {
+      "$ref": "#/$defs/VendorProfileKind"
+    },
+    "api_version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$",
+      "description": "Value of the {api_version} placeholder in tool paths."
+    },
+    "auth": {
+      "$ref": "#/$defs/VendorProfileAuth"
+    },
+    "account_kinds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/VendorProfileAccountKind"
+      }
+    },
+    "rate_limit": {
+      "$ref": "#/$defs/VendorProfileRateLimit"
+    },
+    "mcp_url_by_env": {
+      "$ref": "#/$defs/VendorProfileUrlByEnv",
+      "description": "vendor_mcp only: the vendor's MCP endpoint per environment (relay mode)."
+    },
+    "tools": {
+      "type": "object",
+      "description": "vendor_rest only: tool name -> HTTP mapping.",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/VendorProfileTool"
+      }
+    },
+    "synthetic": {
+      "type": "boolean",
+      "description": "A fictitious vendor used only by tests/E2E (R-13 proof)."
+    },
+    "base_url_by_env": {
+      "$ref": "#/$defs/VendorProfileUrlByEnv",
+      "description": "vendor_rest: API base per environment; its host must be in that environment's mcp_endpoints.allowed_hosts (vendor_profiles.profile_host_gaps)."
+    },
+    "vars": {
+      "type": "object",
+      "description": "Values of path/query placeholders that are constant per vendor (e.g. api_version).",
+      "propertyNames": {
+        "pattern": "^[a-z_][a-z0-9_]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]{1,64}$"
+      }
+    },
+    "timeout_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120
+    },
+    "errors": {
+      "$ref": "#/$defs/VendorProfileErrors"
+    }
+  },
+  "$defs": {
+    "VendorProfileKind": {
+      "type": "string",
+      "enum": [
+        "vendor_rest",
+        "vendor_mcp"
+      ]
+    },
+    "VendorProfileEnvironment": {
+      "type": "string",
+      "enum": [
+        "ci",
+        "uat",
+        "prod"
+      ]
+    },
+    "VendorProfileAccountKind": {
+      "type": "string",
+      "enum": [
+        "page",
+        "ig_account",
+        "waba_phone",
+        "oa",
+        "shop",
+        "ad_account"
+      ]
+    },
+    "VendorProfileUrlByEnv": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "ci": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "uat": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "prod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "VendorProfileAppRefByEnv": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "vault:mcp-ext/<server_key>/app/<env> — one app per environment; ci/uat may never reference the prod app (R-11).",
+      "properties": {
+        "ci": {
+          "type": "string",
+          "pattern": "^vault:mcp-ext/[a-z0-9-]+/app/ci$"
+        },
+        "uat": {
+          "type": "string",
+          "pattern": "^vault:mcp-ext/[a-z0-9-]+/app/uat$"
+        },
+        "prod": {
+          "type": "string",
+          "pattern": "^vault:mcp-ext/[a-z0-9-]+/app/prod$"
+        }
+      }
+    },
+    "VendorProfileAuth": {
+      "type": "object",
+      "required": [
+        "scheme",
+        "app_ref_by_env"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "scheme": {
+          "$ref": "#/$defs/VendorProfileAuthScheme"
+        },
+        "oauth": {
+          "$ref": "#/$defs/VendorProfileOauth"
+        },
+        "app_ref_by_env": {
+          "$ref": "#/$defs/VendorProfileAppRefByEnv"
+        },
+        "token_header": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Header (named in mcp_servers.credential_headers) on which the hub hands the adapter the vendor token."
+        },
+        "account_header": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Header carrying the connected account_ref."
+        },
+        "header_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "static_header / hmac_sha256_signed: the vendor's own header or parameter that carries the token."
+        },
+        "signing": {
+          "$ref": "#/$defs/VendorProfileSigning"
+        },
+        "token_placement": {
+          "$ref": "#/$defs/VendorProfileTokenPlacement"
+        }
+      }
+    },
+    "VendorProfileOauth": {
+      "type": "object",
+      "required": [
+        "authorize_url_by_env",
+        "token_url_by_env",
+        "scopes",
+        "refresh"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "authorize_url_by_env": {
+          "$ref": "#/$defs/VendorProfileUrlByEnv"
+        },
+        "token_url_by_env": {
+          "$ref": "#/$defs/VendorProfileUrlByEnv"
+        },
+        "pkce": {
+          "type": "boolean",
+          "default": true
+        },
+        "scopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]{1,128}$"
+          }
+        },
+        "refresh": {
+          "$ref": "#/$defs/VendorProfileRefresh"
+        },
+        "token_ttl_hint_s": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31536000,
+          "description": "Seconds; 0 = the vendor issues non-expiring tokens."
+        },
+        "scope_separator": {
+          "type": "string",
+          "enum": [
+            "space",
+            "comma"
+          ],
+          "default": "space",
+          "description": "How the scopes are joined into the authorize URL's scope parameter."
+        },
+        "authorize_params": {
+          "$ref": "#/$defs/VendorProfileTemplate",
+          "description": "Query parameters of the authorize URL. Refs: $.client_id, $.redirect_uri, $.state, $.scope, $.code_challenge, $.code_challenge_method. Absent = standard OAuth 2.0 (RFC 6749 + RFC 7636)."
+        },
+        "callback_params": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "description": "Extra query parameters the vendor adds to the redirect (e.g. an account id); exposed to templates as $.callback.<name>."
+        },
+        "exchange": {
+          "$ref": "#/$defs/VendorProfileOauthRequest",
+          "description": "Authorization code → token. Absent = standard form POST to token_url."
+        },
+        "upgrade": {
+          "$ref": "#/$defs/VendorProfileOauthRequest",
+          "description": "Optional second step on the exchanged token (e.g. short → long-lived)."
+        },
+        "refresh_request": {
+          "$ref": "#/$defs/VendorProfileOauthRequest",
+          "description": "Refresh token → new token pair. Absent = standard form POST to token_url (when refresh ≠ none)."
+        },
+        "revoke": {
+          "$ref": "#/$defs/VendorProfileOauthRequest",
+          "description": "Optional vendor-side revocation of a token on disconnect."
+        },
+        "accounts": {
+          "$ref": "#/$defs/VendorProfileOauthAccounts"
+        }
+      }
+    },
+    "VendorProfileRateLimit": {
+      "type": "object",
+      "required": [
+        "requests_per_s",
+        "burst"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "requests_per_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "burst": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "retry_after_header": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$"
+        },
+        "quota_error_codes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "max_retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "max_wait_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 300
+        },
+        "classes": {
+          "type": "object",
+          "description": "Extra token bucket per tool class (read = catalog readOnly, write = the rest); scope server = one per profile, account = one per vendor account (account header).",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "read": {
+              "$ref": "#/$defs/VendorProfileClassBucket"
+            },
+            "write": {
+              "$ref": "#/$defs/VendorProfileClassBucket"
+            }
+          }
+        },
+        "per_recipient": {
+          "$ref": "#/$defs/VendorProfilePerRecipient"
+        },
+        "usage_headers": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/VendorProfileUsageHeader"
+          },
+          "description": "Vendor usage headers read as retry/backoff hints for READS only (writes are never delayed into a retry or repeated)."
+        },
+        "quotas": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/VendorProfileQuota"
+          },
+          "description": "Platform-side request budgets per tenant or per account over a sliding window; over budget = upstream_rate_limited before any request."
+        }
+      }
+    },
+    "VendorProfileTool": {
+      "type": "object",
+      "required": [
+        "method",
+        "path",
+        "audience"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/VendorProfileHttpMethod"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_.{}/-]{0,300}$",
+          "description": "Path template; {name} placeholders only; no host, query or '..'."
+        },
+        "query": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "body": {
+          "type": "object"
+        },
+        "returns": {
+          "type": "object"
+        },
+        "audience": {
+          "$ref": "#/$defs/VendorProfileAudience"
+        },
+        "egress_classes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "description": "Data classes allowed out; default []. A write with audience public/direct must declare ≥1."
+        },
+        "idempotency": {
+          "$ref": "#/$defs/VendorProfileIdempotency",
+          "description": "Default none; a tool with audience public/direct or method PUT/PATCH/DELETE must say required (read/write itself comes from the catalog readOnlyHint; conformance --strict covers the rest)."
+        },
+        "idempotency_header": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$"
+        },
+        "untrusted_content": {
+          "type": "boolean",
+          "description": "Output carries user-generated vendor content ⇒ provenance external_untrusted (R-7)."
+        },
+        "requires_consent": {
+          "type": "boolean"
+        }
+      }
+    },
+    "VendorProfileAuthScheme": {
+      "type": "string",
+      "enum": [
+        "oauth2_bearer",
+        "oauth2_query_token",
+        "hmac_sha256_signed",
+        "static_header"
+      ]
+    },
+    "VendorProfileRefresh": {
+      "type": "string",
+      "enum": [
+        "rotating",
+        "reusable",
+        "none"
+      ]
+    },
+    "VendorProfileHttpMethod": {
+      "type": "string",
+      "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ]
+    },
+    "VendorProfileAudience": {
+      "type": "string",
+      "enum": [
+        "public",
+        "direct",
+        "none"
+      ]
+    },
+    "VendorProfileIdempotency": {
+      "type": "string",
+      "enum": [
+        "required",
+        "none"
+      ]
+    },
+    "VendorProfileErrors": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the adapter reads a vendor error body and maps vendor codes to its closed reason set.",
+      "properties": {
+        "code_path": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z0-9_]+)+$"
+        },
+        "map": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,40}$"
+          }
+        },
+        "success_codes": {
+          "type": "array",
+          "items": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        }
+      }
+    },
+    "VendorProfileSigning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm"
+      ],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "enum": [
+            "hmac_sha256_hex"
+          ]
+        },
+        "sign_param": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "app_key_param": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "timestamp_param": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "exclude_params": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "string_to_sign": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "path",
+              "sorted_params",
+              "body"
+            ]
+          }
+        },
+        "wrap_with_secret": {
+          "type": "boolean"
+        }
+      }
+    },
+    "VendorProfileTokenPlacement": {
+      "type": "object",
+      "required": [
+        "in",
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "Where the adapter puts the vendor token on each request (T-5 IR-2, T-1: four styles).",
+      "properties": {
+        "in": {
+          "type": "string",
+          "enum": [
+            "header",
+            "query"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "prefix": {
+          "type": "string",
+          "maxLength": 32
+        }
+      }
+    },
+    "VendorProfileTemplate": {
+      "type": "object",
+      "maxProperties": 32,
+      "description": "Mapping template (vr_mapping language: \"$.ref\", {\"$const\": v}, {\"$json\": …}, nested objects).",
+      "additionalProperties": true
+    },
+    "VendorProfileOauthRequest": {
+      "type": "object",
+      "required": [
+        "method"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "url_from": {
+          "type": "string",
+          "enum": [
+            "token_url",
+            "base_url"
+          ],
+          "default": "token_url",
+          "description": "Host of the request: the environment's token_url_by_env or base_url_by_env (no other URL)."
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(/[A-Za-z0-9_~{}-][A-Za-z0-9_.~{}-]*)+/?$",
+          "description": "Replaces the token URL path / is appended to the base URL. No '..'."
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST",
+            "DELETE"
+          ]
+        },
+        "encoding": {
+          "type": "string",
+          "enum": [
+            "query",
+            "form",
+            "json"
+          ],
+          "description": "Where params go. Default: query for GET/DELETE, form for POST."
+        },
+        "params": {
+          "$ref": "#/$defs/VendorProfileTemplate"
+        },
+        "headers": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+          }
+        },
+        "returns": {
+          "$ref": "#/$defs/VendorProfileOauthReturns"
+        },
+        "error_code_path": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        },
+        "success_codes": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        }
+      }
+    },
+    "VendorProfileOauthReturns": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where each token field sits in the vendor answer. *_expires_at = epoch seconds; *_expires_in = seconds from now.",
+      "properties": {
+        "access_token": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        },
+        "refresh_token": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        },
+        "expires_in": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        },
+        "expires_at": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        },
+        "refresh_expires_in": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        },
+        "refresh_expires_at": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        },
+        "account_ref": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        },
+        "display_name": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+        }
+      }
+    },
+    "VendorProfileOauthAccounts": {
+      "type": "object",
+      "required": [
+        "from",
+        "list",
+        "map"
+      ],
+      "additionalProperties": false,
+      "description": "How one OAuth grant becomes one connection per vendor account (page, shop, OA…).",
+      "properties": {
+        "from": {
+          "type": "string",
+          "enum": [
+            "request",
+            "token_answer",
+            "callback"
+          ]
+        },
+        "request": {
+          "type": "object",
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false,
+          "description": "GET on base_url with the granted token placed + signed like a tool call.",
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^(/[A-Za-z0-9_~{}-][A-Za-z0-9_.~{}-]*)+/?$"
+            },
+            "query": {
+              "$ref": "#/$defs/VendorProfileTemplate"
+            }
+          }
+        },
+        "list": {
+          "type": "string",
+          "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$",
+          "description": "A list (or one object) of accounts."
+        },
+        "map": {
+          "type": "object",
+          "required": [
+            "account_ref"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "account_ref": {
+              "type": "string",
+              "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+            },
+            "display_name": {
+              "type": "string",
+              "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+            },
+            "access_token": {
+              "type": "string",
+              "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$"
+            }
+          }
+        },
+        "account_kind": {
+          "$ref": "#/$defs/VendorProfileAccountKind"
+        }
+      }
+    },
+    "VendorProfileClassBucket": {
+      "type": "object",
+      "required": [
+        "requests_per_s",
+        "burst"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "requests_per_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "burst": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "scope": {
+          "$ref": "#/$defs/VendorProfileLimitScope"
+        }
+      }
+    },
+    "VendorProfileLimitScope": {
+      "type": "string",
+      "enum": [
+        "server",
+        "account"
+      ]
+    },
+    "VendorProfilePerRecipient": {
+      "type": "object",
+      "required": [
+        "tools",
+        "arg",
+        "min_interval_s"
+      ],
+      "additionalProperties": false,
+      "description": "At least min_interval_s between two calls of these tools to the same recipient (value of argument arg) of one account.",
+      "properties": {
+        "tools": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          }
+        },
+        "arg": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "min_interval_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 3600
+        }
+      }
+    },
+    "VendorProfileUsageHeader": {
+      "type": "object",
+      "required": [
+        "header",
+        "wait_field",
+        "wait_unit"
+      ],
+      "additionalProperties": false,
+      "description": "A response header holding JSON; every numeric wait_field anywhere in it is a time to regain access.",
+      "properties": {
+        "header": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$"
+        },
+        "wait_field": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+        },
+        "wait_unit": {
+          "$ref": "#/$defs/VendorProfileWaitUnit"
+        }
+      }
+    },
+    "VendorProfileWaitUnit": {
+      "type": "string",
+      "enum": [
+        "s",
+        "min"
+      ]
+    },
+    "VendorProfileQuota": {
+      "type": "object",
+      "required": [
+        "name",
+        "scope",
+        "class",
+        "limit",
+        "window_s"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "scope": {
+          "$ref": "#/$defs/VendorProfileQuotaScope"
+        },
+        "class": {
+          "$ref": "#/$defs/VendorProfileQuotaClass"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000000
+        },
+        "window_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2592000
+        }
+      }
+    },
+    "VendorProfileQuotaScope": {
+      "type": "string",
+      "enum": [
+        "tenant",
+        "account"
+      ]
+    },
+    "VendorProfileQuotaClass": {
+      "type": "string",
+      "enum": [
+        "read",
+        "write",
+        "all"
+      ]
+    }
+  },
+  "patternProperties": {
+    "^_[a-z0-9_]{1,40}$": {
+      "description": "Annotation for reviewers (e.g. _comment, _pending_t1); never read by code.",
+      "type": [
+        "string",
+        "array"
+      ],
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      }
+    }
+  }
+}

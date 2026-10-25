@@ -92,4 +92,37 @@ def run_credential_expiry_job(
     return {"expired": len(expired), "reminded": len(due), "outcomes": dict(outcomes)}
 
 
-__all__ = ["PORTAL_PATH", "expired_text", "reminder_text", "run_credential_expiry_job"]
+def refresh_failed_text(row: dict, *, link: str) -> str:
+    return (f"Kết nối «{_name(row)}» ({row['server_key']}) của anh/chị không tự làm mới được "
+            f"với hãng — các bước dùng kết nối này sẽ dừng khi token hết hạn. Hãy bấm "
+            f"\"Kết nối\" lại tại {link}.")
+
+
+async def run_vendor_refresh_job(
+    conn, vault: Any, *, caller: Any = None, send: Callable[..., Any] | None = None,
+    email_of: Callable[[str], str | None] | None = None,
+) -> dict[str, Any]:
+    """One tick of the vendor token refresh (spec mcp-external-gateway T-8, R-5): renew
+    every vendor OAuth token ending soon through the hidden ``oauth_refresh`` tool, then
+    tell the owner of each one that failed (a failure is never silent: audited by the
+    writer, counted, and the owner reconnects). Runs BEFORE the expiry job each tick."""
+    from .vendor_oauth_ops import refresh_due
+
+    send = send or _default_send
+    email_of = email_of or _default_email_of
+    result = await refresh_due(conn, vault, caller=caller)
+    notified: Counter[str] = Counter()
+    for row in result["failed"]:
+        email = email_of(row["owner_sub"])
+        if not email:
+            notified["no_address"] += 1
+            continue
+        text = refresh_failed_text(row, link=_portal_link(row["tenant_id"]))
+        outcome = send([email], text, tenant_id=row["tenant_id"])
+        notified[str(getattr(outcome, "outcome", "sent"))] += 1
+    return {**{k: v for k, v in result.items() if k != "failed"},
+            "notified": dict(notified)}
+
+
+__all__ = ["PORTAL_PATH", "expired_text", "refresh_failed_text", "reminder_text",
+           "run_credential_expiry_job", "run_vendor_refresh_job"]

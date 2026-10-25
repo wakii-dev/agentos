@@ -49,6 +49,10 @@ from ._db_uow import activity_audit, activity_connection
 
 logger = logging.getLogger("agentos.runtime.activities.mcp_call")
 
+#: ``tool_invocations.error_reason`` of a write whose vendor-side outcome is unknown
+#: (= ``mcp_external_call.OUTCOME_UNKNOWN``): the key is burnt, never re-claimed.
+OUTCOME_UNKNOWN = "outcome_unknown"
+
 #: Idempotency classes a step may ask for (mirrors ``mcp_server_tools.idempotency``).
 IDEMPOTENCY_RUN_STEP = "run_step"
 IDEMPOTENCY_NONE = "none"
@@ -146,12 +150,18 @@ def _claim_or_reuse(
 
     existing = store._fetchone(
         connection,
-        "SELECT status, response_redacted, latency_ms, attempts "
+        "SELECT status, response_redacted, latency_ms, attempts, error_reason "
         "FROM tool_invocations WHERE idempotency_key = ? FOR UPDATE",
         (key,),
     )
     if existing is not None and existing["status"] == "succeeded":
         return dict(existing)
+    if existing is not None and existing.get("error_reason") == OUTCOME_UNKNOWN:
+        # mcp-external-gateway T-10: the vendor MAY have acted on the earlier attempt —
+        # a retry (Temporal, double click) must never send it again.
+        raise McpCallActivityError(
+            f"Lần gửi trước của {server_key}.{tool_name} không rõ kết quả — nền tảng không "
+            "gửi lại; kiểm tra trên trang của hãng rồi xử lý tay.", reason="http")
     store._exec(
         connection,
         "UPDATE tool_invocations SET status = 'running', "
@@ -304,6 +314,18 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 reused=True,
             )
 
+        egress = None
+        if inputs.get("compiled_effects") != "read":  # an external WRITE needs the guard ctx
+            from ..tools.mcp_external_call import egress_context_for
+
+            def _egress_audit(event_type: str, payload: dict) -> None:
+                activity_audit(ctx, store, connection=connection, run_id=run_id,
+                               actor=principal_sub, event_type=event_type,
+                               tenant_id=tenant_id, payload=payload)
+
+            egress = egress_context_for(
+                connection, tenant_id=tenant_id, run_id=run_id,
+                step_id=inputs.get("usage_id") or step_id, audit=_egress_audit)
         try:
             outcome = await call_tool(
                 connection, tenant_id=tenant_id, server_key=server_key,
@@ -313,11 +335,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 compiled_effects=inputs.get("compiled_effects"),
                 # skill_owner_secret: the SKILL USAGE whose owner credential is used
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
-                run_id=run_id, usage_id=inputs.get("usage_id") or step_id,
+                run_id=run_id, usage_id=inputs.get("usage_id") or step_id, egress=egress,
             )
         except McpCallError as exc:
+            unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
             _finish(store, connection, key=key, status="failed",
-                    error_reason=exc.reason)
+                    error_reason=OUTCOME_UNKNOWN if unknown else exc.reason)
             # mcp-enabler T-5/T-7: a refusal answers "who asked, as whom" too — no
             # identity was resolved, so record whom the call WOULD act as (no secret).
             from ..tools.mcp_credential_gate import acting_identity
@@ -366,6 +389,9 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                      "skill_id": getattr(outcome.identity, "skill_id", None),
                      "token_strategy": outcome.policy.token_strategy,
                      "worker_id": worker_id,
+                     # mcp-external-gateway R-10: hash, approver, data classes, audience
+                     **outcome.egress,
+                     "zone": outcome.policy.zone,
                      "response": response_redacted},
         )
         connection.commit()
@@ -389,7 +415,15 @@ def _result(
     publish e.g. ``ok``, the envelope wins (it is applied last), which keeps the
     control fields trustworthy.
     """
-    flat = {k: v for k, v in output.items() if isinstance(k, str)}
+    from ..tools.mcp_provenance import DATA_KEY, PROVENANCE_KEY, VENDOR_KEY, is_envelope
+
+    if is_envelope(output):  # R-7: bind ${field} to the vendor data, keep the label beside it
+        data = output.get(DATA_KEY)
+        flat = {k: v for k, v in (data if isinstance(data, dict) else {}).items()
+                if isinstance(k, str)}
+        flat.update({PROVENANCE_KEY: output[PROVENANCE_KEY], VENDOR_KEY: output[VENDOR_KEY]})
+    else:
+        flat = {k: v for k, v in output.items() if isinstance(k, str)}
     return {
         **flat,
         "ok": True,

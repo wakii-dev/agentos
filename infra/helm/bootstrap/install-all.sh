@@ -383,6 +383,32 @@ helm dependency build "$MCPGW_CHART" >/dev/null
 hlm upgrade --install agentos-mcp-gateway "$MCPGW_CHART" -n "$APP_NS" \
   -f "$MCPGW_CHART/values.yaml" -f "$MCPGW_CHART/values-local.yaml" --wait --timeout 4m
 
+# 10e. External MCP zone (spec mcp-external-gateway T-3): ns agentos-external, default-deny,
+# agentgateway → vendor-rest adapter → FQDN allow-list egress proxy, + the in-zone vendor
+# mock (no real vendor is called from kind). The gateway has no egress to Keycloak (R-3), so
+# the realm's PUBLIC JWKS is passed as a file. Same steps as `deploy-fast.sh mcp-external-gateway`.
+say "Build + load the vendor-rest adapter, helm upgrade --install agentos-mcp-external-gateway"
+EXTGW_CHART="$REPO_ROOT/infra/helm/agentos-mcp-external-gateway"
+DOCKER_BUILDKIT=1 docker build -t agentos-mcp-vendor-rest:dev \
+  -f "$REPO_ROOT/connectors/agentos-mcps-template/servers/vendor-rest/Dockerfile" \
+  "$REPO_ROOT/connectors/agentos-mcps-template"
+kind load docker-image agentos-mcp-vendor-rest:dev --name "$CLUSTER_NAME"
+EXTGW_JWKS="$(mktemp)"
+curl -sfk --max-time 15 --resolve agentos.test:8443:127.0.0.1 \
+  https://agentos.test:8443/auth/realms/agentos/protocol/openid-connect/certs >"$EXTGW_JWKS"
+helm dependency build "$EXTGW_CHART" >/dev/null
+hlm upgrade --install agentos-mcp-external-gateway "$EXTGW_CHART" -n agentos-external \
+  --create-namespace -f "$EXTGW_CHART/values.yaml" -f "$EXTGW_CHART/values-local.yaml" \
+  --set-file "gatewayJwks=$EXTGW_JWKS" --wait --timeout 4m
+rm -f "$EXTGW_JWKS"
+
+# 10f. The external gateway's audience (spec mcp-external-gateway R-4 / T-10): OPTIONAL client
+# scope `agentos-mcp-external-gateway` on the runtime clients — the worker asks for it, a
+# default runtime token never carries it. Idempotent; verifies with Keycloak's example token.
+say "Provision the external MCP gateway audience scope in realm '$KC_REALM'"
+python3 "$REPO_ROOT/infra/keycloak/provision-mcp-external-scope.py" --apply \
+  --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
 # 11. Done — verify without touching /etc/hosts
 say "READY. Verify (no sudo, no /etc/hosts edit needed):"
 cat <<EOF

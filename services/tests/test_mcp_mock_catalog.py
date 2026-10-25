@@ -69,6 +69,14 @@ def _served(server_key: str) -> dict[str, dict]:
     return {t["name"]: t for t in mcp_mock.load_fixture(server_key)["tools"]}
 
 
+def _internal_keys() -> tuple[str, ...]:
+    """Mock servers of the INTERNAL zone. An external-zone fixture (vendor SaaS, spec
+    mcp-external-gateway) is served by the external gateway's vendor-rest adapter: it is
+    neither in the factory catalog's internal set nor a target of the internal gateway."""
+    return tuple(k for k in mcp_mock.server_keys()
+                 if mcp_mock.load_fixture(k).get("zone", "internal") == "internal")
+
+
 def _level(text: str) -> int:
     return int(re.match(r"L([0-5])", text).group(1))
 
@@ -133,9 +141,10 @@ def test_every_catalog_tool_is_served_with_the_catalog_governance(server_key):
 
 def test_every_fixture_tool_is_in_the_catalog():
     catalog = {(s[0], t[0]) for s in CATALOG.SERVERS for t in s[4]}
-    served = {(k, n) for k in mcp_mock.server_keys() for n in _served(k)}
+    served = {(k, n) for k in _internal_keys() for n in _served(k)}
     assert served - catalog == NOT_IN_CATALOG
-    assert {s[0] for s in CATALOG.SERVERS} == set(mcp_mock.server_keys())
+    internal = {s[0] for s in CATALOG.SERVERS if CATALOG.zone_of(s[0]) == "internal"}
+    assert internal == set(_internal_keys())
 
 
 def test_rsa_servers_share_the_rsa_common_contract():
@@ -194,7 +203,7 @@ def test_the_manifest_serves_every_fixture_from_one_deployment():
 def test_the_gateway_registers_every_mock_server():
     values = yaml.safe_load(GATEWAY_LOCAL.read_text(encoding="utf-8"))
     targets = {t["name"]: t for t in values["agentgateway-standalone"]["config"]["mcp"]["targets"]}
-    for key in mcp_mock.server_keys():
+    for key in _internal_keys():
         assert key in targets, f"no gateway target for mock server {key!r}"
         expected = LEGACY_TARGETS.get(key, f"{ALL_MOCK_HOST}/{key}/mcp")
         assert targets[key]["mcp"]["host"] == expected, key
@@ -234,3 +243,13 @@ def test_the_mock_contract_alphabets_equal_the_templates():
     assert contract.SERVER_KEY_RE.pattern == TEMPLATE.SERVER_KEY_RE.pattern
     assert contract.EFFECTS == TEMPLATE.EFFECTS
     assert contract.IDEMPOTENCY == TEMPLATE.IDEMPOTENCY
+
+
+def test_the_internal_gateway_registers_no_external_zone_server():
+    """R-8 (mcp-external-gateway): the lint's zone check over the real internal overlay —
+    a vendor SaaS server must never be a target of the internal gateway."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from _pack_lint_zone import check_internal_gateway
+
+    values = yaml.safe_load(GATEWAY_LOCAL.read_text(encoding="utf-8"))
+    assert check_internal_gateway(values, CATALOG) == []
