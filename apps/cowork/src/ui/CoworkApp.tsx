@@ -87,6 +87,24 @@ export function CoworkApp() {
     setTeachOpen((prev) => ({ sessionId, nonce: (prev?.nonce ?? 0) + 1 }));
     setAside("teach");
   }, []);
+  // cowork-teach-record-step R-6: phiên "Dạy việc" đang mở, giữ ở app để khi rời
+  // tab (sang "Máy này" ghi) rồi quay lại thì mở LẠI đúng phiên (TeachPanel bị
+  // unmount theo tab nên state cục bộ của nó không sống qua lần chuyển). Ref —
+  // không phải state — vì nó chỉ cần được ĐỌC khi quay lại, không để render.
+  const teachSessionId = useRef<string | null>(null);
+  const onTeachSession = useCallback((id: string | null) => { teachSessionId.current = id; }, []);
+
+  // Quay lại tab "Dạy việc": nếu có phiên đang dở mà panel sắp mount trống, mở
+  // lại đúng phiên đó (R-6). Chỉ chạy khi VÀO tab teach; `openTeach` tăng nonce
+  // nên TeachPanel hydrate lại từ `GET /teach/{id}` — không bịa state cục bộ.
+  useEffect(() => {
+    if (aside !== "teach") return;
+    const id = teachSessionId.current;
+    if (id && teachOpen?.sessionId !== id) openTeach(id);
+    // Chủ đích chỉ phụ thuộc `aside`: mở lại một lần khi vào tab, không theo dõi
+    // teachOpen (tránh vòng lặp với chính onSessionChange).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aside]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -223,7 +241,26 @@ export function CoworkApp() {
                 {aside === "machine" && (
                   <MachinePanel request={recordRequest} onRequestDone={() => setRecordRequest(null)} onOpenRun={openRun} />
                 )}
-                {aside === "teach" && <TeachPanel openRequest={teachOpen} />}
+                {aside === "teach" && (
+                  <TeachPanel
+                    openRequest={teachOpen}
+                    onSessionChange={onTeachSession}
+                    onRecordStep={(request) => {
+                      // R-4 + review P2: đi qua CÙNG validator với đường deep-link
+                      // (readRecordRequest) — một bất biến gác cả hai nguồn, không
+                      // bind theo payload chưa kiểm. Giá trị từ server luôn hợp lệ;
+                      // nếu không, báo lỗi như link hỏng thay vì ghi nhầm bước.
+                      const event = readRecordRequest(request);
+                      if (event?.kind === "request") {
+                        setRecordRequest(event.request);
+                        setLinkError("");
+                        setAside("machine");
+                      } else {
+                        setLinkError(describeRefusedLink());
+                      }
+                    }}
+                  />
+                )}
                 {aside === "mine" && (
                   <MyWorkPanel transport={transport} onOpenRun={desktop ? openRun : undefined}
                     onOpenTeach={desktop ? openTeach : undefined} onOpenConversation={resume.open} />
