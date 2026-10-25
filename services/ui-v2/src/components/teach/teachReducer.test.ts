@@ -523,6 +523,19 @@ describe("teachReducer — HYDRATE đọc trial_status.latest", () => {
     expect(activationReadiness({ draft: after.draft, trial: after.trial, trialStale: false }).ready).toBe(false);
   });
 
+  it("mở lại phiên vẫn thấy kết quả so đầu ra + xem trước (teach-unpivot-honest-build OQ-4)", () => {
+    const output_check = { status: "mismatch", missing: ["Mã ca"] };
+    const output_preview = { columns: ["STT"], rows: [["1"]] };
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE",
+      draft: draftOf({
+        ...steps,
+        trial_status: { latest: { overall_status: "fail", output_check, output_preview, junk: [1] } },
+      }),
+    });
+    expect(after.trial).toEqual({ overall_status: "fail", output_check, output_preview });
+  });
+
   it("kết quả chạy thử của chính phiên này thắng bản nháp", () => {
     const live = { overall_status: "error" };
     const state = { ...initialTeachState, trial: live };

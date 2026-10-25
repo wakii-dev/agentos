@@ -411,3 +411,21 @@ export interface SchedulePreview {
   timezone: string;
   firings: ScheduleFiring[];
 }
+
+/**
+ * Phần "so đầu ra" của phán quyết chạy thử (spec teach-unpivot-honest-build R-4) — bản sao
+ * tay của BE `trial_output_check.attach_output_check`. `output_check.status` =
+ * `match | mismatch | unknown`, `source` = `report | output_sample | null`; `output_preview`
+ * = vài dòng đầu của đầu ra cuối (≤ 5 dòng, mọi ô là chuỗi ≤ 200 ký tự, BE đã cắt).
+ */
+export interface TrialOutputWire {
+  output_check?: {
+    status?: string;
+    expected_columns?: string[];
+    actual_columns?: string[];
+    missing?: string[];
+    extra?: string[];
+    source?: string | null;
+  };
+  output_preview?: { columns?: string[]; rows?: string[][] };
+}
