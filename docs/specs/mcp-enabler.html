@@ -500,7 +500,7 @@
       <tr><td>T-7</td><td>Portal: "Kết nối của tôi", tab "Kết nối" ở lượt dùng skill, thao tác owner "gắn credential này cho mọi lượt dùng server X trong worker" (vẫn ghi từng binding theo lượt dùng), trạng thái trên trang workflow/worker; admin thu hồi. Cập nhật user guide VN/EN.</td><td>M</td><td>T-4, T-6</td><td><code>npm run check:fe && npm run test</code>; Playwright lane đăng ký → gắn → publish</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
       <tr><td>T-8</td><td>Viết mới 4 tool còn thiếu trong server <code>jira-confluence</code> (<code>add_attachment</code>, <code>get_user_access</code>, <code>grant_user_access</code>, <code>update_page</code>) — mock trước, thật khi swap.</td><td>M</td><td>T-3</td><td>Có trong <code>catalog.json</code> + fixture; conformance <code>--strict</code> xanh; ghi = L3</td><td>✅ Stage 0A (<code>docs/_handoff/digital-worker-factory-stage-0a-done.md</code>)</td></tr>
       <tr><td>T-9</td><td>Swap từng server sang thật khi đủ checklist OQ-1 (lặp theo server).</td><td>M / D</td><td>OQ-1</td><td>7 tiêu chí §Swap</td><td>⬜</td></tr>
-      <tr><td>T-10</td><td>E2E kind → senior review → scan → B test → commit.</td><td>M</td><td>T-1..T-8</td><td>Review 0 P0–P1; scan CLEAN; test R-12 xanh</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>E2E kind → senior review → scan → B test → commit.</td><td>M</td><td>T-1..T-8</td><td>Review 0 P0–P1; scan CLEAN; test R-12 xanh</td><td>🟡 E2E kind đạt (E2E-1/E2E-2: PAT qua gateway, thu hồi ⇒ chặn); senior review + B test chưa</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
