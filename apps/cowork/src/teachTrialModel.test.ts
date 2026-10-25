@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { teachTrialView, trialOverallLabel } from "./teachTrialModel";
+import { teachTrialView, trialOutputCheckLabel, trialOverallLabel } from "./teachTrialModel";
 
 const env = (data: unknown) => ({ ok: true, data });
 
@@ -34,7 +34,10 @@ describe("teachTrialView", () => {
 
   it("envelope rỗng → view rỗng, không bịa", () => {
     const view = teachTrialView(env({}));
-    expect(view).toEqual({ overall: "", anySimulated: false, notReady: false, rows: [], blocking: [] });
+    expect(view).toEqual({
+      overall: "", anySimulated: false, notReady: false, rows: [], blocking: [],
+      outputCheck: null, outputPreview: null,
+    });
     expect(trialOverallLabel(view)).toContain("Chưa đọc được");
   });
 
@@ -50,5 +53,37 @@ describe("teachTrialView", () => {
 
   it("overall 'partial' → nhãn 'dở dang'", () => {
     expect(trialOverallLabel(teachTrialView(env({ overall_status: "partial" })))).toContain("dở dang");
+  });
+});
+
+describe("so đầu ra + xem trước (teach-unpivot-honest-build R-4)", () => {
+  const wide = ["STT", "Mã nhân viên", "Thứ 2 06/07/2026"];
+
+  it("mismatch: đọc cột thiếu, câu so nêu đúng cột thiếu", () => {
+    const view = teachTrialView(env({
+      overall_status: "fail",
+      output_check: {
+        status: "mismatch", expected_columns: ["Mã nhân viên", "Mã ca", "Ngày"],
+        actual_columns: wide, missing: ["Mã ca", "Ngày"], extra: ["STT"], source: "output_sample",
+      },
+      output_preview: { columns: wide, rows: [["1", "NV01", "C1"]] },
+    }));
+    expect(view.outputCheck?.missing).toEqual(["Mã ca", "Ngày"]);
+    expect(trialOutputCheckLabel(view.outputCheck)).toBe("Đầu ra thiếu cột: Mã ca, Ngày.");
+    expect(view.outputPreview).toEqual({ columns: wide, rows: [["1", "NV01", "C1"]] });
+  });
+
+  it("match / unknown có câu riêng; không có output_check → không câu", () => {
+    expect(trialOutputCheckLabel(teachTrialView(env({ output_check: { status: "match" } })).outputCheck))
+      .toContain("đủ các cột");
+    expect(trialOutputCheckLabel(teachTrialView(env({ output_check: { status: "unknown" } })).outputCheck))
+      .toContain("Chưa có mẫu đầu ra");
+    expect(trialOutputCheckLabel(teachTrialView(env({})).outputCheck)).toBe("");
+  });
+
+  it("xem trước hỏng shape → null, ô không phải chuỗi → rỗng (không bịa)", () => {
+    expect(teachTrialView(env({ output_preview: { columns: [] } })).outputPreview).toBeNull();
+    const view = teachTrialView(env({ output_preview: { columns: ["a"], rows: [[5]] } }));
+    expect(view.outputPreview?.rows).toEqual([[""]]);
   });
 });

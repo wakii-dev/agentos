@@ -36,12 +36,21 @@ describe("draftUnderstanding", () => {
     expect(view.summary).toBe("Mỗi sáng đối soát sổ phụ MB");
     expect(view.dataSources).toEqual([{ name: "Sổ phụ MB", description: "tải từ ngân hàng" }]);
     expect(view.rules).toEqual(["lệch > 0 → gắn cờ"]);
-    expect(view.openQuestions).toEqual(["Ngân hàng nào?"]);
+    // R-2: câu hỏi tự do của bước phân tích là GHI CHÚ, không phải câu hỏi chặn.
+    expect(view.notes).toEqual(["Ngân hàng nào?"]);
+    expect(view.openQuestions).toEqual([]);
   });
 
   it("thiếu analysis → rỗng, không bịa", () => {
     const view = draftUnderstanding(envelope({}));
-    expect(view).toEqual({ summary: "", dataSources: [], rules: [], openQuestions: [] });
+    expect(view).toEqual({ summary: "", dataSources: [], rules: [], openQuestions: [], notes: [] });
+  });
+
+  it("ghi chú khử trùng + bỏ câu rỗng", () => {
+    const view = draftUnderstanding(envelope({
+      analysis: { clarification_needed: [" Định dạng ngày? ", "Định dạng ngày?", "  "] },
+    }));
+    expect(view.notes).toEqual(["Định dạng ngày?"]);
   });
 });
 
@@ -100,6 +109,8 @@ describe("draftSamples", () => {
 describe("stepKindLabel", () => {
   it("nhãn tiếng Việt, loại lạ/thiếu → Việc khác", () => {
     expect(stepKindLabel("report")).toBe("Lập báo cáo");
+    // R-4(f): bước nhận file của người dùng không còn hiện "Việc khác".
+    expect(stepKindLabel("form_upload")).toBe("Nhận file");
     expect(stepKindLabel("khong-biet")).toBe("Việc khác");
     expect(stepKindLabel(undefined)).toBe("Việc khác");
     expect(stepKindLabel(123)).toBe("Việc khác");
@@ -130,6 +141,10 @@ describe("teachDraftView / draftIsEmpty", () => {
     expect(
       hasUnderstanding(teachDraftView(envelope({ analysis: { data_sources: [{ name: "MB" }] } }))),
     ).toBe(true);
+    // R-2: chỉ có câu hỏi thêm (ghi chú) vẫn mở nút "Dựng đội".
+    expect(
+      hasUnderstanding(teachDraftView(envelope({ analysis: { clarification_needed: ["Q?"] } }))),
+    ).toBe(true);
   });
 });
 
@@ -141,14 +156,29 @@ describe("rule_questions (cowork-teach-ux-3 A3)", () => {
       team_proposal: { rule_questions },
     }));
 
-  it("gộp câu hỏi quy tắc CHẶN vào openQuestions (cùng clarification_needed, khử trùng)", () => {
+  it("openQuestions = CHỈ câu hỏi quy tắc CHẶN; clarification_needed ở notes", () => {
     const view = withRules([{ question: "Áp lên cột nào?", blocking: true }]);
-    expect(view.understanding.openQuestions).toEqual(["Ngân hàng nào?", "Áp lên cột nào?"]);
+    expect(view.understanding.openQuestions).toEqual(["Áp lên cột nào?"]);
+    expect(view.understanding.notes).toEqual(["Ngân hàng nào?"]);
   });
 
-  it("khử trùng khi một câu đến từ cả hai nguồn", () => {
+  it("một câu có ở cả hai nguồn hiện MỘT lần, dưới dạng câu hỏi chặn", () => {
     const view = withRules([{ question: "Ngân hàng nào?", blocking: true }]);
     expect(view.understanding.openQuestions).toEqual(["Ngân hàng nào?"]);
+    expect(view.understanding.notes).toEqual([]);
+  });
+
+  it("câu không chặn (blocking:false) / câu danh sách (map_step_id) không vào openQuestions", () => {
+    const view = withRules([
+      { question: "Ghi chú", blocking: false },
+      { question: "Danh sách", blocking: true, map_step_id: "s1" },
+    ]);
+    expect(view.understanding.openQuestions).toEqual([]);
+  });
+
+  it("chỉ có ghi chú → bản nháp KHÔNG rỗng", () => {
+    const view = teachDraftView(envelope({ analysis: { clarification_needed: ["Q?"] } }));
+    expect(draftIsEmpty(view)).toBe(false);
   });
 
   it("ruleQuestionCount chỉ đếm câu CHẶN, bỏ ghi chú (blocking:false) và câu danh sách (map_step_id)", () => {
