@@ -86,6 +86,8 @@ tags:
     description: Recorded browser steps and their typed parameters (spec teach-recorded-workflow-e2e R-5).
   - name: kb-chat
     description: Knowledge-base chatbot — turns, conversations, answer feedback.
+  - name: cowork
+    description: Cowork conversations stored server-side and the caller's own work list (spec cowork-chat-sessions).
   - name: kb-documents
     description: KB documents — upload, link, lifecycle, content, collections, scopes, ingest jobs, OCR review.
   - name: kb-faq
@@ -3316,6 +3318,159 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /cowork/conversations:
+    get:
+      operationId: cowork_list_conversations
+      summary: One page of the caller's own active Cowork conversations, newest turn first.
+      description: |
+        Requires `intent.route` (the permission of `POST /chat`); only the caller's
+        OWN conversations with status `active` (spec cowork-chat-sessions H1 §4).
+        Cursor pagination on `(last_turn_at, conversation_id)`; `limit` is clamped
+        to 1–200. `q` (≤ 100 characters) narrows to conversations whose title or
+        any turn text contains it, diacritic-insensitively (no wildcards).
+
+        Errors: `400 OFFSET_PAGINATION_UNSUPPORTED`, `400 INVALID_CURSOR`.
+      tags: [cowork]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50 } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: q, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkConversationPage'
+        '400': { $ref: '#/components/responses/KbBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /cowork/conversations/{conversation_id}:
+    parameters:
+      - name: conversation_id
+        in: path
+        required: true
+        description: The client's thread id (`conv_` + 12 hex).
+        schema: { type: string }
+    get:
+      operationId: cowork_get_conversation
+      summary: One conversation the caller owns + its newest page of turns.
+      description: |
+        Requires `intent.route`. A missing, hidden, malformed or someone else's id is
+        `404 CONVERSATION_NOT_FOUND` (never 403). `turns` holds the NEWEST `limit`
+        turns (1–200), ascending by `seq` inside the page; pass the `seq` of the
+        oldest turn in hand as `before` to read the page before it; `has_more` says
+        older turns exist. `cards` are `chat_card` items exactly as streamed
+        (`thinking` is never stored).
+      tags: [cowork]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50 } }
+        - { name: before, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The conversation and one page of turns.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkConversationDetail'
+        '400': { $ref: '#/components/responses/KbBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+    patch:
+      operationId: cowork_rename_conversation
+      summary: Rename a conversation the caller owns.
+      description: |
+        Requires `intent.route`. `title` is 1–120 characters (whitespace collapsed;
+        blank is `422`); the conversation then keeps `title_source: user`.
+        Someone else's, hidden or unknown id is `404 CONVERSATION_NOT_FOUND`.
+      tags: [cowork]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkConversationRename'
+      responses:
+        '200':
+          description: The renamed conversation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkConversationRenamed'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /cowork/conversations/{conversation_id}/hide:
+    parameters:
+      - name: conversation_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: cowork_hide_conversation
+      summary: Hide (soft delete) a conversation the caller owns.
+      description: |
+        Requires `intent.route`. `status` becomes `hidden`; rows are kept (OQ-2).
+        Idempotent: hiding again is `200` with `changed: false`. Someone else's or
+        an unknown id is `404 CONVERSATION_NOT_FOUND`.
+      tags: [cowork]
+      responses:
+        '200':
+          description: The conversation is hidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkConversationHidden'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+
+  /cowork/my-work:
+    get:
+      operationId: cowork_my_work
+      summary: The caller's own runs and teach sessions in one list ("Việc của tôi").
+      description: |
+        Requires `intent.route`. Merges the caller's runs, scoped exactly as
+        `GET /runs` scopes a non-admin (started by the caller, plus unattended runs
+        of workflows the caller owns), with the caller's teach sessions (as
+        `GET /teach?mine=1`), newest start first. `status` is the bucket the
+        `filter` uses: run `pending|running` → `running`,
+        `awaiting_approval|awaiting_login` → `needs_me`,
+        `succeeded|partially_failed|degraded` → `done`, `failed|cancelled` →
+        `failed`; teach `draft|analyzed|proposed` → `needs_me`,
+        `activated|deactivated` → `done`, `failed` → `failed`. `title` is a human
+        name (workflow name, activated workflow or session name), never an id;
+        failing that, a label built from the start time. `conversation_id` is the
+        caller's active Cowork conversation that started the item, else null.
+
+        Errors: `400 OFFSET_PAGINATION_UNSUPPORTED`, `400 INVALID_CURSOR`,
+        `422` for an unknown `filter`.
+      tags: [cowork]
+      parameters:
+        - name: filter
+          in: query
+          required: false
+          schema: { type: string, enum: [running, needs_me, done, failed] }
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50 } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkMyWorkPage'
+        '400': { $ref: '#/components/responses/KbBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /uploads:
     post:
@@ -10288,6 +10443,113 @@ components:
           type: [string, 'null']
           description: Pass as `before` to read the page just before this one.
         has_older: { type: boolean }
+    # ── Cowork conversations (spec cowork-chat-sessions H1 §4) ─────────────
+    CoworkConversationBrief:
+      type: object
+      description: One sidebar entry.
+      required: [conversation_id, title, updated_at, last_turn_at]
+      properties:
+        conversation_id: { type: string }
+        title: { type: string }
+        updated_at: { type: string, format: date-time }
+        last_turn_at: { type: string, format: date-time }
+    CoworkConversationPage:
+      type: object
+      required: [conversations, next_cursor, has_more]
+      properties:
+        conversations:
+          type: array
+          items: { $ref: '#/components/schemas/CoworkConversationBrief' }
+        next_cursor: { type: [string, 'null'] }
+        has_more: { type: boolean }
+    CoworkConversation:
+      type: object
+      required: [conversation_id, title, title_source, created_at, updated_at, last_turn_at]
+      properties:
+        conversation_id: { type: string }
+        title: { type: string }
+        title_source: { type: string, enum: [auto, user] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        last_turn_at: { type: string, format: date-time }
+    CoworkTurn:
+      type: object
+      required: [turn_id, seq, role, text, cards, answers_turn_id, created_at]
+      properties:
+        turn_id: { type: string }
+        seq: { type: integer }
+        role: { type: string, enum: [user, assistant, notice] }
+        text: { type: string }
+        answers_turn_id:
+          type: [string, 'null']
+          description: >-
+            User turns only: the `of_turn` of the `confirm` / `form` message this turn sent,
+            i.e. the card it answers (a `work_plan` `plan_id` or a card `turn_id`). `null` otherwise.
+        cards:
+          type: array
+          description: '`chat_card` items (`contracts/schemas/chat-card.schema.json`) as streamed; never `thinking`.'
+          items:
+            type: object
+            required: [card]
+            properties:
+              card: { type: string }
+        created_at: { type: string, format: date-time }
+    CoworkConversationDetail:
+      type: object
+      required: [conversation, turns, has_more]
+      properties:
+        conversation: { $ref: '#/components/schemas/CoworkConversation' }
+        turns:
+          type: array
+          description: Ascending by `seq` inside the page.
+          items: { $ref: '#/components/schemas/CoworkTurn' }
+        has_more: { type: boolean }
+    CoworkConversationRename:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+    CoworkConversationRenamed:
+      type: object
+      required: [conversation]
+      properties:
+        conversation:
+          type: object
+          required: [conversation_id, title, title_source, updated_at, last_turn_at]
+          properties:
+            conversation_id: { type: string }
+            title: { type: string }
+            title_source: { type: string, enum: [user] }
+            updated_at: { type: string, format: date-time }
+            last_turn_at: { type: string, format: date-time }
+    CoworkConversationHidden:
+      type: object
+      required: [conversation_id, status, changed]
+      properties:
+        conversation_id: { type: string }
+        status: { type: string, enum: [hidden] }
+        changed: { type: boolean }
+    CoworkMyWorkItem:
+      type: object
+      required: [kind, id, title, status, started_at, finished_at, conversation_id]
+      properties:
+        kind: { type: string, enum: [run, teach] }
+        id: { type: string }
+        title: { type: string, description: 'Human name, never an id.' }
+        status: { type: string, enum: [running, needs_me, done, failed] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        conversation_id: { type: [string, 'null'] }
+    CoworkMyWorkPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CoworkMyWorkItem' }
+        next_cursor: { type: [string, 'null'] }
+        has_more: { type: boolean }
     KbMessage:
       type: object
       description: One transcript line (`kb_conversation_page._MESSAGE_COLUMNS`). The vote's reason is NOT included.

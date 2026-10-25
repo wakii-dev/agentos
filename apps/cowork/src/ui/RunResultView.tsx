@@ -10,11 +10,17 @@
  * person's file also carries `summary` (rows ok / partly / failed) and `diff`
  * (cell `cũ → mới`); the copy itself is the artifact, offered as "Tải bản đã
  * cập nhật".
+ *
+ * Two variants (spec cowork-chat-sessions R-3, "một nơi cho kết quả"): `full`
+ * (default — the "Lượt chạy" tab, Dạy việc) draws the cell-by-cell table;
+ * `summary` (the chat's task block) draws the numbers, the download and
+ * "Xem chi tiết", which opens the run in "Lượt chạy" — the table lives there only.
+ * No run id on either surface (R-4): it is on `data-run-id` for the e2e lane.
  */
 import { useCallback, useState } from "react";
 import { FileSpreadsheet } from "lucide-react";
 
-import { Badge, Card, ErrorNote } from "@/components/ui";
+import { Badge, Button, Card, ErrorNote } from "@/components/ui";
 
 import type { RunResultCard, RunResultDiffRow } from "../cards";
 import { artifactDownloadUrl, isDesktopHost } from "../ipc";
@@ -26,6 +32,9 @@ const COUNT_LABEL: Readonly<Record<string, string>> = {
   only_left: "Chỉ có ở bên trái",
   only_right: "Chỉ có ở bên phải",
   rows: "Số dòng",
+  // Same names + copy as the server's `run_summary.COUNT_LABELS_VI` (R-4: no raw key on screen).
+  unclassified: "Chưa phân loại",
+  result_rows: "Số dòng kết quả",
 };
 
 export function countLabel(key: string): string {
@@ -68,6 +77,15 @@ function OldCell({ value }: { value: number | string | null }) {
   );
 }
 
+/**
+ * The Excel row number a diff row is about: `row_key` is `r<excel_row>`
+ * (`services/runtime/sheet_profile.py::row_key`) — `r3` → `3`; anything else ⇒ null.
+ */
+export function excelRowOf(rowKey: string): number | null {
+  const m = /^r(\d+)$/.exec(rowKey);
+  return m ? Number(m[1]) : null;
+}
+
 /** First rows shown before "Xem tất cả" — a 200-row run must not bury the download. */
 const DIFF_PREVIEW_ROWS = 5;
 
@@ -92,8 +110,8 @@ function RunResultDiff({ rows }: { rows: readonly RunResultDiffRow[] }) {
             {shown.map((row) => (
               <tr key={`${row.row_key}:${row.field}`} data-row-key={row.row_key} data-field={row.field}
                 className="border-b border-line-soft align-top text-ink">
+                <td className="py-1 pr-2" data-testid="run-result-diff-row">{excelRowOf(row.row_key) ?? "—"}</td>
                 <td className="py-1 pr-2">{row.label}</td>
-                <td className="py-1 pr-2">{row.field}</td>
                 <td className="py-1 pr-2 whitespace-nowrap">
                   {row.new === null
                     ? <span className="text-muted"><OldCell value={row.old} /> (giữ nguyên)</span>
@@ -115,14 +133,23 @@ function RunResultDiff({ rows }: { rows: readonly RunResultDiffRow[] }) {
   );
 }
 
+export type RunResultVariant = "full" | "summary";
+
 export function RunResultView({
   card,
   onDownload,
+  variant = "full",
+  onOpenDetail,
 }: {
   card: RunResultCard;
   /** Tải một file kết quả theo `artifact_id` (chỉ hiện nút khi có). */
   onDownload?: (artifactId: number) => void;
+  /** `summary` (chat): no cell table — "Xem chi tiết" opens the run instead. */
+  variant?: RunResultVariant;
+  /** Opens this run in the "Lượt chạy" tab (desktop only); absent ⇒ no button. */
+  onOpenDetail?: (runId: string) => void;
 }) {
+  const hasDiff = card.diff !== undefined && card.diff.length > 0;
   const counts = Object.entries(card.numbers.counts);
   // A run that wrote an updated copy of the person's file (summary/diff present):
   // its artifact is "the updated file", so the action says exactly that.
@@ -137,7 +164,6 @@ export function RunResultView({
         data-narrative={card.narrative_status} className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge className={tone}>Kết quả ca làm</Badge>
-          <span className="text-xs text-muted">{card.run_id}</span>
         </div>
         {summary && <p className="text-sm font-semibold text-ink" data-testid="run-result-summary">{summary}</p>}
         {counts.length > 0 && (
@@ -159,7 +185,7 @@ export function RunResultView({
             ))}
           </ul>
         )}
-        {card.diff && card.diff.length > 0 && <RunResultDiff rows={card.diff} />}
+        {variant === "full" && hasDiff && <RunResultDiff rows={card.diff ?? []} />}
         {card.narrative_status === "verified" && card.narrative && (
           <p className="text-sm text-ink" data-testid="run-result-narrative">{card.narrative}</p>
         )}
@@ -189,6 +215,17 @@ export function RunResultView({
             ))}
           </ul>
         )}
+        {variant === "summary" && onOpenDetail && (
+          <Button variant="ghost" className="self-start px-3 py-1 text-xs" data-testid="run-result-open"
+            onClick={() => onOpenDetail(card.run_id)}>
+            Xem chi tiết
+          </Button>
+        )}
+        {variant === "summary" && !onOpenDetail && hasDiff && (
+          <p className="text-xs text-muted" data-testid="run-result-detail-hint">
+            Từng ô đã đổi xem ở tab Lượt chạy trong ứng dụng Cowork.
+          </p>
+        )}
       </div>
     </Card>
   );
@@ -200,7 +237,11 @@ export function RunResultView({
  * way — `artifact_download_url`, the host presigns and opens it (as "Dạy việc"
  * does). The plain-web bundle has no host, so it shows the name only.
  */
-export function DownloadableRunResult({ card }: { card: RunResultCard }) {
+export function DownloadableRunResult({ card, variant, onOpenDetail }: {
+  card: RunResultCard;
+  variant?: RunResultVariant;
+  onOpenDetail?: (runId: string) => void;
+}) {
   const [error, setError] = useState("");
   const download = useCallback((artifactId: number) => {
     setError("");
@@ -208,7 +249,8 @@ export function DownloadableRunResult({ card }: { card: RunResultCard }) {
   }, []);
   return (
     <div className="flex flex-col gap-2">
-      <RunResultView card={card} onDownload={isDesktopHost() ? download : undefined} />
+      <RunResultView card={card} onDownload={isDesktopHost() ? download : undefined}
+        variant={variant} onOpenDetail={onOpenDetail} />
       {error && <ErrorNote message={error} />}
     </div>
   );

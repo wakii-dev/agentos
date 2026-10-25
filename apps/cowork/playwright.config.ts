@@ -68,5 +68,12 @@ export default defineConfig({
       testMatch: /layout\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      // R-5 – R-7 (cowork-chat-sessions): stored conversations, sidebar, "Việc
+      // của tôi". Same faked `/api` boundary as `layout`, no cluster.
+      name: "sessions",
+      testMatch: /sessions\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
   ],
 });

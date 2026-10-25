@@ -325,6 +325,7 @@ def include_v3_routers(app: Any) -> None:
     """
     from . import (
         routes_chat_gateway,
+        routes_cowork_conversations,
         routes_devices,
         routes_intent,
         routes_issues,
@@ -352,6 +353,8 @@ def include_v3_routers(app: Any) -> None:
     # stream. It owns no intent logic of its own — it calls the same
     # intent.gateway_turn as /intent/route, then dispatch.start_run.
     app.include_router(routes_chat_gateway.router)
+    # cowork-chat-sessions H1 §4: the threads /chat stores + "Việc của tôi".
+    app.include_router(routes_cowork_conversations.router)
     # tax-reconciliation-onboarding R-1: Portal Tím's "Đồng ý" on a run confirm
     # card — the SAME confirm/plan_hash door as /chat, answered as JSON.
     app.include_router(routes_kb_chat_intent.router)

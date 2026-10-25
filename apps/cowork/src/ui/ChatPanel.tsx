@@ -3,8 +3,8 @@
  * greeting, ui-v2 ChatBubble per turn (citations folded in), cards under the
  * answer, composer at the bottom.
  */
-import { useState } from "react";
-import { ArrowDown, Send } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, Send } from "lucide-react";
 
 import { Button, ErrorNote } from "@/components/ui";
 import { ChatBubble } from "@/components/kb/ChatBubble";
@@ -12,7 +12,9 @@ import { TimGreeting } from "@/components/kb/TimGreeting";
 import type { KbCitation } from "@/lib/kbTypes";
 
 import type { ChatCard, CitationCard } from "../cards";
-import { CardView, RunStatusView } from "./CardView";
+import { CardView } from "./CardView";
+import { TaskBlock } from "./TaskBlock";
+import { groupTasks, isTaskCard } from "./TaskBlockGroups";
 import { CHAT_DROP_ZONE } from "../ipcChatAttach";
 import { type ChatAttachState, ChatAttachControls, ChatDropHint, useChatAttach } from "./ChatAttach";
 import type { CoworkChat } from "./useCoworkChat";
@@ -69,16 +71,29 @@ function Composer({ chat, attach, onSent }: { chat: CoworkChat; attach: ChatAtta
   );
 }
 
-export function ChatPanel({ chat, onReview, onOpenRun }: {
+export function ChatPanel({ chat, onReview, onOpenRun, onLoadOlder, loadingOlder = false }: {
   chat: CoworkChat;
   onReview: (approvalId: string) => void;
   /** R-16: watch a shift live in the "Lượt chạy" tab (desktop only). */
   onOpenRun?: (runId: string) => void;
+  /** R-5: load the stored turns older than the ones shown. */
+  onLoadOlder?: () => void;
+  loadingOlder?: boolean;
 }) {
-  // R-1: follow new content only while the reader is at the bottom.
-  const feed = useStickToBottom([chat.turns, chat.runs]);
+  // R-1: follow new content only while the reader is at the bottom; R-5: a resumed
+  // conversation opens at its bottom, an older page keeps the reader's place.
+  const feed = useStickToBottom([chat.turns, chat.runs, chat.late],
+    { resetKey: chat.activeConversation, anchorKey: chat.turns[0]?.id ?? null });
 
-  const runs = Object.values(chat.runs);
+  // R-2: the cards of one task form one block, drawn where its turn stands.
+  const tasks = useMemo(
+    () => groupTasks(chat.turns, chat.runs, chat.runOrigin, chat.late),
+    [chat.turns, chat.runs, chat.runOrigin, chat.late],
+  );
+  const block = (key: string) => {
+    const data = tasks.blocks.get(key);
+    return data && <TaskBlock key={key} block={data} chat={chat} onReview={onReview} onOpenRun={onOpenRun} />;
+  };
   // H8: the chat column is a drop target (the host routes a drop by its point).
   const attach = useChatAttach(chat.conversationId);
   return (
@@ -92,6 +107,12 @@ export function ChatPanel({ chat, onReview, onOpenRun }: {
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={feed.scrollRef} onScroll={feed.onScroll} data-testid="feed" aria-live="polite"
           className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+          {chat.hasOlder && onLoadOlder && (
+            <Button variant="ghost" data-testid="feed-load-older" className="self-center px-3 py-1.5 text-xs"
+              disabled={loadingOlder} onClick={onLoadOlder}>
+              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />{loadingOlder ? "Đang tải tin cũ…" : "Tải tin cũ hơn"}
+            </Button>
+          )}
           {chat.turns.length === 0 && <TimGreeting onPick={(q) => chat.ask(q)} disabled={chat.busy} />}
           {chat.turns.map((turn) => {
             if (turn.role === "notice") {
@@ -103,8 +124,11 @@ export function ChatPanel({ chat, onReview, onOpenRun }: {
               return <div key={turn.id} data-testid="chat-user"><ChatBubble role="user" text={turn.text} /></div>;
             }
             const citations = turn.cards.filter((c): c is CitationCard => c.card === "citation");
-            const others = turn.cards.filter((c: ChatCard) => c.card !== "citation");
-            if (!turn.text && !turn.streaming && others.length === 0 && citations.length === 0) return null;
+            const others = turn.cards.filter((c: ChatCard) => c.card !== "citation" && !isTaskCard(c));
+            const blocks = tasks.anchoredAt.get(turn.id) ?? [];
+            if (!turn.text && !turn.streaming && others.length === 0 && citations.length === 0 && blocks.length === 0) {
+              return null;
+            }
             return (
               <div key={turn.id} className="flex flex-col gap-3">
                 {(turn.text || turn.streaming || citations.length > 0) && (
@@ -115,6 +139,7 @@ export function ChatPanel({ chat, onReview, onOpenRun }: {
                     </div>
                   </div>
                 )}
+                {blocks.map(block)}
                 {others.map((card, i) => (
                   <CardView key={`${turn.id}-${i}`} card={card} chat={chat} onReview={onReview}
                     onOpenRun={onOpenRun} />
@@ -122,7 +147,8 @@ export function ChatPanel({ chat, onReview, onOpenRun }: {
               </div>
             );
           })}
-          {runs.map((run) => <RunStatusView key={run.run_id} card={run} onOpen={onOpenRun} />)}
+          {/* Only a run no turn of this chat started (resumed from Hộp việc) comes last. */}
+          {tasks.trailing.map(block)}
         </div>
         {feed.hasNew && (
           <Button variant="ghost" data-testid="feed-new-messages" aria-label="Tin mới — cuộn xuống tin mới nhất"

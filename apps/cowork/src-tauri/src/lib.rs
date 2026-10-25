@@ -54,6 +54,8 @@ mod http_problem;
 pub mod ipc;
 pub mod ipc_auth;
 pub mod ipc_chat_attach;
+pub mod ipc_commands;
+pub mod ipc_conversations;
 pub mod ipc_device;
 pub mod ipc_links;
 pub mod ipc_run;
@@ -485,6 +487,11 @@ pub fn run() {
             ipc_teach_live::test_replay_get,
             ipc_teach_live::run_summary_get,
             ipc_teach_live::profile_delete,
+            ipc_conversations::cowork_conversations_list,
+            ipc_conversations::cowork_conversation_get,
+            ipc_conversations::cowork_conversation_rename,
+            ipc_conversations::cowork_conversation_hide,
+            ipc_conversations::cowork_my_work_list,
             ipc_auth::auth_providers,
             ipc_auth::auth_login,
             ipc_auth::auth_status,

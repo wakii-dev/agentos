@@ -213,7 +213,7 @@ def _route(principal: Any, tenant_id: str, *, turn_id: str, row: dict[str, Any],
             text=judged, today=_today(tenant_id), turn_id=turn_id,
             open_teach=teach_opener(principal, tenant_id),
             turn_context=TurnContext(propose=proposer, request=sentence),
-            on_context=on_context)
+            on_context=on_context, conversation_id=str(row.get("conversation_id") or ""))
     if rendered or any(c.get("card") == "held" for c in result.cards):
         return result
     # The gateway routed the sentence elsewhere: show what the file holds first.

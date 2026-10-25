@@ -4177,7 +4177,137 @@ class KbConversationPage(BaseModel):
     has_more: bool
 
 
+class CoworkConversationBrief(BaseModel):
+    """
+    One sidebar entry.
+    """
+
+    conversation_id: str
+    title: str
+    updated_at: AwareDatetime
+    last_turn_at: AwareDatetime
+
+
+class CoworkConversationPage(BaseModel):
+    conversations: list[CoworkConversationBrief]
+    next_cursor: str | None
+    has_more: bool
+
+
+class TitleSource(StrEnum):
+    auto = 'auto'
+    user = 'user'
+
+
+class CoworkConversation(BaseModel):
+    conversation_id: str
+    title: str
+    title_source: TitleSource
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    last_turn_at: AwareDatetime
+
+
 class Role2(StrEnum):
+    user = 'user'
+    assistant = 'assistant'
+    notice = 'notice'
+
+
+class Card3(BaseModel):
+    card: str
+
+
+class CoworkTurn(BaseModel):
+    turn_id: str
+    seq: int
+    role: Role2
+    text: str
+    answers_turn_id: str | None
+    """
+    User turns only: the `of_turn` of the `confirm` / `form` message this turn sent, i.e. the card it answers (a `work_plan` `plan_id` or a card `turn_id`). `null` otherwise.
+    """
+    cards: list[Card3]
+    """
+    `chat_card` items (`contracts/schemas/chat-card.schema.json`) as streamed; never `thinking`.
+    """
+    created_at: AwareDatetime
+
+
+class CoworkConversationDetail(BaseModel):
+    conversation: CoworkConversation
+    turns: list[CoworkTurn]
+    """
+    Ascending by `seq` inside the page.
+    """
+    has_more: bool
+
+
+class CoworkConversationRename(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    title: Annotated[str, Field(max_length=120, min_length=1)]
+
+
+class TitleSource1(StrEnum):
+    user = 'user'
+
+
+class Conversation(BaseModel):
+    conversation_id: str
+    title: str
+    title_source: TitleSource1
+    updated_at: AwareDatetime
+    last_turn_at: AwareDatetime
+
+
+class CoworkConversationRenamed(BaseModel):
+    conversation: Conversation
+
+
+class Status16(StrEnum):
+    hidden = 'hidden'
+
+
+class CoworkConversationHidden(BaseModel):
+    conversation_id: str
+    status: Status16
+    changed: bool
+
+
+class Kind8(StrEnum):
+    run = 'run'
+    teach = 'teach'
+
+
+class Status17(StrEnum):
+    running = 'running'
+    needs_me = 'needs_me'
+    done = 'done'
+    failed = 'failed'
+
+
+class CoworkMyWorkItem(BaseModel):
+    kind: Kind8
+    id: str
+    title: str
+    """
+    Human name, never an id.
+    """
+    status: Status17
+    started_at: AwareDatetime
+    finished_at: AwareDatetime | None
+    conversation_id: str | None
+
+
+class CoworkMyWorkPage(BaseModel):
+    items: list[CoworkMyWorkItem]
+    next_cursor: str | None
+    has_more: bool
+
+
+class Role3(StrEnum):
     user = 'user'
     assistant = 'assistant'
 
@@ -4194,7 +4324,7 @@ class KbMessage(BaseModel):
     """
 
     id: str
-    role: Role2
+    role: Role3
     content: str
     citations: list[KbChatCitation]
     verdict: str | None
@@ -4608,7 +4738,7 @@ class ValueType(StrEnum):
     text = 'text'
 
 
-class Status16(StrEnum):
+class Status18(StrEnum):
     candidate = 'candidate'
     published = 'published'
     rejected = 'rejected'
@@ -4628,7 +4758,7 @@ class KbFact(BaseModel):
     value_type: ValueType
     section_id: int | None
     evidence_span: str
-    status: Status16
+    status: Status18
     published_by: str | None
     published_at: AwareDatetime | None
     reject_reason: str | None
@@ -4698,7 +4828,7 @@ class KbGateLogList(BaseModel):
     entries: list[KbGateLogEntry]
 
 
-class Kind8(StrEnum):
+class Kind9(StrEnum):
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -4707,14 +4837,14 @@ class Kind8(StrEnum):
     doc_date = 'doc_date'
 
 
-class Status17(StrEnum):
+class Status19(StrEnum):
     open = 'open'
     resolved = 'resolved'
 
 
 class KbConflict(BaseModel):
     id: int
-    kind: Kind8
+    kind: Kind9
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -4722,7 +4852,7 @@ class KbConflict(BaseModel):
     subject_a: str
     subject_b: str
     detail: str
-    status: Status17
+    status: Status19
     scope_id: int | None
     scope_label: str | None
     resolved_by: str | None
@@ -5130,14 +5260,14 @@ class KbDocumentStatus(StrEnum):
     link_only = 'link_only'
 
 
-class Kind9(StrEnum):
+class Kind10(StrEnum):
     all = 'all'
     group = 'group'
     role = 'role'
 
 
 class KbDocumentAudienceEntry(BaseModel):
-    kind: Kind9
+    kind: Kind10
     value: str
     """
     Empty string when `kind` is `all`.
@@ -5351,7 +5481,7 @@ class KbUploadAccepted(BaseModel):
     """
 
 
-class Status18(StrEnum):
+class Status20(StrEnum):
     processing = 'processing'
     ready = 'ready'
     failed = 'failed'
@@ -5365,7 +5495,7 @@ class KbJob(BaseModel):
 
     job_id: str
     document_id: int | None
-    status: Status18
+    status: Status20
     error_code: str | None
     filename: str
     title: str
@@ -5381,7 +5511,7 @@ class KbJob(BaseModel):
     """
 
 
-class Status19(StrEnum):
+class Status21(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -5405,7 +5535,7 @@ class KbScope(BaseModel):
     label: str
     aliases: list[str]
     source_department_codes: list[str]
-    status: Status19
+    status: Status21
 
 
 class KbScopeListItem(KbScope):
@@ -5644,7 +5774,7 @@ class Mode4(StrEnum):
     link_only = 'link_only'
 
 
-class Status20(StrEnum):
+class Status22(StrEnum):
     processing = 'processing'
     link_only = 'link_only'
 
@@ -5669,7 +5799,7 @@ class KbDocLinkResult(BaseModel):
     """
     Ingest job / Temporal workflow id (`kb-ingest-…`); null on link_only.
     """
-    status: Status20
+    status: Status22
     external_url: str
     reason: Reason2 | None
     reason_text: str | None
@@ -5679,7 +5809,7 @@ class KbDocLinkResult(BaseModel):
     document: KbDocLinkDocument | None
 
 
-class Status21(StrEnum):
+class Status23(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -5696,7 +5826,7 @@ class KbCategory(BaseModel):
     """
     label: str
     ord: int
-    status: Status21
+    status: Status23
     owner_contact: str | None
     owner_department_slug: str | None
     created_at: AwareDatetime
@@ -5785,7 +5915,7 @@ class KbWorklistCounts(BaseModel):
     """
 
 
-class Status22(StrEnum):
+class Status24(StrEnum):
     quarantined = 'quarantined'
 
 
@@ -5808,7 +5938,7 @@ class KbTableQuarantined(BaseModel):
     measure: str | None
     unit: str | None
     row_count: int
-    status: Status22
+    status: Status24
     quarantine_reason: QuarantineReason
     source_hash: str
     created_at: AwareDatetime
@@ -5904,7 +6034,7 @@ class KbShorthandList(BaseModel):
     kinds: list[KbShorthandKind]
 
 
-class Status23(StrEnum):
+class Status25(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -5914,7 +6044,7 @@ class Status23(StrEnum):
     rejected = 'rejected'
 
 
-class Kind10(StrEnum):
+class Kind11(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -5932,25 +6062,25 @@ class KbShorthandCreate(BaseModel):
     """
     Required (non-empty) when `status` is `active`.
     """
-    status: Status23 | None = 'active'
+    status: Status25 | None = 'active'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
-    kind: Kind10 | None = 'abbreviation'
+    kind: Kind11 | None = 'abbreviation'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
     note: Annotated[str | None, Field(max_length=300)] = ''
 
 
-class Status24(Enum):
+class Status26(Enum):
     active = 'active'
     proposed = 'proposed'
     rejected = 'rejected'
     NoneType_None = None
 
 
-class Kind11(Enum):
+class Kind12(Enum):
     abbreviation = 'abbreviation'
     synonym = 'synonym'
     NoneType_None = None
@@ -5961,12 +6091,12 @@ class KbShorthandPatch(BaseModel):
     At least one field must be non-null (422 otherwise).
     """
 
-    status: Status24 | None = None
+    status: Status26 | None = None
     expansion: Annotated[str | None, Field(max_length=200)] = None
     """
     Stored trimmed.
     """
-    kind: Kind11 | None = None
+    kind: Kind12 | None = None
 
 
 class KbShorthandMineRequest(BaseModel):
@@ -6256,7 +6386,7 @@ class KbSource(BaseModel):
     updated_at: AwareDatetime
 
 
-class Status25(StrEnum):
+class Status27(StrEnum):
     running = 'running'
     ok = 'ok'
     partial = 'partial'
@@ -6296,7 +6426,7 @@ class KbSourceSyncRun(BaseModel):
     """
     True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
-    status: Status25
+    status: Status27
     trigger: Trigger
     workflow_id: str
     since_cursor: str | None
@@ -6335,7 +6465,7 @@ class KbSourceList(BaseModel):
     trusted_hosts_source: TrustedHostsSource
 
 
-class Kind12(StrEnum):
+class Kind13(StrEnum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6350,7 +6480,7 @@ class KbSourceCreate(BaseModel):
     """
     Stored trimmed; unique per tenant (422 on a clash).
     """
-    kind: Kind12 | None = 'connector'
+    kind: Kind13 | None = 'connector'
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6368,7 +6498,7 @@ class KbSourceCreate(BaseModel):
     """
 
 
-class Status26(Enum):
+class Status28(Enum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6393,7 +6523,7 @@ class KbSourcePatch(BaseModel):
     """
     Empty string clears it.
     """
-    status: Status26 | None = None
+    status: Status28 | None = None
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6437,7 +6567,7 @@ class KbSourceRunList(BaseModel):
     source_id: int
 
 
-class Status27(StrEnum):
+class Status29(StrEnum):
     running = 'running'
 
 
@@ -6447,7 +6577,7 @@ class KbSourceSyncStarted(BaseModel):
     """
     `kb-sync-<source_id>-<run_id>`
     """
-    status: Status27
+    status: Status29
     source_id: int
 
 
@@ -6458,7 +6588,7 @@ class KbSettingValue(RootModel[bool | int | float | str]):
     """
 
 
-class Kind13(StrEnum):
+class Kind14(StrEnum):
     int = 'int'
     float = 'float'
     bool = 'bool'
@@ -6492,7 +6622,7 @@ class KbSetting(BaseModel):
     """
     Panel section (ingest, ocr, rerank, answer, retrieval).
     """
-    kind: Kind13
+    kind: Kind14
     value: KbSettingValue
     source: Source5
     seed_value: KbSettingValue
