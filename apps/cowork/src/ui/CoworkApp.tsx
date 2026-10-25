@@ -223,7 +223,25 @@ export function CoworkApp() {
                 {aside === "machine" && (
                   <MachinePanel request={recordRequest} onRequestDone={() => setRecordRequest(null)} onOpenRun={openRun} />
                 )}
-                {aside === "teach" && <TeachPanel openRequest={teachOpen} />}
+                {aside === "teach" && (
+                  <TeachPanel
+                    openRequest={teachOpen}
+                    onRecordStep={(request) => {
+                      // R-4 + review P2: đi qua CÙNG validator với đường deep-link
+                      // (readRecordRequest) — một bất biến gác cả hai nguồn, không
+                      // bind theo payload chưa kiểm. Giá trị từ server luôn hợp lệ;
+                      // nếu không, báo lỗi như link hỏng thay vì ghi nhầm bước.
+                      const event = readRecordRequest(request);
+                      if (event?.kind === "request") {
+                        setRecordRequest(event.request);
+                        setLinkError("");
+                        setAside("machine");
+                      } else {
+                        setLinkError(describeRefusedLink());
+                      }
+                    }}
+                  />
+                )}
                 {aside === "mine" && (
                   <MyWorkPanel transport={transport} onOpenRun={desktop ? openRun : undefined}
                     onOpenTeach={desktop ? openTeach : undefined} onOpenConversation={resume.open} />

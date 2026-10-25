@@ -27,7 +27,8 @@ import {
   teachWorkers,
 } from "../ipc";
 import { teachStartBlocker } from "../teach";
-import { teachDraftView } from "../teachDraftModel";
+import { teachDraftView, hasUnderstanding } from "../teachDraftModel";
+import type { RecordRequest } from "../recordRequest";
 import { teachTrialView, type TrialResultView as TrialView } from "../teachTrialModel";
 import { DEFAULT_SCHEDULE_CHOICE, type ScheduleChoice, toScheduleSpec } from "./scheduleSpec";
 import { visibleLines } from "../teachLive";
@@ -50,7 +51,11 @@ const PICK_KIND: Record<TeachFileKind, "document" | "table"> = {
   output: "table",
 };
 
-export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequest | null } = {}) {
+export function TeachPanel({ openRequest = null, onRecordStep = () => {} }: {
+  openRequest?: TeachOpenRequest | null;
+  /** R-3: phát một RecordRequest cho bước device chưa ghi (app chuyển sang "Máy này"). */
+  onRecordStep?: (request: RecordRequest) => void;
+} = {}) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [documentFiles, setDocumentFiles] = useState<OfferedFile[]>([]);
@@ -74,12 +79,6 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
   // team (steps present) is what opens "Kích hoạt".
   const draft = live.state.draft;
   const hasSteps = draft.steps.length > 0;
-  const hasUnderstanding =
-    draft.understanding.summary !== "" ||
-    draft.understanding.dataSources.length > 0 ||
-    draft.understanding.rules.length > 0 ||
-    draft.understanding.openQuestions.length > 0;
-
   const setFilesOf = (kind: TeachFileKind): Dispatch<SetStateAction<OfferedFile[]>> =>
     kind === "document" ? setDocumentFiles : kind === "input" ? setInputFiles : setOutputFiles;
 
@@ -255,8 +254,10 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
           />
           <TeachDeviceSteps
             sessionId={sessionId}
+            steps={draft.steps}
             reloadTick={live.state.reloadTick}
             testReplays={live.state.testReplays}
+            onRecordStep={onRecordStep}
           />
           {hasSteps && (
             <TeachTrialSection trialing={trialing} view={trialView} onRun={trial} />
@@ -267,7 +268,7 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
             scheduleChoice={scheduleChoice}
             busy={busy}
             hasSteps={hasSteps}
-            canPropose={hasUnderstanding}
+            canPropose={hasUnderstanding(draft)}
             proposing={proposing}
             ruleQuestionCount={draft.ruleQuestionCount}
             activated={activated}

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork — Ghi thao tác cho một bước ngay trong phiên dạy việc</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork — Ghi thao tác cho một bước ngay trong phiên dạy việc</h1>
+  <div class="sub">Spec slug <code>cowork-teach-record-step</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-10-25</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-25</td><td>Initial draft. Cho phép user ghi (record) một bước <i>làm trên máy</i> ngay trong tab "Dạy việc" của Cowork, không cần mở Portal để lấy deep-link <code>rai-cowork://record</code>. <span class="gate">CHỜ <code>approve spec cowork-teach-record-step</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Mục tiêu người dùng (B nêu 2026-10-25):</b> user chỉ dùng <b>Cowork</b> là tạo được một "đội" (một quy trình nhiều bước do một nhân viên số phụ trách) có bước <b>record/replay</b> và dùng được luôn — <b>không phải mở Portal</b>. Case test: "mỗi ngày vào <code>report.frt.vn</code> tải báo cáo → lọc giữ dòng có cột <i>Đơn hàng từ Shop</i> = <i>Có</i> → xuất Excel".</p>
+
+    <p><b>Trạng thái đã verify trên code (2026-10-25, worktree từ <code>origin/ci</code>):</b></p>
+    <ul>
+      <li><b>Dựng/trial/kích hoạt + lịch:</b> đã có trong Cowork (<code>teachPropose/teachTrial/teachActivate</code>, spec <code>cowork-teach-propose</code>, <code>cowork-teach-activate-wizard</code>).</li>
+      <li><b>Ghi thao tác (record) + replay ("Chạy thử"):</b> đã có — <code>useRecording</code> (tab "Máy này") và <code>TeachDeviceStep</code> (tab "Dạy việc") → <code>testReplayStart</code>.</li>
+      <li><b>Bind recording vào một bước:</b> cơ chế đã đủ ở <b>backend + host IPC</b>. <code>recordSave</code> nhận <code>teachStep: {teachSessionId, stepKey}</code> → server bind theo pair <code>(teach_session_id, step_key)</code> vào bảng <code>teach_step_recordings</code> (<code>services/runtime/devices/step_recordings.py::bind</code>, route <code>routes_device_recordings.py</code>).</li>
+      <li><b>Khái niệm "bước device chưa ghi" (pending) là server-side, KHÔNG phải bịa:</b> một data source <code>access_method == "device_recording"</code> sinh ra một skill <code>fetch</code> với op <code>recording_id = "rec_pending_&lt;skill_id&gt;"</code> cho tới khi được ghi; proposal card mang <code>config_draft = {step_key, access_method:"device_recording", proposed_effect}</code> (<code>services/runtime/ai/_device_source.py::device_card_config</code>). <code>step_key = config_draft.step_key</code> (fallback <code>card.id</code>/<code>skill_id</code>).</li>
+    </ul>
+
+    <p><b>Khoảng trống thật (chỉ ở frontend Cowork):</b> nguồn khởi phát một <code>RecordRequest</code> (pair <code>teach_session_id</code>+<code>step_key</code>) hiện <b>chỉ</b> đến từ deep-link Tauri <code>rai-cowork://record?…</code> do <b>Portal</b> mở (<code>recordRequest.ts</code> dòng 4; host <code>ipc_links.rs</code>). Trong tab "Dạy việc", danh sách "Bước làm trên máy" (<code>TeachDeviceSteps</code>) chỉ hiện bước <b>đã bound recording</b>; bước device <b>chưa ghi</b> không có điểm vào để bắt đầu ghi. Vì vậy user buộc phải sang Portal.</p>
+
+    <p><b>Định vị harness (§0):</b> việc này thuộc <b>Orchestration</b> (nối một bước của workflow với recording của nó) + là một increment của <b>cửa Cowork</b>. KHÔNG thêm logic bind mới, KHÔNG mint IPC/route mới — chỉ cho cửa Cowork <b>tự phát</b> đúng <code>RecordRequest</code> mà deep-link Portal vẫn phát, rồi đi tiếp qua canonical path <code>recordingOwner(request)</code> → <code>recordSave</code> sẵn có. Fail-loud: step_key lấy từ dữ liệu server (<code>config_draft</code>), không suy đoán.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td>
+        <td>Tab "Dạy việc" nhận biết được các bước <b>làm trên máy</b> (device) và bước nào <b>chưa ghi</b> (pending) từ envelope <code>GET /teach/{id}</code> — đọc phòng thủ, không bịa.</td>
+        <td>
+          <ul>
+            <li>Reader thuần trong <code>teachDraftModel.ts</code> trích từ mỗi proposal card: <code>config_draft.step_key</code>, <code>config_draft.access_method</code>, <code>config_draft.proposed_effect</code>.</li>
+            <li>Là device khi <code>access_method === "device_recording"</code> và có <code>step_key</code> không rỗng; thiếu/khác → bỏ qua (không hiện nút).</li>
+            <li>Có test với fixture envelope (device + non-device + card thiếu field).</li>
+          </ul>
+        </td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td>
+        <td>Biết bước device nào ĐÃ ghi vs CHƯA ghi bằng cách so với danh sách recording đã bound (<code>teach_step_recordings</code>).</td>
+        <td>
+          <ul>
+            <li>Dùng lại <code>teachStepRecordings(sessionId)</code> đã có (không gọi route mới).</li>
+            <li>Pending = device step có <code>step_key</code> KHÔNG nằm trong tập <code>boundRecordings[].stepKey</code>.</li>
+            <li>Khi stream báo draft/recording đổi (<code>reloadTick</code>), danh sách pending tính lại.</li>
+          </ul>
+        </td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td>
+        <td>Ở mỗi bước device <b>chưa ghi</b>, hiện nút <b>"Ghi cho bước này"</b> ngay trong tab "Dạy việc".</td>
+        <td>
+          <ul>
+            <li>Bấm → tạo một <code>RecordRequest</code> <code>{teach_session_id: sessionId, step_key, start_url: target_url|null, label: tên bước}</code>.</li>
+            <li>Chuyển bảng bên sang tab <b>"Máy này"</b> và mồi thẻ "Ghi thao tác" bằng request đó (prefill start URL, lưu gắn đúng bước).</li>
+            <li>Nhãn tiếng Việt, có <code>aria-label</code>; bước đã ghi KHÔNG hiện nút (chỉ "Xem bước" + "Chạy thử" như hiện tại).</li>
+          </ul>
+        </td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td>
+        <td>Không mở đường thứ hai: tái dùng state <code>recordRequest</code> + <code>recordingOwner</code> + <code>recordSave</code> hiện có; đường deep-link Portal giữ nguyên, chạy song song không xung đột.</td>
+        <td>
+          <ul>
+            <li>Request từ Teach đi qua đúng state <code>recordRequest</code> ở <code>CoworkApp</code> mà deep-link đang set.</li>
+            <li>Sau khi lưu xong, <code>onRequestDone</code> xoá request như luồng deep-link.</li>
+            <li>Không thêm lệnh vào <code>IPC_COMMANDS</code> / không sửa host Rust.</li>
+          </ul>
+        </td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td>
+        <td>Sau khi ghi xong, bước hiện ra ở "Bước làm trên máy" và chạy thử (replay) được — khép kín trong Cowork.</td>
+        <td>
+          <ul>
+            <li>Không thay đổi hành vi <code>TeachDeviceStep</code> (replay) hiện có.</li>
+            <li>Verify thủ công end-to-end trên server CI (xem §Verification).</li>
+          </ul>
+        </td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng (user ở lại hoàn toàn trong Cowork)</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">Dạy việc</span><span class="d">tạo việc · chat · "Tạo công việc" (propose)</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Bước device "pending"</span><span class="d">nút "Ghi cho bước này"</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode"><span class="t">Máy này</span><span class="d">useRecording: mở Chrome → ghi → Dừng ghi</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">recordSave(teachStep)</span><span class="d">server bind (session, step_key)</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Chạy thử / Trial / Kích hoạt</span><span class="d">khép kín</span></div>
+    </div>
+
+    <h3>Hợp đồng ở biên (đọc cả hai phía — §8.5)</h3>
+    <table>
+      <tr><th>Biên</th><th>Phía phát (FE Cowork)</th><th>Phía nhận</th><th>Khớp field</th></tr>
+      <tr>
+        <td>Proposal card → reader</td>
+        <td><code>teachDraftModel.ts</code> đọc <code>skills[].config_draft.{step_key, access_method, proposed_effect}</code></td>
+        <td>BE <code>_device_source.device_card_config</code> ghi đúng 3 field này</td>
+        <td><code>step_key</code> string; <code>access_method === "device_recording"</code>; <code>proposed_effect ∈ {read,write}</code></td>
+      </tr>
+      <tr>
+        <td>RecordRequest (nội bộ FE)</td>
+        <td>Teach tạo <code>{teach_session_id, step_key, start_url, label}</code></td>
+        <td><code>recordRequest.ts::readRecordRequest</code> (đã validate <code>OPAQUE_ID</code>, <code>start_url</code> http(s))</td>
+        <td>cùng shape deep-link; step_key/ session_id khớp <code>/^[A-Za-z0-9_-]{1,128}$/</code></td>
+      </tr>
+      <tr>
+        <td>Save → bind</td>
+        <td><code>recordingOwner(request)</code> → <code>recordSave({teachStep})</code></td>
+        <td>host <code>record_save</code> → <code>routes_device_recordings</code> → <code>step_recordings.bind</code></td>
+        <td>pair <code>(teach_session_id, step_key)</code>; test BE <code>test_device_recordings_teach_binding.py</code></td>
+      </tr>
+      <tr>
+        <td>Bound list → pending</td>
+        <td><code>readBoundRecordings</code> (<code>deviceStep.ts</code>) cho <code>stepKey</code> đã ghi</td>
+        <td><code>GET /devices/recordings/sessions/{id}</code></td>
+        <td>pending = device step_key ∉ bound stepKey</td>
+      </tr>
+    </table>
+
+    <h3>Nơi sửa (file cụ thể — §13.1)</h3>
+    <ul>
+      <li><code>apps/cowork/src/teachDraftModel.ts</code> — thêm reader device step (R-1). <b>Reader thuần + test.</b></li>
+      <li><code>apps/cowork/src/ui/TeachDeviceSteps.tsx</code> — nhận thêm danh sách bước device pending + callback "ghi cho bước"; render nút (R-2/R-3). (Giữ <code>TeachDeviceStep</code> cho bước đã ghi như cũ.)</li>
+      <li><code>apps/cowork/src/ui/TeachPanel.tsx</code> — tính danh sách device pending (draft × bound), truyền callback; nhận prop <code>onRecordStep</code> từ app.</li>
+      <li><code>apps/cowork/src/ui/CoworkApp.tsx</code> — cho <code>TeachPanel</code> một callback set <code>recordRequest</code> + chuyển <code>aside="machine"</code> (R-4/R-5). Dùng lại state <code>recordRequest</code> hiện có.</li>
+    </ul>
+
+    <h3>Canonical path tái dùng (KHÔNG mở đường hai)</h3>
+    <ul>
+      <li>Request shape + owner: <code>recordRequest.ts</code> (<code>RecordRequest</code>, <code>recordingOwner</code>).</li>
+      <li>Record loop: <code>useRecording.ts</code> (đã nhận prop <code>request</code>).</li>
+      <li>Bound list: <code>deviceStep.ts::readBoundRecordings</code>, <code>ipcTeachLive.ts::teachStepRecordings</code>.</li>
+      <li>State giữ request: <code>CoworkApp</code> <code>recordRequest</code> (nay có 2 nguồn set: deep-link cũ + Teach mới).</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>AD-1 — start_url:</b> lấy từ <code>config_draft</code>/card nếu có <code>target_url</code>; nếu không có thì để trống (user tự gõ địa chỉ như luồng ghi hiện tại). Không bịa URL.</li>
+      <li><b>AD-2 — sửa bước (step editor) vẫn là của Portal</b> (ADR <code>recording-step-list-not-opchain-surface</code>). Case này không cần sửa bước (ghi lại nếu sai là đủ) → KHÔNG đụng. Nếu sau này cần sửa bước trên Cowork ⇒ mở ADR mới trước (ngoài scope spec này).</li>
+      <li><b>AD-3 — môi trường test:</b> theo tiền lệ <code>cowork-teach-propose</code> (B duyệt): server CI, KHÔNG kind/ingress ⇒ §Verification = test FE (vitest/tsc/lint) + kiểm thủ công Cowork local → CI.</li>
+    </ul>
+
+    <h3>Context7</h3>
+    <p>Không thêm/đổi dependency (chỉ React + Tauri API đã dùng trong cây <code>apps/cowork</code>). Không có quyết định thư viện mới ⇒ không cần resolve mới. <span class="muted">(unverified — không áp dụng.)</span></p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>File</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Reader device step (R-1): trích <code>config_draft</code> → <code>{stepKey, isDevice, proposedEffect, targetUrl}</code> + test.</td><td><code>teachDraftModel.ts</code>, <code>teachDraftModel.test.ts</code></td><td>✅ <span class="muted">(20 test pass; <code>pendingDeviceSteps</code> + <code>deviceFields</code>)</span></td></tr>
+      <tr><td>T-2</td><td>Tính device-pending (draft × bound) và render nút "Ghi cho bước này" (R-2/R-3).</td><td><code>TeachDeviceSteps.tsx</code>, <code>TeachPanel.tsx</code></td><td>✅ <span class="muted">(4 test <code>TeachDeviceSteps.test.tsx</code>)</span></td></tr>
+      <tr><td>T-3</td><td>Wiring app: callback tạo <code>RecordRequest</code> → set <code>recordRequest</code> + tab "Máy này" (R-4).</td><td><code>CoworkApp.tsx</code></td><td>✅ <span class="muted">(dùng lại state <code>recordRequest</code> deep-link, không IPC mới)</span></td></tr>
+      <tr><td>T-4</td><td>Test FE: reader + luồng tạo request từ Teach (panel test). vitest + tsc + lint xanh.</td><td><code>*.test.tsx</code></td><td>✅ <span class="muted">(39 suite / 369 test pass; tsc không thêm net-new lỗi — baseline chứng minh; cowork không có eslint gate)</span></td></tr>
+      <tr><td>T-5</td><td>Senior review + self-review (§8); cập nhật §Tasks + tracker.</td><td>spec + tracker</td><td>✅ <span class="muted">(Pass 1: SẴN SÀNG, P2 đã sửa; tracker cập nhật)</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>Unit (vitest):</b> reader device step (device / non-device / thiếu field); TeachDeviceSteps hiện nút đúng với bước pending và không hiện với bước đã ghi; bấm nút gọi callback với <code>RecordRequest</code> đúng shape.</li>
+      <li><b>Type + lint:</b> <code>cd apps/cowork &amp;&amp; npm run test</code> + <code>npx tsc --noEmit</code>; eslint diff-scoped xanh.</li>
+      <li><b>Boundary trace:</b> chứng minh một <code>step_key</code> từ <code>config_draft</code> đi suốt tới <code>recordSave({teachStep})</code> (so hai phía field-by-field — §8.5).</li>
+      <li><b>Kiểm thủ công (server CI, AD-3):</b> Cowork local → CI: tạo phiên có nguồn <code>device_recording</code> (vd case <code>report.frt.vn</code>) → "Tạo công việc" → bước device hiện "Ghi cho bước này" → bấm → sang "Máy này" ghi → "Dừng ghi" → bước hiện ở "Bước làm trên máy" → "Chạy thử" đạt → kích hoạt. KHÔNG mở Portal lần nào.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li><b>OQ-1:</b> "Đội" trong case này = một workflow nhiều bước do 1 worker phụ trách (mô hình Cowork), KHÔNG phải team nhiều persona (mô hình Portal). Xác nhận đây đúng kỳ vọng? <span class="muted">(B nói "tạo được đội và dùng luôn" — hiểu theo nghĩa workflow.)</span></li>
+      <li><b>OQ-2:</b> Có cần sửa bước (step editor) ngay trên Cowork cho case này không? Mặc định AD-2 = không (ngoài scope, cần ADR nếu có).</li>
+    </ul>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec cùng họ: <code>cowork-teach-propose.html</code>, <code>cowork-teach-activate-wizard.html</code>, <code>cowork-teach-trial-preview.html</code>.</li>
+      <li>Backend device source: <code>services/runtime/ai/_device_source.py</code>; bind: <code>services/runtime/devices/step_recordings.py</code>; route: <code>services/api/routes_device_recordings.py</code>.</li>
+      <li>FE canonical: <code>apps/cowork/src/recordRequest.ts</code>, <code>ui/useRecording.ts</code>, <code>deviceStep.ts</code>, <code>ipcTeachLive.ts</code>.</li>
+      <li>ADR giữ nguyên: <code>recording-step-list-not-opchain-surface</code> (sửa bước thuộc Portal).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">(append-only — mỗi pass thêm "Pass N — YYYY-MM-DD", không overwrite)</p>
+    <h3>Pass 1 — 2026-10-25</h3>
+    <p><b>Senior review (sub-agent, độc lập):</b> VERDICT = <span class="ok">SẴN SÀNG</span>. 0 P0/P1; scope R-1..R-5 100% ✅; boundary field-by-field khớp (config_draft↔reader, RecordRequest↔readRecordRequest, recordingOwner↔recordSave↔step_recordings.bind); trace 1 giá trị <code>step_key="src_report"</code> E2E BE→FE→nút→owner→bind→list→rời pending, không silent-wrong; không mở đường hai / không IPC / không host Rust.</p>
+    <ul>
+      <li><b>P2 (đã sửa):</b> đường Teach <code>onRecordStep</code> set thẳng <code>recordRequest</code> không qua validator <code>readRecordRequest</code> như đường deep-link → hai nguồn dựa hai bất biến. Fix: route payload Teach qua <code>readRecordRequest</code> (một validator gác cả hai; payload xấu → báo lỗi như link hỏng thay vì bind nhầm). <code>CoworkApp.tsx</code>. Test lại: 39 suite / 369 pass.</li>
+      <li><b>P3 (ghi nhận, không sửa):</b> testid nội suy <code>stepKey</code> vào DOM attr — an toàn theo charset <code>OPAQUE_ID</code>.</li>
+    </ul>
+    <p><b>Self-review (§8.6) tóm tắt:</b> harness-first ✅ (Orchestration, không "làm LLM đúng hơn"); architecture ✅ (không per-case, tái dùng canonical path); tests chạy thật ✅ (369 pass, vitest); tsc không net-new lỗi (baseline <code>ci</code> chứng minh cùng danh sách); cowork không có eslint gate; không đụng backend/host → không cần PG/migration.</p>
+  </section>
+</div>
+</body>
+</html>
