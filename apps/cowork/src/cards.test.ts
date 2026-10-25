@@ -56,7 +56,11 @@ describe("isChatCard — cowork-sheet-row-enrich kinds", () => {
     const result = SAMPLES.run_result as unknown as Record<string, unknown>;
     const row = { row_key: "r2", label: "Bài 1", field: "Số", old: "1,3K", new: 1300, approx: true, note: "" };
     expect(isChatCard({ ...result, diff: [row], summary: { ok: 1, partial: 0, failed: 0, total: 1 } })).toBe(true);
-    expect(isChatCard({ ...result, diff: [{ ...row, new: "1300" }] })).toBe(false);
+    // H11 §7: `new` may be text (a `kind: "text"` field, e.g. a video title).
+    expect(isChatCard({ ...result, diff: [{ ...row, new: "Tiêu đề video", approx: false }] })).toBe(true);
+    expect(isChatCard({ ...result, diff: [{ ...row, new: null }] })).toBe(true);
+    expect(isChatCard({ ...result, diff: [{ ...row, new: true }] })).toBe(false);
+    expect(isChatCard({ ...result, diff: [{ ...row, new: { t: "x" } }] })).toBe(false);
     expect(isChatCard({ ...result, diff: [{ ...row, old: { n: 1 } }] })).toBe(false);
     expect(isChatCard({ ...result, summary: { ok: 1, partial: 0, failed: -1, total: 1 } })).toBe(false);
   });

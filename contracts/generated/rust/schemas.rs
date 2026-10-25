@@ -675,11 +675,23 @@ pub struct ChatCardDiffItem {
     pub approx: bool,
     pub field: ::std::string::String,
     pub label: ::std::string::String,
-    #[serde(deserialize_with = "::std::option::Option::deserialize")]
-    pub new: ::std::option::Option<f64>,
+    pub new: ChatCardDiffItemNew,
     pub note: ::std::string::String,
     pub old: ChatCardDiffItemOld,
     pub row_key: ::std::string::String,
+}
+#[doc = "`ChatCardDiffItemNew`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ChatCardDiffItemNew {
+    Null,
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<f64> for ChatCardDiffItemNew {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
 }
 #[doc = "`ChatCardDiffItemOld`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -7519,6 +7531,9 @@ pub struct ProcessIrTemplateSet {
     pub approx_from: ::std::option::Option<ProcessIrTemplateSetApproxFrom>,
     pub from: ProcessIrTemplateSetFrom,
     pub header: ProcessIrTemplateSetHeader,
+    #[doc = "`text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<ProcessIrTemplateSetKind>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<ProcessIrTemplateSetLabel>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -7672,6 +7687,57 @@ impl<'de> ::serde::Deserialize<'de> for ProcessIrTemplateSetHeader {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "`text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrTemplateSetKind {
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "text")]
+    Text,
+}
+impl ::std::fmt::Display for ProcessIrTemplateSetKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Number => f.write_str("number"),
+            Self::Text => f.write_str("text"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateSetKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "number" => Ok(Self::Number),
+            "text" => Ok(Self::Text),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateSetKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateSetKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 #[doc = "`ProcessIrTemplateSetLabel`"]

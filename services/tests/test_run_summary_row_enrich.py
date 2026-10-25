@@ -291,3 +291,52 @@ def test_run_summary_recovery_mirrors_the_error_recovery_card_contract():
         return node
 
     assert norm(mine) == norm(card)
+
+
+# ── H11 §7: a text field's ``new`` is a string (cowork-sheet-row-enrich o1b) ──────────
+
+def _text_cell_card(new) -> dict:
+    return {"card": "run_result", "run_id": "run_txt", "numbers": {"counts": {"ok": 1}},
+            "narrative": None, "narrative_status": "none", "artifacts": [],
+            "diff": [{"row_key": "r2", "label": "Video 1", "field": "Tiêu đề", "old": None,
+                      "new": new, "approx": False, "note": "✅ Đã cập nhật"}]}
+
+
+def test_a_text_new_value_passes_the_card_validator_and_the_published_schema():
+    import jsonschema
+
+    from services.runtime.ai.chat_card_schema import CardSchemaError, validate_card
+
+    root = Path(__file__).resolve().parents[2] / "contracts"
+    published = json.loads((root / "schemas/chat-card.schema.json").read_text())
+    for new in ("Tiêu đề video #xuhuong", 1300, None):
+        card = _text_cell_card(new)
+        assert validate_card(card)["diff"][0]["new"] == new
+        jsonschema.validate(card, published)
+    for bad in (True, {"t": "x"}, ["x"]):
+        with pytest.raises(CardSchemaError):
+            validate_card(_text_cell_card(bad))
+
+
+def test_run_summary_diff_row_mirrors_the_run_result_diff_item_contract():
+    """``RunSummaryDiffRow`` (OpenAPI) and ``run_result.diff[]`` (chat card) are one shape —
+    the summary route and the pushed card carry the same rows (H7/H11 §7)."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[2] / "contracts"
+    row = dict(yaml.safe_load((root / "openapi/agentos-core.yaml").read_text())[
+        "components"]["schemas"]["RunSummaryDiffRow"])
+    row.pop("description", None)
+    card = next(b for b in json.loads((root / "schemas/chat-card.schema.json").read_text())[
+        "oneOf"] if b["properties"]["card"].get("enum") == ["run_result"])
+    item = card["properties"]["diff"]["items"]
+
+    def norm(node):
+        if isinstance(node, dict):
+            return {k: norm(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return sorted((norm(v) for v in node), key=str)
+        return node
+
+    assert norm(row) == norm(item)
+    assert sorted(item["properties"]["new"]["type"]) == ["null", "number", "string"]

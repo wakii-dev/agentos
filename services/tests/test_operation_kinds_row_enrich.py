@@ -66,7 +66,12 @@ def _fetch(**params) -> dict:
      "key": {"from": "__row_key", "kind": "sheet_row"},
      "set": [{"header": "Lượt chia sẻ", "from": "shares"}],
      "note": {"header": "Ghi chú"}},
-], ids=["full", "minimal", "note-no-create"])
+    # O1b (R-15): a text column (video title) rides with ``kind: text``
+    {"input": "links_upload", "mode": "update_by_key",
+     "key": {"from": "__row_key", "kind": "sheet_row"},
+     "set": [{"header": "Tiêu đề", "from": "title", "kind": "text"},
+             {"header": "Lượt thích", "from": "likes", "kind": "number"}]},
+], ids=["full", "minimal", "note-no-create", "text-kind"])
 def test_an_update_by_key_template_validates(template):
     assert _schema_errors(_report(template)) == []
     # …and the runtime normaliser accepts the same document (both sides of the gate).
@@ -93,8 +98,9 @@ def test_a_fill_template_still_validates(template):
     lambda t: t.update(stamp={}),
     lambda t: t["note"].update(create="yes"),
     lambda t: t.pop("input"),
+    lambda t: t["set"][0].update(kind="date"),
 ], ids=["no-key", "no-set", "empty-set", "bad-mode", "bad-key-kind", "set-extra",
-        "stamp-no-header", "note-create-not-bool", "no-input"])
+        "stamp-no-header", "note-create-not-bool", "no-input", "set-bad-kind"])
 def test_a_malformed_update_by_key_template_is_refused(mutate):
     template = copy.deepcopy(UPDATE_BY_KEY)
     mutate(template)

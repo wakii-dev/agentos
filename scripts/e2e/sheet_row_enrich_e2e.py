@@ -20,6 +20,7 @@ logged out). And one synthetic web site (``mock_sites/posts.py``, SR-2/SR-3/SR-4
 | SR-2 | 200 synthetic rows: 1 page without data + 1 link on another host (never navigated) ⇒ ``partially_failed``, exact summary, copy = mock data, timing |
 | SR-3 | safety: no grant ⇒ the plan asks + nothing runs; a grant revoked while jobs wait ⇒ the host refuses them ``allowlist_miss``; after the revoke the next turn asks again |
 | SR-4 | 12 rows (R-6/R-9): a duplicate link read once; 3 consecutive blocked pages ⇒ the breaker stops, the rest ``paused_after_failures`` (never dispatched); jobs paced; pages healed ⇒ the retry chip sent twice at once starts ONE run over the failed rows on the previous copy ⇒ final copy has every row |
+| SR-5 | a synthetic sheet (Link · Tiêu đề · Lượt xem · Lượt thích · Bình luận · Chia sẻ) + 3 REAL public TikTok videos (B authorised): plan (3 rows, www.tiktok.com, reader ``tiktok-video``) → grant → run logged out → copy: int counts (or kept + note), the site-rounded likes in the ~ format + note, titles = escaped non-empty strings, Link untouched, diff ``new`` a string for the title |
 
     python3 scripts/e2e/sheet_row_enrich_e2e.py [--only SR-1 --only SR-2 ...]
 """
@@ -42,6 +43,7 @@ import device_e2e_lib as L  # noqa: E402
 import sheet_row_enrich_lib as X  # noqa: E402
 import sheet_row_enrich_scenarios as S  # noqa: E402
 import sheet_row_enrich_sr4 as SR4  # noqa: E402
+import sheet_row_enrich_sr5 as SR5  # noqa: E402
 import teach_recorded_host as H  # noqa: E402
 from mock_sites import posts as POSTS  # noqa: E402
 
@@ -52,6 +54,8 @@ CHROMIUM = os.environ.get("E2E_CHROMIUM_EXECUTABLE", "")  # guardrail-ignore: st
 POSTS_PORT = 18743
 PREFIX = "e2e-sre-"
 OTHER_HOST = "other.example.test"
+#: Every origin a scenario grants — revoked before and after the lane.
+LANE_ORIGINS = (S.FB_ORIGIN, S.POSTS_ORIGIN, SR5.TT_ORIGIN)
 
 
 def chromium_executable() -> str | None:
@@ -68,11 +72,11 @@ def chromium_executable() -> str | None:
 async def setup(ctx: dict, report: L.Report) -> None:
     L.step("S — đăng nhập, site giả lập, máy liên kết + thư mục tải về, Chromium thật")
     http, s = ctx["http"], ctx["token"]
-    for origin in (S.FB_ORIGIN, S.POSTS_ORIGIN):
+    for origin in LANE_ORIGINS:
         X.revoke_origin(http, s, origin)
     report.record("S-1 không còn quyền đọc trang nào của lane (bắt đầu sạch)",
                   not [g for g in X.grants(http, s)
-                       if g["origin"] in (S.FB_ORIGIN, S.POSTS_ORIGIN)])
+                       if g["origin"] in LANE_ORIGINS])
     site = POSTS.PostsSite(port=POSTS_PORT, hosts=(POSTS.HOST, OTHER_HOST)).start()
     ctx["site"] = site
     folder = Path(tempfile.mkdtemp(prefix="e2e-sre-downloads-"))
@@ -104,7 +108,7 @@ async def setup(ctx: dict, report: L.Report) -> None:
 
 
 SCENARIOS = [("SR-1", S.scenario_sample), ("SR-2", S.scenario_many), ("SR-3", S.scenario_safety),
-             ("SR-4", SR4.scenario_retry)]
+             ("SR-4", SR4.scenario_retry), ("SR-5", SR5.scenario_tiktok)]
 
 
 async def teardown(ctx: dict, report: L.Report) -> None:
@@ -114,7 +118,7 @@ async def teardown(ctx: dict, report: L.Report) -> None:
         if runner.errors:
             report.record("host giả lập không lỗi nội bộ", False, "; ".join(runner.errors)[:400])
     http, s = ctx["http"], ctx["token"]
-    for origin in (S.FB_ORIGIN, S.POSTS_ORIGIN):
+    for origin in LANE_ORIGINS:
         try:
             X.revoke_origin(http, s, origin)
         except Exception as exc:  # noqa: BLE001 — teardown reports, never hides the lane result

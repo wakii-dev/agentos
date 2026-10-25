@@ -265,6 +265,51 @@ describe("RunResultView — TaskResult (diff + summary)", () => {
     expect(screen.getByTestId("run-result-download").textContent).toBe("Tải bản đã cập nhật · ket-qua.xlsx");
   });
 
+  it("a text new value (H11 §7) is drawn verbatim — no '~', no number format — cut by CSS, full in title", () => {
+    const title = "Video dài: một tiêu đề rất dài 1300 lượt xem #xuhuong ".repeat(4).trim();
+    const card: RunResultCard = {
+      ...base,
+      diff: [
+        // approx: true on a text row must still not add '~' (text is never approximate).
+        { row_key: "r2", label: "Video 1", field: "Tiêu đề", old: "cũ", new: title, approx: true, note: "✅" },
+        { row_key: "r3", label: "Video 2", field: "Lượt xem", old: "1,2K", new: 1300, approx: true, note: "⚠" },
+      ],
+    };
+    render(<RunResultView card={card} onDownload={vi.fn()} />);
+    const rows = within(screen.getByTestId("run-result-diff")).getAllByRole("row").slice(1);
+    const text = within(rows[0]!).getByTestId("run-result-diff-text");
+    expect(text.textContent).toBe(title);
+    expect(text.getAttribute("title")).toBe(title);
+    expect(text.className).toContain("truncate");
+    expect(rows[0]!.textContent).toContain(`cũ → ${title}`);
+    expect(rows[0]!.textContent).not.toContain("~");
+    expect(rows[1]!.textContent).toContain("~1.300");
+    expect(within(rows[1]!).queryByTestId("run-result-diff-text")).toBeNull();
+  });
+
+  it("a long OLD text (an earlier title) is cut by CSS too, full in title — kept or replaced", () => {
+    const before = "Tiêu đề cũ rất dài của video trước đây #xuhuong ".repeat(5).trim();
+    const card: RunResultCard = {
+      ...base,
+      diff: [
+        { row_key: "r2", label: "Tiêu đề", field: "title", old: before, new: "Mới", approx: false, note: "✅" },
+        { row_key: "r3", label: "Tiêu đề", field: "title", old: before, new: null, approx: false, note: "⚠" },
+        { row_key: "r4", label: "Lượt xem", field: "views", old: 12, new: 13, approx: false, note: "✅" },
+      ],
+    };
+    render(<RunResultView card={card} onDownload={vi.fn()} />);
+    const rows = within(screen.getByTestId("run-result-diff")).getAllByRole("row").slice(1);
+    for (const row of rows.slice(0, 2)) {
+      const old = within(row).getByTestId("run-result-diff-old-text");
+      expect(old.textContent).toBe(before);
+      expect(old.getAttribute("title")).toBe(before);
+      expect(old.className).toContain("truncate");
+    }
+    expect(rows[1]!.textContent).toContain(`${before} (giữ nguyên)`);
+    expect(within(rows[2]!).queryByTestId("run-result-diff-old-text")).toBeNull();
+    expect(rows[2]!.textContent).toContain("12 → 13");
+  });
+
   it("a long diff shows the first rows and a 'Xem tất cả' toggle", () => {
     const many = Array.from({ length: 8 }, (_, i) => ({
       row_key: `r${i + 2}`, label: `Dòng ${i + 1}`, field: "Số", old: i, new: i + 1, approx: false, note: "",

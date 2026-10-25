@@ -187,11 +187,13 @@ _RUN_ARTIFACT = _obj({"artifact_id": {"type": "integer", "minimum": 1}, "name": 
                      ("artifact_id", "name"))
 #: ``run_result.diff[]`` — one cell the run changed (or chose not to) in the COPY of the
 #: person's sheet (H7 ``update_cells_by_key``): ``old`` is what the cell held (a number,
-#: or the text that was there), ``new`` the verified number written (``null`` = left as
-#: it was), ``approx`` = the page showed a rounded figure, ``note`` the row's
+#: or the text that was there), ``new`` the verified value written — a number, or the
+#: text of a ``kind: "text"`` field (H11 §7) — (``null`` = left as it was), ``approx`` =
+#: the page showed a rounded figure (always ``False`` for text), ``note`` the row's
 #: ✅/⚠/❌ explanation in Vietnamese.
+_NUM_STR_OR_NULL = {"type": ["number", "string", "null"]}
 _RUN_DIFF = _obj({"row_key": _STR, "label": _STR, "field": _STR,
-                  "old": {"type": ["number", "string", "null"]}, "new": _NUM_OR_NULL,
+                  "old": _NUM_STR_OR_NULL, "new": _NUM_STR_OR_NULL,
                   "approx": {"type": "boolean"}, "note": _STR},
                  ("row_key", "label", "field", "old", "new", "approx", "note"))
 #: ``run_result.summary`` — rows by outcome (a ``partially_failed`` run's headline).

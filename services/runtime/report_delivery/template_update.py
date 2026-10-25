@@ -12,7 +12,8 @@ Contract::
 
     key   = {"header": None, "from": "__row_key", "kind": "sheet_row"}   # r<n> ⇒ Excel row n
     set   = [{"header": <column>, "from": <field>, "approx_from"?: <field>__approx,
-              "reason_from"?: <field>__reason, "label"?: <text for the note>}]
+              "reason_from"?: <field>__reason, "label"?: <text for the note>,
+              "kind"?: "number" | "text"}]                     # default "number"
     stamp = {"header": <time column>}            # stamped only when ≥1 value was written
     note  = {"header": <note column>, "create"?: bool}   # created (header style copied)
 
@@ -23,6 +24,9 @@ Rules (from the business decisions validated by the spike):
   :data:`DROP_CHECK_MIN_BASE` is suspicious (wrong target / hidden counter) — NOT written,
   reason ``drop_suspicious``;
 * an approximate value stays NUMERIC with :data:`APPROX_NUMBER_FORMAT` so it shows ``~1,3K``;
+* a ``kind: "text"`` item (H11 §6) writes the string as is — no drop check, no approx — with
+  a leading :data:`FORMULA_TRIGGERS` character escaped by ``'`` (formula injection), and a
+  cell left in :data:`APPROX_NUMBER_FORMAT` by an earlier run reset to ``General``;
 * a row whose ``__read_status`` is ``failed`` is left untouched except for a ❌ note.
 
 The frame columns follow H4: ``__row_key``, ``<field>``, ``<field>__approx``,
@@ -62,6 +66,11 @@ STAMP_TIMEZONE = "Asia/Ho_Chi_Minh"
 #: Width given to a note column this module creates.
 NOTE_COLUMN_WIDTH = 60
 KEY_KIND_SHEET_ROW = "sheet_row"
+#: ``set[].kind`` values: a number (default) or a text such as a video title (H11 §6).
+SET_KIND_NUMBER, SET_KIND_TEXT = "number", "text"
+#: A text starting with one of these would be read as a formula by Excel / openpyxl
+#: (rules §8.6 step 5): it is written with a leading ``'`` instead.
+FORMULA_TRIGGERS = ("=", "+", "-", "@", "\t", "\r")
 
 #: Vietnamese text for every reason code a row can carry (H3 page-read codes, the drop
 #: rule, link validation, device job failures). An unknown code falls back to
@@ -98,6 +107,14 @@ class TemplateUpdate(TemplateFill):
     """:class:`TemplateFill` + ``diff[{row_key, label, field, old, new, approx, note}]``."""
 
     diff: tuple[dict[str, Any], ...] = ()
+
+
+#: Field-level reasons whose :data:`REASON_TEXT` sentence says "số" — a text column (a
+#: video title) reads them as a value instead (R-15); page-level reasons stay as they are.
+TEXT_REASON_TEXT: dict[str, str] = {
+    "missing": "trang không hiển thị nội dung này",
+    "unparsed": "không đọc được nội dung này",
+}
 
 
 def reason_text(code: Any) -> str:
@@ -195,12 +212,15 @@ def _apply_row(
     for item, col in zip(items, columns):
         cell = worksheet.cell(row=row, column=col)
         old = cell.value
-        value = _number(record.get(item["from"]))
-        approx = _truthy(record.get(item.get("approx_from"))) if item.get("approx_from") else False
+        is_text = item["kind"] == SET_KIND_TEXT
+        value = (_safe_text(record.get(item["from"])) if is_text
+                 else _number(record.get(item["from"])))
+        approx = (not is_text and bool(item.get("approx_from"))
+                  and _truthy(record.get(item.get("approx_from"))))
         reason = ""
         if value is None:
             reason = _text(record.get(item.get("reason_from"))) or "missing"
-        elif _suspicious_drop(old, value, max_drop_ratio, drop_check_min_base):
+        elif not is_text and _suspicious_drop(old, value, max_drop_ratio, drop_check_min_base):
             reason = "drop_suspicious"
         written = not reason
         if written:
@@ -230,7 +250,10 @@ def _note_text(
     parts: list[str] = []
     for item, outcome in zip(items, outcomes):
         if not outcome["written"]:
-            parts.append(f"{item['label']}: {reason_text(outcome['reason'])} — giữ nguyên")
+            reason = outcome["reason"]
+            text = (TEXT_REASON_TEXT.get(str(reason or ""))
+                    if item["kind"] == SET_KIND_TEXT else None) or reason_text(reason)
+            parts.append(f"{item['label']}: {text} — giữ nguyên")
         elif outcome["approx"]:
             parts.append(f"{item['label']}: trang chỉ hiện số làm tròn ({approx_text(outcome['new'])})")
     if not parts:
@@ -277,7 +300,11 @@ def _set_items(raw: Any, label: str) -> list[dict[str, Any]]:
         header, source = _text(entry.get("header")), _text(entry.get("from"))
         if not header or not source:
             raise ValueError(f"{label}: mỗi mục 'set' cần 'header' và 'from'")
-        items.append({**entry, "header": header, "from": source,
+        kind = _text(entry.get("kind")) or SET_KIND_NUMBER
+        if kind not in (SET_KIND_NUMBER, SET_KIND_TEXT):
+            raise ValueError(f"{label}: 'set[].kind' phải là '{SET_KIND_NUMBER}' hoặc "
+                             f"'{SET_KIND_TEXT}', nhận '{kind}'")
+        items.append({**entry, "header": header, "from": source, "kind": kind,
                       "label": _text(entry.get("label")) or header})
     return items
 
@@ -386,6 +413,21 @@ def _number(value: Any) -> int | float | None:
     return value if isinstance(value, int) else None
 
 
+def _safe_text(value: Any) -> str | None:
+    """A text field's value to write: ``None`` unless a non-empty ``str`` (the reader already
+    normalised it, H11 §3); characters a worksheet cannot hold are dropped (openpyxl would
+    raise and lose the whole copy); a formula-looking text gets a leading ``'``."""
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+
+    value = _null_to_none(value)
+    if not isinstance(value, str):
+        return None
+    value = ILLEGAL_CHARACTERS_RE.sub("", value)
+    if not value:
+        return None
+    return "'" + value if value.startswith(FORMULA_TRIGGERS) else value
+
+
 def _diff_old(value: Any) -> Any:
     if value is None or isinstance(value, (int, float, str)) and not isinstance(value, bool):
         return value
@@ -422,6 +464,7 @@ def _null_to_none(value: Any) -> Any:
 __all__ = [
     "APPROX_NUMBER_FORMAT",
     "DROP_CHECK_MIN_BASE",
+    "FORMULA_TRIGGERS",
     "MAX_DROP_RATIO",
     "REASON_TEXT",
     "TemplateUpdate",

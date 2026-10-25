@@ -644,3 +644,17 @@ def test_generated_python_client_accepts_rule_examples(generated):
     for rule in (HO02_RULE, HO10_RULE, ALL_NODES_RULE):
         model = generated.RuleIr.model_validate(copy.deepcopy(rule))
         assert model.model_dump(mode="json", exclude_none=True, by_alias=True) == rule
+
+
+# ── cowork-sheet-row-enrich O1b (R-15): a text column in an update_by_key template ──
+
+@pytest.mark.parametrize("item, ok", [
+    ({"header": "Tiêu đề", "from": "title", "kind": "text"}, True),
+    ({"header": "Lượt thích", "from": "likes", "kind": "number"}, True),
+    ({"header": "Lượt thích", "from": "likes"}, True),
+    ({"header": "Tiêu đề", "from": "title", "kind": "date"}, False),
+], ids=["text", "number", "no-kind", "unknown-kind"])
+def test_template_set_item_kind(schemas, registry, item, ok):
+    ref = {"$ref": schemas["process"]["$id"] + "#/$defs/ProcessIrTemplateSet"}
+    errors = list(Draft202012Validator(ref, registry=registry).iter_errors(item))
+    assert (errors == []) is ok, errors

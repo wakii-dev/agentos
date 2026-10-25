@@ -181,7 +181,7 @@ export type ChatCard =
         label: string;
         field: string;
         old: number | string | null;
-        new: number | null;
+        new: number | string | null;
         approx: boolean;
         note: string;
       }[];
@@ -1835,6 +1835,10 @@ export interface ProcessIrTemplateSet {
   approx_from?: string;
   reason_from?: string;
   label?: string;
+  /**
+   * `text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number.
+   */
+  kind?: "number" | "text";
 }
 /**
  * Time column stamped when at least one number of the row was written.

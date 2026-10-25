@@ -304,6 +304,129 @@ def test_all_rows_failed_frame_without_field_columns_is_accepted():
     assert {d["new"] for d in result.diff} == {None}
 
 
+# ── text fields (H11 §6) ─────────────────────────────────────────────────────────
+
+TEXT_ITEM = {"header": "Mô tả", "from": "title", "approx_from": "title__approx",
+             "reason_from": "title__reason", "label": "Tiêu đề", "kind": "text"}
+SET_TEXT = [*SET, TEXT_ITEM]
+
+
+def _text_frame(title, *, approx=False, reason=""):
+    """Row r2 with every number read, and the text field ``title`` (dtype object, H11 §4)."""
+    record = _row("r2", reactions=(2400, False, ""), comments=(5, False, ""),
+                  shares=(20, False, ""))
+    record.update({"title": title, "title__approx": approx, "title__reason": reason})
+    frame = _frame(record)
+    frame["title"] = frame["title"].astype(object)
+    return frame
+
+
+def _text_update(frame, data=None):
+    return update_cells_by_key(frame, data or _workbook(), sheet="Sheet1", key=KEY,
+                               set=SET_TEXT, stamp=STAMP, note=NOTE, now=NOW)
+
+
+def _edited(**cells) -> bytes:
+    """``_workbook()`` with Sheet1 ``cells`` set (value or ``(value, number_format)``)."""
+    wb = openpyxl.load_workbook(io.BytesIO(_workbook()))
+    for ref, spec in cells.items():
+        value, fmt = spec if isinstance(spec, tuple) else (spec, None)
+        wb["Sheet1"][ref] = value
+        if fmt:
+            wb["Sheet1"][ref].number_format = fmt
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_text_field_writes_the_string_and_diffs_it():
+    result = _text_update(_text_frame("Video mới — 10 mẹo"))
+    ws = _ws(result.content)
+    assert ws["C2"].value == "Video mới — 10 mẹo" and ws["C2"].data_type == "s"
+    assert [ws.cell(row=2, column=c).value for c in (6, 7, 8)] == [2400, 5, 20]
+    assert ws["I2"].value == "✅ Đã cập nhật đủ 4 chỉ số"   # same note as numbers
+    title = next(d for d in result.diff if d["field"] == "title")
+    assert title == {"row_key": "r2", "label": "Tiêu đề", "field": "title",
+                     "old": "Mô tả 1", "new": "Video mới — 10 mẹo", "approx": False,
+                     "note": "✅ Đã cập nhật đủ 4 chỉ số"}
+
+
+@pytest.mark.parametrize("raw", ["=HYPERLINK(\"http://x\")", "+84 tin", "-giảm giá", "@all",
+                                 "\tthụt", "\rdòng"])
+def test_text_field_escapes_a_formula_looking_value(raw):
+    """Red-when-removed: without the guard ``=…`` becomes a live formula in the copy."""
+    result = _text_update(_text_frame(raw))
+    cell = _ws(result.content)["C2"]
+    assert cell.value == "'" + raw and cell.data_type == "s"
+    assert next(d for d in result.diff if d["field"] == "title")["new"] == "'" + raw
+
+
+@pytest.mark.parametrize("raw, written", [("Mở\x00 bán\x08", "Mở bán"),
+                                           ("\x01=SUM(A1)", "'=SUM(A1)")])
+def test_text_field_drops_characters_a_worksheet_cannot_hold(raw, written):
+    """Red-when-removed: openpyxl raised ``IllegalCharacterError`` and the whole copy was
+    lost; the formula guard runs on the cleaned text (a hidden ``\x01`` cannot shield ``=``)."""
+    result = _text_update(_text_frame(raw))
+    cell = _ws(result.content)["C2"]
+    assert cell.value == written and cell.data_type == "s"
+
+
+def test_text_field_skips_the_drop_check():
+    """Red-when-removed: a numeric old value ≥ the base would be compared with the text."""
+    result = _text_update(_text_frame("Tiêu đề mới"), _edited(C2=1000))
+    assert _ws(result.content)["C2"].value == "Tiêu đề mới"
+
+
+def test_text_field_ignores_approx_and_resets_an_approx_format():
+    result = _text_update(_text_frame("Tiêu đề", approx=True),
+                          _edited(C2=("cũ", APPROX_NUMBER_FORMAT)))
+    ws = _ws(result.content)
+    assert ws["C2"].value == "Tiêu đề" and ws["C2"].number_format == "General"
+    assert ws["I2"].value == "✅ Đã cập nhật đủ 4 chỉ số"   # no "số làm tròn" part
+    assert next(d for d in result.diff if d["field"] == "title")["approx"] is False
+
+
+@pytest.mark.parametrize("title, reason, why", [
+    # A text column never says "số" (R-15): field reasons get the text wording …
+    (None, "missing", "trang không hiển thị nội dung này"),
+    (None, "unparsed", "không đọc được nội dung này"),
+    (None, None, "trang không hiển thị nội dung này"),
+    ("", "", "trang không hiển thị nội dung này"),
+    (12, "", "trang không hiển thị nội dung này"),  # not a str ⇒ never written
+    # … page-level reasons keep their one sentence.
+    (None, "login_wall", "trang yêu cầu đăng nhập / chặn truy cập"),
+])
+def test_text_field_without_a_value_keeps_the_old_cell_with_the_reason(title, reason, why):
+    result = _text_update(_text_frame(title, reason=reason))
+    ws = _ws(result.content)
+    assert ws["C2"].value == "Mô tả 1"
+    assert ws["I2"].value == f"⚠ Tiêu đề: {why} — giữ nguyên"
+    assert ws["E2"].value == NOW                      # the numbers were still written
+    entry = next(d for d in result.diff if d["field"] == "title")
+    assert entry["old"] == "Mô tả 1" and entry["new"] is None
+
+
+def test_number_items_keep_their_rules_next_to_a_text_item():
+    """A text item in the set changes nothing for numbers: drop rule + approx still apply."""
+    record = _row("r2", reactions=(500, False, ""), comments=(5, False, ""),
+                  shares=(1300, True, ""))
+    record.update({"title": "x", "title__approx": False, "title__reason": ""})
+    ws = _ws(_text_update(_frame(record), _workbook(old=((1000, 4, 19),))).content)
+    assert ws["F2"].value == 1000                                  # drop kept
+    assert ws["H2"].value == 1300 and ws["H2"].number_format == APPROX_NUMBER_FORMAT
+    assert ws["I2"].value == ("⚠ Lượt reaction: giảm bất thường so với lần trước — giữ nguyên; "
+                              "Lượt chia sẻ: trang chỉ hiện số làm tròn (~1,3K)")
+
+
+def test_unknown_set_kind_fails_loud_and_the_request_keeps_kind():
+    with pytest.raises(ValueError, match="'set\\[\\].kind'"):
+        update_cells_by_key(_text_frame("x"), _workbook(), sheet=None, key=KEY,
+                            set=[{**TEXT_ITEM, "kind": "date"}])
+    template = {"input": "file", "mode": "update_by_key", "key": KEY, "set": SET_TEXT}
+    (request,) = normalize_deliverables(_deliverable(template))
+    assert request.template["set"][-1]["kind"] == "text"
+
+
 # ── fail-loud ─────────────────────────────────────────────────────────────────────
 
 

@@ -169,7 +169,10 @@ export interface HeldCard {
  */
 export type RunResultCard = Extract<ContractChatCard, { card: "run_result" }>;
 
-/** One `run_result.diff[]` row (H7): `old → new` of one cell, `new: null` = left unchanged. */
+/**
+ * One `run_result.diff[]` row (H7): `old → new` of one cell, `new: null` = left unchanged;
+ * `new` is a number, or the text written for a `kind: "text"` field (H11 §7).
+ */
 export type RunResultDiffRow = NonNullable<RunResultCard["diff"]>[number];
 
 /**
@@ -258,7 +261,7 @@ function isDiffRow(row: unknown): boolean {
     typeof row.label === "string" &&
     typeof row.field === "string" &&
     (row.old === null || typeof row.old === "number" || typeof row.old === "string") &&
-    (row.new === null || typeof row.new === "number") &&
+    (row.new === null || typeof row.new === "number" || typeof row.new === "string") &&
     typeof row.approx === "boolean" &&
     typeof row.note === "string"
   );

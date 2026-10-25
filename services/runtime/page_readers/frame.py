@@ -7,9 +7,12 @@ Columns, in order::
     __read_status, __read_reason,
     __final_url                                    (additive, last)
 
-* ``<field>`` is ``Int64`` (nullable) — ``<NA>`` when the number was not verified;
-* ``<field>__approx`` is ``bool`` — the page only shows a rounded count;
-* ``<field>__reason`` is ``str`` — ``""`` when a number was read, else the field code
+* ``<field>`` — a number field (``kind`` ``number``, the default) is ``Int64``
+  (nullable), ``<NA>`` when the number was not verified; a text field (``kind``
+  ``text``) is ``object`` holding the normalised ``str`` or ``None``;
+* ``<field>__approx`` is ``bool`` — the page only shows a rounded count (always
+  ``False`` for a text field);
+* ``<field>__reason`` is ``str`` — ``""`` when a value was read, else the field code
   (``missing`` / ``unparsed`` / a profile ``unverifiable.reason``) or, on a page-level
   failure, the page code — a null value always carries its reason;
 * ``__read_status`` ∈ ``ok`` (every field read) · ``partial`` (≥1 field null) ·
@@ -29,7 +32,7 @@ from typing import Any
 import pandas as pd
 
 from ..operations.base import OperationError
-from .engine import FieldRead, PageReadError, captured_url, read_page
+from .engine import FieldRead, PageReadError, captured_url, field_kind, read_page
 
 ROW_KEY_COL = "__row_key"
 URL_COL = "__url"
@@ -84,7 +87,8 @@ def page_read_frame(profile: dict, html: str, map_row: Any = None) -> pd.DataFra
     """Read ``html`` with ``profile`` and return the H4 1-row frame. Never raises for
     a page the reader cannot read — that row is ``failed`` with its code."""
     row_key, url = map_row_identity(map_row)
-    names = [f["name"] for f in profile["fields"]]
+    kinds = {f["name"]: field_kind(f) for f in profile["fields"]}
+    names = list(kinds)
     try:
         fields = read_page(url, html, profile).fields
         page_code = ""
@@ -104,7 +108,10 @@ def page_read_frame(profile: dict, html: str, map_row: Any = None) -> pd.DataFra
     }
     for name in names:
         read = fields[name]
-        cols[name] = pd.Series(pd.array([read.value], dtype="Int64"))
+        if kinds[name] == "text":
+            cols[name] = pd.Series([read.value], dtype=object)
+        else:
+            cols[name] = pd.Series(pd.array([read.value], dtype="Int64"))
         cols[f"{name}__approx"] = pd.Series([bool(read.approx)], dtype=bool)
         cols[f"{name}__reason"] = pd.Series(["" if read.value is not None else read.reason],
                                             dtype=object)

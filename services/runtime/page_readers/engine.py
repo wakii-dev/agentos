@@ -1,7 +1,8 @@
 """Generic, data-driven page reader (spec ``cowork-sheet-row-enrich`` H3).
 
-Harness mapping (rules §0): **Validation** — numbers read off a captured page are
-bound to the page's own target id and parsed by a strict grammar; anything that
+Harness mapping (rules §0): **Validation** — values read off a captured page are
+bound to the page's own target id and parsed by a strict grammar (numbers) or a
+bounded normaliser (text); anything that
 cannot be verified comes back as ``value=None`` with a bounded ``reason`` instead of
 a guess.
 
@@ -32,12 +33,25 @@ Path language: ``a.b.c`` follows dict keys; ``**`` = "the first descendant objec
 in document order (list elements included), where the rest of the path resolves to a
 non-null value". ``**`` may appear more than once (``a.**.list.**.b``).
 
-Number language (``values[*].number``):
+Field kinds (``fields[*].kind``, default ``number``): ``number`` or ``text``.
+
+Number language (``values[*].number``, number fields only):
 
 * ``exact`` — only a non-negative integer (``2346``); a string is ``unparsed``.
 * ``abbreviated`` — a display count: an integer or a bare digit string is exact
   (``"19"``); a unit-suffixed one is rounded + ``approx`` (``"1,3K"``, ``"1.3K"``,
   ``"2,4 triệu"``); a unit-less decimal (``"1.234"``) is ambiguous ⇒ ``unparsed``.
+* ``rounded_from`` (optional int ≥ 1) — the site itself rounds counts at or above this
+  size before putting them in its data: a read value ``v ≥ rounded_from`` is kept as is
+  but marked ``approx`` (a value below it stays exact).
+
+Text language (text fields; ``values[*].max_chars`` optional, 1…2000, default 500): only
+a JSON string is accepted (number/bool/object/list ⇒ ``unparsed``); it is Unicode NFC,
+every control character (Unicode ``Cc``, e.g. ``\x00``/``\b`` — a spreadsheet cannot hold
+them) counts as whitespace, every whitespace run (newlines included) becomes one space,
+then stripped; empty ⇒
+``missing``; longer than ``max_chars`` ⇒ the first ``max_chars - 1`` characters + ``…``.
+Text is never ``approx``.
 
 A single unreadable field is a :class:`FieldRead` with a reason, never an
 exception; only a page-level problem raises :class:`PageReadError`.
@@ -70,6 +84,16 @@ _CAPTURED_URL_RE = re.compile(r"https?://\S+", re.I)
 _ENCODED_HYPHEN_RE = re.compile(r"%2D", re.I)
 #: ``page_values[].decode`` modes.
 DECODE_MODES = ("base64",)
+#: ``fields[].kind`` values; a field without ``kind`` is a number.
+FIELD_KINDS = ("number", "text")
+DEFAULT_FIELD_KIND = "number"
+#: ``values[].max_chars`` of a text field: default and allowed range.
+DEFAULT_MAX_CHARS = 500
+MAX_MAX_CHARS = 2000
+#: Appended to a text value cut at ``max_chars``.
+ELLIPSIS = "…"
+#: A run of whitespace or control characters (C0 + DEL + C1 = Unicode ``Cc``).
+_WS_RUN_RE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
 
 _ABBREV_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*(k|n|nghìn|tr|triệu|m|tỷ|b)?\s*$", re.I)
 _MULTIPLIER = {
@@ -99,10 +123,11 @@ class PageReadError(Exception):
 @dataclass(frozen=True)
 class FieldRead:
     """One field. ``value is None`` ⇒ not verified; ``reason`` says why (empty when a
-    number was read). ``approx`` ⇒ the page only shows a rounded count. ``raw`` is the
-    value as found on the page (``""`` when absent)."""
+    value was read). ``value`` is an ``int`` for a number field, a normalised ``str``
+    for a text field. ``approx`` ⇒ the page only shows a rounded count (never for
+    text). ``raw`` is the value as found on the page (``""`` when absent)."""
 
-    value: int | None = None
+    value: int | str | None = None
     approx: bool = False
     raw: str = ""
     reason: str = ""
@@ -226,6 +251,34 @@ def parse_abbreviated(value: Any) -> FieldRead:
 
 def _parse(value: Any, mode: str) -> FieldRead:
     return parse_abbreviated(value) if mode == "abbreviated" else parse_exact(value)
+
+
+def apply_rounded_from(read: FieldRead, rounded_from: int | None) -> FieldRead:
+    """Mark a read number ``approx`` when the site rounds counts ≥ ``rounded_from``."""
+    if rounded_from is None or not isinstance(read.value, int) or read.value < rounded_from:
+        return read
+    return FieldRead(read.value, approx=True, raw=read.raw, reason=read.reason)
+
+
+def parse_text(value: Any, max_chars: int = DEFAULT_MAX_CHARS) -> FieldRead:
+    """A text field: NFC, whitespace/control runs → one space, stripped, cut at ``max_chars``."""
+    if value is None:
+        return FieldRead(reason="missing")
+    if not isinstance(value, str):
+        return FieldRead(raw=_raw(value), reason="unparsed")
+    text = _WS_RUN_RE.sub(" ", unicodedata.normalize("NFC", value)).strip()
+    if not text:
+        return FieldRead(raw=value, reason="missing")
+    if len(text) > max_chars:
+        text = text[:max_chars - 1] + ELLIPSIS
+    return FieldRead(text, raw=value)
+
+
+def _read_value(value: Any, spec: dict, kind: str) -> FieldRead:
+    if kind == "text":
+        return parse_text(value, spec.get("max_chars", DEFAULT_MAX_CHARS))
+    return apply_rounded_from(_parse(value, spec.get("number", "exact")),
+                              spec.get("rounded_from"))
 
 
 # ── target id ─────────────────────────────────────────────────────────────────
@@ -358,15 +411,20 @@ def _value_paths(spec: dict) -> list[str]:
     return list(spec["paths"]) if "paths" in spec else [spec["path"]]
 
 
-def _read_anchor(node: dict, anchor: dict, field_names: list[str]) -> dict[str, FieldRead]:
-    out: dict[str, FieldRead] = {name: FieldRead(reason="missing") for name in field_names}
+def field_kind(field_def: dict) -> str:
+    """A profile field's kind (``fields[].kind``, default :data:`DEFAULT_FIELD_KIND`)."""
+    return field_def.get("kind", DEFAULT_FIELD_KIND)
+
+
+def _read_anchor(node: dict, anchor: dict, kinds: dict[str, str]) -> dict[str, FieldRead]:
+    out: dict[str, FieldRead] = {name: FieldRead(reason="missing") for name in kinds}
     for name, spec in (anchor.get("values") or {}).items():
         value = None
         for path in _value_paths(spec):
             value = resolve(node, path)
             if value is not None:
                 break
-        out[name] = _parse(value, spec.get("number", "exact"))
+        out[name] = _read_value(value, spec, kinds.get(name, DEFAULT_FIELD_KIND))
     for name, marker in (anchor.get("unverifiable") or {}).items():
         if resolve(node, marker["present"]) is not None:
             out[name] = FieldRead(reason=marker["reason"])
@@ -394,7 +452,7 @@ def read_page(final_url: str, html: str, profile: dict) -> PageRead:
         raise PageReadError("login_wall")
     blocks = _Blocks(html)
     target = _target_id(requested, final, html, profile.get("target_id") or {}, blocks)
-    field_names = [f["name"] for f in profile.get("fields") or []]
+    kinds = {f["name"]: field_kind(f) for f in profile.get("fields") or []}
     anchors = profile.get("anchors") or []
     seen_block = False
     for block in blocks.all():
@@ -406,12 +464,14 @@ def read_page(final_url: str, html: str, profile: dict) -> PageRead:
                     continue
                 if not has_path(node, anchor["require"]):
                     continue
-                return PageRead(target, anchor["name"], _read_anchor(node, anchor, field_names))
+                return PageRead(target, anchor["name"], _read_anchor(node, anchor, kinds))
     raise PageReadError("post_not_in_page" if seen_block else "page_no_data")
 
 
 __all__ = [
-    "CAPTURED_URL_PREFIX", "CAPTURED_URL_SUFFIX", "DECODE_MODES", "PAGE_REASONS",
-    "FieldRead", "PageRead", "PageReadError", "captured_url", "has_path",
-    "parse_abbreviated", "parse_exact", "read_page", "resolve", "resolve_all",
+    "CAPTURED_URL_PREFIX", "CAPTURED_URL_SUFFIX", "DECODE_MODES", "DEFAULT_FIELD_KIND",
+    "DEFAULT_MAX_CHARS", "ELLIPSIS", "FIELD_KINDS", "MAX_MAX_CHARS", "PAGE_REASONS",
+    "FieldRead", "PageRead", "PageReadError", "apply_rounded_from", "captured_url",
+    "field_kind", "has_path", "parse_abbreviated", "parse_exact", "parse_text",
+    "read_page", "resolve", "resolve_all",
 ]

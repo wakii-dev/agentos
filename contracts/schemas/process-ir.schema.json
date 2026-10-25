@@ -773,6 +773,13 @@
         "label": {
           "type": "string",
           "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "number",
+            "text"
+          ],
+          "description": "`text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number."
         }
       }
     },

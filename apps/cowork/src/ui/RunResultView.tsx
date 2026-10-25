@@ -42,10 +42,30 @@ export function summaryLine(s: NonNullable<RunResultCard["summary"]>): string {
   return parts.join(" · ");
 }
 
+/** A number is formatted (`~` when the page rounded it); text is shown verbatim, never `~`. */
 function cell(value: number | string | null, approx = false): string {
   if (value === null) return "—";
-  const text = typeof value === "number" ? NUMBER.format(value) : value;
+  if (typeof value === "string") return value;
+  const text = NUMBER.format(value);
   return approx ? `~${text}` : text;
+}
+
+/** The written value: text (H11 §7, e.g. a video title) is cut visually, full text in `title`. */
+function NewCell({ value, approx }: { value: number | string; approx: boolean }) {
+  if (typeof value === "number") return <span className="font-semibold">{cell(value, approx)}</span>;
+  return (
+    <span className="inline-block max-w-[14rem] truncate align-bottom font-semibold" title={value}
+      data-testid="run-result-diff-text">{value}</span>
+  );
+}
+
+/** The value the cell held: a long text (an earlier title) is cut the same way as `NewCell`. */
+function OldCell({ value }: { value: number | string | null }) {
+  if (typeof value !== "string") return <>{cell(value)}</>;
+  return (
+    <span className="inline-block max-w-[14rem] truncate align-bottom" title={value}
+      data-testid="run-result-diff-old-text">{value}</span>
+  );
 }
 
 /** First rows shown before "Xem tất cả" — a 200-row run must not bury the download. */
@@ -75,8 +95,8 @@ function RunResultDiff({ rows }: { rows: readonly RunResultDiffRow[] }) {
               <td className="py-1 pr-2">{row.field}</td>
               <td className="py-1 pr-2 whitespace-nowrap">
                 {row.new === null
-                  ? <span className="text-muted">{cell(row.old)} (giữ nguyên)</span>
-                  : <>{cell(row.old)} → <span className="font-semibold">{cell(row.new, row.approx)}</span></>}
+                  ? <span className="text-muted"><OldCell value={row.old} /> (giữ nguyên)</span>
+                  : <><OldCell value={row.old} /> → <NewCell value={row.new} approx={row.approx} /></>}
               </td>
               <td className="py-1 text-muted">{row.note}</td>
             </tr>

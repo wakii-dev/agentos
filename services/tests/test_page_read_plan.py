@@ -316,9 +316,53 @@ def test_definition_maps_over_the_run_file_and_writes_the_copy_by_row(files):
     assert [x["header"] for x in template["set"]] == ["Lượt reaction", "Lượt comment",
                                                      "Lượt chia sẻ"]
     assert template["set"][0]["approx_from"] == "reactions__approx"
+    assert not any("kind" in item for item in template["set"])  # FB = numbers, unchanged
     assert template["stamp"] == {"header": "Thời gian cập nhật thông tin"}
     assert template["note"] == {"header": "Ghi chú cập nhật", "create": True}
     assert [i["name"] for i in definition["inputs"]] == [held["run_input"]]
+
+
+def _sheet_match(fields, headers=HEADERS):
+    from services.runtime.ai import page_read_plan_sheet as sheet
+
+    targets = sheet.match_targets(fields, headers, exclude=["Link"])
+    return sheet.SheetMatch(
+        profile_id="reader", origin=ORIGIN, link_column="Link", hosts=(("h", 1),),
+        targets=tuple(targets), stamp_header=None, note_header="Ghi chú cập nhật"), sheet
+
+
+def test_plan_marks_only_text_fields_and_keeps_number_items_unchanged():
+    """H11 §5: a text field's set item gains ``kind: "text"``; a number item (no ``kind``, or
+    ``kind: "number"``) is the same dict as before — the FB plan stays byte-identical."""
+    match, sheet = _sheet_match([
+        {"name": "reactions", "label": "Lượt reaction", "aliases": []},
+        {"name": "shares", "label": "Lượt chia sẻ", "aliases": [], "kind": "number"},
+        {"name": "title", "label": "Tiêu đề", "aliases": ["Mô tả"], "kind": "text"},
+    ])
+    assert [t.get("kind") for t in match.targets] == [None, None, "text"]
+    items = sheet.plan_ir(match, filename="a.xlsx", sheet=None, columns=HEADERS,
+                          text=None)["outputs"][0]["template"]["set"]
+    assert items[0] == {"header": "Lượt reaction", "from": "reactions",
+                        "approx_from": "reactions__approx", "reason_from": "reactions__reason",
+                        "label": "Lượt reaction"}
+    assert "kind" not in items[1]
+    assert items[2] == {"header": "Mô tả", "from": "title", "approx_from": "title__approx",
+                        "reason_from": "title__reason", "label": "Tiêu đề", "kind": "text"}
+
+
+def test_plan_for_a_tiktok_sheet_targets_all_five_columns_title_as_text():
+    """R-14: the shipped ``tiktok-video`` profile on a synthetic sheet (Link · Tiêu đề · Lượt
+    xem · Lượt thích · Bình luận · Chia sẻ) ⇒ 5 set items, only the title ``kind: "text"``."""
+    from services.runtime.page_readers import load_profile
+
+    headers = ["Link", "Tiêu đề", "Lượt xem", "Lượt thích", "Bình luận", "Chia sẻ"]
+    match, sheet = _sheet_match(load_profile("tiktok-video")["fields"], headers)
+    items = sheet.plan_ir(match, filename="tiktok.xlsx", sheet=None, columns=headers,
+                          text=None)["outputs"][0]["template"]["set"]
+    assert [(i["header"], i["from"], i.get("kind")) for i in items] == [
+        ("Lượt xem", "views", None), ("Lượt thích", "likes", None),
+        ("Bình luận", "comments", None), ("Chia sẻ", "shares", None),
+        ("Tiêu đề", "title", "text")]
 
 
 def test_definition_passes_the_activation_gate(files):

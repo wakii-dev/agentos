@@ -19,7 +19,8 @@ from services.runtime.page_readers import (
     read_page,
 )
 from services.runtime.page_readers.engine import (
-    PAGE_REASONS, has_path, parse_abbreviated, parse_exact, resolve, resolve_all,
+    DEFAULT_MAX_CHARS, MAX_MAX_CHARS, PAGE_REASONS, apply_rounded_from, has_path,
+    parse_abbreviated, parse_exact, parse_text, resolve, resolve_all,
 )
 
 _FIX = Path(__file__).resolve().parent / "fixtures" / "page_readers"
@@ -526,3 +527,180 @@ def test_two_profiles_claiming_one_host_fail_loud(profile_dir):
     _write(profile_dir, "sample-twin", twin)
     with pytest.raises(ValueError, match="posts.example.test"):
         match_profile("https://posts.example.test/p/1")
+
+
+# ── text fields + rounded-at-source numbers (contract H11 §1–4) ─────────────
+def test_text_is_nfc_whitespace_collapsed_and_stripped():
+    read = parse_text("  Café\n\tsáng  nay \r\n ")
+    assert (read.value, read.approx, read.reason) == ("Café sáng nay", False, "")
+    assert read.raw == "  Café\n\tsáng  nay \r\n "
+
+
+def test_text_control_characters_fold_into_one_space():
+    """Red-when-removed: a caption holding ``\x00``/``\b`` (JSON ``\u0000``) made openpyxl
+    raise ``IllegalCharacterError`` and lost the whole updated copy (review O1b pass 1)."""
+    import openpyxl
+    read = parse_text("Mở\x00 bán\x08\x1b hôm\x7f\x85nay\x0e")
+    assert (read.value, read.reason) == ("Mở bán hôm nay", "")
+    openpyxl.Workbook().active["A1"] = read.value      # a worksheet accepts it
+    assert parse_text("\x00\x01").reason == "missing"
+
+
+@pytest.mark.parametrize("value", [None, "", "   \n\t "])
+def test_text_empty_is_missing(value):
+    read = parse_text(value)
+    assert (read.value, read.approx, read.reason) == (None, False, "missing")
+
+
+@pytest.mark.parametrize("value", [42, 0, True, {"a": "b"}, ["x"], 1.5])
+def test_text_non_string_is_unparsed(value):
+    read = parse_text(value)
+    assert (read.value, read.approx, read.reason) == (None, False, "unparsed")
+
+
+def test_text_cut_at_max_chars_with_ellipsis():
+    assert parse_text("abcdefghij", 10).value == "abcdefghij"  # exactly max: untouched
+    cut = parse_text("abcdefghijk", 10).value
+    assert cut == "abcdefghi…" and len(cut) == 10
+    assert parse_text("ab", 1).value == "…"
+    # the cut counts characters AFTER normalisation (collapsed spaces, NFC)
+    assert parse_text("a    b", 3).value == "a b"
+
+
+def test_text_default_max_chars_is_500():
+    assert DEFAULT_MAX_CHARS == 500 and MAX_MAX_CHARS == 2000
+    assert parse_text("x" * 500).value == "x" * 500
+    assert parse_text("x" * 501).value == "x" * 499 + "…"
+
+
+def test_rounded_from_marks_large_counts_approx_only():
+    assert apply_rounded_from(FieldRead(10000, raw="10000"), 10000) == FieldRead(
+        10000, True, "10000", "")
+    assert apply_rounded_from(FieldRead(9999, raw="9999"), 10000).approx is False
+    assert apply_rounded_from(FieldRead(reason="missing"), 1) == FieldRead(reason="missing")
+    assert apply_rounded_from(FieldRead(5, raw="5"), None).approx is False
+
+
+def _text_profile() -> dict:
+    prof = _good()
+    prof["fields"].append({"name": "caption", "label": "Mô tả", "aliases": ["mô tả"],
+                           "kind": "text"})
+    values = prof["anchors"][0]["values"]
+    values["caption"] = {"paths": ["text.caption", "text.title"], "max_chars": 12}
+    values["likes"]["rounded_from"] = 1000
+    return prof
+
+
+def _text_page(likes, caption) -> str:
+    item = {"item": {"id": 42}, "stats": {"likes": likes, "replies_label": "7"}}
+    if caption is not _ABSENT:
+        item["text"] = {"caption": caption}
+    decoy = {"item": {"id": 41}, "stats": {"likes": 1}, "text": {"caption": "decoy"}}
+    return (f'<script type="application/json">{json.dumps([decoy, item])}</script>')
+
+
+_ABSENT = object()
+
+
+def _read_text(profile_dir, likes=19, caption="Xin  chào\nbạn"):
+    _write(profile_dir, "sample-post", _text_profile())
+    page = _text_page(likes, caption)
+    return read_page("https://posts.example.test/p/42", page, load_profile("sample-post"))
+
+
+def test_text_field_read_from_profile_bound_to_target(profile_dir):
+    read = _read_text(profile_dir)
+    assert _values(read) == {"likes": (19, False, ""), "replies": (7, False, ""),
+                             "caption": ("Xin chào bạn", False, "")}
+
+
+def test_text_field_max_chars_from_profile(profile_dir):
+    read = _read_text(profile_dir, caption="một hai ba bốn năm")
+    assert read.fields["caption"].value == "một hai ba …"
+
+
+def test_text_field_default_max_chars_when_profile_omits_it(profile_dir):
+    prof = _text_profile()
+    del prof["anchors"][0]["values"]["caption"]["max_chars"]
+    _write(profile_dir, "sample-post", prof)
+    page = _text_page(19, "y" * 600)
+    read = read_page("https://posts.example.test/p/42", page, load_profile("sample-post"))
+    assert read.fields["caption"].value == "y" * 499 + "…"
+
+
+@pytest.mark.parametrize("caption,reason", [(123, "unparsed"), ("  ", "missing"),
+                                            (_ABSENT, "missing")])
+def test_text_field_unreadable(profile_dir, caption, reason):
+    read = _read_text(profile_dir, caption=caption)
+    assert read.fields["caption"] == FieldRead(None, False, read.fields["caption"].raw, reason)
+
+
+def test_rounded_from_in_profile_marks_approx(profile_dir):
+    assert _read_text(profile_dir, likes=1000).fields["likes"] == FieldRead(
+        1000, True, "1000", "")
+    assert _read_text(profile_dir, likes=999).fields["likes"].approx is False
+
+
+def test_kind_number_explicit_equals_default(profile_dir):
+    prof = _good()
+    prof["fields"][0]["kind"] = "number"
+    _write(profile_dir, "sample-post", prof)
+    read = read_page("https://posts.example.test/p/42", _html("sample_item.html"),
+                     load_profile("sample-post"))
+    assert _values(read) == {"likes": (19, False, ""), "replies": (2_400_000, True, "")}
+
+
+def test_text_profile_loads(profile_dir):
+    _write(profile_dir, "sample-post", _text_profile())
+    assert load_profile("sample-post")["fields"][-1]["kind"] == "text"
+
+
+def _text_mutations():
+    def val(field, key, value):
+        def apply(p):
+            p["anchors"][0]["values"][field][key] = value
+        return apply
+
+    return {
+        "text_with_number": val("caption", "number", "exact"),
+        "text_with_rounded_from": val("caption", "rounded_from", 10),
+        "text_extra_key": val("caption", "trim", True),
+        "text_without_path": lambda p: p["anchors"][0]["values"].update(
+            caption={"max_chars": 5}),
+        "max_chars_zero": val("caption", "max_chars", 0),
+        "max_chars_over": val("caption", "max_chars", 2001),
+        "max_chars_bool": val("caption", "max_chars", True),
+        "max_chars_str": val("caption", "max_chars", "10"),
+        "number_with_max_chars": val("likes", "max_chars", 10),
+        "rounded_from_zero": val("likes", "rounded_from", 0),
+        "rounded_from_bool": val("likes", "rounded_from", True),
+        "rounded_from_float": val("likes", "rounded_from", 10.0),
+        "number_extra_key": val("likes", "trim", True),
+    }
+
+
+@pytest.mark.parametrize("case", sorted(_text_mutations()))
+def test_malformed_text_or_rounded_spec_fails_loud(profile_dir, case):
+    prof = _text_profile()
+    _text_mutations()[case](prof)
+    _write(profile_dir, "sample-post", prof)
+    with pytest.raises(ValueError, match="sample-post"):
+        load_profile("sample-post")
+
+
+def test_boundary_max_chars_values_load(profile_dir):
+    for n in (1, 2000):
+        prof = _text_profile()
+        prof["anchors"][0]["values"]["caption"]["max_chars"] = n
+        _write(profile_dir, "sample-post", prof)
+        page_readers._load.cache_clear()
+        assert load_profile("sample-post")["anchors"][0]["values"]["caption"]["max_chars"] == n
+
+
+@pytest.mark.parametrize("kind", ["date", 1, None, "Text"])
+def test_unknown_field_kind_fails_loud_naming_kind(profile_dir, kind):
+    prof = _good()
+    prof["fields"][0]["kind"] = kind  # a number-shaped spec, so only the kind check fires
+    _write(profile_dir, "sample-post", prof)
+    with pytest.raises(ValueError, match="sample-post.*'kind'"):
+        load_profile("sample-post")
