@@ -53,11 +53,16 @@ pub const EXTENSION_MESSAGE_TYPES: &[&str] = &[
     "record.event",
     "record.done",
     "probe.done",
+    // Appended last (H12 §2): one slice of a page read with `capture: "native"`
+    // (`jobs::native_capture`). The order is pinned against `native.ts`.
+    "replay.chunk",
 ];
 
 /// Chrome's cap on a message **to** the extension (1 MB). Also applied to
-/// inbound frames: a recording of real steps is tens of kilobytes, and the
-/// result of a job travels as a file reference, never as bytes.
+/// inbound frames: a recording of real steps is tens of kilobytes, the result
+/// of a job travels as a file reference, and a page read natively comes as
+/// `replay.chunk` slices of at most 700 KiB before base64 (H12 §3) — never one
+/// frame over this cap.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
 /// Environment variable that overrides the pinned extension — **sandbox builds

@@ -74,6 +74,10 @@ pub async fn run(
         "stop_before_seq".into(),
         serde_json::json!(confirm.before_seq),
     );
+    // A paused replay finishes under `replay.resume`, so its page would not come
+    // back under this request's id: a confirmed submit keeps the download path
+    // for any `capture_page` (R-19 — an extension without the flag downloads).
+    body.remove(jobs::native_capture::CAPTURE_KEY);
     let bridge = runtime.bridge();
     let answer = match bridge.request_in(slot, "replay.start", body).await {
         Ok(answer) => answer,
@@ -98,7 +102,8 @@ pub async fn run(
                 recording: None,
             };
         }
-        return browser_job::finish(runtime, core, job, &answer.body, policy_version, hash).await;
+        return browser_job::finish(runtime, core, job, &answer.body, None, policy_version, hash)
+            .await;
     }
 
     // 2. What was filled is what the person will be shown.
@@ -174,7 +179,7 @@ pub async fn run(
     resume.insert("job_id".into(), serde_json::json!(job_id));
     match bridge.request_in(slot, "replay.resume", resume).await {
         Ok(answer) => {
-            browser_job::finish(runtime, core, job, &answer.body, policy_version, hash).await
+            browser_job::finish(runtime, core, job, &answer.body, None, policy_version, hash).await
         }
         Err(err) => browser_job::unreachable_report(job, &err, policy_version, hash),
     }

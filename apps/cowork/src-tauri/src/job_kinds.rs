@@ -111,8 +111,9 @@ pub const MAX_EXPECTED_CHARS: usize = 512;
 
 /// `replay.start`'s body for a replaying kind: the payload members the
 /// extension may know (`jobs::browser_request_body`), `tab` when it is
-/// `"dedicated"` (R-6, [`jobs::pace`]), plus the account checks as the
-/// extension reads them (`checks: [{step_seq, key, op, expected}]`).
+/// `"dedicated"` (R-6, [`jobs::pace`]), `capture: "native"` when it reads a
+/// page (R-18, [`jobs::native_capture::advertise`]), plus the account checks as
+/// the extension reads them (`checks: [{step_seq, key, op, expected}]`).
 ///
 /// A malformed `account_checks` is refused (`payload:account_checks`), never
 /// dropped: running without the check is exactly the wrong-account download R-8
@@ -128,6 +129,8 @@ pub fn extension_body(
         body.insert(jobs::payload::TAB.into(), serde_json::json!(tab));
     }
     jobs::pace::read_pace(job)?;
+    // R-18/R-19: a page-reading job asks for the page as `replay.chunk` frames.
+    jobs::native_capture::advertise(job, &mut body);
     let Some(raw) = job.payload.get(ACCOUNT_CHECKS) else {
         return Ok(body);
     };
@@ -446,4 +449,4 @@ pub fn read_probe_done(body: &serde_json::Map<String, serde_json::Value>) -> Out
 
 #[cfg(test)]
 #[path = "job_kinds_tests.rs"]
-mod tests;
+pub(crate) mod tests;

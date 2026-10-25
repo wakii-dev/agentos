@@ -672,7 +672,7 @@ pub async fn record_stop(
         }
         // A recording that comes back with no steps is a failure, not an empty
         // success: persisting it would create a skill that does nothing.
-        jobs::ExtensionOutcome::Done { .. } => {
+        jobs::ExtensionOutcome::Done { .. } | jobs::ExtensionOutcome::Captured { .. } => {
             Err(IpcError::InvalidRequest("record_no_steps".into()))
         }
     }

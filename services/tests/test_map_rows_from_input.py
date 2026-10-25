@@ -340,6 +340,22 @@ def test_failure_reason_prefers_a_detail_code_then_the_message_tail_then_the_typ
     assert map_items.failure_reason(RuntimeError("x")) == "item_failed"
 
 
+def test_a_page_that_never_opened_is_its_rows_reason_and_counts_for_the_breaker():
+    """R-20: the host reports ``error = step_<n>_page_unreachable``; ``_edge_outcome``
+    raises it as the failed job's message tail; the row's reason is that code, it
+    reads as "không mở được trang …", and the row counts as a failure for the breaker."""
+    from services.runtime.activities._edge_outcome import raise_for
+    from services.runtime.report_delivery.template_update import reason_text
+
+    with pytest.raises(ApplicationError) as caught:
+        raise_for({"status": "failed", "error": "step_1_page_unreachable"}, None,
+                  linked_devices=1)
+    reason = map_items.failure_reason(caught.value)
+    assert reason == "step_1_page_unreachable"
+    assert reason_text(reason) == "không mở được trang (mạng/VPN chặn hoặc trang không phản hồi)"
+    assert map_items.row_failure({map_items.FAILED_KEY: True, "reason": reason}) == reason
+
+
 # ── terminal run status ──────────────────────────────────────────────────────
 
 def _status(parts_ok: list[bool], *, decided: str = "succeeded", mode: str = "collect"):

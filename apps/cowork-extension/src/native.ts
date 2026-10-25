@@ -40,13 +40,18 @@ export const HOST_MESSAGE_TYPES = [
   "probe.start",
 ] as const;
 
-/** Message types the extension may send back (host `EXTENSION_MESSAGE_TYPES`). */
+/**
+ * Message types the extension may send back (host `EXTENSION_MESSAGE_TYPES`).
+ * `replay.chunk` (spec cowork-sheet-row-enrich H12 §2) is appended last. No
+ * comment inside the list: `native_bridge.rs` reads it as plain text.
+ */
 export const EXTENSION_MESSAGE_TYPES = [
   "replay.event",
   "replay.done",
   "record.event",
   "record.done",
   "probe.done",
+  "replay.chunk",
 ] as const;
 
 export type HostMessageType = (typeof HOST_MESSAGE_TYPES)[number];

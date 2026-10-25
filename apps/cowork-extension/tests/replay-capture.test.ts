@@ -11,7 +11,7 @@ import { resolveObjectURL } from "node:buffer";
 
 import { describe, expect, it } from "vitest";
 
-import { CAPTURED_URL_PREFIX, MAX_CAPTURE_BYTES } from "../src/capture";
+import { CAPTURED_URL_PREFIX, MAX_CAPTURE_BYTES, UNREACHABLE_PAGE_PROTOCOL } from "../src/capture";
 import type { CompletedDownload, DownloadWatcher } from "../src/downloads";
 import { DOWNLOAD_TIMEOUT_MS, replay } from "../src/replay";
 import type { Step } from "../src/steps";
@@ -150,6 +150,20 @@ describe("capture_page saves the page through the download watcher", () => {
       expect(await savedFile(clicked)).toBe("<html></html>");
     },
   );
+
+  it("fails page_unreachable on the browser's network error page, starting no download (R-20)", async () => {
+    // RED when the error page is saved: the row would read "no data (blocked or
+    // sign-in)" instead of "could not open the page".
+    const clicked: Clicked[] = [];
+    const cdp = session("<html><title>www.example.test</title>ERR_TIMED_OUT</html>", clicked, page({}),
+      "chrome-error://chromewebdata/");
+    const downloads = watcher(completed);
+    const outcome = await replay(cdp, { steps: capture(), downloads: downloads.port });
+    expect(UNREACHABLE_PAGE_PROTOCOL).toBe("chrome-error:");
+    expect(outcome).toEqual({ status: "failed", reason: "step_1_page_unreachable", failed_step_seq: 1 });
+    expect(clicked).toEqual([]);
+    expect(downloads.waits).toEqual([]);
+  });
 
   it("clicks a temporary <a download> to a text/html blob and reports the file", async () => {
     // RED when capture_page is not replayable (`unsupported_action`) or does not

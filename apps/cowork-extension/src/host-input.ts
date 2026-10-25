@@ -109,6 +109,25 @@ export function readTab(raw: unknown): typeof DEDICATED_TAB | undefined | null {
 }
 
 /**
+ * The one `capture` value a `replay.start` may carry (H12 §1): the host reads
+ * the page from `replay.chunk` frames.
+ */
+export const NATIVE_CAPTURE = "native";
+
+/**
+ * `capture` (spec cowork-sheet-row-enrich R-18/R-19, H12 §1): `undefined` when
+ * absent (an older host: `capture_page` keeps the download path), `"native"`
+ * when the host reads the page from `replay.chunk` frames, `null` for anything
+ * else — refused like every other unreadable member, never guessed.
+ */
+export function readCapture(raw: unknown): typeof NATIVE_CAPTURE | undefined | null {
+  if (raw === undefined) {
+    return undefined;
+  }
+  return raw === NATIVE_CAPTURE ? NATIVE_CAPTURE : null;
+}
+
+/**
  * `test_mode` (R-6): `false` when absent, the boolean when one, `null` for
  * anything else — a test run that cannot be told apart from a real one is
  * refused, never run as the real one (which may submit).

@@ -39,10 +39,11 @@ use crate::http::MAX_UPLOAD_BYTES;
 
 pub mod capture;
 pub mod form_result;
+pub mod native_capture;
 pub mod notice;
 pub mod pace;
 
-pub use notice::{login_notice, record_login_notice};
+pub use notice::{login_notice, read_notice_code, record_login_notice};
 
 /// `degrade_reason` when the machine needs the person to sign in somewhere.
 pub const LOGIN_REQUIRED: &str = "login_required";
@@ -421,6 +422,12 @@ pub enum ExtensionOutcome {
         download: Option<DownloadReport>,
         result: Option<serde_json::Map<String, serde_json::Value>>,
     },
+    /// Finished with a page sent as `replay.chunk` frames (R-18): what
+    /// `replay.done.capture` says the chunks carried, to be verified against
+    /// them (`native_capture::verify`). Never next to a download or a result.
+    Captured {
+        report: native_capture::CaptureReport,
+    },
     /// A recording, in the canonical recorded-steps format.
     ///
     /// `notice` is set when the session ended early but the steps were kept
@@ -483,25 +490,6 @@ pub fn read_download_report(value: &serde_json::Value) -> Result<DownloadReport,
         path: PathBuf::from(path),
         bytes,
     })
-}
-
-/// A recording's `notice`, passed through only when it is a **code**
-/// (`[a-z0-9_:]`, ≤ 64 chars). The window maps codes to its own copy; anything
-/// else — free text, a URL, a page title — must not ride into the UI, so it is
-/// dropped and logged rather than shown.
-pub fn read_notice_code(value: Option<&serde_json::Value>) -> Option<String> {
-    let raw = value?.as_str()?;
-    let is_code = !raw.is_empty()
-        && raw.len() <= 64
-        && raw
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == ':');
-    if is_code {
-        Some(raw.to_string())
-    } else {
-        crate::edge::observe("record_stop", "notice_dropped:not_a_code");
-        None
-    }
 }
 
 pub fn read_extension_outcome(
