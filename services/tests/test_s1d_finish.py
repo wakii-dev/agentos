@@ -53,8 +53,10 @@ def _finish(stem: str, overlay: dict, library) -> dict:
     return fin.finish(_load(cli.DRAFT_DIR / f"{stem}.json"), overlay, library, _level_of, stem)
 
 
-def test_every_pilot_has_an_overlay_and_the_overlays_are_the_only_ones():
-    assert sorted(p.stem for p in cli.AUTHORING_DIR.glob("*.json")) == sorted(PILOTS)
+def test_every_pilot_has_an_overlay_and_every_overlay_finishes_a_draft():
+    overlays = {p.stem for p in cli.AUTHORING_DIR.glob("*.json")}
+    assert set(PILOTS) <= overlays  # Stage 3 adds overlays for the remaining workers
+    assert overlays <= {p.stem for p in cli.DRAFT_DIR.glob("*.json")}  # no orphan overlay
 
 
 @pytest.mark.skipif(not (AMS_XLSX.is_file() and HR_XLSX.is_file()),
@@ -62,7 +64,7 @@ def test_every_pilot_has_an_overlay_and_the_overlays_are_the_only_ones():
 def test_the_shipped_finished_packs_are_a_fresh_finish(tmp_path):
     files = cli.generate({"ams": AMS_XLSX, "hr": HR_XLSX}, finish_packs=True)
     finished = {p.stem: text for p, text in files.items() if p.parent == PACKS}
-    assert sorted(finished) == sorted(PILOTS)
+    assert sorted(finished) == sorted(p.stem for p in cli.AUTHORING_DIR.glob("*.json"))
     for stem, text in finished.items():
         assert (PACKS / f"{stem}.json").read_text(encoding="utf-8") == text, stem
 

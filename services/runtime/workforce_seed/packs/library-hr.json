@@ -1,6 +1,6 @@
 {
   "pack_id": "library-hr",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Wave L — HR family H1/H2/H5/H7/H8).",
@@ -8,7 +8,8 @@
     "Deterministic, no model: every number is a fixed formula (template: 'không để LLM tính').",
     "criteria_evidence_score is decision SUPPORT only (EU AI Act Annex III): per-criterion results + reasons for EVERY record, no reject / cut-off / decision column; group_pass_rate measures adverse impact (four-fifths threshold fixed at 0.8).",
     "Contract cases: packs/trials/library-hr.json; test services/tests/test_wl_hr_library_defs.py.",
-    "1.1.0 (factory Wave L, WL-gen — OQ-WLhr-3, orchestrator decision): short_return_flag — rows whose stay length is at most max_days (DEFINITION parameter, default 5; a usage / the admin may change it) AND that came back to the original unit are flagged (matched) and the rest kept (unmatched); the source report must carry the stay length + return flag (no sequence capability: the A→B→A round trip is not rebuilt from raw transfer rows). 1.0.0 entries unchanged."
+    "1.1.0 (factory Wave L, WL-gen — OQ-WLhr-3, orchestrator decision): short_return_flag — rows whose stay length is at most max_days (DEFINITION parameter, default 5; a usage / the admin may change it) AND that came back to the original unit are flagged (matched) and the rest kept (unmatched); the source report must carry the stay length + return flag (no sequence capability: the A→B→A round trip is not rebuilt from raw transfer rows). 1.0.0 entries unchanged.",
+    "1.2.0 (factory Stage 3, H2): criteria_evidence_score@1.0.1 — same operations as 1.0.0 plus the DATA declaration spec.provenance.follow_up (disparity_check: column_derive → table_lookup → group_pass_rate): the generator inserts it after every usage and pack_lint (follow_up) refuses a usage without it. 1.0.0 and every other entry unchanged."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1432,6 +1433,257 @@
         "version": 1,
         "provenance": {
           "library_key": "evaluator:chấm điểm cv theo"
+        }
+      }
+    },
+    {
+      "skill_id": "criteria_evidence_score",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "candidate_key",
+          "description": "Cột khoá hồ sơ",
+          "required": true
+        },
+        {
+          "name": "evidence_columns",
+          "description": "Cột bằng chứng được dùng (gồm cả cột khoá) — mọi cột khác bị bỏ trước khi chấm",
+          "required": true
+        },
+        {
+          "name": "criteria",
+          "description": "Tiêu chí: [{id, conditions[], match, reason}] — mỗi tiêu chí là điều kiện ĐẠT, reason là lý do hiển thị cho người duyệt",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "criteria_evidence_score",
+        "name": "Chấm tiêu chí trên dữ liệu bằng chứng",
+        "skill_type": "evaluator",
+        "mission": "Gợi ý cho người quyết định (rủi ro cao — EU AI Act Phụ lục III): chỉ giữ các cột bằng chứng do lượt dùng khai (tối thiểu hoá dữ liệu), áp từng tiêu chí (điều kiện cố định) và trả CHO MỌI hồ sơ: các tiêu chí đạt + lý do của từng tiêu chí + số tiêu chí đạt. KHÔNG loại, KHÔNG xếp hạng cắt, KHÔNG có cột quyết định — người duyệt quyết định. Hồ sơ trùng khoá được liệt kê riêng. Tất định, không dùng mô hình. Mọi lượt dùng PHẢI có bước đo chênh lệch ngay sau (khai báo follow_up: đánh dấu hồ sơ đạt mọi tiêu chí → gắn cột nhóm đo mà bước chấm KHÔNG thấy → tỷ lệ đạt theo nhóm, ngưỡng 4/5); bộ sinh pack chèn, pack_lint chặn khi thiếu.",
+        "inputs": [
+          {
+            "name": "candidates",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng bằng chứng (một dòng một hồ sơ)"
+          },
+          {
+            "name": "candidate_key",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá hồ sơ"
+          },
+          {
+            "name": "evidence_columns",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột bằng chứng được dùng (gồm cả cột khoá) — mọi cột khác bị bỏ trước khi chấm"
+          },
+          {
+            "name": "criteria",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Tiêu chí: [{id, conditions[], match, reason}] — mỗi tiêu chí là điều kiện ĐẠT, reason là lý do hiển thị cho người duyệt"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "scores",
+            "type": "table"
+          },
+          {
+            "name": "duplicate_candidates",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "evidence",
+            "kind": "transform",
+            "input_ref": "candidates",
+            "description": "Chỉ giữ cột bằng chứng đã khai (tối thiểu hoá).",
+            "params": {
+              "rules": [
+                {
+                  "type": "select",
+                  "columns": "${evidence_columns}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "met",
+            "kind": "detect",
+            "input_ref": "evidence",
+            "description": "Hồ sơ đạt ít nhất một tiêu chí, kèm mọi mã + lý do.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": "${criteria}"
+            }
+          },
+          {
+            "id": "met_criteria",
+            "kind": "transform",
+            "input_ref": "met",
+            "description": "Khoá + tiêu chí đạt + lý do.",
+            "params": {
+              "rules": [
+                {
+                  "type": "select",
+                  "columns": [
+                    "${candidate_key}",
+                    {
+                      "field": "check_id",
+                      "as": "criteria_met"
+                    },
+                    {
+                      "field": "reason",
+                      "as": "criteria_reasons"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "scored",
+            "kind": "merge",
+            "input_ref": [
+              "evidence",
+              "met_criteria"
+            ],
+            "description": "Mọi hồ sơ (nối trái): hồ sơ không đạt tiêu chí nào vẫn có mặt.",
+            "params": {
+              "mode": "join",
+              "join_how": "left",
+              "join_key": [
+                "${candidate_key}"
+              ]
+            }
+          },
+          {
+            "id": "scores",
+            "kind": "derive_column",
+            "input_ref": "scored",
+            "description": "criteria_met_count = số tiêu chí đạt.",
+            "params": {
+              "derivations": [
+                {
+                  "as": "criteria_met_count",
+                  "expr": "(len(cell_text(col['criteria_met'])) - len(text_replace(cell_text(col['criteria_met']), ';', '')) + 1) if cell_text(col['criteria_met']) != '' else 0"
+                }
+              ]
+            }
+          },
+          {
+            "id": "mark_candidates",
+            "kind": "derive_column",
+            "input_ref": "evidence",
+            "description": "Mỗi hồ sơ đếm là 1.",
+            "params": {
+              "derivations": [
+                {
+                  "as": "_rows",
+                  "expr": "1"
+                }
+              ]
+            }
+          },
+          {
+            "id": "per_candidate",
+            "kind": "aggregate",
+            "input_ref": "mark_candidates",
+            "description": "Số dòng mỗi khoá hồ sơ.",
+            "params": {
+              "group_by": [
+                "${candidate_key}"
+              ],
+              "aggregations": [
+                {
+                  "field": "_rows",
+                  "func": "sum",
+                  "as": "_rows"
+                }
+              ]
+            }
+          },
+          {
+            "id": "duplicate_candidates",
+            "kind": "detect",
+            "input_ref": "per_candidate",
+            "description": "Khoá hồ sơ xuất hiện > 1 lần.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": [
+                {
+                  "id": "ho_so_trung_khoa",
+                  "severity": "error",
+                  "reason": "Khoá hồ sơ lặp — kết quả chấm của khoá này cần người kiểm",
+                  "conditions": [
+                    {
+                      "column": "_rows",
+                      "op": ">",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_auto_reject",
+            "kind": "row_count",
+            "expect": "scores có đúng mọi hồ sơ đầu vào (không loại dòng nào), không có cột quyết định; mỗi hồ sơ kèm tiêu chí đạt + lý do; cột ngoài evidence_columns không có mặt."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "evaluator:chấm điểm cv theo",
+          "follow_up": {
+            "id": "disparity_check",
+            "reason": "Chấm hồ sơ người (EU AI Act Phụ lục III — rủi ro cao): kết quả gợi ý phải được đo chênh lệch tỷ lệ đạt theo một cột nhóm khai báo mà bước chấm không thấy (quy tắc 4/5, ngưỡng 0.8 trong group_pass_rate)",
+            "steps": [
+              {
+                "definition": "column_derive",
+                "suffix": "outcome",
+                "title": "Đánh dấu hồ sơ đạt mọi tiêu chí (chỉ để đo chênh lệch)",
+                "inputs": {
+                  "rows": "${@self.scores}"
+                }
+              },
+              {
+                "definition": "table_lookup",
+                "suffix": "group",
+                "title": "Gắn cột nhóm đo (không đưa vào bước chấm)",
+                "inputs": {
+                  "rows": "${@prev.rows_derived}"
+                },
+                "author_inputs": [
+                  "reference"
+                ]
+              },
+              {
+                "definition": "group_pass_rate",
+                "suffix": "disparity",
+                "title": "Đo chênh lệch tỷ lệ đạt theo nhóm (quy tắc 4/5)",
+                "inputs": {
+                  "results": "${@prev.rows_mapped}"
+                }
+              }
+            ]
+          }
         }
       }
     },

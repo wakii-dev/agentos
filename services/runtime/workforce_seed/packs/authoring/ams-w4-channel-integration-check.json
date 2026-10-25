@@ -1,0 +1,154 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/ams-w4-channel-integration-check.json (factory Stage 3 T-31): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w4-channel-integration-check.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "DEPLOYED: INC-18.1 (RSA ↔ POS order status, fptshop per the template Project FADS) — every read is an MCP read, the comparison is the generated keyed_reconcile, the hand-back to WF-W1-02 is the generator's.",
+      "HELD (deploy:false): INC-02.1/02.2/02.3 (Web/App FPTShop) and INC-04.1/04.2 (Facebook) — their core check is a step on an EXTERNAL site (spec R-5: Cowork replay on the AMS machine, placement=device) that the generator emits as todo_new_skill; INC-06.1 — the carrier status lives on each NVC portal (external, no device read step generated before the comparison); INC-09.1 — the template states no conclusion/PL ('Chưa nêu trong v01') and check_return needs the return lines projected to {sku, qty}. See docs/_handoff/digital-worker-factory-stage-3-w4.md (integration requests).",
+      "Approver role platform.admin = stand-in for AMS (the realm has no ams.* role — OQ-W1-2, as W1)."
+    ],
+    "requested_by": "KhoiPD@fpt.com",
+    "worker": {
+      "owner_sub": "khoipd"
+    }
+  },
+  "workflows": {
+    "wf_ams_inc_02_1": {
+      "deploy": false
+    },
+    "wf_ams_inc_02_2": {
+      "deploy": false
+    },
+    "wf_ams_inc_02_3": {
+      "deploy": false
+    },
+    "wf_ams_inc_04_1": {
+      "deploy": false
+    },
+    "wf_ams_inc_04_2": {
+      "deploy": false
+    },
+    "wf_ams_inc_06_1": {
+      "deploy": false
+    },
+    "wf_ams_inc_09_1": {
+      "deploy": false
+    },
+    "wf_ams_inc_18_1": {
+      "status": "published",
+      "data_classes": [
+        "order",
+        "ticket"
+      ],
+      "data_purpose": "Đối chiếu trạng thái, thời điểm tạo và hoàn tất của một đơn hàng giữa RSA và POS để kết luận ticket lệch trạng thái đơn (khớp → AMS phản hồi requester; lệch → chuyển WF-W1-02 gán PL); chỉ đọc, không ghi hệ thống nào.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_18_1.jsonl",
+      "intent": {
+        "examples": [
+          "đơn hàng lệch trạng thái giữa RSA và POS",
+          "RSA báo đơn đã hoàn tất nhưng POS vẫn đang xử lý",
+          "trạng thái đơn trên POS khác với trên Web RSA",
+          "đơn đã huỷ trên RSA mà POS vẫn ghi hoàn tất",
+          "thời gian hoàn tất đơn trên POS không giống RSA",
+          "kiểm tra giúp đơn này sao POS và mRSA hiển thị trạng thái khác nhau",
+          "đơn FPTShop bị lệch trạng thái giữa app mRSA và POS",
+          "so trạng thái đơn hàng RSA với POS giúp em"
+        ],
+        "negative_examples": [
+          "trạng thái giao hàng của đơn khác với portal nhà vận chuyển",
+          "đơn hàng bị thiếu phiếu thu trên Bravo",
+          "comment Facebook không về Omni",
+          "khách không add được khuyến mãi khi thanh toán trên app FPTShop"
+        ]
+      },
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02b_compare": {
+          "inputs": {
+            "left": [
+              {
+                "order_code": "${order_code}",
+                "status": "${s01_get_order.status}",
+                "created_at": "${s01_get_order.created_at}",
+                "completed_at": "${s01_get_order.completed_at?}"
+              }
+            ],
+            "right": [
+              {
+                "order_code": "${order_code}",
+                "status": "${s02a_get_order.status}",
+                "created_at": "${s02a_get_order.created_at}",
+                "completed_at": "${s02a_get_order.completed_at?}"
+              }
+            ]
+          },
+          "params": {
+            "keys": [
+              "order_code"
+            ],
+            "compare_fields": [
+              "status",
+              "created_at",
+              "completed_at"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03a_detect": {
+          "inputs": {
+            "facts": "${s02b_compare.reconciled}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "_match",
+                    "op": "==",
+                    "value": "match"
+                  }
+                ],
+                "id": "rsa_pos_match",
+                "reason": "Bước 4.2 khớp: trạng thái, thời gian tạo và hoàn tất trên POS giống RSA → Bước 8: AMS phản hồi Requester",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "_match",
+                    "op": "!=",
+                    "value": "match"
+                  }
+                ],
+                "id": "rsa_pos_mismatch",
+                "reason": "Bước 4.2 không khớp: POS khác RSA (trạng thái hoặc thời gian) → Bước 5: gán PL (PL chưa nêu trong template — AMS chọn ở WF-W1-02)",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s03b_handoff": {
+          "guard": "s02b_compare.reconciled.0._match != 'match'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "project_key": "${project_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${s03a_detect.decisions.0.check_id}"
+            }
+          }
+        }
+      }
+    }
+  }
+}

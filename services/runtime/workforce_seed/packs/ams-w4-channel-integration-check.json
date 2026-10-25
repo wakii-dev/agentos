@@ -1,0 +1,324 @@
+{
+  "_comment": [
+    "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+    "DEPLOYED: INC-18.1 (RSA ↔ POS order status, fptshop per the template Project FADS) — every read is an MCP read, the comparison is the generated keyed_reconcile, the hand-back to WF-W1-02 is the generator's.",
+    "HELD (deploy:false): INC-02.1/02.2/02.3 (Web/App FPTShop) and INC-04.1/04.2 (Facebook) — their core check is a step on an EXTERNAL site (spec R-5: Cowork replay on the AMS machine, placement=device) that the generator emits as todo_new_skill; INC-06.1 — the carrier status lives on each NVC portal (external, no device read step generated before the comparison); INC-09.1 — the template states no conclusion/PL ('Chưa nêu trong v01') and check_return needs the return lines projected to {sku, qty}. See docs/_handoff/digital-worker-factory-stage-3-w4.md (integration requests).",
+    "Approver role platform.admin = stand-in for AMS (the realm has no ams.* role — OQ-W1-2, as W1)."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_ams_inc_18_1"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "get_order"
+      ],
+      "delegation_level": "L0",
+      "display_name": "POS",
+      "server_key": "pos",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_order"
+      ],
+      "delegation_level": "L0",
+      "display_name": "RSA theo project của ticket (alias: dispatch sang 1 trong 4 server trên, cùng hợp đồng)",
+      "server_key": "rsa-by-project",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "ams-w4-channel-integration-check",
+  "pack_version": "0.1.0",
+  "requested_by": "KhoiPD@fpt.com",
+  "schema": 2,
+  "tables": [
+    {
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "conclusion",
+          "type": "string"
+        },
+        {
+          "name": "pl",
+          "type": "string"
+        },
+        {
+          "name": "in_masterdata",
+          "type": "boolean"
+        },
+        {
+          "name": "labels",
+          "type": "array"
+        }
+      ],
+      "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)",
+      "name": "ams_conclusions",
+      "rows": [
+        {
+          "conclusion": "label_omni_ict",
+          "in_masterdata": false,
+          "labels": [
+            "Omni_ICT"
+          ],
+          "pl": null,
+          "project": "FADS, TADS",
+          "use_case": "INC-04.1"
+        },
+        {
+          "conclusion": "label_omni_ict",
+          "in_masterdata": false,
+          "labels": [
+            "Omni_ICT"
+          ],
+          "pl": null,
+          "project": "FADS, TADS",
+          "use_case": "INC-04.2"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ],
+  "worker": {
+    "delegation_level": 1,
+    "description": "So NVC/POS/Omni-Facebook; tái hiện lỗi Web/App FPTShop",
+    "display_name": "An Kiểm Tra KênhTíchHợp",
+    "owner_sub": "khoipd",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_ams_w4",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [
+        "order",
+        "ticket"
+      ],
+      "data_purpose": "Đối chiếu trạng thái, thời điểm tạo và hoàn tất của một đơn hàng giữa RSA và POS để kết luận ticket lệch trạng thái đơn (khớp → AMS phản hồi requester; lệch → chuyển WF-W1-02 gán PL); chỉ đọc, không ghi hệ thống nào.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "name": "Lỗi lệch trạng thái đơn hàng RSA và POS",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_order",
+            "params": {
+              "order_code": "${order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_rsa_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#1",
+            "title": "Tra Web RSA/ App mRSA: Trạng thái đơn; thời gian tạo, thời gian hoàn tất",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_order"
+            ],
+            "id": "s02a_get_order",
+            "params": {
+              "order_code": "${order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_pos_get_order",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2.1",
+            "title": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_order"
+            ],
+            "id": "s02b_compare",
+            "inputs": {
+              "left": [
+                {
+                  "completed_at": "${s01_get_order.completed_at?}",
+                  "created_at": "${s01_get_order.created_at}",
+                  "order_code": "${order_code}",
+                  "status": "${s01_get_order.status}"
+                }
+              ],
+              "right": [
+                {
+                  "completed_at": "${s02a_get_order.completed_at?}",
+                  "created_at": "${s02a_get_order.created_at}",
+                  "order_code": "${order_code}",
+                  "status": "${s02a_get_order.status}"
+                }
+              ]
+            },
+            "params": {
+              "compare_fields": [
+                "status",
+                "created_at",
+                "completed_at"
+              ],
+              "keys": [
+                "order_code"
+              ],
+              "tolerance": 0
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2.2",
+            "title": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_compare"
+            ],
+            "id": "s03a_detect",
+            "inputs": {
+              "facts": "${s02b_compare.reconciled}"
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "_match",
+                      "op": "==",
+                      "value": "match"
+                    }
+                  ],
+                  "id": "rsa_pos_match",
+                  "reason": "Bước 4.2 khớp: trạng thái, thời gian tạo và hoàn tất trên POS giống RSA → Bước 8: AMS phản hồi Requester",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_match",
+                      "op": "!=",
+                      "value": "match"
+                    }
+                  ],
+                  "id": "rsa_pos_mismatch",
+                  "reason": "Bước 4.2 không khớp: POS khác RSA (trạng thái hoặc thời gian) → Bước 5: gán PL (PL chưa nêu trong template — AMS chọn ở WF-W1-02)",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_detect"
+            ],
+            "guard": "s02b_compare.reconciled.0._match != 'match'",
+            "id": "s03b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "pl": "${s03a_detect.decisions.0.check_id}",
+                "project_key": "${project_key}"
+              },
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_18_1"
+      },
+      "description": "lệch trạng thái đơn, RSA, POS. Đầu vào: Mã đơn hàng. Kết quả: Bước 8: phản hồi Requester (khớp); Bước 5: gán PL (không khớp) – PL chưa nêu.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_18_1.jsonl",
+      "id": "wf_ams_inc_18_1",
+      "intent": {
+        "examples": [
+          "đơn hàng lệch trạng thái giữa RSA và POS",
+          "RSA báo đơn đã hoàn tất nhưng POS vẫn đang xử lý",
+          "trạng thái đơn trên POS khác với trên Web RSA",
+          "đơn đã huỷ trên RSA mà POS vẫn ghi hoàn tất",
+          "thời gian hoàn tất đơn trên POS không giống RSA",
+          "kiểm tra giúp đơn này sao POS và mRSA hiển thị trạng thái khác nhau",
+          "đơn FPTShop bị lệch trạng thái giữa app mRSA và POS",
+          "so trạng thái đơn hàng RSA với POS giúp em"
+        ],
+        "negative_examples": [
+          "trạng thái giao hàng của đơn khác với portal nhà vận chuyển",
+          "đơn hàng bị thiếu phiếu thu trên Bravo",
+          "comment Facebook không về Omni",
+          "khách không add được khuyến mãi khi thanh toán trên app FPTShop"
+        ]
+      },
+      "name": "Lỗi lệch trạng thái đơn hàng RSA và POS",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

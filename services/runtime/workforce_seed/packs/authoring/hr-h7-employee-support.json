@@ -1,0 +1,246 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/hr-h7-employee-support.json (factory Stage 3, H7): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, status. The finished pack is draft + this overlay (generator --finish); never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "H7 'Hỗ trợ CBNV' — FINISHED pack = drafts/hr-h7-employee-support.json + authoring/hr-h7-employee-support.json (generator --finish, never hand-edited). HO shared service ⇒ fptshop + long_chau.",
+      "WF-HR-05 (reset mật khẩu mail / Authen) is NOT a workflow of this pack: B's decision OQ-WLhr-2 — the only AgentOS part is the self-service guidance, answered on the existing kb_chat surface (guard in/out, citations). The generator emits no step for it; this pack declares no label for it, and both workflows list reset-pass/Authen phrasings as NEGATIVE examples so the gateway leaves those turns to the KB cascade (test_s3_h7_route.py).",
+      "WF-HR-10 (giấy khai sinh — dữ liệu trẻ em, sensitive): minimal fields only — the comparison keys are the child's full name + birth date, nothing else is compared, imported or messaged (the message to the CBNV carries no child data). Inside's get_dependents is read only for the comparison. The certificate reading (OCR of the uploaded image) has NO generated part yet (Wave L P2: list_uploads file_ref is not reached by the materialise rule), so the certificate fields are a run input until the generator adds the OCR part ⇒ status 'tested', not published. Import (L3) only after the hr.approver approval and only for a matched certificate.",
+      "WF-HR-11 (mail merge cho noti EHO): template + personal fields are merged by a deterministic expression (no model); HR approves the merged content; the EHO upload needs an EHO-format content FILE that no step produces yet (template HR-11 TT4 'định dạng nạp EHO chưa có') ⇒ the upload runs only when that file ref is given, else it is skipped with a reason; status 'tested'.",
+      "Personal data ⇒ only self-hosted LLM tiers (GOV2 data-class guard); neither workflow calls a model. Approver role hr.approver is the realm stand-in for 'HR QHLĐ' (R-18). Real data only after the DPIA is extended to H7 (OQ-7)."
+    ],
+    "pack_version": "1.0.0",
+    "requested_by": "khoipd",
+    "worker": {
+      "owner_sub": "khoipd"
+    },
+    "tenant_params": {
+      "fptshop": {},
+      "long_chau": {}
+    }
+  },
+  "workflows": {
+    "wf_hr_10": {
+      "status": "tested",
+      "data_classes": [
+        "employee_personal_data",
+        "children_data"
+      ],
+      "data_purpose": "Kiểm thông tin con CBNV tự khai (đợt chi Trung thu, Quốc tế thiếu nhi) với giấy khai sinh đã tải lên Long Chill: đối chiếu đúng họ tên con và ngày sinh với thông tin đã khai trên Inside, lập danh sách hợp lệ/không hợp lệ cho HR, báo CBNV kết quả (không kèm dữ liệu của con) và chỉ nhập vào Inside dòng hợp lệ sau khi HR duyệt. Dữ liệu trẻ em — tối thiểu trường (Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_10.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Mã nhân viên đã tải giấy khai sinh",
+          "name": "employee_id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Mã đợt thu thập trên Long Chill",
+          "name": "campaign",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Tải lên từ thời điểm (ISO 8601)",
+          "name": "since",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Thông tin đọc trên giấy khai sinh (họ tên con, ngày sinh YYYY-MM-DD)",
+          "name": "certificate",
+          "required": true,
+          "type": "object",
+          "note": "Một giấy khai sinh = một dòng {\"full_name\", \"birth_date\"}. Tạm thời HR nhập từ ảnh giấy khai sinh — bước đọc ảnh (OCR) chưa có trong chuỗi (tồn đọng generator); khi có, trường này do bước OCR điền."
+        }
+      ],
+      "intent": {
+        "examples": [
+          "kiểm giấy khai sinh CBNV đã tải lên Long Chill",
+          "đối chiếu giấy khai sinh của con với thông tin nhân viên đã khai trên inside",
+          "kiểm thông tin con của CBNV cho đợt chi Trung thu",
+          "rà danh sách CBNV khai thông tin con hợp lệ và không hợp lệ",
+          "nhập người phụ thuộc là con CBNV vào inside sau khi HR duyệt",
+          "kiểm hồ sơ con nhân viên cho chương trình Quốc tế thiếu nhi",
+          "xử lý thông tin Fsmall nhân viên vừa cập nhật trên app Long Chill",
+          "báo kết quả kiểm giấy khai sinh cho nhân viên"
+        ],
+        "negative_examples": [
+          "reset mật khẩu email công ty giúp em",
+          "reset authen email vì đổi điện thoại mới",
+          "gửi noti EHO cá nhân hoá cho CBNV khối shop",
+          "kiểm chứng từ BHXH ticket SSC-0101",
+          "báo tăng giảm lao động BHXH tháng này"
+        ]
+      },
+      "steps": {
+        "s01_list_uploads": {
+          "params": {
+            "campaign": "${campaign}",
+            "since": "${since}"
+          }
+        },
+        "s02a_get_dependents": {
+          "params": {
+            "employee_id": "${employee_id}"
+          }
+        },
+        "s02b_compare": {
+          "inputs": {
+            "left": [
+              {
+                "birth_date": "${certificate.birth_date}",
+                "full_name": "${certificate.full_name}"
+              }
+            ],
+            "right": "${s02a_get_dependents.children}"
+          },
+          "params": {
+            "compare_fields": [],
+            "keys": [
+              "full_name",
+              "birth_date"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03_report": {
+          "inputs": {
+            "rows": "${s02b_compare.reconciled}"
+          },
+          "params": {
+            "filename": "ket-qua-kiem-giay-khai-sinh.xlsx"
+          }
+        },
+        "s04_send_employee_message": {
+          "params": {
+            "employee_id": "${employee_id}",
+            "text": "Giấy khai sinh anh/chị tải lên Long Chill (đợt ${campaign}) đã được kiểm tra. HR sẽ duyệt và cập nhật thông tin con trên Inside; nếu cần bổ sung, HR liên hệ trực tiếp."
+          }
+        },
+        "s05_approval": {
+          "approver_role": "hr.approver"
+        },
+        "s06_import_dependents": {
+          "guard": "s02b_compare.reconciled.0._match == 'match'",
+          "degrade_when_skipped": {
+            "reason": "Không nhập Inside: họ tên con hoặc ngày sinh trên giấy khai sinh không khớp thông tin CBNV đã khai — HR xem file kết quả và yêu cầu CBNV khai lại hoặc tải lại giấy khai sinh."
+          },
+          "params": {
+            "employee_id": "${employee_id}",
+            "records": [
+              {
+                "birth_date": "${certificate.birth_date}",
+                "full_name": "${certificate.full_name}"
+              }
+            ]
+          }
+        }
+      },
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ]
+    },
+    "wf_hr_11": {
+      "status": "tested",
+      "data_classes": [
+        "employee_personal_data"
+      ],
+      "data_purpose": "Trộn nội dung triển khai cá nhân hoá cho CBNV khối Shop từ mẫu chung + danh sách CBNV do HR tải lên (họ tên + nội dung riêng của từng người), đánh dấu dòng thiếu trường để HR bổ sung, HR duyệt nội dung đã trộn trước khi nạp EHO (EHO tự gửi). Không gọi mô hình (Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_11.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Danh sách CBNV + mẫu nội dung (cột ma_nv, ho_ten, chi_tiet, mau_noi_dung; mẫu dùng {ho_ten}, {chi_tiet})",
+          "name": "file",
+          "required": true,
+          "type": "table"
+        },
+        {
+          "advanced": true,
+          "label": "Ref tệp nội dung theo định dạng nạp EHO (khi EHO đã chốt định dạng)",
+          "name": "eho_content_ref",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "label": "Ref tệp danh sách nhận theo định dạng nạp EHO",
+          "name": "eho_audience_ref",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "gửi noti EHO cá nhân hoá cho CBNV khối shop",
+          "trộn nội dung thông báo theo mẫu chung cho từng nhân viên",
+          "mail merge nội dung triển khai cho danh sách CBNV",
+          "tạo nội dung noti riêng cho từng CBNV từ file danh sách",
+          "soạn thông báo cá nhân hoá qua EHO mRSA FPT Chat",
+          "chuẩn bị nội dung noti EHO cho HR duyệt trước khi gửi",
+          "ghép họ tên và nội dung riêng vào mẫu thông báo cho shop",
+          "nạp nội dung đã trộn lên EHO sau khi HR duyệt"
+        ],
+        "negative_examples": [
+          "reset mật khẩu email công ty giúp em",
+          "mở khoá tài khoản email bị khoá do nhập sai mật khẩu",
+          "kiểm giấy khai sinh CBNV đã tải lên Long Chill",
+          "tính lương tháng 10 cho nhân viên",
+          "báo tăng giảm lao động BHXH tháng này"
+        ]
+      },
+      "steps": {
+        "s01_form_upload": {
+          "inputs": {
+            "file": "${file}"
+          }
+        },
+        "s02_transform": {
+          "inputs": {
+            "rows": "${s01_form_upload.rows}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "thieu_truong",
+                "expr": "'' if (not_null(col['ho_ten']) and col['ho_ten'] != '' and not_null(col['chi_tiet']) and col['chi_tiet'] != '' and not_null(col['mau_noi_dung']) and col['mau_noi_dung'] != '') else 'Thiếu họ tên, nội dung riêng hoặc mẫu nội dung của CBNV'"
+              },
+              {
+                "as": "noi_dung",
+                "expr": "text_replace(text_replace(col['mau_noi_dung'], '{ho_ten}', col['ho_ten']), '{chi_tiet}', col['chi_tiet']) if col['thieu_truong'] == '' else None"
+              }
+            ]
+          }
+        },
+        "s03_approval": {
+          "approver_role": "hr.approver"
+        },
+        "s04_upload_content": {
+          "guard": "eho_content_ref and eho_audience_ref",
+          "degrade_when_skipped": {
+            "reason": "Chưa nạp EHO: chưa có tệp nội dung theo định dạng nạp EHO (định dạng chưa có — HR-11 TT4; nền tảng chưa có bước lập tệp từ nội dung đã trộn). HR tải bảng nội dung đã duyệt để nạp EHO."
+          },
+          "params": {
+            "audience_ref": "${eho_audience_ref}",
+            "content_ref": "${eho_content_ref}"
+          }
+        }
+      },
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ]
+    }
+  }
+}

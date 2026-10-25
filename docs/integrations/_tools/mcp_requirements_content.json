@@ -1,0 +1,49 @@
+{
+  "_doc": [
+    "Văn bản (DATA) của tài liệu yêu cầu endpoint MCP gửi các team hệ thống ngoài.",
+    "Builder: docs/integrations/_tools/build_mcp_requirements.py — số liệu, hệ thống, tool, workflow",
+    "đều SINH từ catalog (docs/specs/_tools/dwf_catalog.py), thư viện (packs/library-*.json), pack worker",
+    "và hợp đồng tool (tools/mcp_mock/fixtures). File này chỉ giữ lời văn + câu hỏi mở + lý do hoãn.",
+    "Không chứa URL nội bộ, tài khoản hay mã bí mật."
+  ],
+  "title": "Yêu cầu endpoint MCP cho AgentOS",
+  "subtitle": "Tài liệu gửi các team sở hữu hệ thống nội bộ — điền phần còn trống rồi gửi lại",
+  "version": "v02 — 2026-10-25",
+  "requester": "KhoiPD (KhoiPD@fpt.com) — AgentOS",
+  "overview": [
+    ["Mục đích", "AgentOS là nền tảng nhân viên số (digital worker) của FRT. Nhân viên số chạy các quy trình AMS và HR, và cần đọc/ghi dữ liệu ở hệ thống của anh chị. Tài liệu này liệt kê CHÍNH XÁC từng thao tác (tool) mà mỗi hệ thống cần cung cấp: dữ liệu vào, dữ liệu ra, đọc hay ghi, quy trình nào dùng. Anh chị chỉ cần điền các cột nền xám và gửi lại; AgentOS nạp file đã điền vào hệ thống."],
+    ["AgentOS gọi hệ thống thế nào", "Mọi lời gọi đi qua MCP gateway của AgentOS, không gọi trực tiếp từ máy người dùng. Mỗi lời gọi mang 3 thông tin: (1) Authorization: Bearer <service token của AgentOS> — chỉ chứng minh 'đây là AgentOS', không dùng để truy cập dữ liệu; (2) header mã truy cập cá nhân (PAT) của người sở hữu kỹ năng, tên header do team quy định (vd X-Jira-Token) — hệ thống kiểm quyền THEO NGƯỜI ĐÓ; (3) X-AgentOS-Acting-As: <tên đăng nhập người được đại diện> — để ghi nhật ký truy cập."],
+    ["Đọc và ghi", "Tool ĐỌC (mức L0–L1) chạy tự động. Tool GHI mức L2 chỉ ghi bản ghi mới theo mẫu; tool GHI mức L3 trở lên CHỈ được gọi sau khi một người duyệt trong quy trình (human-in-the-loop). Tool mức L4 do người làm — AgentOS không gọi (xem sheet 'Không làm đợt này')."],
+    ["Chống ghi trùng", "Mọi tool ghi nhận header Idempotency-Key: gọi lại cùng khoá (do thử lại hoặc duyệt hai lần) KHÔNG được tạo bản ghi thứ hai, mà trả lại kết quả lần đầu. Tool ghi trả mã bản ghi / audit_ref và mã lỗi nghiệp vụ rõ ràng (không trả 200 kèm chữ lỗi)."],
+    ["Tool chạy thử (dry-run)", "Một số tool đọc có tên dạng check_* là CHẠY THỬ: hệ thống kiểm 'nếu làm thì có lỗi không' và trả lỗi dự kiến, KHÔNG ghi gì. Không làm được chạy thử thì ghi 'Không làm được' ở cột ghi chú — bước đó sẽ do người tái hiện trên môi trường thử."],
+    ["Phạm vi đơn vị (tenant)", "Một số hệ thống dùng chung cho FPT Shop và Long Châu (HO dùng chung). Tool có cột 'Đối số phạm vi đơn vị' (vd company_code) phải lọc dữ liệu theo đơn vị đó; tool khác trả dữ liệu theo quyền của PAT."],
+    ["Dữ liệu cá nhân", "Chỉ trả đúng các trường đã liệt kê. Số điện thoại, CCCD, thông tin trẻ em trả dạng che (masked) trừ khi quy trình cần bản đầy đủ — ghi rõ ở cột ghi chú. Tuân Nghị định 13/2023/NĐ-CP."],
+    ["Anh chị cần cung cấp", "Với mỗi hệ thống: (1) đầu mối team + kênh báo lỗi (sheet Hệ thống); (2) URL gốc cho từng môi trường ci / uat / prod, cách xác thực, tên header mã truy cập, TÊN tài khoản thử (không ghi mật khẩu), giới hạn tốc độ (sheet Môi trường); (3) xác nhận từng tool làm được hay không, tên trường thực tế nếu khác (sheet Tools); (4) trả lời các câu hỏi ở sheet 'Câu hỏi mở'. Có thể (A) tự host MCP server đúng tên tool + schema, hoặc (B) cung cấp REST API + tài liệu OpenAPI để AgentOS tự bọc."],
+    ["Phi chức năng", "Thời gian chờ ≤ 10 giây cho lời gọi đọc; báo giới hạn tốc độ (lượt/phút); mã lỗi HTTP chuẩn (401/403 quyền, 404 không có, 409 trùng, 422 dữ liệu sai, 429 quá tải, 5xx); log có request_id để đối soát."],
+    ["Bảo mật khi điền", "KHÔNG ghi mật khẩu, token, khoá API vào file. Ô nào có dạng mã bí mật sẽ bị AgentOS từ chối khi nạp. Mã truy cập trao qua kênh riêng với đầu mối AgentOS."],
+    ["Cách điền", "Cột nền XÁM = anh chị điền. Cột nền trắng = AgentOS đã điền (yêu cầu). Các cột 'Đầu mối' và 'Team phụ trách' ở sheet Hệ thống là bắt buộc."]
+  ],
+  "contact_columns": ["Team phụ trách", "Đầu mối kỹ thuật (tên, email)", "Kênh báo lỗi", "Hình thức (A MCP / B REST)", "Ngày dự kiến có môi trường thử", "Ghi chú team"],
+  "tool_team_columns": ["Làm được? (Có / Chưa / Không)", "Endpoint / API thực tế", "Tên trường thực tế (nếu khác)", "Ngày dự kiến", "Ghi chú team"],
+  "env_rule": "Quy tắc môi trường: AgentOS chạy local (kind) và cụm CI gọi môi trường ci; UAT gọi uat; PROD gọi prod. Hệ thống chưa có một môi trường được phép dùng chéo: để trống base_url của dòng đó, ghi môi trường được dùng thay vào cột cross_env_of (vd uat) và nói rõ lý do ở cột notes.",
+  "deferred_reasons": {
+    "agentos_provided": "Chưa có hệ thống — AgentOS sẽ làm sub-system riêng (quyết định B 2026-10-25). Không yêu cầu team ngoài.",
+    "human_only": "Mức L4 — thao tác do NGƯỜI làm, AgentOS không gọi. Chỉ cần API nếu sau này giao cho nhân viên số.",
+    "unused": "Có trong catalog nhưng chưa có định nghĩa thư viện hay quy trình nào gọi — không cần làm đợt này.",
+    "external": "Hệ thống ngoài công ty / giao diện công khai — chạy bằng bước trên máy người dùng (Cowork), không cần MCP."
+  },
+  "questions": [
+    {"server": "ssc", "ref": "OQ-S2c-1, OQ-H6-2", "question": "Mã công ty thật của từng đơn vị trên SSC (FPT Shop, Long Châu)? SSC có lọc phiếu theo công ty (tham số company_code) không? Nếu không, server phải lọc theo header X-AgentOS-Tenant."},
+    {"server": "ssc", "ref": "OQ-H6-3", "question": "Trường nào trong phiếu SSC chứa mã nhân viên (bản giả lập dùng fields.employee_id)? Gửi mẫu biểu/tiêu đề cột thật của phiếu."},
+    {"server": "inside", "ref": "OQ-H6-1", "question": "Danh sách mã loại nghỉ thật của Inside và nhãn tương ứng trên chứng từ (vd ốm đau, thai sản) để đối chiếu đúng loại nghỉ."},
+    {"server": "inside", "ref": "OQ-H6-4", "question": "list_employee_changes có lọc được theo vùng không (quy trình chạy theo từng vùng)? Nếu có, tên tham số là gì?"},
+    {"server": "jira-confluence", "ref": "stage-1d P2", "question": "Trường Jira nào chứa email người yêu cầu (requester_email) và phạm vi yêu cầu (requested_scope — quyền/dữ liệu cần cấp)? Nếu chưa có, có thể thêm custom field không?"},
+    {"server": "jira-confluence", "ref": "OQ-W1-3", "question": "Quy tắc hạn xử lý theo Priority, giá trị Epic theo từng project, và tên transition chuyển ticket sang team dự án."},
+    {"server": "payroll", "ref": "OQ-H4-2", "question": "Tên hệ thống tiền lương thật và tên cột dữ liệu (bản giả lập: employee_id, period, item, amount)."},
+    {"server": "long-chill", "ref": "OQ-S2c-2", "question": "Long Chill là app CBNV Long Châu: kênh nào dùng để nhắn CBNV FPT Shop?"},
+    {"server": "data-warehouse", "ref": "catalog", "question": "Tên và đầu mối của nguồn dữ liệu chuỗi (xuất dữ liệu ICT / Vaccine / Nhà thuốc theo mẫu)."},
+    {"server": "*", "ref": "stage-0a OQ RBAC", "question": "Phân quyền ở gateway theo từng hệ thống: vai trò nào được gọi hệ thống nào? Đề xuất của team cho tài khoản dịch vụ của AgentOS."},
+    {"server": "*", "ref": "stage-0a debt", "question": "Tool ghi của hệ thống có hỗ trợ Idempotency-Key không? Nếu không, team chống ghi trùng bằng cách nào?"},
+    {"server": "*", "ref": "ENV", "question": "Hệ thống có đủ ba môi trường ci / uat / prod không? Môi trường nào thiếu thì dùng chéo môi trường nào (điền ở sheet Môi trường)."}
+  ]
+}

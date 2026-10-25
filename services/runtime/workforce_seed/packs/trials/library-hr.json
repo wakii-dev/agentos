@@ -778,6 +778,114 @@
       ]
     },
     {
+      "skill_id": "criteria_evidence_score",
+      "version": "1.0.1",
+      "params": {
+        "candidate_key": "ma_ho_so",
+        "evidence_columns": [
+          "ma_ho_so",
+          "so_nam_kinh_nghiem",
+          "bang_cap",
+          "ky_nang"
+        ],
+        "criteria": [
+          {
+            "id": "kinh_nghiem_2_nam",
+            "conditions": [
+              {
+                "column": "so_nam_kinh_nghiem",
+                "op": ">=",
+                "value": 2
+              }
+            ],
+            "reason": "Từ 2 năm kinh nghiệm theo JD"
+          },
+          {
+            "id": "bang_duoc",
+            "conditions": [
+              {
+                "column": "bang_cap",
+                "op": "contains",
+                "value": "dược"
+              }
+            ],
+            "reason": "Có bằng Dược theo JD"
+          },
+          {
+            "id": "ky_nang_ban_hang",
+            "conditions": [
+              {
+                "column": "ky_nang",
+                "op": "contains",
+                "value": "bán hàng"
+              }
+            ],
+            "reason": "Có kỹ năng bán hàng theo JD"
+          }
+        ]
+      },
+      "inputs": {
+        "candidates": [
+          {
+            "ma_ho_so": "HS-MOCK-01",
+            "so_nam_kinh_nghiem": 3,
+            "bang_cap": "Cao đẳng Dược",
+            "ky_nang": "Tư vấn, bán hàng",
+            "nam_sinh": 1990,
+            "gioi_tinh": "x"
+          },
+          {
+            "ma_ho_so": "HS-MOCK-02",
+            "so_nam_kinh_nghiem": 1,
+            "bang_cap": "Trung cấp Dược",
+            "ky_nang": "Kho",
+            "nam_sinh": 1999,
+            "gioi_tinh": "y"
+          },
+          {
+            "ma_ho_so": "HS-MOCK-03",
+            "so_nam_kinh_nghiem": 0,
+            "bang_cap": "Kế toán",
+            "ky_nang": "Excel",
+            "nam_sinh": 2001,
+            "gioi_tinh": "x"
+          }
+        ]
+      },
+      "expect": {
+        "scores": [
+          {
+            "ma_ho_so": "HS-MOCK-01",
+            "criteria_met": "kinh_nghiem_2_nam; bang_duoc; ky_nang_ban_hang",
+            "criteria_met_count": 3
+          },
+          {
+            "ma_ho_so": "HS-MOCK-02",
+            "criteria_met": "bang_duoc",
+            "criteria_reasons": "Có bằng Dược theo JD",
+            "criteria_met_count": 1
+          },
+          {
+            "ma_ho_so": "HS-MOCK-03",
+            "criteria_met": null,
+            "criteria_reasons": null,
+            "criteria_met_count": 0
+          }
+        ],
+        "duplicate_candidates": []
+      },
+      "refuse": [
+        {
+          "params": {
+            "candidate_key": "ma_ho_so",
+            "evidence_columns": "ma_ho_so",
+            "criteria": []
+          },
+          "match": "operations/0/params/rules/0/columns"
+        }
+      ]
+    },
+    {
       "skill_id": "group_pass_rate",
       "version": "1.0.0",
       "params": {

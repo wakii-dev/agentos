@@ -73,7 +73,7 @@
             "depends_on": [
               "s02_extractor"
             ],
-            "id": "s03_evaluator",
+            "id": "s03a_evaluator",
             "params": {
               "candidate_key": "TODO_AUTHOR",
               "criteria": "TODO_AUTHOR",
@@ -81,15 +81,76 @@
             },
             "skill_ref": {
               "skill_id": "criteria_evidence_score",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3",
-            "title": "Chấm điểm CV theo tiêu chí JD",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.1",
+            "title": "Chấm điểm CV theo tiêu chí JD (3.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03_evaluator"
+              "s03a_evaluator"
+            ],
+            "id": "s03b_outcome",
+            "inputs": {
+              "rows": "${s03a_evaluator.scores}"
+            },
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.2",
+            "title": "Đánh dấu hồ sơ đạt mọi tiêu chí (chỉ để đo chênh lệch)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_outcome"
+            ],
+            "id": "s03c_group",
+            "inputs": {
+              "reference": "TODO_AUTHOR",
+              "rows": "${s03b_outcome.rows_derived}"
+            },
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.3",
+            "title": "Gắn cột nhóm đo (không đưa vào bước chấm)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_group"
+            ],
+            "id": "s03d_disparity",
+            "inputs": {
+              "results": "${s03c_group.rows_mapped}"
+            },
+            "params": {
+              "group_column": "TODO_AUTHOR",
+              "outcome_column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "group_pass_rate",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.4",
+            "title": "Đo chênh lệch tỷ lệ đạt theo nhóm (quy tắc 4/5)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_disparity"
             ],
             "id": "s04_report",
             "params": {

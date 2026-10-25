@@ -1,0 +1,467 @@
+{
+  "_comment": [
+    "H5 'QHLĐ – Hợp đồng & đánh giá' — FINISHED pack = drafts/hr-h5-labor-contract-review.json + authoring/hr-h5-labor-contract-review.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+    "HO shared service ⇒ fptshop + long_chau. Only WF-HR-07 (HĐTV / HĐLĐ / PLHĐ trên eContract) is deployed. WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'.",
+    "WF-HR-07: one run = one CBNV (run input employee_id) and one contract kind (contract_template): HĐTV ↔ biến động new_hire, HĐLĐ tái kí ↔ contract_renewal, PLHĐ ↔ transfer (template HR-07 TT2 / E9). One CBNV per run because a contract created on eContract returns only its id: a batch could not pair the signed file with the right CBNV's Inside record (L3 write), so pairing is the run's own input, never a guess.",
+    "Every L3 write follows an approval of the same run: create_contract after HR confirms the data (s03, hr.approver), submit_contract_signing after QHLĐ confirms the contract (s05, hr.lead = stand-in for QHLĐ), attach_contract to Inside after HR confirms the signing result (s10, hr.approver). Signing / sealing is done by the authorised person (run input signer) and the CBNV on eContract — the worker only routes the contract. No LLM step: every value comes from Inside or the run inputs (self-hosted tiers only if one is ever added, GOV2 guard)."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_hr_07"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "create_contract",
+        "get_signed_file",
+        "list_signing_status",
+        "submit_contract_signing"
+      ],
+      "delegation_level": "L3",
+      "display_name": "eContract",
+      "server_key": "econtract",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "attach_contract",
+        "list_employee_changes"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Inside (HR) + insidepharmacy",
+      "server_key": "inside",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "send_employee_message"
+      ],
+      "delegation_level": "L2",
+      "display_name": "Long Chill (app CBNV Long Châu)",
+      "server_key": "long-chill",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "hr-h5-labor-contract-review",
+  "pack_version": "1.0.0",
+  "requested_by": "khoipd",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 3,
+    "description": "Đánh giá bổ nhiệm 360; chạy HĐTV/HĐLĐ/PLHĐ, trình ký, nhắc kí, lưu Inside",
+    "display_name": "An QHLĐ Hợp ĐồngĐánhGiá",
+    "owner_sub": "khoipd",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_hr_h5",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [
+        "employee_personal_data",
+        "labor_contract"
+      ],
+      "data_purpose": "Lập hợp đồng thử việc / hợp đồng lao động tái kí / phụ lục hợp đồng cho một CBNV có biến động trong kỳ trên Inside: lấy dữ liệu tối thiểu (mã NV, họ tên, chức danh, đơn vị, loại biến động, ngày hiệu lực, ngày hết hạn HĐ), tạo HĐ theo mẫu có sẵn trên eContract, chuyển trình ký, nhắn CBNV ký và lưu HĐ đã ký vào hồ sơ Inside của CBNV — mỗi bước ghi sau xác nhận của HR/QHLĐ (Nghị định 13/2023).",
+      "definition": {
+        "domain": "hr",
+        "inputs": [
+          {
+            "advanced": false,
+            "label": "Kỳ biến động (YYYY-MM)",
+            "name": "period",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Mã NV cần chạy hợp đồng",
+            "name": "employee_id",
+            "note": "Một lượt chạy = một CBNV: HĐ tạo trên eContract chỉ trả mã HĐ, nên AgentOS ghép HĐ đã ký với hồ sơ Inside theo chính mã NV này.",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Loại hợp đồng",
+            "name": "contract_template",
+            "note": "hdtv = HĐ thử việc (CBNV mới), hdld = HĐ lao động tái kí (đến hạn), plhd = phụ lục HĐ (biến động vị trí/chức vụ). Biến động của CBNV trong kỳ phải khớp loại HĐ, nếu không sẽ không tạo HĐ.",
+            "required": true,
+            "type": "enum",
+            "values": [
+              "hdtv",
+              "hdld",
+              "plhd"
+            ]
+          },
+          {
+            "advanced": false,
+            "label": "Người có thẩm quyền ký/đóng dấu (mã người ký trên eContract)",
+            "name": "signer",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "name": "Thực hiện chạy Hợp đồng thử việc, HĐ lao động với CBNV",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_list_employee_changes",
+            "params": {
+              "period": "${period}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_inside_list_employee_changes",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#1",
+            "title": "Lấy DS CBNV mới / đến hạn tái kí / biến động",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_list_employee_changes"
+            ],
+            "id": "s02_transform",
+            "inputs": {
+              "rows": "${s01_list_employee_changes.items}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "employee_id",
+                  "field": "employee_id"
+                },
+                {
+                  "as": "ho_ten",
+                  "field": "full_name"
+                },
+                {
+                  "as": "chuc_danh",
+                  "field": "position"
+                },
+                {
+                  "as": "don_vi",
+                  "field": "department"
+                },
+                {
+                  "as": "loai_bien_dong",
+                  "field": "change_type"
+                },
+                {
+                  "as": "ngay_hieu_luc",
+                  "field": "effective_date"
+                },
+                {
+                  "as": "ngay_het_han_hd",
+                  "field": "contract_end_date"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#2",
+            "title": "Lập DS theo template eContract",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "hr.approver",
+            "depends_on": [
+              "s02_transform"
+            ],
+            "guard": "True",
+            "id": "s03_approval",
+            "payload": {
+              "approver_hint": "HR xác nhận trên AgentOS",
+              "summary": "HR xác nhận dữ liệu CBNV"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#3",
+            "title": "HR xác nhận dữ liệu CBNV",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_approval"
+            ],
+            "for_each": {
+              "max_items": 200,
+              "on_item_error": "fail",
+              "over": "${s02_transform.rows_templated}"
+            },
+            "guard": "((contract_template == 'hdtv' and item.loai_bien_dong == 'new_hire') or (contract_template == 'hdld' and item.loai_bien_dong == 'contract_renewal') or (contract_template == 'plhd' and item.loai_bien_dong == 'transfer')) and item.employee_id == employee_id",
+            "id": "s04_create_contract",
+            "params": {
+              "employee_id": "${item.employee_id}",
+              "fields": {
+                "chuc_danh": "${item.chuc_danh}",
+                "don_vi": "${item.don_vi}",
+                "ho_ten": "${item.ho_ten}",
+                "ngay_het_han_hd": "${item.ngay_het_han_hd}",
+                "ngay_hieu_luc": "${item.ngay_hieu_luc}"
+              },
+              "template": "${contract_template}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_econtract_create_contract",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#4",
+            "title": "Tạo HĐTV/HĐLĐ/PLHĐ trên eContract",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "hr.lead",
+            "depends_on": [
+              "s04_create_contract"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s05_approval",
+            "payload": {
+              "approver_hint": "HR xác nhận trên AgentOS",
+              "summary": "QHLĐ xác nhận HĐ"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#5",
+            "title": "QHLĐ xác nhận HĐ",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s05_approval"
+            ],
+            "for_each": {
+              "max_items": 200,
+              "over": "${s04_create_contract.items}"
+            },
+            "guard": "item",
+            "id": "s06_submit_contract_signing",
+            "params": {
+              "contract_id": "${item.contract_id}",
+              "signers": [
+                "${signer}",
+                "${employee_id}"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "mcp_econtract_submit_contract_signing",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#6",
+            "title": "Chuyển HĐ sang trình ký, đóng dấu",
+            "type": "ai_generated"
+          },
+          {
+            "activity": "notify_send",
+            "config": {
+              "channel": "fptchat",
+              "recipients": [
+                "owner"
+              ]
+            },
+            "depends_on": [
+              "s06_submit_contract_signing"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s07a_notify",
+            "inputs": {},
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#7.1",
+            "title": "Nhắn CBNV kí HĐ (7.1)",
+            "type": "activity"
+          },
+          {
+            "depends_on": [
+              "s07a_notify"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s07b_send_employee_message",
+            "params": {
+              "employee_id": "${employee_id}",
+              "text": "Anh/chị có hợp đồng mới trên eContract cần ký. Anh/chị vui lòng mở eContract để xem và ký; nếu thông tin chưa đúng, anh/chị phản hồi HR QHLĐ."
+            },
+            "skill_ref": {
+              "skill_id": "mcp_long_chill_send_employee_message",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#7.2",
+            "title": "Nhắn CBNV kí HĐ (7.2)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "reason": "Không tạo hợp đồng nào: CBNV không có biến động khớp loại hợp đồng đã chọn trong kỳ (HĐTV ↔ CBNV mới, HĐLĐ ↔ đến hạn tái kí, PLHĐ ↔ biến động vị trí/chức vụ) — HR kiểm tra lại mã NV, kỳ và loại hợp đồng."
+            },
+            "depends_on": [
+              "s07b_send_employee_message"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s08_list_signing_status",
+            "params": {
+              "period": "${period}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_econtract_list_signing_status",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#8",
+            "title": "Theo dõi trạng thái kí + nhắc lại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08_list_signing_status"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s09_list_signing_status",
+            "params": {
+              "period": "${period}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_econtract_list_signing_status",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#9",
+            "title": "Báo cáo kết quả kí",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "hr.approver",
+            "depends_on": [
+              "s09_list_signing_status"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s10_approval",
+            "payload": {
+              "approver_hint": "HR xác nhận trên AgentOS",
+              "summary": "HR xác nhận kết quả kí"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#10",
+            "title": "HR xác nhận kết quả kí",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s10_approval"
+            ],
+            "for_each": {
+              "max_items": 200,
+              "over": "${s04_create_contract.items}"
+            },
+            "guard": "item",
+            "id": "s11a_get_signed_file",
+            "params": {
+              "contract_id": "${item.contract_id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_econtract_get_signed_file",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#11.1",
+            "title": "Lưu HĐ đã kí lên hồ sơ Inside (11.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s11a_get_signed_file"
+            ],
+            "for_each": {
+              "max_items": 200,
+              "over": "${s11a_get_signed_file.items}"
+            },
+            "guard": "item",
+            "id": "s11b_attach_contract",
+            "params": {
+              "contract_ref": "${item.file_ref}",
+              "employee_id": "${employee_id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_inside_attach_contract",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#11.2",
+            "title": "Lưu HĐ đã kí lên hồ sơ Inside (11.2)",
+            "type": "ai_generated"
+          },
+          {
+            "activity": "notify_send",
+            "config": {
+              "channel": "fptchat",
+              "recipients": [
+                "owner"
+              ]
+            },
+            "depends_on": [
+              "s11b_attach_contract"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s12a_notify",
+            "inputs": {},
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#12.1",
+            "title": "Nhắn CBNV lấy HĐ trên Inside (12.1)",
+            "type": "activity"
+          },
+          {
+            "depends_on": [
+              "s12a_notify"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s12b_send_employee_message",
+            "params": {
+              "employee_id": "${employee_id}",
+              "text": "Hợp đồng đã ký của anh/chị đã được lưu vào hồ sơ trên Inside. Anh/chị có thể vào Inside để xem và tải hợp đồng khi cần."
+            },
+            "skill_ref": {
+              "skill_id": "mcp_long_chill_send_employee_message",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#12.2",
+            "title": "Nhắn CBNV lấy HĐ trên Inside (12.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_07"
+      },
+      "description": "Thực hiện chạy Hợp đồng thử việc, HĐ lao động với CBNV – Hệ thống Inside, eContract đồng bộ template. AI xử lý dữ liệu CBNV mới chạy HĐTV, dữ liệu CBNV đến hạn HĐLĐ tái kí, tạo Danh sách CBNV theo template của Econtract HR kiểm tra báo cáo, danh sách, dữ liệu CBNV => xác nhận dữ liệu => AI chạy HĐTV/ HĐLĐ/ PLHĐ theo mẫu có sẵn, QHLĐ kiểm tra lần nữa, xác nhận => AI chuyển HĐ CBNV qua trình ký , đóng dấu=> AI gửi tin nhắn nhắc CBNV kí HĐLĐ, nhắc lại (nếu sau 2-3 ngày CBNV chưa kí) => AI tổng hợp, báo cáo HR kiểm tra danh sách, kết quả kí, HĐ của từng CBNV đã kí, xác nhận => AI up lưu file lên Inside từng CBNV => AI nhắn tin CBNV lên Inside kiểm tra và lấy HĐ khi cần. Kết quả: Giảm tải quy trình process ký kết Hợp đồng, tăng hiệu suất làm việc. Kích hoạt: Có CBNV mới (HĐTV), CBNV đến hạn tái kí HĐLĐ, biến động vị trí/chức vụ (PLHĐ) – lịch quét chưa nêu.",
+      "domain": "hr",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_07.jsonl",
+      "id": "wf_hr_07",
+      "intent": {
+        "examples": [
+          "chạy hợp đồng thử việc cho nhân viên mới NV-MOCK-0201",
+          "tạo HĐTV trên eContract cho CBNV mới vào tháng này",
+          "chạy hợp đồng lao động tái kí cho nhân viên đến hạn",
+          "lập phụ lục hợp đồng cho nhân viên chuyển vị trí",
+          "chuyển hợp đồng lao động sang trình ký trên eContract",
+          "nhắc nhân viên ký hợp đồng lao động trên eContract",
+          "lưu hợp đồng đã ký lên hồ sơ Inside của nhân viên",
+          "theo dõi trạng thái ký hợp đồng thử việc kỳ 2026-09"
+        ],
+        "negative_examples": [
+          "báo tăng giảm lao động BHXH tháng này",
+          "kiểm chứng từ BHXH ticket SSC-0101",
+          "gửi thư mời đánh giá bổ nhiệm 360",
+          "kiểm tra file điều chỉnh lương C&B"
+        ]
+      },
+      "name": "Thực hiện chạy Hợp đồng thử việc, HĐ lao động với CBNV",
+      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

@@ -1,0 +1,318 @@
+{
+  "_comment": [
+    "H2 'Sàng lọc ứng viên' — FINISHED pack = drafts/hr-h2-candidate-screening.json + authoring/hr-h2-candidate-screening.json, merged by scripts/pack_from_template.py --finish (never hand-edited). HR is an HO shared service ⇒ fptshop + long_chau.",
+    "HIGH RISK (EU AI Act Annex III §4(a) — AI to screen / evaluate job applicants). Decision SUPPORT only: the scorer (criteria_evidence_score@1.0.1) returns EVERY candidate with the criteria met + one reason per criterion, no reject / cut-off / decision column; HR approves every shortlist (s05, hr.approver). The worker never rejects, never contacts a candidate, writes nothing outside AgentOS.",
+    "Bias: the library DECLARES a disparity check after every usage of the scorer (spec.provenance.follow_up, inserted by the generator, refused by pack_lint when missing): s03b marks the candidates meeting every criterion, s03c adds the DECLARED monitoring group column nhom_do_luong (never an evidence column — the scorer does not see it), s03d group_pass_rate with the four-fifths threshold 0.8 fixed in the definition. A group below 0.8 ⇒ the shortlist file s04 is NOT produced and the run ends degraded with the reason; HR still decides at s05.",
+    "Minimal fields (Nghị định 13/2023, data class candidate_cv = sensitive, 30-day retention): candidate code + years of experience + degree + skills (evidence) and the monitoring group (measurement only); no name, contact, photo, birth date or address. Sensitive attributes are refused by lint in the scorer's evidence / criteria (_pack_lint_sensitive.json).",
+    "SYNTHETIC STAND-INS until HR provides them (OQ-H2-1..4): the criteria (from the library contract case: ≥ 2 years experience, a pharmacy degree, sales skills), the candidate pool dataset id hr_candidate_pool (H1 wf_hr_01, held), the monitoring group column and its values, the candidate notice text. Requested status `tested`, NOT published, until the pool exists, the DPIA covers CV data and HR gives the notice text (RAI record docs/governance/rai/hr-h2-candidate-screening.json)."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_hr_04"
+  ],
+  "mcp_servers": [],
+  "pack_id": "hr-h2-candidate-screening",
+  "pack_version": "1.0.0",
+  "requested_by": "KhoiPD@fpt.com",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 3,
+    "description": "Chấm điểm CV theo JD, đề xuất shortlist có giải thích",
+    "display_name": "An Sàng Lọc ỨngViên",
+    "owner_sub": "khoipd",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_hr_h2",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [
+        "candidate_cv"
+      ],
+      "data_purpose": "Hỗ trợ HR sàng lọc hồ sơ ứng viên của một vị trí: chấm từng hồ sơ theo bộ tiêu chí của JD trên các cột bằng chứng (số năm kinh nghiệm, bằng cấp, kỹ năng), mỗi tiêu chí kèm lý do, đo chênh lệch tỷ lệ đạt giữa các nhóm khai báo (quy tắc 4/5) và đưa HR duyệt shortlist. Chỉ gợi ý — HR quyết định, AI không tự loại ứng viên (EU AI Act Phụ lục III). Tối thiểu trường, không dùng thuộc tính nhạy cảm (Nghị định 13/2023).",
+      "definition": {
+        "domain": "hr",
+        "inputs": [
+          {
+            "advanced": true,
+            "label": "CV dạng ảnh cần đọc thêm (tuỳ chọn)",
+            "name": "cv_document",
+            "note": "Một CV dạng ảnh chưa có trong pool ứng viên: AI đọc các trường bằng chứng (dưới ngưỡng tin cậy ⇒ HR đọc). Kết quả hiện cho HR ở bước đọc, CHƯA vào bảng chấm (nợ: chưa có bước gom danh sách đọc được thành bảng).",
+            "required": false,
+            "type": "object"
+          }
+        ],
+        "name": "Tuyển dụng - xử lý hình ảnh và Sàng lọc CV",
+        "steps": [
+          {
+            "activity": "dataset_read",
+            "config": {
+              "dataset_ref": {
+                "dataset_id": "hr_candidate_pool",
+                "mode": "catalog"
+              },
+              "period": "mtd"
+            },
+            "depends_on": [],
+            "id": "s01_dataset_source",
+            "inputs": {},
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#1",
+            "title": "Lấy CV + JD + tiêu chí",
+            "type": "activity"
+          },
+          {
+            "depends_on": [
+              "s01_dataset_source"
+            ],
+            "guard": "cv_document",
+            "id": "s02_extractor",
+            "inputs": {
+              "document": "${cv_document}"
+            },
+            "params": {
+              "fields": [
+                {
+                  "instruction": "Số năm kinh nghiệm làm việc ghi trên CV (số)",
+                  "name": "so_nam_kinh_nghiem",
+                  "type": "number"
+                },
+                {
+                  "instruction": "Bằng cấp / trình độ chuyên môn cao nhất ghi trên CV",
+                  "name": "bang_cap",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Các kỹ năng nghề nghiệp ghi trên CV",
+                  "name": "ky_nang",
+                  "type": "string"
+                }
+              ],
+              "required_fields": [
+                "so_nam_kinh_nghiem",
+                "bang_cap",
+                "ky_nang"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "document_ocr_fields",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#2",
+            "title": "OCR CV dạng ảnh",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_extractor"
+            ],
+            "id": "s03a_evaluator",
+            "inputs": {
+              "candidates": "${s01_dataset_source.frame}"
+            },
+            "params": {
+              "candidate_key": "ma_ho_so",
+              "criteria": [
+                {
+                  "conditions": [
+                    {
+                      "column": "so_nam_kinh_nghiem",
+                      "op": ">=",
+                      "value": 2
+                    }
+                  ],
+                  "id": "kinh_nghiem_2_nam",
+                  "reason": "Từ 2 năm kinh nghiệm theo JD"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "bang_cap",
+                      "op": "contains",
+                      "value": "dược"
+                    }
+                  ],
+                  "id": "bang_duoc",
+                  "reason": "Có bằng Dược theo JD"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ky_nang",
+                      "op": "contains",
+                      "value": "bán hàng"
+                    }
+                  ],
+                  "id": "ky_nang_ban_hang",
+                  "reason": "Có kỹ năng bán hàng theo JD"
+                }
+              ],
+              "evidence_columns": [
+                "ma_ho_so",
+                "so_nam_kinh_nghiem",
+                "bang_cap",
+                "ky_nang"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "criteria_evidence_score",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.1",
+            "title": "Chấm điểm CV theo tiêu chí JD (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_evaluator"
+            ],
+            "id": "s03b_outcome",
+            "inputs": {
+              "rows": "${s03a_evaluator.scores}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "dat_moi_tieu_chi",
+                  "expr": "num(col['criteria_met_count']) >= 3"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.2",
+            "title": "Đánh dấu hồ sơ đạt mọi tiêu chí (chỉ để đo chênh lệch)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_outcome"
+            ],
+            "id": "s03c_group",
+            "inputs": {
+              "reference": "${s01_dataset_source.frame}",
+              "rows": "${s03b_outcome.rows_derived}"
+            },
+            "params": {
+              "left_on": [
+                "ma_ho_so"
+              ],
+              "right_on": [
+                "ma_ho_so"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.3",
+            "title": "Gắn cột nhóm đo (không đưa vào bước chấm)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_group"
+            ],
+            "id": "s03d_disparity",
+            "inputs": {
+              "results": "${s03c_group.rows_mapped}"
+            },
+            "params": {
+              "group_column": "nhom_do_luong",
+              "outcome_column": "dat_moi_tieu_chi"
+            },
+            "skill_ref": {
+              "skill_id": "group_pass_rate",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.4",
+            "title": "Đo chênh lệch tỷ lệ đạt theo nhóm (quy tắc 4/5)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "reason": "Tỷ lệ đạt mọi tiêu chí của một nhóm dưới 4/5 nhóm cao nhất (quy tắc 4/5) — chưa lập file shortlist. HR rà soát bộ tiêu chí và kết quả chấm (bước đo chênh lệch) rồi quyết định."
+            },
+            "depends_on": [
+              "s03d_disparity"
+            ],
+            "guard": "not s03d_disparity.adverse_impact.0.check_id",
+            "id": "s04_report",
+            "inputs": {
+              "rows": "${s03a_evaluator.scores}"
+            },
+            "params": {
+              "filename": "candidate-shortlist-proposal.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#4",
+            "title": "Đề xuất shortlist",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "hr.approver",
+            "depends_on": [
+              "s04_report"
+            ],
+            "guard": "True",
+            "id": "s05_approval",
+            "payload": {
+              "approver_hint": "HR xác nhận trên AgentOS",
+              "summary": "HR duyệt shortlist"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#5",
+            "title": "HR duyệt shortlist",
+            "type": "approval"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_04"
+      },
+      "description": "Tuyển dụng, xử lý hình ảnh và Sàng lọc CV – AI phân loại & chấm điểm CV theo JD, gợi ý shortlist. Kết quả: Rút ngắn 60% thời gian sàng lọc, shortlist tự động. Kích hoạt: Có CV mới cho một vị trí/JD đang tuyển.",
+      "domain": "hr",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_04.jsonl",
+      "id": "wf_hr_04",
+      "intent": {
+        "examples": [
+          "sàng lọc CV ứng viên cho vị trí đang tuyển",
+          "chấm hồ sơ ứng viên theo tiêu chí của JD",
+          "đề xuất shortlist ứng viên kèm lý do từng tiêu chí",
+          "lọc hồ sơ ứng viên mới nhận trong tháng theo JD",
+          "đánh giá CV ứng viên với bộ tiêu chí tuyển dụng",
+          "ứng viên nào đạt tiêu chí kinh nghiệm và bằng cấp của JD",
+          "lập danh sách ứng viên đề xuất phỏng vấn để HR duyệt",
+          "kiểm tra hồ sơ ứng viên có đáp ứng yêu cầu vị trí không"
+        ],
+        "negative_examples": [
+          "gom dữ liệu ứng viên từ SharePoint và Bapp",
+          "báo cáo headcount bộ phận theo ticket nghỉ việc và tuyển dụng",
+          "kiểm chứng từ BHXH ticket SSC-0101",
+          "tính lương tháng 10 cho nhân viên"
+        ]
+      },
+      "name": "Tuyển dụng - xử lý hình ảnh và Sàng lọc CV",
+      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

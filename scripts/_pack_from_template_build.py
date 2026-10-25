@@ -32,12 +32,13 @@ from __future__ import annotations
 import collections
 import json
 import re
-from dataclasses import dataclass
-from pathlib import Path
 
 import _pack_from_template_flow as FLOW
 import _pack_from_template_parts as PARTS
 import _pack_from_template_steps as STEPS
+from _pack_from_template_library import (  # noqa: F401 — re-exported (tests, report)
+    BuildError, LibDef, _pick, _semver_key, entry_keys, load_library, mcp_key,
+)
 from _pack_from_template_source import CATALOG, INVENTORY
 
 from services.runtime.tools.mcp_gate import ENFORCED_APPROVAL_GUARD
@@ -52,88 +53,10 @@ MAPPED, PARTIAL, NEW, APPROVAL, HUMAN = "mapped", "partial", "new", "approval", 
 
 _ID = re.compile(r"[^a-z0-9]+")
 _LEVEL = re.compile(r"^L([0-5])")
-_SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-
-
-class BuildError(ValueError):
-    """Template + library cannot be turned into packs deterministically."""
-
-
-@dataclass(frozen=True)
-class LibDef:
-    skill_id: str
-    version: str
-    keys: frozenset
-    credential: str
-    required_params: tuple
-    pack_id: str
-    mcp_server: str = ""
-    tools: tuple = ()
-    outputs: tuple = ()
-    output_types: tuple = ()
-    inputs: tuple = ()  # ((name, type, source), …) of the spec inputs (S2b)
 
 
 def _snake(text: str) -> str:
     return _ID.sub("_", text.lower()).strip("_")
-
-
-def _semver_key(v: str) -> tuple:
-    m = _SEMVER.match(v)
-    if not m:
-        raise BuildError(f"library version {v!r} is not major.minor.patch")
-    return tuple(int(x) for x in m.groups())
-
-
-def mcp_key(server: str, tool: str) -> str:
-    return f"mcp:{INVENTORY.FAMILY.get(server, server)}.{tool}"
-
-
-def entry_keys(entry: dict) -> list[frozenset]:
-    """The key sets a definition ANSWERS. Declared ``provenance.library_key(s)`` are
-    alternatives (one definition implementing several clustered phrases), so each is its
-    own answer; an undeclared MCP definition answers the COMPOSITE of its tools' keys."""
-    prov = (entry.get("spec") or {}).get("provenance") or {}
-    declared = list(prov.get("library_keys") or [])
-    if prov.get("library_key"):
-        declared.append(prov["library_key"])
-    if declared:
-        return [frozenset({str(k)}) for k in sorted(set(map(str, declared)))]
-    if entry.get("mcp_server") and entry.get("tools"):
-        return [frozenset(mcp_key(entry["mcp_server"], t) for t in entry["tools"])]
-    return []
-
-
-def load_library(lib_dir: Path) -> list[LibDef]:
-    """Published, keyed definitions of every ``library-*.json`` in ``lib_dir`` (sorted),
-    validated by the ONE loader (an invalid library pack fails loud here)."""
-    from services.runtime.workforce_seed.loader import load_pack
-
-    out = []
-    for path in sorted(lib_dir.glob("library-*.json")):
-        pack = load_pack(str(path))
-        for entry in pack.get("skills") or []:
-            if entry.get("status", "published") != "published":
-                continue
-            answers, spec = entry_keys(entry), entry.get("spec") or {}
-            required = tuple(sorted(str(p["name"]) for p in entry.get("parameters") or []
-                                    if p.get("required") and "default" not in p))
-            out += [LibDef(entry["skill_id"], entry["version"], keys,
-                           str(entry.get("credential") or "none"), required,
-                           str(pack["pack_id"]), str(entry.get("mcp_server") or ""),
-                           tuple(sorted(entry.get("tools") or ())),
-                           tuple(str(o.get("name")) for o in spec.get("outputs") or []),
-                           tuple(str(o.get("type")) for o in spec.get("outputs") or []),
-                           tuple((str(i.get("name")), str(i.get("type")), str(i.get("source")))
-                                 for i in spec.get("inputs") or []))
-                    for keys in answers]
-    return out
-
-
-def _pick(cands: list[LibDef]) -> LibDef:
-    # most keys, then lowest skill_id, then newest version — total order, deterministic
-    return sorted(cands, key=lambda d: (-len(d.keys), d.skill_id,
-                                        tuple(-x for x in _semver_key(d.version))))[0]
 
 
 def match(keys: list[str], library: list[LibDef]) -> tuple[str, LibDef | None, list[str]]:

@@ -344,7 +344,7 @@ def test_generator_code_names_no_use_case():
     hits = [f"{f.name}:{n}" for f in files
             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
             if pattern.search(line)]
-    assert len(files) == 9 and hits == []  # + _conclusions (S1e TD-1977)
+    assert len(files) == 10 and hits == []  # + _conclusions (S1e TD-1977), _library (S3 H2)
 
 
 def test_an_unmapped_who_value_fails_loud_instead_of_being_copied():

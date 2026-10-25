@@ -15,7 +15,9 @@ Checks (code → spec Design item):
   step inputs + for_each against the definitions) · rule_table (S2c: a pack table read as
   a rule catalogue folds into checks) · tenants also covers a shared tool's tenant-scope
   input (S2c, ``x-agentos-tenant-scope``) · sensitive_attribute (Wave L: a scoring usage
-  names no sensitive attribute — data in ``_pack_lint_sensitive.json``)
+  names no sensitive attribute — data in ``_pack_lint_sensitive.json``) · follow_up
+  (Stage 3: a usage of a definition declaring ``spec.provenance.follow_up`` is followed by
+  the declared, wired, unguarded steps — ``_pack_lint_follow_up``)
 
 Usage:
     python scripts/pack_lint.py services/runtime/workforce_seed/packs/hr-leave-request.json
@@ -45,6 +47,7 @@ from _pack_lint_checks import (  # noqa: E402
     check_secrets, check_step_shapes, check_tenants, check_todo, resolve_usages,
 )
 from _pack_lint_context import LintContext, build_context, load_json  # noqa: E402
+from _pack_lint_follow_up import check_follow_ups  # noqa: E402
 from _pack_lint_sensitive import check_sensitive_attributes  # noqa: E402
 from _pack_lint_workflow import (  # noqa: E402
     check_approvals, check_data_flow, check_golden, check_guards, check_handoffs,
@@ -78,6 +81,7 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
         where = f"$.workflows[{i}]" if "workflows" in pack else "$.workflow"
         findings += check_step_shapes(pack, workflow, ctx, where)
         findings += check_sensitive_attributes(workflow, where)
+        findings += check_follow_ups(workflow, ctx, where)
         steps, found = resolve_usages(workflow, ctx, where)
         findings += found + check_handoffs(pack, steps, where, ctx)
         findings += check_data_flow(pack, workflow, steps, where)

@@ -59,8 +59,11 @@ WL_DEFS = {
 WL_IDS = tuple(i for ids in WL_DEFS.values() for i in ids)
 NEW_PACKS = ("library-sharepoint", "library-bapp", "library-econtract", "library-eho",
              "library-survey-tool", "library-hr")
-#: library-hr 1.1.0 = WL-gen (OQ-WLhr-3: short_return_flag); its 1.0.0 entries are unchanged.
-EXTENDED = {"library-inside": "1.1.0", "library-long-chill": "1.1.0", "library-hr": "1.1.0"}
+#: library-hr 1.1.0 = WL-gen (OQ-WLhr-3: short_return_flag); 1.2.0 = Stage 3 H2
+#: (criteria_evidence_score@1.0.1 declares the disparity follow-up); 1.0.0 entries unchanged.
+EXTENDED = {"library-inside": "1.1.0", "library-long-chill": "1.1.0", "library-hr": "1.2.0"}
+#: Stage 3 H2: the follow-up declaration is a NEW patch version (test_s3_h2_follow_up).
+PATCHED = {("criteria_evidence_score", "1.0.1")}
 WRITES = {"mcp_inside_attach_contract", "mcp_inside_import_dependents",
           "mcp_econtract_create_contract", "mcp_econtract_submit_contract_signing",
           "mcp_eho_upload_content"}
@@ -364,7 +367,8 @@ def test_the_hr_drafts_need_only_the_declared_new_definitions():
                     used.add(step["skill_ref"]["skill_id"])
     assert set(new) == set(DECLARED_NEW), new
     # every Wave L definition the templates name is used by an HR draft
-    assert set(WL_IDS) - used == {"mcp_survey_tool_list_responses", "group_pass_rate"}
+    # (group_pass_rate: used since Stage 3 — the scorer's declared follow-up, H2)
+    assert set(WL_IDS) - used == {"mcp_survey_tool_list_responses"}
 
 
 # ── install → maintainer CLI trial → mark_tested → publish, both tenants (PG) ──
@@ -403,9 +407,17 @@ def test_wave_l_definitions_are_trialled_and_published_in_both_tenants(db):
     for pack_id in WL_DEFS:
         seed_worker_pack(db, pack_id, maintainer_sub=MAINTAINER)
     rows = _rows(db)
+    patched = [r for r in rows if r["version"] != "1.0.0"]
+    assert {(r["id"].rsplit(".", 1)[0], r["version"], r["status"], r["current"])
+            for r in patched} == {(i, v, "published", v) for i, v in PATCHED}
+    assert len(patched) == len(PATCHED) * len(TENANTS)
+    rows = [r for r in rows if r["version"] == "1.0.0"]
     assert len(rows) == len(WL_IDS) * len(TENANTS)
+    current = {i: v for i, v in PATCHED}
     assert {(r["status"], r["visibility"], r["owner_sub"], r["version"], r["current"])
-            for r in rows} == {("published", "ho", MAINTAINER, "1.0.0", "1.0.0")}
+            for r in rows} == {("published", "ho", MAINTAINER, "1.0.0",
+                                current.get(r["id"].rsplit(".", 1)[0], "1.0.0"))
+                               for r in rows}
     by_id: dict[str, set] = {}
     for r in rows:
         by_id.setdefault(r["id"].rsplit(".", 1)[0], set()).add(r["definition_hash"])

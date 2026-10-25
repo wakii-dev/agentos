@@ -5,15 +5,15 @@
 ## Nguồn
 
 - Template: `ams` = AMS-Top20-usecase-v02-template.xlsx, `hr` = HR-Workflow-AI-v02-template.xlsx
-- Thư viện: 115 định nghĩa published có khoá (library-ar, library-bapp, library-bravo, library-cms, library-data-warehouse, library-doc-library, library-dsms, library-econtract, library-eho, library-epayment, library-fund-report, library-hr, library-iam, library-inside, library-jira-confluence, library-long-chill, library-mail, library-mrp, library-omni, library-outbound-fsell, library-outside, library-payroll, library-pim, library-pos, library-promotion, library-ptt-notify, library-reconcile, library-report, library-rsa, library-rules, library-sharepoint, library-ssc, library-survey-tool, library-table, library-text, library-uservices, library-workflow)
+- Thư viện: 116 định nghĩa published có khoá (library-ar, library-bapp, library-bravo, library-cms, library-data-warehouse, library-doc-library, library-dsms, library-econtract, library-eho, library-epayment, library-fund-report, library-hr, library-iam, library-inside, library-jira-confluence, library-long-chill, library-mail, library-mrp, library-omni, library-outbound-fsell, library-outside, library-payroll, library-pim, library-pos, library-promotion, library-ptt-notify, library-reconcile, library-report, library-rsa, library-rules, library-sharepoint, library-ssc, library-survey-tool, library-table, library-text, library-uservices, library-workflow)
 
 ## Tổng
 
-- Pack: **15** · workflow: **67** · step: **430** (ams 327, hr 103) từ **305** dòng skill
+- Pack: **15** · workflow: **67** · step: **433** (ams 327, hr 106) từ **305** dòng skill
 
 | Trạng thái | Số step |
 |---|---|
-| đã ánh xạ | 365 |
+| đã ánh xạ | 368 |
 | ánh xạ một phần | 0 |
 | cần skill mới | 13 |
 | bước thông báo (notify_send) | 5 |
@@ -34,7 +34,7 @@
 | `ams-w6-access-config-admin` | ho_shared: fptshop, long_chau | 7 | 41 | 35 | 0 | 0 | 0 | 5 | 1 | 0 | 2 | doc-library, dsms, epayment, iam, jira-confluence, mrp, outside, uservices |
 | `ams-w7-data-export` | ho_shared: fptshop, long_chau | 3 | 24 | 18 | 0 | 0 | 0 | 6 | 0 | 0 | 0 | data-warehouse, jira-confluence, mail |
 | `hr-h1-recruitment-data` | ho_shared: fptshop, long_chau | 3 | 15 | 11 | 0 | 0 | 0 | 2 | 0 | 2 | 0 | bapp, inside, sharepoint, ssc |
-| `hr-h2-candidate-screening` | ho_shared: fptshop, long_chau | 1 | 5 | 3 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | — |
+| `hr-h2-candidate-screening` | ho_shared: fptshop, long_chau | 1 | 8 | 6 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | — |
 | `hr-h3-candidate-advisor` | ho_shared: fptshop, long_chau | 1 | 5 | 1 | 0 | 3 | 0 | 1 | 0 | 0 | 0 | mail |
 | `hr-h4-payroll-data-control` | ho_shared: fptshop, long_chau | 1 | 11 | 10 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | payroll |
 | `hr-h5-labor-contract-review` | ho_shared: fptshop, long_chau | 2 | 26 | 18 | 0 | 1 | 2 | 5 | 0 | 0 | 0 | econtract, inside, long-chill, mail |
@@ -78,13 +78,14 @@
 | skill_ref | Lượt | Dòng template |
 |---|---|---|
 | `column_derive@1.0.0` | 1 | WF-W1-02#2 |
-| `column_derive@1.0.1` | 1 | WF-HR-11#2 |
+| `column_derive@1.0.1` | 2 | WF-HR-04#3.2, WF-HR-11#2 |
 | `contact_fields_normalize@1.0.0` | 1 | WF-HR-01#3 |
-| `criteria_evidence_score@1.0.0` | 1 | WF-HR-04#3 |
+| `criteria_evidence_score@1.0.1` | 1 | WF-HR-04#3.1 |
 | `document_field_extract@1.0.0` | 1 | WF-W1-01#2 |
 | `document_ocr_fields@1.0.0` | 1 | WF-HR-08#2.2 |
 | `document_ocr_fields@1.0.1` | 2 | WF-HR-01#2, WF-HR-04#2 |
 | `document_text_extract@1.0.0` | 1 | WF-HR-08#2.1 |
+| `group_pass_rate@1.0.0` | 1 | WF-HR-04#3.4 |
 | `group_size_check@1.0.0` | 1 | WF-HR-06#4 |
 | `grouped_rate@1.0.0` | 1 | WF-HR-13#3 |
 | `grouped_summary_report@1.0.0` | 3 | WF-HR-03#3, WF-HR-13#4, WF-HR-14#4 |
@@ -173,7 +174,7 @@
 | `rule_partition@1.0.0` | 2 | WF-HR-13#2.2, WF-HR-14#2 |
 | `rule_table_decision@1.1.0` | 33 | INC-03.1#6.1, INC-03.2#6.1, INC-07.1#3.1, INC-08.1#3.1, INC-10.1#5.1, INC-11.1#3.1, INC-14.1#4.1, INC-15.1#4.1, INC-15.2#4.1, INC-20.1#6.1, SR-02.1#2.1, SR-03.1#2.1, SR-13.1#3, SR-13.1#4.1, INC-01.1#3, INC-01.1#5.1, INC-05.1#4.1, INC-12.1#4.1, INC-13.1#4.1, INC-16.1#3.1, INC-16.2#3, INC-16.2#4.1, INC-19.1#3.1, INC-02.1#8.1, INC-02.2#3.1, INC-02.3#3.1, INC-04.1#3, INC-04.1#5.1, INC-04.2#3, INC-04.2#5.1, INC-06.1#4.1, INC-09.1#6.1, INC-18.1#3.1 |
 | `short_return_flag@1.0.0` | 1 | WF-HR-13#2.3 |
-| `table_lookup@1.0.0` | 16 | WF-W1-01#7.1, WF-W1-02#1, WF-W1-02#3, INC-07.1#3.2, INC-01.1#4, INC-01.1#5.2, INC-05.1#3, INC-05.1#4.2, INC-13.1#4.2, INC-16.1#3.2, INC-16.2#4.2, INC-04.1#4, INC-04.1#5.2, INC-04.2#4, INC-04.2#5.2, WF-HR-08#3.3 |
+| `table_lookup@1.0.0` | 17 | WF-W1-01#7.1, WF-W1-02#1, WF-W1-02#3, INC-07.1#3.2, INC-01.1#4, INC-01.1#5.2, INC-05.1#3, INC-05.1#4.2, INC-13.1#4.2, INC-16.1#3.2, INC-16.2#4.2, INC-04.1#4, INC-04.1#5.2, INC-04.2#4, INC-04.2#5.2, WF-HR-04#3.3, WF-HR-08#3.3 |
 | `table_report_file@1.0.0` | 2 | WF-HR-02#5.4, WF-HR-08#4 |
 | `table_report_file@1.0.1` | 3 | WF-HR-04#4, WF-HR-06#11, WF-HR-10#3 |
 | `table_union@1.0.0` | 3 | INC-05.1#2.6, WF-HR-02#5.2, WF-HR-02#5.3 |

@@ -11,16 +11,21 @@ the interval-continuity part of a "continuous?" comparison row, (Wave L) the sho
 part of a row leaving out short stays that came back and, last, the ref reader
 between an MCP read that returns an object-store ref and the data part needing it (which
 may be the first part of the NEXT row: ``wf_ctx["pending_ref"]``), and (S2-H4) the union
-parts folding the workflow's findings before a report part. ``fill`` then writes the params a
+parts folding the workflow's findings before a report part, and (Stage 3) the follow-up parts a
+definition DECLARES (``spec.provenance.follow_up``, ``_pack_from_template_library``) right after
+every usage of it. ``fill`` then writes the params a
 generated part already knows (route keys, bound target, hand-back target); everything
 else stays ``TODO_AUTHOR`` for the author. A part is ``(status, definition, keys,
 special)``; ``special`` is ``None`` or ``(kind, arg)``.
 """
 from __future__ import annotations
 
+import json
+
 import _pack_from_template_flow as FLOW
 
 DISPATCH = "dispatch"
+FOLLOW_UP = "follow_up"
 
 
 def _definition(library: list, skill_id: str, error: type[Exception]):
@@ -118,8 +123,23 @@ def extend(parts: list, row: dict, flow: FLOW.Flow, wf_ctx: dict, library: list,
         if spec and flow.conclusions.get(row["wf"]):
             out.insert(at, (mapped, _definition(library, spec["definition"], error), [],
                             (FLOW.CONCLUSION, row["wf"])))
+    out = _follow_ups(out, library, mapped, error)
     return _materialise(_fold(out, flow, wf_ctx, library, mapped, error), flow, wf_ctx,
                         library, mapped, error)
+
+
+def _follow_ups(parts: list, library: list, mapped: str, error: type[Exception]) -> list:
+    """Stage 3: after each usage of a definition declaring a follow-up, its declared parts
+    (in order) — the rule reads the library DATA, it knows no definition."""
+    out: list = []
+    for part in parts:
+        out.append(part)
+        if part[1] is None or not part[1].follow_up:
+            continue
+        for i, spec in enumerate(json.loads(part[1].follow_up)["steps"]):
+            out.append((mapped, _definition(library, spec["definition"], error), [],
+                        (FOLLOW_UP, (i, part[1].follow_up))))
+    return out
 
 
 def _fold(parts: list, flow: FLOW.Flow, wf_ctx: dict, library: list, mapped: str,
@@ -187,6 +207,8 @@ def after_step(step: dict, d, flow: FLOW.Flow, wf_ctx: dict) -> None:
 def suffix(special, flow: FLOW.Flow) -> str | None:
     if special is None or special[0] in (DISPATCH, FLOW.FOLD_TARGET):
         return None
+    if special[0] == FOLLOW_UP:
+        return str(json.loads(special[1][1])["steps"][special[1][0]]["suffix"])
     if special[0] == FLOW.FOLD:
         return str(flow.section(FLOW.FOLD_SECTION).get("suffix") or FLOW.FOLD)
     if special[0] == FLOW.FINDINGS:
@@ -251,8 +273,19 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
     elif kind == FLOW.SHORT_RETURN:  # the part right before it keeps the rows (``arg``)
         step["inputs"] = {flow.section(FLOW.SHORT_RETURN)["input"]:
                           f"${{{step['depends_on'][0]}.{arg}}}"}
+    elif kind == FOLLOW_UP:  # declared inputs: @self = the declaring usage, @prev = before
+        index, raw = arg
+        spec = json.loads(raw)["steps"][index]
+        prev = step["depends_on"][0]
+        if index == 0:
+            wf_ctx["follow_up_self"] = prev
+        own = wf_ctx["follow_up_self"]
+        step["inputs"] = {name: ref.replace("@self", own).replace("@prev", prev)
+                          for name, ref in spec["inputs"].items()}
+        step["inputs"].update(dict.fromkeys(spec.get("author_inputs") or [], FLOW.TODO_AUTHOR))
+        step["title"] = str(spec["title"])
     elif kind == FLOW.CONTINUITY and wf_ctx.get("last_table"):
         step["inputs"] = {flow.section(FLOW.CONTINUITY)["input"]: wf_ctx["last_table"]}
 
 
-__all__ = ["DISPATCH", "after_step", "extend", "fill", "forget_ref", "suffix"]
+__all__ = ["DISPATCH", "FOLLOW_UP", "after_step", "extend", "fill", "forget_ref", "suffix"]

@@ -1,0 +1,245 @@
+"""Factory Stage 3 — W6 "Quản trị truy cập & cấu hình" pack 1.1.0 (all 7 workflows).
+
+Pinned (red when the property is broken):
+  * the finished pack is reproducible from draft + overlay (in-process, THIS stem only — the
+    other Stage 3 workers edit their own overlays in parallel) and lints with 0 findings
+    (the signed RAI record docs/governance/rai/ covers 1.1.0);
+  * SR-09.1 is byte-identical to pack 1.0.0 (a published workflow version is immutable);
+  * the 6 new workflows differ from the generator draft ONLY in author data;
+  * every L3 write runs after an approval whose guard is ``"True"`` (never auto-skips),
+    approved by a realm role; read-only workflows have no L3 write; no Tool 87333;
+  * the declared degrade branches: INC-17.1 FIM only with a Manager, INC-17.2 FIM only in the
+    approval group; SR-05.1 update XOR create; SR-10.1 Confluence / Tailieu by request;
+  * PG: installs per template tenant, publish refuses until the owner binds credentials.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from services.tests._golden_fake_engine import (
+    PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
+    realm_roles, seed_cli, set_header_names, workflow_row,
+)
+
+PACK_ID = "ams-w6-access-config-admin"
+PACK_FILE = f"{PACK_ID}.json"
+DRAFT = PACKS / "drafts" / PACK_FILE
+#: B's use-case workbooks (outside the repo — the reproducibility test skips without them)
+AMS_XLSX = Path("/Users/koi/Documents/workspaces/agentos/tmp/ams/AMS-Top20-usecase-v02-template.xlsx")
+HR_XLSX = Path("/Users/koi/Documents/workspaces/agentos/tmp/hr/HR-Workflow-AI-v02-template.xlsx")
+NEW = ("wf_ams_inc_17_1", "wf_ams_inc_17_2", "wf_ams_sr_05_1", "wf_ams_sr_10_1",
+       "wf_ams_sr_12_1", "wf_ams_sr_17_1")
+#: sha256 of SR-09.1 as shipped in pack 1.0.0 (json, sort_keys) — must never change.
+SR09_PIN = "61b603ec4cf03f46929a6cdc13791df5b8fec0e74708208e7ec28bb835210ff3"
+#: template tenant scope (Worker-Workflow-Skill "Tenant"; generator G-c).
+TENANTS = {"wf_ams_inc_17_1": ("long_chau",), "wf_ams_inc_17_2": ("long_chau",),
+           "wf_ams_sr_05_1": ("fptshop", "long_chau"), "wf_ams_sr_10_1": ("fptshop", "long_chau"),
+           "wf_ams_sr_12_1": ("fptshop",), "wf_ams_sr_17_1": ("fptshop", "long_chau")}
+AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
+L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms", "upsert_shop"),
+             ("dsms", "create_warehouses"), ("jira-confluence", "grant_user_access"),
+             ("doc-library", "grant_user_access")}
+
+sys.path.insert(0, str(ROOT / "scripts"))
+
+
+def _pack() -> dict:
+    return json.loads((PACKS / PACK_FILE).read_text(encoding="utf-8"))
+
+
+def _wf(pack: dict, wf_id: str) -> dict:
+    return next(w for w in pack["workflows"] if w["id"] == wf_id)
+
+
+def _steps(pack: dict, wf_id: str) -> dict[str, dict]:
+    return {s["id"]: s for s in _wf(pack, wf_id)["definition"]["steps"]}
+
+
+def _mcp_steps(wf_id: str) -> dict[str, tuple[str, str]]:
+    return {s["id"]: (s["inputs"]["server"], s["inputs"]["tool"])
+            for s in compiled_definition(_pack(), wf_id)["steps"]
+            if s.get("activity") == "mcp_call"}
+
+
+# ── offline ──────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.skipif(not (AMS_XLSX.exists() and HR_XLSX.exists()),
+                    reason="use-case workbooks are B's files outside the repo")
+def test_the_finished_pack_is_reproducible_from_draft_and_overlay():
+    import pack_from_template as pft
+    from _pack_from_template_build import _level, build_all, dump, load_library
+    from _pack_from_template_finish import finish, load_overlays, widen_contracts
+    from _pack_from_template_source import CATALOG, load_config, read_templates
+
+    cfg = load_config(pft.CONFIG)
+    library = load_library(pft.PACK_DIR)
+    packs, _ = build_all(read_templates({"ams": AMS_XLSX, "hr": HR_XLSX}, cfg), library, cfg)
+    assert DRAFT.read_text(encoding="utf-8") == dump(packs[PACK_ID])
+    overlays = load_overlays(pft.AUTHORING_DIR)
+    done = {}
+    for stem in sorted(overlays):  # widen over every overlay that finishes (W1 → SR-09.1)
+        try:
+            done[stem] = finish(packs[stem], overlays[stem], library,
+                                lambda srv, tool: _level(CATALOG.TOOL_LEVEL[(srv, tool)]), stem)
+        except Exception:  # noqa: BLE001 — another worker's overlay mid-edit, not ours
+            if stem == PACK_ID:
+                raise
+    widen_contracts(done)
+    assert (PACKS / PACK_FILE).read_text(encoding="utf-8") == dump(done[PACK_ID])
+
+
+def test_the_pack_lints_with_zero_findings():
+    import pack_lint
+    from _pack_lint_context import build_context
+
+    assert pack_lint.main([str(PACKS / PACK_FILE)]) == 0
+    found = pack_lint.lint_pack(_pack(), build_context(library_paths=[PACKS / PACK_FILE]))
+    assert [f.check for f in found] == []
+    record = json.loads((ROOT / "docs" / "governance" / "rai" / PACK_FILE).read_text("utf-8"))
+    assert record["pack_version"] == _pack()["pack_version"] == "1.1.0"
+    assert set(record["data_classes"]) == {w["id"] for w in _pack()["workflows"]}
+
+
+def test_sr_09_1_is_byte_identical_to_pack_1_0_0():
+    wf = _wf(_pack(), "wf_ams_sr_09_1")
+    digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
+    assert digest.hexdigest() == SR09_PIN
+
+
+@pytest.mark.parametrize("wf_id", NEW)
+def test_only_author_data_differs_from_the_generator_draft(wf_id):
+    draft = json.loads(DRAFT.read_text(encoding="utf-8"))
+    got, src = _steps(_pack(), wf_id), _steps(draft, wf_id)
+    assert list(got) == list(src)
+    for sid, step in got.items():
+        fixed = {k: v for k, v in src[sid].items() if k not in AUTHOR_KEYS}
+        assert {k: v for k, v in step.items() if k not in AUTHOR_KEYS} == fixed, sid
+        assert set(src[sid].get("params") or {}) <= set(step.get("params") or {}), sid
+    assert _wf(_pack(), wf_id)["status"] == "published"
+    assert "TODO_" not in json.dumps(_wf(_pack(), wf_id), ensure_ascii=False)
+
+
+def test_all_seven_workflows_ship_in_their_template_tenants():
+    pack = _pack()
+    assert [w["id"] for w in pack["workflows"]] == sorted([*NEW, "wf_ams_sr_09_1"])
+    assert pack["intent_labels"] == [f"workflow:{w['id']}" for w in pack["workflows"]]
+    scoped = pack["deployment"]["workflow_tenants"]
+    for wf_id, tenants in TENANTS.items():
+        assert tuple(scoped.get(wf_id, pack["deployment"]["tenants"])) == tenants, wf_id
+    assert "tool-87333" not in json.dumps(pack)
+
+
+@pytest.mark.parametrize("wf_id", NEW)
+def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
+    steps = _steps(_pack(), wf_id)
+    roles = set().union(*realm_roles().values())
+    writes = [sid for sid, call in _mcp_steps(wf_id).items() if call in L3_WRITES]
+    if wf_id in ("wf_ams_sr_12_1", "wf_ams_sr_17_1"):
+        assert writes == []  # read + an L2 Jira comment only
+        assert not [s for s in steps.values() if s["type"] == "approval"]
+        return
+    assert writes
+    for sid in writes:
+        ancestors, todo = set(), list(steps[sid]["depends_on"])
+        while todo:
+            cur = todo.pop()
+            ancestors.add(cur)
+            todo += steps[cur]["depends_on"]
+        approvals = [steps[a] for a in ancestors if steps[a]["type"] == "approval"]
+        assert approvals, sid
+        assert all(a["guard"] == "True" and a["approver_role"] in roles for a in approvals)
+
+
+def test_declared_degrade_branches():
+    s171, s172 = _steps(_pack(), "wf_ams_inc_17_1"), _steps(_pack(), "wf_ams_inc_17_2")
+    assert s171["s03_create_fim_ticket"]["guard"] == "s01_get_approver.manager_username"
+    assert "KTHO" in s171["s03_create_fim_ticket"]["degrade_when_skipped"]["reason"]
+    assert s172["s03_create_fim_ticket"]["guard"] == (
+        "approval_group_mail in s01_list_user_groups.group_mails")
+    assert "HR" in s172["s03_create_fim_ticket"]["degrade_when_skipped"]["reason"]
+    s05 = _steps(_pack(), "wf_ams_sr_05_1")
+    assert {s05["s04b_upsert_shop"]["guard"], s05["s05b_upsert_shop"]["guard"]} == {
+        "s04a_get_shop.name", "not s04a_get_shop.name"}  # update XOR create
+    assert s05["s06_create_warehouses"]["params"]["sub_warehouses"] == [
+        "010", "020", "030", "040", "050", "060", "073", "077", "090"]  # template 4.2.3
+    s10 = _steps(_pack(), "wf_ams_sr_10_1")
+    assert s10["s04b_grant_user_access"]["guard"] == "doc_group"
+    assert s10["s04a_grant_user_access"]["guard"] == "space_key or not doc_group"
+
+
+def test_guards_evaluate_on_the_shared_evaluator():
+    from services.runtime.specs.guard import eval_guard_strict
+
+    def ev(expr, vars_):
+        return eval_guard_strict(expr, vars_, raise_with=lambda m, **_: RuntimeError(m))
+
+    assert ev("s01_get_approver.manager_username", {"s01_get_approver": {"manager_username": ""}}) \
+        is False
+    assert ev("approval_group_mail in s01_list_user_groups.group_mails",
+              {"approval_group_mail": "a@x", "s01_list_user_groups": {"group_mails": ["a@x"]}})
+    tailieu_only = {"doc_group": "doc-x"}
+    assert ev("space_key or not doc_group", tailieu_only) is False
+    assert ev("doc_group", tailieu_only)
+    assert ev("space_key or not doc_group", {"space_key": "SP"})
+
+
+# ── PG: install → publish refused → bind → published ────────────────────────
+
+
+@pytest.fixture
+def db(pg_store, monkeypatch):
+    from services.api import config
+    from services.runtime import store as store_mod
+
+    monkeypatch.setattr(config, "get_db_url", lambda: "postgresql://test/agentos")
+    monkeypatch.setattr(store_mod, "Store", lambda: pg_store)
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gw.svc.cluster.local:8080/mcp")
+    return pg_store
+
+
+@pytest.fixture
+def vault():
+    from services.tests.conftest import TestSessionVault
+
+    return TestSessionVault()
+
+
+SERVERS = ["iam", "jira-confluence", "epayment", "uservices", "dsms", "doc-library",
+           "outside", "mrp"]
+
+
+def test_installs_per_tenant_and_publishes_only_once_bound(db, pg_conn, vault):
+    from services.runtime.workflow_versions import PublishRefused
+
+    install_libraries(("library-iam", "library-jira-confluence", "library-workflow",
+                       "library-epayment", "library-uservices", "library-dsms",
+                       "library-doc-library", "library-outside", "library-mrp"))
+    owner = _pack()["worker"]["owner_sub"]
+    assert seed_cli(["--pack", PACK_ID]) == 0
+    for tenant in ("fptshop", "long_chau"):
+        set_header_names(pg_conn, tenant, SERVERS)
+    for wf, tenants in TENANTS.items():
+        for tenant in tenants:
+            wf_id = f"{wf}.{tenant}"
+            assert workflow_row(pg_conn, wf_id)["status"] == "tested"
+            with pytest.raises(PublishRefused) as exc:
+                publish(pg_conn, wf_id, tenant, owner)
+            pg_conn.rollback()
+            assert exc.value.reason == "mcp_credential"
+            assert bind_owner_credentials(pg_conn, vault, tenant=tenant, workflow_id=wf_id,
+                                          owner=owner) == len(_mcp_steps(wf))
+            publish(pg_conn, wf_id, tenant, owner)
+            assert workflow_row(pg_conn, wf_id)["status"] == "published"
+        for other in {"fptshop", "long_chau"} - set(tenants):
+            with pytest.raises(Exception):  # out of the template scope: never installed
+                workflow_row(pg_conn, f"{wf}.{other}")["status"]
+            pg_conn.rollback()
+    assert seed_cli(["--pack", PACK_ID]) == 0  # idempotent re-seed keeps them published
+    assert {workflow_row(pg_conn, f"{wf}.{t}")["status"]
+            for wf, ts in TENANTS.items() for t in ts} == {"published"}

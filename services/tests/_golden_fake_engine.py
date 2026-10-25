@@ -16,6 +16,9 @@ platform's own pieces wherever they exist offline:
 * ``mcp_call``: the REAL mock contract (``tools.mcp_mock.MockState`` + ``run_call``:
   argument validation, fixture modes, counters, write ledger);
 * ``handoff``: ``activities.handoff.allowed_target``; ``notify_send``: recorded;
+* ``dataset_read`` / ``dataset_store`` (Stage 3): the platform dataset store double
+  (``_golden_fake_datasets``), its rows seeded from the golden case as mock records of
+  ``agentos-dataset``;
 * the terminal status: ``specs.run_terminal.terminal_run_status`` (declared degrade);
 * approvers must hold the step's ``approver_role`` (seeded realm users) and may not be the
   initiator.
@@ -39,6 +42,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 import httpx
+
+from services.tests._golden_fake_datasets import ACTIVITIES as DATASET_ACTIVITIES
+from services.tests._golden_fake_datasets import DATASET_STORE, DatasetStore
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
@@ -134,6 +140,8 @@ class GoldenMocks:
         self.log: list[tuple[str, str]] = []
 
     def state(self, server: str):
+        if server == DATASET_STORE:  # the platform dataset store, not an MCP mock
+            return self.states.setdefault(server, DatasetStore(server))
         return self.states.setdefault(server, self._cls(server))
 
     def call(self, method: str, url: str, body: dict[str, Any] | None = None) -> dict:
@@ -314,6 +322,10 @@ class GoldenEngine:
         from services.runtime.executor import _resolve_value
 
         vars_ = state["vars"]
+        if step.get("activity") in DATASET_ACTIVITIES:
+            return self.mocks.state(DATASET_STORE).run(
+                step["activity"], _resolve_value(step.get("config") or {}, vars_),
+                _resolve_value(step.get("inputs") or {}, vars_, fail_loud=True), self.tenant)
         if step.get("activity") == "mcp_call":
             inputs = step["inputs"]
             args = _resolve_value(inputs.get("arguments") or {}, vars_, fail_loud=True)

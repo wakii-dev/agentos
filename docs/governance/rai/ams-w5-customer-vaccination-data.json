@@ -1,0 +1,208 @@
+{
+  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "ams-w5-customer-vaccination-data",
+  "pack_version": "1.0.0",
+  "worker_id": "wk_ams_w5",
+  "effective_level": "L3",
+  "decision": "approved_with_conditions",
+  "signed_by": {
+    "sub": "khoipd",
+    "email": "KhoiPD@fpt.com",
+    "capacity": [
+      "A (Approver)",
+      "B (Builder)",
+      "CTO",
+      "đại diện BOD",
+      "domain owner",
+      "skill-library maintainer"
+    ]
+  },
+  "signed_at": "2026-10-25",
+  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "data_classes": {
+    "wf_ams_sr_01_1": [
+      "customer_personal_data",
+      "health_data",
+      "ticket",
+      "ticket_attachment"
+    ],
+    "wf_ams_sr_01_2": [
+      "customer_personal_data",
+      "ticket",
+      "ticket_attachment"
+    ],
+    "wf_ams_sr_04_1": [
+      "customer_personal_data",
+      "order",
+      "ticket"
+    ],
+    "wf_ams_sr_04_2": [
+      "customer_personal_data",
+      "order",
+      "ticket"
+    ],
+    "wf_ams_sr_11_1": [
+      "customer_personal_data",
+      "health_data",
+      "ticket"
+    ],
+    "wf_ams_sr_14_1": [
+      "customer_personal_data",
+      "health_data",
+      "ticket"
+    ],
+    "wf_ams_sr_15_1": [
+      "customer_personal_data",
+      "health_data",
+      "ticket"
+    ],
+    "wf_ams_sr_16_1": [
+      "user_account",
+      "ticket"
+    ],
+    "wf_ams_sr_18_1": [
+      "customer_personal_data",
+      "health_data",
+      "ticket"
+    ],
+    "wf_ams_sr_18_2": [
+      "customer_personal_data",
+      "health_data",
+      "ticket"
+    ],
+    "wf_ams_sr_19_1": [
+      "customer_personal_data",
+      "health_data",
+      "ticket"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": true,
+    "security_threats_assessed": true,
+    "human_oversight_defined": true,
+    "bias_fairness_evaluated": true,
+    "transparency_documented": true,
+    "error_handling_tested": true,
+    "performance_baselined": true,
+    "data_quality_validated": true,
+    "rollback_plan_ready": true,
+    "stakeholder_approval_obtained": true
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "conditional",
+      "evidence": [
+        "Dữ liệu tối thiểu: hồ sơ KH đã che (họ tên/SĐT masked), mã KH/LCV/TCQG, mũi tiêm; SĐT không chép vào bình luận Jira (data_purpose từng workflow).",
+        "Không có bước LLM trong pack; data_classes khai health_data/customer_personal_data ⇒ GOV2 guard + retention nhạy cảm."
+      ],
+      "conditions": [
+        "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM trỏ endpoint tự host của công ty (ADR-0057). Pack W5 không có bước LLM; guard data-class GOV2 (llm_data_class_guard, fail-closed) vẫn chặn publish nếu tier không tự host.",
+        "DPIA (OQ-7) cho dữ liệu sức khoẻ (lịch sử tiêm, mã TCQG) trước khi bật dữ liệu thật — Nghị định 13/2023 dữ liệu nhạy cảm."
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "conditional",
+      "evidence": [
+        "MAESTRO (ADR-0009). Ghi L3 duy nhất rsa-vaccine.update_customer chỉ chạy sau s03_approval (AMS) có cùng guard đối chiếu 2 mã KH; lint approval-ancestor 0 finding.",
+        "Xoá dữ liệu (SR-04.x) và đẩy TCQG (SR-19.1) do NGƯỜI làm (bước human_task), worker không có tool xoá/đẩy (push_tcqg_dose L4 không cài)."
+      ],
+      "conditions": [
+        "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed).",
+        "Tên header credential thật của server rsa-vaccine/rsa-by-project/ptt-notify (mcp-enabler OQ)."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "conditional",
+      "evidence": [
+        "AMS duyệt trước mọi ghi RSA; TBP CSKH duyệt + người thực hiện xác nhận trước khi báo xoá; người duyệt khác người khởi tạo, giữ đúng role (fake engine kiểm)."
+      ],
+      "conditions": [
+        "Role stand-in finance.approver (AMS/TBP CSKH) / platform.admin (người thực hiện/dự án); tạo ams.* role trong realm."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "conditional",
+      "evidence": [
+        "Không chấm điểm/quyết định về con người; chỉ tra cứu và cập nhật theo yêu cầu đã duyệt."
+      ],
+      "conditions": [
+        "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic, AMS-50)."
+      ]
+    },
+    "transparency_documented": {
+      "status": "conditional",
+      "evidence": [
+        "Mọi bình luận Jira do worker viết ghi '(Bình luận do nhân viên số AgentOS soạn.)'; audit skill_id/acting_as (T-7)."
+      ],
+      "conditions": [
+        "Thông báo AI cho khách hàng cuối không áp dụng (worker chỉ ghi ticket nội bộ) — xác nhận với AMS."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "conditional",
+      "evidence": [
+        "Golden 11 workflow (33 case) decision_strict 1.0, unapproved_writes 0, pii 0; mỗi _broken exit 1 (services/tests/test_s3_w5_golden.py).",
+        "Hai mã KH không khớp ⇒ không duyệt, không ghi, degrade có lý do; publish bị từ chối khi thiếu credential (PG test)."
+      ],
+      "conditions": [
+        "Ca 'hai mã KH khác người' và 'không có tin/cuộc gọi' chưa có mode mock (IR-3) — mới kiểm bằng unit guard; thêm golden khi mock có fixture_by_argument.",
+        "Circuit breaker / retry trên server MCP THẬT chưa thử."
+      ]
+    },
+    "performance_baselined": {
+      "status": "conditional",
+      "evidence": [
+        "Metric factory + ai_invocations sẵn có."
+      ],
+      "conditions": [
+        "Đo baseline latency p95 từ lane E2E kind + soak CI; chưa đo."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "conditional",
+      "evidence": [
+        "Input khai kiểu/độ dài/pattern (mã tệp, ngày YYYY-MM-DD)."
+      ],
+      "conditions": [
+        "6 chuẩn dữ liệu mới kiểm trên mock/synthetic; kiểm lại trên RSA Vaccine thật (mcp-enabler OQ-1)."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "conditional",
+      "evidence": [
+        "workflow_versions bất biến; gỡ binding credential ⇒ chặn run; update_customer trả audit_ref ghi lên ticket để hoàn tác thủ công."
+      ],
+      "conditions": [
+        "Runbook D: tắt workflow trên CI (tested/archived hoặc gỡ binding) chạy thử 1 lần và ghi lại."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pass",
+      "evidence": [
+        "khoipd ký (authority)."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM trỏ endpoint tự host của công ty (ADR-0057). Pack W5 không có bước LLM; guard data-class GOV2 (llm_data_class_guard, fail-closed) vẫn chặn publish nếu tier không tự host.",
+    "DPIA (OQ-7) cho dữ liệu sức khoẻ (lịch sử tiêm, mã TCQG) trước khi bật dữ liệu thật — Nghị định 13/2023 dữ liệu nhạy cảm.",
+    "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic, AMS-50).",
+    "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed)."
+  ],
+  "residual_risks_accepted": [
+    "Cập nhật sai hồ sơ KH nếu AMS duyệt sai — giảm thiểu: đối chiếu 2 mã KH tất định trước duyệt, audit_ref trên ticket.",
+    "wf_ams_sr_01_1 chỉ gắn mã TCQG vào mã KH đúng; gỡ khỏi mã KH sai chưa có bước (giữ 'tested', không publish)."
+  ],
+  "sources": [
+    "docs/specs/digital-worker-factory.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/roadmap/decisions/0009-maestro-threat-model.md",
+    "docs/_handoff/digital-worker-factory-stage-3-w5.md",
+    "services/tests/test_s3_w5_pack.py",
+    "services/tests/test_s3_w5_golden.py"
+  ],
+  "notes": [
+    "Record phủ 11 workflow của pack 1.0.0 (wf_ams_sr_01_1 'tested', 10 'published')."
+  ]
+}

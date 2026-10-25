@@ -1,0 +1,190 @@
+{
+  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence. NO waiver: every item is assessed (high-risk AI system, EU AI Act Annex III).",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "hr-h2-candidate-screening",
+  "pack_version": "1.0.0",
+  "worker_id": "wk_hr_h2",
+  "effective_level": "L3",
+  "decision": "approved_with_conditions",
+  "waiver": null,
+  "signed_by": {
+    "sub": "khoipd",
+    "email": "KhoiPD@fpt.com",
+    "capacity": [
+      "A (Approver)",
+      "B (Builder)",
+      "CTO",
+      "đại diện BOD",
+      "domain owner",
+      "skill-library maintainer"
+    ]
+  },
+  "signed_at": "2026-10-25",
+  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "risk_classification": {
+    "eu_ai_act": "HIGH RISK — Annex III point 4(a): AI system intended to be used for the recruitment or selection of natural persons, in particular to analyse and filter job applications and to evaluate candidates.",
+    "role": "FRT = deployer of the AgentOS screening worker (provider = AgentOS platform team, same organisation).",
+    "obligations_applied": [
+      "Art. 14 human oversight — every shortlist is decided by HR (approval s05_approval, role hr.approver); the system never rejects, ranks with a cut-off or contacts a candidate.",
+      "Art. 10 / Art. 15 data and bias — job-related evidence columns only (minimisation in the definition), sensitive attributes refused by lint, disparity measured on every run (four-fifths rule).",
+      "Art. 12 / Art. 26(6) logging — run, step outputs, approval decision and approver are recorded; retention below.",
+      "Art. 26(7) / Art. 50 transparency — candidates must be informed that an AI system supports the screening (notice text = data gap for HR, condition below)."
+    ],
+    "nd13": "Nghị định 13/2023: data class candidate_cv = sensitive (services/runtime/data_classes.py); minimal fields; DPIA amendment required before real data."
+  },
+  "human_oversight": {
+    "decision_owner": "HR (Phòng Tuyển dụng), realm role hr.approver — stand-in until HR names the TA approver role (OQ-H2-4).",
+    "mechanism": "s05_approval on EVERY run: HR approves or rejects the proposed shortlist. A rejected run produces nothing further. The worker has no write tool and no candidate-facing channel.",
+    "no_auto_reject": "criteria_evidence_score@1.0.1 returns every candidate (left join, acceptance criterion no_auto_reject): criteria met + one reason per criterion + count; no decision / reject / cut-off column. The shortlist file lists every candidate with the reasons; HR picks.",
+    "bias_stop": "When a group's rate of meeting every criterion is below 0.8 × the best group's, the shortlist file is NOT produced (s04_report skipped) and the run ends degraded with the reason; HR still reviews at s05 with the per-group rates."
+  },
+  "bias_measurement": {
+    "metric": "group_pass_rate@1.0.0 — per declared group: candidates, passed, pass_rate, impact_ratio = pass_rate / best pass_rate, four_fifths_ok; adverse_impact = groups with impact_ratio < 0.8 (check duoi_nguong_4_5).",
+    "threshold": 0.8,
+    "threshold_owner": "Fixed in the DEFINITION (four-fifths rule); a usage cannot pass or lower it (unknown param refused).",
+    "outcome_measured": "dat_moi_tieu_chi = criteria_met_count ≥ number of criteria (s03b_outcome) — the screening suggestion the shortlist presents.",
+    "group_column": "nhom_do_luong — a DECLARED monitoring group, joined after scoring (s03c_group) and never an evidence column: the scorer does not see it.",
+    "wiring": "Declared as data on the library definition (criteria_evidence_score@1.0.1 spec.provenance.follow_up = disparity_check): the generator inserts s03b → s03c → s03d after every usage, pack_lint check follow_up refuses a usage where any of them is missing, unwired or guarded.",
+    "frequency": "Every run (not periodic sampling)."
+  },
+  "logging_retention": {
+    "logged": "Run record (inputs, per-step outputs incl. scores, pass rates, adverse impact), approval decision + approver + time (workflow approvals), audit of dataset reads (dataset.read receipt).",
+    "retention": "Data class candidate_cv = sensitive ⇒ uploads and run outputs kept 30 days by default (workflow.artifacts.retention_days.sensitive, per tenant, Portal 'Lưu giữ tệp của quy trình'), daily job job:workflow-ocr-expiry, kept while an approval is pending (GOV2, artifact_retention).",
+    "condition": "Art. 26(6) asks deployers to keep logs ≥ 6 months: the 30-day default for run OUTPUTS must be reconciled with HR/Legal (keep the approval + pass-rate audit longer, the candidate rows shorter) before real data."
+  },
+  "candidate_notice": {
+    "duty": "Inform each candidate, before screening, that an AI system supports CV screening, what it evaluates (job-related criteria only), that HR decides, and how to ask for a human review.",
+    "status": "DATA GAP — HR must provide the notice text and the channel (job posting / application form / Bapp). Not produced by this worker.",
+    "owner": "HR (Phòng Tuyển dụng) + Legal."
+  },
+  "data_classes": {
+    "wf_hr_04": [
+      "candidate_cv"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": true,
+    "security_threats_assessed": true,
+    "human_oversight_defined": true,
+    "bias_fairness_evaluated": true,
+    "transparency_documented": true,
+    "error_handling_tested": true,
+    "performance_baselined": true,
+    "data_quality_validated": true,
+    "rollback_plan_ready": true,
+    "stakeholder_approval_obtained": true
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "conditional",
+      "evidence": [
+        "Minimal fields: ma_ho_so, so_nam_kinh_nghiem, bang_cap, ky_nang (evidence) + nhom_do_luong (measurement only); the scorer's select drops every other column (golden: nam_sinh in the pool, absent from the scores).",
+        "Lint sensitive_attribute refuses gender, age, birth year, ethnicity, religion, marital status, pregnancy, health, origin, photo in the scorer's evidence columns / criteria (test_s3_h2_golden).",
+        "Personal-data LLM guard (GOV2): the only LLM step (s02 OCR, optional) runs on self-hosted tiers only; publish refused otherwise (test_s3_h2_pack, llm_data_class)."
+      ],
+      "conditions": [
+        "DPIA amendment covering candidate CV data (docs/governance/dpia/hr-pilot-2026-10.md covers WF-HR-02/08/12 only) before any real candidate data.",
+        "Candidate notice text from HR (candidate_notice) published before real data."
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "conditional",
+      "evidence": [
+        "No MCP tool, no write: the worker reads a tenant-scoped AgentOS dataset (dataset_read, run tenant required) and produces a downloadable file + an approval.",
+        "CV text is DATA: the OCR extract op is redaction fail-closed with verbatim-quote grounding; scoring is deterministic (no model)."
+      ],
+      "conditions": [
+        "The candidate pool dataset hr_candidate_pool does not exist yet (H1 wf_hr_01 held): its catalog PII policy must mask contact columns before H2 reads it."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "pass",
+      "evidence": [
+        "s05_approval (hr.approver) on every run; golden h04_hr_rejects_the_shortlist; no write tool; scorer has no decision column (test_s3_h2_pack)."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "conditional",
+      "evidence": [
+        "group_pass_rate on every run, threshold 0.8 fixed in the definition; golden h04_disparity_flagged_degrades_to_hr (impact 0.25 ⇒ no file, run degraded, HR decides) and h04_balanced_shortlist_for_hr (impact 1.0).",
+        "Follow-up declaration + lint follow_up: removing / guarding the check fails lint (test_s3_h2_follow_up, red-on-revert)."
+      ],
+      "conditions": [
+        "HR/Legal choose the monitoring group(s) and how candidates self-declare them (voluntary, separate from the CV); goldens are synthetic (nhom_a / nhom_b).",
+        "Candidates without a declared group form their own group (null) in the rates — visible to HR and flagged like any group below 0.8; HR/Legal decide how undeclared candidates are reported.",
+        "Small groups: no minimum group size yet (min_group_size suppression ledgered, orchestrator)."
+      ]
+    },
+    "transparency_documented": {
+      "status": "conditional",
+      "evidence": [
+        "Every criterion carries a reason shown to HR; the shortlist file lists every candidate with criteria met and reasons; pack _comment + this record document the system."
+      ],
+      "conditions": [
+        "Candidate notice (EU AI Act Art. 26(7) / Art. 50, NĐ 13): HR provides the text — DATA GAP."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "pass",
+      "evidence": [
+        "Unknown / missing pool ⇒ run fails loud (golden h04_unknown_pool_fails_loud); disparity ⇒ degraded with reason; broken golden exits 1; lint refuses a missing follow-up and a sensitive criterion."
+      ]
+    },
+    "performance_baselined": {
+      "status": "conditional",
+      "evidence": [
+        "Deterministic scoring (no model): latency is a table operation; metrics agentos_factory_runs_total + ai_invocations for the OCR step."
+      ],
+      "conditions": [
+        "Baseline run time / volume on the real pool on kind + CI soak. Not measured."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "conditional",
+      "evidence": [
+        "Duplicate candidate keys flagged (duplicate_candidates, ho_so_trung_khoa); OCR below 0.95 ⇒ HR reads."
+      ],
+      "conditions": [
+        "Criteria are a SYNTHETIC stand-in (library contract case); HR provides the real criteria per JD (OQ-H2-1). Evidence columns of the real pool to be confirmed with H1 (OQ-H2-2).",
+        "CV images read by s02 do not yet reach the scoring table (list-of-objects → table gap, ledgered)."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "conditional",
+      "evidence": [
+        "Requested status tested (never published by the seed); workflow_versions immutable; nothing is written outside AgentOS."
+      ],
+      "conditions": [
+        "Runbook D: archive the workflow (or set it back to tested) on CI, run once and record."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pass",
+      "evidence": [
+        "khoipd signs (authority). No waiver."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "DPIA amendment for candidate CV data (HR pilot DPIA does not cover WF-HR-04).",
+    "Candidate notice text + channel from HR/Legal.",
+    "Real criteria per JD and the monitoring group definition from HR/Legal; the candidate pool dataset (H1) with a PII policy.",
+    "Log retention reconciled with Art. 26(6) (≥ 6 months for the decision trail).",
+    "D confirms on CI that every LLM tier the workflow uses points at the company's self-hosted endpoint (GOV2 guard refuses otherwise)."
+  ],
+  "residual_risks_accepted": [
+    "Proxy discrimination through job-related columns (e.g. a degree correlated with a group) — measured by the four-fifths check on every run, HR reviews.",
+    "Small groups (a ratio on 1–2 candidates is noisy) — min_group_size suppression ledgered (orchestrator)."
+  ],
+  "sources": [
+    "docs/specs/digital-worker-factory.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/governance/dpia/hr-pilot-2026-10.md",
+    "docs/_handoff/digital-worker-factory-wave-l-hr.md",
+    "docs/_handoff/digital-worker-factory-wave-l-gen.md",
+    "docs/_handoff/digital-worker-factory-stage-3-h2.md"
+  ],
+  "notes": [
+    "Signed for pack_version 1.0.0 of hr-h2-candidate-screening (requested status tested)."
+  ]
+}

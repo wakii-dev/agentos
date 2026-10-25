@@ -4,8 +4,7 @@ Pinned (red when the property is broken):
   * the finished pack lints clean (pack_lint, the RAI item supplied as in CI) and differs
     from the generator draft ONLY in author data — step ids/order/types/skill refs/
     dependencies are the generator's;
-  * only the pilot ships; the 6 other W6 workflows stay in the draft because each has a
-    ``todo_new_skill`` step the loader cannot resolve;
+  * the pilot still ships (pack 1.1.0 adds the 6 other W6 workflows — test_s3_w6_pack);
   * the IAM write runs only after the owner approval AND the human documentation step,
     neither of which can auto-skip; no evidence attachment (no step produces an evidence
     file — generator G-a); the result is handed back to WF-W1-04 (G-f);
@@ -77,18 +76,11 @@ def test_only_author_data_differs_from_the_generator_draft():
     assert "TODO_" not in json.dumps(_pack(), ensure_ascii=False)
 
 
-def test_only_the_pilot_ships_and_the_others_stay_in_the_draft():
+def test_the_pilot_still_ships_and_the_others_are_stage_3():
+    # Stage 3 (pack 1.1.0) authored the 6 other W6 workflows — test_s3_w6_pack pins them.
     shipped = [w["id"] for w in _pack()["workflows"]]
-    assert shipped == [WF]
-    assert _pack()["intent_labels"] == [f"workflow:{WF}"]
-    held = [w for w in _draft()["workflows"] if w["id"] != WF]
-    assert len(held) == 6
-    # Wave L mapped every system step of the held workflows; they stay held by the
-    # authoring overlay (deploy: false) until each is authored + has its golden.
-    overlay = json.loads((PACKS / "authoring" / f"{_pack()['pack_id']}.json").read_text(
-        encoding="utf-8"))["workflows"]
-    for wf in held:
-        assert overlay[wf["id"]].get("deploy") is False, wf["id"]
+    assert WF in shipped and len(shipped) == 7
+    assert f"workflow:{WF}" in _pack()["intent_labels"]
 
 
 def test_servers_are_cut_to_the_tools_the_pilot_calls():
@@ -96,7 +88,7 @@ def test_servers_are_cut_to_the_tools_the_pilot_calls():
     definition = compiled_definition(_pack(), WF)
     called = {(s["inputs"]["server"], s["inputs"]["tool"]) for s in definition["steps"]
               if s.get("activity") == "mcp_call"}
-    assert {(srv, t) for srv, tools in allowed.items() for t in tools} == called
+    assert called <= {(srv, t) for srv, tools in allowed.items() for t in tools}
     assert {s["token_strategy"] for s in _pack()["mcp_servers"]} == {"skill_owner_secret"}
 
 
@@ -121,7 +113,7 @@ def test_no_evidence_attachment_and_the_result_goes_back_to_w1_04():
     back = steps["s05b_handoff"]
     assert back["params"]["target_workflow"] == "wf_ams_w1_04"
     assert back["params"]["handoff_inputs"] == {"issue_key": "${issue_key}"}
-    assert _pack()["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}
+    assert _pack()["deployment"]["workflow_tenants"][WF] == list(TENANTS)
 
 
 def test_golden_is_synthetic_pii_clean_and_scripted_by_realm_approvers():
@@ -175,7 +167,9 @@ def vault():
 def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vault):
     from services.runtime.workflow_versions import PublishRefused
 
-    install_libraries(("library-iam", "library-jira-confluence", "library-workflow"))
+    install_libraries(("library-iam", "library-jira-confluence", "library-workflow",
+                       "library-epayment", "library-uservices", "library-dsms",
+                       "library-doc-library", "library-outside", "library-mrp"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     for tenant in TENANTS:

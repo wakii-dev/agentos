@@ -12,8 +12,9 @@ an id, a skill) goes to the generator. Shape::
                             "data_classes", "intent", "golden", "triggers",
                             "inputs": [{"name", …attrs}],          # merged by name
                             "steps": {"<step id>": {"params" (merged by key),
-                                      "approver_role", "guard", "degrade_when_skipped",
-                                      "inputs", "for_each"}}}}}
+                                      "config" (merged by key, an activity step's
+                                      config), "approver_role", "guard",
+                                      "degrade_when_skipped", "inputs", "for_each"}}}}}
 
 Rules (all fail loud, ``FinishError``): an unknown key, workflow or step id is refused;
 a ``TODO_AUTHOR`` / ``TODO_NEW_SKILL`` left anywhere is refused. Generic consequences
@@ -35,8 +36,8 @@ PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_param
 WORKER_KEYS = {"owner_sub"}
 WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
            "triggers", "inputs", "steps"}
-STEP_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs",
-             "for_each"}
+STEP_KEYS = {"params", "config", "approver_role", "guard", "degrade_when_skipped",
+             "inputs", "for_each"}
 MARKERS = ("TODO_AUTHOR", "TODO_NEW_SKILL")
 _DYNAMIC = re.compile(r"^\$\{[^}]+\}$")
 
@@ -77,8 +78,8 @@ def _apply_steps(steps: list, authored: dict, where: str) -> None:
         _unknown(values, STEP_KEYS, f"{where}.{sid}")
         step = by_id[sid]
         for key, value in values.items():
-            if key == "params":
-                step.setdefault("params", {}).update(copy.deepcopy(value))
+            if key in ("params", "config"):  # merged by key (config: an activity step)
+                step.setdefault(key, {}).update(copy.deepcopy(value))
             elif key == "inputs":
                 step["inputs"] = {**(step.get("inputs") or {}), **copy.deepcopy(value)}
             else:
