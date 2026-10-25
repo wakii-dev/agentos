@@ -1,4 +1,4 @@
-/** One valid instance of each chat card kind (plan §2.3) — shared test fixture. */
+/** One valid instance of each chat card kind (plan §2.3 + cowork-sheet-row-enrich) — shared test fixture. */
 import type { CHAT_CARD_KINDS, ChatCard } from "../cards";
 
 export const SAMPLES: Record<(typeof CHAT_CARD_KINDS)[number], ChatCard> = {
@@ -105,6 +105,76 @@ export const SAMPLES: Record<(typeof CHAT_CARD_KINDS)[number], ChatCard> = {
     narrative: null,
     narrative_status: "held",
     artifacts: [{ artifact_id: 41, name: "ket-qua.xlsx" }],
+  },
+  work_plan: {
+    card: "work_plan",
+    plan_id: "turn_plan01",
+    plan_hash: "sha256:plan01",
+    file: {
+      attachment_id: "att_0123456789abcdef",
+      filename: "List - Social post.xlsx",
+      sheet: "Sheet1",
+      rows: 3,
+      link_column: "Link",
+      hosts: [{ host: "facebook.com", count: 3 }],
+    },
+    steps: [
+      { step_key: "read_file", text: "Em đọc file: 3 dòng, cột Link", badge: "self", permission_level: "Q0" },
+      {
+        step_key: "read_pages",
+        text: "Mở từng link trên Chrome và đọc Lượt reaction, Lượt comment, Lượt chia sẻ",
+        badge: "permission",
+        permission_level: "Q1",
+        origin: "https://www.facebook.com",
+        reader: "facebook-public-post",
+      },
+      { step_key: "verify", text: "Em kiểm tra số (đúng bài, số làm tròn, giảm bất thường)", badge: "self", permission_level: "Q0" },
+      { step_key: "write_copy", text: "Em ghi số mới vào bản sao file, kèm ghi chú từng dòng", badge: "self", permission_level: "Q0" },
+    ],
+    readiness: {
+      ok: false,
+      missing: [{ step_key: "read_pages", text: "cho phép đọc https://www.facebook.com" }],
+    },
+  },
+  sheet_preview: {
+    card: "sheet_preview",
+    attachment_id: "att_0123456789abcdef",
+    filename: "List - Social post.xlsx",
+    sheet: "Sheet1",
+    sheets: ["Sheet1"],
+    row_count: 3,
+    columns: [
+      { name: "Tên bài", kind: "text", filled: 3 },
+      { name: "Link", kind: "url", filled: 3 },
+      { name: "Lượt reaction", kind: "number", filled: 3 },
+      { name: "Ghi chú", kind: "empty", filled: 0 },
+    ],
+    link_column: "Link",
+    sample_rows: [
+      ["Bài 1", "https://www.facebook.com/p/1", "120", ""],
+      ["Bài 2", "https://www.facebook.com/p/2", "1,3K", ""],
+    ],
+  },
+  permission_request: {
+    card: "permission_request",
+    request_id: "prq_01",
+    level: "Q1",
+    origin: "https://www.facebook.com",
+    scope: "read",
+    reason: "Em cần mở từng link trong file để đọc số lượt tương tác.",
+  },
+  error_recovery: {
+    card: "error_recovery",
+    run_id: "run_5d0e7a21",
+    title: "1 dòng chưa đọc được",
+    reason_text: "Trang yêu cầu đăng nhập nên em chưa đọc được số.",
+    failed_rows: 1,
+    actions: [
+      { id: "retry", label: "Thử lại các dòng lỗi", kind: "retry_failed" },
+      { id: "login", label: "Đăng nhập rồi thử lại", kind: "open_login" },
+      { id: "reteach", label: "Dạy lại bước này", kind: "reteach" },
+      { id: "dismiss", label: "Để sau", kind: "dismiss" },
+    ],
   },
 };
 

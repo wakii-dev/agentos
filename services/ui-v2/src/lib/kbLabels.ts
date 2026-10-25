@@ -87,7 +87,10 @@ export const INTENT_CARD = {
 export function runPhaseCls(phase: string): string {
   if (phase === "succeeded") return "bg-status-ok-bg text-status-ok";
   if (phase === "failed" || phase === "degraded") return "bg-status-err-bg text-status-err";
-  if (phase === "awaiting_approval" || phase === "awaiting_login") return "bg-status-warn-bg text-status-warn";
+  // `partially_failed`: xong, có dòng lỗi kèm lý do ⇒ cảnh báo, không phải lỗi.
+  if (phase === "awaiting_approval" || phase === "awaiting_login" || phase === "partially_failed") {
+    return "bg-status-warn-bg text-status-warn";
+  }
   return "bg-status-info-bg text-status-info";
 }
 

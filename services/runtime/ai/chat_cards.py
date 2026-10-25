@@ -23,9 +23,10 @@ from datetime import date
 from typing import Any, Iterable, Mapping, Sequence
 
 from .chat_card_schema import (
-    CARD_APPROVAL, CARD_CITATION, CARD_CLARIFY, CARD_CONFIRM, CARD_FORM,
-    CARD_HELD, CARD_NEXT_STEPS, CARD_RUN_STATUS, CARD_THINKING,
-    MANAGER_SOURCES, RUN_PHASES, validate_card,
+    CARD_APPROVAL, CARD_CITATION, CARD_CLARIFY, CARD_CONFIRM, CARD_ERROR_RECOVERY,
+    CARD_FORM, CARD_HELD, CARD_NEXT_STEPS, CARD_PERMISSION_REQUEST, CARD_RUN_RESULT,
+    CARD_RUN_STATUS, CARD_SHEET_PREVIEW, CARD_THINKING, CARD_WORK_PLAN,
+    MANAGER_SOURCES, RUN_PHASES, SHEET_PREVIEW_MAX_SAMPLE_ROWS, validate_card,
 )
 from .chat_card_values import _coerce, _default_of, _field_type, derive_date  # noqa: F401
 
@@ -44,6 +45,7 @@ _PHASE_TEXT: dict[str, str] = {
     "awaiting_login": "Đang chờ anh chị đăng nhập hệ thống liên quan để chạy tiếp…",
     "degraded": "Đã dừng giữa chừng — cần anh chị xem lại.",
     "succeeded": "Xong việc.",
+    "partially_failed": "Xong việc, nhưng một số dòng chưa làm được — anh chị xem lý do từng dòng.",
     "failed": "Việc chạy không thành công.",
     "cancelled": "Việc đã bị huỷ.",
 }
@@ -296,6 +298,7 @@ def confirm_from_plan(
     plan: Any, *, definition: Mapping[str, Any] | None = None,
     title: str = "", manager: Mapping[str, Any] | None = None,
     confirm_label: str = "Đồng ý", cancel_label: str = "Thôi",
+    rows: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The "here is exactly what I will do" card, bound to ``plan.plan_hash``.
 
@@ -304,17 +307,18 @@ def confirm_from_plan(
     back is computed over these very parameters (``intent/plan.py::plan_hash``).
     """
     labels = _labels_of(definition)
-    rows: list[dict[str, Any]] = []
-    for name, value in dict(getattr(plan, "params", {}) or {}).items():
-        rows.append({"label": labels.get(name, name),
-                     "value": str(value)[:ROW_VALUE_CHARS]})
-        if len(rows) >= MAX_ROWS:
-            break
+    # ``rows`` given: a plan whose params are ids/hashes (a sheet plan) shows what
+    # they STAND FOR (file, row count …); the hash still binds those very params.
+    pairs = ([(str(r["label"]), r["value"]) for r in rows] if rows is not None
+             else [(labels.get(name, name), value) for name, value
+                   in dict(getattr(plan, "params", {}) or {}).items()])
+    shown = [{"label": label, "value": str(value)[:ROW_VALUE_CHARS]}
+             for label, value in pairs[:MAX_ROWS]]
     if manager:
         source = str(manager.get("source") or "")
         who = str(manager.get("display_name") or manager.get("username") or "")
         suffix = f" (nguồn: {source})" if source in MANAGER_SOURCES else ""
-        rows.append({"label": "Người duyệt", "value": f"{who}{suffix}"[:ROW_VALUE_CHARS]})
+        shown.append({"label": "Người duyệt", "value": f"{who}{suffix}"[:ROW_VALUE_CHARS]})
     level = int(getattr(plan, "delegation_level", 0) or 0)
     return validate_card({
         "card": CARD_CONFIRM, "turn_id": str(getattr(plan, "turn_id", "")),
@@ -322,8 +326,71 @@ def confirm_from_plan(
         "title": str(title or "Xác nhận trước khi làm"),
         "effects": str(getattr(plan, "effects", "read")),
         "delegation_level": f"L{max(0, min(5, level))}",
-        "rows": rows, "confirm_label": str(confirm_label),
+        "rows": shown, "confirm_label": str(confirm_label),
         "cancel_label": str(cancel_label)})
+
+
+# ── sheet row enrich (spec cowork-sheet-row-enrich §Design "Registry thẻ") ───
+
+def sheet_preview(
+    *, attachment_id: str, filename: str, profile: Mapping[str, Any],
+    link_column: str | None = None, sample_rows: Sequence[Sequence[Any]] = (),
+) -> dict[str, Any]:
+    """``sheet_preview`` from a ``sheet_profile.profile_sheet`` profile (facts, no model)."""
+    return validate_card({
+        "card": CARD_SHEET_PREVIEW, "attachment_id": str(attachment_id),
+        "filename": str(filename), "sheet": profile.get("sheet"),
+        "sheets": [str(s) for s in profile.get("sheets") or []],
+        "row_count": max(0, int(profile.get("row_count") or 0)),
+        "columns": [{"name": str(c.get("name") or ""), "kind": str(c.get("kind")),
+                     "filled": max(0, int(c.get("filled") or 0))}
+                    for c in profile.get("columns") or []],
+        "link_column": link_column,
+        "sample_rows": [["" if v is None else str(v) for v in row]
+                        for row in list(sample_rows)[:SHEET_PREVIEW_MAX_SAMPLE_ROWS]]})
+
+
+def work_plan(plan: Mapping[str, Any], *, turn_id: str, plan_hash: str) -> dict[str, Any]:
+    """A ``work_plan`` the Run button can confirm: the client sends ``{kind: "confirm",
+    of_turn: plan_id, plan_hash}``, so ``plan_id`` IS the turn the confirmation is
+    parked under and ``plan_hash`` its hash (Cowork contract, stage 2b)."""
+    return validate_card({**dict(plan), "card": CARD_WORK_PLAN, "plan_id": str(turn_id),
+                          "plan_hash": str(plan_hash)})
+
+
+def permission_request(*, request_id: str, origin: str, reason: str,
+                       level: str = "Q1", scope: str = "read") -> dict[str, Any]:
+    """Ask the person to allow a site (the decision itself stays in the host, ADR-0059)."""
+    return validate_card({"card": CARD_PERMISSION_REQUEST, "request_id": str(request_id),
+                          "level": level, "origin": str(origin), "scope": scope,
+                          "reason": str(reason)})
+
+
+def error_recovery(*, title: str, reason_text: str, actions: Sequence[Mapping[str, Any]],
+                   run_id: str | None = None,
+                   failed_rows: int | None = None) -> dict[str, Any]:
+    card: dict[str, Any] = {
+        "card": CARD_ERROR_RECOVERY, "title": str(title), "reason_text": str(reason_text),
+        "actions": [{"id": str(a["id"]), "label": str(a["label"]), "kind": str(a["kind"])}
+                    for a in actions]}
+    if run_id:
+        card["run_id"] = str(run_id)
+    if failed_rows is not None:
+        card["failed_rows"] = max(0, int(failed_rows))
+    return validate_card(card)
+
+
+def with_row_details(card: Mapping[str, Any], *, diff: Sequence[Mapping[str, Any]] | None,
+                     summary: Mapping[str, Any] | None) -> dict[str, Any]:
+    """A ``run_result`` card plus the per-row ``diff`` / ``summary`` (H10), re-validated."""
+    out = dict(card)
+    if out.get("card") != CARD_RUN_RESULT:
+        raise ValueError("row details only extend a run_result card")
+    if diff is not None:
+        out["diff"] = [dict(d) for d in diff]
+    if summary is not None:
+        out["summary"] = dict(summary)
+    return validate_card(out)
 
 
 def run_status(
@@ -396,7 +463,7 @@ def approval_from_row(row: Mapping[str, Any]) -> dict[str, Any]:
 __all__ = [
     "MAX_FIELDS", "MAX_NEXT_STEPS", "MAX_ROWS", "approval", "approval_from_row",
     "citation", "citations_from_kb", "clarify", "confirm_from_plan",
-    "derive_date", "form_from_definition", "held", "next_steps",
-    "next_steps_from_candidates", "next_steps_from_definition", "run_status",
-    "thinking",
+    "derive_date", "error_recovery", "form_from_definition", "held", "next_steps",
+    "next_steps_from_candidates", "next_steps_from_definition", "permission_request",
+    "run_status", "sheet_preview", "thinking", "with_row_details", "work_plan",
 ]

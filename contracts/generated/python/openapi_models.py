@@ -18,6 +18,7 @@ from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 
 from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootModel, SecretStr
+from typing_extensions import TypeAliasType
 
 
 class WorkerId(RootModel[str]):
@@ -113,7 +114,10 @@ class RunStatus(StrEnum):
     treats a parked status as terminal reports a shift as over while it is
     still waiting, and one that treats it as running holds a progress
     spinner against a shift nothing will move. Terminal: `degraded`,
-    `succeeded`, `failed`, `cancelled`.
+    `succeeded`, `partially_failed`, `failed`, `cancelled`. `partially_failed`
+    (spec cowork-sheet-row-enrich H6): a collected map step finished with at
+    least one row ok and at least one row failed; each failed row carries its
+    reason.
 
     """
 
@@ -123,6 +127,7 @@ class RunStatus(StrEnum):
     awaiting_login = 'awaiting_login'
     degraded = 'degraded'
     succeeded = 'succeeded'
+    partially_failed = 'partially_failed'
     failed = 'failed'
     cancelled = 'cancelled'
 
@@ -834,6 +839,88 @@ class DeviceGrantsAck(BaseModel):
     at this moment keeps enforcing the pack it already holds until it
     reconnects.
 
+    """
+
+
+class Scope(StrEnum):
+    read = 'read'
+
+
+class DeviceSiteGrant(BaseModel):
+    """
+    One website a person lets their own machines READ (`device_site_grants`,
+    spec cowork-sheet-row-enrich H9; `routes_device_site_grants.GRANT_FIELDS`).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    grant_id: Annotated[str, Field(pattern='^dsg_[0-9a-f]{16}$')]
+    origin: Annotated[str, Field(pattern='^https?://[^/\\s]+$')]
+    """
+    Browser origin form — the same spelling the pack carries.
+    """
+    scope: Scope
+    granted_at: AwareDatetime
+    revoked_at: AwareDatetime | None
+
+
+class DeviceSiteGrantList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    items: list[DeviceSiteGrant]
+
+
+class DeviceSiteGrantCreate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    origin: Annotated[str, Field(max_length=2048, min_length=1)]
+    """
+    The website as typed or proposed; normalised server-side.
+    """
+
+
+DevicePolicyVersionsAdditionalProperty = TypeAliasType(
+    "DevicePolicyVersionsAdditionalProperty", Annotated[int, Field(ge=1)]
+)
+
+
+class DevicePolicyVersions(RootModel[dict[str, DevicePolicyVersionsAdditionalProperty]]):
+    """
+    `{device_id: policy_version}` of every machine of the caller whose pack
+    was re-signed by this call; empty when nothing changed.
+
+    """
+
+    root: dict[str, DevicePolicyVersionsAdditionalProperty]
+
+
+class DeviceSiteGrantCreated(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    grant: DeviceSiteGrant
+    created: bool
+    policy_versions: DevicePolicyVersions
+    applies_on_reconnect: bool
+    """
+    Always `true` — the re-signed pack reaches a machine on its next `hello`.
+    """
+
+
+class DeviceSiteGrantRevoked(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    grant: DeviceSiteGrant
+    changed: bool
+    policy_versions: DevicePolicyVersions
+    applies_on_reconnect: bool
+    """
+    Always `true` — the re-signed pack reaches a machine on its next `hello`.
     """
 
 
@@ -2081,6 +2168,88 @@ class ChatConfirmMessage(BaseModel):
     decision: Decision1
 
 
+class Kind5(StrEnum):
+    attachment = 'attachment'
+
+
+class ChatAttachmentMessage(BaseModel):
+    """
+    A file the caller attached to this conversation (`POST /uploads` with the
+    same `conversation_id`), plus the optional sentence saying what to do
+    with it (spec cowork-sheet-row-enrich H8). Not the caller's, another
+    conversation's, unknown or removed ⇒ `404 ATTACHMENT_NOT_FOUND` before
+    any frame. `routes_chat_gateway` / `ai/chat_attachment_turn.AttachmentMessage`.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['attachment']
+    attachment_id: Annotated[str, Field(pattern='^att_[0-9a-f]{16}$')]
+    text: Annotated[str | None, Field(max_length=4000)] = None
+
+
+class ContentKind(StrEnum):
+    """
+    Session binding kind (default `table`).
+    """
+
+    table = 'table'
+    document = 'document'
+
+
+class UploadForm(BaseModel):
+    """
+    `POST /uploads` form fields (`routes_uploads.upload`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    file: bytes
+    session_id: str | None = None
+    """
+    Team / intake session to bind the upload to. Exclusive with `conversation_id`.
+    """
+    input_name: str | None = None
+    """
+    Binding name in the session (defaults to the file name).
+    """
+    content_kind: ContentKind | None = None
+    """
+    Session binding kind (default `table`).
+    """
+    conversation_id: Annotated[str | None, Field(max_length=64, min_length=1)] = None
+    """
+    Chat attachment branch (H8): the `ChatTurnRequest.conversation_id` the file is attached to. Answer carries `attachment_id`.
+    """
+
+
+class UploadResult(BaseModel):
+    """
+    The stored file. `key` is the object-store key a run reads the file from
+    (null when object storage is not configured — plain branch only);
+    `path` is the API-pod file (empty for the chat-attachment and
+    document-sample branches). `attachment_id` is present ONLY on the
+    chat-attachment branch; `source_samples` / `source_sample_revision` only
+    on the intake document-sample branch.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    upload_id: str
+    filename: str
+    path: str
+    key: str | None = None
+    size: Annotated[int, Field(ge=0)]
+    attachment_id: Annotated[str | None, Field(pattern='^att_[0-9a-f]{16}$')] = None
+    source_samples: list[dict[str, Any]] | None = None
+    source_sample_revision: int | None = None
+
+
 class IntentRouteRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2819,7 +2988,7 @@ class TeachSessionPage(BaseModel):
     total: Annotated[int, Field(ge=0)]
 
 
-class Kind5(StrEnum):
+class Kind6(StrEnum):
     map_fold = 'map_fold'
 
 
@@ -2846,7 +3015,7 @@ class MapFoldProposal(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    kind: Kind5
+    kind: Kind6
     reason: Reason1
     op_index: Annotated[None, Field(None)] = None
     recording_id: Annotated[str, Field(min_length=1)]
@@ -3413,7 +3582,7 @@ class WorkflowParamSetPut(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    rows: Annotated[list[WorkflowParamSetRow], Field(max_length=50, min_length=1)]
+    rows: Annotated[list[WorkflowParamSetRow], Field(max_length=500, min_length=1)]
     login_policy: LoginPolicy | None = 'fresh'
     """
     `fresh` = each row is a different account ⇒ one isolated browser profile per row (R-20b). `shared` = all rows use the same sign-in ⇒ the default profile.
@@ -3571,6 +3740,68 @@ class Artifact(BaseModel):
     )
     artifact_id: Annotated[int, Field(ge=1)]
     name: str
+
+
+class Card(StrEnum):
+    error_recovery = 'error_recovery'
+
+
+class Kind7(StrEnum):
+    retry_failed = 'retry_failed'
+    open_login = 'open_login'
+    reteach = 'reteach'
+    dismiss = 'dismiss'
+
+
+class RunSummaryRecoveryAction(BaseModel):
+    """
+    One way out of `RunSummaryRecovery` (`error_recovery.actions[]`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: str
+    label: str
+    kind: Kind7
+
+
+class RunSummaryDiffRow(BaseModel):
+    """
+    One cell of the updated copy (H7 `update_cells_by_key`): `old` is what the cell
+    held (a number, or the text that was there), `new` the verified number written
+    (`null` = left as it was), `approx` = the page showed a rounded figure, `note`
+    the row's explanation in Vietnamese. Same shape as `run_result.diff[]`
+    (`contracts/schemas/chat-card.schema.json`).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    row_key: str
+    label: str
+    field: str
+    old: float | str | None
+    new: float | None
+    approx: bool
+    note: str
+
+
+class RunSummaryRowCounts(BaseModel):
+    """
+    Rows of a row-by-row run by outcome (`run_result.summary`): read with every
+    number (`ok`), some numbers (`partial`), none (`failed`), out of `total`.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: Annotated[int, Field(ge=0)]
+    partial: Annotated[int, Field(ge=0)]
+    failed: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(ge=0)]
 
 
 class Rule(BaseModel):
@@ -3790,7 +4021,7 @@ class KbChatErrorFrame(BaseModel):
     message_vi: str
 
 
-class Card(BaseModel):
+class Card1(BaseModel):
     card: str
 
 
@@ -3827,7 +4058,7 @@ class KbChatDoneFrame(BaseModel):
     """
     standalone_question: str | None
     clarify_options: list[KbChatClarifyOption]
-    cards: list[Card]
+    cards: list[Card1]
     """
     `chat_card` items (`contracts/schemas/chat-card.schema.json`) on a gateway-routed turn; empty on a KB answer.
     """
@@ -3857,7 +4088,7 @@ class KbChatConfirmRequest(BaseModel):
     decision: Decision3
 
 
-class Card1(StrEnum):
+class Card2(StrEnum):
     run_status = 'run_status'
 
 
@@ -3868,6 +4099,7 @@ class Phase1(StrEnum):
     awaiting_login = 'awaiting_login'
     degraded = 'degraded'
     succeeded = 'succeeded'
+    partially_failed = 'partially_failed'
     failed = 'failed'
     cancelled = 'cancelled'
 
@@ -3880,7 +4112,7 @@ class KbChatRunStatusCard(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card1
+    card: Card2
     run_id: str
     workflow_id: str
     phase: Phase1
@@ -4465,7 +4697,7 @@ class KbGateLogList(BaseModel):
     entries: list[KbGateLogEntry]
 
 
-class Kind6(StrEnum):
+class Kind8(StrEnum):
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -4481,7 +4713,7 @@ class Status17(StrEnum):
 
 class KbConflict(BaseModel):
     id: int
-    kind: Kind6
+    kind: Kind8
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -4897,14 +5129,14 @@ class KbDocumentStatus(StrEnum):
     link_only = 'link_only'
 
 
-class Kind7(StrEnum):
+class Kind9(StrEnum):
     all = 'all'
     group = 'group'
     role = 'role'
 
 
 class KbDocumentAudienceEntry(BaseModel):
-    kind: Kind7
+    kind: Kind9
     value: str
     """
     Empty string when `kind` is `all`.
@@ -5681,7 +5913,7 @@ class Status23(StrEnum):
     rejected = 'rejected'
 
 
-class Kind8(StrEnum):
+class Kind10(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -5703,7 +5935,7 @@ class KbShorthandCreate(BaseModel):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
-    kind: Kind8 | None = 'abbreviation'
+    kind: Kind10 | None = 'abbreviation'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -5717,7 +5949,7 @@ class Status24(Enum):
     NoneType_None = None
 
 
-class Kind9(Enum):
+class Kind11(Enum):
     abbreviation = 'abbreviation'
     synonym = 'synonym'
     NoneType_None = None
@@ -5733,7 +5965,7 @@ class KbShorthandPatch(BaseModel):
     """
     Stored trimmed.
     """
-    kind: Kind9 | None = None
+    kind: Kind11 | None = None
 
 
 class KbShorthandMineRequest(BaseModel):
@@ -6102,7 +6334,7 @@ class KbSourceList(BaseModel):
     trusted_hosts_source: TrustedHostsSource
 
 
-class Kind10(StrEnum):
+class Kind12(StrEnum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6117,7 +6349,7 @@ class KbSourceCreate(BaseModel):
     """
     Stored trimmed; unique per tenant (422 on a clash).
     """
-    kind: Kind10 | None = 'connector'
+    kind: Kind12 | None = 'connector'
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6225,7 +6457,7 @@ class KbSettingValue(RootModel[bool | int | float | str]):
     """
 
 
-class Kind11(StrEnum):
+class Kind13(StrEnum):
     int = 'int'
     float = 'float'
     bool = 'bool'
@@ -6259,7 +6491,7 @@ class KbSetting(BaseModel):
     """
     Panel section (ingest, ocr, rerank, answer, retrieval).
     """
-    kind: Kind11
+    kind: Kind13
     value: KbSettingValue
     source: Source5
     seed_value: KbSettingValue
@@ -6404,7 +6636,7 @@ class ChatTurnRequest(BaseModel):
     Omit on a first turn; the server mints `turn_<hex12>`.
     """
     message: Annotated[
-        ChatTextMessage | ChatChipMessage | ChatFormMessage | ChatConfirmMessage,
+        ChatTextMessage | ChatChipMessage | ChatFormMessage | ChatConfirmMessage | ChatAttachmentMessage,
         Field(discriminator='kind'),
     ]
 
@@ -6559,25 +6791,27 @@ class WorkflowParamSet(BaseModel):
     """
 
 
-class RunSummary(BaseModel):
+class RunSummaryRecovery(BaseModel):
+    """
+    Present only for a `partially_failed` / `failed` run that read pages with a reader
+    profile (spec cowork-sheet-row-enrich R-9): the `error_recovery` chat card the
+    chat run-end would have shown (`contracts/schemas/chat-card.schema.json`, same
+    shape, built by the same server builder), so a run that ended after the chat
+    relay still offers "Thử lại các dòng lỗi" (`retry_failed`, offered only when rows
+    failed; its `id` is the chip id the client posts back). Only runs with a summary
+    are served by `GET /runs/{id}/summary` — today that is `partially_failed`.
+
+    """
+
     model_config = ConfigDict(
         extra='forbid',
     )
-    run_id: RunId
-    numbers: RunSummaryNumbers
-    narrative: str | None = None
-    """
-    Verified narrative; null unless `narrative_status = verified`.
-    """
-    narrative_status: NarrativeStatus
-    artifacts: list[Artifact] | None = None
-    """
-    Result files of the shift, by artifact id — download through
-    `GET /artifacts/{artifact_id}/download-url` (owner/permission checked,
-    short-lived presign). The storage key is never given to a client (review UI-9).
-
-    """
-    created_at: AwareDatetime
+    card: Card
+    run_id: str | None = None
+    title: str
+    reason_text: str
+    failed_rows: Annotated[int | None, Field(ge=0)] = None
+    actions: Annotated[list[RunSummaryRecoveryAction], Field(min_length=1)]
 
 
 class KbConversationDetail(BaseModel):
@@ -6687,6 +6921,38 @@ class TeachSessionEvent(BaseModel):
     Where the write that produced the event came from; `server` for Tím / background work.
     """
     payload: TeachChatTurnPayload | TeachDraftPatchPayload | TeachRecordingSavedPayload | TeachTestReplayPayload
+
+
+class RunSummary(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: RunId
+    numbers: RunSummaryNumbers
+    narrative: str | None = None
+    """
+    Verified narrative; null unless `narrative_status = verified`.
+    """
+    narrative_status: NarrativeStatus
+    artifacts: list[Artifact] | None = None
+    """
+    Result files of the shift, by artifact id — download through
+    `GET /artifacts/{artifact_id}/download-url` (owner/permission checked,
+    short-lived presign). The storage key is never given to a client (review UI-9).
+
+    """
+    diff: list[RunSummaryDiffRow] | None = None
+    """
+    Present only for a run that updated a COPY of the person's sheet row by row
+    (spec cowork-sheet-row-enrich H7/H10): one item per cell, `old → new`,
+    read from the report step's outputs — the same items the chat `run_result`
+    card carries. Bounded to the cells of the first 200 sheet rows (by
+    `row_key`); the downloaded copy holds every row.
+
+    """
+    summary: RunSummaryRowCounts | None = None
+    recovery: RunSummaryRecovery | None = None
+    created_at: AwareDatetime
 
 
 OrgChartNode.model_rebuild()

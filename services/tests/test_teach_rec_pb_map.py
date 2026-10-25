@@ -21,6 +21,7 @@ import pandas as pd
 import pytest
 from temporalio.exceptions import ApplicationError
 
+from services.api.config_tunables import get_map_max_rows
 from services.runtime import map_step
 from services.runtime import workflow_param_sets_store as store_mod
 from services.tests.test_teach_rec_map_compile import MAP_ID
@@ -132,7 +133,8 @@ def test_a_second_writer_of_one_list_waits_for_the_first(api):
 @pytest.mark.parametrize("draft", [
     {"rows": [{"values": {"ma_kho": "KHO-A"}}]},                       # no label
     {"rows": ["KHO-A"]},                                               # not an object
-    {"rows": [{"label": f"Kho {i}", "values": {}} for i in range(51)]},  # > 50 rows
+    # > the row ceiling (AGENTOS_MAP_MAX_ROWS, default 500 — cowork-sheet-row-enrich H6)
+    {"rows": [{"label": f"Kho {i}", "values": {}} for i in range(get_map_max_rows() + 1)]},
     ["KHO-A"],
 ])
 def test_a_malformed_activation_draft_is_a_coded_refusal(draft):

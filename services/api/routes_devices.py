@@ -52,6 +52,7 @@ from ._devices_shapes import (
 )
 from .routes_device_grants import router as _grants_router
 from .routes_device_probes import router as _probes_router
+from .routes_device_site_grants import router as _site_grants_router
 from .routes_device_recordings import router as _recordings_router
 from .routes_device_test_replays import router as _test_replays_router
 from .routes_device_write_confirmations import router as _write_confirmations_router
@@ -371,5 +372,7 @@ router.include_router(_write_confirmations_router)
 # `/devices/{device_id}` like the routers above.
 router.include_router(_test_replays_router)
 router.include_router(_probes_router)
+# cowork-sheet-row-enrich H9: the sites a person lets their machines read.
+router.include_router(_site_grants_router)
 
 __all__ = ["router"]

@@ -27,7 +27,7 @@ from __future__ import annotations
 import secrets
 import time
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from . import config as intent_config
 from . import decision as t1
@@ -57,6 +57,36 @@ WANTS_ACTION_AT = 0.5
 
 class SurfaceError(ValueError):
     """An unknown surface tried to use the gateway (fail-loud)."""
+
+
+@dataclass(frozen=True)
+class ContextCandidate:
+    """ONE label the turn's own context offers, decided by CODE (no model).
+
+    E.g. an attached sheet whose link column matches a page-reader profile offers
+    ``sheet_read:<proposal>`` (``intent/sheet_page_read.py``). ``inputs`` are the
+    plan params (validated against the label's ``target_schema`` like any input).
+    """
+
+    label: str
+    title: str
+    inputs: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class TurnContext:
+    """What a turn carries besides text (an attachment), handed to S2.
+
+    ``propose`` is called AFTER S0 passed — a refused turn never reaches the
+    context's own work — and only when ``request`` (the person's own words, without
+    the context's subject such as a filename) does not ask something else: a
+    question about the file ("file này có bao nhiêu dòng?") keeps normal routing.
+    An empty ``request`` with nothing proposed has nothing to route ⇒ the gateway
+    answers ``clarify`` / ``context_empty`` instead of matching a filename.
+    """
+
+    propose: Callable[[], ContextCandidate | None]
+    request: str = ""
 
 
 @dataclass(frozen=True)
@@ -152,7 +182,7 @@ def gateway_turn(
     allowed: AllowedLabels | None = None,
     policy_decision: Mapping[str, Any] | None = None,
     include_tools: bool = True, transport: Any = None,
-    audit: bool = True,
+    audit: bool = True, context: TurnContext | None = None,
 ) -> GatewayOutcome:
     """Run S0–S5 (+S7) for one turn. Dispatch (S6) is the caller's step.
 
@@ -183,8 +213,24 @@ def gateway_turn(
         allowed = allowed_labels(conn, principal, tenant_id=tenant_id,
                                  include_tools=include_tools)
 
-    # S2 — kNN, or a pinned label when the user answered a clarify question.
-    if chosen_label:
+    # S2 — the turn's context, kNN, or a pinned label (a clarify answer).
+    offered = None
+    if context is not None and not chosen_label:
+        offered = None if _asks_something_else(context.request) else context.propose()
+        if offered is None and not context.request.strip():
+            INTENT_CLARIFY.labels(reason="context_empty").inc()
+            return _finish(conn, GatewayOutcome(
+                OUTCOME_CLARIFY, reason="context_empty", turn_id=turn,
+                decision="clarify"), tenant_id=tenant_id, principal_sub=sub,
+                surface=surface, text=redacted, audit=audit)
+    if offered is not None:
+        allowed = allowed.with_label(offered.label, offered.title)
+        top = (router.Candidate(offered.label, 1.0),)
+        verdict_t0 = router.RouterDecision(router.DECISION_ROUTE, offered.label,
+                                           1.0, 1.0, top)
+        label_source = "context"
+        inputs = dict(offered.inputs)
+    elif chosen_label:
         if chosen_label not in allowed:
             INTENT_BLOCKED.labels(source="rbac").inc()
             return _finish(conn, GatewayOutcome(
@@ -290,6 +336,18 @@ def gateway_turn(
         else "fallback", allowed=allowed.labels),
         tenant_id=tenant_id, principal_sub=sub, surface=surface,
         text=redacted, audit=audit)
+
+
+def _asks_something_else(request: str) -> bool:
+    """The person's own words ask HOW / a question rather than for the work the
+    context offers (deterministic markers; a polite command that leads with a work
+    verb — "cập nhật giúp em được không?" — still counts as the request)."""
+    from .grounding import is_question, leads_with_work_verb
+
+    text = (request or "").strip()
+    if not text:
+        return False
+    return router.asks_how(text) or (is_question(text) and not leads_with_work_verb(text))
 
 
 def _status_of(label: str, text: str, allowed: AllowedLabels) -> str:
@@ -407,6 +465,7 @@ def kinds_of(labels: Sequence[str]) -> tuple[str, ...]:
 
 __all__ = [
     "INTENT_SURFACES", "OUTCOME_BLOCKED", "OUTCOME_CLARIFY", "OUTCOME_PLAN",
-    "WANTS_ACTION_AT", "GatewayOutcome", "SurfaceError", "gateway_turn",
+    "WANTS_ACTION_AT", "ContextCandidate", "GatewayOutcome", "SurfaceError",
+    "TurnContext", "gateway_turn",
     "kinds_of", "new_turn_id",
 ]

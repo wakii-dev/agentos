@@ -2,7 +2,9 @@
 
 Harness component: **Validation**. This module owns the SCHEMA TEXT of the nine
 cards in the Golden-2 plan §2.3 (``docs/_handoff/v3-golden2-leave.md``) plus
-``run_result`` (spec teach-recorded-workflow-e2e D-12) and nothing else: no I/O, no DB, no model. It is the single source both sides of the
+``run_result`` (spec teach-recorded-workflow-e2e D-12), ``work_plan`` (spec
+cowork-sheet-row-enrich H10) and ``sheet_preview`` / ``permission_request`` /
+``error_recovery`` (same spec, §Design "Registry thẻ") and nothing else: no I/O, no DB, no model. It is the single source both sides of the
 boundary read —
 
   * the server validates every card before it reaches the wire
@@ -45,11 +47,28 @@ CARD_HELD = "held"
 #: + an optional narrative that is shown only when the verifier and ``check_output``
 #: passed (``narrative_status = verified``) — the ``run_summaries`` row, pushed to chat.
 CARD_RUN_RESULT = "run_result"
+#: The plan of a job built from an attached file + a sentence (spec cowork-sheet-row-enrich
+#: H10 / R-2): one plain-language line per step, each with a badge DERIVED from the draft
+#: (never said by a model) and the permission level the step needs; ``readiness`` says
+#: whether [Chạy] may be offered and, if not, which steps are missing.
+CARD_WORK_PLAN = "work_plan"
+#: What the attached sheet looks like (spec cowork-sheet-row-enrich §Design "Registry thẻ",
+#: ExcelPreviewCard): the H5 ``sheet_profile`` facts — sheets, columns with their kind and
+#: fill count, the link column found — plus ≤5 sample rows as text. Facts, never a guess.
+CARD_SHEET_PREVIEW = "sheet_preview"
+#: A request for the person's consent to read (or write) one origin (OQ-8 Q1/Q2). The
+#: button opens the host's native approval window — the decision stays on the machine
+#: (ADR-0059); the card only says what is asked and why.
+CARD_PERMISSION_REQUEST = "permission_request"
+#: What went wrong and what the person can do about it (ErrorRecoveryCard): a title, the
+#: reason in Vietnamese, how many rows failed, and a closed set of recovery actions.
+CARD_ERROR_RECOVERY = "error_recovery"
 
-#: Every card the union admits, in plan §2.3 order.
+#: Every card the union admits, in plan §2.3 order, then the later additions.
 CARD_KINDS: tuple[str, ...] = (
     CARD_THINKING, CARD_CITATION, CARD_CLARIFY, CARD_NEXT_STEPS, CARD_FORM,
     CARD_CONFIRM, CARD_RUN_STATUS, CARD_APPROVAL, CARD_HELD, CARD_RUN_RESULT,
+    CARD_WORK_PLAN, CARD_SHEET_PREVIEW, CARD_PERMISSION_REQUEST, CARD_ERROR_RECOVERY,
 )
 
 # ── bounded vocabularies (every enum in the union lives HERE) ────────────────
@@ -61,16 +80,18 @@ CLARIFY_REASONS: tuple[str, ...] = (
 )
 #: A next step is either a chip the client posts back or a link it opens.
 NEXT_STEP_KINDS: tuple[str, ...] = ("chip", "link")
-#: ``run_status.phase`` is ``runs.status`` VERBATIM — the same eight values the
+#: ``run_status.phase`` is ``runs.status`` VERBATIM — the same values the
 #: ``chk_runs_status`` CHECK admits (``migrations/_status_vocab.py``). A phase the
 #: DB cannot hold would be a card about a run that cannot exist.
+#: ``partially_failed`` (spec cowork-sheet-row-enrich H6/H10): a collected map step
+#: ended with ≥1 row ok and ≥1 row failed — finished, with per-row reasons.
 RUN_PHASES: tuple[str, ...] = (
     "pending", "running", "awaiting_approval", "awaiting_login", "degraded",
-    "succeeded", "failed", "cancelled",
+    "succeeded", "partially_failed", "failed", "cancelled",
 )
 #: Terminal phases — the turn's stream ends when the run reaches one.
 TERMINAL_RUN_PHASES: frozenset[str] = frozenset(
-    {"degraded", "succeeded", "failed", "cancelled"})
+    {"degraded", "succeeded", "partially_failed", "failed", "cancelled"})
 #: Non-terminal phases that still END the turn: the run has PARKED waiting for a
 #: person, so the client reconnects to the run stream rather than holding HTTP
 #: open. ``awaiting_approval`` waits for a manager; ``awaiting_login`` waits for
@@ -103,6 +124,25 @@ HELD_REASONS: tuple[str, ...] = ("verify_failed", "guard_blocked", "policy_denie
 #: (``chk_run_summaries_narrative``): ``verified`` carries the narrative; ``held`` /
 #: ``none`` carry ``narrative: null`` and the client shows the numbers only.
 NARRATIVE_STATUSES: tuple[str, ...] = ("verified", "held", "none")
+#: ``work_plan.steps[].badge`` (spec cowork-sheet-row-enrich R-2): ``self`` = "Em tự
+#: làm", ``teach`` = "Anh chị dạy em 1 lần", ``permission`` = "Cần anh chị cho phép".
+#: Derived deterministically from the draft (``rec_pending_*``, effect, op kind).
+WORK_PLAN_BADGES: tuple[str, ...] = ("self", "teach", "permission")
+#: The permission level a step needs (OQ-8): Q0 none … Q3 the strongest consent.
+PERMISSION_LEVELS: tuple[str, ...] = ("Q0", "Q1", "Q2", "Q3")
+#: ``sheet_preview.columns[].kind`` = ``sheet_profile.profile_sheet`` column kinds VERBATIM.
+SHEET_COLUMN_KINDS: tuple[str, ...] = ("url", "number", "date", "text", "empty")
+#: How many sample rows a ``sheet_preview`` may carry (a preview, not a copy of the file).
+SHEET_PREVIEW_MAX_SAMPLE_ROWS = 5
+#: ``permission_request.level`` — only the levels that ASK: Q0 needs no consent and Q3
+#: is not requested from a chat card (OQ-8).
+PERMISSION_REQUEST_LEVELS: tuple[str, ...] = ("Q1", "Q2")
+#: ``permission_request.scope`` — what the person is asked to allow on the origin.
+PERMISSION_SCOPES: tuple[str, ...] = ("read", "write")
+#: ``error_recovery.actions[].kind``: re-run only the failed rows, open the site to sign
+#: in, teach the step again, or close the card.
+RECOVERY_ACTION_KINDS: tuple[str, ...] = (
+    "retry_failed", "open_login", "reteach", "dismiss")
 
 _STR = {"type": "string"}
 _STR_OR_NULL = {"type": ["string", "null"]}
@@ -145,6 +185,43 @@ _RUN_NUMBERS = _obj({"counts": {"type": "object", "additionalProperties": _NON_N
 #: storage key never reaches a client, review UI-9), as in ``RunSummary.artifacts``.
 _RUN_ARTIFACT = _obj({"artifact_id": {"type": "integer", "minimum": 1}, "name": _STR},
                      ("artifact_id", "name"))
+#: ``run_result.diff[]`` — one cell the run changed (or chose not to) in the COPY of the
+#: person's sheet (H7 ``update_cells_by_key``): ``old`` is what the cell held (a number,
+#: or the text that was there), ``new`` the verified number written (``null`` = left as
+#: it was), ``approx`` = the page showed a rounded figure, ``note`` the row's
+#: ✅/⚠/❌ explanation in Vietnamese.
+_RUN_DIFF = _obj({"row_key": _STR, "label": _STR, "field": _STR,
+                  "old": {"type": ["number", "string", "null"]}, "new": _NUM_OR_NULL,
+                  "approx": {"type": "boolean"}, "note": _STR},
+                 ("row_key", "label", "field", "old", "new", "approx", "note"))
+#: ``run_result.summary`` — rows by outcome (a ``partially_failed`` run's headline).
+_RUN_ROW_SUMMARY = _obj({"ok": _NON_NEG, "partial": _NON_NEG, "failed": _NON_NEG,
+                         "total": _NON_NEG}, ("ok", "partial", "failed", "total"))
+#: ``work_plan`` parts. ``sheet`` is ``null`` for a CSV; ``link_column`` is ``null`` when
+#: no column of links was found (the plan still renders and ``readiness`` says why).
+_PLAN_HOST = _obj({"host": _STR, "count": _NON_NEG}, ("host", "count"))
+_PLAN_FILE = _obj({"attachment_id": _STR, "filename": _STR, "sheet": _STR_OR_NULL,
+                   "rows": _NON_NEG, "link_column": _STR_OR_NULL,
+                   "hosts": {"type": "array", "items": _PLAN_HOST}},
+                  ("attachment_id", "filename", "sheet", "rows", "link_column", "hosts"))
+_PLAN_STEP = _obj({"step_key": _STR, "text": _STR, "badge": _enum(WORK_PLAN_BADGES),
+                   "permission_level": _enum(PERMISSION_LEVELS),
+                   "origin": _STR, "reader": _STR},
+                  ("step_key", "text", "badge", "permission_level"))
+_PLAN_MISSING = _obj({"step_key": _STR, "text": _STR}, ("step_key", "text"))
+_PLAN_READINESS = _obj({"ok": {"type": "boolean"},
+                        "missing": {"type": "array", "items": _PLAN_MISSING}},
+                       ("ok", "missing"))
+#: ``sheet_preview`` parts. ``sheet`` is ``null`` for a CSV; ``link_column`` is ``null``
+#: when no column of links was found; ``sample_rows`` are cell texts in column order.
+_SHEET_COLUMN = _obj({"name": _STR, "kind": _enum(SHEET_COLUMN_KINDS), "filled": _NON_NEG},
+                     ("name", "kind", "filled"))
+_SHEET_SAMPLE_ROWS = {"type": "array", "maxItems": SHEET_PREVIEW_MAX_SAMPLE_ROWS,
+                      "items": {"type": "array", "items": _STR}}
+#: Same origin form as the policy pack's ``allowlist.origins`` (scheme://host[:port]).
+_ORIGIN = {"type": "string", "pattern": r"^https?://[^/\s]+$"}
+_RECOVERY_ACTION = _obj({"id": _STR, "label": _STR, "kind": _enum(RECOVERY_ACTION_KINDS)},
+                        ("id", "label", "kind"))
 
 #: card kind → JSON Schema of that card. The ONE table everything derives from.
 _CARDS: dict[str, dict[str, Any]] = {
@@ -210,8 +287,33 @@ _CARDS: dict[str, dict[str, Any]] = {
     CARD_RUN_RESULT: _obj(
         {"card": _enum((CARD_RUN_RESULT,)), "run_id": _STR, "numbers": _RUN_NUMBERS,
          "narrative": _STR_OR_NULL, "narrative_status": _enum(NARRATIVE_STATUSES),
-         "artifacts": {"type": "array", "items": _RUN_ARTIFACT}},
+         "artifacts": {"type": "array", "items": _RUN_ARTIFACT},
+         "diff": {"type": "array", "items": _RUN_DIFF},
+         "summary": _RUN_ROW_SUMMARY},
         ("card", "run_id", "numbers", "narrative", "narrative_status", "artifacts")),
+    CARD_WORK_PLAN: _obj(
+        {"card": _enum((CARD_WORK_PLAN,)), "plan_id": _STR, "file": _PLAN_FILE,
+         "steps": {"type": "array", "items": _PLAN_STEP, "minItems": 1},
+         "readiness": _PLAN_READINESS, "plan_hash": _STR},
+        ("card", "plan_id", "file", "steps", "readiness")),
+    CARD_SHEET_PREVIEW: _obj(
+        {"card": _enum((CARD_SHEET_PREVIEW,)), "attachment_id": _STR, "filename": _STR,
+         "sheet": _STR_OR_NULL, "sheets": {"type": "array", "items": _STR},
+         "row_count": _NON_NEG, "columns": {"type": "array", "items": _SHEET_COLUMN},
+         "link_column": _STR_OR_NULL, "sample_rows": _SHEET_SAMPLE_ROWS},
+        ("card", "attachment_id", "filename", "sheet", "sheets", "row_count", "columns",
+         "link_column", "sample_rows")),
+    CARD_PERMISSION_REQUEST: _obj(
+        {"card": _enum((CARD_PERMISSION_REQUEST,)), "request_id": _STR,
+         "level": _enum(PERMISSION_REQUEST_LEVELS), "origin": _ORIGIN,
+         "scope": _enum(PERMISSION_SCOPES), "reason": _STR},
+        ("card", "request_id", "level", "origin", "scope", "reason")),
+    CARD_ERROR_RECOVERY: _obj(
+        {"card": _enum((CARD_ERROR_RECOVERY,)), "run_id": _STR, "title": _STR,
+         "reason_text": _STR, "failed_rows": _NON_NEG,
+         # ≥1: a recovery card with no way out is a dead end (``dismiss`` at least).
+         "actions": {"type": "array", "items": _RECOVERY_ACTION, "minItems": 1}},
+        ("card", "title", "reason_text", "actions")),
 }
 # Unverified text never reaches the wire (rules §4.6): only ``verified`` may carry a
 # narrative. A cross-field rule, so it is ENFORCED by ``validate_card`` (every card
@@ -294,6 +396,9 @@ def _check(value: Any, spec: dict[str, Any], path: str) -> None:
         if spec.get("minItems") and len(value) < int(spec["minItems"]):
             raise CardSchemaError(
                 f"{path}: needs at least {spec['minItems']} item(s)")
+        if "maxItems" in spec and len(value) > int(spec["maxItems"]):
+            raise CardSchemaError(
+                f"{path}: at most {spec['maxItems']} item(s)")
         if isinstance(items, dict):
             for index, item in enumerate(value):
                 _check(item, items, f"{path}[{index}]")
@@ -349,10 +454,13 @@ def validate_card(card: Mapping[str, Any]) -> dict[str, Any]:
 
 __all__ = [
     "APPROVAL_STATES", "CARD_APPROVAL", "CARD_CITATION", "CARD_CLARIFY",
-    "CARD_CONFIRM", "CARD_FORM", "CARD_HELD", "CARD_KINDS", "CARD_NEXT_STEPS",
-    "CARD_RUN_RESULT", "CARD_RUN_STATUS", "CARD_THINKING", "CLARIFY_REASONS", "CardSchemaError",
-    "EFFECTS", "FIELD_SOURCES", "FIELD_TYPES", "HELD_REASONS",
-    "MANAGER_SOURCES", "NARRATIVE_STATUSES", "NEXT_STEP_KINDS", "PARKED_RUN_PHASES", "RUN_PHASES",
-    "TERMINAL_RUN_PHASES",
+    "CARD_CONFIRM", "CARD_ERROR_RECOVERY", "CARD_FORM", "CARD_HELD", "CARD_KINDS",
+    "CARD_NEXT_STEPS", "CARD_PERMISSION_REQUEST", "CARD_RUN_RESULT", "CARD_RUN_STATUS",
+    "CARD_SHEET_PREVIEW", "CARD_THINKING", "CARD_WORK_PLAN", "CLARIFY_REASONS",
+    "CardSchemaError", "EFFECTS", "FIELD_SOURCES", "FIELD_TYPES", "HELD_REASONS",
+    "MANAGER_SOURCES", "NARRATIVE_STATUSES", "NEXT_STEP_KINDS", "PARKED_RUN_PHASES",
+    "PERMISSION_LEVELS", "PERMISSION_REQUEST_LEVELS", "PERMISSION_SCOPES",
+    "RECOVERY_ACTION_KINDS", "RUN_PHASES", "SHEET_COLUMN_KINDS",
+    "SHEET_PREVIEW_MAX_SAMPLE_ROWS", "TERMINAL_RUN_PHASES", "WORK_PLAN_BADGES",
     "card_schema", "chat_card_schema", "validate_card",
 ]

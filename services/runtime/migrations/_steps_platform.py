@@ -213,6 +213,8 @@ def _apply_device_layer_postgres(conn) -> None:
        R-13) — a form submit on a machine and its standing approvals; FK → ``edge_*``.
     4. The teach-recorded-workflow tables (spec teach-recorded-workflow-e2e D-14) —
        see :func:`_apply_teach_recorded_workflow_postgres`.
+    5. The sheet-row page-read tables (spec cowork-sheet-row-enrich H8/H9) — see
+       :func:`_apply_cowork_sheet_row_enrich_postgres`.
     """
     from .edge_pairing_display import apply_postgres as _apply_pairing_display
     from .edge_write_approvals import apply_postgres as _apply_edge_write_approvals
@@ -222,6 +224,7 @@ def _apply_device_layer_postgres(conn) -> None:
     _apply_teach_step_recordings(conn)
     _apply_edge_write_approvals(conn)
     _apply_teach_recorded_workflow_postgres(conn)
+    _apply_cowork_sheet_row_enrich_postgres(conn)
 
 
 def _apply_teach_recorded_workflow_postgres(conn) -> None:
@@ -254,3 +257,20 @@ def _apply_teach_recorded_workflow_postgres(conn) -> None:
     _apply_run_summaries(conn)
     _apply_teach_session_events(conn)
     _apply_run_stream_events(conn)
+
+
+def _apply_cowork_sheet_row_enrich_postgres(conn) -> None:
+    """Spec cowork-sheet-row-enrich H8/H9. Idempotent; registered ONCE here so later
+    stages only edit their own store module. Both are standalone tenant tables (no FK).
+
+    1. ``chat_attachments`` — a file dropped into a Cowork conversation (H8).
+    2. ``device_site_grants`` — a person's "read this origin" consent (H9).
+
+    The ``runs.status`` ⊕ ``partially_failed`` widening needs no step here: the
+    ``run_awaiting_login`` DROP/ADD re-renders ``chk_runs_status`` from the vocabulary.
+    """
+    from .chat_attachments import apply_postgres as _apply_chat_attachments
+    from .device_site_grants import apply_postgres as _apply_device_site_grants
+
+    _apply_chat_attachments(conn)
+    _apply_device_site_grants(conn)

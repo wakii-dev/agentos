@@ -54,6 +54,7 @@ pub const IPC_COMMANDS: &[&str] = &[
     "teach_start",
     "teach_attach",
     "teach_attach_sample",
+    "chat_attach",
     "teach_delete_sample",
     "teach_send",
     "teach_undo",
@@ -84,6 +85,10 @@ pub const IPC_COMMANDS: &[&str] = &[
     "write_confirms_list",
     "write_confirm_review",
     "write_confirm_decide_native",
+    "site_grant_review",
+    "site_grant_decide_native",
+    "site_grants_list",
+    "site_grant_revoke",
     "update_status",
     "update_install",
     "update_relaunch",
@@ -105,6 +110,7 @@ pub const MAIN_WINDOW_COMMANDS: &[&str] = &[
     "teach_start",
     "teach_attach",
     "teach_attach_sample",
+    "chat_attach",
     "teach_delete_sample",
     "teach_send",
     "teach_undo",
@@ -133,15 +139,22 @@ pub const MAIN_WINDOW_COMMANDS: &[&str] = &[
     "approvals_review",
     "write_confirms_list",
     "write_confirm_review",
+    "site_grant_review",
+    "site_grants_list",
+    "site_grant_revoke",
     "update_status",
     "update_install",
     "update_relaunch",
 ];
 
 /// Commands the host-owned **approval** window may call: the decisions, only —
-/// a workflow approval, and an R-13 form-submit confirmation (`ipc_write_confirm`).
-pub const APPROVAL_WINDOW_COMMANDS: &[&str] =
-    &["approvals_decide_native", "write_confirm_decide_native"];
+/// a workflow approval, an R-13 form-submit confirmation (`ipc_write_confirm`),
+/// and a site read grant (`ipc_site_grant`, spec cowork-sheet-row-enrich Q1).
+pub const APPROVAL_WINDOW_COMMANDS: &[&str] = &[
+    "approvals_decide_native",
+    "write_confirm_decide_native",
+    "site_grant_decide_native",
+];
 
 /// Commands that must never exist on the IPC surface (B-P0-5).
 pub const FORBIDDEN_IPC_COMMANDS: &[&str] = &["approve_task", "run_taught_action"];
@@ -151,7 +164,7 @@ pub const FORBIDDEN_IPC_COMMANDS: &[&str] = &["approve_task", "run_taught_action
 pub const SURFACE: &str = "cowork";
 
 /// `message.kind` values of the `POST /chat` union (plan §2.1).
-const CHAT_MESSAGE_KINDS: &[&str] = &["text", "chip", "form", "confirm"];
+const CHAT_MESSAGE_KINDS: &[&str] = &["text", "chip", "form", "confirm", "attachment"];
 
 /// `status` values `GET /approvals` accepts.
 const APPROVAL_STATES: &[&str] = &["pending", "approved", "rejected"];
@@ -285,6 +298,14 @@ pub fn validate_chat_body(
         .ok_or_else(|| IpcError::InvalidRequest("message_kind_missing".into()))?;
     if !CHAT_MESSAGE_KINDS.contains(&kind) {
         return Err(IpcError::InvalidRequest(format!("message_kind:{kind}")));
+    }
+    if kind == "attachment" {
+        // The id becomes a row lookup on the server; refuse a shape it can never be.
+        let attachment_id = message
+            .get("attachment_id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| IpcError::InvalidRequest("attachment_id_missing".into()))?;
+        safe_id("attachment_id", attachment_id)?;
     }
     if kind == "confirm" {
         let plan_hash = message
@@ -616,9 +637,14 @@ mod tests {
     fn main_window_command_set_excludes_the_decision() {
         assert!(!MAIN_WINDOW_COMMANDS.contains(&"approvals_decide_native"));
         assert!(!MAIN_WINDOW_COMMANDS.contains(&"write_confirm_decide_native"));
+        assert!(!MAIN_WINDOW_COMMANDS.contains(&"site_grant_decide_native"));
         assert_eq!(
             APPROVAL_WINDOW_COMMANDS,
-            &["approvals_decide_native", "write_confirm_decide_native"]
+            &[
+                "approvals_decide_native",
+                "write_confirm_decide_native",
+                "site_grant_decide_native"
+            ]
         );
         // Together the two sets are exactly the registered surface: a command
         // nobody can call is dead code, one in both sets breaks the split.
@@ -672,6 +698,23 @@ mod tests {
     fn an_unknown_message_kind_is_refused_before_the_request_is_built() {
         let err = validate_chat_body(&chat_body("shell", serde_json::json!({})), None).unwrap_err();
         assert_eq!(err.to_string(), "invalid_request:message_kind:shell");
+    }
+
+    #[test]
+    fn an_attachment_turn_needs_a_safe_attachment_id() {
+        let ok = chat_body(
+            "attachment",
+            serde_json::json!({ "attachment_id": "att_0123456789abcdef", "text": "điền số giúp" }),
+        );
+        assert_eq!(validate_chat_body(&ok, None).unwrap().kind, "attachment");
+        assert_eq!(
+            validate_chat_body(&chat_body("attachment", serde_json::json!({})), None)
+                .unwrap_err()
+                .to_string(),
+            "invalid_request:attachment_id_missing"
+        );
+        let hostile = chat_body("attachment", serde_json::json!({ "attachment_id": "../x" }));
+        assert!(validate_chat_body(&hostile, None).is_err());
     }
 
     #[test]

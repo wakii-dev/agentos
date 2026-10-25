@@ -63,6 +63,15 @@ _FREE_STRING = {"type": "string", "minLength": 1}
 # teaching loop moves review.state). Never offered to the model: with the element's
 # ``additionalProperties: false`` an answer that sets one is a schema problem (repair round).
 PLATFORM_OWNED_FIELDS = ("letter", "review")
+#: Keys only the PLATFORM composes (spec cowork-sheet-row-enrich, ``ai/page_read_plan``):
+#: the page-reader profile, the run-file-fed map and the write-into-a-copy template. The
+#: contract carries them (``validate.schema_issues`` reads a platform IR); a model is never
+#: offered them, so an answer that sets one is a schema problem (repair round).
+PLATFORM_COMPOSED_FIELDS: dict[str, tuple[str, ...]] = {
+    "ProcessIrSource": ("page_reader",),
+    "ProcessIrMapSpec": ("from_input", "column", "on_item_error"),
+    "ProcessIrOutput": ("template",),
+}
 
 
 @lru_cache(maxsize=None)
@@ -172,6 +181,10 @@ def element_schema(element: IrElement, *, turns: int | Iterable[int], files: Ite
     props = defs[name]["properties"]
     for field in PLATFORM_OWNED_FIELDS:
         props.pop(field, None)
+    for def_name, fields in PLATFORM_COMPOSED_FIELDS.items():
+        for field in fields:
+            defs[def_name]["properties"].pop(field, None)
+        defs[def_name].pop("dependentRequired", None)
     if element is IrElement.SOURCE:
         props.pop("columns", None)
         files = list(dict.fromkeys(f for f in files if f))
@@ -448,7 +461,8 @@ def question_text(reason: PendingReason, element: IrElement, name: str = "") -> 
 
 
 __all__ = [
-    "ELEMENT_DEFS", "PLATFORM_OWNED_FIELDS", "RULE_PENDING_REASONS", "SCHEMA_DIR",
+    "ELEMENT_DEFS", "PLATFORM_COMPOSED_FIELDS", "PLATFORM_OWNED_FIELDS",
+    "RULE_PENDING_REASONS", "SCHEMA_DIR",
     "contract_element_schema", "contract_rule_schema", "id_prefix", "mint_ids",
     "contract_schema", "element_schema", "question_text", "repair_prompt", "rule_schema",
     "rule_user_prompt", "system_prompt", "tool_name", "turn_blocks", "turn_enum", "user_prompt",

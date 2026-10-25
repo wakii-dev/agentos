@@ -37,6 +37,7 @@ export const RUN_PHASES = [
   "awaiting_login",
   "degraded",
   "succeeded",
+  "partially_failed",
   "failed",
   "cancelled",
 ] as const;
@@ -168,6 +169,22 @@ export interface HeldCard {
  */
 export type RunResultCard = Extract<ContractChatCard, { card: "run_result" }>;
 
+/** One `run_result.diff[]` row (H7): `old → new` of one cell, `new: null` = left unchanged. */
+export type RunResultDiffRow = NonNullable<RunResultCard["diff"]>[number];
+
+/**
+ * The cowork-sheet-row-enrich cards (H10 + stage-2a), the generated contract
+ * types themselves (`chat-card.schema.json`) — no hand copy to drift:
+ * `work_plan` (TaskPlan), `sheet_preview` (ExcelPreview), `permission_request`
+ * (PermissionRequest), `error_recovery` (ErrorRecovery).
+ */
+export type WorkPlanCard = Extract<ContractChatCard, { card: "work_plan" }>;
+export type WorkPlanStep = WorkPlanCard["steps"][number];
+export type SheetPreviewCard = Extract<ContractChatCard, { card: "sheet_preview" }>;
+export type PermissionRequestCard = Extract<ContractChatCard, { card: "permission_request" }>;
+export type ErrorRecoveryCard = Extract<ContractChatCard, { card: "error_recovery" }>;
+export type RecoveryAction = ErrorRecoveryCard["actions"][number];
+
 export type ChatCard =
   | ThinkingCard
   | CitationCard
@@ -178,9 +195,16 @@ export type ChatCard =
   | RunStatusCard
   | ApprovalCard
   | HeldCard
-  | RunResultCard;
+  | RunResultCard
+  | WorkPlanCard
+  | SheetPreviewCard
+  | PermissionRequestCard
+  | ErrorRecoveryCard;
 
-/** The nine card kinds of plan §2.3, then `run_result` (teach-recorded-workflow-e2e R-14). */
+/**
+ * The nine card kinds of plan §2.3, then `run_result` (teach-recorded-workflow-e2e
+ * R-14), then the four of cowork-sheet-row-enrich (H10 + stage-2a).
+ */
 export const CHAT_CARD_KINDS = [
   "thinking",
   "citation",
@@ -192,6 +216,10 @@ export const CHAT_CARD_KINDS = [
   "approval",
   "held",
   "run_result",
+  "work_plan",
+  "sheet_preview",
+  "permission_request",
+  "error_recovery",
 ] as const;
 
 export type ChatCardKind = (typeof CHAT_CARD_KINDS)[number];
@@ -213,6 +241,64 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isStringOrNull(value: unknown): boolean {
   return typeof value === "string" || value === null;
+}
+
+function isCount(value: unknown): boolean {
+  return Number.isInteger(value) && (value as number) >= 0;
+}
+
+const PLAN_BADGES = ["self", "teach", "permission"];
+const SHEET_COLUMN_KINDS = ["url", "number", "date", "text", "empty"];
+const RECOVERY_KINDS = ["retry_failed", "open_login", "reteach", "dismiss"];
+
+function isDiffRow(row: unknown): boolean {
+  return (
+    isRecord(row) &&
+    typeof row.row_key === "string" &&
+    typeof row.label === "string" &&
+    typeof row.field === "string" &&
+    (row.old === null || typeof row.old === "number" || typeof row.old === "string") &&
+    (row.new === null || typeof row.new === "number") &&
+    typeof row.approx === "boolean" &&
+    typeof row.note === "string"
+  );
+}
+
+/** `run_result.diff` / `.summary` are optional — present ⇒ well-formed, or the card is skipped. */
+function isRunResultExtras(value: Record<string, unknown>): boolean {
+  const diffOk = value.diff === undefined || (Array.isArray(value.diff) && value.diff.every(isDiffRow));
+  const s = value.summary;
+  const summaryOk = s === undefined ||
+    (isRecord(s) && isCount(s.ok) && isCount(s.partial) && isCount(s.failed) && isCount(s.total));
+  return diffOk && summaryOk;
+}
+
+function isWorkPlan(value: Record<string, unknown>): boolean {
+  const file = value.file;
+  const readiness = value.readiness;
+  return (
+    typeof value.plan_id === "string" &&
+    isRecord(file) && typeof file.filename === "string" && isCount(file.rows) && Array.isArray(file.hosts) &&
+    Array.isArray(value.steps) && value.steps.length > 0 &&
+    value.steps.every((step) => isRecord(step) && typeof step.step_key === "string" &&
+      typeof step.text === "string" && PLAN_BADGES.includes(String(step.badge))) &&
+    isRecord(readiness) && typeof readiness.ok === "boolean" && Array.isArray(readiness.missing) &&
+    readiness.missing.every((m) => isRecord(m) && typeof m.step_key === "string" && typeof m.text === "string")
+  );
+}
+
+function isSheetPreview(value: Record<string, unknown>): boolean {
+  return (
+    typeof value.filename === "string" &&
+    isCount(value.row_count) &&
+    Array.isArray(value.sheets) && value.sheets.every((s) => typeof s === "string") &&
+    Array.isArray(value.columns) &&
+    value.columns.every((c) => isRecord(c) && typeof c.name === "string" &&
+      SHEET_COLUMN_KINDS.includes(String(c.kind)) && isCount(c.filled)) &&
+    isStringOrNull(value.link_column ?? null) &&
+    Array.isArray(value.sample_rows) &&
+    value.sample_rows.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "string"))
+  );
 }
 
 /**
@@ -270,10 +356,32 @@ export function isChatCard(value: unknown): value is ChatCard {
         // The server ships a narrative ONLY when verified (AD-S1I-2); the
         // published schema cannot say so, so the client refuses anything else.
         (value.narrative_status === "verified" ? typeof value.narrative === "string" : value.narrative == null) &&
-        Array.isArray(value.artifacts)
+        Array.isArray(value.artifacts) &&
+        isRunResultExtras(value)
+      );
+    case "work_plan":
+      return isWorkPlan(value);
+    case "sheet_preview":
+      return isSheetPreview(value);
+    case "permission_request":
+      return (
+        typeof value.request_id === "string" &&
+        typeof value.origin === "string" &&
+        /^https?:\/\/[^/\s]+$/.test(value.origin) &&
+        ["Q1", "Q2"].includes(String(value.level)) &&
+        ["read", "write"].includes(String(value.scope)) &&
+        typeof value.reason === "string"
+      );
+    case "error_recovery":
+      return (
+        typeof value.title === "string" &&
+        typeof value.reason_text === "string" &&
+        Array.isArray(value.actions) && value.actions.length > 0 &&
+        value.actions.every((a) => isRecord(a) && typeof a.id === "string" &&
+          typeof a.label === "string" && RECOVERY_KINDS.includes(String(a.kind)))
       );
     default:
-      // An eleventh card kind: unknown, so not rendered — and not an error.
+      // A card kind this client does not know: not rendered — and not an error.
       return false;
   }
 }

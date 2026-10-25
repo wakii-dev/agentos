@@ -108,6 +108,11 @@ describe("what a reported interaction becomes", () => {
     );
     expect(step).toEqual({ action: "click" });
   });
+
+  it("never takes a capture_page from the page (H1: only the platform writes one)", () => {
+    // RED when the guard goes: a page could make the replay save and upload its HTML.
+    expect(readReportedStep(JSON.stringify({ action: "capture_page", filename: "x.html" }))).toBeNull();
+  });
 });
 
 describe("a recording in progress", () => {

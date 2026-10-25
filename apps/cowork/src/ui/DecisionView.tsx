@@ -1,9 +1,10 @@
 /**
  * The host-owned decision window (`?window=approval`, B-P0-5): the ONLY surface
  * that can send a decision. The row it shows is fetched by the host, never
- * passed in by the chat window. It serves two kinds of question: an approval
- * ([`REVIEW_EVENT`]) and a device write confirmation ([`WRITE_REVIEW_EVENT`],
- * spec mcp-enablement R-13) — whichever the host emitted last is shown.
+ * passed in by the chat window. It serves three kinds of question: an approval
+ * ([`REVIEW_EVENT`]), a device write confirmation ([`WRITE_REVIEW_EVENT`],
+ * spec mcp-enablement R-13) and a site read grant ([`SITE_GRANT_REVIEW_EVENT`],
+ * spec cowork-sheet-row-enrich Q1) — whichever the host emitted last is shown.
  */
 import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
@@ -13,8 +14,10 @@ import { Badge, Button, Card, ErrorNote } from "@/components/ui";
 import type { DecisionStatus } from "../cards";
 import { type ApprovalRow, managerOf, toApprovalRow } from "../inbox";
 import { decisionFromHostWindow, onReviewPayload, onWriteReviewPayload } from "../ipc";
+import { type SiteGrantPrompt, onSiteGrantReviewPayload } from "../ipcSiteGrant";
 import { describeDecisionError } from "../session";
 import { type WriteConfirmationRow, toWriteConfirmationRow } from "../writeConfirm";
+import { SiteGrantDecision } from "./SiteGrantDecision";
 import { WriteConfirmDecision } from "./WriteConfirmDecision";
 
 export function DecisionView() {
@@ -23,16 +26,26 @@ export function DecisionView() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [write, setWrite] = useState<{ row: WriteConfirmationRow | null } | null>(null);
+  const [site, setSite] = useState<{ prompt: SiteGrantPrompt | null } | null>(null);
 
   useEffect(() => {
     void onReviewPayload((payload) => {
       const parsed = toApprovalRow(payload);
       setWrite(null);
+      setSite(null);
       setInvalid(!parsed);
       setRow(parsed);
       setError("");
     });
-    void onWriteReviewPayload((payload) => setWrite({ row: toWriteConfirmationRow(payload) }));
+    void onWriteReviewPayload((payload) => {
+      setSite(null);
+      setWrite({ row: toWriteConfirmationRow(payload) });
+    });
+    // Caught: outside the host (unit lanes) there is no event bus to listen on.
+    onSiteGrantReviewPayload((prompt) => {
+      setWrite(null);
+      setSite({ prompt });
+    }).catch(() => undefined);
   }, []);
 
   const decide = (status: DecisionStatus) => {
@@ -47,6 +60,9 @@ export function DecisionView() {
       .finally(() => setBusy(false));
   };
 
+  if (site) {
+    return <SiteGrantDecision key={site.prompt?.requestId ?? "invalid"} prompt={site.prompt} />;
+  }
   if (write) {
     // Keyed by id so a second question never inherits the first one's checkbox.
     return <WriteConfirmDecision key={write.row?.confirmation_id ?? "invalid"} row={write.row} invalid={!write.row} />;

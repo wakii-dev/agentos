@@ -54,6 +54,7 @@ pub fn is_supported(kind: &EdgeJobKind) -> bool {
 /// against `max_level`, and never reach the R-13 confirmation path.
 pub fn job_request(job: &EdgeJob) -> JobRequest {
     let mut request = jobs::job_request(job);
+    request.web = crate::web_scope::scope_of(job);
     if never_submits(job.kind) {
         request.write_confirm = false;
         request.confirm_invalid = false;
@@ -109,8 +110,9 @@ pub const MAX_ACCOUNT_CHECKS: usize = 20;
 pub const MAX_EXPECTED_CHARS: usize = 512;
 
 /// `replay.start`'s body for a replaying kind: the payload members the
-/// extension may know (`jobs::browser_request_body`) plus the account checks as
-/// the extension reads them (`checks: [{step_seq, key, op, expected}]`).
+/// extension may know (`jobs::browser_request_body`), `tab` when it is
+/// `"dedicated"` (R-6, [`jobs::pace`]), plus the account checks as the
+/// extension reads them (`checks: [{step_seq, key, op, expected}]`).
 ///
 /// A malformed `account_checks` is refused (`payload:account_checks`), never
 /// dropped: running without the check is exactly the wrong-account download R-8
@@ -119,6 +121,13 @@ pub fn extension_body(
     job: &EdgeJob,
 ) -> Result<serde_json::Map<String, serde_json::Value>, &'static str> {
     let mut body = jobs::browser_request_body(job);
+    // R-6: `tab` is forwarded only once it reads as the one allowed value;
+    // `pace` is checked here too (the host spaces the job, the extension never
+    // sees it) so a bad one fails the job instead of being ignored.
+    if let Some(tab) = jobs::pace::read_tab(job)? {
+        body.insert(jobs::payload::TAB.into(), serde_json::json!(tab));
+    }
+    jobs::pace::read_pace(job)?;
     let Some(raw) = job.payload.get(ACCOUNT_CHECKS) else {
         return Ok(body);
     };

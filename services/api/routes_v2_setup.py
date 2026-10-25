@@ -154,7 +154,7 @@ async def v2_upload(
 
     result = await upload(
         file=file, session_id=session_id, input_name=input_name,
-        content_kind=content_kind, p=p,
+        content_kind=content_kind, conversation_id=None, p=p,
     )
     if session_id:
         from ._teams_helpers import _get_store, _get_tenant_id

@@ -44,6 +44,6 @@ apps/cowork/src-tauri/src/channel.rs	500	509
 apps/cowork/src-tauri/src/edge.rs	500	531
 apps/cowork/src-tauri/src/http.rs	500	551
 apps/cowork/src-tauri/src/ipc.rs	500	601
-apps/cowork/src-tauri/src/jobs.rs	500	787
+apps/cowork/src-tauri/src/jobs.rs	500	706
 apps/cowork/src-tauri/src/lib.rs	500	520
 apps/cowork/src-tauri/src/runtime.rs	500	692

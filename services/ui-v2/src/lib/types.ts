@@ -38,7 +38,7 @@ export interface Paginated<T> {
 // cho "đã phủ hết vốn từ chưa" là `lib/labels.test.ts` (đọc client sinh ra).
 export type RunStatus =
   | "pending" | "running" | "awaiting_approval" | "awaiting_login" | "degraded"
-  | "succeeded" | "failed" | "cancelled"
+  | "succeeded" | "partially_failed" | "failed" | "cancelled"
   | "queued" | "success" | string;
 
 export interface RunBrief {

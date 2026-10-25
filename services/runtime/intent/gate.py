@@ -69,6 +69,12 @@ def effect_and_level(label: str, *, kind: str) -> tuple[str, int]:
         # (it persists a run and its steps). The per-step levels are enforced
         # inside the run by the existing governance path.
         return EFFECT_WRITE, 2
+    if kind == "sheet_page_read":
+        # Activates a personal process and starts a run that reads pages on the
+        # person's own browser and writes a COPY of their sheet (spec
+        # cowork-sheet-row-enrich): a write at L2, like a workflow run — the page
+        # reads themselves are gated per origin by the Q1 site grant (H9).
+        return EFFECT_WRITE, 2
     # kb_answer / teach / brain only read.
     return EFFECT_READ, 0
 

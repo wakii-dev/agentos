@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { CLARIFY_ESCAPE_LABEL, docHoldNote, isDocOnHold, unansweredReasonLabel, verdictLabel } from "@/lib/kbLabels";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { KbRunPhase } from "@/lib/kbCardTypes";
+import {
+  CLARIFY_ESCAPE_LABEL, docHoldNote, isDocOnHold, runPhaseCls, unansweredReasonLabel, verdictLabel,
+} from "@/lib/kbLabels";
 import { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE } from "@/lib/kbTypes";
 import { gateReasonLabel } from "@/lib/kbFaqLabels";
 
@@ -187,4 +192,41 @@ describe("gateReasonLabel — mã lý do của kb-faq-admin-restore", () => {
     "%s có nhãn tiếng Việt", (code) => {
       expect(gateReasonLabel(code)).not.toBe(code);
     });
+});
+
+/**
+ * `KbRunPhase` phải bằng đúng vốn từ `KbChatRunStatusCard.phase` của hợp đồng
+ * (cowork-sheet-row-enrich thêm `partially_failed`). Vốn từ đọc từ client SINH RA
+ * (khuôn `labels.test.ts` — ui-v2 không import `contracts/generated/ts`).
+ */
+const KB_RUN_PHASES = {
+  pending: true, running: true, awaiting_approval: true, awaiting_login: true, degraded: true,
+  succeeded: true, partially_failed: true, failed: true, cancelled: true,
+} satisfies Record<KbRunPhase, true>;
+
+function contractCardPhases(): string[] {
+  const generated = join(process.cwd(), "..", "..", "contracts/generated/ts/openapi.ts");
+  const text = readFileSync(generated, "utf8");
+  const block = /KbChatRunStatusCard:\s*\{[\s\S]*?phase:\s*([^;]*);/.exec(text)?.[1];
+  if (!block) throw new Error(`không tìm thấy KbChatRunStatusCard.phase trong ${generated}`);
+  const values = [...block.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]!);
+  expect(values.length).toBeGreaterThan(4);
+  return values;
+}
+
+describe("runPhaseCls — màu thẻ tình hình chạy", () => {
+  it("KbRunPhase == vốn từ hợp đồng của thẻ run_status (không thiếu, không thừa)", () => {
+    expect(Object.keys(KB_RUN_PHASES).sort()).toEqual(contractCardPhases().sort());
+  });
+
+  it("phủ mọi pha bằng token trạng thái", () => {
+    for (const phase of Object.keys(KB_RUN_PHASES)) {
+      expect(runPhaseCls(phase), phase).toMatch(/^bg-status-[a-z]+-bg text-status-[a-z]+$/);
+    }
+  });
+
+  it("partially_failed ⇒ cảnh báo (xong, có dòng lỗi kèm lý do), không phải lỗi", () => {
+    expect(runPhaseCls("partially_failed")).toBe("bg-status-warn-bg text-status-warn");
+    expect(runPhaseCls("failed")).toBe("bg-status-err-bg text-status-err");
+  });
 });

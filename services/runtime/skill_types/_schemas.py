@@ -11,7 +11,8 @@ RECORDED_STEP_SCHEMA: dict = {
         "seq": {"type": "integer", "minimum": 0},
         "action": {
             "type": "string",
-            "enum": ["navigate", "click", "input", "select", "wait", "download", "wait_manual", "new_page", "close_page", "hover", "__login_phase_end", "read_text"],
+            "enum": ["navigate", "click", "input", "select", "wait", "download", "wait_manual", "new_page", "close_page", "hover", "__login_phase_end", "read_text",
+                     "capture_page"],
         },
         "selectors": {
             "type": "array",
@@ -40,6 +41,13 @@ RECORDED_STEP_SCHEMA: dict = {
         # is read back after a form submit and reported as this result field. Required on
         # a ``read_text`` step; the replay of a recorded action returns ``{field: text}``.
         "result_field": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        # ``capture_page`` (spec cowork-sheet-row-enrich H1): the replay saves the page's
+        # HTML (``document.documentElement.outerHTML``) through the SAME download watcher
+        # as ``download``; the server reads the numbers out of it with a page-reader
+        # profile. Needs no selector. ``filename`` names the saved file (the extension
+        # defaults it to ``page.html``) — a bare name: no separator, no leading dot.
+        "filename": {"type": "string", "minLength": 1, "maxLength": 200,
+                     "pattern": "^(?!\\.)[^/\\\\]+$"},
         # R-13 / AD-R13-1: the recorder's explicit "this step submits the form" marker (a
         # click on a submit-type control, or the default button an Enter in a form field
         # activates). A marked step after filling begins is state-changing: the machine

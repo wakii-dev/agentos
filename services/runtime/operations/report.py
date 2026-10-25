@@ -20,7 +20,9 @@ writes are already ``invocation_id``-keyed and need no change.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import PurePosixPath
+from typing import Any
 
 import pandas as pd
 
@@ -57,6 +59,37 @@ def make_report_key(run_id: str, step_scope: str, filename: str) -> str:
     base = PurePosixPath(filename).name or filename
     step = _safe_segment(step_scope)
     return f"runs/{run_id}/{step}/{base}"
+
+
+#: ``template.mode`` of a row-keyed copy (H7) — the mode whose report carries a diff.
+UPDATE_BY_KEY = "update_by_key"
+#: The one-row read status column (H4) a row summary counts.
+READ_STATUS = "__read_status"
+_READ_STATUSES = ("ok", "partial", "failed")
+
+
+@dataclass
+class RowUpdateReport(ReportArtifact):
+    """A report that wrote values INTO rows of the input workbook copy (``update_by_key``):
+    the per-cell ``diff`` (old → new, H7) and the per-row ``summary``
+    ``{ok, partial, failed, total}`` ride in the step outputs (``run_result.diff`` /
+    ``summary``, H10) through the one public projection."""
+
+    diff: tuple[dict[str, Any], ...] = ()
+    summary: dict[str, int] | None = None
+
+    def public_dict(self) -> dict[str, Any]:
+        return {**super().public_dict(), "diff": [dict(d) for d in self.diff],
+                "summary": dict(self.summary) if self.summary is not None else None}
+
+
+def row_summary(frame: pd.DataFrame) -> dict[str, int]:
+    """``{ok, partial, failed, total}`` of the rows' ``__read_status`` (a row with no
+    status — a table that is not a page read — counts as ``ok``)."""
+    statuses = (frame[READ_STATUS].astype(str).tolist() if READ_STATUS in frame.columns
+                else ["ok"] * len(frame))
+    counts = {k: sum(1 for s in statuses if s == k) for k in _READ_STATUSES}
+    return {**counts, "total": len(statuses)}
 
 
 @register("report", accepted_content_kinds=frozenset({"table", "structured_data", "binary"}))
@@ -120,8 +153,11 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
         extra = ctx.extra if isinstance(ctx.extra, dict) else {}
         loader = template_loader_from_context(extra) if any(r.template for r in requests) else None
         warnings = extra.setdefault("warnings", []) if loader is not None else None
+        keyed = any((r.template or {}).get("mode") == UPDATE_BY_KEY for r in requests)
+        diff: list[dict[str, Any]] | None = [] if keyed else None
         deliveries = tuple(
-            render_delivery(report, request, language, template_loader=loader, warnings=warnings)
+            render_delivery(report, request, language, template_loader=loader,
+                            warnings=warnings, diff=diff)
             for request in requests
         )
     except Exception as exc:
@@ -133,15 +169,13 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
         # (asyncio.CancelledError is a BaseException and is intentionally not caught.)
         raise OperationError(str(exc), kind="report") from exc
     inline = next((item.text for item in deliveries if item.channel == "inline"), None)
-    return ReportArtifact(
-        format="bundle",
-        filename=None,
-        columns=list(report.frame.columns),
-        row_count=int(len(report.frame)),
-        frame=report.frame,
-        text=inline,
-        deliveries=deliveries,
-    )
+    fields: dict[str, Any] = dict(
+        format="bundle", filename=None, columns=list(report.frame.columns),
+        row_count=int(len(report.frame)), frame=report.frame, text=inline,
+        deliveries=deliveries)
+    if diff is not None:
+        return RowUpdateReport(**fields, diff=tuple(diff), summary=row_summary(report.frame))
+    return ReportArtifact(**fields)
 
 
 def _legacy_report(params: dict, data: pd.DataFrame) -> ReportArtifact:

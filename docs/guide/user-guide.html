@@ -680,6 +680,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li><b>Bước lặp</b>: tiến độ từng lượt <i>i/N</i> kèm nhãn dòng (ví dụ <i>Đà Nẵng</i>) và trạng thái (đang chạy, xong, lỗi, sai tài khoản, chờ đăng nhập). Trang và app Cowork thấy cùng một trạng thái, cập nhật tức thời; mất kết nối thì tự nối lại không mất sự kiện.</li>
   <li><b>Chờ đăng nhập</b>: khi phiên web hết hạn, lượt chạy dừng chờ (không lỗi) và hiện ô <b>Đăng nhập cho: …</b> cho biết dùng cửa sổ Chrome thường của bạn hay hồ sơ trình duyệt riêng của dòng. Chủ máy bấm <b>Mở trang đăng nhập trên máy</b>, đăng nhập (kể cả captcha), rồi bấm <b>Tôi đã đăng nhập</b> — lượt chạy chạy tiếp. Bấm ở Portal hay ở Cowork đều được, bên kia cập nhật theo.</li>
   <li><b>Tóm tắt kết quả</b>: lượt chạy xong có bảng số tất định và câu tóm tắt (chỉ khi đã kiểm khớp số).</li>
+  <li><b>Xong một phần</b> (màu cam): lượt chạy làm xong nhưng có dòng không làm được (ví dụ một link chết). Các dòng khác vẫn có kết quả; từng dòng lỗi có lý do. Không phải lỗi cả lượt và không nằm trong tab <b>Đang chờ</b>.</li>
 </ul>
 
 <h3>5. Kiểm tra kết quả và tệp đính kèm</h3>
@@ -952,6 +953,18 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <p>Bấm <b>Thu hồi</b>, ghi lý do (ví dụ "Máy bị mất / đổi máy mới") rồi bấm <b>Thu hồi máy</b>. Máy bị cắt khỏi nền tảng và <b>mọi việc đang chờ của máy bị huỷ</b>. Không mở lại được: muốn dùng lại thì liên kết như một máy mới.</p>
 <h3>Huỷ liên kết từ app Cowork</h3>
 <p>Bấm <b>Huỷ liên kết</b> trong app Cowork trên máy cũng <b>thu hồi máy trên nền tảng</b> (giống nút Thu hồi ở trang này), dừng kết nối và xoá việc đang dở trên máy. Nếu nền tảng báo lỗi, app không đổi gì và hiện lỗi — thử lại khi có mạng.</p>
+<h3 id="cowork-site-grants">Cowork · Thu hồi quyền đọc trang web</h3>
+<p>Trong thẻ <b>Máy này</b> của app Cowork, mục <b>Trang web Cowork được phép đọc</b> liệt kê các trang anh chị đã cho phép Cowork đọc (ví dụ <i>www.facebook.com</i>) kèm ngày cho phép. Bấm <b>Thu hồi</b> rồi xác nhận <b>Thu hồi</b> để bỏ quyền đọc trang đó — lần sau một việc cần trang này, Cowork sẽ hỏi lại trước khi mở. Bấm <b>Huỷ</b> nếu đổi ý. Chưa cho phép trang nào thì mục báo <i>“Chưa cho phép trang nào. Khi một việc cần đọc trang web, Cowork sẽ hỏi anh chị.”</i></p>
+<h3 id="cowork-chat-sheet">Cowork · Thả file bảng tính vào khung chat</h3>
+<p>Trong khung chat của app Cowork, anh chị có thể thả (hoặc đính kèm) một file Excel có cột link và nói việc cần làm, ví dụ <i>“cập nhật số lượt tương tác cho các link trong file”</i>. Không cần chọn chế độ trước — Cowork tự hiểu việc từ câu nói và file.</p>
+<ol>
+  <li><b>Thả file → xem trước.</b> Thẻ xem trước cho biết tên file, trang tính, số dòng và vài dòng đầu; dưới mỗi tiêu đề cột có chữ gợi ý (<i>Đường link</i>, <i>Số</i>, <i>Ngày</i>, <i>Chữ</i>, <i>Trống</i>); cột link được tô đậm. Số liệu từng cột nằm trong <b>Chi tiết</b>.</li>
+  <li><b>Bản kế hoạch việc.</b> Mỗi bước một dòng kèm nhãn: <b>Em tự làm</b> · <b>Anh chị dạy em 1 lần</b> · <b>Cần anh chị cho phép</b> (kèm trang cần đọc). Chân thẻ nói rõ còn thiếu gì, ví dụ <i>Còn 1 việc trước khi chạy: cho phép đọc …</i>. Nút <b>Chạy</b> mờ cho tới khi đủ điều kiện.</li>
+  <li><b>Cho phép đọc trang.</b> Thẻ <b>Cần anh chị cho phép</b> nói Cowork sẽ đọc trang nào, vì sao, và <i>“Em chỉ đọc, không bấm thích, bình luận hay đăng gì.”</i> Bấm <b>Xem và cho phép</b> — cửa sổ cho phép của app Cowork mở ra, quyết định nằm ở cửa sổ đó. Cho phép xong, thẻ hiện <b>Đã cho phép</b> và bước tương ứng trong kế hoạch được đánh dấu; lần sau không hỏi lại trang đó.</li>
+  <li><b>Chạy.</b> Bấm <b>Chạy</b> (bấm hai lần cũng chỉ chạy một lượt). Ở <b>Lượt chạy</b>, dòng tiến độ nói <i>Đang xử lý dòng x/N · còn khoảng … phút</i>, kèm thanh tiến độ; anh chị cứ làm việc khác.</li>
+  <li><b>Tải bản sao.</b> Thẻ kết quả nói <i>N/N dòng đã cập nhật</i> (hoặc <i>… · M dòng không đọc được</i>), bảng <b>Cũ → Mới</b> từng ô (dấu <b>~</b> là số làm tròn, <i>giữ nguyên</i> là ô không đổi, cột <b>Ghi chú</b> nói lý do), và nút <b>Tải bản đã cập nhật</b>. File gốc của anh chị không bị sửa — mỗi lượt là một bản sao mới.</li>
+</ol>
+<p>Nếu có dòng không làm được, thẻ <b>cách xử lý</b> nói lý do bằng lời và đưa nút: <b>Thử lại các dòng lỗi</b>, <b>Dạy lại bước này</b>, <b>Đăng nhập rồi thử lại</b> (mở <b>Lượt chạy</b>, nơi mỗi dòng cần đăng nhập có ô riêng) hoặc <b>Để sau</b> (ẩn thẻ). Mã kỹ thuật (mã lượt chạy, mã yêu cầu) chỉ có trong <b>Chi tiết</b>.</p>
 <div class="callout role"><b>Quyền.</b> Ai đã đăng nhập cũng liên kết được máy của chính mình (<code>devices.link</code>) — đây là tự phục vụ, không phải việc của IT. Xem máy của cả đơn vị cần quyền <code>devices.manage</code>.</div></section></div><div class="group" id="grp-build"><div class="group-band">Xây dựng đội nhóm AI</div><section id="teams" class="feature"><h2>Đội nhóm AI (Teams) — danh sách & quản lý</h2>
 
 <p class="meta">Vị trí: <b>Đội nhóm AI</b> · Đường dẫn <code>/teams</code> · Vai trò: <b>Người xây dựng (builder)</b></p>

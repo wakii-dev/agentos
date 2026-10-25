@@ -286,7 +286,8 @@ async def signal_reconciler_loop() -> None:
                     logger.warning("signal reconciler run lookup failed for %s: %s",
                                    run_id, exc)
                     continue
-                if run and run.get("status") in ("succeeded", "failed", "cancelled"):
+                if run and run.get("status") in ("succeeded", "partially_failed", "failed",
+                                                   "cancelled"):
                     _app_mod._store.mark_signal_delivered(approval_id)
                     logger.info(
                         "signal reconciler cleared pending signal for already-"

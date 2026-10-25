@@ -46,7 +46,11 @@ export interface CoworkChat {
   /** Latest status per run — one live card per run, not one per frame. */
   readonly runs: Readonly<Record<string, RunStatusCard>>;
   readonly busy: boolean;
+  /** The open conversation — what a chat attachment is uploaded into (H8). */
+  conversationId(): string;
   ask(text: string): void;
+  /** Sends one uploaded attachment (with the optional typed words) as one turn. */
+  attach(attachment: { readonly attachmentId: string; readonly filename: string }, text?: string): void;
   pickChip(chipId: string, title: string): void;
   submitForm(card: FormCard, values: FormValues): void;
   confirm(card: ConfirmCard, decision: "approve" | "cancel"): void;
@@ -70,6 +74,10 @@ export function describeMessage(message: ChatMessage, title?: string): string {
       return "Đã gửi thông tin.";
     case "confirm":
       return message.decision === "approve" ? "Xác nhận." : "Thôi.";
+    case "attachment": {
+      const file = `Tệp đính kèm: ${title ?? "bảng tính"}`;
+      return message.text ? `${message.text}\n${file}` : file;
+    }
   }
 }
 
@@ -165,9 +173,18 @@ export function useCoworkChat(
       turns,
       runs,
       busy,
+      conversationId: () => conversation.current,
       ask(text) {
         const trimmed = text.trim();
         if (trimmed) void send({ kind: "text", text: trimmed });
+      },
+      attach(attachment, text) {
+        const trimmed = text?.trim();
+        void send(
+          { kind: "attachment", attachment_id: attachment.attachmentId, ...(trimmed ? { text: trimmed } : {}) },
+          undefined,
+          attachment.filename,
+        );
       },
       pickChip(chipId, title) {
         // The contract needs `of_turn`; inventing one would resolve the chip

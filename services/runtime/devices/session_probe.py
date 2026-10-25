@@ -167,6 +167,24 @@ def _site(store: Any, connection: Any, *, tenant_id: str, recording_id: str) -> 
     return (_origin(url) or "", url or "") if url else ("", "")
 
 
+#: A recording whose replayed steps are only these, with ≥ 1 ``capture_page``, is
+#: "capture-only" (H1 — the extension's ``isCaptureOnly``): its replay never stops at a
+#: sign-in page, so a login probe must not block it.
+CAPTURE_ONLY_ACTIONS = frozenset({"navigate", "wait", "capture_page"})
+
+
+def _capture_only(store: Any, connection: Any, *, tenant_id: str, recording_id: str) -> bool:
+    row = store._fetchone(  # noqa: SLF001
+        connection, "SELECT recorded_steps FROM skill_recordings WHERE id = ? AND tenant_id = ?",
+        (recording_id, tenant_id))
+    steps = [s for s in _json(dict(row)["recorded_steps"], []) if isinstance(s, dict)] \
+        if row is not None else []
+    marker = next((i for i, s in enumerate(steps) if s.get("action") == "__login_phase_end"),
+                  -1)
+    actions = [str(s.get("action") or "") for s in steps[marker + 1:]]
+    return "capture_page" in actions and set(actions) <= CAPTURE_ONLY_ACTIONS
+
+
 def _map_rows(store: Any, connection: Any, *, tenant_id: str, workflow_id: str,
               step_id: str) -> list[tuple[str, str | None, dict]]:
     """``[(row_key, label, profile)]`` of a map step's active param set."""
@@ -212,6 +230,9 @@ def targets_for_workflow(store: Any, connection: Any, *, tenant_id: str, workflo
         if body.get("activity") != "edge_dispatch" or inputs.get("kind") != "replay_web":
             continue
         recording_id = inputs.get("recording_id")
+        if isinstance(recording_id, str) and _capture_only(
+                store, connection, tenant_id=tenant_id, recording_id=recording_id):
+            continue  # no sign-in to check: the server verifies the captured page (H1)
         origin, url = (_site(store, connection, tenant_id=tenant_id, recording_id=recording_id)
                        if isinstance(recording_id, str) else ("", ""))
         if not origin:

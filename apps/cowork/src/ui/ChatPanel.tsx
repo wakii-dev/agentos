@@ -13,6 +13,8 @@ import type { KbCitation } from "@/lib/kbTypes";
 
 import type { ChatCard, CitationCard } from "../cards";
 import { CardView, RunStatusView } from "./CardView";
+import { CHAT_DROP_ZONE } from "../ipcChatAttach";
+import { type ChatAttachState, ChatAttachControls, ChatDropHint, useChatAttach } from "./ChatAttach";
 import type { CoworkChat } from "./useCoworkChat";
 
 /** A Cowork `citation` card in the shape the portal's CitationList renders. */
@@ -23,10 +25,22 @@ function toKbCitation(card: CitationCard): KbCitation {
   };
 }
 
-function Composer({ chat }: { chat: CoworkChat }) {
+function Composer({ chat, attach }: { chat: CoworkChat; attach: ChatAttachState }) {
   const [text, setText] = useState("");
+  const uploading = attach.pending?.phase === "uploading";
+  const ready = attach.pending?.phase === "ready";
   const submit = () => {
-    if (!text.trim() || chat.busy) return;
+    if (chat.busy || uploading) return;
+    if (ready) {
+      // One attachment per message; the typed words travel with it.
+      const attachment = attach.take();
+      if (attachment) {
+        chat.attach(attachment, text);
+        setText("");
+      }
+      return;
+    }
+    if (!text.trim()) return;
     chat.ask(text);
     setText("");
   };
@@ -39,9 +53,10 @@ function Composer({ chat }: { chat: CoworkChat }) {
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
         placeholder="Ví dụ: 1 năm nghỉ phép bao nhiêu ngày? · log giúp nghỉ phép thứ 3 tuần sau"
         className="mt-1.5 w-full resize-y rounded-xl border border-line bg-card-2 px-3 py-2 text-sm leading-6 text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent" />
+      <ChatAttachControls attach={attach} disabled={chat.busy} />
       <div className="mt-2 flex items-center justify-between gap-3">
         <p className="text-xs text-muted">Enter để gửi · Shift+Enter xuống dòng</p>
-        <Button type="submit" data-testid="chat-send" disabled={chat.busy || !text.trim()}>
+        <Button type="submit" data-testid="chat-send" disabled={chat.busy || uploading || (!text.trim() && !ready)}>
           <Send className="h-4 w-4" aria-hidden="true" />Gửi
         </Button>
       </div>
@@ -61,8 +76,12 @@ export function ChatPanel({ chat, onReview, onOpenRun }: {
   }, [chat.turns, chat.runs]);
 
   const runs = Object.values(chat.runs);
+  // H8: the chat column is a drop target (the host routes a drop by its point).
+  const attach = useChatAttach(chat.conversationId);
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+    <section data-drop-zone={CHAT_DROP_ZONE} data-testid="chat-column"
+      className={`flex min-h-0 min-w-0 flex-1 flex-col gap-4 rounded-2xl transition ${attach.dragOver ? "ring-2 ring-accent" : ""}`}>
+      <ChatDropHint attach={attach} />
       <div ref={scroller} data-testid="feed" aria-live="polite"
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
         {chat.turns.length === 0 && <TimGreeting onPick={(q) => chat.ask(q)} disabled={chat.busy} />}
@@ -89,14 +108,15 @@ export function ChatPanel({ chat, onReview, onOpenRun }: {
                 </div>
               )}
               {others.map((card, i) => (
-                <CardView key={`${turn.id}-${i}`} card={card} chat={chat} onReview={onReview} />
+                <CardView key={`${turn.id}-${i}`} card={card} chat={chat} onReview={onReview}
+                  onOpenRun={onOpenRun} />
               ))}
             </div>
           );
         })}
         {runs.map((run) => <RunStatusView key={run.run_id} card={run} onOpen={onOpenRun} />)}
       </div>
-      <Composer chat={chat} />
+      <Composer chat={chat} attach={attach} />
     </section>
   );
 }

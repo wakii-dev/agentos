@@ -370,12 +370,63 @@
               "filename": { "type": "string" },
               "template": {
                 "type": "object",
-                "description": "xlsx download: fill a sheet of an input workbook copy instead of a new workbook (spec excel-multi-sheet-selection R-9).",
-                "required": ["input", "sheet"],
+                "description": "xlsx download written into a COPY of an input workbook. `mode` = `fill` (default; spec excel-multi-sheet-selection R-9: replace the data block of `sheet`) or `update_by_key` (spec cowork-sheet-row-enrich H7: update the cells of the rows named by `key` — `report_delivery/template_update.update_cells_by_key`; `sheet` optional, the first sheet otherwise). `key`/`set` are required for `update_by_key` and refused for `fill`.",
+                "required": ["input"],
                 "properties": {
                   "input": { "type": "string", "minLength": 1 },
+                  "mode": { "type": "string", "enum": ["fill", "update_by_key"], "default": "fill" },
                   "sheet": { "type": "string", "minLength": 1 },
-                  "sheet_pattern": { "type": "string", "minLength": 1 }
+                  "sheet_pattern": { "type": "string", "minLength": 1 },
+                  "key": {
+                    "type": "object",
+                    "description": "Which row a frame record updates: `from` = the frame column holding the row key `r<excel_row>` (H4 `__row_key`); `kind` is `sheet_row` only.",
+                    "required": ["from", "kind"],
+                    "properties": {
+                      "header": { "type": ["string", "null"] },
+                      "from": { "type": "string", "minLength": 1 },
+                      "kind": { "type": "string", "const": "sheet_row" }
+                    },
+                    "additionalProperties": false
+                  },
+                  "set": {
+                    "type": "array", "minItems": 1,
+                    "description": "Cells to write per row: column `header` ← frame field `from`; `approx_from`/`reason_from` name the field's `__approx`/`__reason` columns; `label` = the human label in the diff (defaults to `header`).",
+                    "items": {
+                      "type": "object",
+                      "required": ["header", "from"],
+                      "properties": {
+                        "header": { "type": "string", "minLength": 1 },
+                        "from": { "type": "string", "minLength": 1 },
+                        "approx_from": { "type": "string", "minLength": 1 },
+                        "reason_from": { "type": "string", "minLength": 1 },
+                        "label": { "type": "string", "minLength": 1 }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "stamp": {
+                    "type": "object",
+                    "description": "Time column stamped when ≥1 number of the row was written.",
+                    "required": ["header"],
+                    "properties": { "header": { "type": "string", "minLength": 1 } },
+                    "additionalProperties": false
+                  },
+                  "note": {
+                    "type": "object",
+                    "description": "Vietnamese ✅/⚠/❌ note column; `create` adds it after the last header when absent.",
+                    "required": ["header"],
+                    "properties": {
+                      "header": { "type": "string", "minLength": 1 },
+                      "create": { "type": "boolean", "default": false }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "if": { "properties": { "mode": { "const": "update_by_key" } }, "required": ["mode"] },
+                "then": { "required": ["input", "key", "set"] },
+                "else": {
+                  "required": ["input", "sheet"],
+                  "not": { "anyOf": [{ "required": ["key"] }, { "required": ["set"] }, { "required": ["stamp"] }, { "required": ["note"] }] }
                 },
                 "additionalProperties": false
               }
@@ -434,6 +485,7 @@
         "expected": { "type": "array", "items": { "type": "string" }, "description": "`upload` source: expected column names — an FE/validation hint (not yet enforced by the runtime)." },
         "sheet": { "type": "string", "minLength": 1, "description": "Workbook download/upload: exact sheet to read (spec excel-multi-sheet-selection R-6)." },
         "sheet_pattern": { "type": "string", "minLength": 1, "description": "Workbook download/upload: confirmed period pattern for a renamed sheet ('*' = one digit run, R-7)." },
+        "page_reader": { "type": "string", "pattern": "^[a-z0-9-]{2,64}$", "description": "Device download of a captured page (`.html`): the page-reader profile id (`services/runtime/page_readers/profiles/<id>.json`) that turns the page into the H4 1-row frame (spec cowork-sheet-row-enrich H3/H4)." },
         "dynamic_params": { "type": "object", "additionalProperties": { "type": "string" }, "description": "`recording` source: replay placeholder values for {{runtime.<key>}} bindings." },
         "session_phase_end": { "type": "integer", "minimum": 0, "description": "`recording` source: index splitting the captured login phase from the fetch phase." },
         "server": { "$ref": "#/$defs/mcpServerKey", "description": "`mcp` source: the registered MCP server key (a READ tool; spec mcp-enablement R-1, OQ-6 = L0)." },

@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- SYNTHETIC fixture: a feed carrying THREE recommended posts (901/902/903, each with
+     its own renderer + decoy numbers) BEFORE the target post 444. A reader that takes
+     the first renderer on the page returns a decoy. Target = reactions 37485 /
+     comments 391 / shares "1,3K" (only the rounded count is on the page). -->
+<html><head>
+<meta property="og:url" content="https://www.facebook.com/pagename/posts/444"/>
+</head><body>
+<script type="application/json">
+{"require": {"feed": {"edges": [
+  {"post_id": "901", "comet_sections": {"content": {"story": {
+     "comet_ufi_summary_and_actions_renderer": {"feedback": {
+        "reaction_count": {"count": 11}, "share_count": {"count": 1},
+        "comment_rendering_instance": {"comments": {"total_count": 1}}}}}}}},
+  {"post_id": "902", "comet_sections": {"content": {"story": {
+     "comet_ufi_summary_and_actions_renderer": {"feedback": {
+        "reaction_count": {"count": 22}, "share_count": {"count": 2},
+        "comment_rendering_instance": {"comments": {"total_count": 2}}}}}}}},
+  {"post_id": "903", "comet_sections": {"content": {"story": {
+     "comet_ufi_summary_and_actions_renderer": {"feedback": {
+        "reaction_count": {"count": 33}, "share_count": {"count": 3},
+        "comment_rendering_instance": {"comments": {"total_count": 3}}}}}}}},
+  {"post_id": "444", "comet_sections": {"content": {"story": {
+     "comet_ufi_summary_and_actions_renderer": {"feedback": {
+        "reaction_count": {"count": 37485}, "share_count_reduced": "1,3K",
+        "comment_rendering_instance": {"comments": {"total_count": 391}}}}}}}}
+]}}}
+</script>
+</body></html>

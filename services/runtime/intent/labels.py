@@ -12,6 +12,9 @@ request time. This module defines the OPEN grammar that replaces it:
     status:<id>         → kind status        (latest runs of ONE workflow; read-only)
     teach | brain       → kind teach / brain
     status              → kind status        (latest runs of the caller's workflows)
+    sheet_read:<proposal> → kind sheet_page_read (read a web page per row of an
+                          attached sheet; offered ONLY by the turn's context —
+                          ``intent/sheet_page_read.py`` — never by the corpus)
     smalltalk | out_of_scope → kind kb_answer (END-TURN labels, canned reply)
 
 ``clarify`` is a KIND, never a label: nothing in the corpus is an example of
@@ -29,7 +32,7 @@ import re
 #: tuple is a programming error and fails loud in :mod:`.dispatch`.
 KINDS: tuple[str, ...] = (
     "kb_answer", "run_workflow", "run_skill", "action", "teach", "brain",
-    "status", "clarify",
+    "status", "clarify", "sheet_page_read",
 )
 
 #: Labels that carry no reference (no ``prefix:ref`` split).
@@ -53,12 +56,16 @@ _PREFIX_KIND: dict[str, str] = {
     # READ of the caller's own runs, never an effect — so it is its own kind and
     # ``is_effectful_prefix`` deliberately does not list it.
     "status": "status",
+    # spec cowork-sheet-row-enrich: a run over the rows of an attached sheet. The ref is
+    # the platform's proposal id, so the label names exactly the previewed work.
+    "sheet_read": "sheet_page_read",
 }
 
 #: ``prefix:ref`` where ref is an id/scope/tool name. Deliberately strict: the
 #: label is a KEY (it reaches SQL as a bound parameter and a metric label), so it
 #: stays ASCII lowercase-ish and bounded (rules.md §13.1 identifiers).
-_LABEL_RE = re.compile(r"^(kb|workflow|skill|action|status):[A-Za-z0-9][A-Za-z0-9._:+-]{0,118}$")
+_LABEL_RE = re.compile(
+    r"^(kb|workflow|skill|action|status|sheet_read):[A-Za-z0-9][A-Za-z0-9._:+-]{0,118}$")
 
 #: The fallback label when nothing reaches ``tau_route`` — the SAFE path: hand the
 #: turn to the KB cascade, whose evidence gate + verifier can still refuse it.
@@ -111,7 +118,7 @@ def is_effectful_prefix(label: str) -> bool:
     Used by the T0/T1 mood rule (a question about a procedure is not a request to
     run it) and by the gate's default. ``kb:``/``teach``/``brain`` only ever read.
     """
-    return label.startswith(("workflow:", "skill:", "action:"))
+    return label.startswith(("workflow:", "skill:", "action:", "sheet_read:"))
 
 
 __all__ = [

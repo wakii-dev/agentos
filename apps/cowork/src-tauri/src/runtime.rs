@@ -97,6 +97,8 @@ pub struct DeviceRuntime {
     approvals: crate::write_gate::ApprovalGate,
     /// Isolated Chrome profiles (spec teach-recorded-workflow-e2e R-20).
     profile_host: crate::profiles::ProfileHost,
+    /// Per-origin spacing of paced replays (spec cowork-sheet-row-enrich R-6).
+    pacer: crate::jobs::pace::Pacer,
 }
 
 impl DeviceRuntime {
@@ -115,6 +117,7 @@ impl DeviceRuntime {
             record_progress: std::sync::Arc::default(),
             approvals: crate::write_gate::ApprovalGate::default(),
             profile_host: crate::profiles::ProfileHost::default(),
+            pacer: crate::jobs::pace::Pacer::default(),
         }
     }
 
@@ -455,6 +458,9 @@ pub async fn execute(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob) 
 }
 
 async fn execute_inner(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob) -> JobReport {
+    // R-6: a paced replay waits its turn for its origin BEFORE it is decided,
+    // so the pack it is decided against is the one in force when it runs.
+    runtime.pacer.wait_for_turn(job).await;
     let request = crate::job_kinds::job_request(job);
     let (decision, policy_version) = runtime.decide(&request);
     let hash = policy_version.map(|v| enforcer::decision_hash(&request, v));
@@ -1325,6 +1331,71 @@ mod tests {
         );
         assert!(report.job.result_ref.is_none());
         assert!(store.await.unwrap().is_none(), "nothing may be uploaded");
+    }
+
+    #[tokio::test]
+    async fn a_paced_replay_waits_for_its_origin_and_asks_for_its_own_window() {
+        // Spec cowork-sheet-row-enrich R-6. RED when `execute_inner` stops
+        // calling `wait_for_turn` (the second row hits the site at once) or
+        // when `tab` stops reaching the extension.
+        let runtime = allowing_runtime();
+        let bridge = runtime.bridge();
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<serde_json::Value>(4);
+        bridge.attach(tx);
+        let seen = std::sync::Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+        let heard = seen.clone();
+        tokio::spawn(async move {
+            while let Some(request) = rx.recv().await {
+                heard.lock().unwrap().push(request.clone());
+                bridge.deliver(crate::native::ExtensionFrame {
+                    id: request["id"].as_str().unwrap().to_string(),
+                    kind: "replay.done".into(),
+                    body: serde_json::json!({ "status": "success", "steps_run": 1, "steps_skipped": 0 })
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                });
+            }
+        });
+        let core =
+            CoreClient::new(crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap())
+                .unwrap();
+        let job: EdgeJob = serde_json::from_value(serde_json::json!({
+            "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "doc_trang__device",
+            "kind": "replay_web", "profile": { "mode": "default" },
+            "payload": {
+                "level": 1, "origin": "https://portal.test", "tab": "dedicated",
+                "pace": { "min_interval_ms": 300, "jitter_ms": 0 },
+                "steps": [{ "seq": 0, "action": "navigate", "url": "https://portal.test/p/1" }],
+            },
+            "status": "queued", "timeout_at": "2026-12-31T00:00:00Z",
+        }))
+        .unwrap();
+        let begin = std::time::Instant::now();
+        let first = execute(&runtime, &core, &job).await;
+        assert_eq!(
+            first.job.status,
+            EdgeJobStatus::Succeeded,
+            "{:?}",
+            first.job.error
+        );
+        assert!(
+            begin.elapsed() < std::time::Duration::from_millis(300),
+            "the first row is not held"
+        );
+        let second = execute(&runtime, &core, &job).await;
+        assert_eq!(second.job.status, EdgeJobStatus::Succeeded);
+        assert!(
+            begin.elapsed() >= std::time::Duration::from_millis(300),
+            "the second row is held"
+        );
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[0]["tab"], "dedicated");
+        assert!(
+            seen[0].get("pace").is_none(),
+            "the spacing stays in the host"
+        );
     }
 
     #[tokio::test]

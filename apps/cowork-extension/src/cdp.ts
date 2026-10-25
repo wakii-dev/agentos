@@ -202,6 +202,66 @@ export async function activeTabId(): Promise<number> {
 export const BLANK_URL = "about:blank";
 
 /**
+ * `replay.start {tab: "dedicated"}` (spec cowork-sheet-row-enrich R-6): the job
+ * runs in a window of its OWN, opened behind the person's work (`focused:
+ * false`), so a 200-row run never takes over the tab they are using. The
+ * debugger is attached to that window's one tab by id; the returned session's
+ * `detach` also closes the window, so every way a job ends — success, failure,
+ * cancel, a paused session expiring, Chrome cutting the session — closes it
+ * through the one release path that already detaches the debugger.
+ *
+ * `chrome.windows` needs no manifest permission (only a tab's url/title would,
+ * and neither is read here).
+ */
+export async function attachJobWindow(): Promise<CdpSession> {
+  const created = await chrome.windows.create({ url: BLANK_URL, focused: false, type: "normal" });
+  const windowId = created?.id;
+  const tabId = created?.tabs?.[0]?.id;
+  if (typeof windowId !== "number") {
+    throw new CdpError("window_create_failed");
+  }
+  if (typeof tabId !== "number") {
+    await closeJobWindow(windowId);
+    throw new CdpError("window_create_failed", "no tab");
+  }
+  try {
+    return closingWindowOnDetach(await attachTab(tabId), windowId);
+  } catch (error) {
+    await closeJobWindow(windowId);
+    throw error;
+  }
+}
+
+/** A session whose `detach` also closes the job's own window, once. */
+function closingWindowOnDetach(session: CdpSession, windowId: number): CdpSession {
+  let open = true;
+  return {
+    tabId: session.tabId,
+    send: (method, params) => session.send(method, params),
+    on: (listener) => session.on(listener),
+    async detach() {
+      try {
+        await session.detach();
+      } finally {
+        if (open) {
+          open = false;
+          await closeJobWindow(windowId);
+        }
+      }
+    },
+  };
+}
+
+async function closeJobWindow(windowId: number): Promise<void> {
+  try {
+    await chrome.windows.remove(windowId);
+  } catch (error) {
+    // The person may have closed it already — the job is over either way.
+    console.warn(`[cowork] job window ${windowId} was already closed`, error);
+  }
+}
+
+/**
  * Opens the tab a recording happens in, in front of the person.
  *
  * Always a NEW tab (spec cowork-recording-reliability R-1): "the tab in focus"

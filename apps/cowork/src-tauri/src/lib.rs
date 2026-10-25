@@ -53,8 +53,10 @@ pub mod http;
 mod http_problem;
 pub mod ipc;
 pub mod ipc_auth;
+pub mod ipc_chat_attach;
 pub mod ipc_device;
 pub mod ipc_links;
+pub mod ipc_site_grant;
 pub mod ipc_teach;
 pub mod ipc_teach_live;
 pub mod ipc_write_confirm;
@@ -77,6 +79,7 @@ pub mod teach_schedule;
 pub mod test_replay;
 pub mod transport;
 pub mod updater;
+pub mod web_scope;
 pub mod write_confirm;
 pub mod write_confirm_run;
 pub mod write_gate;
@@ -461,6 +464,7 @@ pub fn run() {
             ipc_teach::teach_start,
             ipc_teach::teach_attach,
             ipc_teach::teach_attach_sample,
+            ipc_chat_attach::chat_attach,
             ipc_teach::teach_delete_sample,
             ipc_teach::teach_send,
             ipc_teach::teach_undo,
@@ -491,6 +495,10 @@ pub fn run() {
             ipc_write_confirm::write_confirms_list,
             ipc_write_confirm::write_confirm_review,
             ipc_write_confirm::write_confirm_decide_native,
+            ipc_site_grant::site_grant_review,
+            ipc_site_grant::site_grant_decide_native,
+            ipc_site_grant::site_grants_list,
+            ipc_site_grant::site_grant_revoke,
             ipc::update_status,
             ipc::update_install,
             ipc::update_relaunch,

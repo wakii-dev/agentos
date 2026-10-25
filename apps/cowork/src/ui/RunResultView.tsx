@@ -5,12 +5,19 @@
  * Numbers first and always: they are computed by code. The narrative is shown
  * only when the server verified it; a held one is said to be held, never shown.
  * Every string reaches the DOM as text (cards.ts invariant 2).
+ *
+ * TaskResult (cowork-sheet-row-enrich R-8/R-9): a run that updated a COPY of the
+ * person's file also carries `summary` (rows ok / partly / failed) and `diff`
+ * (cell `cũ → mới`); the copy itself is the artifact, offered as "Tải bản đã
+ * cập nhật".
  */
+import { useCallback, useState } from "react";
 import { FileSpreadsheet } from "lucide-react";
 
-import { Badge, Card } from "@/components/ui";
+import { Badge, Card, ErrorNote } from "@/components/ui";
 
-import type { RunResultCard } from "../cards";
+import type { RunResultCard, RunResultDiffRow } from "../cards";
+import { artifactDownloadUrl, isDesktopHost } from "../ipc";
 
 /** Generic count names the summary uses (no domain words) → Vietnamese. */
 const COUNT_LABEL: Readonly<Record<string, string>> = {
@@ -27,6 +34,65 @@ export function countLabel(key: string): string {
 
 const NUMBER = new Intl.NumberFormat("vi-VN");
 
+/** `3/3 dòng đã cập nhật` · `2/3 dòng đã cập nhật · 1 dòng không đọc được` (R-9). */
+export function summaryLine(s: NonNullable<RunResultCard["summary"]>): string {
+  const parts = [`${NUMBER.format(s.ok)}/${NUMBER.format(s.total)} dòng đã cập nhật`];
+  if (s.partial > 0) parts.push(`${NUMBER.format(s.partial)} dòng chỉ cập nhật được một phần`);
+  if (s.failed > 0) parts.push(`${NUMBER.format(s.failed)} dòng không đọc được (xem lý do bên dưới)`);
+  return parts.join(" · ");
+}
+
+function cell(value: number | string | null, approx = false): string {
+  if (value === null) return "—";
+  const text = typeof value === "number" ? NUMBER.format(value) : value;
+  return approx ? `~${text}` : text;
+}
+
+/** First rows shown before "Xem tất cả" — a 200-row run must not bury the download. */
+const DIFF_PREVIEW_ROWS = 5;
+
+/** `Dòng · Cột · Cũ → Mới · Ghi chú` — what changed in the copy, cell by cell. */
+function RunResultDiff({ rows }: { rows: readonly RunResultDiffRow[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, DIFF_PREVIEW_ROWS);
+  return (
+    <div className="flex flex-col gap-1" data-testid="run-result-diff">
+      <table className="w-full border-collapse text-left text-xs">
+        <caption className="sr-only">Các ô đã thay đổi trong bản sao</caption>
+        <thead>
+          <tr className="border-b border-line text-muted">
+            <th scope="col" className="py-1 pr-2 font-medium">Dòng</th>
+            <th scope="col" className="py-1 pr-2 font-medium">Cột</th>
+            <th scope="col" className="py-1 pr-2 font-medium">Cũ → Mới</th>
+            <th scope="col" className="py-1 font-medium">Ghi chú</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((row) => (
+            <tr key={`${row.row_key}:${row.field}`} data-row-key={row.row_key} data-field={row.field}
+              className="border-b border-line-soft align-top text-ink">
+              <td className="py-1 pr-2">{row.label}</td>
+              <td className="py-1 pr-2">{row.field}</td>
+              <td className="py-1 pr-2 whitespace-nowrap">
+                {row.new === null
+                  ? <span className="text-muted">{cell(row.old)} (giữ nguyên)</span>
+                  : <>{cell(row.old)} → <span className="font-semibold">{cell(row.new, row.approx)}</span></>}
+              </td>
+              <td className="py-1 text-muted">{row.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length > DIFF_PREVIEW_ROWS && (
+        <button type="button" data-testid="run-result-diff-toggle" onClick={() => setAll((v) => !v)}
+          className="self-start rounded text-xs text-accent underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          {all ? "Thu gọn" : `Xem tất cả ${NUMBER.format(rows.length)} thay đổi`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function RunResultView({
   card,
   onDownload,
@@ -36,14 +102,22 @@ export function RunResultView({
   onDownload?: (artifactId: number) => void;
 }) {
   const counts = Object.entries(card.numbers.counts);
+  // A run that wrote an updated copy of the person's file (summary/diff present):
+  // its artifact is "the updated file", so the action says exactly that.
+  const updatedCopy = card.summary !== undefined || card.diff !== undefined;
+  const summary = card.summary ? summaryLine(card.summary) : null;
+  const tone = card.summary && card.summary.failed > 0
+    ? "bg-status-warn-bg text-status-warn"
+    : "bg-status-ok-bg text-status-ok";
   return (
     <Card className="p-4">
       <div data-testid="card-run_result" data-card="run_result" data-run-id={card.run_id}
         data-narrative={card.narrative_status} className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge className="bg-status-ok-bg text-status-ok">Kết quả ca làm</Badge>
+          <Badge className={tone}>Kết quả ca làm</Badge>
           <span className="text-xs text-muted">{card.run_id}</span>
         </div>
+        {summary && <p className="text-sm font-semibold text-ink" data-testid="run-result-summary">{summary}</p>}
         {counts.length > 0 && (
           <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm" data-testid="run-result-counts">
             {counts.map(([key, value]) => (
@@ -63,6 +137,7 @@ export function RunResultView({
             ))}
           </ul>
         )}
+        {card.diff && card.diff.length > 0 && <RunResultDiff rows={card.diff} />}
         {card.narrative_status === "verified" && card.narrative && (
           <p className="text-sm text-ink" data-testid="run-result-narrative">{card.narrative}</p>
         )}
@@ -83,7 +158,7 @@ export function RunResultView({
                     onClick={() => onDownload(file.artifact_id)}
                     className="rounded text-accent underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    Tải {file.name}
+                    {updatedCopy ? `Tải bản đã cập nhật · ${file.name}` : `Tải ${file.name}`}
                   </button>
                 ) : (
                   file.name
@@ -94,5 +169,25 @@ export function RunResultView({
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * The result card wherever no surrounding panel owns a download (the chat, the
+ * live run view): on the desktop host the artifact is fetched the one existing
+ * way — `artifact_download_url`, the host presigns and opens it (as "Dạy việc"
+ * does). The plain-web bundle has no host, so it shows the name only.
+ */
+export function DownloadableRunResult({ card }: { card: RunResultCard }) {
+  const [error, setError] = useState("");
+  const download = useCallback((artifactId: number) => {
+    setError("");
+    void artifactDownloadUrl(artifactId).catch((e: unknown) => setError(`Chưa tải được file: ${String(e)}`));
+  }, []);
+  return (
+    <div className="flex flex-col gap-2">
+      <RunResultView card={card} onDownload={isDesktopHost() ? download : undefined} />
+      {error && <ErrorNote message={error} />}
+    </div>
   );
 }

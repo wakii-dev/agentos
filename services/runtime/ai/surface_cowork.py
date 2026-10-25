@@ -76,8 +76,12 @@ def route_turn(
     conn: Any, *, principal: Any, text: str, tenant_id: str,
     turn_id: str | None = None, chosen_label: str | None = None,
     inputs: Mapping[str, Any] | None = None, allowed: Any = None,
+    context: Any = None,
 ) -> Any:
     """One Cowork turn into the Intent Gateway (S0–S5 + S7).
+
+    ``context`` is a ``gateway.TurnContext`` (an attached file) — the gateway may
+    route to the label it offers; see ``intent/sheet_page_read.py``.
 
     A thin, named door rather than letting the route call ``gateway_turn``
     directly: it pins ``surface="cowork"`` (so the guard policy, the audit row
@@ -89,7 +93,7 @@ def route_turn(
     return gateway_turn(
         conn, principal=principal, surface=SURFACE_COWORK, text=text,
         tenant_id=tenant_id, turn_id=turn_id, chosen_label=chosen_label,
-        inputs=inputs, allowed=allowed)
+        inputs=inputs, allowed=allowed, context=context)
 
 
 def guard_form_values(
@@ -249,6 +253,7 @@ def run_turn(
     label: str | None = None, values: Mapping[str, Any] | None = None,
     today: date, turn_id: str | None = None,
     open_teach: Callable[[str], str] | None = None,
+    turn_context: Any = None, on_context: Callable[[Any], TurnResult] | None = None,
 ) -> TurnResult:
     """One Cowork turn → the text and cards the stream should emit.
 
@@ -274,12 +279,17 @@ def run_turn(
     other         an effectful kind this slice cannot start from chat (a tool
                   call belongs to T-16) ⇒ a ``held`` card, never a confirm card
                   the server could not honour.
+
+    ``turn_context`` + ``on_context`` (an attachment turn, spec cowork-sheet-row-enrich):
+    the gateway may route to the label the context offered, or end with
+    ``clarify/context_empty``; both outcomes are rendered by ``on_context`` (the
+    context owns its cards), every other outcome exactly as below.
     """
     from services.runtime.ai import chat_confirm
     from services.runtime.intent.chat_kinds import READ_KINDS, reply_for_plan
     from services.runtime.intent.context import allowed_labels
     from services.runtime.intent.gateway import (
-        OUTCOME_BLOCKED, OUTCOME_CLARIFY, new_turn_id,
+        OUTCOME_BLOCKED, OUTCOME_CLARIFY, OUTCOME_PLAN, new_turn_id,
     )
     from services.runtime.intent.plan import GATE_ALLOW
 
@@ -299,7 +309,7 @@ def run_turn(
     outcome = route_turn(
         conn, principal=principal, text=text or allowed.title_of(label or ""),
         tenant_id=tenant_id, turn_id=turn, chosen_label=label,
-        inputs=dict(values or {}) or None, allowed=allowed)
+        inputs=dict(values or {}) or None, allowed=allowed, context=turn_context)
     plan = outcome.plan
 
     # The definition must come from the plan the ROUTER produced, not only from a
@@ -322,6 +332,12 @@ def run_turn(
         reason = "guard_blocked" if not plan else "policy_denied"
         return TurnResult(outcome.turn_id or turn,
                           cards=(cards.held(reason, copy),))
+
+    if on_context is not None and (
+            outcome.reason == "context_empty" or (
+                outcome.outcome == OUTCOME_PLAN and plan is not None
+                and plan.label_source == "context")):
+        return on_context(outcome)
 
     if outcome.outcome == OUTCOME_CLARIFY:
         if outcome.reason == "missing_params" and plan is not None and definition:

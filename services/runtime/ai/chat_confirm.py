@@ -53,8 +53,9 @@ TASK_TYPE = "chat_confirm"
 #: executable an hour later).
 DEFAULT_TTL_SECONDS = 900
 #: Plan kinds that start a durable run — these additionally require the
-#: ``runs.trigger`` permission at the chat surface (plan AD-9).
-RUN_KINDS: frozenset[str] = frozenset({"run_workflow", "run_skill"})
+#: ``runs.trigger`` permission at the chat surface (plan AD-9). ``sheet_page_read``
+#: (spec cowork-sheet-row-enrich) starts its run through ``ai/page_read_plan.start``.
+RUN_KINDS: frozenset[str] = frozenset({"run_workflow", "run_skill", "sheet_page_read"})
 
 
 def is_startable(kind: str, target: str = "") -> bool:
@@ -257,14 +258,20 @@ def find_replay(
             "run_id": str(row["response_data"]["run_id"]), **dict(entry)}
 
 
-def record_run(conn: Any, *, task_id: str, run_id: str) -> None:
-    """Attach the started run to its consumed confirmation (for :func:`find_replay`)."""
+def record_run(conn: Any, *, task_id: str, run_id: str,
+               workflow_id: str | None = None) -> None:
+    """Attach the started run to its consumed confirmation (for :func:`find_replay`).
+
+    ``workflow_id`` — a plan whose workflow only exists once it starts (a
+    ``sheet_page_read`` plan activates its process at confirm) records it here, so a
+    same-key replay relays the right workflow; an existing value is never replaced."""
     with conn.cursor() as cur:
         cur.execute(
             "UPDATE human_tasks SET response_data = COALESCE(response_data, '{}'::jsonb) "
-            "|| jsonb_build_object('run_id', %s::text) "
+            "|| jsonb_build_object('run_id', %s::text), "
+            "workflow_id = COALESCE(workflow_id, %s) "
             "WHERE id = %s AND task_type = %s AND status = 'completed'",
-            (str(run_id), str(task_id), TASK_TYPE))
+            (str(run_id), workflow_id or None, str(task_id), TASK_TYPE))
     conn.commit()
 
 

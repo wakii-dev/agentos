@@ -112,6 +112,16 @@ class AllowedLabels:
     def title_of(self, label: str) -> str:
         return self.titles.get(label, label)
 
+    def with_label(self, label: str, title: str) -> "AllowedLabels":
+        """This set plus ONE label the turn's own context offered (an attached file —
+        ``gateway.TurnContext``). Scoped to the turn: nothing is persisted, and the
+        label still has to pass S4/S5 like any other."""
+        if label in self.labels:
+            return self
+        return AllowedLabels(labels=(*self.labels, label),
+                             titles={**self.titles, label: title},
+                             capped=self.capped, names=self.names)
+
 
 def _rows(conn: Any, sql: str, params: dict[str, Any]) -> list[dict]:
     """Run a read. Rows are indexed by COLUMN NAME — every connection in this

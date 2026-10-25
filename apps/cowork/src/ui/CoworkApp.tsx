@@ -251,7 +251,7 @@ export function CoworkApp() {
                 )}
                 {aside === "teach" && <TeachPanel openRequest={teachOpen} />}
                 {aside === "run" && liveRunId && (
-                  <RunLivePanel runId={liveRunId} onClose={() => { setLiveRunId(null); setAside("inbox"); }} />
+                  <RunLivePanel runId={liveRunId} chat={chat} onClose={() => { setLiveRunId(null); setAside("inbox"); }} />
                 )}
               </div>
             </aside>

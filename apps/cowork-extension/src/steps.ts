@@ -15,6 +15,8 @@
  * value. No HTML, no cookies, no response bodies (SDD ch.4 §4.4). A `read_text`
  * step (spec mcp-enablement R-8) names an element and the `result_field` its
  * text is returned under at REPLAY time; the step itself carries no page text.
+ * A `capture_page` step (spec cowork-sheet-row-enrich H1) carries only the
+ * bare `filename` the page is saved under at REPLAY time — again no content.
  */
 
 /** `RECORDED_STEP_SCHEMA.properties.action.enum`, same order. */
@@ -31,6 +33,7 @@ export const RECORDED_ACTIONS = [
   "hover",
   "__login_phase_end",
   "read_text",
+  "capture_page",
 ] as const;
 
 /** `…selectors.items.properties.strategy.enum`, same order. */
@@ -70,6 +73,8 @@ export type Step = {
   description_auto?: string;
   description_user?: string;
   page_index?: number;
+  /** `capture_page`: the bare name the page is saved under (H1); default [`CAPTURE_DEFAULT_FILENAME`]. */
+  filename?: string;
   /** `read_text` only: the name the element's text is returned under (R-8). */
   result_field?: string;
   /** R-13: the recorder saw this step submit a form (AD-R13-1). */
@@ -83,6 +88,25 @@ export type Step = {
 
 /** `RECORDED_STEP_SCHEMA.properties.result_field.pattern`. */
 export const RESULT_FIELD_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+
+/** What a `capture_page` step without `filename` saves the page as (H1). */
+export const CAPTURE_DEFAULT_FILENAME = "page.html";
+
+/** `RECORDED_STEP_SCHEMA.properties.filename.maxLength` (code points, as jsonschema counts). */
+export const FILENAME_MAX_CHARS = 200;
+
+/**
+ * `RECORDED_STEP_SCHEMA.properties.filename`: 1–200 characters, no `/` or `\`,
+ * no leading dot — a bare name, so the saved file cannot be steered into a
+ * folder or hidden.
+ */
+export function isBareFilename(value: unknown): value is string {
+  if (typeof value !== "string") {
+    return false;
+  }
+  const length = Array.from(value).length;
+  return length >= 1 && length <= FILENAME_MAX_CHARS && !value.startsWith(".") && !/[/\\]/.test(value);
+}
 
 /** Marks the end of the login phase; steps up to it are the sign-in steps. */
 export const LOGIN_PHASE_END: RecordedAction = "__login_phase_end";
@@ -176,6 +200,12 @@ function parseStep(raw: unknown, index: number): Step {
   if (step.action === "navigate" && !isNavigableUrl(step.url ?? "")) {
     throw new StepError(`step_${index}_url_scheme`);
   }
+  if (source.filename !== undefined) {
+    if (!isBareFilename(source.filename)) {
+      throw new StepError(`step_${index}_filename`);
+    }
+    step.filename = source.filename;
+  }
   if (typeof source.filename_pattern === "string") {
     step.filename_pattern = source.filename_pattern;
   }
@@ -228,6 +258,29 @@ export class StepError extends Error {
 export function replayStartIndex(steps: readonly Step[]): number {
   const marker = steps.findIndex((step) => step.action === LOGIN_PHASE_END);
   return marker < 0 ? 0 : marker + 1;
+}
+
+/** What a "capture-only" recording may replay, besides at least one `capture_page`. */
+export const CAPTURE_ONLY_ACTIONS = ["navigate", "wait", "capture_page"] as const;
+
+/**
+ * `true` for a "capture-only" recording (spec cowork-sheet-row-enrich H1): the
+ * steps the replay runs (after the login marker, [`replayStartIndex`]) are all
+ * `navigate` / `wait` / `capture_page`, with at least one `capture_page`.
+ *
+ * Such a replay does NOT stop when the page looks like a sign-in page: it
+ * types, clicks and submits nothing, so there is nothing to protect by
+ * stopping, and the server checks the saved HTML itself (a login wall is a
+ * per-row reason there, H3). Every other recording keeps the login stop.
+ * Requiring a `capture_page` keeps a recording that saves nothing out of the
+ * exemption — there would be no server check to stand in for the stop.
+ */
+export function isCaptureOnly(steps: readonly Step[]): boolean {
+  const replayed = steps.slice(replayStartIndex(steps));
+  return (
+    replayed.some((step) => step.action === "capture_page") &&
+    replayed.every((step) => (CAPTURE_ONLY_ACTIONS as readonly string[]).includes(step.action))
+  );
 }
 
 /** Milliseconds a step may take, bounded. */

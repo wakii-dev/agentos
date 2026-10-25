@@ -257,6 +257,7 @@ class Phase(StrEnum):
     awaiting_login = 'awaiting_login'
     degraded = 'degraded'
     succeeded = 'succeeded'
+    partially_failed = 'partially_failed'
     failed = 'failed'
     cancelled = 'cancelled'
 
@@ -380,6 +381,29 @@ class Artifact(BaseModel):
     name: str
 
 
+class DiffItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    row_key: str
+    label: str
+    field: str
+    old: float | str | None
+    new: float | None
+    approx: bool
+    note: str
+
+
+class Summary(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: Annotated[int, Field(ge=0)]
+    partial: Annotated[int, Field(ge=0)]
+    failed: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(ge=0)]
+
+
 class ChatCard10(BaseModel):
     """
     A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
@@ -397,6 +421,195 @@ class ChatCard10(BaseModel):
     """
     narrative_status: NarrativeStatus
     artifacts: list[Artifact]
+    diff: list[DiffItem] | None = None
+    summary: Summary | None = None
+
+
+class Card10(StrEnum):
+    work_plan = 'work_plan'
+
+
+class Host(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    host: str
+    count: Annotated[int, Field(ge=0)]
+
+
+class File(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    attachment_id: str
+    filename: str
+    sheet: str | None
+    rows: Annotated[int, Field(ge=0)]
+    link_column: str | None
+    hosts: list[Host]
+
+
+class Badge(StrEnum):
+    self = 'self'
+    teach = 'teach'
+    permission = 'permission'
+
+
+class PermissionLevel(StrEnum):
+    Q0 = 'Q0'
+    Q1 = 'Q1'
+    Q2 = 'Q2'
+    Q3 = 'Q3'
+
+
+class Step(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_key: str
+    text: str
+    badge: Badge
+    permission_level: PermissionLevel
+    origin: str | None = None
+    reader: str | None = None
+
+
+class MissingItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_key: str
+    text: str
+
+
+class Readiness(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: bool
+    missing: list[MissingItem]
+
+
+class ChatCard11(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card10
+    plan_id: str
+    file: File
+    steps: Annotated[list[Step], Field(min_length=1)]
+    readiness: Readiness
+    plan_hash: str | None = None
+
+
+class Card11(StrEnum):
+    sheet_preview = 'sheet_preview'
+
+
+class Kind1(StrEnum):
+    url = 'url'
+    number = 'number'
+    date = 'date'
+    text = 'text'
+    empty = 'empty'
+
+
+class Column(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    kind: Kind1
+    filled: Annotated[int, Field(ge=0)]
+
+
+class ChatCard12(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card11
+    attachment_id: str
+    filename: str
+    sheet: str | None
+    sheets: list[str]
+    row_count: Annotated[int, Field(ge=0)]
+    columns: list[Column]
+    link_column: str | None
+    sample_rows: Annotated[list[list[str]], Field(max_length=5)]
+
+
+class Card12(StrEnum):
+    permission_request = 'permission_request'
+
+
+class Level(StrEnum):
+    Q1 = 'Q1'
+    Q2 = 'Q2'
+
+
+class Scope(StrEnum):
+    read = 'read'
+    write = 'write'
+
+
+class ChatCard13(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card12
+    request_id: str
+    level: Level
+    origin: Annotated[str, Field(pattern='^https?://[^/\\s]+$')]
+    scope: Scope
+    reason: str
+
+
+class Card13(StrEnum):
+    error_recovery = 'error_recovery'
+
+
+class Kind2(StrEnum):
+    retry_failed = 'retry_failed'
+    open_login = 'open_login'
+    reteach = 'reteach'
+    dismiss = 'dismiss'
+
+
+class Action(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: str
+    label: str
+    kind: Kind2
+
+
+class ChatCard14(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card13
+    run_id: str | None = None
+    title: str
+    reason_text: str
+    failed_rows: Annotated[int | None, Field(ge=0)] = None
+    actions: Annotated[list[Action], Field(min_length=1)]
 
 
 class ChatCard(
@@ -411,10 +624,14 @@ class ChatCard(
         | ChatCard8
         | ChatCard9
         | ChatCard10
+        | ChatCard11
+        | ChatCard12
+        | ChatCard13
+        | ChatCard14
     ]
 ):
     root: Annotated[
-        ChatCard1 | ChatCard2 | ChatCard3 | ChatCard4 | ChatCard5 | ChatCard6 | ChatCard7 | ChatCard8 | ChatCard9 | ChatCard10,
+        ChatCard1 | ChatCard2 | ChatCard3 | ChatCard4 | ChatCard5 | ChatCard6 | ChatCard7 | ChatCard8 | ChatCard9 | ChatCard10 | ChatCard11 | ChatCard12 | ChatCard13 | ChatCard14,
         Field(title='ChatCard'),
     ]
     """
@@ -693,6 +910,10 @@ class App(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
 
+class ReadOrigin(RootModel[str]):
+    root: Annotated[str, Field(pattern='^https?://[^/\\s]+$')]
+
+
 class PolicyPackAllowlist(BaseModel):
     """
     Where the machine may act. An origin or app outside the lists is denied with `allowlist_miss`. The browser extension holds no permanent host permission: it receives the origins of one job and may attach only to tabs on those origins.
@@ -708,6 +929,10 @@ class PolicyPackAllowlist(BaseModel):
     apps: list[App]
     """
     Desktop application identifiers allowed for `desktop_action` — bundle id on macOS, executable or AUMID on Windows.
+    """
+    read_origins: list[ReadOrigin] | None = None
+    """
+    Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged).
     """
 
 
@@ -877,6 +1102,15 @@ class ProcessIrLabel(RootModel[str]):
     """
 
 
+class OnItemError(StrEnum):
+    """
+    Absent = `fail` (the compiler's default). `fail` = one failed item fails the step; `collect` = a failed item becomes a failure part and the run ends `partially_failed` (OQ-2). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+    """
+
+    fail = 'fail'
+    collect = 'collect'
+
+
 class ProcessIrMapSpec(BaseModel):
     """
     The source is acquired once per value of a parameter (a map around the device step + a concat merge with `expected_parts`).
@@ -897,6 +1131,18 @@ class ProcessIrMapSpec(BaseModel):
     """
     Number of parts the fan-in merge must receive; defaults to len(values) at compile time.
     """
+    from_input: ProcessIrElementRef | None = None
+    """
+    Id of an earlier `upload` source: the items are the rows of that RUN file's `column` (H6 `over = {input, column, key: sheet_row}`) instead of `values`. Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+    """
+    column: ProcessIrColumnName | None = None
+    """
+    Header of the `from_input` file whose cells (hyperlink target first) are the items. Required with `from_input`. Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+    """
+    on_item_error: OnItemError | None = None
+    """
+    Absent = `fail` (the compiler's default). `fail` = one failed item fails the step; `collect` = a failed item becomes a failure part and the run ends `partially_failed` (OQ-2). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+    """
 
 
 class ProcessIrOutputFormat(StrEnum):
@@ -906,6 +1152,15 @@ class ProcessIrOutputFormat(StrEnum):
 
     xlsx = 'xlsx'
     csv = 'csv'
+
+
+class Mode2(StrEnum):
+    """
+    Absent = `fill` (the deliverable's default).
+    """
+
+    fill = 'fill'
+    update_by_key = 'update_by_key'
 
 
 class ProcessIrPendingReason(StrEnum):
@@ -988,6 +1243,60 @@ class ProcessIrStepKind(StrEnum):
     join = 'join'
     aggregate = 'aggregate'
     reconcile = 'reconcile'
+
+
+class ProcessIrTemplateKey(BaseModel):
+    """
+    Which row a record updates (`update_by_key`): `from` = the frame column holding `r<excel_row>`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    header: str | None = None
+    from_: Annotated[str, Field(alias='from', min_length=1)]
+    kind: Literal['sheet_row']
+
+
+class ProcessIrTemplateNote(BaseModel):
+    """
+    Note column (✅/⚠/❌ per row); `create` adds it after the last header when absent.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    header: Annotated[str, Field(min_length=1)]
+    create: bool | None = None
+    """
+    Absent = false.
+    """
+
+
+class ProcessIrTemplateSet(BaseModel):
+    """
+    One cell per row: column `header` ← frame field `from` (+ its `__approx`/`__reason` columns); `label` = the diff label.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    header: Annotated[str, Field(min_length=1)]
+    from_: Annotated[str, Field(alias='from', min_length=1)]
+    approx_from: Annotated[str | None, Field(min_length=1)] = None
+    reason_from: Annotated[str | None, Field(min_length=1)] = None
+    label: Annotated[str | None, Field(min_length=1)] = None
+
+
+class ProcessIrTemplateStamp(BaseModel):
+    """
+    Time column stamped when at least one number of the row was written.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    header: Annotated[str, Field(min_length=1)]
 
 
 class ProcessIrTurnEvidence(BaseModel):
@@ -2163,6 +2472,30 @@ class ProcessIrJoinSpec(BaseModel):
     key_normalize: list[ProcessIrKeyNormalizer] | None = None
 
 
+class ProcessIrOutputTemplate(BaseModel):
+    """
+    The workbook an xlsx Output writes into: a COPY of the run file of the upload source `source` (compiled to the report deliverable `template`, `input` = that source's run-input name — `operation_kinds.schema.json` `params_report.deliverables[].template` validates the rest). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source: ProcessIrElementRef
+    """
+    Id of an earlier `upload` source.
+    """
+    mode: Mode2 | None = None
+    """
+    Absent = `fill` (the deliverable's default).
+    """
+    sheet: Annotated[str | None, Field(min_length=1)] = None
+    sheet_pattern: Annotated[str | None, Field(min_length=1)] = None
+    key: ProcessIrTemplateKey | None = None
+    set: Annotated[list[ProcessIrTemplateSet] | None, Field(min_length=1)] = None
+    stamp: ProcessIrTemplateStamp | None = None
+    note: ProcessIrTemplateNote | None = None
+
+
 class ProcessIrSkillReview(BaseModel):
     """
     Teaching-loop review of one skill element (IR 2.1, D-22). Platform-owned: set only through a typed IrEdit (lock / unlock / invalidate, D-25), never by the model. Invariant enforced by the skill loop (not expressible for every generator): state `locked` ⇒ test_digest, locked_at and locked_by present.
@@ -2192,6 +2525,10 @@ class ProcessIrSource(BaseModel):
     name: ProcessIrLabel | None = None
     acquire: ProcessIrAcquire
     map_over: ProcessIrMapSpec | None = None
+    page_reader: Annotated[str | None, Field(pattern='^[a-z0-9-]{2,64}$')] = None
+    """
+    Page-reader profile id (H3, `services/runtime/page_readers/profiles/<id>.json`) of a `device_recording` source that captures a page: the compiler sets it on the device fetch op, so the captured page becomes its one-row read table (H4). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+    """
     sample_file: ProcessIrLabel | None = None
     columns: list[ProcessIrColumnName] | None = None
     """
@@ -2788,6 +3125,7 @@ class ProcessIrOutput(BaseModel):
     """
     Report projection; omitted = every column of the input.
     """
+    template: ProcessIrOutputTemplate | None = None
     letter: ProcessIrSkillLetter | None = None
     review: ProcessIrSkillReview | None = None
     evidence: ProcessIrEvidenceList
