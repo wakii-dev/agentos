@@ -24,6 +24,7 @@ WORKER = Path(__file__).resolve().parents[1] / "runtime" / "worker.py"
 
 def _registered_workflows() -> list[type]:
     from services.runtime.intent.coverage_workflow import COVERAGE_WORKFLOWS
+    from services.runtime.intent.reeval_workflow import REEVAL_WORKFLOWS
     from services.runtime.kb_derive_workflow import KB_DERIVE_WORKFLOWS
     from services.runtime.kb_sync_workflow import KB_SYNC_WORKFLOWS
     from services.runtime.triggers.workflows import TRIGGER_WORKFLOWS
@@ -33,7 +34,8 @@ def _registered_workflows() -> list[type]:
     for name in ("RESOLUTION_WORKFLOWS", "KB_INGEST_WORKFLOWS"):
         extra += list(_import_list(name))
     return [RunWorkflow, ScheduledRunWorkflow, *extra, *KB_SYNC_WORKFLOWS,
-            *KB_DERIVE_WORKFLOWS, *TRIGGER_WORKFLOWS, *COVERAGE_WORKFLOWS]
+            *KB_DERIVE_WORKFLOWS, *TRIGGER_WORKFLOWS, *COVERAGE_WORKFLOWS,
+            *REEVAL_WORKFLOWS]
 
 
 def _import_list(name: str) -> list[type]:
@@ -51,7 +53,7 @@ def test_the_list_covers_every_workflow_group_the_worker_registers():
     groups = set(re.findall(r"\*?([A-Z][A-Za-z_]+)", block))
     assert groups == {"RunWorkflow", "ScheduledRunWorkflow", "RESOLUTION_WORKFLOWS",
                       "KB_INGEST_WORKFLOWS", "KB_SYNC_WORKFLOWS", "KB_DERIVE_WORKFLOWS",
-                      "TRIGGER_WORKFLOWS", "COVERAGE_WORKFLOWS"}, (
+                      "TRIGGER_WORKFLOWS", "COVERAGE_WORKFLOWS", "REEVAL_WORKFLOWS"}, (
         "worker registers a new workflow group — add it to _registered_workflows")
 
 

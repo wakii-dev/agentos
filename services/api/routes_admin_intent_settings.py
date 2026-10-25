@@ -6,8 +6,9 @@
   - ``PUT /admin/intent-settings`` — ``{tenant_id, key, value}``; ``value: null`` removes
     the tenant's override (the code default applies again)
 
-Settings: ``intent.card_language_mode`` (enum ``vi|en|bilingual``) and
-``intent.effectful_margin`` (float, bounded). Data lives in
+Settings: ``intent.card_language_mode`` (enum ``vi|en|bilingual``),
+``intent.effectful_margin`` (float, bounded), ``intent.decision_enabled`` and
+``intent.slot_model_fill`` (bool, default off — spec capability-registry T-21 / T-11). Data lives in
 ``runtime.intent_admin_settings`` (per-tenant ``tenant_config`` rows); this module is only
 auth + error mapping + audit — the same shape as ``routes_admin_teach_lesson_settings``.
 Unknown key ⇒ 400 ``UNKNOWN_FLAG``; wrong type / out of range / not a mode ⇒ 422
@@ -22,7 +23,7 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from ..runtime import intent_admin_settings as intent_settings
 from ..runtime.admin_settings import SettingValueError
@@ -46,9 +47,9 @@ class IntentSettingWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tenant_id: str
     key: str
-    # Strict: the registry decides what fits (a mode is a string, a margin a number);
-    # pydantic must not coerce "0.05" → 0.05 nor true → 1. null = reset.
-    value: Optional[StrictStr | StrictInt | StrictFloat]
+    # Strict: the registry decides what fits (a mode is a string, a margin a number, a
+    # switch a boolean); pydantic must not coerce "0.05" → 0.05 nor true → 1. null = reset.
+    value: Optional[StrictBool | StrictStr | StrictInt | StrictFloat]
 
 
 def _view(store, tenant_id: str) -> dict:

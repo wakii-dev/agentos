@@ -77,6 +77,9 @@ def decision_tier(monkeypatch):
     monkeypatch.setattr(t1, "choose_label", _choose)
     monkeypatch.setattr(t1, "wants_action", _noul)
     monkeypatch.setattr(stage_b, "tier_enabled", lambda: True)  # a deployed tier (R-0)
+    # … switched on for the tenant (intent.decision_enabled, T-21; default off)
+    from services.runtime.intent import config as intent_config_
+    monkeypatch.setattr(intent_config_, "DEFAULT_DECISION_ENABLED", True)
     return state
 
 

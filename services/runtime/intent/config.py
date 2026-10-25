@@ -51,6 +51,15 @@ KEY_LEARN_FROM_CONFIRMED = "intent.learn_from_confirmed"
 #: Which text of an approved capability card the decision tier reads (spec T-19b):
 #: ``vi`` | ``en`` | ``bilingual`` (= ``capabilities.card_render.LANGUAGE_MODES``).
 KEY_CARD_LANGUAGE_MODE = "intent.card_language_mode"
+#: Tenant switch for Stage B (spec R-11, T-21): the decision model is consulted only when
+#: BOTH the platform tier is deployed (``LLM_DECISION_ENABLED``) AND this key is on.
+#: Default OFF — it is turned on per tenant only after a candidate passed the bake-off
+#: selection gate (ADR-0094); off ⇒ Stage A + clarify decides alone (R-0).
+KEY_DECISION_ENABLED = "intent.decision_enabled"
+#: Tenant switch for IR-7 (spec R-9, T-11): a light-tier proposal for string/enum/number
+#: slots the deterministic pass left empty, schema-checked and grounded in the turn.
+#: Default OFF: deterministic filling + asking needs no model.
+KEY_SLOT_MODEL_FILL = "intent.slot_model_fill"
 
 #: Defaults = today's measured values on the v2 closed-label router.
 DEFAULT_TAU_ROUTE = 0.82
@@ -66,6 +75,8 @@ DEFAULT_T1_TEMPERATURE = 1.0
 DEFAULT_LEARN_FROM_CONFIRMED = True
 #: Vietnamese until the bake-off (T-20) picks a mode; every approved card has VI text.
 DEFAULT_CARD_LANGUAGE_MODE = "vi"
+DEFAULT_DECISION_ENABLED = False
+DEFAULT_SLOT_MODEL_FILL = False
 
 #: ``top_k`` bounds the number of candidates handed to T1 as 1-token symbols, so
 #: it cannot exceed the symbol alphabet (see :data:`services.runtime.intent.
@@ -162,6 +173,8 @@ class IntentSettings:
     t1_temperature_noul: float = DEFAULT_T1_TEMPERATURE
     learn_from_confirmed: bool = DEFAULT_LEARN_FROM_CONFIRMED
     card_language_mode: str = DEFAULT_CARD_LANGUAGE_MODE
+    decision_enabled: bool = DEFAULT_DECISION_ENABLED
+    slot_model_fill: bool = DEFAULT_SLOT_MODEL_FILL
 
 
 def load(tenant_id: str | None) -> IntentSettings:
@@ -187,11 +200,17 @@ def load(tenant_id: str | None) -> IntentSettings:
         learn_from_confirmed=_tenant_bool(
             KEY_LEARN_FROM_CONFIRMED, tenant_id, DEFAULT_LEARN_FROM_CONFIRMED),
         card_language_mode=_tenant_card_language_mode(tenant_id),
+        decision_enabled=_tenant_bool(
+            KEY_DECISION_ENABLED, tenant_id, DEFAULT_DECISION_ENABLED),
+        slot_model_fill=_tenant_bool(
+            KEY_SLOT_MODEL_FILL, tenant_id, DEFAULT_SLOT_MODEL_FILL),
     )
 
 
 __all__ = [
     "DEFAULT_CARD_LANGUAGE_MODE", "KEY_CARD_LANGUAGE_MODE", "card_language_modes",
+    "DEFAULT_DECISION_ENABLED", "DEFAULT_SLOT_MODEL_FILL", "KEY_DECISION_ENABLED",
+    "KEY_SLOT_MODEL_FILL",
     "DEFAULT_EFFECTFUL_MARGIN", "KEY_EFFECTFUL_MARGIN",
     "DEFAULT_LEARN_FROM_CONFIRMED", "DEFAULT_MARGIN_CLARIFY", "DEFAULT_T1_CLARIFY_FLOOR",
     "KEY_T1_CLARIFY_FLOOR", "DEFAULT_TAU_ROUTE",

@@ -7,7 +7,8 @@
  * Quyền `admin_flags.manage`, theo từng chuỗi (`tenant_id` = chuỗi ĐÍCH). Server là cổng
  * validate duy nhất; `value: null` = bỏ giá trị riêng của chuỗi, quay về mặc định.
  * Giá trị: chuỗi cho cấu hình kiểu chọn (`intent.card_language_mode`), số cho cấu hình
- * kiểu số (`intent.effectful_margin`).
+ * kiểu số (`intent.effectful_margin`), đúng/sai cho công tắc (`intent.decision_enabled`,
+ * `intent.slot_model_fill`).
  */
 import { call, qs } from "@/lib/http";
 import type { KbSetting } from "@/lib/adminKbSettingsApi";
@@ -21,7 +22,7 @@ export const intentSettingsApi = {
   get(tenantId: string): Promise<IntentSettings> {
     return call(`/admin/intent-settings${qs({ tenant_id: tenantId })}`);
   },
-  set(tenantId: string, key: string, value: string | number | null): Promise<IntentSettings> {
+  set(tenantId: string, key: string, value: string | number | boolean | null): Promise<IntentSettings> {
     return call(`/admin/intent-settings`, { method: "PUT", body: { tenant_id: tenantId, key, value } });
   },
 };

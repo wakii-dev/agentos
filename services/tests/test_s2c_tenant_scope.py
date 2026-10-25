@@ -153,7 +153,7 @@ def _lint(doc: dict) -> list:
 
 def test_lint_reports_an_unscoped_ssc_step_of_a_shared_pack():
     clean = [f.check for f in _lint(pack(H6))]
-    assert clean == ["rai"]
+    assert clean == []  # signed RAI record clears `rai`
     for value in ("FPTSHOP", None):
         doc = pack(H6)
         params = _step(doc, "s01a_search_tickets")["params"]

@@ -18,7 +18,8 @@ A ``route`` pick that is effectful must also pass the ONE effectful-margin rule
 ``clarify(reason="effectful_margin")`` with the pick + the non-run reading + KB (on a
 question turn: ``route`` to the KB, as Stage A does with the tier off).
 
-Tier disabled ⇒ this module is never called (Stage A decides alone, R-0). Tier
+Tier disabled — or the tenant key ``intent.decision_enabled`` off
+(:func:`decision_enabled`) ⇒ this module is never called (Stage A decides alone, R-0). Tier
 enabled but the call fails ⇒ ``tier_unavailable`` clarify + metric (degrade
 fail-loud, never a silent fall to KB).
 """
@@ -66,6 +67,12 @@ def tier_enabled() -> bool:
     from services.runtime.ai import llm_decision
 
     return bool(llm_decision.enabled())
+
+
+def decision_enabled(settings: IntentSettings) -> bool:
+    """Stage B runs for this turn: the tenant switched it on (``intent.decision_enabled``,
+    T-21) AND a decision model is deployed. Either off ⇒ Stage A decides alone (R-0)."""
+    return bool(settings.decision_enabled) and tier_enabled()
 
 
 def option_labels(short: Sequence[Scored], *, drop_status: bool = False) -> list[str]:
@@ -210,7 +217,8 @@ def run(conn: Any, *, tenant_id: str, text_redacted: str, short: Sequence[Scored
 
 __all__ = [
     "BAND_CLARIFY", "BAND_LOW", "BAND_ROUTE", "MAX_OPTIONS", "NONE_LABEL", "NONE_TITLE",
-    "StageBResult", "band", "card_titles", "effectful_hold", "none_title",
+    "StageBResult", "band", "card_titles", "decision_enabled", "effectful_hold",
+    "none_title",
     "option_labels", "run",
     "tier_enabled",
     "top_chips",

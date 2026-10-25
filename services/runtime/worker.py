@@ -301,6 +301,8 @@ async def main() -> None:
     # TD-1963: periodic refresh of agentos_intent_examples_missing (worker /metrics).
     from .intent.coverage_job import COVERAGE_ACTIVITIES, arm_coverage_job
     from .intent.coverage_workflow import COVERAGE_WORKFLOWS
+    from .intent.reeval_job import REEVAL_ACTIVITIES, arm_reeval_job  # T-22 bake-off clock
+    from .intent.reeval_workflow import REEVAL_WORKFLOWS
 
     from services.api.config import (
         get_price_crawler_max_concurrent_activities,
@@ -370,7 +372,8 @@ async def main() -> None:
         task_queue="agentos-default",
         workflows=[RunWorkflow, ScheduledRunWorkflow, *RESOLUTION_WORKFLOWS,
                    *KB_INGEST_WORKFLOWS, *KB_SYNC_WORKFLOWS,
-                   *KB_DERIVE_WORKFLOWS, *TRIGGER_WORKFLOWS, *COVERAGE_WORKFLOWS],
+                   *KB_DERIVE_WORKFLOWS, *TRIGGER_WORKFLOWS, *COVERAGE_WORKFLOWS,
+                   *REEVAL_WORKFLOWS],
         activities=all_activities(store=worker_store) + [
             load_workflow_def,
             record_approval_step,
@@ -387,6 +390,7 @@ async def main() -> None:
             start_handoff_run,
             *DAILY_JOB_ACTIVITIES,
             *COVERAGE_ACTIVITIES,
+            *REEVAL_ACTIVITIES,
             *RESOLUTION_ACTIVITIES,
         ],
         max_concurrent_activities=max_acts,
@@ -411,6 +415,10 @@ async def main() -> None:
         logger.info("intent coverage schedule armed: %s", await arm_coverage_job(client))
     except Exception as exc:  # noqa: BLE001 - same rule as the daily jobs above
         logger.error("arming the intent coverage schedule failed: %s", exc)
+    try:
+        logger.info("intent bake-off re-eval schedule armed: %s", await arm_reeval_job(client))
+    except Exception as exc:  # noqa: BLE001 - same rule as the daily jobs above
+        logger.error("arming the intent bake-off re-eval schedule failed: %s", exc)
     try:  # a publish with Temporal unreachable is armed here (degrade-to-resolvable)
         logger.info("pack triggers reconciled: %d workflow(s)",
                     len(await reconcile_all_triggers(client, worker_store)))

@@ -292,6 +292,12 @@ def _labels_of(definition: Mapping[str, Any] | None) -> dict[str, str]:
     return out
 
 
+#: ``plan.context_refs["slot_sources"]`` values that were read from the turn, not typed
+#: into a form (spec capability-registry R-9 / T-11).
+AUTO_FILLED_SOURCES = ("text", "model")
+AUTO_FILLED_SUFFIX = " (em hiểu từ câu chat — anh chị kiểm lại)"
+
+
 def confirm_from_plan(
     plan: Any, *, definition: Mapping[str, Any] | None = None,
     title: str = "", manager: Mapping[str, Any] | None = None,
@@ -304,10 +310,15 @@ def confirm_from_plan(
     back is computed over these very parameters (``intent/plan.py::plan_hash``).
     """
     labels = _labels_of(definition)
+    # A value the platform READ from the chat turn (code or the checked light-tier
+    # proposal, intent/slots.py) is flagged, so the person checks it before agreeing.
+    sources = dict((getattr(plan, "context_refs", {}) or {}).get("slot_sources") or {})
     rows: list[dict[str, Any]] = []
     for name, value in dict(getattr(plan, "params", {}) or {}).items():
-        rows.append({"label": labels.get(name, name),
-                     "value": str(value)[:ROW_VALUE_CHARS]})
+        label = labels.get(name, name)
+        if sources.get(name) in AUTO_FILLED_SOURCES:
+            label = f"{label}{AUTO_FILLED_SUFFIX}"
+        rows.append({"label": label, "value": str(value)[:ROW_VALUE_CHARS]})
         if len(rows) >= MAX_ROWS:
             break
     if manager:

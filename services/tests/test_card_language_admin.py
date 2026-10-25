@@ -75,7 +75,8 @@ def _payload(row: dict) -> dict:
 
 def test_defaults_are_listed_with_their_shape(client):
     rows = _rows(client)
-    assert set(rows) == {_MODE, _MARGIN}
+    assert set(rows) == {_MODE, _MARGIN, intent_config.KEY_DECISION_ENABLED,
+                         intent_config.KEY_SLOT_MODEL_FILL}
     mode, margin = rows[_MODE], rows[_MARGIN]
     assert (mode["kind"], mode["value"], mode["source"]) == ("enum", "vi", "default")
     assert set(mode["choices"]) == {"vi", "en", "bilingual"}
