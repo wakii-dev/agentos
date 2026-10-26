@@ -217,17 +217,31 @@ def _pod_sa(ns: str) -> dict[str, str]:
     return out
 
 
+def _ci_allow_list() -> list[str]:
+    """The proxy allow-list the kind overlay renders (values-local.yaml, data half)."""
+    import yaml
+
+    values = yaml.safe_load((X.ROOT / "infra/helm/agentos-mcp-external-gateway/"
+                             "values-local.yaml").read_text("utf-8"))
+    return list(values["egressProxy"]["allowList"])
+
+
 def scenario_network(ctx: dict, report: L.Report) -> None:
     L.step("N — mạng của vùng ngoài (proxy allow-list, không đường vào nội bộ, chỉ worker vào cổng)")
     proxy = "agentos-mcp-ext-proxy.agentos-external.svc.cluster.local:3128"
-    r2 = X.probe(X.EXT_NS, "deploy/agentos-mcp-ext-adapter",
-                 [f"connect={proxy}>example.com:443", f"connect={proxy}>graph.facebook.com:443",
-                  "tcp=1.1.1.1:443"])
-    deny = r2[f"connect={proxy}>example.com:443"]
-    allow = r2[f"connect={proxy}>graph.facebook.com:443"]
-    report.record("N-1 (R-2) proxy từ chối CONNECT tới host ngoài allow-list (không có route); host "
-                  "trong allow-list được CONNECT 200; đi vòng proxy tới IP công cộng bị chặn",
-                  deny.startswith("HTTP/1.1 4") and allow.startswith("HTTP/1.1 200")
+    # ci allow-list = .test placeholders only (T-13 C3, R-11): an allow-listed host passes the
+    # route (any answer but 404 — the dial then fails, .test never resolves); a production
+    # vendor host is refused on ci exactly like an unknown host.
+    listed = _ci_allow_list()[0]
+    probes = [f"connect={proxy}>example.com:443", f"connect={proxy}>graph.facebook.com:443",
+              f"connect={proxy}>{listed}:443", "tcp=1.1.1.1:443"]
+    r2 = X.probe(X.EXT_NS, "deploy/agentos-mcp-ext-adapter", probes)
+    deny, prod, allow = (r2[p] for p in probes[:3])
+    report.record("N-1 (R-2/R-11) proxy từ chối CONNECT tới host ngoài allow-list và host thật của "
+                  "hãng trên ci (404, không có route); host trong allow-list qua được route; đi "
+                  "vòng proxy tới IP công cộng bị chặn",
+                  deny.startswith("HTTP/1.1 404") and prod.startswith("HTTP/1.1 404")
+                  and allow.startswith("HTTP/1.1") and not allow.startswith("HTTP/1.1 404")
                   and r2["tcp=1.1.1.1:443"].startswith("BLOCKED"), str(r2))
     X.probe_pod(X.EXT_NS, "e2e-ext-gateway-role", {"agentos.io/ext-role": "gateway"})
     X.probe_pod(X.EXT_NS, "e2e-ext-proxy-role", {"agentos.io/ext-role": "egress-proxy"})

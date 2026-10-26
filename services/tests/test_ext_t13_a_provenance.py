@@ -93,3 +93,19 @@ def test_the_approval_finding_is_unchanged():
     ]}
     [finding] = untrusted_write_findings(no_gate, zone_of)
     assert finding.code == ERR_UNTRUSTED_WRITE
+
+
+def test_flat_ref_to_a_declared_workflow_input_passes():
+    """T-13 kind lane: ``${reply_text}`` names a declared INPUT — the blackboard starts as
+    the run's inputs and step outputs only setdefault-flatten, so it is never rebound by
+    vendor data. An undeclared flat ref on the same write is still refused."""
+    steps = [
+        _mcp("read", "vendor", "read"),
+        _approval("ok", "read"),
+        _mcp("post", "vendor", "write", {"text": "${reply_text}"}, depends_on=["ok"]),
+    ]
+    declared = {"inputs": [{"name": "reply_text", "type": "string"}], "steps": steps}
+    assert untrusted_write_findings(declared, zone_of) == []
+    undeclared = {"inputs": [{"name": "other"}], "steps": steps}
+    assert [f.code for f in untrusted_write_findings(undeclared, zone_of)] == [
+        ERR_UNTRUSTED_FLAT_REF]

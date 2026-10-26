@@ -124,6 +124,12 @@ def _refs(value: Any, out: set[str], _depth: int = 0) -> None:
             _refs(v, out, _depth + 1)
 
 
+def _input_names(definition: dict) -> set[str]:
+    """Names of the workflow's declared ``inputs`` (the trusted flat refs)."""
+    return {str(i.get("name")) for i in (definition.get("inputs") or [])
+            if isinstance(i, dict) and i.get("name")}
+
+
 def _steps(definition: dict) -> list[dict]:
     return [s for s in (definition.get("steps") or []) if isinstance(s, dict)]
 
@@ -216,7 +222,10 @@ def untrusted_write_findings(definition: dict, zone_of: ZoneOf) -> list[Untruste
         _refs({k: v for k, v in write.items() if k != "id"}, heads)
         exposed = (tuple(sorted(external - {write_id})) if write_id in external
                    else sources)
-        if heads - step_ids and exposed:
+        # A flat ref to a DECLARED workflow input is trusted: the blackboard starts as the
+        # run's inputs and steps only setdefault-flatten into it, so an input name is never
+        # rebound by a step output (workflow.py).
+        if heads - step_ids - _input_names(definition) and exposed:
             findings.append(UntrustedWriteFinding(write_id, exposed, ERR_UNTRUSTED_FLAT_REF))
         if not sources:
             continue
