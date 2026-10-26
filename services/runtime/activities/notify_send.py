@@ -45,6 +45,9 @@ Rules, in the order they are applied
 9. FPT Chat switched off for the tenant → ``skipped`` (config decision, audited), checked
    before the recipients so a local stack without the bot still runs.
 10. Nobody to send to → the step fails (``NOTIFY_NO_RECIPIENT``), never a silent skip.
+11. The user directory cannot answer (admin client not configured, Keycloak not
+    reachable) → the step fails ``NOTIFY_DIRECTORY_UNAVAILABLE`` naming the cause —
+    a deployment fault is never reported as "the owner has no address".
 """
 from __future__ import annotations
 
@@ -90,6 +93,15 @@ async def _with_retry(what: str, fn: Callable[[], Any], *, run_id: str, step_id:
             return fn()
         except _PERMANENT_ERRORS:
             raise
+        except NotifyDirectoryUnavailable as exc:
+            # Keeps its own code: a missing setting at once, an outage after the retries.
+            if exc.permanent or attempt == PREPARE_ATTEMPTS:
+                raise
+            delay = jittered_delay(PREPARE_BASE_DELAY_S * 2 ** (attempt - 1))
+            logger.warning("notify_send: %s — user directory unavailable (attempt %d/%d, "
+                           "run=%s step=%s); retrying in %.2fs", what, attempt,
+                           PREPARE_ATTEMPTS, run_id, step_id, delay)
+            await asyncio.sleep(delay)
         except Exception as exc:  # noqa: BLE001 — transient infra fault: retried, then raised
             if attempt == PREPARE_ATTEMPTS:
                 raise RuntimeError(f"NOTIFY_RETRY_EXHAUSTED: {what} for step {step_id!r} of "
@@ -104,18 +116,34 @@ async def _with_retry(what: str, fn: Callable[[], Any], *, run_id: str, step_id:
 
 # ── recipients ───────────────────────────────────────────────────────────────
 
+class NotifyDirectoryUnavailable(RuntimeError):
+    """``NOTIFY_DIRECTORY_UNAVAILABLE``: the owner's address could not be looked up
+    because the user directory is not configured or not reachable — a deployment
+    fault, never reported as "the owner has no address" (``NOTIFY_NO_RECIPIENT``).
+    ``permanent`` (a missing setting) is raised at once; otherwise retried (rule 3)."""
+
+    def __init__(self, message: str, *, permanent: bool) -> None:
+        super().__init__(message)
+        self.permanent = permanent
+
+
 def _keycloak_email(username: str) -> str | None:
     """The address Keycloak holds for ``username`` (exact, enabled) — the same lookup
-    ``dataset_read_access`` uses. ``None`` when Keycloak is not reachable/configured."""
-    try:
-        from services.runtime.keycloak_client import get_keycloak_admin_client
+    ``dataset_read_access`` uses (``keycloak_client.find_enabled_user``). ``None`` only
+    when the directory answered and holds no address; raises
+    ``NotifyDirectoryUnavailable`` when it could not answer."""
+    from services.runtime.keycloak_client import DirectoryUnavailableError, find_enabled_user
 
-        users = [u for u in get_keycloak_admin_client().list_users(search=username)
-                 if u.get("username") == username and u.get("enabled", False)]
-    except Exception:  # noqa: BLE001 - an unreachable directory is "unknown", logged
-        logger.warning("notify_send: keycloak lookup failed for %r", username, exc_info=True)
-        return None
-    email = str(users[0].get("email") or "").strip().lower() if len(users) == 1 else ""
+    try:
+        user = find_enabled_user(username)
+    except DirectoryUnavailableError as exc:
+        cause = (f"{exc.config_key} is not set on this deployment" if exc.config_key
+                 else exc.reason)
+        raise NotifyDirectoryUnavailable(
+            f"NOTIFY_DIRECTORY_UNAVAILABLE: cannot look up the address of {username!r} — "
+            f"the user directory is unavailable ({cause})",
+            permanent=exc.permanent) from exc
+    email = str((user or {}).get("email") or "").strip().lower()
     return email or None
 
 
@@ -301,7 +329,14 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **_: Any) 
     previous = await _with_retry("ledger read", lambda: _ledger_status(store, **keys), **keys)
     if previous in ("sent", "sending"):
         return _duplicate(store, **ledger, previous=previous)
-    plan = await _with_retry("prepare", lambda: _prepare(store, run, **keys), **keys)
+    try:
+        plan = await _with_retry("prepare", lambda: _prepare(store, run, **keys), **keys)
+    except NotifyDirectoryUnavailable:
+        count_send(channel, "directory_unavailable")
+        store.audit(event_type="notify.send.failed", run_id=run_id, tenant_id=tenant_id,
+                    payload={"step_id": step_id, "channel": channel,
+                             "outcome": "directory_unavailable"})
+        raise
     previous = await _with_retry("claim", lambda: _claim(store, **ledger), **keys)
     if previous in ("sent", "sending"):  # another attempt claimed it meanwhile
         return _duplicate(store, **ledger, previous=previous)

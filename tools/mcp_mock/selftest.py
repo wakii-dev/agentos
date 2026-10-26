@@ -15,6 +15,8 @@ Per server key it proves:
 * each tool callable with a minimal schema-derived input answers ``tools/call`` with
   ``structuredContent`` exactly when ``wire`` says so, and its text block is JSON;
 * a tool whose fixture answers with a JSON list is served as a text JSON array.
+
+And once for the image: every synthetic ``files/**/*.png`` shows content (not blank).
 """
 from __future__ import annotations
 
@@ -134,9 +136,27 @@ def _check_calls(key: str, client, wire: dict) -> int:
     return 0
 
 
+def _check_files() -> int:
+    """Every synthetic image the mock serves shows content (a blank scan makes the
+    vision tier read nothing — ``image_check``)."""
+    from .file_refs import FILES_DIR
+    from .image_check import blank_png_reason
+
+    images = sorted(FILES_DIR.rglob("*.png"))
+    for path in images:
+        reason = blank_png_reason(path.read_bytes())
+        if reason:
+            return _fail(f"files/{path.relative_to(FILES_DIR)}: {reason} — regenerate with "
+                         "`python -m tools.mcp_mock.make_scan_samples`")
+    print(f"selftest OK: files — {len(images)} images show content")
+    return 0
+
+
 def selftest() -> int:
     from starlette.testclient import TestClient
 
+    if _check_files():
+        return 1
     for key in server_keys():
         try:
             validate_server(key)

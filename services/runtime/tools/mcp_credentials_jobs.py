@@ -70,8 +70,11 @@ def run_credential_expiry_job(
     """One tick: expire lapsed rows, then remind owners of rows expiring within 7 days.
 
     Returns ``{"expired": n, "reminded": n, "outcomes": {outcome: count}}``; an owner
-    with no known address counts as ``no_address`` (never a silent skip).
+    with no known address counts as ``no_address``, an unavailable user directory as
+    ``directory_unavailable`` (never a silent skip).
     """
+    from ..activities.notify_send import NotifyDirectoryUnavailable
+
     send = send or _default_send
     email_of = email_of or _default_email_of
     expired = mark_expired_credentials(conn)
@@ -79,7 +82,13 @@ def run_credential_expiry_job(
     outcomes: Counter[str] = Counter()
     for kind, rows in (("expired", expired), ("reminder", due)):
         for row in rows:
-            email = email_of(row["owner_sub"])
+            try:
+                email = email_of(row["owner_sub"])
+            except NotifyDirectoryUnavailable as exc:
+                # A deployment fault, counted apart from "the owner has no address".
+                outcomes["directory_unavailable"] += 1
+                logger.error("credential %s job: %s (%s)", kind, exc, row["id"])
+                continue
             if not email:
                 outcomes["no_address"] += 1
                 logger.warning("credential %s job: owner %r has no address (%s)",
