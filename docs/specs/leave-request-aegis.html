@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kiểm tra và tạo đơn nghỉ phép</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kiểm tra và tạo đơn nghỉ phép</h1>
+  <div class="sub">Spec slug <code>leave-request-aegis</code> · Owner <code>solrum-hungnt</code> · Born 2026-10-26 · Nhánh <code>feat/leave-request-aegis</code> (từ <code>ci</code> @ <code>9f72a150</code>)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-26</td><td><span class="lock">B duyệt</span> <code>approve spec leave-request-aegis</code>. OQ-1 = B, OQ-4 = bỏ, OQ-5 = chưa, OQ-6 = đọc + tạo 1 đơn thử.</td></tr>
+      <tr><td>2026-10-26</td><td>Initial draft.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Mục tiêu (B, 2026-10-26):</strong> người dùng <em>kiểm tra</em> được đơn nghỉ phép và loại phép của mình, và <em>tạo</em> được đơn nghỉ phép thật trong Inside, ngay từ chat.</p>
+    <p><strong>Đã có (đã kiểm code trên <code>ci</code>):</strong></p>
+    <ul>
+      <li>Transport aegis, token của người dùng, catalog, chuẩn hoá kết quả Higress, lỗi kèm <code>mess</code> (spec <code>mcp-aegis-inside</code>, merge <code>6a3b74b8</code>).</li>
+      <li>Server <code>lc-inside-service</code> + 5 tool đã seed trong pack <code>hr-leave-request</code> (<code>getLeaveTypes</code>, <code>getLeaveRequests</code>, <code>createLeaveRequest</code>, <code>getEmployeeWarehouses</code>, <code>getSubstituteEmployees</code>).</li>
+      <li>Đường chat → tool MCP dùng chung (<code>ai/mcp_chat_plan.py</code>): nhãn <code>action:mcp:&lt;server&gt;.&lt;tool&gt;</code> → thẻ xác nhận <code>plan_hash</code> → workflow tạm qua <code>op_to_skill</code> → <code>mcp_call</code> trên Temporal → trả lời bằng output thật của run. Câu mẫu cho router sinh từ mô tả tool (<code>ai/mcp_tool_examples.py</code>).</li>
+    </ul>
+    <p><strong>Khoảng trống (đã kiểm, kèm file:dòng):</strong></p>
+    <table>
+      <tr><th>#</th><th>Khoảng trống</th><th>Bằng chứng</th></tr>
+      <tr><td>G-1</td><td>Workflow <code>wf_leave_request</code> (chip "Xin nghỉ phép") vẫn gọi tool mock cũ <code>inside.leave_balance</code> → duyệt → <code>ssc.ticket_create</code>. Không bước nào gọi <code>createLeaveRequest</code>. Chip "Xem số ngày phép còn lại" trỏ <code>kb:default</code>, không gọi tool.</td><td><code>packs/hr-leave-request.json</code> <code>workflow.definition</code>; OQ-4 của spec cha = CÓ, chưa làm</td></tr>
+      <tr><td>G-2</td><td>Inside đòi ngày dạng <code>dd/MM/yyyy</code>. Slot ngày của chat sinh ISO <code>yyyy-MM-dd</code> (<code>intent/slot_values.py:94</code>), và bộ resolve <code>${…}</code> không đổi định dạng (<code>workflow_resolve.py</code>). Đã có <code>relative_date.render_date</code> nhưng chỉ dùng cho lịch chạy.</td><td><code>input_schema</code> createLeaveRequest chỉ ghi định dạng trong <code>description</code></td></tr>
+      <tr><td>G-3</td><td><code>leaveTypeCode</code> (vd <code>ODY</code>) là mã nội bộ, người dùng không biết. Slot <code>enum</code> chỉ nhận danh sách tĩnh (<code>slots.spec_from_input/spec_from_property</code>), không lấy được từ <code>getLeaveTypes</code>.</td><td><code>intent/slots.py:83-114</code></td></tr>
+      <tr><td>G-4</td><td>Kết quả đọc là danh sách (<code>leaves[]</code>). <code>mcp_chat_plan.reply_text</code> in mỗi field một dòng, mảng bị dump JSON và cắt ở 200 ký tự, nên không đọc được.</td><td><code>ai/mcp_chat_plan.py</code> <code>reply_text</code>, <code>MAX_VALUE_CHARS=200</code></td></tr>
+      <tr><td>G-5</td><td>Refresh catalog ghi đè <code>input_schema</code> bằng bản aegis phát (<code>EXCLUDED.input_schema</code>), nên khoá dữ liệu <code>x-agentos-*</code> khai trong seed bị mất sau refresh đầu tiên.</td><td><code>tools/mcp_catalog_sync.py:200</code></td></tr>
+      <tr><td>G-6</td><td><strong>Governance của lệnh ghi:</strong> <code>tool_graph</code> luôn đặt bước <code>approval</code> trước mọi lệnh ghi, và người tạo run không được tự duyệt (<code>routes_approvals._assert_not_initiator</code>, TD-0465). Nhân viên tạo đơn sẽ phải chờ một người khác duyệt trong AgentOS, rồi (nhiều khả năng) quản lý lại duyệt trong Inside. Luật <code>mcp_policy.assert_approval_ancestor</code> chỉ đòi bước duyệt từ <strong>L3</strong> trở lên.</td><td><code>ai/mcp_chat_plan.py:92-99</code>, <code>tools/mcp_policy.py:303-325</code>; → OQ-1</td></tr>
+      <tr><td>G-7</td><td>Kind chưa có app (chỉ có infra ở <code>agentos-infra</code>). Build image cần đăng nhập <code>harbor.frt.vn</code> (handoff stage 2a). Smoke CI cần CA nội bộ (TD-1894).</td><td><code>kubectl get pods -n agentos</code> = rỗng (2026-10-26)</td></tr>
+    </table>
+    <p><strong>Harness (§0):</strong> Context (#1: lựa chọn loại phép lấy từ hệ thống thật, ngày do code tính), Tool (#2: hợp đồng tham số trong catalog), Validation (#3: kiểm tham số + kết quả theo schema, <code>result:false</code> ⇒ lỗi), Governance (#5: xác nhận/duyệt lệnh ghi), Orchestration (#7: một executor). Không thêm file/hàm production theo use case; "nghỉ phép" chỉ nằm trong pack (dữ liệu) và fixture test (§3.2).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Kiểm tra trong chat.</strong> "Cho em xem đơn nghỉ phép của em" / "có những loại phép nào" dẫn tới <code>getLeaveRequests</code> / <code>getLeaveTypes</code> qua đường tool plan có sẵn, chạy bằng token của chính người hỏi.</td><td>Router chọn đúng nhãn <code>action:mcp:lc-inside-service.&lt;tool&gt;</code> (test intent với câu mẫu). Run đọc không cần bước duyệt. Trả lời trích đúng dữ liệu Inside của người đó (golden kind).</td><td>Must</td></tr>
+      <tr><td>R-2</td><td><strong>Hiển thị danh sách đọc được</strong> (chung cho mọi tool): field là mảng object được in thành tối đa N dòng, mỗi dòng ghép các trường vô hướng. Nhãn trường lấy từ <code>title</code> trong <code>output_schema</code> nếu có, không có thì giữ tên khoá. Còn dư ⇒ "… và K mục nữa".</td><td>Unit test <code>reply_text</code>: mảng 0 / 3 / N+5 mục, có/không <code>title</code>, giá trị null bị bỏ. Không còn JSON thô trong trả lời. Output guard vẫn chạy.</td><td>Must</td></tr>
+      <tr><td>R-3</td><td><strong>Định dạng ngày theo hợp đồng tool</strong> (chung): property của <code>input_schema</code> mang <code>"format":"date"</code> + <code>"x-agentos-date-format":"dd/MM/yyyy"</code>. Slot là kiểu ngày (ngày tương đối do code tính). Hub đổi ISO sang định dạng khai báo bằng <code>relative_date.render_date</code> <em>trước</em> khi kiểm <code>input_schema</code> và gửi đi. Giá trị đã đúng định dạng được giữ nguyên; giá trị không parse được ⇒ lỗi tham số (fail-loud).</td><td>Unit test hàm đổi: ISO → <code>03/11/2026</code>, chuỗi đã đúng giữ nguyên, rác ⇒ lỗi, format lạ ⇒ lỗi cấu hình (không fallback ISO âm thầm). Test hub: đối số gửi đi đúng định dạng.</td><td>Must</td></tr>
+      <tr><td>R-4</td><td><strong>Chọn giá trị từ một tool đọc</strong> (chung): property mang <code>"x-agentos-options-from": {"tool":"getLeaveTypes","items":"/leaves","value":"leaveTypeCode","label":"leaveTypeName"}</code> (cùng server, tool phải là read/L0). Khi dựng form/slot, hệ thống gọi tool đó bằng token người dùng và đưa lựa chọn vào slot <code>enum</code> (nhãn hiển thị, gửi mã). Người dùng gõ tên ("phép năm") thì khớp theo nhãn bằng code.</td><td>Test: lựa chọn đúng từ output mock; tool ghi/L3 làm nguồn ⇒ từ chối lúc seed. Tool đọc lỗi ⇒ slot hỏi lại kèm thông báo, không đoán mã. Giá trị ngoài danh sách ⇒ không nhận.</td><td>Must</td></tr>
+      <tr><td>R-5</td><td><strong>Refresh không làm mất hợp đồng do AgentOS khai:</strong> khi refresh ghi <code>input_schema</code> mới từ aegis, các khoá <code>x-agentos-*</code> (và <code>format</code> đi kèm chúng) của bản seed/override được gộp lại theo property còn tồn tại. Property bị aegis bỏ ⇒ khoá của nó rơi, có log + đếm.</td><td>Test refresh: seed có <code>x-agentos-date-format</code>, aegis phát schema không có ⇒ sau refresh vẫn có. Property biến mất ⇒ không còn khoá, metric tăng.</td><td>Must</td></tr>
+      <tr><td>R-6</td><td><strong>Tạo đơn qua chat, có xác nhận.</strong> "Em xin nghỉ phép năm thứ 3 tuần sau 2 ngày, lý do việc gia đình" (hoặc chip "Xin nghỉ phép") ⇒ form điền sẵn (loại phép, từ ngày, đến ngày, lý do) ⇒ người dùng xác nhận đúng tham số sẽ gửi ⇒ <code>createLeaveRequest</code>. Duyệt theo OQ-1. Không có xác nhận ⇒ 0 lần gọi ra ngoài.</td><td>Golden kind: đơn hợp lệ ⇒ trả lời "đã nộp" + <code>mess</code> nếu có; Inside từ chối (<code>result:false</code>) ⇒ người dùng thấy lỗi kèm <code>mess</code>; huỷ/hết hạn xác nhận ⇒ mock ghi nhận 0 lệnh ghi.</td><td>Must</td></tr>
+      <tr><td>R-7</td><td><strong>Pack <code>hr-leave-request</code> 1.3.0 dựng trên tool aegis:</strong> workflow <code>wf_leave_request</code> gồm input <code>leave_type</code> (R-4), <code>start_date</code>, <code>end_date</code>, <code>reason</code>, <code>substitute_employee</code> (tuỳ OQ-5) ⇒ [duyệt theo OQ-1] ⇒ <code>createLeaveRequest</code> ⇒ <code>getLeaveRequests</code> (đọc lại để hiện đơn vừa tạo). Chip "Xem số ngày phép còn lại" đổi thành "Xem đơn nghỉ phép" ⇒ <code>getLeaveRequests</code>. Bỏ server mock <code>inside</code>/<code>ssc</code> khỏi pack nếu OQ-4 = bỏ.</td><td>Seed chạy 2 lần không lỗi. <code>mcp_gate</code> chấp nhận definition. Kiểm <code>end_date ≥ start_date</code> bằng <code>date_range_validation</code> có sẵn. Test pack hiện có được cập nhật, không nới assertion.</td><td>Must</td></tr>
+      <tr><td>R-8</td><td><strong>E2E:</strong> (a) kind với mock aegis: kiểm tra đơn, xem loại phép, tạo đơn thành công, đơn bị từ chối, huỷ xác nhận. (b) smoke CI qua aegis thật bằng token nhân viên thật: một lần đọc + (nếu B cho phép) một lần tạo đơn thử rồi huỷ trong Inside.</td><td>(a) Playwright/lane kind xanh qua <code>https://agentops.test</code>. (b) log mã trạng thái + số mục, không in PII, ghi vào handoff.</td><td>Must</td></tr>
+      <tr><td>R-9</td><td>Tài liệu: hướng dẫn người dùng VN/EN mục chat ("Hỏi về nghỉ phép"), tracker, ledger (TD-1893 cập nhật), spec cha <code>mcp-aegis-inside</code> OQ-4 trỏ sang đây.</td><td>File đã sửa, có link chéo.</td><td>Should</td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Kiểm tra (đọc, L0)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Chat</span><span class="d">"xem đơn nghỉ phép"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">router + tool plan</span><span class="d">nhãn action:mcp:…getLeaveRequests</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">mcp_call</span><span class="d">token người dùng → aegis → Inside</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">reply_text</span><span class="d">danh sách gọn (R-2)</span></div>
+      </div>
+      <div class="flabel">Tạo đơn (ghi)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Chat / chip</span><span class="d">câu xin nghỉ</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">slot filling</span><span class="d">ngày do code tính; loại phép từ getLeaveTypes (R-4)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">form + xác nhận</span><span class="d">plan_hash, TTL 15′</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">[duyệt]</span><span class="d">tuỳ OQ-1</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">hub</span><span class="d">ISO → dd/MM/yyyy (R-3), kiểm schema</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Inside</span><span class="d">result/mess → trả lời</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">thay đổi</span><span class="l-ok">đầu ra</span><span class="l-err">chờ B quyết</span></div>
+    </div>
+
+    <h3>Thay đổi theo file (khuôn + canonical path)</h3>
+    <table>
+      <tr><th>R</th><th>File</th><th>Thay đổi</th><th>Khuôn có sẵn</th></tr>
+      <tr><td>R-2</td><td><code>ai/mcp_chat_plan.py</code></td><td><code>reply_text</code> nhận thêm <code>output_schema</code> (tuỳ chọn), in mảng object thành dòng. Hằng số <code>MAX_REPLY_ROWS</code> đặt cạnh <code>MAX_REPLY_FIELDS</code>.</td><td>chính <code>reply_text</code></td></tr>
+      <tr><td>R-3</td><td><code>tools/mcp_arg_format.py</code> (mới, hub đã 455/500 LOC) + gọi từ <code>mcp_client_hub.call_tool</code> ngay trước <code>_validate(arguments, input_schema)</code></td><td>Hàm thuần <code>render_arguments(arguments, schema) → dict</code>, chỉ chạm property có <code>x-agentos-date-format</code>. Dùng <code>relative_date.render_date</code> + <code>is_known_format</code>.</td><td><code>mcp_wire.error_text</code> (<code>x-agentos-error-text</code>)</td></tr>
+      <tr><td>R-4</td><td><code>intent/slots.py</code> (đọc khoá ⇒ <code>SlotSpec.options_from</code>), <code>tools/mcp_options.py</code> (mới: gọi tool đọc qua <code>mcp_client_hub.call_tool</code>, trích value/label theo JSON pointer), <code>workforce_seed/pack_checks.py</code> (kiểm nguồn là read/L0 cùng server)</td><td>Lựa chọn nạp lúc dựng slot/form, cache theo lượt hội thoại. Lỗi ⇒ slot "missing" kèm lý do.</td><td><code>x-agentos-bind</code> (<code>mcp_tool_choice.principal_bound</code>), <code>TENANT_SCOPE_KEY</code> trong <code>pack_checks</code></td></tr>
+      <tr><td>R-5</td><td><code>tools/mcp_catalog_sync.py</code> (hoặc <code>mcp_catalog_aegis.py</code> nếu gần ngân sách)</td><td>Trước upsert: gộp khoá <code>x-agentos-*</code> từ <code>input_schema</code> cũ vào bản mới theo property. Metric <code>agentos_mcp_contract_keys_dropped_total{server}</code>.</td><td>đường giữ nhãn seed của <code>apply_refresh</code> (spec cha Pass 1)</td></tr>
+      <tr><td>R-6/R-7</td><td><code>workforce_seed/packs/hr-leave-request.json</code> (1.3.0), mock fixture <code>tools/mcp_mock/fixtures/lc-inside-service.json</code></td><td>Dữ liệu: workflow mới, khoá <code>x-agentos-*</code> trên schema createLeaveRequest, <code>title</code> tiếng Việt trên output_schema đọc, next_steps.</td><td>pack 1.2.0</td></tr>
+      <tr><td>G-6</td><td><code>ai/mcp_chat_plan.tool_graph</code> — <em>chỉ nếu OQ-1 = B</em></td><td>Chỉ thêm bước <code>approval</code> khi <code>mcp_policy.requires_approval(view.level)</code>, khớp với luật của <code>mcp_gate</code> (một luật, không hai).</td><td><code>mcp_policy.requires_approval</code></td></tr>
+    </table>
+
+    <h3>Hợp đồng ở biên</h3>
+    <table>
+      <tr><th>Biên</th><th>Shape</th><th>Kiểm ở</th></tr>
+      <tr><td>Slot ngày → run input</td><td>ISO <code>yyyy-MM-dd</code> (<code>slot_values._date</code>)</td><td>test slot hiện có</td></tr>
+      <tr><td>Hub → aegis <code>createLeaveRequest</code></td><td><code>{leaveTypeCode, startDate:"dd/MM/yyyy", endDate:"dd/MM/yyyy", reasonOff, substituteEmployeeCode?}</code></td><td>test hub + mock contract; smoke CI (OQ-3 của spec cha)</td></tr>
+      <tr><td>aegis → hub (ghi)</td><td><code>content[0].text</code> = <code>[{result, mess}]</code> → <code>{items:[…]}</code></td><td>đã có (spec cha R-5)</td></tr>
+      <tr><td><code>getLeaveTypes</code> → lựa chọn slot</td><td><code>/leaves[*].leaveTypeCode</code> / <code>leaveTypeName</code></td><td>test <code>mcp_options</code> trên fixture</td></tr>
+    </table>
+
+    <h3>Technology verification (Context7)</h3>
+    <p>Không thêm dependency. Dùng <code>relative_date</code> (dateutil đã pin), <code>jsonschema</code> qua <code>_validate</code> có sẵn. Context7 cần chạy cho <code>jsonschema</code> (xử lý keyword lạ <code>x-agentos-*</code>, <code>format</code>) trước khi code — <em>chưa kiểm, ghi lại ở stage 1</em>.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: chọn <code>end_date</code> làm input thay cho <code>days</code> vì Inside nhận <code>endDate</code>. Tránh phải tự đếm ngày làm việc / ngày lễ, việc đó là luật của Inside.</li>
+      <li>AD-2: R-3 và R-4 là khoá dữ liệu trên schema của tool, đặt trong seed của AgentOS; aegis không cần đổi gì.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task (file)</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>R-3: <code>mcp_arg_format.py</code> + nối vào hub + test</td><td>—</td><td>✅ <span class="muted">stage-1-done</span></td></tr>
+      <tr><td>T-2</td><td>R-2: <code>reply_text</code> + test</td><td>—</td><td>✅ <span class="muted">stage-1-done</span></td></tr>
+      <tr><td>T-3</td><td>R-5: refresh giữ khoá hợp đồng + test + metric</td><td>—</td><td>✅ <span class="muted">stage-1-done</span></td></tr>
+      <tr><td>T-4</td><td>R-4: <code>slots.py</code>, <code>mcp_options.py</code>, <code>pack_checks.py</code> + test</td><td>T-1 (cùng hub)</td><td>🔄</td></tr>
+      <tr><td>T-5</td><td>G-6 theo OQ-1 (<code>tool_graph</code> và/hoặc nhãn L của tool) + test đỏ khi gỡ</td><td>OQ-1</td><td>🔄 <span class="muted">code xong; test PG chưa chạy lại (kind lỗi đĩa)</span></td></tr>
+      <tr><td>T-6</td><td>R-6/R-7: pack 1.3.0 + mock fixture + test pack</td><td>T-1, T-3, T-4, T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>R-8a: deploy kind + golden/Playwright qua ingress</td><td>T-6, G-7 (harbor)</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>R-8b smoke CI (cần người có tài khoản + CA)</td><td>T-7</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>R-9 docs · senior review (§8) · scan (§9) · commit sau khi user test</td><td>T-7</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Stage 1: T-1 ∥ T-2 ∥ T-3 (không trùng file) · Stage 2: T-4 ∥ T-5 · Stage 3: T-6 · Stage 4: T-7 → T-8 → T-9.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>PG pytest: test MCP / intent / pack hiện có xanh + test mới cho R-2..R-7, mỗi test đỏ khi gỡ bản sửa.</li>
+      <li>Seed pack 2 lần không lỗi; <code>make test-pg</code>.</li>
+      <li>Kind: <code>deploy-fast.sh api worker</code>, apply mock, 5 kịch bản R-8a qua <code>https://agentops.test</code>.</li>
+      <li>CI: smoke R-8b, ghi kết quả vào <code>docs/_handoff/leave-request-aegis-stage-4-done.md</code>.</li>
+      <li><strong>So với bản cũ (§1 bước 11):</strong> workflow 1.2.0 tạo phiếu SSC mock; 1.3.0 tạo đơn Inside thật. Bảng điểm lệch: (a) bỏ bước kiểm số dư (Inside không có tool số dư; Inside tự từ chối nếu thiếu phép ⇒ <code>mess</code>); (b) bước duyệt theo OQ-1; (c) <code>days</code> → <code>end_date</code> (AD-1).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td><strong>Ai cho phép lệnh ghi <code>createLeaveRequest</code> chạy?</strong><br>
+        <strong>A.</strong> Giữ L3: một người khác (có <code>approvals.decide</code> hoặc người duyệt được giao của nhân viên số "An Phép") duyệt trong AgentOS trước, sau đó Inside còn luồng duyệt riêng ⇒ duyệt 2 lần, đơn có thể nằm chờ.<br>
+        <strong>B (đề xuất).</strong> Hạ <code>createLeaveRequest</code> xuống <strong>L2, không destructive</strong> (override có lý do + ADR). Lý do: đơn chỉ là <em>yêu cầu</em> cho chính người gửi, gửi bằng token của họ, Inside áp quyền và quản lý duyệt trong Inside. Khi đó bước xác nhận <code>plan_hash</code> của chính người dùng là HITL, và <code>tool_graph</code> chỉ chèn bước duyệt khi tool ≥ L3 (cùng luật với <code>mcp_gate</code>).<br>
+        <strong>C.</strong> Giữ L3, nhưng người duyệt là quản lý trực tiếp (<code>manager_of</code> / <code>manager_overrides</code>) ⇒ vẫn duyệt 2 lần nếu Inside cũng duyệt.</td><td><strong>B</strong> — L2 không destructive, người dùng tự xác nhận <code>plan_hash</code>; ADR ghi lý do + rủi ro còn lại</td><td>2026-10-26</td></tr>
+      <tr><td>OQ-2</td><td>Sau <code>createLeaveRequest</code>, Inside có tự đưa đơn tới quản lý duyệt không (trạng thái chờ duyệt trong <code>getLeaveRequests.status</code>)? Câu trả lời quyết định OQ-1.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Định dạng ngày/kết quả ghi thật (kế thừa OQ-3 spec cha). Mock theo <code>dd/MM/yyyy</code>, smoke CI chốt.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Bỏ hẳn server mock <code>inside</code>/<code>ssc</code> và bước kiểm số dư khỏi pack, hay giữ workflow 1.2.0 song song (workflow id khác)?</td><td>Bỏ</td><td>2026-10-26</td></tr>
+      <tr><td>OQ-5</td><td>Có đưa "người làm thay" (<code>substituteEmployeeCode</code>, nguồn <code>getSubstituteEmployees</code> — aegis ghi rủi ro PII) vào form không?</td><td>Chưa đưa vào</td><td>2026-10-26</td></tr>
+      <tr><td>OQ-6</td><td>Smoke CI có được tạo một đơn thật (rồi huỷ trong Inside) không, hay chỉ đọc?</td><td>Đọc + tạo 1 đơn thử rồi huỷ thủ công trong Inside</td><td>2026-10-26</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/mcp-aegis-inside.html</code> (R-5, R-6, OQ-3, OQ-4) · <code>docs/specs/mcp-enablement.html</code> R-5, R-7</li>
+      <li>ADR-0095 (MCP nội bộ qua aegis) · ADR-0061 · ADR-0053 (5 bước HITL) · TD-0465 (tách quyền duyệt) · TD-1893 · TD-1894</li>
+      <li>Code: <code>ai/mcp_chat_plan.py</code>, <code>ai/mcp_tool_choice.py</code>, <code>ai/mcp_tool_examples.py</code>, <code>intent/slots.py</code>, <code>tools/mcp_client_hub.py</code>, <code>tools/mcp_policy.py</code>, <code>tools/mcp_gate.py</code>, <code>tools/mcp_catalog_sync.py</code>, <code>relative_date.py</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-26</h3>
+    <p>Bản nháp, chưa review.</p>
+  </section>
+</div>
+</body>
+</html>

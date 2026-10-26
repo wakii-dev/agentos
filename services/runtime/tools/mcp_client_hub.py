@@ -57,6 +57,7 @@ from typing import Any
 
 from prometheus_client import Counter, Histogram
 from services.infra.object_key_scope import RUN_HEADER, TENANT_HEADER  # S2b / D-4
+from .mcp_arg_format import ArgumentFormatError, render_arguments
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 from .mcp_file_ingest import hub_fetch, ingest_file_refs
 from .mcp_usage_policy import with_usage_strategy
@@ -387,6 +388,10 @@ async def call_tool(
     labels = (policy.server_key, policy.tool_name)
     started = time.monotonic()
     try:
+        try:
+            arguments = render_arguments(arguments, policy.input_schema)
+        except ArgumentFormatError as exc:
+            raise McpCallError(f"Tham số đầu vào: {exc}", reason="schema") from exc
         _validate(arguments, policy.input_schema, what="Tham số đầu vào")
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
