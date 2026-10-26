@@ -73,6 +73,7 @@ MCP_TIMEOUT_DEFAULT_S = 30
 #: substring-matching a message (same contract as ``ApiFetchError.reason``).
 CALL_REASONS: tuple[str, ...] = (
     "policy", "schema", "http", "ssrf", "timeout", "auth", "not_permitted",
+    "sso_required",  # requester signed in by password; company system needs SSO
 )
 
 MCP_CALL_SECONDS = Histogram(
@@ -205,7 +206,19 @@ async def _resolve_token(
         if not principal_token:
             raise McpCallError(
                 "Thiếu thông tin đăng nhập của người dùng để gọi công cụ "
-                f"{policy.server_key}.{policy.tool_name}.", reason="auth")
+                f"{policy.server_key}.{policy.tool_name}. Anh chị đăng nhập lại bằng tài "
+                "khoản công ty rồi thử lại.", reason="auth")
+        from .mcp_requester_identity import (
+            REASON_SSO_REQUIRED, requires_company_identity, sso_required_message,
+            token_signed_in_via_sso,
+        )
+        if (requires_company_identity(token_strategy="user", transport=policy.transport,
+                                      zone=policy.zone)
+                and not token_signed_in_via_sso(principal_token)):
+            # A password sign-in has no company identity: the company system can only
+            # refuse it — say so, and which button to sign in with (one rule, both doors).
+            raise McpCallError(sso_required_message(conn, [policy.server_key]),
+                               reason=REASON_SSO_REQUIRED)
         return CallIdentity(kind="user", sub=principal_sub, token=principal_token)
     if policy.token_strategy == "client_credentials":
         from .service_grants import ServiceGrantDenied, assert_service_identity_allowed

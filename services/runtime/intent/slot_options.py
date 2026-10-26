@@ -96,8 +96,11 @@ def prepare(
             count(INTENT_SLOT_FILL, source="options", outcome="load_failed")
             out.append(spec)
             values.pop(spec.name, None)  # cannot be checked ⇒ never forwarded
-            reasons[spec.name] = (f"Em chưa lấy được danh sách «{title}» từ hệ thống "
-                                  f"({exc}), anh chị thử lại sau giúp em.")
+            # A password sign-in will not fix itself on retry: the hub's sentence
+            # already names the system and the SSO button (mcp_requester_identity).
+            reasons[spec.name] = (str(exc) if getattr(exc, "reason", "") == "sso_required"
+                                  else f"Em chưa lấy được danh sách «{title}» từ hệ thống "
+                                       f"({exc}), anh chị thử lại sau giúp em.")
             continue
         loaded = spec.with_options(pairs)
         out.append(loaded)

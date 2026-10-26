@@ -117,6 +117,8 @@ export function describeMessage(message: ChatMessage, title?: string): string {
 
 export function messageFor(error: unknown): string {
   if (error instanceof ApiError) {
+    // The server wrote the refusal for a person (and names the fix): show it as is.
+    if (error.fromServer) return error.message;
     if (error.status === 401) return "Phiên đăng nhập đã hết. Anh chị đăng nhập lại nhé.";
     if (error.status === 403) return "Anh chị chưa có quyền cho việc này.";
     if (error.status === 409) return "Yêu cầu này đã được xử lý trước đó (hoặc kế hoạch đã thay đổi).";

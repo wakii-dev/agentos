@@ -1,0 +1,173 @@
+"""Requester-identity readiness: a company system needs a COMPANY sign-in.
+
+Harness component (rules.md §0): **Governance** — a fail-closed readiness gate in front
+of a ``token_strategy="user"`` call, beside the owner-credential gate
+(:mod:`.mcp_credential_gate`).
+
+The rule. A ``transport='aegis'`` server is the company's own system (Inside): it
+authorises the REAL person behind the forwarded bearer. A person who signed in to
+AgentOS with a local username + password has no company identity behind that bearer
+(no brokered IdP), so the call can only fail — later, mid-run, as an opaque "auth"
+error. Instead it is refused up front with a sentence telling the person to sign in
+again through one of the company SSO buttons (the labels are DATA,
+``sso_provider_store``, so the message names exactly the buttons on the login page).
+
+Two doors, one rule:
+
+* run start (chat confirm, ``POST /runs``) — :func:`assert_requester_identity`, from
+  ``Principal.identity_provider`` (the verified access token's ``identity_provider``);
+* the call itself (``mcp_client_hub._resolve_token``) — :func:`token_signed_in_via_sso`
+  on the forwarded bearer, so a path with no run door (slot choices) says the same.
+
+Not an authorisation decision: the company system still authorises the person. This only
+refuses a call that cannot succeed, and names the fix.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from typing import Any, Iterator
+
+from .mcp_credentials_ddl import TABLE_USAGE_STRATEGIES
+from .mcp_schema_ddl import TABLE_SERVERS
+
+#: ``McpCallError.reason`` / ``CredentialNotReady.missing[].reason`` of this refusal.
+REASON_SSO_REQUIRED = "sso_required"
+#: The wire path whose servers authorise the real person (spec mcp-aegis-inside).
+COMPANY_TRANSPORT = "aegis"
+
+
+def requires_company_identity(*, token_strategy: str | None, transport: str | None,
+                              zone: str | None = "internal") -> bool:
+    """True when a usage forwards the person's own bearer to a company system."""
+    return (token_strategy == "user" and transport == COMPANY_TRANSPORT
+            and (zone or "internal") != "external")
+
+
+def token_signed_in_via_sso(token: str | None) -> bool:
+    """Whether a forwarded bearer carries a brokered IdP (``identity_provider`` claim).
+
+    The bearer was verified when it entered the API; this only READS a claim to choose
+    between "call" and "refuse with a fix", never to grant anything — so the signature
+    is not re-checked here. A token that is not a JWT at all has no company identity."""
+    import jwt
+
+    if not token:
+        return False
+    try:
+        claims = jwt.decode(token, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        return False
+    idp = claims.get("identity_provider")
+    return isinstance(idp, str) and bool(idp.strip())
+
+
+class _ConnStore:
+    """``tenant_config_store`` reads through a raw connection (dict rows)."""
+
+    def __init__(self, conn: Any) -> None:
+        self._c = conn
+
+    @contextmanager
+    def _conn(self) -> Iterator[Any]:
+        yield self._c
+
+    @staticmethod
+    def _fetchone(conn: Any, sql: str, params: tuple) -> Any:
+        from psycopg.rows import dict_row
+
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(sql, params)
+            return cur.fetchone()
+
+
+def _provider_labels(target: Any) -> list[str]:
+    """Labels of the enabled company SSO buttons (``[]`` when none can be read)."""
+    from ..sso_provider_store import SsoProviderStoreCorrupt, enabled_providers
+
+    if target is None:
+        return []
+    store = target if hasattr(target, "_fetchone") else _ConnStore(target)
+    try:
+        return [p["label"] for p in enabled_providers(store)]
+    except (SsoProviderStoreCorrupt, ValueError):
+        # Unreadable list (the login page / API boot fail loud on it): the sentence
+        # still says "company account" rather than losing the refusal itself.
+        return []
+
+
+def sso_required_message(target: Any, server_names: list[str]) -> str:
+    """The person-facing sentence: which system, why, and which button to use."""
+    labels = _provider_labels(target)
+    if len(labels) > 1:
+        how = ", ".join(f"«{x}»" for x in labels[:-1]) + f" hoặc «{labels[-1]}»"
+    elif labels:
+        how = f"«{labels[0]}»"
+    else:
+        how = "tài khoản công ty"
+    systems = ", ".join(dict.fromkeys(n for n in server_names if n)) or "Hệ thống công ty"
+    return (f"{systems} chỉ nhận yêu cầu từ tài khoản công ty, nhưng anh chị đang đăng "
+            "nhập bằng tên đăng nhập và mật khẩu. Anh chị đăng xuất rồi đăng nhập lại "
+            f"bằng {how} để em làm tiếp nhé.")
+
+
+_COMPANY_SERVERS_SQL = f"""
+    SELECT s.server_key, COALESCE(NULLIF(s.display_name, ''), s.server_key) AS name
+      FROM {TABLE_SERVERS} s
+      LEFT JOIN {TABLE_USAGE_STRATEGIES} u ON u.tenant_id = s.tenant_id
+           AND u.server_key = s.server_key AND u.workflow_id = %s
+     WHERE s.tenant_id = %s AND s.transport = %s AND s.zone <> 'external'
+       AND COALESCE(u.token_strategy, s.token_strategy) = 'user'
+"""
+
+
+def _company_servers(conn: Any, *, tenant_id: str, workflow_id: str) -> dict[str, str]:
+    """``{server_key: display name}`` of the servers this workflow's usages reach with the
+    person's bearer on the company transport (AD-S5-1 usage strategy, then server)."""
+    with conn.cursor() as cur:
+        cur.execute(_COMPANY_SERVERS_SQL, (workflow_id or "", tenant_id, COMPANY_TRANSPORT))
+        return {r["server_key"]: r["name"] for r in cur.fetchall()}
+
+
+def assert_requester_identity(target: Any, *, tenant_id: str, workflow_id: str,
+                              definition: Any, identity_provider: str | None) -> None:
+    """Run-door form: raise ``CredentialNotReady`` (reason ``sso_required``) when the
+    requester signed in without a company IdP and a step calls a company system.
+
+    ``target`` = Store or connection (as ``mcp_credential_gate.assert_run_ready``)."""
+    from .mcp_credential_gate import (
+        CredentialNotReady, _as_definition, _conn_of, _usages_or_refuse,
+    )
+
+    if identity_provider or not tenant_id:
+        return
+    usages = _usages_or_refuse(_as_definition(definition) or {}, workflow_id=workflow_id)
+    if not usages:
+        return
+    with _conn_of(target) as conn:
+        company = _company_servers(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+        hits = [u for u in usages if u["server_key"] in company]
+        if not hits:
+            return
+        message = sso_required_message(target, [company[u["server_key"]] for u in hits])
+    raise CredentialNotReady([{**u, "reason": REASON_SSO_REQUIRED, "message": message}
+                              for u in hits[:1]], workflow_id=workflow_id)
+
+
+def assert_person_run_ready(target: Any, *, tenant_id: str, workflow_id: str,
+                            definition: Any, identity_provider: str | None) -> None:
+    """The doors a PERSON starts a run through (chat confirm, ``POST /runs``): the owner
+    credential gate (``mcp_credential_gate.assert_run_ready``), then this requester gate.
+    A schedule / handoff has no requester and keeps calling ``assert_run_ready`` alone."""
+    from .mcp_credential_gate import assert_run_ready
+
+    assert_run_ready(target, tenant_id=tenant_id, workflow_id=workflow_id,
+                     definition=definition)
+    assert_requester_identity(target, tenant_id=tenant_id, workflow_id=workflow_id,
+                              definition=definition, identity_provider=identity_provider)
+
+
+__all__ = [
+    "COMPANY_TRANSPORT", "REASON_SSO_REQUIRED", "assert_person_run_ready",
+    "assert_requester_identity",
+    "requires_company_identity", "sso_required_message", "token_signed_in_via_sso",
+]
