@@ -9,8 +9,8 @@
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui";
-import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
-import { approvalStatusLabel, RISK_LABELS, type Approval } from "@/lib/approvalsApi";
+import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
+import { approvalStatusLabel, egressBindingsOf, RISK_LABELS, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
 
 /** Tiêu đề người đọc được: ưu tiên payload.title, rồi bước đã làm đẹp chữ. */
@@ -37,6 +37,8 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   const st = approvalStatusLabel(approval.status);
   const risk = approval.payload?.risk ? RISK_LABELS[approval.payload.risk] : undefined;
   const submittedBy = approval.payload?.submittedBy;
+  // Cờ R-7 hiện ngay ở dòng danh sách để người duyệt thấy trước khi mở phiếu.
+  const externalContent = egressBindingsOf(approval).some((b) => b.external_content);
 
   return (
     <li className="rounded-2xl border border-line bg-card shadow-[var(--shadow-card)] transition duration-200 hover:border-accent/35">
@@ -54,6 +56,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             {risk && <Badge className={risk.cls}>{risk.text}</Badge>}
             {approval.escalated && <EscalatedBadge />}
+            {externalContent && <ExternalContentBadge />}
             <QuorumProgress approvals={approval.approvals} required={approval.required} />
             {approval.approver_role && (
               <span>

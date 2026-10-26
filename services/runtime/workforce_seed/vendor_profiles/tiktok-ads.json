@@ -1,0 +1,191 @@
+{
+  "server_key": "tiktok-ads",
+  "display_name": "TikTok for Business — Marketing API",
+  "kind": "vendor_rest",
+  "_comment": "Vendor profile (spec mcp-external-gateway R-13): HOW the generic vendor-rest adapter reaches this vendor. Data only — no code path names a vendor. Tool contract (schemas/effects) = tools/mcp_mock/fixtures/<server_key>.json. Hosts, scopes, limits and codes reconciled with T-1 (docs/integrations/external-vendors/<server_key>.md, official sources). _unverified lists what T-1 could not confirm, with its reason.",
+  "_unverified": [
+    "ci = in-zone mock (T-1 AD: sandbox is 1 QPS with fake reports); uat = sandbox-ads.tiktok.com",
+    "sandbox host and limits (T-1: search-sourced, portal unreachable)",
+    "access-token lifetime and renewal: sources disagree (T-1)",
+    "errors.map auth codes",
+    "quota code 40100"
+  ],
+  "base_url_by_env": {
+    "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-ads",
+    "uat": "https://sandbox-ads.tiktok.com",
+    "prod": "https://business-api.tiktok.com"
+  },
+  "vars": {},
+  "auth": {
+    "scheme": "static_header",
+    "token_header": "X-Vendor-Token",
+    "account_header": "X-Vendor-Account",
+    "header_name": "Access-Token",
+    "token_placement": {
+      "in": "header",
+      "name": "Access-Token",
+      "prefix": ""
+    },
+    "oauth": {
+      "authorize_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-ads/portal/auth",
+        "uat": "https://business-api.tiktok.com/portal/auth",
+        "prod": "https://business-api.tiktok.com/portal/auth"
+      },
+      "token_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-ads/open_api/v1.3/oauth2/access_token/",
+        "uat": "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/",
+        "prod": "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/"
+      },
+      "pkce": false,
+      "scopes": [
+        "ad_account_read",
+        "campaign_management",
+        "reporting"
+      ],
+      "refresh": "none",
+      "token_ttl_hint_s": 0,
+      "authorize_params": {
+        "app_id": "$.client_id",
+        "state": "$.state",
+        "redirect_uri": "$.redirect_uri"
+      },
+      "exchange": {
+        "method": "POST",
+        "encoding": "json",
+        "params": {
+          "app_id": "$.client_id",
+          "secret": "$.client_secret",
+          "auth_code": "$.code"
+        },
+        "error_code_path": "$.code",
+        "success_codes": [
+          0
+        ],
+        "returns": {
+          "access_token": "$.data.access_token",
+          "refresh_token": "$.data.refresh_token",
+          "expires_in": "$.data.access_token_expire_in",
+          "refresh_expires_in": "$.data.refresh_token_expire_in",
+          "scope": "$.data.scope"
+        }
+      },
+      "accounts": {
+        "from": "token_answer",
+        "list": "$.data.advertiser_ids",
+        "map": {
+          "account_ref": "$"
+        }
+      }
+    },
+    "app_ref_by_env": {
+      "ci": "vault:mcp-ext/tiktok-ads/app/ci",
+      "uat": "vault:mcp-ext/tiktok-ads/app/uat",
+      "prod": "vault:mcp-ext/tiktok-ads/app/prod"
+    }
+  },
+  "account_kinds": [
+    "ad_account"
+  ],
+  "rate_limit": {
+    "requests_per_s": 5,
+    "burst": 10,
+    "retry_after_header": "Retry-After",
+    "max_retries": 2,
+    "max_wait_s": 10,
+    "quota_error_codes": [
+      "40100"
+    ]
+  },
+  "errors": {
+    "code_path": "$.code",
+    "success_codes": [
+      0
+    ],
+    "map": {
+      "40001": "upstream_forbidden",
+      "40104": "upstream_unauthorized",
+      "40105": "upstream_unauthorized",
+      "40002": "invalid_arguments"
+    }
+  },
+  "timeout_s": 20,
+  "tools": {
+    "list_campaigns": {
+      "method": "GET",
+      "path": "/open_api/v1.3/campaign/get/",
+      "query": {
+        "advertiser_id": "$.account_ref",
+        "page": "$.page",
+        "page_size": "$.page_size"
+      },
+      "returns": {
+        "campaigns": {
+          "$each": "$.data.list",
+          "map": {
+            "campaign_id": "$.campaign_id",
+            "name": "$.campaign_name",
+            "status": "$.operation_status",
+            "budget": "$.budget"
+          }
+        },
+        "total": "$.data.page_info.total_number"
+      },
+      "audience": "none"
+    },
+    "get_report": {
+      "method": "GET",
+      "path": "/open_api/v1.3/report/integrated/get/",
+      "query": {
+        "advertiser_id": "$.account_ref",
+        "report_type": "BASIC",
+        "data_level": "AUCTION_CAMPAIGN",
+        "dimensions": {
+          "$json": [
+            "campaign_id",
+            "stat_time_day"
+          ]
+        },
+        "metrics": {
+          "$json": [
+            "spend",
+            "impressions",
+            "clicks"
+          ]
+        },
+        "start_date": "$.start_date",
+        "end_date": "$.end_date"
+      },
+      "returns": {
+        "rows": {
+          "$each": "$.data.list",
+          "map": {
+            "campaign_id": "$.dimensions.campaign_id",
+            "day": "$.dimensions.stat_time_day",
+            "spend": "$.metrics.spend",
+            "impressions": "$.metrics.impressions",
+            "clicks": "$.metrics.clicks"
+          }
+        }
+      },
+      "audience": "none"
+    },
+    "update_campaign_status": {
+      "method": "POST",
+      "path": "/open_api/v1.3/campaign/status/update/",
+      "body": {
+        "advertiser_id": "$.account_ref",
+        "campaign_ids": [
+          "$.campaign_id"
+        ],
+        "operation_status": "$.status"
+      },
+      "returns": {
+        "campaign_ids": "$.data.campaign_ids"
+      },
+      "audience": "none",
+      "egress_classes": [],
+      "idempotency": "required"
+    }
+  }
+}

@@ -17,7 +17,11 @@ import inspect
 
 import pytest
 
-from services.runtime.ai.guard import CONVERSATIONAL_SURFACES, INPUT_ONLY_SURFACES
+from services.runtime.ai.guard import (
+    CONVERSATIONAL_SURFACES,
+    INPUT_ONLY_SURFACES,
+    OUTPUT_ONLY_SURFACES,
+)
 
 #: Where the OUTPUT guard (R-4) is called for each surface. For KB the call lives
 #: in the progressive-streaming compute (``kb_answer_stages.compose`` delegates to
@@ -32,6 +36,8 @@ OUTPUT_GUARD_MODULES = {
     # teach-recorded-workflow-e2e R-14: the run_result narrative guards both directions
     # in its own module (fail-closed).
     "run_summary": "services.runtime.ai.run_summary_narrative",
+    # mcp-external-gateway R-6: text about to leave for a vendor SaaS (output only).
+    "external_publish": "services.runtime.tools.mcp_egress_guard",
 }
 
 
@@ -60,9 +66,12 @@ def test_registry_shape():
         importlib.import_module(module_path)  # raises if the path is wrong
 
 
-@pytest.mark.parametrize("surface,module_path", sorted(CONVERSATIONAL_SURFACES.items()))
+@pytest.mark.parametrize(
+    "surface,module_path",
+    sorted((s, m) for s, m in CONVERSATIONAL_SURFACES.items() if s not in OUTPUT_ONLY_SURFACES))
 def test_entry_module_calls_check_input(surface, module_path):
-    """R-1/R-3: every registered conversational surface runs the input guard."""
+    """R-1/R-3: every registered conversational surface runs the input guard (a surface
+    with no person-typed turn, ``OUTPUT_ONLY_SURFACES``, is proven below instead)."""
     module = importlib.import_module(module_path)
     assert _calls(module, "check_input"), (
         f"surface {surface!r} ({module_path}) must call guard.check_input — topic "
@@ -83,6 +92,24 @@ def test_output_guard_surfaces_cover_the_registry():
     runs the input guard but forgets the output guard is a gap. The only exemption is
     a surface that emits no model text at all (``INPUT_ONLY_SURFACES``, proven below)."""
     assert set(OUTPUT_GUARD_MODULES) == set(CONVERSATIONAL_SURFACES) - INPUT_ONLY_SURFACES
+
+
+def test_output_only_surfaces_run_the_output_guard():
+    """An output-only surface is exempt from ``check_input`` ONLY because nobody types
+    into it: it must then run ``check_output`` itself, and may not also be input-only
+    (a surface guarded in neither direction would be a hole)."""
+    assert not OUTPUT_ONLY_SURFACES & INPUT_ONLY_SURFACES
+    for surface in OUTPUT_ONLY_SURFACES:
+        assert OUTPUT_GUARD_MODULES[surface] == CONVERSATIONAL_SURFACES[surface]
+        module = importlib.import_module(CONVERSATIONAL_SURFACES[surface])
+        assert _calls(module, "check_output"), surface
+
+
+def test_external_publish_is_a_registered_output_surface():
+    """mcp-external-gateway R-6 — RED when the egress surface leaves the registry."""
+    assert CONVERSATIONAL_SURFACES.get("external_publish") == \
+        "services.runtime.tools.mcp_egress_guard"
+    assert "external_publish" in OUTPUT_ONLY_SURFACES
 
 
 def test_intent_gateway_is_a_registered_surface():

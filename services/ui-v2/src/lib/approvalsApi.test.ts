@@ -5,10 +5,12 @@ import {
   approvalErrorMessage,
   approvalStatusLabel,
   approvalsApi,
+  egressBindingsOf,
   humanTasksApi,
   isQuorumPending,
   isSelfApprovalError,
   quorumRemaining,
+  shortContentHash,
   taskErrorMessage,
   taskTypeLabel,
 } from "@/lib/approvalsApi";
@@ -207,5 +209,45 @@ describe("nhãn tiếng Việt", () => {
       "không còn ở trạng thái chờ",
     );
     expect(taskErrorMessage(new ApiError(404, "Not Found", "{}"))).toContain("Không tìm thấy việc");
+  });
+});
+
+describe("egressBindingsOf (R-6/R-7)", () => {
+  const base = { approval_id: "a", run_id: "r", step_id: "s", status: "pending" };
+
+  it("bỏ phần tử sai hình dạng và giữ phần tử hợp lệ", () => {
+    const out = egressBindingsOf({
+      ...base,
+      payload: {
+        egress_bindings: [
+          null,
+          "x",
+          { step_id: "s1", tool: "post" },
+          { step_id: "s2", server: "SAMPLE-social", tool: "post", content_hash: "h", external_content: false,
+            audience: "weird", arguments: ["not", "object"] },
+        ],
+      },
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ server: "SAMPLE-social", external_content: false });
+    expect(out[0].audience).toBeUndefined();
+    expect(out[0].arguments).toBeUndefined();
+  });
+
+  it("external_content lạ/vắng ⇒ coi là true (fail-closed: thà cảnh báo thừa)", () => {
+    const out = egressBindingsOf({
+      ...base,
+      payload: { egress_bindings: [{ step_id: "s", server: "S", tool: "t", content_hash: "h" }] },
+    });
+    expect(out[0].external_content).toBe(true);
+  });
+
+  it("phiếu không có payload ⇒ mảng rỗng", () => {
+    expect(egressBindingsOf({ ...base, payload: null })).toEqual([]);
+    expect(egressBindingsOf(null)).toEqual([]);
+  });
+
+  it("shortContentHash lấy 12 ký tự đầu", () => {
+    expect(shortContentHash("0123456789abcdef")).toBe("0123456789ab");
   });
 });

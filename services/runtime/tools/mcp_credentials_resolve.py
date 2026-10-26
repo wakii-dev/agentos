@@ -131,6 +131,26 @@ def build_credential_headers(spec: dict[str, str], secret: str) -> dict[str, str
     return {name: secret for name, value in spec.items() if value == HEADER_VALUE_SECRET}
 
 
+def vendor_token_header(spec: dict[str, str], auth: dict[str, Any], *, server_key: str) -> str:
+    """The ONE header an external-zone vendor token travels on: the profile's
+    ``auth.token_header``, which the server's ``credential_headers`` must allow. A spec that
+    names the profile's ``auth.account_header`` is refused — filling it would send the token
+    as the vendor account (even into a URL path). Fail-closed: ``CredentialUnavailable``
+    (``no_credential_headers``) — a refusal before any secret is read."""
+    allowed = {str(k).lower() for k, v in spec.items() if v == HEADER_VALUE_SECRET}
+    account = str(auth.get("account_header") or "").lower()
+    if account and account in {str(k).lower() for k in spec}:
+        raise CredentialUnavailable(
+            f"Máy chủ {server_key}: header tài khoản ({auth['account_header']}) không được "
+            "khai là header nhận khoá (credential_headers).", reason="no_credential_headers")
+    token = str(auth.get("token_header") or "")
+    if not token or token.lower() not in allowed:
+        raise CredentialUnavailable(
+            f"Máy chủ {server_key}: hồ sơ hãng không nêu header nhận khoá (token_header) "
+            "hoặc header đó không có trong credential_headers.", reason="no_credential_headers")
+    return token
+
+
 def _labels(conn, *, tenant_id: str, workflow_id: str, server_key: str) -> tuple[str, str]:
     wf = _one(conn, "SELECT name FROM workflows WHERE id = %s", (workflow_id,))
     sv = _one(conn, f"SELECT display_name FROM {TABLE_SERVERS} "

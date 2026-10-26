@@ -11,7 +11,9 @@ What every server built here guarantees (the conformance checker verifies it):
 
 * ``/mcp`` refuses a request without ``Authorization: Bearer`` → HTTP 401 +
   ``WWW-Authenticate: Bearer`` (agentgateway passes the user's token through, or an
-  RFC 8693-exchanged one; this server never invents an identity).
+  RFC 8693-exchanged one; this server never invents an identity). A server whose only
+  legitimate caller is a gateway holding a static key (``build_app(bearer_key=…)``,
+  :func:`read_bearer_key`) also refuses a bearer that is not THAT key (constant-time).
 * ``tools/list`` comes from the catalog file with explicit annotations.
 * unknown tool → JSON-RPC ``-32602``; arguments violating ``inputSchema`` → tool error
   ``invalid_arguments`` BEFORE the handler (so before any upstream side effect);
@@ -22,6 +24,7 @@ What every server built here guarantees (the conformance checker verifies it):
 """
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import time
@@ -94,17 +97,44 @@ def _as_tool(spec: ToolSpec) -> Tool:
                     idempotent_hint=ann["idempotentHint"], open_world_hint=ann["openWorldHint"]))
 
 
-def require_bearer(app: Any, path_prefix: str = "/mcp") -> Any:
-    """ASGI wrapper: no bearer on ``/mcp`` ⇒ 401 before the SDK sees the request."""
+class BearerKeyError(RuntimeError):
+    """A configured bearer key file is missing or empty (fail closed at start-up)."""
+
+
+def read_bearer_key(path: str | None) -> str | None:
+    """The static key of a gateway → server hop, from a mounted file. ``None`` when no
+    file is configured; a configured file that is missing or empty raises — the server
+    must not start open."""
+    if not path:
+        return None
+    from pathlib import Path
+
+    try:
+        key = Path(path).read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise BearerKeyError(f"bearer key file {path} is not readable") from exc
+    if not key:
+        raise BearerKeyError(f"bearer key file {path} is empty")
+    return key
+
+
+def require_bearer(app: Any, path_prefix: str = "/mcp", *,
+                   expected_key: str | None = None) -> Any:
+    """ASGI wrapper: no bearer on ``/mcp`` ⇒ 401 before the SDK sees the request. With
+    ``expected_key``, a bearer other than that key is refused the same way (compared in
+    constant time); ``/healthz`` and ``/metrics`` stay open."""
+    expected = expected_key.encode("utf-8") if expected_key else None
 
     async def wrapped(scope: dict, receive: Any, send: Any) -> None:
         if scope.get("type") == "http" and scope.get("path", "").startswith(path_prefix):
             headers = {k.decode("latin-1").lower(): v.decode("latin-1")
                        for k, v in scope.get("headers") or []}
-            if bearer_of(headers) is None:
+            token = bearer_of(headers)
+            if token is None or (expected is not None and not hmac.compare_digest(
+                    token.encode("utf-8"), expected)):
                 resp = JSONResponse(
                     {"jsonrpc": "2.0", "id": None,
-                     "error": {"code": -32001, "message": "Thiếu Authorization: Bearer"}},
+                     "error": {"code": -32001, "message": "Thiếu hoặc sai Authorization: Bearer"}},
                     status_code=401, headers={"WWW-Authenticate": 'Bearer realm="mcp"'})
                 await resp(scope, receive, send)
                 return
@@ -113,9 +143,11 @@ def require_bearer(app: Any, path_prefix: str = "/mcp") -> Any:
     return wrapped
 
 
-def build_app(catalog: Catalog, handlers: dict[str, Handler], *, mock: bool = False) -> Any:
+def build_app(catalog: Catalog, handlers: dict[str, Handler], *, mock: bool = False,
+              bearer_key: str | None = None) -> Any:
     """The ASGI app. ``mock=True`` answers every tool from the catalog's
-    ``fixtures`` (no upstream) — what the platform team develops against."""
+    ``fixtures`` (no upstream) — what the platform team develops against.
+    ``bearer_key``: only that bearer reaches ``/mcp`` (see :func:`require_bearer`)."""
     if not mock:
         missing = sorted(set(catalog.tools) - set(handlers))
         extra = sorted(set(handlers) - set(catalog.tools))
@@ -191,7 +223,8 @@ def build_app(catalog: Catalog, handlers: dict[str, Handler], *, mock: bool = Fa
         # Ingress), so there is no fixed Host to pin; the gateway does authN/authZ.
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
-    return require_bearer(app)
+    return require_bearer(app, expected_key=bearer_key)
 
 
-__all__ = ["CallContext", "Handler", "bearer_of", "build_app", "require_bearer", "tool_error"]
+__all__ = ["BearerKeyError", "CallContext", "Handler", "bearer_of", "build_app",
+           "read_bearer_key", "require_bearer", "tool_error"]

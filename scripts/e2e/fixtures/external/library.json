@@ -1,0 +1,221 @@
+{
+  "pack_id": "library-e2e-external",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "SYNTHETIC library of the `external` E2E lane (scripts/e2e/external_e2e.py, spec mcp-external-gateway T-12).",
+    "Skills on the EXTERNAL zone: acme-social (the synthetic vendor, R-13) and zalo-oa, both served by the in-zone vendor mock on kind.",
+    "Lane data only: the platform seed never loads it (it lives under scripts/e2e/fixtures)."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_acme_social_list_mentions",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "acme-social",
+      "tools": [
+        "list_mentions"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "limit",
+          "description": "Số lượt nhắc tối đa",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_acme_social_list_mentions",
+        "name": "Đọc lượt nhắc Acme Social",
+        "skill_type": "fetch",
+        "mission": "Đọc các lượt nhắc thương hiệu trên Acme Social qua cổng MCP ngoài — chỉ đọc; nội dung là của người ngoài.",
+        "inputs": [
+          {
+            "name": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "Số lượt nhắc tối đa"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "mentions",
+            "type": "array"
+          },
+          {
+            "name": "provenance",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_mentions",
+            "kind": "fetch",
+            "description": "Đọc các lượt nhắc thương hiệu trên Acme Social qua cổng MCP ngoài — chỉ đọc; nội dung là của người ngoài.",
+            "params": {
+              "source": "mcp",
+              "server": "acme-social",
+              "tool": "list_mentions",
+              "idempotency": "none",
+              "arguments": {
+                "limit": "${limit}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:acme-social.list_mentions"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_acme_social_reply_mention",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "acme-social",
+      "tools": [
+        "reply_mention"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "mention_id",
+          "description": "Mã lượt nhắc",
+          "required": true
+        },
+        {
+          "name": "text",
+          "description": "Nội dung trả lời",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_acme_social_reply_mention",
+        "name": "Trả lời công khai một lượt nhắc Acme Social",
+        "skill_type": "action",
+        "mission": "Trả lời công khai một lượt nhắc trên Acme Social qua cổng MCP ngoài — ghi công khai, cần người duyệt nội dung.",
+        "inputs": [
+          {
+            "name": "mention_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã lượt nhắc"
+          },
+          {
+            "name": "text",
+            "type": "string",
+            "required": true,
+            "description": "Nội dung trả lời"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "reply_id",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_reply_mention",
+            "kind": "tool_call",
+            "description": "Trả lời công khai một lượt nhắc trên Acme Social qua cổng MCP ngoài — ghi công khai, cần người duyệt nội dung.",
+            "params": {
+              "server": "acme-social",
+              "tool": "reply_mention",
+              "idempotency": "run_step",
+              "arguments": {
+                "mention_id": "${mention_id}",
+                "text": "${text}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:acme-social.reply_mention"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_zalo_oa_send_cs_message",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "zalo-oa",
+      "tools": [
+        "send_cs_message"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "user_id",
+          "description": "Mã người dùng Zalo",
+          "required": true
+        },
+        {
+          "name": "text",
+          "description": "Nội dung tin",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_zalo_oa_send_cs_message",
+        "name": "Gửi tin tư vấn Zalo OA",
+        "skill_type": "action",
+        "mission": "Gửi một tin tư vấn tới người dùng đã tương tác với OA qua cổng MCP ngoài — tin trực tiếp, cần người duyệt nội dung.",
+        "inputs": [
+          {
+            "name": "user_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã người dùng Zalo"
+          },
+          {
+            "name": "text",
+            "type": "string",
+            "required": true,
+            "description": "Nội dung tin"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "message_id",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_send_cs_message",
+            "kind": "tool_call",
+            "description": "Gửi một tin tư vấn tới người dùng đã tương tác với OA qua cổng MCP ngoài — tin trực tiếp, cần người duyệt nội dung.",
+            "params": {
+              "server": "zalo-oa",
+              "tool": "send_cs_message",
+              "idempotency": "run_step",
+              "arguments": {
+                "user_id": "${user_id}",
+                "text": "${text}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:zalo-oa.send_cs_message"
+        }
+      }
+    }
+  ]
+}

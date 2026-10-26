@@ -20,6 +20,10 @@ THE RULES (one place, used by the admin route AND the workbook importer)
   (``mcp_credentials_resolve.check_credential_headers``).
 * Changing where/how a verified row calls (URL, auth, headers, borrow) demotes it to
   ``ready`` — verification is re-earned (swap checklist T-9 / OQ-1).
+* Zone (spec mcp-external-gateway R-2/R-11): one zone per server across environments;
+  an ``external`` row names ≥1 exact FQDN in ``allowed_hosts`` (the egress proxy's
+  allow-list), never borrows another environment, and its URL host is one of those
+  hosts (or an in-zone service of ns ``agentos-external``, e.g. the mock).
 """
 from __future__ import annotations
 
@@ -28,20 +32,29 @@ from dataclasses import asdict, dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from .mcp_endpoints_ddl import AUTH_METHODS, ENVIRONMENTS, STATUSES, TABLE_ENDPOINTS
+from .mcp_endpoints_ddl import AUTH_METHODS, ENVIRONMENTS, STATUSES, TABLE_ENDPOINTS, ZONES
 
 #: Fields an operator/importer writes (everything else is derived).
 EDITABLE: tuple[str, ...] = ("base_url", "auth_method", "credential_headers", "gateway_target",
-                             "test_account", "rate_limit", "notes", "cross_env_of", "status")
+                             "test_account", "rate_limit", "notes", "cross_env_of", "status",
+                             "zone", "allowed_hosts")
 #: A change of any of these on a ``verified`` row demotes it to ``ready``.
 MATERIAL: frozenset[str] = frozenset({"base_url", "auth_method", "credential_headers",
-                                      "cross_env_of"})
+                                      "cross_env_of", "zone", "allowed_hosts"})
 _FREE_TEXT_MAX = {"test_account": 120, "rate_limit": 120, "notes": 1000}
 #: A test account is a login NAME (``svc.agentos``, ``agentos@frt.vn``) — no ``:``, no space.
 _ACCOUNT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,119}$")
 #: agentgateway target names: no ``_`` (its prefix separator), lowercase kebab.
 _TARGET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 _SERVER_KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+#: An Internet FQDN: ≥2 labels, alphabetic TLD (so no IP literal / numeric host).
+_FQDN = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+#: Names that are never on the Internet — refused in an egress allow-list.
+_NON_PUBLIC_SUFFIXES = (".svc.cluster.local", ".cluster.local", ".local", ".internal",
+                        ".localhost", ".localdomain", ".home.arpa")
+#: In-zone services (mock, adapter) the external zone may dial without the proxy.
+EXTERNAL_ZONE_SERVICE_SUFFIX = ".agentos-external.svc.cluster.local"
+MAX_ALLOWED_HOSTS = 20
 
 
 class EndpointRefused(ValueError):
@@ -70,13 +83,16 @@ class ActiveEndpoint:
     credential_headers: list[str]
     gateway_target: str
     status: str                #: status of THIS environment's row
+    zone: str = "internal"
+    allowed_hosts: tuple[str, ...] = ()
 
     @property
     def cross_env(self) -> bool:
         return self.source_environment != self.environment
 
     def as_dict(self) -> dict[str, Any]:
-        return {**asdict(self), "cross_env": self.cross_env}
+        return {**asdict(self), "allowed_hosts": list(self.allowed_hosts),
+                "cross_env": self.cross_env}
 
 
 # ── validation ───────────────────────────────────────────────────────────────
@@ -137,6 +153,37 @@ def _check_headers(value: Any, server_key: str) -> list[str]:
     return names
 
 
+def normalize_host(value: Any) -> str:
+    """ONE rule for an egress allow-list host (also used by ``vendor_profiles``): exact
+    lowercase FQDN on the public Internet — no scheme, port, path, wildcard or IP."""
+    from .mcp_credentials_url import UnsafeMcpUrl, assert_safe_mcp_base_url
+
+    host = _text(value).lower().rstrip(".")
+    if not _FQDN.match(host) or host.endswith(_NON_PUBLIC_SUFFIXES):
+        raise EndpointRefused("invalid_allowed_host",
+                              f"Host {host!r} không phải tên miền Internet hợp lệ "
+                              "(chỉ FQDN, không IP/cổng/đường dẫn/*).", field="allowed_hosts")
+    try:
+        assert_safe_mcp_base_url(f"https://{host}")
+    except UnsafeMcpUrl as exc:
+        raise EndpointRefused("invalid_allowed_host", str(exc), field="allowed_hosts") from exc
+    return host
+
+
+def _check_allowed_hosts(value: Any) -> list[str]:
+    if value in (None, "", []):
+        return []
+    raw = ([p for p in value.split(",")] if isinstance(value, str)
+           else list(value) if isinstance(value, list) else None)
+    if raw is None:
+        raise EndpointRefused("invalid_allowed_host", "allowed_hosts phải là danh sách host.",
+                              field="allowed_hosts")
+    hosts = sorted({normalize_host(h) for h in raw if _text(h)})
+    if len(hosts) > MAX_ALLOWED_HOSTS:
+        raise EndpointRefused("invalid_allowed_host", "Quá nhiều host.", field="allowed_hosts")
+    return hosts
+
+
 def normalize(fields: dict[str, Any], *, server_key: str, environment: str) -> dict[str, Any]:
     """Validate + normalise the editable fields of ONE row (absent keys stay absent)."""
     from .mcp_credentials_url import UnsafeMcpUrl, assert_safe_mcp_base_url
@@ -154,6 +201,9 @@ def normalize(fields: dict[str, Any], *, server_key: str, environment: str) -> d
     for field, raw in fields.items():
         if field == "credential_headers":
             out[field] = _check_headers(raw, server_key)
+            continue
+        if field == "allowed_hosts":
+            out[field] = _check_allowed_hosts(raw)
             continue
         value = _text(raw)
         if field == "base_url" and value:
@@ -180,6 +230,11 @@ def normalize(fields: dict[str, Any], *, server_key: str, environment: str) -> d
                     field=field)
             out[field] = value or None
             continue
+        elif field == "zone":
+            value = value.lower()
+            if value not in ZONES:
+                raise EndpointRefused("invalid_zone", f"Vùng phải là một trong {ZONES}.",
+                                      field=field)
         elif field == "status":
             value = value.lower()
             if value not in ("planned", "ready"):
@@ -196,7 +251,7 @@ def normalize(fields: dict[str, Any], *, server_key: str, environment: str) -> d
 
 _COLS = ("server_key, environment, base_url, auth_method, credential_headers, gateway_target, "
          "test_account, rate_limit, notes, cross_env_of, status, source, verified_at, "
-         "verified_by, updated_by, created_at, updated_at")
+         "verified_by, updated_by, created_at, updated_at, zone, allowed_hosts")
 
 
 def _view(row: dict | None) -> dict | None:
@@ -207,6 +262,7 @@ def _view(row: dict | None) -> dict | None:
         if out.get(key) is not None and not isinstance(out[key], str):
             out[key] = out[key].isoformat()
     out["credential_headers"] = list(out.get("credential_headers") or [])
+    out["allowed_hosts"] = list(out.get("allowed_hosts") or [])
     return out
 
 
@@ -224,6 +280,38 @@ def list_endpoints(conn) -> list[dict]:
 
 
 # ── write ────────────────────────────────────────────────────────────────────
+
+def _zone_check(conn, merged: dict, *, server_key: str, environment: str) -> None:
+    """External-zone rules on the MERGED row (R-2/R-3/R-11); internal rows carry no hosts."""
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT DISTINCT zone FROM {TABLE_ENDPOINTS} "
+                    "WHERE server_key = %s AND environment <> %s", (server_key, environment))
+        others = {str(r["zone"]) for r in cur.fetchall()}
+    if others - {merged["zone"]}:
+        raise EndpointRefused("zone_mismatch",
+                              f"{server_key} đã ở vùng {sorted(others)[0]} ở môi trường khác — "
+                              "một hệ thống chỉ thuộc một vùng.", field="zone")
+    if merged["zone"] != "external":
+        if merged["allowed_hosts"]:
+            raise EndpointRefused("hosts_need_external_zone",
+                                  "Danh sách host egress chỉ dùng cho vùng ngoài.",
+                                  field="allowed_hosts")
+        return
+    if merged["cross_env_of"]:
+        raise EndpointRefused("external_no_cross_env",
+                              "Vùng ngoài không được dùng chung app/URL của môi trường khác.",
+                              field="cross_env_of")
+    if not merged["allowed_hosts"]:
+        raise EndpointRefused("external_needs_hosts",
+                              "Vùng ngoài cần ít nhất một host trong allow-list.",
+                              field="allowed_hosts")
+    host = (urlsplit(merged["base_url"]).hostname or "").lower().rstrip(".")
+    if merged["base_url"] and host not in merged["allowed_hosts"] and not host.endswith(
+            EXTERNAL_ZONE_SERVICE_SUFFIX):
+        raise EndpointRefused("host_not_allowed",
+                              f"Host {host!r} của URL không nằm trong allow-list.",
+                              field="base_url")
+
 
 def _ready_check(merged: dict, environment: str) -> None:
     if merged["status"] == "planned":
@@ -251,8 +339,12 @@ def upsert_endpoint(conn, *, server_key: str, environment: str, fields: dict[str
     before = get_endpoint(conn, server_key, environment)
     base = before or {"base_url": "", "auth_method": "", "credential_headers": [],
                       "gateway_target": "", "test_account": "", "rate_limit": "", "notes": "",
-                      "cross_env_of": None, "status": "planned"}
+                      "cross_env_of": None, "status": "planned", "zone": None,
+                      "allowed_hosts": []}
     merged = {f: clean.get(f, base[f]) for f in EDITABLE}
+    if merged["zone"] is None:  # a new row inherits the server's zone (one zone/server)
+        merged["zone"] = _server_zone(conn, server_key)
+        base["zone"] = merged["zone"]
     if merged["cross_env_of"]:
         if clean.get("base_url"):
             raise EndpointRefused("cross_env_has_url",
@@ -267,13 +359,16 @@ def upsert_endpoint(conn, *, server_key: str, environment: str, fields: dict[str
         merged["status"] = "ready" if MATERIAL & set(changes) else "verified"
         if merged["status"] != "verified":
             changes["status"] = ["verified", "ready"]
+    _zone_check(conn, merged, server_key=server_key, environment=environment)
     _ready_check(merged, environment)
-    params = {**merged, "headers": Jsonb(merged["credential_headers"]), "sk": server_key,
+    params = {**merged, "headers": Jsonb(merged["credential_headers"]),
+              "hosts": Jsonb(merged["allowed_hosts"]), "sk": server_key,
               "env": environment, "source": source, "actor": actor}
     sets = ("base_url = %(base_url)s, auth_method = %(auth_method)s, "
             "credential_headers = %(headers)s, gateway_target = %(gateway_target)s, "
             "test_account = %(test_account)s, rate_limit = %(rate_limit)s, notes = %(notes)s, "
             "cross_env_of = %(cross_env_of)s, status = %(status)s, source = %(source)s, "
+            "zone = %(zone)s, allowed_hosts = %(hosts)s, "
             "updated_by = %(actor)s, updated_at = NOW()")
     if merged["status"] != "verified":
         sets += ", verified_at = NULL, verified_by = NULL"
@@ -282,10 +377,11 @@ def upsert_endpoint(conn, *, server_key: str, environment: str, fields: dict[str
             cur.execute(
                 f"INSERT INTO {TABLE_ENDPOINTS} (server_key, environment, base_url, "
                 "auth_method, credential_headers, gateway_target, test_account, rate_limit, "
-                "notes, cross_env_of, status, source, updated_by) VALUES (%(sk)s, %(env)s, "
-                "%(base_url)s, %(auth_method)s, %(headers)s, %(gateway_target)s, "
-                "%(test_account)s, %(rate_limit)s, %(notes)s, %(cross_env_of)s, %(status)s, "
-                "%(source)s, %(actor)s)", params)
+                "notes, cross_env_of, status, source, updated_by, zone, allowed_hosts) "
+                "VALUES (%(sk)s, %(env)s, %(base_url)s, %(auth_method)s, %(headers)s, "
+                "%(gateway_target)s, %(test_account)s, %(rate_limit)s, %(notes)s, "
+                "%(cross_env_of)s, %(status)s, %(source)s, %(actor)s, %(zone)s, %(hosts)s)",
+                params)
         else:
             cur.execute(f"UPDATE {TABLE_ENDPOINTS} SET {sets} "
                         "WHERE server_key = %(sk)s AND environment = %(env)s", params)
@@ -293,6 +389,14 @@ def upsert_endpoint(conn, *, server_key: str, environment: str, fields: dict[str
         conn.commit()
     return {"row": get_endpoint(conn, server_key, environment), "before": before,
             "changes": changes}
+
+
+def _server_zone(conn, server_key: str) -> str:
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT zone FROM {TABLE_ENDPOINTS} WHERE server_key = %s LIMIT 1",
+                    (server_key,))
+        row = cur.fetchone()
+    return str(row["zone"]) if row else "internal"
 
 
 def verify_endpoint(conn, *, server_key: str, environment: str, actor: str) -> dict:
@@ -339,22 +443,30 @@ def resolve_active(conn, server_key: str, *, environment: str | None = None) -> 
         url = assert_safe_mcp_base_url(source["base_url"])
     except UnsafeMcpUrl as exc:
         raise EndpointUnresolved("unsafe_url", f"{server_key}: {exc}") from exc
+    if row["zone"] == "external":  # re-check the egress rule on resolve too
+        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+        if host not in row["allowed_hosts"] and not host.endswith(EXTERNAL_ZONE_SERVICE_SUFFIX):
+            raise EndpointUnresolved("host_not_allowed",
+                                     f"{server_key}: host {host!r} ngoài allow-list.")
     return ActiveEndpoint(server_key=server_key, environment=env,
                           source_environment=source["environment"], base_url=url,
                           auth_method=source["auth_method"],
                           credential_headers=list(source["credential_headers"]),
                           gateway_target=source["gateway_target"] or row["gateway_target"],
-                          status=row["status"])
+                          status=row["status"], zone=row["zone"],
+                          allowed_hosts=tuple(row["allowed_hosts"]))
 
 
 def render_gateway_values(conn, environment: str) -> dict:
     """The deploy-step document for ONE environment: per server, the upstream URL/host
     to put in the gateway target (type 1 ``openapi.host``) or the server port's
     ``--*-url`` / ``--allowed-hosts`` args (type 2). Unresolved servers are listed, not
-    dropped (fail loud in the deploy review)."""
+    dropped (fail loud in the deploy review). ``egress_allow_list`` = the sorted union of
+    ``allowed_hosts`` of every RESOLVED external target — what the egress proxy of
+    ``agentos-external`` may CONNECT to in this environment (R-2/R-11)."""
     if environment not in ENVIRONMENTS:
         raise EndpointRefused("invalid_environment", f"{environment!r}", field="environment")
-    targets, unresolved = [], []
+    targets, unresolved, egress = [], [], set()
     for key in sorted({r["server_key"] for r in list_endpoints(conn)}):
         try:
             ep = resolve_active(conn, key, environment=environment)
@@ -363,10 +475,14 @@ def render_gateway_values(conn, environment: str) -> dict:
             continue
         targets.append({**ep.as_dict(), "gateway_target": ep.gateway_target or key,
                         "allowed_host": urlsplit(ep.base_url).hostname or ""})
-    return {"environment": environment, "targets": targets, "unresolved": unresolved}
+        if ep.zone == "external":
+            egress.update(ep.allowed_hosts)
+    return {"environment": environment, "targets": targets, "unresolved": unresolved,
+            "egress_allow_list": sorted(egress)}
 
 
-__all__ = ["AUTH_METHODS", "ENVIRONMENTS", "EDITABLE", "MATERIAL", "STATUSES", "ActiveEndpoint",
+__all__ = ["AUTH_METHODS", "ENVIRONMENTS", "EDITABLE", "EXTERNAL_ZONE_SERVICE_SUFFIX",
+           "MATERIAL", "MAX_ALLOWED_HOSTS", "STATUSES", "ZONES", "ActiveEndpoint",
            "EndpointRefused", "EndpointUnresolved", "get_endpoint", "known_server_keys",
-           "list_endpoints", "normalize", "render_gateway_values", "resolve_active",
-           "upsert_endpoint", "verify_endpoint"]
+           "list_endpoints", "normalize", "normalize_host", "render_gateway_values",
+           "resolve_active", "upsert_endpoint", "verify_endpoint"]

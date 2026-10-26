@@ -55,6 +55,14 @@ SURFACE_INTENT = "intent"
 #: Rule-clarification turns (R-9, ``check_rule``) are NOT a new surface: they are turns
 #: of ``teams_chat`` and pass its guard.
 SURFACE_RUN_SUMMARY = "run_summary"
+#: Content a digital worker is about to send OUT of the company to a vendor SaaS (a
+#: public post, a comment reply, a message to one customer — spec mcp-external-gateway
+#: R-6). No person types into it, so there is no input turn to judge: the guard runs on
+#: the outbound text only, fail-CLOSED, with its own per-surface policy row
+#: (``surface_policies.json`` → ``external_publish``, layered on ``default_policy.json``).
+#: Owned by the egress guard ``services.runtime.tools.mcp_egress_guard``, which runs it
+#: before any byte leaves.
+SURFACE_EXTERNAL_PUBLISH = "external_publish"
 
 CONVERSATIONAL_SURFACES: dict[str, str] = {
     SURFACE_KB_CHAT: "services.runtime.ai.kb_answer",
@@ -62,6 +70,7 @@ CONVERSATIONAL_SURFACES: dict[str, str] = {
     SURFACE_COWORK: "services.runtime.ai.surface_cowork",
     SURFACE_INTENT: "services.runtime.intent.gateway",
     SURFACE_RUN_SUMMARY: "services.runtime.ai.run_summary_narrative",
+    SURFACE_EXTERNAL_PUBLISH: "services.runtime.tools.mcp_egress_guard",
 }
 
 #: Registered surfaces that emit NO model-generated text (platform-authored cards and
@@ -70,11 +79,19 @@ CONVERSATIONAL_SURFACES: dict[str, str] = {
 #: ever calls a model, at which point it needs an output guard.
 INPUT_ONLY_SURFACES: frozenset[str] = frozenset({SURFACE_INTENT})
 
+#: Registered surfaces with NO person-typed input turn (text the platform composed and is
+#: about to send out), so there is nothing for ``check_input`` to judge — the output
+#: guard is mandatory instead. Checked, not trusted: ``test_guard_surfaces`` requires
+#: each such surface's module to call ``check_output``.
+OUTPUT_ONLY_SURFACES: frozenset[str] = frozenset({SURFACE_EXTERNAL_PUBLISH})
+
 __all__ = [
     "CONVERSATIONAL_SURFACES",
     "GuardVerdict",
     "INPUT_ONLY_SURFACES",
+    "OUTPUT_ONLY_SURFACES",
     "SURFACE_COWORK",
+    "SURFACE_EXTERNAL_PUBLISH",
     "SURFACE_INTENT",
     "SURFACE_KB_CHAT",
     "SURFACE_RUN_SUMMARY",

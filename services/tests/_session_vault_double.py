@@ -137,6 +137,8 @@ class TestSessionVault:
             tenant_id: str | None = None,
             caller_kind: str = "human", caller_worker_id: str | None = None,
             is_admin: bool = False, on_behalf_of: str | None = None) -> bytes | None:
+        from services.runtime.session_vault import vendor_token_caller
+        caller_kind = vendor_token_caller(key, caller_kind, caller_worker_id)  # prod rule
         # Mirror production SessionVault.get access control (R-01/R-03) so the
         # in-memory test double exercises the SAME ownership/binding rules.
         # The human role/action gate is SKIPPED for service callers — their

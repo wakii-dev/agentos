@@ -11,8 +11,8 @@ import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { SelectInput } from "@/components/admin/adminUi";
 import { adminErrorMessage } from "@/lib/adminApi";
 import {
-  AUTH_METHOD_LABEL, ENV_LABEL, MCP_ENDPOINTS_KEY, mcpEndpointsApi,
-  type McpEndpointRow, type McpEndpointUpdate, type McpEnvironment,
+  AUTH_METHOD_LABEL, ENV_LABEL, MCP_ENDPOINTS_KEY, ZONE_LABEL, mcpEndpointsApi, parseHosts,
+  type McpEndpointRow, type McpEndpointUpdate, type McpEnvironment, type McpZone,
 } from "@/lib/mcpEndpointsApi";
 import { ReasonField, reasonOk } from "./mcpShared";
 import { parseHeaderNames } from "./credentialHeaders";
@@ -38,6 +38,8 @@ export function McpEndpointForm({
   const [account, setAccount] = useState(row?.test_account ?? "");
   const [rate, setRate] = useState(row?.rate_limit ?? "");
   const [notes, setNotes] = useState(row?.notes ?? "");
+  const [zone, setZone] = useState<McpZone>(row?.zone ?? "internal");
+  const [hosts, setHosts] = useState((row?.allowed_hosts ?? []).join(", "));
   const [reason, setReason] = useState("");
 
   const save = useMutation({
@@ -53,6 +55,9 @@ export function McpEndpointForm({
       if (account.trim() !== (was?.test_account ?? "")) body.test_account = account.trim();
       if (rate.trim() !== (was?.rate_limit ?? "")) body.rate_limit = rate.trim();
       if (notes.trim() !== (was?.notes ?? "")) body.notes = notes.trim();
+      if (zone !== (was?.zone ?? "internal")) body.zone = zone;
+      const hostList = zone === "external" ? parseHosts(hosts) : [];
+      if (hostList.join(",") !== (was?.allowed_hosts ?? []).join(",")) body.allowed_hosts = hostList;
       return mcpEndpointsApi.put(serverKey, env, body);
     },
     onSuccess: () => {
@@ -98,6 +103,16 @@ export function McpEndpointForm({
         <Field label="Giới hạn tốc độ" id={`${idp}-rate`}>
           <TextInput id={`${idp}-rate`} value={rate} onChange={(e) => setRate(e.target.value)} maxLength={120} />
         </Field>
+        <Field label="Vùng" id={`${idp}-zone`} hint="Hãng ngoài chỉ gọi được qua cổng ngoài, có danh sách host.">
+          <SelectInput id={`${idp}-zone`} value={zone} onChange={(e) => setZone(e.target.value as McpZone)}>
+            {(Object.keys(ZONE_LABEL) as McpZone[]).map((z) => <option key={z} value={z}>{ZONE_LABEL[z]}</option>)}
+          </SelectInput>
+        </Field>
+        {zone === "external" && (
+          <Field label="Host hãng được phép gọi" id={`${idp}-hosts`} hint="Tên miền chính xác, cách nhau dấu phẩy (vd graph.facebook.com).">
+            <TextInput id={`${idp}-hosts`} value={hosts} onChange={(e) => setHosts(e.target.value)} maxLength={1000} />
+          </Field>
+        )}
         <Field label="Ghi chú" id={`${idp}-notes`}>
           <TextInput id={`${idp}-notes`} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} />
         </Field>

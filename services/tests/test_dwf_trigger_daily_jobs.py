@@ -73,7 +73,11 @@ def test_arming_twice_updates_the_one_schedule():
     from services.runtime.triggers.daily_jobs import (CREDENTIAL_EXPIRY_SCHEDULE_ID,
                                                       OCR_EXPIRY_SCHEDULE_ID, arm_daily_jobs)
 
-    crons = {CREDENTIAL_EXPIRY_SCHEDULE_ID: ["0 8 * * *"], OCR_EXPIRY_SCHEDULE_ID: ["30 2 * * *"]}
+    from services.runtime.tools.vendor_oauth_worker import REFRESH_SCHEDULE_ID
+
+    # the vendor token refresh tick (mcp-external-gateway T-10) is an interval, not a cron
+    crons = {CREDENTIAL_EXPIRY_SCHEDULE_ID: ["0 8 * * *"], OCR_EXPIRY_SCHEDULE_ID: ["30 2 * * *"],
+             REFRESH_SCHEDULE_ID: []}
 
     class Handle:
         updated: list = []

@@ -298,7 +298,9 @@ def _ticket_triggers(workflow: dict, where: str) -> list[Finding]:
 def check_approvals(definition: dict, ctx, where: str,
                     data_classes: list | None = None) -> list[Finding]:
     """(3, R-9) every call the CATALOG marks as an L3/L4 write (``dwf_catalog.gated_writes``,
-    the rule of ``check_approvals``) has an ``approval`` step as an ancestor
+    the rule of ``check_approvals``; an external-zone write is floored at L3 by
+    ``dwf_catalog.gate_level``; a tool known only to an external-zone contract resolves
+    through ``dwf_catalog.tool_row``) has an ``approval`` step as an ancestor
     (``mcp_policy.assert_approval_ancestor``, the seed gate's own check). In a workflow
     whose ``data_classes`` are personal / sensitive (``runtime.data_classes``), every L2
     notice write also needs an ENFORCED approval ancestor (``mcp_gate``'s own rule) —
@@ -312,10 +314,11 @@ def check_approvals(definition: dict, ctx, where: str,
         server, tool = str(inputs.get("server")), str(inputs.get("tool"))
         if ctx.catalog_tool(server, tool) is None:
             unknown.append(Finding("approval", f"{where}.step[{step.get('id')}]",
-                                   f"{server}.{tool} is not in the MCP catalog — its "
-                                   "approval level is unknown (add it to dwf_catalog)"))
+                                   f"{server}.{tool} is not in the MCP catalog nor an "
+                                   "external-zone tool contract — its approval level is "
+                                   "unknown (add it to dwf_catalog)"))
         elif ctx.catalog.gated_writes({server: [tool]}):
-            levels[str(step.get("id"))] = ctx.catalog_tool(server, tool)[1]
+            levels[str(step.get("id"))] = ctx.catalog.gate_level(server, tool)
         elif ctx.catalog.gated_writes({server: [tool]}, personal=personal):
             notices.append(step)
     out = unknown

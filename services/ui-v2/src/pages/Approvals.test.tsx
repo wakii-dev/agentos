@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApprovalsPage } from "@/pages/Approvals";
@@ -214,5 +214,51 @@ describe("ApprovalsPage — quyết định", () => {
     expect(await screen.findByText(/chưa được cấp quyền quyết định phiếu duyệt/)).toBeTruthy();
     // Cảnh báo render ngay, danh sách tới sau một nhịp ⇒ phải CHỜ dữ liệu.
     expect(await screen.findByText("Duyệt bảng đối soát tháng 9")).toBeTruthy();
+  });
+});
+
+describe("ApprovalsPage — lần gửi ra hãng ngoài (mcp-external-gateway R-6/R-7)", () => {
+  const EXTERNAL: Approval = {
+    ...PENDING,
+    payload: {
+      ...PENDING.payload,
+      egress_bindings: [
+        {
+          step_id: "reply",
+          server: "SAMPLE-social",
+          tool: "reply_comment",
+          content_hash: "feedc0ffee0123456789",
+          external_content: true,
+          audience: "public",
+          arguments: { message: "<script>alert(1)</script> cảm ơn" },
+        },
+      ],
+    },
+  };
+
+  it("dòng danh sách + hộp quyết định hiện cờ 'Nội dung từ bên ngoài' và đúng nội dung sẽ gửi", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([EXTERNAL]);
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    // Cờ ngay trên dòng danh sách (trước khi mở phiếu).
+    expect(screen.getAllByText("Nội dung từ bên ngoài")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Mở phiếu duyệt/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Nội dung sẽ gửi ra hãng ngoài" })).toBeTruthy();
+    expect(within(dialog).getByText("SAMPLE-social.reply_comment")).toBeTruthy();
+    expect(within(dialog).getByText("Công khai")).toBeTruthy();
+    expect(within(dialog).getByText("<script>alert(1)</script> cảm ơn")).toBeTruthy();
+    expect(within(dialog).getByText("Nội dung từ bên ngoài")).toBeTruthy();
+    expect(within(dialog).getByText("feedc0ffee01")).toBeTruthy();
+  });
+
+  it("phiếu không có egress_bindings ⇒ hiện như trước, không có khối gửi ra ngoài", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Lệch 3 dòng")).toBeTruthy();
+    expect(within(dialog).queryByText("Nội dung sẽ gửi ra hãng ngoài")).toBeNull();
+    expect(screen.queryByText("Nội dung từ bên ngoài")).toBeNull();
   });
 });

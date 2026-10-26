@@ -1,0 +1,210 @@
+{
+  "server_key": "meta-instagram",
+  "display_name": "Meta — Instagram",
+  "kind": "vendor_rest",
+  "_comment": "Vendor profile (spec mcp-external-gateway R-13): HOW the generic vendor-rest adapter reaches this vendor. Data only — no code path names a vendor. Tool contract (schemas/effects) = tools/mcp_mock/fixtures/<server_key>.json. Hosts, scopes, limits and codes reconciled with T-1 (docs/integrations/external-vendors/<server_key>.md, official sources). _unverified lists what T-1 could not confirm, with its reason.",
+  "_unverified": [
+    "list_media permissions (T-1: assume instagram_basic)",
+    "errors.map 190 (standard Graph OAuthException)",
+    "OAuth (T-8): Page/IG token from /me/accounts after fb_exchange_token is treated as non-expiring (T-1: Page token no expiry); vendor-side revoke not configured (local revoke only)"
+  ],
+  "base_url_by_env": {
+    "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-instagram",
+    "uat": "https://graph.facebook.com",
+    "prod": "https://graph.facebook.com"
+  },
+  "vars": {
+    "api_version": "v26.0"
+  },
+  "auth": {
+    "scheme": "oauth2_query_token",
+    "token_header": "X-Vendor-Token",
+    "account_header": "X-Vendor-Account",
+    "header_name": "access_token",
+    "token_placement": {
+      "in": "query",
+      "name": "access_token",
+      "prefix": ""
+    },
+    "oauth": {
+      "authorize_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-instagram/v26.0/dialog/oauth",
+        "uat": "https://www.facebook.com/v26.0/dialog/oauth",
+        "prod": "https://www.facebook.com/v26.0/dialog/oauth"
+      },
+      "token_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-instagram/v26.0/oauth/access_token",
+        "uat": "https://graph.facebook.com/v26.0/oauth/access_token",
+        "prod": "https://graph.facebook.com/v26.0/oauth/access_token"
+      },
+      "pkce": false,
+      "scopes": [
+        "instagram_basic",
+        "instagram_manage_comments",
+        "instagram_content_publish",
+        "instagram_manage_messages",
+        "pages_read_engagement"
+      ],
+      "refresh": "none",
+      "token_ttl_hint_s": 0,
+      "scope_separator": "comma",
+      "authorize_params": {
+        "client_id": "$.client_id",
+        "redirect_uri": "$.redirect_uri",
+        "state": "$.state",
+        "scope": "$.scope",
+        "response_type": {
+          "$const": "code"
+        }
+      },
+      "exchange": {
+        "method": "GET",
+        "params": {
+          "client_id": "$.client_id",
+          "client_secret": "$.client_secret",
+          "redirect_uri": "$.redirect_uri",
+          "code": "$.code"
+        },
+        "returns": {
+          "access_token": "$.access_token",
+          "expires_in": "$.expires_in"
+        }
+      },
+      "upgrade": {
+        "method": "GET",
+        "params": {
+          "grant_type": {
+            "$const": "fb_exchange_token"
+          },
+          "client_id": "$.client_id",
+          "client_secret": "$.client_secret",
+          "fb_exchange_token": "$.access_token"
+        },
+        "returns": {
+          "access_token": "$.access_token",
+          "expires_in": "$.expires_in"
+        }
+      },
+      "accounts": {
+        "from": "request",
+        "request": {
+          "path": "/{api_version}/me/accounts",
+          "query": {
+            "fields": {
+              "$const": "instagram_business_account{id,username},access_token"
+            }
+          }
+        },
+        "list": "$.data",
+        "map": {
+          "account_ref": "$.instagram_business_account.id",
+          "display_name": "$.instagram_business_account.username",
+          "access_token": "$.access_token"
+        }
+      }
+    },
+    "app_ref_by_env": {
+      "ci": "vault:mcp-ext/meta-instagram/app/ci",
+      "uat": "vault:mcp-ext/meta-instagram/app/uat",
+      "prod": "vault:mcp-ext/meta-instagram/app/prod"
+    }
+  },
+  "account_kinds": [
+    "ig_account"
+  ],
+  "rate_limit": {
+    "requests_per_s": 5,
+    "burst": 20,
+    "retry_after_header": "Retry-After",
+    "max_retries": 2,
+    "max_wait_s": 10,
+    "quota_error_codes": [
+      "4",
+      "17",
+      "32",
+      "613",
+      "80001",
+      "80006",
+      "80002"
+    ],
+    "usage_headers": [
+      {
+        "header": "X-Business-Use-Case-Usage",
+        "wait_field": "estimated_time_to_regain_access",
+        "wait_unit": "min"
+      }
+    ]
+  },
+  "errors": {
+    "code_path": "$.error.code",
+    "map": {
+      "190": "upstream_unauthorized",
+      "10": "upstream_forbidden",
+      "200": "upstream_forbidden",
+      "100": "invalid_arguments"
+    }
+  },
+  "timeout_s": 15,
+  "tools": {
+    "list_media": {
+      "method": "GET",
+      "path": "/{api_version}/{account_ref}/media",
+      "query": {
+        "fields": "id,caption,timestamp,permalink",
+        "limit": "$.limit",
+        "after": "$.after"
+      },
+      "returns": {
+        "media": {
+          "$each": "$.data",
+          "map": {
+            "media_id": "$.id",
+            "caption": "$.caption",
+            "created_at": "$.timestamp",
+            "permalink": "$.permalink"
+          }
+        },
+        "next_cursor": "$.paging.cursors.after"
+      },
+      "audience": "none"
+    },
+    "list_comments": {
+      "method": "GET",
+      "path": "/{api_version}/{media_id}/comments",
+      "query": {
+        "fields": "id,text,username,timestamp",
+        "limit": "$.limit",
+        "after": "$.after"
+      },
+      "returns": {
+        "comments": {
+          "$each": "$.data",
+          "map": {
+            "comment_id": "$.id",
+            "text": "$.text",
+            "author_name": "$.username",
+            "created_at": "$.timestamp"
+          }
+        },
+        "next_cursor": "$.paging.cursors.after"
+      },
+      "audience": "none",
+      "untrusted_content": true
+    },
+    "reply_comment": {
+      "method": "POST",
+      "path": "/{api_version}/{comment_id}/replies",
+      "body": {
+        "message": "$.text"
+      },
+      "returns": {
+        "reply_id": "$.id"
+      },
+      "audience": "public",
+      "egress_classes": [
+        "marketing_public"
+      ],
+      "idempotency": "required"
+    }
+  }
+}

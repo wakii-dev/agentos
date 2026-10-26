@@ -74,10 +74,17 @@ env:
   # have no gateway yet. The URL also backs the admin catalog refresh.
   AGENTOS_MCP_TRANSPORT: "gateway"
   AGENTOS_MCP_GATEWAY_URL: "http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp"
+  # External zone (spec mcp-external-gateway R-8, AD-ORCH-1): the api never dials this URL
+  # (no NetworkPolicy route — R-4); the boot/pack seed only writes it as the base_url of a
+  # zone=external server row (e.g. facebook in ams-w4), and refuses the seed without it.
+  AGENTOS_MCP_EXTERNAL_GATEWAY_URL: "http://agentos-mcp-external-gateway.agentos-external.svc.cluster.local/mcp"
   # FRT environment of this deployment (B 2026-10-25): kind calls the CI systems, so
   # each MCP server's active endpoint is its `ci` row in the registry (mcp_endpoints).
   # Required — no code default (a missing value must never fall through to prod).
   AGENTOS_PLATFORM_ENVIRONMENT: "ci"
+  # Public origin of the Portal: base of the vendor OAuth redirect URI (spec
+  # mcp-external-gateway T-8) — https://agentos.test:8443/api/integrations/vendor-oauth/…
+  AGENTOS_PORTAL_PUBLIC_URL: "https://agentos.test:8443"
   # CORS + the OIDC redirect target: this cluster is reached on the ingress
   # hostPort 8443, so the origin carries the port (v2 is the one on :443).
   AGENTOS_CORS_ALLOWED_ORIGINS: "https://agentos.test:8443"

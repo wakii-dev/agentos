@@ -7,6 +7,9 @@
  *
  * Chủ sở hữu nhân viên số dùng chung HO (X1) thấy thêm ô "Đơn vị": kết nối luôn thuộc một
  * đơn vị, nên chọn đơn vị để xem / đăng ký / thay / thu hồi kết nối của bản ở đơn vị đó.
+ *
+ * Khối "Hãng ngoài" (spec mcp-external-gateway T-8): kết nối tài khoản Facebook / TikTok /
+ * Zalo … bằng OAuth của hãng — `VendorConnectionsSection`.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +17,8 @@ import { Card, EmptyState, ErrorNote, Field, PageHeader, Spinner } from "@/compo
 import { SavedNote, SelectInput } from "@/components/admin/adminUi";
 import { CredentialList } from "@/components/connections/CredentialList";
 import { CredentialRegisterForm } from "@/components/connections/CredentialRegisterForm";
-import { connectionErrorMessage, credentialKeys, mcpCredentialsApi } from "@/lib/mcpCredentialsApi";
+import { VendorConnectionsSection } from "@/components/connections/VendorConnectionsSection";
+import { connectionErrorMessage, credentialKeys, isPat, mcpCredentialsApi } from "@/lib/mcpCredentialsApi";
 
 export function MyConnectionsPage() {
   const [saved, setSaved] = useState("");
@@ -24,6 +28,7 @@ export function MyConnectionsPage() {
     queryFn: () => mcpCredentialsApi.listMine(tenant || undefined),
   });
   const tenants = q.data?.tenants ?? [];
+  const pats = q.data ? { ...q.data, items: q.data.items.filter(isPat) } : undefined;
   return (
     <div className="ao-rise">
       <PageHeader
@@ -42,17 +47,20 @@ export function MyConnectionsPage() {
         )}
         {q.isLoading && <Spinner label="Đang tải kết nối…" />}
         {q.isError && <ErrorNote message={connectionErrorMessage(q.error, "Không tải được kết nối của bạn.")} />}
-        {q.data && (
+        {pats && (
           <>
+            <h2 className="text-base font-semibold text-ink">Hệ thống công ty (mã truy cập cá nhân)</h2>
             <Card>
-              <h2 className="mb-3 font-semibold text-ink">Đăng ký kết nối mới</h2>
-              <CredentialRegisterForm key={q.data.tenant_id} data={q.data} onDone={setSaved} />
+              <h3 className="mb-3 font-semibold text-ink">Đăng ký kết nối mới</h3>
+              <CredentialRegisterForm key={pats.tenant_id} data={pats} onDone={setSaved} />
             </Card>
-            {q.data.items.length === 0
+            {pats.items.length === 0
               ? <EmptyState title="Bạn chưa có kết nối nào" hint="Đăng ký mã truy cập ở trên, rồi gắn vào các bước của quy trình." />
-              : <CredentialList data={q.data} onDone={setSaved} />}
+              : <CredentialList data={pats} onDone={setSaved} />}
           </>
         )}
+        {/* spec mcp-external-gateway T-8: tài khoản hãng ngoài (OAuth "Kết nối"). */}
+        <VendorConnectionsSection tenant={tenant} onDone={setSaved} />
       </div>
     </div>
   );

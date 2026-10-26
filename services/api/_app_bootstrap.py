@@ -7,7 +7,7 @@ thin app.py entrypoint:
 * ``bootstrap_store`` — the lazy phase-4B/4C/3 migrations + workflow-template +
   builtin-usecase-team + domain-pack seeds (run once right after the Store boots).
 * ``seed_registries`` — the post-router-include tool-catalog / skill_type-metadata /
-  worker-roster seeds.
+  worker-roster / vendor-profile seeds.
 * ``signal_reconciler_loop`` — the MR-L / P1-7 background task that re-delivers
   swallowed approve signals. It references the app singletons (``_store``,
   ``_get_temporal_client``, ``_signal_workflow_approve``) lazily via the app module
@@ -175,6 +175,10 @@ def seed_registries(store) -> None:
     except Exception as exc:  # noqa: BLE001 — boot must not crash on registry seed
         logger.warning("worker registry seed/load failed (non-fatal): %s", exc)
 
+    # mcp-external-gateway T-13 C1: the shipped vendor profiles (data of the ONE generic
+    # adapter) — FAIL-SAFE like the seeders above, but a refusal logs at ERROR.
+    seed_vendor_profiles(store)
+
     # Golden 2 (R-17): install the tracked DEMO packs — a digital worker + its
     # published process + its MCP tool registry (workforce pack), and the
     # synthetic policy document + intent examples (KB pack). Both are DATA; the
@@ -187,6 +191,30 @@ def seed_registries(store) -> None:
         start_demo_pack_seed(store)
 
     run_kb_governance_checks(store)
+
+
+def seed_vendor_profiles(store) -> dict[str, int] | None:
+    """Seed ``workforce_seed/vendor_profiles/*.json`` (non-recursive: the synthetic vendor
+    stays test-only) through ``vendor_profiles.seed_profiles`` — the one owner of the
+    seed-vs-admin rule (admin-edited rows kept + reported as drift, retired rows never
+    revived; idempotent). Never raises: a refused seed logs at ERROR with its reason."""
+    try:
+        from ..runtime.tools import vendor_profiles as _vp
+
+        with store._conn() as conn:  # noqa: SLF001 — the canonical pooled door
+            items = _vp.seed_profiles(conn, _vp.SHIPPED_DIR)
+    except Exception as exc:  # noqa: BLE001 — boot must survive; the reason is logged loud
+        logger.error("vendor profile seed REFUSED (%s at %s): %s", getattr(exc, "code",
+                     type(exc).__name__), getattr(exc, "path", ""), exc)
+        return None
+    counts: dict[str, int] = {}
+    for item in items:
+        counts[item["outcome"]] = counts.get(item["outcome"], 0) + 1
+        if item["outcome"] == "admin_drift":
+            logger.warning("vendor profile %s: edited on the Portal, shipped version differs "
+                           "— kept the admin version", item["row"]["server_key"])
+    logger.info("vendor profiles seeded: %s", counts)
+    return counts
 
 
 def seed_demo_packs(store) -> int:
@@ -367,6 +395,8 @@ def include_v3_routers(app: Any) -> None:
         routes_skills,
         routes_skills_lifecycle,
         routes_teach,
+        routes_vendor_oauth,
+        routes_vendor_profiles,
         routes_worker_members,
     )
 
@@ -404,6 +434,9 @@ def include_v3_routers(app: Any) -> None:
     app.include_router(routes_mcp_endpoints.router)
     # mcp-enabler T-7: owner credentials per skill usage ("Kết nối"). Stub until 0C.
     app.include_router(routes_mcp_credentials.router)
+    # mcp-external-gateway T-8: vendor "Kết nối" (OAuth) + vendor profiles admin.
+    app.include_router(routes_vendor_oauth.router)
+    app.include_router(routes_vendor_profiles.router)
     # capability-registry T-4: GET /capabilities (allowed_labels-filtered). Stub until R1.
     app.include_router(routes_capabilities.router)
 
