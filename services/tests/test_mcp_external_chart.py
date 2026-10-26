@@ -384,6 +384,18 @@ def test_vendor_mock_modes_switch_the_canned_answer():
     assert client.put("/__modes", json={"ghost": {}}).status_code == 400
 
 
+def test_vendor_mock_counts_requests_per_operation():
+    """T-12: "exactly one WRITE reached the vendor" needs the operation, not a total."""
+    client, _ = _mock_client()
+    client.get("/zalo-oa/v3.0/oa/user/getlist")
+    client.post("/zalo-oa/v3.0/oa/message/cs", json={"message": {"text": "x"}})
+    client.post("/zalo-oa/oauth/access_token", data={"code": "SAMPLE-CODE"})
+    client.get("/zalo-oa/v3.0/nope")
+    by_op = client.get("/__requests").json()["zalo-oa"]
+    assert by_op == {"list_followers": 1, "send_cs_message": 1, "oauth_token": 1, "unrouted": 1}
+    assert client.get("/__stats").json()["zalo-oa"] == 4
+
+
 # ── Prometheus scrape of the adapter (T-11 IR-2, T-10) ─────────────────────────────────
 
 def _docs_with_podmonitor(tmp_path: Path) -> list[dict]:

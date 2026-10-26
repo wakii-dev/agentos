@@ -8,8 +8,11 @@ Routing and answers are ``fake_vendor.FakeVendor`` itself (mounted next to this 
 lane and the unit tests can never disagree on what a vendor says. No vendor knowledge here.
 
 Extra routes for the security lanes (T-12): ``GET /__stats`` (requests received per vendor —
-the "0 requests reached the vendor" check) and ``PUT /__modes`` (``{key: {tool: mode}}``,
-selects a ``vendor_http`` mode such as a 429 answer). Never deployed outside environment=ci
+the "0 requests reached the vendor" check), ``GET /__requests`` (per vendor, the count per
+operation — tool name, ``oauth_token`` / ``oauth_revoke``, or ``unrouted`` — so a lane proves
+"exactly one WRITE" rather than "one more request"; method + operation only, never a header
+or a body) and ``PUT /__modes`` (``{key: {tool: mode}}``, selects a ``vendor_http`` mode such
+as a 429 answer). Never deployed outside environment=ci
 (the chart's guard).
 
 Run: ``python vendor_mock.py --profiles-dir D --catalog-dir D --fake-vendor-dir D``.
@@ -62,6 +65,18 @@ def create_app(vendors: dict[str, Any]) -> Starlette:
     async def stats(_request: Request) -> JSONResponse:
         return JSONResponse({k: len(v.requests) for k, v in sorted(vendors.items())})
 
+    async def requests_by_op(_request: Request) -> JSONResponse:
+        out: dict[str, dict[str, int]] = {}
+        for key, fake in sorted(vendors.items()):
+            counts: dict[str, int] = {}
+            for req in fake.requests:
+                oauth = fake._oauth.get(req.url.path)  # noqa: SLF001 - the fake's own routing
+                op = f"oauth_{oauth}" if oauth and req.method == "POST" else (
+                    fake.tool_of(req) or "unrouted")
+                counts[op] = counts.get(op, 0) + 1
+            out[key] = counts
+        return JSONResponse(out)
+
     async def modes(request: Request) -> JSONResponse:
         body: Any = await request.json()
         if not isinstance(body, dict):
@@ -78,6 +93,7 @@ def create_app(vendors: dict[str, Any]) -> Starlette:
     return Starlette(routes=[
         Route("/healthz", healthz, methods=["GET"]),
         Route("/__stats", stats, methods=["GET"]),
+        Route("/__requests", requests_by_op, methods=["GET"]),
         Route("/__modes", modes, methods=["PUT"]),
         Route("/{key}/{rest:path}", vendor,
               methods=["GET", "POST", "PUT", "PATCH", "DELETE"]),

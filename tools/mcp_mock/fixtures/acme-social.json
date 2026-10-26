@@ -220,6 +220,25 @@
               "id": "REP-MOCK-1"
             }
           }
+        },
+        "__vendor_down__": {
+          "status": 503,
+          "json": {
+            "error": {
+              "code": "unavailable"
+            }
+          }
+        },
+        "__rate_limited__": {
+          "status": 429,
+          "headers": {
+            "Retry-After": "1"
+          },
+          "json": {
+            "error": {
+              "code": "rate_limited"
+            }
+          }
         }
       }
     }

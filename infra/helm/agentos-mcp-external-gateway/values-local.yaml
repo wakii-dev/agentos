@@ -58,10 +58,14 @@ adapter:
     pullPolicy: Never      # built + `kind load`ed by deploy-fast / install-all
   # tiktok-shop signs every request (hmac_sha256_signed): placeholders only (never real).
   appCredentials:
-    servers: [acme-social, tiktok-shop]
+    # zalo-oa: the T-12 "Kết nối" + direct-message E2E against the in-zone mock (its ci
+    # OAuth URLs are the mock; the meta-* ci token URLs are real hosts, so no kind OAuth).
+    servers: [acme-social, tiktok-shop, zalo-oa]
     sampleValues:
       acme-social.app_key: SAMPLE-APP-KEY
       acme-social.app_secret: SAMPLE-APP-SECRET-NOT-REAL
+      zalo-oa.app_key: SAMPLE-APP-KEY
+      zalo-oa.app_secret: SAMPLE-APP-SECRET-NOT-REAL
       tiktok-shop.app_key: SAMPLE-APP-KEY
       tiktok-shop.app_secret: SAMPLE-APP-SECRET-NOT-REAL
 vendorMock:

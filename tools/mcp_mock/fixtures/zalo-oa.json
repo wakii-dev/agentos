@@ -273,5 +273,18 @@
         }
       }
     }
-  ]
+  ],
+  "vendor_oauth_http": {
+    "_comment": "Canned OAuth answers of the fake vendor for the T-12 'Kết nối' E2E (FakeVendor serves the profile's token endpoint from here). SAMPLE values only.",
+    "token": {
+      "default": {
+        "status": 200,
+        "json": {
+          "access_token": "SAMPLE-ZALO-ACCESS-1",
+          "refresh_token": "SAMPLE-ZALO-REFRESH-1",
+          "expires_in": "90000"
+        }
+      }
+    }
+  }
 }

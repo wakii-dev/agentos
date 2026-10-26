@@ -58,10 +58,15 @@ def test_worker_reaches_only_the_gateway_pod():
 def test_worker_has_the_external_url():
     env = yaml.safe_load((WORKER / "values-local.yaml").read_text("utf-8"))["env"]
     assert env["AGENTOS_MCP_EXTERNAL_GATEWAY_URL"] == EXT_URL
-    api_env = yaml.safe_load((ROOT / "infra/helm/agentos-api/values-local.yaml")
-                             .read_text("utf-8"))["env"]
-    # R-4 / AD-ORCH-1: the api never dials the external zone
-    assert "AGENTOS_MCP_EXTERNAL_GATEWAY_URL" not in api_env
+    api_values = yaml.safe_load((ROOT / "infra/helm/agentos-api/values-local.yaml")
+                                .read_text("utf-8"))
+    api_env = api_values["env"]
+    # T-12 (merge-ci IR): the api's pack seed writes this URL as the base_url of a
+    # zone=external server row (and refuses the seed without it) — same value as the worker.
+    assert api_env["AGENTOS_MCP_EXTERNAL_GATEWAY_URL"] == EXT_URL
+    # R-4 / AD-ORCH-1: the api still never dials the external zone — it has no route there
+    # (the kind lane N-4 measures it: api → external gateway times out).
+    assert "agentos-external" not in json.dumps(api_values.get("networkPolicy") or {})
     assert api_env["AGENTOS_PORTAL_PUBLIC_URL"] == "https://agentos.test:8443"
 
 
