@@ -11,7 +11,7 @@ metric label (it is unbounded; it lives in ``intent_event``).
 """
 from __future__ import annotations
 
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
 
 #: Routed turns. ``path`` = which tier decided: ``t0`` (kNN alone), ``t1``
 #: (decision tier), ``pinned`` (user answered a clarify question).
@@ -53,6 +53,56 @@ INTENT_ERRORS = Counter(
 )
 
 
+#: Spec capability-registry-orchestrator R-10. ``family`` is the card family of the
+#: label a turn ended on (question | task | status | teach — a closed set of four).
+INTENT_FAMILY = Counter(
+    "agentos_intent_family_total",
+    "Intent gateway turns by the family of the label they ended on",
+    ["family"],
+)
+
+#: Turns handed to the KB cascade, by WHY (closed vocabulary = the Stage-A / Stage-B
+#: reason codes: below_tau_route, mood_question, ambiguous_question, no_candidate,
+#: short_circuit_guard, stage_b_none, stage_b_low, route).
+INTENT_KB_FALLBACK = Counter(
+    "agentos_intent_kb_fallback_total",
+    "Intent gateway turns sent to the KB cascade, by reason",
+    ["reason"],
+)
+
+#: Signals that a route was wrong after the fact (``chip_other``: the user answered
+#: with a label other than the routed one).
+INTENT_WRONG_ROUTE = Counter(
+    "agentos_intent_wrong_route_total",
+    "Intent gateway routes later contradicted by the user",
+    ["signal"],
+)
+
+#: Slot filling (spec R-9 / T-11). ``source`` = text | model; ``outcome`` = filled |
+#: ambiguous | refused (a model value that failed the schema or was not in the turn).
+INTENT_SLOT_FILL = Counter(
+    "agentos_intent_slot_fill_total",
+    "Workflow inputs filled from the chat turn, by source and outcome",
+    ["source", "outcome"],
+)
+
+#: Bake-off re-evaluation due (spec T-22): 1 while a tenant's router needs a fresh
+#: bake-off (``reason`` = no_baseline | labels_grew | age), else 0.
+INTENT_REEVAL_DUE = Gauge(
+    "agentos_intent_reeval_due",
+    "1 when the intent router bake-off must be re-run for the tenant",
+    ["tenant", "reason"],
+)
+
+
+def count(counter: Counter, **labels: str) -> None:
+    """Increment ``counter``. Best-effort: metrics never break a user turn."""
+    try:
+        counter.labels(**labels).inc()
+    except Exception:  # noqa: BLE001 - observability must not fail the turn
+        pass
+
+
 def observe(stage: str, seconds: float) -> None:
     """Record stage latency. Best-effort: metrics never break a user turn."""
     try:
@@ -70,6 +120,8 @@ def count_error(stage: str, code: str) -> None:
 
 
 __all__ = [
-    "INTENT_BLOCKED", "INTENT_CLARIFY", "INTENT_ERRORS", "INTENT_LATENCY",
-    "INTENT_ROUTE", "count_error", "observe",
+    "INTENT_BLOCKED", "INTENT_CLARIFY", "INTENT_ERRORS", "INTENT_FAMILY",
+    "INTENT_KB_FALLBACK", "INTENT_LATENCY", "INTENT_REEVAL_DUE", "INTENT_ROUTE",
+    "INTENT_SLOT_FILL", "INTENT_WRONG_ROUTE",
+    "count", "count_error", "observe",
 ]

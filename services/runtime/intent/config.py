@@ -35,18 +35,48 @@ KEY_TAU_SHORT_CIRCUIT = "intent.tau_short_circuit"
 KEY_MARGIN_CLARIFY = "intent.margin_clarify"
 KEY_TOP_K = "intent.top_k"
 KEY_T1_MIN_PROB = "intent.t1_min_prob"
+#: Stage-B confidence below which the turn is NOT clarified among the shortlist but
+#: treated as "none of these" (KB for a question, a clarify card otherwise) — the
+#: lower edge of the middle band (spec capability-registry-orchestrator R-6b).
+KEY_T1_CLARIFY_FLOOR = "intent.t1_clarify_floor"
+#: How far an EFFECTFUL label (workflow:/skill:/action: — anything that starts a run)
+#: must beat the best NON-effectful candidate (KB scope, end-turn, status, teach) on the
+#: balanced score to route; closer ⇒ a clarify showing both (a false run costs more than a
+#: question; orchestrator decision 2026-10-24 on R2b OQ-R2b-1). Measured on the same
+#: balanced score as ``margin_clarify``, hence the same default.
+KEY_EFFECTFUL_MARGIN = "intent.effectful_margin"
 KEY_T1_TEMPERATURE_CHOICE = "intent.t1_temperature.choice"
 KEY_T1_TEMPERATURE_NOUL = "intent.t1_temperature.noul"
 KEY_LEARN_FROM_CONFIRMED = "intent.learn_from_confirmed"
+#: Which text of an approved capability card the decision tier reads (spec T-19b):
+#: ``vi`` | ``en`` | ``bilingual`` (= ``capabilities.card_render.LANGUAGE_MODES``).
+KEY_CARD_LANGUAGE_MODE = "intent.card_language_mode"
+#: Tenant switch for Stage B (spec R-11, T-21): the decision model is consulted only when
+#: BOTH the platform tier is deployed (``LLM_DECISION_ENABLED``) AND this key is on.
+#: Default OFF — it is turned on per tenant only after a candidate passed the bake-off
+#: selection gate (ADR-0094); off ⇒ Stage A + clarify decides alone (R-0).
+KEY_DECISION_ENABLED = "intent.decision_enabled"
+#: Tenant switch for IR-7 (spec R-9, T-11): a light-tier proposal for string/enum/number
+#: slots the deterministic pass left empty, schema-checked and grounded in the turn.
+#: Default OFF: deterministic filling + asking needs no model.
+KEY_SLOT_MODEL_FILL = "intent.slot_model_fill"
 
 #: Defaults = today's measured values on the v2 closed-label router.
 DEFAULT_TAU_ROUTE = 0.82
 DEFAULT_TAU_SHORT_CIRCUIT = 0.88
 DEFAULT_MARGIN_CLARIFY = 0.02
+DEFAULT_EFFECTFUL_MARGIN = 0.02
 DEFAULT_TOP_K = 5
 DEFAULT_T1_MIN_PROB = 0.70
+#: Not measured yet (Stage 3 bake-off fits it with the temperature); 0.40 keeps the
+#: middle band wide so the default asks rather than guesses.
+DEFAULT_T1_CLARIFY_FLOOR = 0.40
 DEFAULT_T1_TEMPERATURE = 1.0
 DEFAULT_LEARN_FROM_CONFIRMED = True
+#: Vietnamese until the bake-off (T-20) picks a mode; every approved card has VI text.
+DEFAULT_CARD_LANGUAGE_MODE = "vi"
+DEFAULT_DECISION_ENABLED = False
+DEFAULT_SLOT_MODEL_FILL = False
 
 #: ``top_k`` bounds the number of candidates handed to T1 as 1-token symbols, so
 #: it cannot exceed the symbol alphabet (see :data:`services.runtime.intent.
@@ -94,6 +124,34 @@ def _tenant_text(key: str, tenant_id: str | None) -> str | None:
     return read_value(key, tenant_id)
 
 
+def card_language_modes() -> tuple[str, ...]:
+    """The renderer's modes (one list: ``capabilities.card_render.LANGUAGE_MODES``)."""
+    from services.runtime.capabilities.card_render import LANGUAGE_MODES
+
+    return LANGUAGE_MODES
+
+
+def _tenant_card_language_mode(tenant_id: str | None) -> str:
+    """The tenant's mode; a stored value that is not a mode is refused LOUDLY (ERROR log
+    + ``agentos_intent_errors_total{stage="config"}``) and the default applies — a
+    typo must not silently switch the decision prompt's language."""
+    text = _tenant_text(KEY_CARD_LANGUAGE_MODE, tenant_id)
+    if text is None:
+        return DEFAULT_CARD_LANGUAGE_MODE
+    mode = text.strip().lower()
+    if mode in card_language_modes():
+        return mode
+    import logging
+
+    from .metrics import count_error
+
+    count_error("config", "card_language_mode")
+    logging.getLogger("agentos.runtime.intent.config").error(
+        "tenant %s: %s=%r is not one of %s — using %r", tenant_id, KEY_CARD_LANGUAGE_MODE,
+        text, card_language_modes(), DEFAULT_CARD_LANGUAGE_MODE)
+    return DEFAULT_CARD_LANGUAGE_MODE
+
+
 
 @dataclass(frozen=True)
 class IntentSettings:
@@ -107,11 +165,16 @@ class IntentSettings:
     tau_route: float = DEFAULT_TAU_ROUTE
     tau_short_circuit: float = DEFAULT_TAU_SHORT_CIRCUIT
     margin_clarify: float = DEFAULT_MARGIN_CLARIFY
+    effectful_margin: float = DEFAULT_EFFECTFUL_MARGIN
     top_k: int = DEFAULT_TOP_K
     t1_min_prob: float = DEFAULT_T1_MIN_PROB
+    t1_clarify_floor: float = DEFAULT_T1_CLARIFY_FLOOR
     t1_temperature_choice: float = DEFAULT_T1_TEMPERATURE
     t1_temperature_noul: float = DEFAULT_T1_TEMPERATURE
     learn_from_confirmed: bool = DEFAULT_LEARN_FROM_CONFIRMED
+    card_language_mode: str = DEFAULT_CARD_LANGUAGE_MODE
+    decision_enabled: bool = DEFAULT_DECISION_ENABLED
+    slot_model_fill: bool = DEFAULT_SLOT_MODEL_FILL
 
 
 def load(tenant_id: str | None) -> IntentSettings:
@@ -124,19 +187,33 @@ def load(tenant_id: str | None) -> IntentSettings:
             KEY_TAU_SHORT_CIRCUIT, tenant_id, DEFAULT_TAU_SHORT_CIRCUIT),
         margin_clarify=_tenant_float(
             KEY_MARGIN_CLARIFY, tenant_id, DEFAULT_MARGIN_CLARIFY),
+        effectful_margin=_tenant_float(
+            KEY_EFFECTFUL_MARGIN, tenant_id, DEFAULT_EFFECTFUL_MARGIN),
         top_k=max(MIN_TOP_K, min(MAX_TOP_K, top_k)),
         t1_min_prob=_tenant_float(KEY_T1_MIN_PROB, tenant_id, DEFAULT_T1_MIN_PROB),
+        t1_clarify_floor=_tenant_float(
+            KEY_T1_CLARIFY_FLOOR, tenant_id, DEFAULT_T1_CLARIFY_FLOOR),
         t1_temperature_choice=_tenant_float(
             KEY_T1_TEMPERATURE_CHOICE, tenant_id, DEFAULT_T1_TEMPERATURE),
         t1_temperature_noul=_tenant_float(
             KEY_T1_TEMPERATURE_NOUL, tenant_id, DEFAULT_T1_TEMPERATURE),
         learn_from_confirmed=_tenant_bool(
             KEY_LEARN_FROM_CONFIRMED, tenant_id, DEFAULT_LEARN_FROM_CONFIRMED),
+        card_language_mode=_tenant_card_language_mode(tenant_id),
+        decision_enabled=_tenant_bool(
+            KEY_DECISION_ENABLED, tenant_id, DEFAULT_DECISION_ENABLED),
+        slot_model_fill=_tenant_bool(
+            KEY_SLOT_MODEL_FILL, tenant_id, DEFAULT_SLOT_MODEL_FILL),
     )
 
 
 __all__ = [
-    "DEFAULT_LEARN_FROM_CONFIRMED", "DEFAULT_MARGIN_CLARIFY", "DEFAULT_TAU_ROUTE",
+    "DEFAULT_CARD_LANGUAGE_MODE", "KEY_CARD_LANGUAGE_MODE", "card_language_modes",
+    "DEFAULT_DECISION_ENABLED", "DEFAULT_SLOT_MODEL_FILL", "KEY_DECISION_ENABLED",
+    "KEY_SLOT_MODEL_FILL",
+    "DEFAULT_EFFECTFUL_MARGIN", "KEY_EFFECTFUL_MARGIN",
+    "DEFAULT_LEARN_FROM_CONFIRMED", "DEFAULT_MARGIN_CLARIFY", "DEFAULT_T1_CLARIFY_FLOOR",
+    "KEY_T1_CLARIFY_FLOOR", "DEFAULT_TAU_ROUTE",
     "DEFAULT_TAU_SHORT_CIRCUIT", "DEFAULT_TOP_K", "DEFAULT_T1_MIN_PROB",
     "DEFAULT_T1_TEMPERATURE", "IntentSettings", "KEY_LEARN_FROM_CONFIRMED",
     "KEY_MARGIN_CLARIFY", "KEY_TAU_ROUTE", "KEY_TAU_SHORT_CIRCUIT",

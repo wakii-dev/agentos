@@ -42,6 +42,17 @@ Phát hiện quan trọng khi nghiên cứu (2026-10-14): trên bảng JevBench 
 
 **OQ còn mở:** endpoint vLLM GPU cho bake-off decision tier.
 
+## Cập nhật (B, 2026-10-25 — ADR-0094)
+
+Có hiệu lực theo **ADR-0094** (Accepted, KhoiPD 2026-10-25): phân loại intent dùng model quyết định chuyên dụng / nhỏ; LLM tổng quát chỉ được làm tie-break.
+- **Decision §2 thu hẹp cho router intent.** Gemma 4 26B-A4B (cùng model với tier `light`/`standard`) chỉ là **baseline** của bake-off, **không bao giờ** được chọn làm router intent.
+  - Ứng viên router: E4B (cỡ guard), lớp Jev, hoặc bộ phân loại fine-tune.
+  - Tier `decision` vẫn dùng readout logprob ở trên cho evidence gate / guard.
+- **Bật Stage B có 2 lớp.** Cần cả `LLM_DECISION_ENABLED` **và** khoá tenant `intent.decision_enabled` mới (admin UI + audit, mặc định tắt).
+- **Chọn model bằng một cổng duy nhất.** Cổng chọn ở `services/runtime/ai/eval/intent_bakeoff.py`, gồm 4 điều kiện của spec capability-registry-orchestrator §Chọn model.
+  - Exit ≠ 0 khi không ứng viên nào qua.
+  - Kết quả + nhiệt độ calibrate ghi vào ADR này sau lần chạy trên kind/H100. **Chưa chạy** (T-20 offline harness xong 2026-10-25).
+
 ## Consequences
 
 ### Positive
@@ -86,4 +97,4 @@ Phát hiện quan trọng khi nghiên cứu (2026-10-14): trên bảng JevBench 
 
 - Báo cáo nghiên cứu lane D (2026-10-14): BenchmarkHeaven JevBench v1.7.46; HF cards decisio / Mapika/decider-12b / chinhnc/Quyet-1.0-* / h2oai/h2o-lightning-4b; Gemma 4 terms (Apache-2.0); vLLM 0.31.0 structured outputs & pooling docs; docs.typesafe.ai (Choice/Score/Noul).
 - SoT quyết định: `docs/_handoff/v3-digital-workforce-decisions-2026-10-14.md` §8 · Board review `docs/architecture/v3-digital-workforce-board-review.html` §8 dòng 11, 12, 13 · B-P0-3
-- ADR-0049, 0057, **0064** (Cổng ý định) · spec R-14, OQ-12 · kiến trúc §7.
+- ADR-0049, 0057, **0064** (Cổng ý định), **0094** (intent bằng model quyết định chuyên dụng) · spec R-14, OQ-12 · kiến trúc §7.

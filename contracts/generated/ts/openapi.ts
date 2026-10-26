@@ -16,6 +16,41 @@
  */
 
 export interface paths {
+    "/admin/intent-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tenant's intent-routing settings with effective values and sources.
+         * @description Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+         *     names the TARGET tenant). Rows of `runtime.intent_admin_settings`:
+         *     `intent.card_language_mode` (enum `vi|en|bilingual` — which reviewed text of
+         *     a capability card the decision tier reads) and `intent.effectful_margin`
+         *     (float 0–0.5 — how far a run-starting label must beat the best
+         *     non-effectful candidate before the router runs it instead of asking).
+         *     TD-1964 / capability-registry R2b.
+         */
+        get: operations["list_intent_settings"];
+        /**
+         * Set (or remove) one intent-routing override of a tenant.
+         * @description Requires `admin_flags.manage`. `value` is a strict string (enum settings) or
+         *     number (bounded settings); `null` removes the override (the code default
+         *     applies again). `400 UNKNOWN_FLAG` for a key not in the registry; `422
+         *     VALIDATION_ERROR` for a wrong type, an out-of-range number or a value that is
+         *     not a listed choice — nothing is saved. Audited as `admin.intent_setting.set`
+         *     with before/after and their sources.
+         */
+        put: operations["set_intent_setting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/kb-settings": {
         parameters: {
             query?: never;
@@ -64,6 +99,118 @@ export interface paths {
          */
         put: operations["kb_set_kb_setting"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner credentials of a tenant (metadata only).
+         * @description Requires `mcp.credential.admin` (admin floor); cross-tenant, target tenant from the query.
+         */
+        get: operations["admin_list_mcp_credentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/credentials/{credential_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke someone's owner credential with a reason (audited).
+         * @description Requires `mcp.credential.admin`; audit `admin.mcp.credential_revoke`.
+         */
+        post: operations["admin_revoke_mcp_credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every registered system x ci/uat/prod, plus the endpoint this deployment calls.
+         * @description Requires `mcp.admin`. Platform-level (no tenant). `active_environment` comes from
+         *     `AGENTOS_PLATFORM_ENVIRONMENT`; unset/unknown => `null` + `active_environment_error`
+         *     (never a default to prod).
+         */
+        get: operations["list_mcp_endpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/endpoints/{server_key}/{environment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment: components["schemas"]["McpEnvironment"];
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or edit one system's endpoint in one environment (reason required, audited).
+         * @description Requires `mcp.admin`; audit `admin.mcp.endpoint_upsert` with the field diff. Refused
+         *     (unknown server, unsafe URL, credential-shaped cell, invalid header, borrow with own URL)
+         *     => 422, nothing written. A material change on a verified row demotes it to `ready`.
+         */
+        put: operations["put_mcp_endpoint"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/endpoints/{server_key}/{environment}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment: components["schemas"]["McpEnvironment"];
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a ready endpoint verified (swap checklist passed; audited).
+         * @description Requires `mcp.admin`; audit `admin.mcp.endpoint_verify`. Not ready => 422.
+         */
+        post: operations["verify_mcp_endpoint"];
         delete?: never;
         options?: never;
         head?: never;
@@ -304,6 +451,42 @@ export interface paths {
          *     saved. Audited as `admin.teach_lesson_setting.set` with before/after.
          */
         put: operations["set_teach_lesson_setting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workflow-ocr-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tenant's workflow-OCR settings with effective values and sources.
+         * @description Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+         *     names the TARGET tenant). Rows of `runtime.workflow_ocr`:
+         *     `workflow.ocr.retention_days` (int 1–365, default 30 — how long OCR page
+         *     images of workflow attachments under `tenants/<t>/workflow-ocr/` are kept
+         *     before the daily expiry job deletes them). Factory S2b. Since factory GOV2 also
+         *     `workflow.artifacts.retention_days.<sensitive|personal|business|unclassified>`
+         *     (int 1–3650) — how long uploads and run outputs are kept per retention category
+         *     of the workflow's declared data classes (same daily job; files of a run with a
+         *     pending approval are kept).
+         */
+        get: operations["list_workflow_ocr_settings"];
+        /**
+         * Set (or remove) one workflow-OCR override of a tenant.
+         * @description Requires `admin_flags.manage`. `value` is a strict integer; `null` removes the
+         *     override (the default applies again). `400 UNKNOWN_FLAG` for a key not in the
+         *     registry; `422 VALIDATION_ERROR` for a wrong type or an out-of-range number —
+         *     nothing is saved. Audited as `admin.workflow_ocr_setting.set` with before/after
+         *     and their sources.
+         */
+        put: operations["set_workflow_ocr_setting"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3017,6 +3200,189 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My owner credentials, the servers that take one, and the consent text.
+         * @description Requires `mcp.credential.manage` (self-service, owner-scoped).
+         */
+        get: operations["list_my_mcp_credentials"];
+        put?: never;
+        /**
+         * Register a personal access token for a `skill_owner_secret` server.
+         * @description Requires `mcp.credential.manage`. Stored in the vault; the consent version
+         *     must be the one `GET /mcp/credentials` returned. The body is validated by
+         *     the route so a 422 never echoes the token.
+         */
+        post: operations["register_my_mcp_credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/{credential_id}": {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the token (same id, every binding keeps working).
+         * @description Requires `mcp.credential.manage`; owner (or admin) only.
+         */
+        put: operations["rotate_my_mcp_credential"];
+        post?: never;
+        /**
+         * Revoke the credential and every binding that uses it.
+         * @description Requires `mcp.credential.manage`; owner (or admin) only.
+         */
+        delete: operations["revoke_my_mcp_credential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/workers/{worker_id}": {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                worker_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Readiness of every workflow of a digital worker that uses owner credentials.
+         * @description Requires `mcp.credential.manage`; worker owner or admin (else 404).
+         */
+        get: operations["get_worker_mcp_credential_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/workers/{worker_id}/servers/{server_key}": {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                server_key: string;
+                worker_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bind one credential to every usage of a server in the worker (one row per usage).
+         * @description Requires `mcp.credential.manage`; all-or-nothing; a worker with no usage of the server is 422.
+         */
+        put: operations["bind_mcp_credential_for_worker_server"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/workflows/{workflow_id}": {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Readiness of every owner-credential skill usage of a workflow.
+         * @description Requires `mcp.credential.manage`; workflow owner or admin (else 404).
+         *     `status` per usage is `missing_credentials` — the rule the publish gate uses.
+         */
+        get: operations["get_workflow_mcp_credential_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/credentials/workflows/{workflow_id}/usages/{usage_id}": {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                /** @description Step id of the usage. */
+                usage_id: string;
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bind one owner credential to ONE skill usage.
+         * @description Requires `mcp.credential.manage`; the credential must be the workflow owner's, for the same server, active.
+         */
+        put: operations["bind_mcp_credential_to_usage"];
+        post?: never;
+        /**
+         * Unbind one skill usage (soft delete).
+         * @description Requires `mcp.credential.manage`; workflow owner or admin.
+         */
+        delete: operations["unbind_mcp_credential_from_usage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recordings/{recording_id}/params": {
         parameters: {
             query?: never;
@@ -5430,6 +5796,18 @@ export interface components {
             /** @description Omit on a first turn; the server mints one and returns it. */
             turn_id?: string | null;
         };
+        /** @description A tenant's intent-routing settings; each row has the typed-setting shape of `KbSetting`. */
+        IntentSettings: {
+            settings: components["schemas"]["KbSetting"][];
+            tenant_id: string;
+        };
+        IntentSettingWrite: {
+            /** @description Registry key, e.g. `intent.card_language_mode`. */
+            key: string;
+            tenant_id: string;
+            /** @description `null` removes the override. */
+            value: string | number | null;
+        };
         Issue: {
             assignee_sub?: string | null;
             /** Format: date-time */
@@ -7460,6 +7838,25 @@ export interface components {
             sources: string[];
             step_ids: string[];
         };
+        McpActiveEndpoint: {
+            auth_method: string;
+            base_url: string;
+            credential_headers: string[];
+            cross_env: boolean;
+            environment: components["schemas"]["McpEnvironment"];
+            gateway_target: string;
+            server_key: string;
+            source_environment: components["schemas"]["McpEnvironment"];
+            status: components["schemas"]["McpEndpointStatus"];
+        };
+        McpAdminCredentialList: {
+            items: components["schemas"]["McpCredential"][];
+            tenant_id: string;
+        };
+        McpAdminRevokeRequest: {
+            reason: string;
+            tenant_id: string;
+        };
         McpAllowTools: {
             allow_tools: string[] | null;
             server_key: string;
@@ -7470,10 +7867,157 @@ export interface components {
             tenant_id: string;
             tools: string[] | null;
         };
+        /** @description Owner credential METADATA — no value, no vault reference. */
+        McpCredential: {
+            /** Format: date-time */
+            consent_at: string;
+            consent_text_version: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            label: string;
+            owner_sub: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+            revoked_by: string | null;
+            /** Format: date-time */
+            rotation_reminded_at: string | null;
+            server_key: string;
+            status: components["schemas"]["McpCredentialStatus"];
+            tenant_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        McpCredentialBindRequest: {
+            credential_id: string;
+            server_key: string;
+        };
+        McpCredentialBulkBindRequest: {
+            credential_id: string;
+        };
+        /** @description The `credential_headers` rule the hub applies (published for the admin form). */
+        McpCredentialHeaderRules: {
+            max: number;
+            pattern: string;
+            reserved: string[];
+        };
+        McpCredentialRegisterRequest: {
+            consent_text_version: string;
+            /** Format: date-time */
+            expires_at: string;
+            label?: string;
+            secret: string;
+            server_key: string;
+            /** @description Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant. */
+            tenant?: string | null;
+        };
+        McpCredentialRevokeResult: {
+            bindings_revoked: number;
+            credential_id: string;
+            /** @enum {string} */
+            status: "revoked";
+        };
+        McpCredentialRotateRequest: {
+            /** Format: date-time */
+            expires_at: string;
+            secret: string;
+        };
+        /** @enum {string} */
+        McpCredentialStatus: "active" | "expired" | "revoked";
         /** @enum {string} */
         McpDelegationLevel: "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
         /** @enum {string} */
         McpEffects: "read" | "write";
+        McpEndpointEnvironments: {
+            ci: components["schemas"]["McpEndpointRow"] | null;
+            prod: components["schemas"]["McpEndpointRow"] | null;
+            uat: components["schemas"]["McpEndpointRow"] | null;
+        };
+        McpEndpointList: {
+            active_environment: components["schemas"]["McpEnvironment"] | null;
+            active_environment_error: string;
+            auth_methods: string[];
+            environments: components["schemas"]["McpEnvironment"][];
+            servers: components["schemas"]["McpEndpointServer"][];
+            statuses: components["schemas"]["McpEndpointStatus"][];
+        };
+        /** @description A system's endpoint in one FRT environment. No value here can be a secret. */
+        McpEndpointRow: {
+            /** @enum {string} */
+            auth_method: "" | "pat" | "sso_passthrough" | "service_account" | "client_credentials" | "none";
+            /** @description '' when cross_env_of is set or not yet known */
+            base_url: string;
+            /** Format: date-time */
+            created_at: string;
+            credential_headers: string[];
+            /** @description Environment whose URL this one borrows; null = own URL. */
+            cross_env_of: components["schemas"]["McpEnvironment"] | null;
+            environment: components["schemas"]["McpEnvironment"];
+            gateway_target: string;
+            notes: string;
+            rate_limit: string;
+            server_key: string;
+            /** @enum {string} */
+            source: "admin" | "import";
+            status: components["schemas"]["McpEndpointStatus"];
+            /** @description Login NAME only */
+            test_account: string;
+            /** Format: date-time */
+            updated_at: string;
+            updated_by: string;
+            /** Format: date-time */
+            verified_at: string | null;
+            verified_by: string | null;
+        };
+        McpEndpointServer: {
+            active: components["schemas"]["McpActiveEndpoint"] | null;
+            environments: components["schemas"]["McpEndpointEnvironments"];
+            server_key: string;
+            /** @description '' or no_row | planned | cross_env_target_missing | cross_env_target_planned | unsafe_url */
+            unresolved: string;
+        };
+        /** @enum {string} */
+        McpEndpointStatus: "planned" | "ready" | "verified";
+        McpEndpointUpdateRequest: {
+            auth_method?: string | null;
+            base_url?: string | null;
+            credential_headers?: string[] | null;
+            /** @description '' clears the borrow */
+            cross_env_of?: string | null;
+            gateway_target?: string | null;
+            notes?: string | null;
+            rate_limit?: string | null;
+            reason: string;
+            /** @enum {string|null} */
+            status?: "planned" | "ready" | null;
+            test_account?: string | null;
+        };
+        /** @enum {string} */
+        McpEnvironment: "ci" | "uat" | "prod";
+        McpMyCredentials: {
+            consent: {
+                text: string;
+                version: string;
+            };
+            items: components["schemas"]["McpCredential"][];
+            max_days: number;
+            servers: components["schemas"]["McpOwnerSecretServer"][];
+            /** @description The tenant listed (the `tenant` asked for */
+            tenant_id: string;
+            /** @description Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1). */
+            tenants: string[];
+        };
+        McpOwnerSecretServer: {
+            display_name: string;
+            enabled: boolean;
+            server_key: string;
+        };
+        McpReasonRequest: {
+            reason: string;
+        };
         McpRefreshReport: {
             disabled: string[];
             /**
@@ -7502,6 +8046,8 @@ export interface components {
         McpServer: {
             allow_tools: string[] | null;
             base_url: string;
+            /** @description Header names an owner credential is sent in (`skill_owner_secret`). */
+            credential_headers: string[];
             display_name: string;
             enabled: boolean;
             server_key: string;
@@ -7509,7 +8055,7 @@ export interface components {
             source: "seed" | "gateway";
             timeout_s: number;
             /** @enum {string} */
-            token_strategy: "user" | "client_credentials";
+            token_strategy: "user" | "client_credentials" | "skill_owner_secret";
             tools: components["schemas"]["McpTool"][];
             /**
              * @description Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
@@ -7519,6 +8065,8 @@ export interface components {
         };
         McpServerCreateRequest: {
             base_url: string;
+            /** @description Required (≥1) for `skill_owner_secret`; validated by the hub's rule (`McpCredentialHeaderRules`). */
+            credential_headers?: string[];
             display_name: string;
             reason: string;
             server_key: string;
@@ -7529,9 +8077,10 @@ export interface components {
              * @default user
              * @enum {string}
              */
-            token_strategy: "user" | "client_credentials";
+            token_strategy: "user" | "client_credentials" | "skill_owner_secret";
         };
         McpServerList: {
+            credential_header_rules: components["schemas"]["McpCredentialHeaderRules"];
             gateway: {
                 configured: boolean;
                 /** @enum {string} */
@@ -7542,12 +8091,25 @@ export interface components {
         };
         McpServerUpdateRequest: {
             base_url?: string | null;
+            credential_headers?: string[] | null;
             display_name?: string | null;
             enabled?: boolean | null;
             reason: string;
             tenant_id: string;
             timeout_s?: number | null;
-            token_strategy?: ("user" | "client_credentials") | null;
+            token_strategy?: ("user" | "client_credentials" | "skill_owner_secret") | null;
+        };
+        McpSkillUsage: {
+            /** Format: date-time */
+            bound_at: string | null;
+            credential_id: string | null;
+            /** @description Names the skill and the system when not ready. */
+            message: string | null;
+            server_key: string;
+            server_name: string;
+            skill_id: string | null;
+            status: components["schemas"]["McpUsageStatus"];
+            usage_id: string;
         };
         McpTool: {
             /** @description MCP ToolAnnotations as the gateway reported them (untrusted). */
@@ -7586,6 +8148,35 @@ export interface components {
             delegation_level: components["schemas"]["McpDelegationLevel"] | null;
             effects: components["schemas"]["McpEffects"] | null;
             reason: string | null;
+        };
+        /** @enum {string} */
+        McpUsageStatus: "ready" | "missing" | "binding_revoked" | "credential_revoked" | "expired" | "owner_changed" | "server_mismatch" | "no_credential_headers";
+        McpWorkerReadiness: {
+            /** @description Only on the bulk bind response. */
+            bound?: number;
+            /** @description Instances of the same HO-shared worker family the caller owns (all for an admin); `[]` for an ordinary worker (X1). */
+            instances: {
+                tenant_id: string;
+                worker_id: string;
+            }[];
+            ready: boolean;
+            servers: components["schemas"]["McpOwnerSecretServer"][];
+            tenant_id: string;
+            worker_id: string;
+            worker_name: string | null;
+            workflows: components["schemas"]["McpWorkflowReadiness"][];
+        };
+        McpWorkflowReadiness: {
+            /** @description Only on GET — the owner's active credentials for the servers used. */
+            candidates?: components["schemas"]["McpCredential"][];
+            owner_sub: string | null;
+            ready: boolean;
+            /** @description Only on GET — the tenant of the workflow (X1). */
+            tenant_id?: string;
+            usages: components["schemas"]["McpSkillUsage"][];
+            worker_id: string | null;
+            workflow_id: string;
+            workflow_name: string;
         };
         NotifyRecipient: {
             /** Format: date-time */
@@ -7819,6 +8410,8 @@ export interface components {
             finished_at?: string | null;
             /** @description `user:<sub>`, `worker:<id>` or `external-agent:<card>`. */
             initiator?: string | null;
+            outcome?: components["schemas"]["RunOutcome"];
+            outcome_detail?: components["schemas"]["RunOutcomeDetail"];
             parent_run_id?: string | null;
             run_id: components["schemas"]["RunId"];
             /** Format: date-time */
@@ -7887,6 +8480,22 @@ export interface components {
             step_id: string;
             total: number;
         };
+        /**
+         * @description The business outcome of a `succeeded` shift (AD-S5-4); null for any other
+         *     status. A shift a person rejected at an approval ends `succeeded` with
+         *     `outcome: rejected` — it stopped where it had to, it did not fail.
+         * @enum {string|null}
+         */
+        RunOutcome: "completed" | "rejected" | null;
+        /** @description For `outcome = rejected` — which approval/step, who decided, why. */
+        RunOutcomeDetail: {
+            approval_id?: string | null;
+            /** Format: date-time */
+            decided_at?: string | null;
+            decided_by?: string | null;
+            reason?: string | null;
+            step_id?: string | null;
+        } | null;
         RunPage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
             items: components["schemas"]["Run"][];
         };
@@ -8759,6 +9368,18 @@ export interface components {
             page_size: number;
             total: number;
         };
+        /** @description A tenant's workflow-OCR settings; each row has the typed-setting shape of `KbSetting`. */
+        WorkflowOcrSettings: {
+            settings: components["schemas"]["KbSetting"][];
+            tenant_id: string;
+        };
+        WorkflowOcrSettingWrite: {
+            /** @description Registry key, e.g. `workflow.ocr.retention_days`. */
+            key: string;
+            tenant_id: string;
+            /** @description `null` removes the override. */
+            value: number | null;
+        };
         WorkflowParamSet: {
             /**
              * @description The body recording's `mode = iterate` parameters — the typed columns of the
@@ -9110,6 +9731,12 @@ export interface components {
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         Cursor: string;
         DeviceId: components["schemas"]["DeviceId"];
+        /**
+         * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+         *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+         *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+         */
+        HoSharedTenant: string;
         IssueId: components["schemas"]["IssueId"];
         /** @description Page size. */
         Limit: number;
@@ -9211,6 +9838,8 @@ export type SchemaIntentConfirmAck = components['schemas']['IntentConfirmAck'];
 export type SchemaIntentConfirmRequest = components['schemas']['IntentConfirmRequest'];
 export type SchemaIntentOutcome = components['schemas']['IntentOutcome'];
 export type SchemaIntentRouteRequest = components['schemas']['IntentRouteRequest'];
+export type SchemaIntentSettings = components['schemas']['IntentSettings'];
+export type SchemaIntentSettingWrite = components['schemas']['IntentSettingWrite'];
 export type SchemaIssue = components['schemas']['Issue'];
 export type SchemaIssueCreate = components['schemas']['IssueCreate'];
 export type SchemaIssueId = components['schemas']['IssueId'];
@@ -9374,19 +10003,44 @@ export type SchemaKbUploadAccepted = components['schemas']['KbUploadAccepted'];
 export type SchemaKbUploadForm = components['schemas']['KbUploadForm'];
 export type SchemaKbWorklistCounts = components['schemas']['KbWorklistCounts'];
 export type SchemaMapFoldProposal = components['schemas']['MapFoldProposal'];
+export type SchemaMcpActiveEndpoint = components['schemas']['McpActiveEndpoint'];
+export type SchemaMcpAdminCredentialList = components['schemas']['McpAdminCredentialList'];
+export type SchemaMcpAdminRevokeRequest = components['schemas']['McpAdminRevokeRequest'];
 export type SchemaMcpAllowTools = components['schemas']['McpAllowTools'];
 export type SchemaMcpAllowToolsRequest = components['schemas']['McpAllowToolsRequest'];
+export type SchemaMcpCredential = components['schemas']['McpCredential'];
+export type SchemaMcpCredentialBindRequest = components['schemas']['McpCredentialBindRequest'];
+export type SchemaMcpCredentialBulkBindRequest = components['schemas']['McpCredentialBulkBindRequest'];
+export type SchemaMcpCredentialHeaderRules = components['schemas']['McpCredentialHeaderRules'];
+export type SchemaMcpCredentialRegisterRequest = components['schemas']['McpCredentialRegisterRequest'];
+export type SchemaMcpCredentialRevokeResult = components['schemas']['McpCredentialRevokeResult'];
+export type SchemaMcpCredentialRotateRequest = components['schemas']['McpCredentialRotateRequest'];
+export type SchemaMcpCredentialStatus = components['schemas']['McpCredentialStatus'];
 export type SchemaMcpDelegationLevel = components['schemas']['McpDelegationLevel'];
 export type SchemaMcpEffects = components['schemas']['McpEffects'];
+export type SchemaMcpEndpointEnvironments = components['schemas']['McpEndpointEnvironments'];
+export type SchemaMcpEndpointList = components['schemas']['McpEndpointList'];
+export type SchemaMcpEndpointRow = components['schemas']['McpEndpointRow'];
+export type SchemaMcpEndpointServer = components['schemas']['McpEndpointServer'];
+export type SchemaMcpEndpointStatus = components['schemas']['McpEndpointStatus'];
+export type SchemaMcpEndpointUpdateRequest = components['schemas']['McpEndpointUpdateRequest'];
+export type SchemaMcpEnvironment = components['schemas']['McpEnvironment'];
+export type SchemaMcpMyCredentials = components['schemas']['McpMyCredentials'];
+export type SchemaMcpOwnerSecretServer = components['schemas']['McpOwnerSecretServer'];
+export type SchemaMcpReasonRequest = components['schemas']['McpReasonRequest'];
 export type SchemaMcpRefreshReport = components['schemas']['McpRefreshReport'];
 export type SchemaMcpRefreshRequest = components['schemas']['McpRefreshRequest'];
 export type SchemaMcpServer = components['schemas']['McpServer'];
 export type SchemaMcpServerCreateRequest = components['schemas']['McpServerCreateRequest'];
 export type SchemaMcpServerList = components['schemas']['McpServerList'];
 export type SchemaMcpServerUpdateRequest = components['schemas']['McpServerUpdateRequest'];
+export type SchemaMcpSkillUsage = components['schemas']['McpSkillUsage'];
 export type SchemaMcpTool = components['schemas']['McpTool'];
 export type SchemaMcpToolLabelRequest = components['schemas']['McpToolLabelRequest'];
 export type SchemaMcpToolOverride = components['schemas']['McpToolOverride'];
+export type SchemaMcpUsageStatus = components['schemas']['McpUsageStatus'];
+export type SchemaMcpWorkerReadiness = components['schemas']['McpWorkerReadiness'];
+export type SchemaMcpWorkflowReadiness = components['schemas']['McpWorkflowReadiness'];
 export type SchemaNotifyRecipient = components['schemas']['NotifyRecipient'];
 export type SchemaNotifyRecipientDomains = components['schemas']['NotifyRecipientDomains'];
 export type SchemaNotifyRecipientDomainsPut = components['schemas']['NotifyRecipientDomainsPut'];
@@ -9419,6 +10073,8 @@ export type SchemaRunCreate = components['schemas']['RunCreate'];
 export type SchemaRunId = components['schemas']['RunId'];
 export type SchemaRunLifecycleAck = components['schemas']['RunLifecycleAck'];
 export type SchemaRunMapItemEvent = components['schemas']['RunMapItemEvent'];
+export type SchemaRunOutcome = components['schemas']['RunOutcome'];
+export type SchemaRunOutcomeDetail = components['schemas']['RunOutcomeDetail'];
 export type SchemaRunPage = components['schemas']['RunPage'];
 export type SchemaRunResultEvent = components['schemas']['RunResultEvent'];
 export type SchemaRunStatus = components['schemas']['RunStatus'];
@@ -9502,6 +10158,8 @@ export type SchemaWorkflowDeprecate = components['schemas']['WorkflowDeprecate']
 export type SchemaWorkflowDeprecated = components['schemas']['WorkflowDeprecated'];
 export type SchemaWorkflowDetail = components['schemas']['WorkflowDetail'];
 export type SchemaWorkflowListPage = components['schemas']['WorkflowListPage'];
+export type SchemaWorkflowOcrSettings = components['schemas']['WorkflowOcrSettings'];
+export type SchemaWorkflowOcrSettingWrite = components['schemas']['WorkflowOcrSettingWrite'];
 export type SchemaWorkflowParamSet = components['schemas']['WorkflowParamSet'];
 export type SchemaWorkflowParamSetPut = components['schemas']['WorkflowParamSetPut'];
 export type SchemaWorkflowParamSetRow = components['schemas']['WorkflowParamSetRow'];
@@ -9538,6 +10196,7 @@ export type ResponseUnprocessableEntity = components['responses']['Unprocessable
 export type ParameterAgentOsDoor = components['parameters']['AgentOSDoor'];
 export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterDeviceId = components['parameters']['DeviceId'];
+export type ParameterHoSharedTenant = components['parameters']['HoSharedTenant'];
 export type ParameterIssueId = components['parameters']['IssueId'];
 export type ParameterLimit = components['parameters']['Limit'];
 export type ParameterRecordingId = components['parameters']['RecordingId'];
@@ -9549,6 +10208,59 @@ export type ParameterWorkerId = components['parameters']['WorkerId'];
 export type ParameterWorkflowId = components['parameters']['WorkflowId'];
 export type $defs = Record<string, never>;
 export interface operations {
+    list_intent_settings: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntentSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_intent_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntentSettingWrite"];
+            };
+        };
+        responses: {
+            /** @description The tenant's settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntentSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     kb_list_kb_settings: {
         parameters: {
             query?: never;
@@ -9609,6 +10321,143 @@ export interface operations {
                     "application/problem+json": components["schemas"]["KbProblem"];
                 };
             };
+        };
+    };
+    admin_list_mcp_credentials: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Credentials of the tenant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAdminCredentialList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    admin_revoke_mcp_credential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpAdminRevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description Revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCredentialRevokeResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_mcp_endpoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpEndpointList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    put_mcp_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment: components["schemas"]["McpEnvironment"];
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpEndpointUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpEndpointRow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    verify_mcp_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment: components["schemas"]["McpEnvironment"];
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The verified row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpEndpointRow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     refresh_mcp_catalog: {
@@ -9968,6 +10817,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeachLessonSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_workflow_ocr_settings: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOcrSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_workflow_ocr_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowOcrSettingWrite"];
+            };
+        };
+        responses: {
+            /** @description The tenant's settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOcrSettings"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -13150,6 +14052,306 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
+        };
+    };
+    list_my_mcp_credentials: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metadata only — never the value. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpMyCredentials"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    register_my_mcp_credential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpCredentialRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored credential (metadata). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCredential"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    rotate_my_mcp_credential: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpCredentialRotateRequest"];
+            };
+        };
+        responses: {
+            /** @description The credential (metadata). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCredential"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    revoke_my_mcp_credential: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpCredentialRevokeResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    get_worker_mcp_credential_readiness: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                worker_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-workflow readiness and the servers used. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkerReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    bind_mcp_credential_for_worker_server: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                server_key: string;
+                worker_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpCredentialBulkBindRequest"];
+            };
+        };
+        responses: {
+            /** @description Worker readiness after the bind, with `bound`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkerReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_workflow_mcp_credential_readiness: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-usage state + the owner's active credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkflowReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    bind_mcp_credential_to_usage: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                /** @description Step id of the usage. */
+                usage_id: string;
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpCredentialBindRequest"];
+            };
+        };
+        responses: {
+            /** @description The workflow readiness after the bind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkflowReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    unbind_mcp_credential_from_usage: {
+        parameters: {
+            query: {
+                server_key: string;
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
+            header?: never;
+            path: {
+                /** @description Step id of the usage. */
+                usage_id: string;
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workflow readiness after the unbind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpWorkflowReadiness"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     get_recording_params: {

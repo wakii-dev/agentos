@@ -1,0 +1,267 @@
+{
+  "pack_id": "library-report",
+  "pack_version": "1.1.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory S2a): result files for a PERSON — a download artifact of the run (MinIO, link with access check), never a mail attachment.",
+    "template_report_fill prepares a file a person submits to an external system (e.g. BHXH software): the digital worker never submits (R-11).",
+    "Contract cases: packs/trials/library-report.json · test: services/tests/test_s2a_library_defs.py.",
+    "1.1.0 (factory Wave L, WL-gen): table_report_file@1.0.1 — the SAME definition (op-chain, params, outputs unchanged) published for MORE template phrases: 1.0.1 declares only the alias phrases (provenance.library_keys), so the generator reuses this definition instead of a copy, while 1.0.0 keeps answering its own phrase and every finished pack pinned to it stays byte-identical (a published workflow version is immutable); 1.0.0 unchanged; contract case copied."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "table_report_file",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "filename",
+          "description": "Tên file tải về (.xlsx)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "table_report_file",
+        "name": "Xuất file kết quả",
+        "skill_type": "report",
+        "mission": "Xuất bảng kết quả thành một file Excel tải về (lưu ở kho tệp của lượt chạy, mở bằng link có kiểm quyền) — không gửi tệp đính kèm, không ghi hệ thống nguồn.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng kết quả cần xuất"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Tên file tải về (.xlsx)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "report",
+            "type": "file"
+          }
+        ],
+        "operations": [
+          {
+            "id": "report",
+            "kind": "report",
+            "input_ref": "rows",
+            "description": "Một file xlsx tải về từ bảng kết quả, đủ dòng.",
+            "params": {
+              "deliverables": [
+                {
+                  "channel": "download",
+                  "format": "xlsx",
+                  "filename": "${filename}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_row_exported",
+            "kind": "row_count",
+            "expect": "File có đúng số dòng của bảng kết quả; ô bắt đầu bằng = + - @ được vô hiệu hoá (chống chèn công thức)."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "report:báo cáo kết quả",
+          "library_keys": [
+            "report:báo cáo kết quả",
+            "report:xuất file kết quả"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "table_report_file",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "filename",
+          "description": "Tên file tải về (.xlsx)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "table_report_file",
+        "name": "Xuất file kết quả",
+        "skill_type": "report",
+        "mission": "Xuất bảng kết quả thành một file Excel tải về (lưu ở kho tệp của lượt chạy, mở bằng link có kiểm quyền) — không gửi tệp đính kèm, không ghi hệ thống nguồn.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng kết quả cần xuất"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Tên file tải về (.xlsx)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "report",
+            "type": "file"
+          }
+        ],
+        "operations": [
+          {
+            "id": "report",
+            "kind": "report",
+            "input_ref": "rows",
+            "description": "Một file xlsx tải về từ bảng kết quả, đủ dòng.",
+            "params": {
+              "deliverables": [
+                {
+                  "channel": "download",
+                  "format": "xlsx",
+                  "filename": "${filename}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_row_exported",
+            "kind": "row_count",
+            "expect": "File có đúng số dòng của bảng kết quả; ô bắt đầu bằng = + - @ được vô hiệu hoá (chống chèn công thức)."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "report:đề xuất shortlist",
+          "library_keys": [
+            "report:đề xuất shortlist",
+            "report:xuất báo cáo kết",
+            "report:xuất ds hợp lệ/không"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "template_input",
+          "description": "Tên đầu vào của lượt chạy chứa file mẫu (người nghiệp vụ tải lên)",
+          "required": true
+        },
+        {
+          "name": "sheet",
+          "description": "Sheet của file mẫu cần điền",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "description": "Tên file tải về (.xlsx)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "template_report_fill",
+        "name": "Điền file theo mẫu để người nộp",
+        "skill_type": "report",
+        "mission": "Điền bảng dữ liệu vào sheet của file mẫu (do nghiệp vụ cung cấp khi chạy) và trả file tải về để NGƯỜI nộp ở hệ thống ngoài — nhân viên số không nộp, không ghi hệ thống ngoài.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng kết quả cần xuất"
+          },
+          {
+            "name": "template_input",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Đầu vào của lượt chạy chứa file mẫu"
+          },
+          {
+            "name": "sheet",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Sheet cần điền"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Tên file tải về (.xlsx)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "report",
+            "type": "file"
+          }
+        ],
+        "operations": [
+          {
+            "id": "fill_template",
+            "kind": "report",
+            "input_ref": "rows",
+            "description": "Ghi các dòng vào sheet của bản sao file mẫu; cột không có trong tiêu đề mẫu ⇒ dừng (không đoán).",
+            "params": {
+              "deliverables": [
+                {
+                  "channel": "download",
+                  "format": "xlsx",
+                  "filename": "${filename}",
+                  "template": {
+                    "input": "${template_input}",
+                    "sheet": "${sheet}"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "template_columns_only",
+            "kind": "invariant",
+            "expect": "Mọi cột của bảng có trong dòng tiêu đề sheet mẫu; các sheet khác của file mẫu giữ nguyên."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "report:lập báo cáo theo"
+        }
+      }
+    }
+  ]
+}

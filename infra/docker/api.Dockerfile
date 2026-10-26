@@ -52,6 +52,14 @@ COPY services /app/services
 COPY contracts/schemas /app/contracts/schemas
 COPY templates /app/templates
 COPY policies /app/policies
+# The MCP tool contracts (one JSON per server) — the pack loader validates a v2 pack's
+# allow_tools against them offline (workforce_seed/pack_tools.CONTRACT_DIR).
+COPY tools/mcp_mock/fixtures /app/tools/mcp_mock/fixtures
+# The mock's contract code (stdlib + jsonschema, never the MCP SDK in server.py): the
+# maintainer trial (skills/maintainer_cli `trial`) runs each MCP library entry on it.
+COPY tools/__init__.py /app/tools/__init__.py
+COPY tools/mcp_mock/__init__.py tools/mcp_mock/contract.py tools/mcp_mock/records.py \
+     tools/mcp_mock/file_refs.py /app/tools/mcp_mock/
 COPY scripts /app/scripts
 
 # Ensure all files are readable by non-root user (pod runs as uid 1000)

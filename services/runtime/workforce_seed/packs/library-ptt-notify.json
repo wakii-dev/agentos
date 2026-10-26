@@ -1,0 +1,102 @@
+{
+  "pack_id": "library-ptt-notify",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory T-0c).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_dwf_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_ptt_notify_list_messages",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ptt-notify",
+      "tools": [
+        "list_messages"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phone",
+          "description": "Số điện thoại",
+          "required": true
+        },
+        {
+          "name": "date_from",
+          "description": "Từ ngày",
+          "required": true
+        },
+        {
+          "name": "date_to",
+          "description": "Đến ngày",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ptt_notify_list_messages",
+        "name": "Đọc tin nhắn đã gửi khách",
+        "skill_type": "fetch",
+        "mission": "Đọc tin SMS/ZNS/OTP đã gửi tới một số điện thoại trong khoảng ngày qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "phone",
+            "type": "string",
+            "required": true,
+            "description": "Số điện thoại"
+          },
+          {
+            "name": "date_from",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày"
+          },
+          {
+            "name": "date_to",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "messages",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_messages",
+            "kind": "fetch",
+            "description": "Đọc tin SMS/ZNS/OTP đã gửi tới một số điện thoại trong khoảng ngày qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ptt-notify",
+              "tool": "list_messages",
+              "idempotency": "none",
+              "arguments": {
+                "phone": "${phone}",
+                "from": "${date_from}",
+                "to": "${date_to}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ptt-notify.list_messages"
+        }
+      }
+    }
+  ]
+}

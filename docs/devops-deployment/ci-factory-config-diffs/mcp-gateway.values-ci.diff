@@ -1,0 +1,292 @@
+--- values-ci.yaml (main, hiện tại)
++++ values-ci.yaml (đề xuất)
+@@ -1,4 +1,22 @@
+-# values.ci.yaml — cấu hình agentos-mcp-gateway cho cluster CI
++# values-ci.yaml — agentos-mcp-gateway, cluster CI (ĐỀ XUẤT cho đợt test nhân viên số, 2026-10-25)
++#
++# File đích: repo GitOps devops-common/ci-configuration/bo/mcp-gateway, file values-ci.yaml
++# (nhánh main). Thay TOÀN BỘ file hiện có bằng file này (Helm thay nguyên list, không merge
++# list), rồi chạy lại Jenkins job agentos-mcp-gateway (runbook mcp-gateway-ci-runbook.md §4).
++#
++# Khác bản hiện tại (diff: mcp-gateway.values-ci.diff):
++#   1. targets: 36 target trỏ vào mock trong cụm (infra/ci/mcp-mocks.yaml) — giống kind
++#      (infra/helm/agentos-mcp-gateway/values-local.yaml), cùng tên Service, cùng cổng 8000.
++#   2. mcpAuthorization.rules: thêm rule cho từng target.
++#      - Người dùng: realm ain-dev cấp role là CLIENT ROLE của client agentos-api
++#        (jwt.resource_access["agentos-api"].roles), KHÔNG phải realm role. Rule cũ
++#        '"platform.admin" in jwt.realm_access.roles' được giữ nguyên (vô hại) và thêm bản
++#        client-role tương ứng. Mỗi rule kiểm has(...) trước để token không có claim này
++#        (token dịch vụ) không làm lỗi biểu thức.
++#      - Danh tính dịch vụ (skill_owner_secret): jwt.azp = agentos-runtime-fptshop /
++#        agentos-runtime-long_chau, CHỈ trên các target chủ sở hữu (allow-list), y như kind.
++#   3. Không đổi: image, issuer, JWKS, audiences, tracing, accessLog, localRateLimit.
++# Không có secret trong file này (gateway chỉ đọc khoá công khai JWKS).
+ agentgateway-standalone:
+   image:
+     registry: harbor.frt.vn
+@@ -27,10 +45,264 @@
+         mcpAuthorization:
+           rules:
+             - '"platform.admin" in jwt.realm_access.roles'
++            # ain-dev: role người dùng là client role của agentos-api (xem đầu file).
++            - 'has(jwt.resource_access) && "agentos-api" in jwt.resource_access && "platform.admin" in jwt.resource_access["agentos-api"].roles'
++            - 'mcp.tool.target == "inside" && mcp.tool.name in ["leave_balance", "manager_of", "new_hires"] && has(jwt.resource_access) && "agentos-api" in jwt.resource_access && ("finance.operator" in jwt.resource_access["agentos-api"].roles || "finance.tax_lead" in jwt.resource_access["agentos-api"].roles || "finance.approver" in jwt.resource_access["agentos-api"].roles)'
++            - 'mcp.tool.target == "ssc" && mcp.tool.name == "ticket_create" && has(jwt.resource_access) && "agentos-api" in jwt.resource_access && ("finance.operator" in jwt.resource_access["agentos-api"].roles || "finance.tax_lead" in jwt.resource_access["agentos-api"].roles)'
++            - 'mcp.tool.target == "inside" && mcp.tool.name == "onboarding_update" && has(jwt.resource_access) && "agentos-api" in jwt.resource_access && ("finance.operator" in jwt.resource_access["agentos-api"].roles || "finance.tax_lead" in jwt.resource_access["agentos-api"].roles)'
++            - 'mcp.tool.target == "jira-confluence" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "bravo" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "data-warehouse" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "fund-report" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "iam" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "mail" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "rsa-by-project" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "long-chill" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "payroll" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "doc-library" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "dsms" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "econtract" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "eho" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "epayment" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "mrp" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "outbound-fsell" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "outside" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "pos" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "promotion" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "ptt-notify" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "rsa-ecom" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "rsa-pharmacy" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "rsa-vaccine" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "uservices" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "cms" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "fptshop-web" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "omni" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "rsa-ict" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "inside" && mcp.tool.name in ["attach_contract", "download_file", "fetch_report", "get_dependents", "get_headcount", "import_dependents", "list_employee_changes", "list_leave_records"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
++            - 'mcp.tool.target == "ssc" && mcp.tool.name in ["download_file", "get_ticket", "search_tickets"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+         # TODO: đối chiếu với mẫu localRateLimit trong values.yaml của chart agentos-mcp-gateway
+         localRateLimit:
+           - maxTokens: 100
+             tokensPerFill: 100
+             fillInterval: 60s
+             type: requests
+-      targets: []
++      # Tên target không được chứa "_" (dấu phân tách prefix của gateway).
++      # MOCK trong cụm — thay host bằng MCP server thật khi team Connector bàn giao
++      # (registry mcp_endpoints, docs/_handoff/digital-worker-factory-env.md §Runbook).
++      targets:
++        - name: inside
++          mcp:
++            host: http://mcp-mock-inside.agentos.svc.cluster.local:8000/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: ssc
++          mcp:
++            host: http://mcp-mock-ssc.agentos.svc.cluster.local:8000/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: ar
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/ar/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: bapp
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/bapp/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: bravo
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/bravo/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: cms
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/cms/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: data-warehouse
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/data-warehouse/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: doc-library
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/doc-library/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: dsms
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/dsms/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: econtract
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/econtract/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: eho
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/eho/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: epayment
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/epayment/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: fptshop-web
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/fptshop-web/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: fund-report
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/fund-report/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: iam
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/iam/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: jira-confluence
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/jira-confluence/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: long-chill
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/long-chill/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: mail
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/mail/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: mrp
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/mrp/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: omni
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/omni/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: outbound-fsell
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/outbound-fsell/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: outside
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/outside/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: payroll
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/payroll/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: pim
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/pim/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: pos
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/pos/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: promotion
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/promotion/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: ptt-notify
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/ptt-notify/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: rsa-by-project
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-by-project/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: rsa-ecom
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-ecom/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: rsa-ict
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-ict/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: rsa-pharmacy
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-pharmacy/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: rsa-vaccine
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/rsa-vaccine/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: sharepoint
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/sharepoint/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: survey-tool
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/survey-tool/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: tool-87333
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/tool-87333/mcp
++          policies:
++            backendAuth:
++              passthrough: {}
++        - name: uservices
++          mcp:
++            host: http://mcp-mock.agentos.svc.cluster.local:8000/uservices/mcp
++          policies:
++            backendAuth:
++              passthrough: {}

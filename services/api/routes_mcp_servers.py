@@ -85,8 +85,10 @@ class ServerCreateBody(BaseModel):
     server_key: str = Field(min_length=1, max_length=63)
     display_name: str = Field(min_length=1, max_length=120)
     base_url: str = Field(min_length=1, max_length=500)
-    token_strategy: Literal["user", "client_credentials"] = "user"
+    token_strategy: Literal["user", "client_credentials", "skill_owner_secret"] = "user"
     timeout_s: int = Field(default=30, ge=1, le=300)
+    #: Header NAMES the owner credential goes in (``skill_owner_secret`` needs ≥1).
+    credential_headers: list[str] = Field(default_factory=list, max_length=8)
     reason: str = Field(min_length=5, max_length=500)
 
 
@@ -94,9 +96,10 @@ class ServerUpdateBody(BaseModel):
     tenant_id: str
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     base_url: str | None = Field(default=None, min_length=1, max_length=500)
-    token_strategy: Literal["user", "client_credentials"] | None = None
+    token_strategy: Literal["user", "client_credentials", "skill_owner_secret"] | None = None
     timeout_s: int | None = Field(default=None, ge=1, le=300)
     enabled: bool | None = None
+    credential_headers: list[str] | None = Field(default=None, max_length=8)
     reason: str = Field(min_length=5, max_length=500)
 
 
@@ -116,6 +119,7 @@ async def list_mcp_servers(
     from services.api.config_integrations import get_mcp_gateway_url, get_mcp_transport
 
     from ..runtime.tools.mcp_catalog_sync import list_servers
+    from ..runtime.tools.mcp_credentials_resolve import credential_header_rules
 
     norm = normalize_tenant_slug_or_problem(tenant_id)
     with _get_store()._conn() as conn:
@@ -123,6 +127,7 @@ async def list_mcp_servers(
     return {"tenant_id": norm,
             "gateway": {"configured": bool(get_mcp_gateway_url()),
                         "transport": get_mcp_transport()},
+            "credential_header_rules": credential_header_rules(),
             "servers": servers}
 
 
@@ -140,12 +145,14 @@ async def create_mcp_server(
         server = await admin_write(store._conn, tenant_id=norm, write=lambda conn: create_server(
             conn, tenant_id=norm, server_key=body.server_key,
             display_name=body.display_name, base_url=body.base_url,
-            token_strategy=body.token_strategy, timeout_s=body.timeout_s, actor=p.username))
+            token_strategy=body.token_strategy, timeout_s=body.timeout_s, actor=p.username,
+            credential_headers=body.credential_headers))
     except CatalogError as exc:
         raise _catalog_problem(exc) from exc
     store.audit(event_type="admin.mcp.server_create", actor=p.username,
                 payload={"tenant_id": norm, "server_key": body.server_key,
                          "base_url": server["base_url"], "token_strategy": body.token_strategy,
+                         "credential_headers": server.get("credential_headers"),
                          "reason": body.reason})
     return server
 

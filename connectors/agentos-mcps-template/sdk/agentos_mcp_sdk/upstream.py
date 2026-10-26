@@ -72,19 +72,51 @@ class Upstream:
 
     async def request(self, operation: str, method: str, path: str, *, token: str,
                       json_body: Any = None, params: dict[str, Any] | None = None,
-                      headers: dict[str, str] | None = None) -> Any:
-        """JSON in, JSON out. Raises :class:`ToolFailure` on every non-2xx outcome."""
+                      headers: dict[str, str] | None = None,
+                      files: dict[str, tuple[str, bytes, str]] | None = None) -> Any:
+        """JSON in, JSON out. Raises :class:`ToolFailure` on every non-2xx outcome.
+
+        ``files`` sends a multipart body instead of JSON (e.g. an attachment upload)."""
+        resp = await self._send(operation, method, path, token=token, json_body=json_body,
+                                params=params, headers=headers, files=files,
+                                accept="application/json", max_bytes=MAX_RESPONSE_BYTES)
+        try:
+            return resp.json() if resp.content else None
+        except ValueError as exc:
+            UPSTREAM_REQUESTS.labels(self.system, operation, "bad_json").inc()
+            raise ToolFailure("upstream_bad_response",
+                              f"Hệ thống {self.system} trả dữ liệu không phải JSON.") from exc
+
+    async def request_bytes(self, operation: str, method: str, path: str, *,
+                            token: str | None, params: dict[str, Any] | None = None,
+                            headers: dict[str, str] | None = None,
+                            max_bytes: int = MAX_RESPONSE_BYTES) -> tuple[bytes, str]:
+        """Raw body + ``Content-Type`` (a file download). Same door, same rules.
+
+        ``token=None`` sends NO ``Authorization`` — only for a URL that carries its own
+        short-lived grant (a presigned object-store GET); never to the system itself."""
+        resp = await self._send(operation, method, path, token=token, params=params,
+                                headers=headers, accept="*/*", max_bytes=max_bytes)
+        return resp.content, resp.headers.get("content-type", "")
+
+    async def _send(self, operation: str, method: str, path: str, *, token: str | None,
+                    accept: str, max_bytes: int, json_body: Any = None,
+                    params: dict[str, Any] | None = None, headers: dict[str, str] | None = None,
+                    files: dict[str, tuple[str, bytes, str]] | None = None) -> httpx2.Response:
         method = method.upper()
-        hdrs = {"Accept": "application/json", **(headers or {}),
-                "Authorization": f"Bearer {token}"}
+        hdrs = {"Accept": accept, **(headers or {})}
+        hdrs.pop("Authorization", None)  # identity comes ONLY from ``token``
+        if token is not None:
+            hdrs["Authorization"] = f"Bearer {token}"
         attempts = 1 + (MAX_RETRIES if method in _IDEMPOTENT_METHODS else 0)
         started, outcome = time.monotonic(), "error"
         try:
             for attempt in range(attempts):
                 last = attempt == attempts - 1
                 try:
-                    resp = await self._client.request(method, path, json=json_body,
-                                                      params=params, headers=hdrs)
+                    resp = await self._client.request(
+                        method, path, json=json_body if files is None else None,
+                        files=files, params=params, headers=hdrs)
                 except httpx2.TimeoutException as exc:
                     if not last:
                         await asyncio.sleep(_backoff(attempt))
@@ -106,18 +138,12 @@ class Upstream:
                     code = code_for_status(resp.status_code)
                     outcome = code
                     raise ToolFailure(code, f"Hệ thống {self.system} trả mã {resp.status_code}.")
-                if len(resp.content) > MAX_RESPONSE_BYTES:
+                if len(resp.content) > max_bytes:
                     outcome = "oversize"
                     raise ToolFailure("upstream_bad_response",
                                       f"Hệ thống {self.system} trả dữ liệu quá lớn.")
-                try:
-                    data = resp.json() if resp.content else None
-                except ValueError as exc:
-                    outcome = "bad_json"
-                    raise ToolFailure("upstream_bad_response",
-                                      f"Hệ thống {self.system} trả dữ liệu không phải JSON.") from exc
                 outcome = "ok"
-                return data
+                return resp
             raise ToolFailure("upstream_unavailable", f"Hệ thống {self.system} không phản hồi.")
         finally:
             UPSTREAM_REQUESTS.labels(self.system, operation, outcome).inc()

@@ -24,6 +24,7 @@ from services.api._kb_db import kb_connection
 from services.api.app import app
 from services.api.auth import make_dev_token
 from services.runtime.intent import decision as t1
+from services.runtime.intent import stage_b
 from services.runtime.intent import examples
 
 USER = "finance.lead"
@@ -75,6 +76,10 @@ def decision_tier(monkeypatch):
 
     monkeypatch.setattr(t1, "choose_label", _choose)
     monkeypatch.setattr(t1, "wants_action", _noul)
+    monkeypatch.setattr(stage_b, "tier_enabled", lambda: True)  # a deployed tier (R-0)
+    # … switched on for the tenant (intent.decision_enabled, T-21; default off)
+    from services.runtime.intent import config as intent_config_
+    monkeypatch.setattr(intent_config_, "DEFAULT_DECISION_ENABLED", True)
     return state
 
 
@@ -185,7 +190,9 @@ def test_how_question_about_the_workflow_stays_kb(
                               text=question, embedding=router.embed(question))
     decision_tier["choose"], decision_tier["noul"] = f"workflow:{WF}", 0.1
     done = _ask(client, question)
-    assert decision_tier["noul_calls"] == 1
+    # the run is not separated from the KB reading (intent.effectful_margin), so the
+    # KB answer is decided deterministically in Stage B — no mood readout is needed
+    assert decision_tier["noul_calls"] == 0
     assert done["tier"] == "T2" and done["cards"] == []
     assert kb_stub == ["quy trình đối soát sao kê ngân hàng làm thế nào"]
 

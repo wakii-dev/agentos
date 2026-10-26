@@ -255,6 +255,16 @@ async def test_missing_tenant_is_refused(seeded, gateway):
 
 
 @pytest.mark.asyncio
+async def test_a_step_input_naming_another_tenant_is_refused_not_followed(seeded, gateway):
+    """Senior review 2026-10-25: ``inputs.tenant_id`` used to WIN over the run's chain, so
+    an authored value re-pointed the call at another tenant's server and credential."""
+    with pytest.raises(mcp_call_mod.McpCallActivityError) as err:
+        await _call(seeded, tenant_id="other_tenant")
+    assert err.value.reason == "policy" and "đơn vị khác" in str(err.value)
+    assert gateway == []
+
+
+@pytest.mark.asyncio
 async def test_missing_server_or_tool_is_refused(seeded, gateway):
     with pytest.raises(mcp_call_mod.McpCallActivityError) as err:
         await mcp_call_mod.mcp_call(

@@ -1,0 +1,700 @@
+{
+  "pack_id": "library-reconcile",
+  "pack_version": "1.3.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definition (factory S1c-data): keyed comparison of two tables — the platform 'reconcile' skill type.",
+    "Bucket per joined row in column _match: match | mismatch | missing_left | missing_right (deterministic, no model).",
+    "Contract case: packs/trials/library-reconcile.json · test: services/tests/test_s1c_data_reconcile.py.",
+    "1.1.0 (factory S1e TD-1971/TD-1972): keyed_totals_reconcile — compare per-key SUMS of two sources of different grain (lines ↔ vouchers), the pairwise part of an N-way comparison (+ table_union); key_duplicate_count — count rows per key, flag keys with > 1 row (duplicate detection). Contract cases: packs/trials/library-reconcile.json.",
+    "1.2.0 (factory S2a): row_duplicate_flag — every ROW whose key repeats (count per key, joined back), with the count and a finding; the row-level twin of key_duplicate_count. Contract case: packs/trials/library-reconcile.json.",
+    "1.3.0 (factory Wave L, WL-gen): row_duplicate_flag@1.0.1 — the SAME definition (op-chain, params, outputs unchanged) published for MORE template phrases: 1.0.1 declares only the alias phrases (provenance.library_keys), so the generator reuses this definition instead of a copy, while 1.0.0 keeps answering its own phrase and every finished pack pinned to it stays byte-identical (a published workflow version is immutable); 1.0.0 unchanged; contract case copied."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "keyed_reconcile",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "keys",
+          "description": "Cột khoá dùng để ghép dòng hai bảng (cùng tên ở hai bên)",
+          "required": true
+        },
+        {
+          "name": "compare_fields",
+          "description": "Cột so sánh giá trị ở hai bên ([] = chỉ so có/không)",
+          "required": true
+        },
+        {
+          "name": "tolerance",
+          "description": "Chênh lệch số cho phép (0 = phải bằng nhau)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "keyed_reconcile",
+        "name": "Đối chiếu hai bảng theo khoá",
+        "skill_type": "reconcile",
+        "mission": "Ghép hai bảng theo khoá, so các cột khai báo trong ngưỡng cho phép và xếp từng dòng vào một nhóm: khớp, lệch, chỉ có ở bên trái, chỉ có ở bên phải — tất định, không dùng mô hình, không bỏ dòng nào.",
+        "inputs": [
+          {
+            "name": "left",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng thứ nhất (vd dữ liệu hệ thống nguồn)"
+          },
+          {
+            "name": "right",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng thứ hai (vd sổ/báo cáo đối chiếu)"
+          },
+          {
+            "name": "keys",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá (do lượt dùng khai)"
+          },
+          {
+            "name": "compare_fields",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột so sánh (do lượt dùng khai)"
+          },
+          {
+            "name": "tolerance",
+            "type": "number",
+            "source": "const",
+            "required": true,
+            "description": "Ngưỡng chênh lệch số"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "reconciled",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "reconcile_by_key",
+            "kind": "reconcile",
+            "description": "Nối ngoài theo khoá; cột _match = match | mismatch | missing_left | missing_right.",
+            "params": {
+              "left_ref": "left",
+              "right_ref": "right",
+              "key": "${keys}",
+              "compare_fields": "${compare_fields}",
+              "tolerance": "${tolerance}",
+              "on_mismatch": "flag",
+              "key_normalize": [
+                "trim"
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_row_lost",
+            "kind": "row_count",
+            "expect": "Mọi dòng của hai bảng có mặt trong kết quả (nối ngoài) với đúng một nhóm _match."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "reconcile:đối chiếu theo khoá",
+          "library_keys": [
+            "reconcile:đối chiếu theo khoá",
+            "reconcile:đối chiếu"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "keyed_totals_reconcile",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "keys",
+          "description": "Cột khoá nhóm (cùng tên ở hai bên)",
+          "required": true
+        },
+        {
+          "name": "value_field",
+          "description": "Cột số được cộng theo khoá rồi so (vd amount)",
+          "required": true
+        },
+        {
+          "name": "tolerance",
+          "description": "Chênh lệch tổng cho phép (0 = phải bằng nhau)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "keyed_totals_reconcile",
+        "name": "Đối chiếu tổng theo khoá giữa hai nguồn",
+        "skill_type": "reconcile",
+        "mission": "Cộng cột số theo khoá ở từng nguồn rồi so tổng hai nguồn trong ngưỡng cho phép — dùng khi hai nguồn ghi khác độ chi tiết (dòng thanh toán ↔ phiếu kế toán) hoặc có dòng trùng khoá; mỗi khoá một nhóm: khớp, lệch, chỉ có ở bên trái, chỉ có ở bên phải. Tất định, không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "left",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Nguồn thứ nhất"
+          },
+          {
+            "name": "right",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Nguồn thứ hai"
+          },
+          {
+            "name": "keys",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá nhóm (do lượt dùng khai)"
+          },
+          {
+            "name": "value_field",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột số được cộng (do lượt dùng khai)"
+          },
+          {
+            "name": "tolerance",
+            "type": "number",
+            "source": "const",
+            "required": true,
+            "description": "Ngưỡng chênh lệch tổng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "reconciled",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "left_totals",
+            "kind": "aggregate",
+            "input_ref": "left",
+            "description": "Tổng cột số theo khoá ở nguồn thứ nhất.",
+            "params": {
+              "group_by": "${keys}",
+              "aggregations": [
+                {
+                  "field": "${value_field}",
+                  "func": "sum",
+                  "as": "${value_field}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "right_totals",
+            "kind": "aggregate",
+            "input_ref": "right",
+            "description": "Tổng cột số theo khoá ở nguồn thứ hai.",
+            "params": {
+              "group_by": "${keys}",
+              "aggregations": [
+                {
+                  "field": "${value_field}",
+                  "func": "sum",
+                  "as": "${value_field}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "reconcile_totals",
+            "kind": "reconcile",
+            "description": "Nối ngoài theo khoá; _match = match | mismatch | missing_left | missing_right.",
+            "params": {
+              "left_ref": "left_totals",
+              "right_ref": "right_totals",
+              "key": "${keys}",
+              "compare_fields": [
+                "${value_field}"
+              ],
+              "tolerance": "${tolerance}",
+              "on_mismatch": "flag",
+              "key_normalize": [
+                "trim"
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_key_lost",
+            "kind": "row_count",
+            "expect": "Mọi khoá của hai nguồn có mặt trong kết quả với đúng một nhóm _match."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "reconcile:đối chiếu tổng theo khoá"
+        }
+      }
+    },
+    {
+      "skill_id": "key_duplicate_count",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "keys",
+          "description": "Cột khoá: hai dòng cùng giá trị các cột này là trùng",
+          "required": true
+        },
+        {
+          "name": "finding",
+          "description": "Mã kết luận ghi vào check_id của khoá bị trùng",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "description": "Căn cứ ghi vào reason",
+          "required": false,
+          "default": "Khoá xuất hiện nhiều hơn một dòng"
+        }
+      ],
+      "spec": {
+        "skill_id": "key_duplicate_count",
+        "name": "Phát hiện dòng trùng khoá",
+        "skill_type": "detect",
+        "mission": "Đếm số dòng của từng khoá và trả các khoá có hơn một dòng (dòng bị ghi trùng/double), mỗi khoá kèm số dòng và kết luận — tất định, không dùng mô hình; không có khoá trùng ⇒ bảng rỗng.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần kiểm trùng"
+          },
+          {
+            "name": "keys",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá (do lượt dùng khai)"
+          },
+          {
+            "name": "finding",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Mã kết luận (do lượt dùng khai)"
+          },
+          {
+            "name": "reason",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Căn cứ (do lượt dùng khai)",
+            "default": "Khoá xuất hiện nhiều hơn một dòng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "duplicates",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "mark_rows",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Mỗi dòng đếm là 1.",
+            "params": {
+              "derivations": [
+                {
+                  "as": "_rows",
+                  "expr": "1"
+                }
+              ]
+            }
+          },
+          {
+            "id": "count_per_key",
+            "kind": "aggregate",
+            "input_ref": "mark_rows",
+            "description": "Số dòng của từng khoá (_rows).",
+            "params": {
+              "group_by": "${keys}",
+              "aggregations": [
+                {
+                  "field": "_rows",
+                  "func": "sum",
+                  "as": "_rows"
+                }
+              ]
+            }
+          },
+          {
+            "id": "duplicates",
+            "kind": "detect",
+            "input_ref": "count_per_key",
+            "description": "Giữ khoá có _rows > 1, ghi check_id = kết luận.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": [
+                {
+                  "id": "${finding}",
+                  "reason": "${reason}",
+                  "severity": "info",
+                  "conditions": [
+                    {
+                      "column": "_rows",
+                      "op": ">",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_duplicate_listed",
+            "kind": "row_count",
+            "expect": "Mọi khoá có hơn một dòng có mặt đúng một lần, kèm _rows; không khoá nào có một dòng."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "detect:đếm dòng trùng khoá"
+        }
+      }
+    },
+    {
+      "skill_id": "row_duplicate_flag",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "keys",
+          "description": "Cột khoá: hai dòng cùng giá trị các cột này là trùng",
+          "required": true
+        },
+        {
+          "name": "finding",
+          "description": "Mã kết luận ghi vào check_id của dòng trùng",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "description": "Căn cứ ghi vào reason",
+          "required": false,
+          "default": "Khoá xuất hiện nhiều hơn một dòng"
+        }
+      ],
+      "spec": {
+        "skill_id": "row_duplicate_flag",
+        "name": "Đánh dấu dòng trùng khoá",
+        "skill_type": "detect",
+        "mission": "Đếm số dòng của từng khoá rồi trả MỌI dòng có khoá xuất hiện hơn một lần (kèm số dòng và kết luận) — tất định, không dùng mô hình; khoá trống không tính là trùng.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần kiểm trùng"
+          },
+          {
+            "name": "keys",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá (do lượt dùng khai)"
+          },
+          {
+            "name": "finding",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Mã kết luận (do lượt dùng khai)"
+          },
+          {
+            "name": "reason",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Căn cứ (do lượt dùng khai)",
+            "default": "Khoá xuất hiện nhiều hơn một dòng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "duplicates",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "mark_rows",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Mỗi dòng đếm là 1.",
+            "params": {
+              "derivations": [
+                {
+                  "as": "_rows",
+                  "expr": "1"
+                }
+              ]
+            }
+          },
+          {
+            "id": "count_per_key",
+            "kind": "aggregate",
+            "input_ref": "mark_rows",
+            "description": "Số dòng của từng khoá (_rows).",
+            "params": {
+              "group_by": "${keys}",
+              "aggregations": [
+                {
+                  "field": "_rows",
+                  "func": "sum",
+                  "as": "_rows"
+                }
+              ]
+            }
+          },
+          {
+            "id": "rows_counted",
+            "kind": "merge",
+            "input_ref": [
+              "rows",
+              "count_per_key"
+            ],
+            "description": "Gắn số dòng của khoá vào từng dòng (nối trái, không bỏ dòng).",
+            "params": {
+              "mode": "join",
+              "join_how": "left",
+              "join_key": "${keys}"
+            }
+          },
+          {
+            "id": "duplicates",
+            "kind": "detect",
+            "input_ref": "rows_counted",
+            "description": "Giữ dòng có _rows > 1, ghi check_id = kết luận.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": [
+                {
+                  "id": "${finding}",
+                  "reason": "${reason}",
+                  "severity": "warn",
+                  "conditions": [
+                    {
+                      "column": "_rows",
+                      "op": ">",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_duplicate_row_listed",
+            "kind": "row_count",
+            "expect": "Mọi dòng có khoá lặp có mặt (cả bản đầu lẫn bản lặp), kèm _rows; dòng có khoá duy nhất không có mặt."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "detect:phát hiện dòng trùng"
+        }
+      }
+    },
+    {
+      "skill_id": "row_duplicate_flag",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "keys",
+          "description": "Cột khoá: hai dòng cùng giá trị các cột này là trùng",
+          "required": true
+        },
+        {
+          "name": "finding",
+          "description": "Mã kết luận ghi vào check_id của dòng trùng",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "description": "Căn cứ ghi vào reason",
+          "required": false,
+          "default": "Khoá xuất hiện nhiều hơn một dòng"
+        }
+      ],
+      "spec": {
+        "skill_id": "row_duplicate_flag",
+        "name": "Đánh dấu dòng trùng khoá",
+        "skill_type": "detect",
+        "mission": "Đếm số dòng của từng khoá rồi trả MỌI dòng có khoá xuất hiện hơn một lần (kèm số dòng và kết luận) — tất định, không dùng mô hình; khoá trống không tính là trùng.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần kiểm trùng"
+          },
+          {
+            "name": "keys",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá (do lượt dùng khai)"
+          },
+          {
+            "name": "finding",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Mã kết luận (do lượt dùng khai)"
+          },
+          {
+            "name": "reason",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Căn cứ (do lượt dùng khai)",
+            "default": "Khoá xuất hiện nhiều hơn một dòng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "duplicates",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "mark_rows",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Mỗi dòng đếm là 1.",
+            "params": {
+              "derivations": [
+                {
+                  "as": "_rows",
+                  "expr": "1"
+                }
+              ]
+            }
+          },
+          {
+            "id": "count_per_key",
+            "kind": "aggregate",
+            "input_ref": "mark_rows",
+            "description": "Số dòng của từng khoá (_rows).",
+            "params": {
+              "group_by": "${keys}",
+              "aggregations": [
+                {
+                  "field": "_rows",
+                  "func": "sum",
+                  "as": "_rows"
+                }
+              ]
+            }
+          },
+          {
+            "id": "rows_counted",
+            "kind": "merge",
+            "input_ref": [
+              "rows",
+              "count_per_key"
+            ],
+            "description": "Gắn số dòng của khoá vào từng dòng (nối trái, không bỏ dòng).",
+            "params": {
+              "mode": "join",
+              "join_how": "left",
+              "join_key": "${keys}"
+            }
+          },
+          {
+            "id": "duplicates",
+            "kind": "detect",
+            "input_ref": "rows_counted",
+            "description": "Giữ dòng có _rows > 1, ghi check_id = kết luận.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": [
+                {
+                  "id": "${finding}",
+                  "reason": "${reason}",
+                  "severity": "warn",
+                  "conditions": [
+                    {
+                      "column": "_rows",
+                      "op": ">",
+                      "value": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_duplicate_row_listed",
+            "kind": "row_count",
+            "expect": "Mọi dòng có khoá lặp có mặt (cả bản đầu lẫn bản lặp), kèm _rows; dòng có khoá duy nhất không có mặt."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "detect:phát hiện ứng viên",
+          "library_keys": [
+            "detect:phát hiện ứng viên"
+          ]
+        }
+      }
+    }
+  ]
+}

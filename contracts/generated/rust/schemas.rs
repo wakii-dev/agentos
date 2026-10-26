@@ -12,6 +12,8 @@
 #![allow(clippy::needless_lifetimes)]
 #![allow(clippy::match_single_binding)]
 #![allow(clippy::clone_on_copy)]
+#![allow(clippy::derivable_impls)]
+#![allow(clippy::large_enum_variant)]
 
 #[doc = "Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
@@ -37,6 +39,8 @@ pub struct AgentosContracts {
     pub skill_spec: ::std::option::Option<SkillSpec>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub teach_skill_loop: ::std::option::Option<TeachSkillLoop>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub worker_pack: ::std::option::Option<WorkerPack>,
 }
 #[doc = "One server-sent event as it reaches the browser through the BFF. The BFF relays what the core emitted UNCHANGED — same event name, same payload, same timestamp, same trace id — and only re-establishes the stream when it drops, resuming from the last event id. It must not re-wrap, rename, summarise or soften a frame: the browser and the core agree on this one shape, and the BFF is a pipe between them, which is what keeps a failure looking the same to the user as it does in the logs. `event` must equal the SSE `event:` line, because a client filtering on that line would otherwise silently miss payloads it was told it would get. This schema is the single owner of that envelope; the transport rules around it (an `id:` line the client echoes as Last-Event-ID, and a heartbeat sent as an SSE COMMENT rather than a data frame, so it never reaches onmessage and never invalidates a cache) live in the SSE convention and are deliberately not modelled as frames here. The BFF's own HTTP surface — login, callback, logout, session, the CSRF header — is an HTTP contract, not a frame, and is described by the BFF service's own OpenAPI document when that service is built."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -13211,6 +13215,3785 @@ impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopWiringSour
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
+    }
+}
+#[doc = "A seed pack: DATA that installs one digital worker (and its workflows) or a set of shared skill-library definitions through the ONE loader services/runtime/workforce_seed/loader.py::seed_worker_pack (spec digital-worker-factory R-2, R-19). One format, three closed shapes told apart by the `schema` key: v1 (no `schema`, or `schema: 1`) is the original single-`workflow` pack and stays valid unchanged; v2 worker (`schema: 2` + `worker` + `workflows[]`) whose skill steps only REFERENCE library definitions (`skill_ref` + `params`); v2 library (`schema: 2` + `skills[]`, no worker) that publishes the shared definitions. A pack never carries a secret: an MCP skill only declares `credential: required`, and the owner binds a credential to each skill usage after seeding (token_strategy `skill_owner_secret`, mcp-enabler R-6/R-7)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum WorkerPack {
+    V1(WorkerPackV1),
+    V2(WorkerPackV2),
+    Library(WorkerPackLibrary),
+}
+impl ::std::convert::From<WorkerPackV1> for WorkerPack {
+    fn from(value: WorkerPackV1) -> Self {
+        Self::V1(value)
+    }
+}
+impl ::std::convert::From<WorkerPackV2> for WorkerPack {
+    fn from(value: WorkerPackV2) -> Self {
+        Self::V2(value)
+    }
+}
+impl ::std::convert::From<WorkerPackLibrary> for WorkerPack {
+    fn from(value: WorkerPackLibrary) -> Self {
+        Self::Library(value)
+    }
+}
+#[doc = "Free-text notes for the person reading the pack. Ignored by the loader."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct WorkerPackComment(pub ::std::vec::Vec<::std::string::String>);
+impl ::std::ops::Deref for WorkerPackComment {
+    type Target = ::std::vec::Vec<::std::string::String>;
+    fn deref(&self) -> &::std::vec::Vec<::std::string::String> {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackComment> for ::std::vec::Vec<::std::string::String> {
+    fn from(value: WorkerPackComment) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::std::vec::Vec<::std::string::String>> for WorkerPackComment {
+    fn from(value: ::std::vec::Vec<::std::string::String>) -> Self {
+        Self(value)
+    }
+}
+#[doc = "One credential header name, e.g. X-Jira-Token. A name, never a value."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackCredentialHeader(::std::string::String);
+impl ::std::ops::Deref for WorkerPackCredentialHeader {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackCredentialHeader> for ::std::string::String {
+    fn from(value: WorkerPackCredentialHeader) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackCredentialHeader {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[A-Za-z0-9][A-Za-z0-9-]{0,63}$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z0-9][A-Za-z0-9-]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackCredentialHeader {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackCredentialHeader {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackCredentialHeader {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Workflow definition in the spec_workflow shape. Only `steps` is pinned here; inputs, next_steps, tenant_timezone… stay owned by the definition compiler."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+pub struct WorkerPackDefinition {
+    pub steps: ::std::vec::Vec<WorkerPackStep>,
+}
+#[doc = "`WorkerPackDegrade`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackDegrade {
+    pub reason: WorkerPackDegradeReason,
+}
+#[doc = "`WorkerPackDegradeReason`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDegradeReason(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDegradeReason {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDegradeReason> for ::std::string::String {
+    fn from(value: WorkerPackDegradeReason) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDegradeReason {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDegradeReason {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeReason {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Mirror of services/runtime/tools/mcp_schema_ddl.py::DELEGATION_LEVELS."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackDelegationLevel {
+    L0,
+    L1,
+    L2,
+    L3,
+    L4,
+    L5,
+}
+impl ::std::fmt::Display for WorkerPackDelegationLevel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::L0 => f.write_str("L0"),
+            Self::L1 => f.write_str("L1"),
+            Self::L2 => f.write_str("L2"),
+            Self::L3 => f.write_str("L3"),
+            Self::L4 => f.write_str("L4"),
+            Self::L5 => f.write_str("L5"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackDelegationLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "L0" => Ok(Self::L0),
+            "L1" => Ok(Self::L1),
+            "L2" => Ok(Self::L2),
+            "L3" => Ok(Self::L3),
+            "L4" => Ok(Self::L4),
+            "L5" => Ok(Self::L5),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDelegationLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDelegationLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Where the pack is installed (R-14). `tenant` (default) = the pack's `tenant_id`; `ho_shared` = one instance per listed tenant, each with its own data, bindings and intent examples."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum WorkerPackDeployment {
+    Tenant(WorkerPackDeploymentTenant),
+    HoShared(WorkerPackDeploymentHoShared),
+}
+impl ::std::convert::From<WorkerPackDeploymentTenant> for WorkerPackDeployment {
+    fn from(value: WorkerPackDeploymentTenant) -> Self {
+        Self::Tenant(value)
+    }
+}
+impl ::std::convert::From<WorkerPackDeploymentHoShared> for WorkerPackDeployment {
+    fn from(value: WorkerPackDeploymentHoShared) -> Self {
+        Self::HoShared(value)
+    }
+}
+#[doc = "`WorkerPackDeploymentHoShared`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackDeploymentHoShared {
+    pub kind: ::std::string::String,
+    #[doc = "Per-tenant install-time parameters (R-14 trigger tenancy): `{tenant: {name: value}}`. A trigger query or step param references one as `${tenant.<name>}`; each instance binds its own tenant's value at install (pack_v2.instance_view). A ticket trigger of an ho_shared pack MUST reference one, and the bound queries must differ per tenant (loader + lint refuse otherwise)."]
+    #[serde(
+        default,
+        skip_serializing_if = ":: std :: collections :: HashMap::is_empty"
+    )]
+    pub tenant_params: ::std::collections::HashMap<
+        WorkerPackDeploymentHoSharedTenantParamsKey,
+        ::std::collections::HashMap<
+            WorkerPackDeploymentHoSharedTenantParamsValueKey,
+            WorkerPackDeploymentHoSharedTenantParamsValueValue,
+        >,
+    >,
+    pub tenants: ::std::vec::Vec<WorkerPackDeploymentHoSharedTenantsItem>,
+    #[doc = "Per-workflow tenant scope (R-14, factory S1d G-c): `{workflow id: [tenant, …]}` — a workflow listed here installs ONLY into those tenants (a subset of `tenants`); an unlisted workflow installs into every tenant. Generated from the template's tenant of each use case (scripts/pack_from_template.py); pack_v2.instance_view leaves an out-of-scope workflow out of that tenant's instance."]
+    #[serde(
+        default,
+        skip_serializing_if = ":: std :: collections :: HashMap::is_empty"
+    )]
+    pub workflow_tenants: ::std::collections::HashMap<
+        WorkerPackDeploymentHoSharedWorkflowTenantsKey,
+        ::std::vec::Vec<WorkerPackDeploymentHoSharedWorkflowTenantsValueItem>,
+    >,
+}
+#[doc = "`WorkerPackDeploymentHoSharedTenantParamsKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDeploymentHoSharedTenantParamsKey(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDeploymentHoSharedTenantParamsKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDeploymentHoSharedTenantParamsKey> for ::std::string::String {
+    fn from(value: WorkerPackDeploymentHoSharedTenantParamsKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeploymentHoSharedTenantParamsKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeploymentHoSharedTenantParamsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDeploymentHoSharedTenantParamsKey
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDeploymentHoSharedTenantParamsKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDeploymentHoSharedTenantParamsValueKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDeploymentHoSharedTenantParamsValueKey(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDeploymentHoSharedTenantParamsValueKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDeploymentHoSharedTenantParamsValueKey>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDeploymentHoSharedTenantParamsValueKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeploymentHoSharedTenantParamsValueKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]{0,63}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeploymentHoSharedTenantParamsValueKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDeploymentHoSharedTenantParamsValueKey
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDeploymentHoSharedTenantParamsValueKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDeploymentHoSharedTenantParamsValueValue`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDeploymentHoSharedTenantParamsValueValue(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDeploymentHoSharedTenantParamsValueValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDeploymentHoSharedTenantParamsValueValue>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDeploymentHoSharedTenantParamsValueValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeploymentHoSharedTenantParamsValueValue {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeploymentHoSharedTenantParamsValueValue {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDeploymentHoSharedTenantParamsValueValue
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDeploymentHoSharedTenantParamsValueValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDeploymentHoSharedTenantsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDeploymentHoSharedTenantsItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDeploymentHoSharedTenantsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDeploymentHoSharedTenantsItem> for ::std::string::String {
+    fn from(value: WorkerPackDeploymentHoSharedTenantsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeploymentHoSharedTenantsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeploymentHoSharedTenantsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDeploymentHoSharedTenantsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDeploymentHoSharedTenantsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDeploymentHoSharedWorkflowTenantsKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDeploymentHoSharedWorkflowTenantsKey(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDeploymentHoSharedWorkflowTenantsKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDeploymentHoSharedWorkflowTenantsKey>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDeploymentHoSharedWorkflowTenantsKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeploymentHoSharedWorkflowTenantsKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeploymentHoSharedWorkflowTenantsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDeploymentHoSharedWorkflowTenantsKey
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDeploymentHoSharedWorkflowTenantsKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDeploymentHoSharedWorkflowTenantsValueItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDeploymentHoSharedWorkflowTenantsValueItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDeploymentHoSharedWorkflowTenantsValueItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDeploymentHoSharedWorkflowTenantsValueItem>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDeploymentHoSharedWorkflowTenantsValueItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeploymentHoSharedWorkflowTenantsValueItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeploymentHoSharedWorkflowTenantsValueItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDeploymentHoSharedWorkflowTenantsValueItem
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDeploymentHoSharedWorkflowTenantsValueItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDeploymentTenant`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackDeploymentTenant {
+    pub kind: ::std::string::String,
+}
+#[doc = "Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackForEach {
+    #[doc = "Name the current item is bound to (`${item.key}`)."]
+    #[serde(rename = "as", default = "defaults::worker_pack_for_each_as")]
+    pub as_: WorkerPackForEachAs,
+    #[serde(default = "defaults::default_nzu64::<::std::num::NonZeroU64, 50>")]
+    pub max_items: ::std::num::NonZeroU64,
+    #[doc = "`fail`: run every item, then fail the step when any failed; `continue`: keep a partial result."]
+    #[serde(default = "defaults::worker_pack_for_each_on_item_error")]
+    pub on_item_error: WorkerPackForEachOnItemError,
+    #[doc = "One `${ref}` that resolves to a list (e.g. `${s01_search.issues}`)."]
+    pub over: WorkerPackForEachOver,
+}
+#[doc = "Name the current item is bound to (`${item.key}`)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackForEachAs(::std::string::String);
+impl ::std::ops::Deref for WorkerPackForEachAs {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackForEachAs> for ::std::string::String {
+    fn from(value: WorkerPackForEachAs) -> Self {
+        value.0
+    }
+}
+impl ::std::default::Default for WorkerPackForEachAs {
+    fn default() -> Self {
+        WorkerPackForEachAs("item".to_string())
+    }
+}
+impl ::std::str::FromStr for WorkerPackForEachAs {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]{0,31}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]{0,31}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackForEachAs {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackForEachAs {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackForEachAs {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`fail`: run every item, then fail the step when any failed; `continue`: keep a partial result."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackForEachOnItemError {
+    #[serde(rename = "fail")]
+    Fail,
+    #[serde(rename = "continue")]
+    Continue,
+}
+impl ::std::fmt::Display for WorkerPackForEachOnItemError {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Fail => f.write_str("fail"),
+            Self::Continue => f.write_str("continue"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackForEachOnItemError {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "fail" => Ok(Self::Fail),
+            "continue" => Ok(Self::Continue),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackForEachOnItemError {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackForEachOnItemError {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::default::Default for WorkerPackForEachOnItemError {
+    fn default() -> Self {
+        WorkerPackForEachOnItemError::Fail
+    }
+}
+#[doc = "One `${ref}` that resolves to a list (e.g. `${s01_search.issues}`)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackForEachOver(::std::string::String);
+impl ::std::ops::Deref for WorkerPackForEachOver {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackForEachOver> for ::std::string::String {
+    fn from(value: WorkerPackForEachOver) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackForEachOver {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^\\$\\{[^}]+\\}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^\\$\\{[^}]+\\}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackForEachOver {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackForEachOver {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackForEachOver {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Machine identifier (worker, workflow, skill, step): ASCII lowercase snake_case, English (rules §13.1)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackId(::std::string::String);
+impl ::std::ops::Deref for WorkerPackId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackId> for ::std::string::String {
+    fn from(value: WorkerPackId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]*$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Author-written routing examples (R-7), seeded via intent.events.upsert_example(origin='seed', source_ref='pack:<pack_id>')."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackIntent {
+    pub examples: ::std::vec::Vec<WorkerPackIntentExamplesItem>,
+    pub negative_examples: ::std::vec::Vec<WorkerPackIntentNegativeExamplesItem>,
+}
+#[doc = "`WorkerPackIntentExamplesItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackIntentExamplesItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackIntentExamplesItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackIntentExamplesItem> for ::std::string::String {
+    fn from(value: WorkerPackIntentExamplesItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackIntentExamplesItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackIntentExamplesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackIntentExamplesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackIntentExamplesItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackIntentNegativeExamplesItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackIntentNegativeExamplesItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackIntentNegativeExamplesItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackIntentNegativeExamplesItem> for ::std::string::String {
+    fn from(value: WorkerPackIntentNegativeExamplesItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackIntentNegativeExamplesItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackIntentNegativeExamplesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackIntentNegativeExamplesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackIntentNegativeExamplesItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "The v1 single workflow. Steps embed `config.skill_spec`; the definition is validated by the loader (spec_workflow shape), not re-described here."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackLegacyWorkflow {
+    pub definition: WorkerPackLegacyWorkflowDefinition,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub domain: ::std::option::Option<::std::string::String>,
+    pub id: WorkerPackId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_role: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<WorkerPackLegacyWorkflowStatus>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<WorkerPackSemver>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub visibility: ::std::option::Option<WorkerPackLegacyWorkflowVisibility>,
+}
+#[doc = "`WorkerPackLegacyWorkflowDefinition`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+pub struct WorkerPackLegacyWorkflowDefinition {
+    pub steps: ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+}
+#[doc = "`WorkerPackLegacyWorkflowStatus`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackLegacyWorkflowStatus(::std::string::String);
+impl ::std::ops::Deref for WorkerPackLegacyWorkflowStatus {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackLegacyWorkflowStatus> for ::std::string::String {
+    fn from(value: WorkerPackLegacyWorkflowStatus) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackLegacyWorkflowStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackLegacyWorkflowStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackLegacyWorkflowStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackLegacyWorkflowStatus {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackLegacyWorkflowVisibility`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackLegacyWorkflowVisibility(::std::string::String);
+impl ::std::ops::Deref for WorkerPackLegacyWorkflowVisibility {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackLegacyWorkflowVisibility> for ::std::string::String {
+    fn from(value: WorkerPackLegacyWorkflowVisibility) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackLegacyWorkflowVisibility {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackLegacyWorkflowVisibility {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackLegacyWorkflowVisibility {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackLegacyWorkflowVisibility {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Library pack (packs/library-<system>.json): shared skill definitions only, no worker."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackLibrary {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub built_by: ::std::option::Option<WorkerPackLibraryBuiltBy>,
+    #[serde(
+        rename = "_comment",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub comment: ::std::option::Option<WorkerPackComment>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub deployment: ::std::option::Option<WorkerPackDeployment>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub mcp_servers: ::std::vec::Vec<WorkerPackV2McpServer>,
+    pub pack_id: WorkerPackSlug,
+    pub pack_version: WorkerPackSemver,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub requested_by: ::std::option::Option<WorkerPackLibraryRequestedBy>,
+    pub schema: i64,
+    pub skills: ::std::vec::Vec<WorkerPackSkillDefinition>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant_id: ::std::option::Option<WorkerPackLibraryTenantId>,
+}
+#[doc = "`WorkerPackLibraryBuiltBy`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackLibraryBuiltBy(::std::string::String);
+impl ::std::ops::Deref for WorkerPackLibraryBuiltBy {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackLibraryBuiltBy> for ::std::string::String {
+    fn from(value: WorkerPackLibraryBuiltBy) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackLibraryBuiltBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackLibraryBuiltBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackLibraryBuiltBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackLibraryBuiltBy {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackLibraryRequestedBy`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackLibraryRequestedBy(::std::string::String);
+impl ::std::ops::Deref for WorkerPackLibraryRequestedBy {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackLibraryRequestedBy> for ::std::string::String {
+    fn from(value: WorkerPackLibraryRequestedBy) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackLibraryRequestedBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackLibraryRequestedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackLibraryRequestedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackLibraryRequestedBy {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackLibraryTenantId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackLibraryTenantId(::std::string::String);
+impl ::std::ops::Deref for WorkerPackLibraryTenantId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackLibraryTenantId> for ::std::string::String {
+    fn from(value: WorkerPackLibraryTenantId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackLibraryTenantId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackLibraryTenantId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackLibraryTenantId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackLibraryTenantId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackManagerOverride`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackManagerOverride {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub manager_display_name: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub manager_email: ::std::option::Option<::std::string::String>,
+    pub manager_username: WorkerPackManagerOverrideManagerUsername,
+    pub user_username: WorkerPackManagerOverrideUserUsername,
+}
+#[doc = "`WorkerPackManagerOverrideManagerUsername`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackManagerOverrideManagerUsername(::std::string::String);
+impl ::std::ops::Deref for WorkerPackManagerOverrideManagerUsername {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackManagerOverrideManagerUsername> for ::std::string::String {
+    fn from(value: WorkerPackManagerOverrideManagerUsername) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackManagerOverrideManagerUsername {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackManagerOverrideManagerUsername {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackManagerOverrideManagerUsername {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackManagerOverrideManagerUsername {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackManagerOverrideUserUsername`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackManagerOverrideUserUsername(::std::string::String);
+impl ::std::ops::Deref for WorkerPackManagerOverrideUserUsername {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackManagerOverrideUserUsername> for ::std::string::String {
+    fn from(value: WorkerPackManagerOverrideUserUsername) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackManagerOverrideUserUsername {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackManagerOverrideUserUsername {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackManagerOverrideUserUsername {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackManagerOverrideUserUsername {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "An MCP server the pack uses. Closed on purpose: there is no field that can hold a token, key or password. A v2 pack may declare only `server_key` + `allow_tools` and take the tool schemas from the mcp-enabler contract fixture."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackMcpServer {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_tools: ::std::option::Option<::std::vec::Vec<WorkerPackMcpServerAllowToolsItem>>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub base_url: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub delegation_level: ::std::option::Option<WorkerPackDelegationLevel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub display_name: ::std::option::Option<::std::string::String>,
+    pub server_key: WorkerPackSlug,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub timeout_s: ::std::option::Option<::std::num::NonZeroU64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub token_strategy: ::std::option::Option<WorkerPackTokenStrategy>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub tools: ::std::vec::Vec<WorkerPackMcpTool>,
+    #[doc = "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub transport: ::std::option::Option<WorkerPackMcpServerTransport>,
+}
+#[doc = "`WorkerPackMcpServerAllowToolsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackMcpServerAllowToolsItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackMcpServerAllowToolsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackMcpServerAllowToolsItem> for ::std::string::String {
+    fn from(value: WorkerPackMcpServerAllowToolsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackMcpServerAllowToolsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackMcpServerAllowToolsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackMcpServerAllowToolsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackMcpServerAllowToolsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackMcpServerTransport {
+    #[serde(rename = "aegis")]
+    Aegis,
+}
+impl ::std::fmt::Display for WorkerPackMcpServerTransport {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Aegis => f.write_str("aegis"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackMcpServerTransport {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "aegis" => Ok(Self::Aegis),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackMcpServerTransport {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackMcpServerTransport {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`WorkerPackMcpTool`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackMcpTool {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub delegation_level: ::std::option::Option<WorkerPackDelegationLevel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub effects: ::std::option::Option<WorkerPackMcpToolEffects>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub idempotency: ::std::option::Option<WorkerPackMcpToolIdempotency>,
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub input_schema: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub name: WorkerPackMcpToolName,
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub output_schema: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
+#[doc = "`WorkerPackMcpToolEffects`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackMcpToolEffects {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "write")]
+    Write,
+}
+impl ::std::fmt::Display for WorkerPackMcpToolEffects {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Write => f.write_str("write"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackMcpToolEffects {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "write" => Ok(Self::Write),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackMcpToolEffects {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackMcpToolEffects {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`WorkerPackMcpToolIdempotency`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackMcpToolIdempotency {
+    #[serde(rename = "run_step")]
+    RunStep,
+    #[serde(rename = "none")]
+    None,
+}
+impl ::std::fmt::Display for WorkerPackMcpToolIdempotency {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::RunStep => f.write_str("run_step"),
+            Self::None => f.write_str("none"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackMcpToolIdempotency {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "run_step" => Ok(Self::RunStep),
+            "none" => Ok(Self::None),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackMcpToolIdempotency {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackMcpToolIdempotency {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`WorkerPackMcpToolName`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackMcpToolName(::std::string::String);
+impl ::std::ops::Deref for WorkerPackMcpToolName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackMcpToolName> for ::std::string::String {
+    fn from(value: WorkerPackMcpToolName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackMcpToolName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackMcpToolName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackMcpToolName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackMcpToolName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Any non-skill step of the closed executable vocabulary (services/runtime/specs/step_vocab.py::EXECUTABLE_STEP_TYPES minus ai_generated): approval, governance_gate, noop, activity. The remaining members follow spec_workflow.build_workflow_definition and are validated by the loader."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+pub struct WorkerPackOtherStep {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub depends_on: ::std::option::Option<::std::vec::Vec<WorkerPackId>>,
+    pub id: WorkerPackId,
+    #[serde(rename = "type")]
+    pub type_: WorkerPackOtherStepType,
+}
+#[doc = "`WorkerPackOtherStepType`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackOtherStepType {
+    #[serde(rename = "approval")]
+    Approval,
+    #[serde(rename = "governance_gate")]
+    GovernanceGate,
+    #[serde(rename = "noop")]
+    Noop,
+    #[serde(rename = "activity")]
+    Activity,
+}
+impl ::std::fmt::Display for WorkerPackOtherStepType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Approval => f.write_str("approval"),
+            Self::GovernanceGate => f.write_str("governance_gate"),
+            Self::Noop => f.write_str("noop"),
+            Self::Activity => f.write_str("activity"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackOtherStepType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "approval" => Ok(Self::Approval),
+            "governance_gate" => Ok(Self::GovernanceGate),
+            "noop" => Ok(Self::Noop),
+            "activity" => Ok(Self::Activity),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackOtherStepType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackOtherStepType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "major.minor.patch — the same grammar as services/runtime/skills/versioning.py::parse_semver."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackSemver(::std::string::String);
+impl ::std::ops::Deref for WorkerPackSemver {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackSemver> for ::std::string::String {
+    fn from(value: WorkerPackSemver) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackSemver {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[0-9]+\\.[0-9]+\\.[0-9]+$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-9]+\\.[0-9]+\\.[0-9]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackSemver {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackSemver {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackSemver {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "One shared library definition (R-19 layer 1), stored as skill_versions.spec_json. Same skill_id@version ⇒ same definition_hash in every tenant. Carries `credential: required` but never a credential."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackSkillDefinition {
+    #[doc = "`required` ⇒ every usage needs an owner credential binding before publish/run."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub credential: ::std::option::Option<WorkerPackSkillDefinitionCredential>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub delegation_level: ::std::option::Option<WorkerPackDelegationLevel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mcp_server: ::std::option::Option<WorkerPackSlug>,
+    #[doc = "Library team that maintains the definition."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner: ::std::option::Option<WorkerPackSkillDefinitionOwner>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub parameters: ::std::vec::Vec<WorkerPackSkillParameter>,
+    pub skill_id: WorkerPackId,
+    pub spec: SkillSpec,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<WorkerPackSkillDefinitionStatus>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tools: ::std::option::Option<::std::vec::Vec<WorkerPackSkillDefinitionToolsItem>>,
+    pub version: WorkerPackSemver,
+}
+#[doc = "`required` ⇒ every usage needs an owner credential binding before publish/run."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackSkillDefinitionCredential {
+    #[serde(rename = "required")]
+    Required,
+    #[serde(rename = "none")]
+    None,
+}
+impl ::std::fmt::Display for WorkerPackSkillDefinitionCredential {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Required => f.write_str("required"),
+            Self::None => f.write_str("none"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackSkillDefinitionCredential {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "required" => Ok(Self::Required),
+            "none" => Ok(Self::None),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackSkillDefinitionCredential {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackSkillDefinitionCredential {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Library team that maintains the definition."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackSkillDefinitionOwner(::std::string::String);
+impl ::std::ops::Deref for WorkerPackSkillDefinitionOwner {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackSkillDefinitionOwner> for ::std::string::String {
+    fn from(value: WorkerPackSkillDefinitionOwner) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackSkillDefinitionOwner {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackSkillDefinitionOwner {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackSkillDefinitionOwner {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackSkillDefinitionOwner {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackSkillDefinitionStatus`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackSkillDefinitionStatus {
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "published")]
+    Published,
+    #[serde(rename = "deprecated")]
+    Deprecated,
+}
+impl ::std::fmt::Display for WorkerPackSkillDefinitionStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Draft => f.write_str("draft"),
+            Self::Published => f.write_str("published"),
+            Self::Deprecated => f.write_str("deprecated"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackSkillDefinitionStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "draft" => Ok(Self::Draft),
+            "published" => Ok(Self::Published),
+            "deprecated" => Ok(Self::Deprecated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackSkillDefinitionStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackSkillDefinitionStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`WorkerPackSkillDefinitionToolsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackSkillDefinitionToolsItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackSkillDefinitionToolsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackSkillDefinitionToolsItem> for ::std::string::String {
+    fn from(value: WorkerPackSkillDefinitionToolsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackSkillDefinitionToolsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackSkillDefinitionToolsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackSkillDefinitionToolsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackSkillDefinitionToolsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A parameter a usage may set through `params`. Anything not declared here cannot be overridden (the op-chain is fixed by the definition)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackSkillParameter {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub default: ::std::option::Option<::serde_json::Value>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    pub name: WorkerPackId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub required: ::std::option::Option<bool>,
+}
+#[doc = "A pin on a published library definition: skill_id@version. Resolved by the loader against skill_versions; missing or deprecated ⇒ PackValidationError."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackSkillRef {
+    pub skill_id: WorkerPackId,
+    pub version: WorkerPackSemver,
+}
+#[doc = "One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackSkillUsageStep {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub degrade_when_skipped: ::std::option::Option<WorkerPackDegrade>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub depends_on: ::std::option::Option<::std::vec::Vec<WorkerPackId>>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub for_each: ::std::option::Option<WorkerPackForEach>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub guard: ::std::option::Option<WorkerPackSkillUsageStepGuard>,
+    pub id: WorkerPackId,
+    #[doc = "Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{\"k\": \"${x}\"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py)."]
+    #[serde(
+        default,
+        skip_serializing_if = ":: std :: collections :: HashMap::is_empty"
+    )]
+    pub inputs: ::std::collections::HashMap<WorkerPackSkillUsageStepInputsKey, ::serde_json::Value>,
+    #[doc = "Usage-specific values for the definition's declared parameters (JQL template, field, key, threshold). Values may use ${…} bindings."]
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub params: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub skill_ref: WorkerPackSkillRef,
+    #[doc = "Trace back to the template row."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source_ref: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "type")]
+    pub type_: ::std::string::String,
+}
+#[doc = "`WorkerPackSkillUsageStepGuard`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackSkillUsageStepGuard(::std::string::String);
+impl ::std::ops::Deref for WorkerPackSkillUsageStepGuard {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackSkillUsageStepGuard> for ::std::string::String {
+    fn from(value: WorkerPackSkillUsageStepGuard) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackSkillUsageStepGuard {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackSkillUsageStepGuard {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackSkillUsageStepGuard {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackSkillUsageStepGuard {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackSkillUsageStepInputsKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackSkillUsageStepInputsKey(::std::string::String);
+impl ::std::ops::Deref for WorkerPackSkillUsageStepInputsKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackSkillUsageStepInputsKey> for ::std::string::String {
+    fn from(value: WorkerPackSkillUsageStepInputsKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackSkillUsageStepInputsKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]{0,63}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackSkillUsageStepInputsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackSkillUsageStepInputsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackSkillUsageStepInputsKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Pack identifier: ASCII lowercase kebab-case, English (rules §13.1). Matches the file name without .json."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackSlug(::std::string::String);
+impl ::std::ops::Deref for WorkerPackSlug {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackSlug> for ::std::string::String {
+    fn from(value: WorkerPackSlug) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackSlug {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[a-z0-9]+(-[a-z0-9]+)*$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9]+(-[a-z0-9]+)*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackSlug {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackSlug {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackSlug {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackStep`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum WorkerPackStep {
+    SkillUsageStep(WorkerPackSkillUsageStep),
+    OtherStep(WorkerPackOtherStep),
+}
+impl ::std::convert::From<WorkerPackSkillUsageStep> for WorkerPackStep {
+    fn from(value: WorkerPackSkillUsageStep) -> Self {
+        Self::SkillUsageStep(value)
+    }
+}
+impl ::std::convert::From<WorkerPackOtherStep> for WorkerPackStep {
+    fn from(value: WorkerPackOtherStep) -> Self {
+        Self::OtherStep(value)
+    }
+}
+#[doc = "A small named, versioned reference table (masterdata: role/group names, codes — never a person; S1c-data, workforce_seed/pack_tables.py). Installed per tenant into `pack_tables`, bound by `${table.<name>}`."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackTable {
+    pub columns: ::std::vec::Vec<WorkerPackTableColumnsItem>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    pub name: WorkerPackTableName,
+    pub rows: ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub version: WorkerPackSemver,
+}
+#[doc = "`WorkerPackTableColumnsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackTableColumnsItem {
+    pub name: WorkerPackTableColumnsItemName,
+    #[doc = "array = a list of short texts (e.g. Jira labels)"]
+    #[serde(rename = "type")]
+    pub type_: WorkerPackTableColumnsItemType,
+}
+#[doc = "`WorkerPackTableColumnsItemName`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackTableColumnsItemName(::std::string::String);
+impl ::std::ops::Deref for WorkerPackTableColumnsItemName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackTableColumnsItemName> for ::std::string::String {
+    fn from(value: WorkerPackTableColumnsItemName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackTableColumnsItemName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]{0,63}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTableColumnsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTableColumnsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackTableColumnsItemName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "array = a list of short texts (e.g. Jira labels)"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackTableColumnsItemType {
+    #[serde(rename = "string")]
+    String,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "integer")]
+    Integer,
+    #[serde(rename = "boolean")]
+    Boolean,
+    #[serde(rename = "array")]
+    Array,
+}
+impl ::std::fmt::Display for WorkerPackTableColumnsItemType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::String => f.write_str("string"),
+            Self::Number => f.write_str("number"),
+            Self::Integer => f.write_str("integer"),
+            Self::Boolean => f.write_str("boolean"),
+            Self::Array => f.write_str("array"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackTableColumnsItemType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "string" => Ok(Self::String),
+            "number" => Ok(Self::Number),
+            "integer" => Ok(Self::Integer),
+            "boolean" => Ok(Self::Boolean),
+            "array" => Ok(Self::Array),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTableColumnsItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTableColumnsItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`WorkerPackTableName`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackTableName(::std::string::String);
+impl ::std::ops::Deref for WorkerPackTableName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackTableName> for ::std::string::String {
+    fn from(value: WorkerPackTableName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackTableName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]{0,63}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTableName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTableName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackTableName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackTokenStrategy {
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "client_credentials")]
+    ClientCredentials,
+    #[serde(rename = "skill_owner_secret")]
+    SkillOwnerSecret,
+}
+impl ::std::fmt::Display for WorkerPackTokenStrategy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::User => f.write_str("user"),
+            Self::ClientCredentials => f.write_str("client_credentials"),
+            Self::SkillOwnerSecret => f.write_str("skill_owner_secret"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackTokenStrategy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "user" => Ok(Self::User),
+            "client_credentials" => Ok(Self::ClientCredentials),
+            "skill_owner_secret" => Ok(Self::SkillOwnerSecret),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTokenStrategy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTokenStrategy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`WorkerPackTrigger`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum WorkerPackTrigger {
+    Chat(WorkerPackTriggerChat),
+    Schedule(WorkerPackTriggerSchedule),
+    Handoff(WorkerPackTriggerHandoff),
+    Ticket(WorkerPackTriggerTicket),
+}
+impl ::std::convert::From<WorkerPackTriggerChat> for WorkerPackTrigger {
+    fn from(value: WorkerPackTriggerChat) -> Self {
+        Self::Chat(value)
+    }
+}
+impl ::std::convert::From<WorkerPackTriggerSchedule> for WorkerPackTrigger {
+    fn from(value: WorkerPackTriggerSchedule) -> Self {
+        Self::Schedule(value)
+    }
+}
+impl ::std::convert::From<WorkerPackTriggerHandoff> for WorkerPackTrigger {
+    fn from(value: WorkerPackTriggerHandoff) -> Self {
+        Self::Handoff(value)
+    }
+}
+impl ::std::convert::From<WorkerPackTriggerTicket> for WorkerPackTrigger {
+    fn from(value: WorkerPackTriggerTicket) -> Self {
+        Self::Ticket(value)
+    }
+}
+#[doc = "`WorkerPackTriggerChat`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackTriggerChat {
+    pub kind: ::std::string::String,
+}
+#[doc = "`WorkerPackTriggerHandoff`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackTriggerHandoff {
+    pub from: WorkerPackId,
+    pub kind: ::std::string::String,
+}
+#[doc = "Installed through temporal_schedule.build_scheduled_run_schedule. A ticket poll is a schedule on the poll workflow, which hands each new ticket off to its target."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackTriggerSchedule {
+    #[doc = "5-field cron, evaluated in `time_zone` (default: the tenant's)."]
+    pub cron: WorkerPackTriggerScheduleCron,
+    #[doc = "Default run inputs for each firing."]
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub inputs: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub kind: ::std::string::String,
+    #[doc = "IANA zone, e.g. Asia/Ho_Chi_Minh."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub time_zone: ::std::option::Option<WorkerPackTriggerScheduleTimeZone>,
+}
+#[doc = "5-field cron, evaluated in `time_zone` (default: the tenant's)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackTriggerScheduleCron(::std::string::String);
+impl ::std::ops::Deref for WorkerPackTriggerScheduleCron {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackTriggerScheduleCron> for ::std::string::String {
+    fn from(value: WorkerPackTriggerScheduleCron) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackTriggerScheduleCron {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^\\S+( \\S+){4}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^\\S+( \\S+){4}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTriggerScheduleCron {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTriggerScheduleCron {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackTriggerScheduleCron {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "IANA zone, e.g. Asia/Ho_Chi_Minh."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackTriggerScheduleTimeZone(::std::string::String);
+impl ::std::ops::Deref for WorkerPackTriggerScheduleTimeZone {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackTriggerScheduleTimeZone> for ::std::string::String {
+    fn from(value: WorkerPackTriggerScheduleTimeZone) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackTriggerScheduleTimeZone {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTriggerScheduleTimeZone {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTriggerScheduleTimeZone {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackTriggerScheduleTimeZone {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Run once per new or updated ticket (R-6c, T-5 ticket_poll). The poller calls `server`.`tool` with `query` and updated_since = watermark every `interval_s`; dedup on (tenant, source, issue_key, updated). The watermark/cursor lives in the trigger_cursor table, never in the pack. Closed: no credential field — the poll call uses the skill usage's owner binding."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackTriggerTicket {
+    #[doc = "Poll interval, 2–5 minutes (Design §Trigger). Default chosen by the poller."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub interval_s: ::std::option::Option<i64>,
+    pub kind: ::std::string::String,
+    #[doc = "JQL or the server's filter expression."]
+    pub query: WorkerPackTriggerTicketQuery,
+    pub server: WorkerPackSlug,
+    #[doc = "Search tool, e.g. jira_search / search_tickets."]
+    pub tool: WorkerPackTriggerTicketTool,
+}
+#[doc = "JQL or the server's filter expression."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackTriggerTicketQuery(::std::string::String);
+impl ::std::ops::Deref for WorkerPackTriggerTicketQuery {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackTriggerTicketQuery> for ::std::string::String {
+    fn from(value: WorkerPackTriggerTicketQuery) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackTriggerTicketQuery {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTriggerTicketQuery {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTriggerTicketQuery {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackTriggerTicketQuery {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Search tool, e.g. jira_search / search_tickets."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackTriggerTicketTool(::std::string::String);
+impl ::std::ops::Deref for WorkerPackTriggerTicketTool {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackTriggerTicketTool> for ::std::string::String {
+    fn from(value: WorkerPackTriggerTicketTool) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackTriggerTicketTool {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTriggerTicketTool {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTriggerTicketTool {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackTriggerTicketTool {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Original pack: one worker, one workflow with embedded skill specs. Unchanged; still loads."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackV1 {
+    #[serde(
+        rename = "_comment",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub comment: ::std::option::Option<WorkerPackComment>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub intent_labels: ::std::vec::Vec<WorkerPackV1IntentLabelsItem>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub manager_overrides: ::std::vec::Vec<WorkerPackManagerOverride>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub mcp_servers: ::std::vec::Vec<WorkerPackMcpServer>,
+    pub pack_id: WorkerPackSlug,
+    pub pack_version: WorkerPackSemver,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub schema: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant_id: ::std::option::Option<WorkerPackV1TenantId>,
+    pub worker: WorkerPackWorker,
+    pub workflow: WorkerPackLegacyWorkflow,
+}
+#[doc = "`WorkerPackV1IntentLabelsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackV1IntentLabelsItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackV1IntentLabelsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackV1IntentLabelsItem> for ::std::string::String {
+    fn from(value: WorkerPackV1IntentLabelsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackV1IntentLabelsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackV1IntentLabelsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackV1IntentLabelsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackV1IntentLabelsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackV1TenantId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackV1TenantId(::std::string::String);
+impl ::std::ops::Deref for WorkerPackV1TenantId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackV1TenantId> for ::std::string::String {
+    fn from(value: WorkerPackV1TenantId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackV1TenantId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackV1TenantId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackV1TenantId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackV1TenantId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "One worker, many workflows; every skill step references the library."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackV2 {
+    #[doc = "R-22: who built the pack."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub built_by: ::std::option::Option<WorkerPackV2BuiltBy>,
+    #[serde(
+        rename = "_comment",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub comment: ::std::option::Option<WorkerPackComment>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub deployment: ::std::option::Option<WorkerPackDeployment>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub intent_labels: ::std::vec::Vec<WorkerPackV2IntentLabelsItem>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub manager_overrides: ::std::vec::Vec<WorkerPackManagerOverride>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub mcp_servers: ::std::vec::Vec<WorkerPackV2McpServer>,
+    pub pack_id: WorkerPackSlug,
+    pub pack_version: WorkerPackSemver,
+    #[doc = "R-22: who asked for the worker."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub requested_by: ::std::option::Option<WorkerPackV2RequestedBy>,
+    pub schema: i64,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub tables: ::std::vec::Vec<WorkerPackTable>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant_id: ::std::option::Option<WorkerPackV2TenantId>,
+    pub worker: WorkerPackWorker,
+    pub workflows: ::std::vec::Vec<WorkerPackWorkflow>,
+}
+#[doc = "R-22: who built the pack."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackV2BuiltBy(::std::string::String);
+impl ::std::ops::Deref for WorkerPackV2BuiltBy {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackV2BuiltBy> for ::std::string::String {
+    fn from(value: WorkerPackV2BuiltBy) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackV2BuiltBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackV2BuiltBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackV2BuiltBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackV2BuiltBy {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackV2IntentLabelsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackV2IntentLabelsItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackV2IntentLabelsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackV2IntentLabelsItem> for ::std::string::String {
+    fn from(value: WorkerPackV2IntentLabelsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackV2IntentLabelsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackV2IntentLabelsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackV2IntentLabelsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackV2IntentLabelsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackV2McpServer {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_tools: ::std::option::Option<::std::vec::Vec<WorkerPackV2McpServerAllowToolsItem>>,
+    #[doc = "Header names that receive the owner's secret. Mirrors services/runtime/tools/mcp_credentials_resolve.py::credential_header_rules (pattern + max); the reserved-name check stays in check_credential_headers, which the seed writer calls."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub credential_headers: ::std::option::Option<::std::vec::Vec<WorkerPackCredentialHeader>>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub delegation_level: ::std::option::Option<WorkerPackDelegationLevel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub display_name: ::std::option::Option<::std::string::String>,
+    pub server_key: WorkerPackSlug,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub timeout_s: ::std::option::Option<::std::num::NonZeroU64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub token_strategy: ::std::option::Option<WorkerPackTokenStrategy>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub tools: ::std::vec::Vec<WorkerPackMcpTool>,
+}
+#[doc = "`WorkerPackV2McpServerAllowToolsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackV2McpServerAllowToolsItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackV2McpServerAllowToolsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackV2McpServerAllowToolsItem> for ::std::string::String {
+    fn from(value: WorkerPackV2McpServerAllowToolsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackV2McpServerAllowToolsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackV2McpServerAllowToolsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackV2McpServerAllowToolsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackV2McpServerAllowToolsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "R-22: who asked for the worker."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackV2RequestedBy(::std::string::String);
+impl ::std::ops::Deref for WorkerPackV2RequestedBy {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackV2RequestedBy> for ::std::string::String {
+    fn from(value: WorkerPackV2RequestedBy) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackV2RequestedBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackV2RequestedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackV2RequestedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackV2RequestedBy {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackV2TenantId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackV2TenantId(::std::string::String);
+impl ::std::ops::Deref for WorkerPackV2TenantId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackV2TenantId> for ::std::string::String {
+    fn from(value: WorkerPackV2TenantId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackV2TenantId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackV2TenantId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackV2TenantId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackV2TenantId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackWorker`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackWorker {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub delegation_level: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub display_name: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_role: ::std::option::Option<::std::string::String>,
+    #[doc = "Keycloak `sub` of the worker owner (R-18). Only this owner (or a tenant admin) binds credentials to the worker's skill usages."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_sub: ::std::option::Option<WorkerPackWorkerOwnerSub>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub risk_level: ::std::option::Option<WorkerPackWorkerRiskLevel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<WorkerPackWorkerStatus>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<WorkerPackSemver>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub visibility: ::std::option::Option<WorkerPackWorkerVisibility>,
+    pub worker_id: WorkerPackId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workplace: ::std::option::Option<WorkerPackWorkerWorkplace>,
+}
+#[doc = "Keycloak `sub` of the worker owner (R-18). Only this owner (or a tenant admin) binds credentials to the worker's skill usages."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkerOwnerSub(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkerOwnerSub {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkerOwnerSub> for ::std::string::String {
+    fn from(value: WorkerPackWorkerOwnerSub) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkerOwnerSub {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkerOwnerSub {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkerOwnerSub {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkerOwnerSub {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackWorkerRiskLevel`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkerRiskLevel(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkerRiskLevel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkerRiskLevel> for ::std::string::String {
+    fn from(value: WorkerPackWorkerRiskLevel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkerRiskLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkerRiskLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkerRiskLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkerRiskLevel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackWorkerStatus`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkerStatus(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkerStatus {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkerStatus> for ::std::string::String {
+    fn from(value: WorkerPackWorkerStatus) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkerStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkerStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkerStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkerStatus {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackWorkerVisibility`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkerVisibility(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkerVisibility {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkerVisibility> for ::std::string::String {
+    fn from(value: WorkerPackWorkerVisibility) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkerVisibility {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkerVisibility {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkerVisibility {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkerVisibility {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackWorkerWorkplace`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkerWorkplace(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkerWorkplace {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkerWorkplace> for ::std::string::String {
+    fn from(value: WorkerPackWorkerWorkplace) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkerWorkplace {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkerWorkplace {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkerWorkplace {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkerWorkplace {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "One workflow of a v2 worker pack. Seeded idempotently by its definition hash, all workflows of the pack in one transaction."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackWorkflow {
+    #[doc = "Data classes the workflow touches (R-15). Empty array = none."]
+    pub data_classes: ::std::vec::Vec<WorkerPackWorkflowDataClassesItem>,
+    #[doc = "Processing purpose (R-15, Decree 13/2023)."]
+    pub data_purpose: WorkerPackWorkflowDataPurpose,
+    pub definition: WorkerPackDefinition,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub domain: ::std::option::Option<::std::string::String>,
+    #[doc = "Repo-relative path of the workflow's golden cases (R-8)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub golden: ::std::option::Option<WorkerPackWorkflowGolden>,
+    pub id: WorkerPackId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub intent: ::std::option::Option<WorkerPackIntent>,
+    pub name: WorkerPackWorkflowName,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_role: ::std::option::Option<::std::string::String>,
+    #[doc = "Trace back to the template row."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source_ref: ::std::option::Option<::std::string::String>,
+    #[doc = "Requested status. Seed lands on `tested` while any MCP skill usage lacks a credential binding; `published` only via the publish gate (R-13)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<WorkerPackWorkflowStatus>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub triggers: ::std::vec::Vec<WorkerPackTrigger>,
+    pub version: WorkerPackSemver,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub visibility: ::std::option::Option<WorkerPackWorkflowVisibility>,
+}
+#[doc = "`WorkerPackWorkflowDataClassesItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkflowDataClassesItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkflowDataClassesItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkflowDataClassesItem> for ::std::string::String {
+    fn from(value: WorkerPackWorkflowDataClassesItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkflowDataClassesItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkflowDataClassesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkflowDataClassesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkflowDataClassesItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Processing purpose (R-15, Decree 13/2023)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkflowDataPurpose(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkflowDataPurpose {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkflowDataPurpose> for ::std::string::String {
+    fn from(value: WorkerPackWorkflowDataPurpose) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkflowDataPurpose {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkflowDataPurpose {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkflowDataPurpose {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkflowDataPurpose {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Repo-relative path of the workflow's golden cases (R-8)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkflowGolden(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkflowGolden {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkflowGolden> for ::std::string::String {
+    fn from(value: WorkerPackWorkflowGolden) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkflowGolden {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[a-z0-9][a-z0-9_./-]*\\.jsonl$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9][a-z0-9_./-]*\\.jsonl$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkflowGolden {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkflowGolden {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkflowGolden {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackWorkflowName`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkflowName(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkflowName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkflowName> for ::std::string::String {
+    fn from(value: WorkerPackWorkflowName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkflowName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkflowName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkflowName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkflowName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Requested status. Seed lands on `tested` while any MCP skill usage lacks a credential binding; `published` only via the publish gate (R-13)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackWorkflowStatus {
+    #[serde(rename = "tested")]
+    Tested,
+    #[serde(rename = "published")]
+    Published,
+}
+impl ::std::fmt::Display for WorkerPackWorkflowStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Tested => f.write_str("tested"),
+            Self::Published => f.write_str("published"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkflowStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "tested" => Ok(Self::Tested),
+            "published" => Ok(Self::Published),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkflowStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkflowStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`WorkerPackWorkflowVisibility`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkflowVisibility(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkflowVisibility {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkflowVisibility> for ::std::string::String {
+    fn from(value: WorkerPackWorkflowVisibility) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkflowVisibility {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkflowVisibility {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkflowVisibility {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkflowVisibility {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = " Generation of default values for serde."]
+pub mod defaults {
+    pub(super) fn default_nzu64<T, const V: u64>() -> T
+    where
+        T: ::std::convert::TryFrom<::std::num::NonZeroU64>,
+        <T as ::std::convert::TryFrom<::std::num::NonZeroU64>>::Error: ::std::fmt::Debug,
+    {
+        T::try_from(::std::num::NonZeroU64::try_from(V).unwrap()).unwrap()
+    }
+    pub(super) fn worker_pack_for_each_as() -> super::WorkerPackForEachAs {
+        super::WorkerPackForEachAs("item".to_string())
+    }
+    pub(super) fn worker_pack_for_each_on_item_error() -> super::WorkerPackForEachOnItemError {
+        super::WorkerPackForEachOnItemError::Fail
     }
 }
 #[doc = " Error types."]

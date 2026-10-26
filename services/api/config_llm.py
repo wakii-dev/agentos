@@ -407,3 +407,61 @@ def get_llm_model(tier: str) -> str:
     """Resolve the concrete model id for an LLM routing ``tier`` — the ``model`` of
     :func:`get_llm_tier_config` (back-compat shim; provider/base_url also available)."""
     return get_llm_tier_config(tier)["model"]
+
+
+# ── Self-hosted classification (factory GOV2, rules §4.1 / ADR-0057) ─────────
+# THE one answer to "does a call on this tier stay inside the company?". A tier is
+# self-hosted only when its provider is ``openai_compat`` (Anthropic is always an outside
+# provider) AND its endpoint host is internal by the platform's own rule, decided from
+# config alone (no DNS lookup — deterministic, no network):
+#   * an IP literal that is loopback or private (RFC 1918 / ULA; link-local is NOT — it is
+#     the cloud metadata range, never an LLM);
+#   * ``localhost``, a single-label name (a k8s short Service name), or a name ending in
+#     ``.svc`` / ``.cluster.local`` / ``.localhost`` (in-cluster Services) or ``.test``
+#     (RFC 6761 reserved, never on the public internet — local kind / test doubles);
+#   * a host listed in ``LLM_SELF_HOSTED_HOSTS`` (comma-separated; an entry starting with
+#     ``.`` matches that suffix) — for a company endpoint with a public-looking DNS name.
+# Anything else (e.g. a marketplace / SaaS ``https://…`` host) is EXTERNAL. An explicit-only
+# tier (``faq``) whose env is incomplete is not self-hosted (never assumed). Consumers:
+# the data-class LLM guard (``runtime.ai.llm_data_class_guard``) and the workflow OCR gate.
+_INTERNAL_HOST_SUFFIXES = (".svc", ".cluster.local", ".localhost", ".test")
+
+
+def _self_hosted_hosts() -> tuple[str, ...]:
+    raw = os.environ.get("LLM_SELF_HOSTED_HOSTS") or ""
+    return tuple(h.strip().lower() for h in raw.split(",") if h.strip())
+
+
+def endpoint_is_internal(base_url: str) -> bool:
+    """``True`` when ``base_url``'s host is internal by the rule above."""
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    try:
+        host = (urlsplit((base_url or "").strip()).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if not host:
+        return False
+    for entry in _self_hosted_hosts():
+        if host == entry.lstrip(".") or (entry.startswith(".") and host.endswith(entry)):
+            return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return (host == "localhost" or "." not in host
+                or host.endswith(_INTERNAL_HOST_SUFFIXES))
+    mapped = getattr(ip, "ipv4_mapped", None)
+    ip = mapped or ip
+    return bool(ip.is_loopback or (ip.is_private and not ip.is_link_local))
+
+
+def tier_is_self_hosted(tier: str) -> bool:
+    """``True`` only when a call on ``tier`` is served by a company-internal endpoint
+    (``openai_compat`` + :func:`endpoint_is_internal`). Read at CALL time."""
+    try:
+        cfg = get_llm_tier_config(tier)
+    except LLMTierNotConfiguredError:
+        return False
+    return (cfg.get("provider") == _LLM_PROVIDER_OPENAI_COMPAT
+            and endpoint_is_internal(str(cfg.get("base_url") or "")))

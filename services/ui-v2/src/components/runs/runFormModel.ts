@@ -60,8 +60,41 @@ export function initialValues(inputs: WorkflowInput[]): Record<string, RunFieldV
   return out;
 }
 
+type Checked = { ok: true; value: unknown } | { ok: false; message: string };
+
+/**
+ * A declared `array` / `object` input (pack workflows: W6 `sku`, W1-02 `labels`, W1-01 /
+ * WF-HR-08 `ticket`, `shop_info`). The form is a text box, so the value is typed HERE:
+ * an array is comma-separated (or a JSON list); an object is JSON. Before, the raw string went to
+ * the run and the step's tool refused it (E2E-4: `'SKU-MOCK-1001' is not of type 'array'`).
+ * `null` ⇒ not a structured input (the ordinary rules apply).
+ */
+function structuredValue(input: WorkflowInput, raw: RunFieldValue | undefined): Checked | null {
+  const kind = (input.type ?? "").toLowerCase();
+  if (kind !== "array" && kind !== "object") return null;
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text) return input.required ? { ok: false, message: "Bắt buộc nhập." } : { ok: true, value: null };
+  if (kind === "array") {
+    if (text.startsWith("[")) {
+      try {
+        const parsed: unknown = JSON.parse(text);
+        if (Array.isArray(parsed)) return { ok: true, value: parsed };
+      } catch { /* fall through to the error below */ }
+      return { ok: false, message: "Danh sách JSON không hợp lệ." };
+    }
+    return { ok: true, value: text.split(/[\n,]/).map((v) => v.trim()).filter(Boolean) };
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return { ok: true, value: parsed };
+  } catch { /* fall through */ }
+  return { ok: false, message: "Cần là một đối tượng JSON, ví dụ {\"key\": \"…\"}." };
+}
+
 /** Lỗi của một ô (chữ tiếng Việt) hoặc `null`. */
 export function fieldError(input: WorkflowInput, raw: RunFieldValue | undefined): string | null {
+  const structured = structuredValue(input, raw);
+  if (structured) return structured.ok ? null : structured.message;
   const check = checkParamValue(ruleOf(input), raw);
   return check.ok ? null : check.message;
 }
@@ -72,6 +105,9 @@ export function fieldHint(input: WorkflowInput): string | undefined {
   const rel = relativeDefaultOf(input);
   if (rel) parts.push(`Để trống = ${relativeLabel(rel)} (tính lúc chạy)`);
   if (typeof input.format === "string" && input.format) parts.push(`Điền vào trang theo dạng ${input.format}`);
+  const kind = (input.type ?? "").toLowerCase();
+  if (kind === "array") parts.push("Nhiều giá trị cách nhau dấu phẩy");
+  if (kind === "object") parts.push("Nhập dạng JSON, ví dụ {\"key\": \"…\"}");
   const rule = ruleOf(input);
   if (rule.min != null || rule.max != null) parts.push(`Khoảng ${rule.min ?? "…"} – ${rule.max ?? "…"}`);
   return parts.length > 0 ? parts.join(" · ") : undefined;
@@ -93,7 +129,8 @@ export function typedRunPayload(
       if (uploads[input.name] !== undefined) payload[input.name] = uploads[input.name];
       continue;
     }
-    const check = checkParamValue(ruleOf(input), values[input.name]);
+    const check = structuredValue(input, values[input.name])
+      ?? checkParamValue(ruleOf(input), values[input.name]);
     if (!check.ok) errors[input.name] = check.message;
     else if (check.value !== null) payload[input.name] = check.value;
   }

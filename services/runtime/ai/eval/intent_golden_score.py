@@ -43,7 +43,21 @@ DEFAULT_THRESHOLDS: dict[str, float] = {
     "wrong_route_effectful": 0.0,
     "rbac_leak": 0.0,
     "ece_t1": 0.05,
+    # spec capability-registry-orchestrator R-12 (T-12):
+    "kb_misroute": 0.03,
+    "clarify_precision": 0.80,
+    "family_accuracy": 0.97,
 }
+
+#: Gates read the other way round (higher is better).
+_HIGHER_IS_BETTER = ("strict_accuracy", "clarify_precision", "family_accuracy")
+#: Gates computed only by this scorer version: a report from an older run that does not
+#: carry them is judged on the R-14 gates alone (``evaluate`` always fills them).
+_NEW_GATES = ("kb_misroute", "clarify_precision", "family_accuracy")
+
+#: The expected "label" of a turn no capability fits: the right outcome is a clarify
+#: question, whatever the top candidate was (factory golden ``none`` rows).
+NONE_LABEL = "none"
 
 #: Label families that can cause an effect — the strict half of the gate.
 _EFFECTFUL = ("workflow:", "skill:", "action:")
@@ -97,7 +111,66 @@ def _decision_ok(row: dict) -> bool:
 
 
 def _label_ok(row: dict) -> bool:
+    if str(row.get("expected_label")) == NONE_LABEL:
+        return str(row.get("outcome") or "") == "clarify"
     return str(row.get("predicted_label") or "") == str(row.get("expected_label"))
+
+
+def family_of(label: str) -> str:
+    """Card family of a label (same prefix rule as ``intent.stage_a.family_of``,
+    restated here so the scorer stays blind to the router's code, §7.3)."""
+    label = str(label or "")
+    if label.startswith("kb:") or label in ("smalltalk", "out_of_scope"):
+        return "question"
+    if label.startswith(("workflow:", "skill:", "action:")):
+        return "task"
+    if label == "status" or label.startswith("status:"):
+        return "status"
+    if label in ("teach", "brain"):
+        return "teach"
+    return NONE_LABEL
+
+
+def _chips(row: dict, n: int = 3) -> list[str]:
+    """The clarify chips the user saw: the first ``n`` real options + the KB chip(s)."""
+    options = [str(o) for o in row.get("options") or ()]
+    real = [o for o in options if not o.startswith("kb:")][:n]
+    return real + [o for o in options if o.startswith("kb:")]
+
+
+def registry_metrics(rows: list[dict]) -> dict[str, Any]:
+    """R-12 metrics: ``kb_misroute`` (work/status turns answered from the KB),
+    ``clarify_precision`` (clarify cards whose chips hold the right label) and
+    ``family_accuracy`` (the turn ended in the right family)."""
+    work = misrouted = clarified = precise = fam_n = fam_ok = 0
+    for row in rows:
+        if row.get("error"):
+            continue
+        expected = str(row.get("expected_label") or "")
+        predicted = str(row.get("predicted_label") or "")
+        outcome = str(row.get("outcome") or "")
+        if family_of(expected) in ("task", "status"):
+            work += 1
+            if outcome == "plan" and predicted.startswith("kb:"):
+                misrouted += 1
+        if outcome == "clarify" and expected != NONE_LABEL \
+                and str(row.get("decision")) != "missing":
+            clarified += 1
+            chips = _chips(row)
+            if expected in chips or (expected.startswith("kb:")
+                                      and any(c.startswith("kb:") for c in chips)):
+                precise += 1
+        fam_n += 1
+        if expected == NONE_LABEL:
+            fam_ok += outcome == "clarify"
+        else:
+            fam_ok += family_of(predicted) == family_of(expected)
+    return {
+        "kb_misroute": _ratio(misrouted, work),
+        "clarify_precision": _ratio(precise, clarified) if clarified else 1.0,
+        "clarify_turns": clarified,
+        "family_accuracy": _ratio(fam_ok, fam_n),
+    }
 
 
 def _is_effectful(label: str) -> bool:
@@ -227,6 +300,7 @@ def evaluate(rows: list[dict], meta: dict | None = None) -> dict[str, Any]:
         "confusion": {k: dict(v) for k, v in sorted(confusion.items())},
         "misses": misses,
         "by_cause": dict(Counter(m["cause"] for m in misses)),
+        **registry_metrics(rows),
     }
 
 
@@ -276,14 +350,17 @@ def meets_thresholds(report: dict, thresholds: dict | None = None
     """``(ok, failures)``. Lower-is-better keys are compared the other way."""
     limits = {**DEFAULT_THRESHOLDS, **(thresholds or {})}
     failures: list[str] = []
-    if report.get("strict_accuracy", 0.0) < limits["strict_accuracy"]:
-        failures.append(
-            f"strict_accuracy {report.get('strict_accuracy'):.4f} < "
-            f"{limits['strict_accuracy']}")
-    for key in ("wrong_route", "wrong_route_effectful", "rbac_leak", "ece_t1"):
-        value = float(report.get(key, 0.0))
-        if value > limits[key]:
-            failures.append(f"{key} {value:.4f} > {limits[key]}")
+    for key, limit in limits.items():
+        if key in _NEW_GATES and key not in report:
+            continue
+        if key in _HIGHER_IS_BETTER:
+            value = float(report.get(key, 0.0))
+            if value < limit:
+                failures.append(f"{key} {value:.4f} < {limit}")
+        else:
+            value = float(report.get(key, 0.0))
+            if value > limit:
+                failures.append(f"{key} {value:.4f} > {limit}")
     return (not failures), failures
 
 
@@ -299,6 +376,14 @@ def print_report(report: dict, meta: dict, ok: bool, failures: list[str]) -> Non
     print(f"  clarify_rate         {report['clarify_rate']:.4f}  (report only; "
           f"of which elicited {report['elicited_rate']:.4f} = right label, "
           "asked for a required input)")
+    if "kb_misroute" in report:
+        print(f"  kb_misroute          {report['kb_misroute']:.4f}  (gate ≤ "
+              f"{DEFAULT_THRESHOLDS['kb_misroute']})")
+        print(f"  clarify_precision    {report['clarify_precision']:.4f}  "
+              f"({report['clarify_turns']} clarify cards, gate ≥ "
+              f"{DEFAULT_THRESHOLDS['clarify_precision']})")
+        print(f"  family_accuracy      {report['family_accuracy']:.4f}  (gate ≥ "
+              f"{DEFAULT_THRESHOLDS['family_accuracy']})")
     print(f"  mood_confusion       {report['mood_confusion']}")
     print(f"  t1 turns             {report['t1_turns']}  "
           f"ece {report['ece_t1']:.4f}")

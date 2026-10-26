@@ -20,6 +20,14 @@ from .gate import (
     verify_gate,
 )
 from .publish import PublishRefused, assert_gate, existing_versions, next_version_for, publish_version
+from .published import (
+    PublishContext,
+    Published,
+    refresh_published_examples,
+    register_pre_publish_hook,
+    set_published,
+    unregister_pre_publish_hook,
+)
 from .seed import SEED_PUBLISHED_BY, seed_workflow_templates
 from .semver import INITIAL_VERSION, bump_minor, latest, next_version, parse
 from .store import (
@@ -46,7 +54,9 @@ __all__ = [
     "SNAPSHOT_PUBLISHED_BY",
     "GateKeyUnavailable",
     "GateVerdict",
+    "PublishContext",
     "PublishRefused",
+    "Published",
     "VersionNotFound",
     "assert_gate",
     "bump_minor",
@@ -62,10 +72,14 @@ __all__ = [
     "pin_for_run",
     "pinned_definition_for_run",
     "publish_version",
+    "refresh_published_examples",
+    "register_pre_publish_hook",
     "resolve_pin",
     "resolve_pin_for_schedule",
     "seed_workflow_templates",
+    "set_published",
     "sign_gate",
+    "unregister_pre_publish_hook",
     "verify_gate",
     "version_of",
 ]

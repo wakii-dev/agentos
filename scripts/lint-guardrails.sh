@@ -38,7 +38,7 @@ pass() { echo -e "${GREEN}  PASS${NC}: $1"; }
 # Config allowlist — env access permitted only in these modules.
 is_config_file() {
   case "$1" in
-    *config.py|*config_flags.py|*config_flags_extra.py|*config_tunables.py|*config_infra.py|*config_llm.py|*config_integrations.py|*config_fallback.py) return 0 ;;
+    *config.py|*config_flags.py|*config_flags_extra.py|*config_tunables.py|*config_infra.py|*config_llm.py|*config_integrations.py|*config_fallback.py|*config_run_limits.py) return 0 ;;
     *conftest.py|*conftest*) return 0 ;;
   esac
   return 1

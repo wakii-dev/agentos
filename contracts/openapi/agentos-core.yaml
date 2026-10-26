@@ -64,6 +64,8 @@ tags:
     description: Paired user workstations (Cowork client).
   - name: issues
     description: "Report-wrong loop: issue -> owner fix -> new version."
+  - name: mcp-credentials
+    description: "Owner personal access tokens for skill_owner_secret MCP servers, bound per skill usage (spec mcp-enabler T-7)."
   - name: mcp-admin
     description: |
       MCP tool catalog administration (spec mcp-enablement R-2, backs the R-12
@@ -3759,6 +3761,297 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  # ── owner MCP credentials (spec mcp-enabler T-7, R-6/R-7/R-11) ─────────────
+  # The PAT only goes IN (POST/PUT); no response carries it or its vault ref.
+  # A credential / workflow / worker outside the caller's reach is a 404.
+  /mcp/credentials:
+    get:
+      operationId: list_my_mcp_credentials
+      summary: My owner credentials, the servers that take one, and the consent text.
+      description: Requires `mcp.credential.manage` (self-service, owner-scoped).
+      tags: [mcp-credentials]
+      parameters:
+        - { $ref: '#/components/parameters/HoSharedTenant' }
+      responses:
+        '200':
+          description: Metadata only — never the value.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpMyCredentials' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: register_my_mcp_credential
+      summary: Register a personal access token for a `skill_owner_secret` server.
+      description: |
+        Requires `mcp.credential.manage`. Stored in the vault; the consent version
+        must be the one `GET /mcp/credentials` returned. The body is validated by
+        the route so a 422 never echoes the token.
+      tags: [mcp-credentials]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpCredentialRegisterRequest' }
+      responses:
+        '201':
+          description: The stored credential (metadata).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpCredential' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /mcp/credentials/{credential_id}:
+    parameters:
+      - { name: credential_id, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
+    put:
+      operationId: rotate_my_mcp_credential
+      summary: Replace the token (same id, every binding keeps working).
+      description: Requires `mcp.credential.manage`; owner (or admin) only.
+      tags: [mcp-credentials]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpCredentialRotateRequest' }
+      responses:
+        '200':
+          description: The credential (metadata).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpCredential' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    delete:
+      operationId: revoke_my_mcp_credential
+      summary: Revoke the credential and every binding that uses it.
+      description: Requires `mcp.credential.manage`; owner (or admin) only.
+      tags: [mcp-credentials]
+      responses:
+        '200':
+          description: Revoked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpCredentialRevokeResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /mcp/credentials/workflows/{workflow_id}:
+    parameters:
+      - { name: workflow_id, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
+    get:
+      operationId: get_workflow_mcp_credential_readiness
+      summary: Readiness of every owner-credential skill usage of a workflow.
+      description: |
+        Requires `mcp.credential.manage`; workflow owner or admin (else 404).
+        `status` per usage is `missing_credentials` — the rule the publish gate uses.
+      tags: [mcp-credentials]
+      responses:
+        '200':
+          description: Per-usage state + the owner's active credentials.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpWorkflowReadiness' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /mcp/credentials/workflows/{workflow_id}/usages/{usage_id}:
+    parameters:
+      - { name: workflow_id, in: path, required: true, schema: { type: string } }
+      - { name: usage_id, in: path, required: true, description: Step id of the usage., schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
+    put:
+      operationId: bind_mcp_credential_to_usage
+      summary: Bind one owner credential to ONE skill usage.
+      description: Requires `mcp.credential.manage`; the credential must be the workflow owner's, for the same server, active.
+      tags: [mcp-credentials]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpCredentialBindRequest' }
+      responses:
+        '200':
+          description: The workflow readiness after the bind.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpWorkflowReadiness' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    delete:
+      operationId: unbind_mcp_credential_from_usage
+      summary: Unbind one skill usage (soft delete).
+      description: Requires `mcp.credential.manage`; workflow owner or admin.
+      tags: [mcp-credentials]
+      parameters:
+        - { name: server_key, in: query, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        '200':
+          description: The workflow readiness after the unbind.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpWorkflowReadiness' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /mcp/credentials/workers/{worker_id}:
+    parameters:
+      - { name: worker_id, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
+    get:
+      operationId: get_worker_mcp_credential_readiness
+      summary: Readiness of every workflow of a digital worker that uses owner credentials.
+      description: Requires `mcp.credential.manage`; worker owner or admin (else 404).
+      tags: [mcp-credentials]
+      responses:
+        '200':
+          description: Per-workflow readiness and the servers used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpWorkerReadiness' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /mcp/credentials/workers/{worker_id}/servers/{server_key}:
+    parameters:
+      - { name: worker_id, in: path, required: true, schema: { type: string } }
+      - { name: server_key, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/HoSharedTenant' }
+    put:
+      operationId: bind_mcp_credential_for_worker_server
+      summary: Bind one credential to every usage of a server in the worker (one row per usage).
+      description: Requires `mcp.credential.manage`; all-or-nothing; a worker with no usage of the server is 422.
+      tags: [mcp-credentials]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpCredentialBulkBindRequest' }
+      responses:
+        '200':
+          description: Worker readiness after the bind, with `bound`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpWorkerReadiness' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /admin/mcp/credentials:
+    get:
+      operationId: admin_list_mcp_credentials
+      summary: Owner credentials of a tenant (metadata only).
+      description: Requires `mcp.credential.admin` (admin floor); cross-tenant, target tenant from the query.
+      tags: [mcp-credentials]
+      parameters:
+        - { name: tenant_id, in: query, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        '200':
+          description: Credentials of the tenant.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpAdminCredentialList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /admin/mcp/credentials/{credential_id}/revoke:
+    parameters:
+      - { name: credential_id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: admin_revoke_mcp_credential
+      summary: Revoke someone's owner credential with a reason (audited).
+      description: Requires `mcp.credential.admin`; audit `admin.mcp.credential_revoke`.
+      tags: [mcp-credentials]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpAdminRevokeRequest' }
+      responses:
+        '200':
+          description: Revoked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpCredentialRevokeResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  # ── MCP endpoint registry per FRT environment (B 2026-10-25) ─────────────
+  /admin/mcp/endpoints:
+    get:
+      operationId: list_mcp_endpoints
+      summary: Every registered system x ci/uat/prod, plus the endpoint this deployment calls.
+      description: |
+        Requires `mcp.admin`. Platform-level (no tenant). `active_environment` comes from
+        `AGENTOS_PLATFORM_ENVIRONMENT`; unset/unknown => `null` + `active_environment_error`
+        (never a default to prod).
+      tags: [mcp-admin]
+      responses:
+        '200':
+          description: The registry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpEndpointList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/mcp/endpoints/{server_key}/{environment}:
+    parameters:
+      - { name: server_key, in: path, required: true, schema: { type: string } }
+      - { name: environment, in: path, required: true, schema: { $ref: '#/components/schemas/McpEnvironment' } }
+    put:
+      operationId: put_mcp_endpoint
+      summary: Create or edit one system's endpoint in one environment (reason required, audited).
+      description: |
+        Requires `mcp.admin`; audit `admin.mcp.endpoint_upsert` with the field diff. Refused
+        (unknown server, unsafe URL, credential-shaped cell, invalid header, borrow with own URL)
+        => 422, nothing written. A material change on a verified row demotes it to `ready`.
+      tags: [mcp-admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpEndpointUpdateRequest' }
+      responses:
+        '200':
+          description: The stored row.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpEndpointRow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /admin/mcp/endpoints/{server_key}/{environment}/verify:
+    parameters:
+      - { name: server_key, in: path, required: true, schema: { type: string } }
+      - { name: environment, in: path, required: true, schema: { $ref: '#/components/schemas/McpEnvironment' } }
+    post:
+      operationId: verify_mcp_endpoint
+      summary: Mark a ready endpoint verified (swap checklist passed; audited).
+      description: Requires `mcp.admin`; audit `admin.mcp.endpoint_verify`. Not ready => 422.
+      tags: [mcp-admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpReasonRequest' }
+      responses:
+        '200':
+          description: The verified row.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpEndpointRow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   # ── auth (spec v3-sso-login R-2/R-5/R-8) ──────────────────────────────────
   /auth/providers:
     get:
@@ -3990,6 +4283,121 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TeachLessonSettings'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /admin/intent-settings:
+    get:
+      operationId: list_intent_settings
+      summary: A tenant's intent-routing settings with effective values and sources.
+      description: |
+        Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+        names the TARGET tenant). Rows of `runtime.intent_admin_settings`:
+        `intent.card_language_mode` (enum `vi|en|bilingual` — which reviewed text of
+        a capability card the decision tier reads) and `intent.effectful_margin`
+        (float 0–0.5 — how far a run-starting label must beat the best
+        non-effectful candidate before the router runs it instead of asking).
+        TD-1964 / capability-registry R2b.
+      tags: [admin-intent-settings]
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The tenant's settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntentSettings'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    put:
+      operationId: set_intent_setting
+      summary: Set (or remove) one intent-routing override of a tenant.
+      description: |
+        Requires `admin_flags.manage`. `value` is a strict string (enum settings) or
+        number (bounded settings); `null` removes the override (the code default
+        applies again). `400 UNKNOWN_FLAG` for a key not in the registry; `422
+        VALIDATION_ERROR` for a wrong type, an out-of-range number or a value that is
+        not a listed choice — nothing is saved. Audited as `admin.intent_setting.set`
+        with before/after and their sources.
+      tags: [admin-intent-settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntentSettingWrite'
+      responses:
+        '200':
+          description: The tenant's settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntentSettings'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /admin/workflow-ocr-settings:
+    get:
+      operationId: list_workflow_ocr_settings
+      summary: A tenant's workflow-OCR settings with effective values and sources.
+      description: |
+        Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+        names the TARGET tenant). Rows of `runtime.workflow_ocr`:
+        `workflow.ocr.retention_days` (int 1–365, default 30 — how long OCR page
+        images of workflow attachments under `tenants/<t>/workflow-ocr/` are kept
+        before the daily expiry job deletes them). Factory S2b. Since factory GOV2 also
+        `workflow.artifacts.retention_days.<sensitive|personal|business|unclassified>`
+        (int 1–3650) — how long uploads and run outputs are kept per retention category
+        of the workflow's declared data classes (same daily job; files of a run with a
+        pending approval are kept).
+      tags: [admin-workflow-ocr-settings]
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The tenant's settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowOcrSettings'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    put:
+      operationId: set_workflow_ocr_setting
+      summary: Set (or remove) one workflow-OCR override of a tenant.
+      description: |
+        Requires `admin_flags.manage`. `value` is a strict integer; `null` removes the
+        override (the default applies again). `400 UNKNOWN_FLAG` for a key not in the
+        registry; `422 VALIDATION_ERROR` for a wrong type or an out-of-range number —
+        nothing is saved. Audited as `admin.workflow_ocr_setting.set` with before/after
+        and their sources.
+      tags: [admin-workflow-ocr-settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowOcrSettingWrite'
+      responses:
+        '200':
+          description: The tenant's settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowOcrSettings'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -6496,6 +6904,15 @@ components:
         in the OS keychain.
 
   parameters:
+    HoSharedTenant:
+      name: tenant
+      in: query
+      required: false
+      description: |
+        Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+        the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+        other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+      schema: { type: string, maxLength: 63 }
     Cursor:
       name: cursor
       in: query
@@ -7160,6 +7577,25 @@ components:
         error: { type: [string, 'null'] }
         started_at: { type: string, format: date-time }
         finished_at: { type: [string, 'null'], format: date-time }
+        outcome: { $ref: '#/components/schemas/RunOutcome' }
+        outcome_detail: { $ref: '#/components/schemas/RunOutcomeDetail' }
+      additionalProperties: false
+    RunOutcome:
+      type: [string, 'null']
+      enum: [completed, rejected, null]
+      description: |
+        The business outcome of a `succeeded` shift (AD-S5-4); null for any other
+        status. A shift a person rejected at an approval ends `succeeded` with
+        `outcome: rejected` — it stopped where it had to, it did not fail.
+    RunOutcomeDetail:
+      type: [object, 'null']
+      description: For `outcome = rejected` — which approval/step, who decided, why.
+      properties:
+        approval_id: { type: [string, 'null'] }
+        step_id: { type: [string, 'null'] }
+        decided_by: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        decided_at: { type: [string, 'null'], format: date-time }
       additionalProperties: false
     RunCreate:
       type: object
@@ -8800,7 +9236,7 @@ components:
       additionalProperties: false
     McpServer:
       type: object
-      required: [server_key, display_name, enabled, source, base_url, timeout_s, token_strategy, allow_tools, tools]
+      required: [server_key, display_name, enabled, source, base_url, timeout_s, token_strategy, allow_tools, credential_headers, tools]
       properties:
         server_key: { type: string }
         display_name: { type: string }
@@ -8808,9 +9244,13 @@ components:
         source: { type: string, enum: [seed, gateway] }
         base_url: { type: string }
         timeout_s: { type: integer, minimum: 1, maximum: 300 }
-        token_strategy: { type: string, enum: [user, client_credentials] }
+        token_strategy: { type: string, enum: [user, client_credentials, skill_owner_secret] }
         allow_tools:
           type: [array, 'null']
+          items: { type: string }
+        credential_headers:
+          type: array
+          description: Header names an owner credential is sent in (`skill_owner_secret`).
           items: { type: string }
         tools:
           type: array
@@ -8828,8 +9268,13 @@ components:
         server_key: { type: string, minLength: 1, maxLength: 63, pattern: '^[a-z][a-z0-9-]{0,62}$' }
         display_name: { type: string, minLength: 1, maxLength: 120 }
         base_url: { type: string, minLength: 1, maxLength: 500 }
-        token_strategy: { type: string, enum: [user, client_credentials], default: user }
+        token_strategy: { type: string, enum: [user, client_credentials, skill_owner_secret], default: user }
         timeout_s: { type: integer, minimum: 1, maximum: 300, default: 30 }
+        credential_headers:
+          type: array
+          maxItems: 8
+          description: Required (≥1) for `skill_owner_secret`; validated by the hub's rule (`McpCredentialHeaderRules`).
+          items: { type: string }
         reason: { type: string, minLength: 5, maxLength: 500 }
       additionalProperties: false
     McpServerUpdateRequest:
@@ -8840,16 +9285,21 @@ components:
         display_name: { type: [string, 'null'], minLength: 1, maxLength: 120 }
         base_url: { type: [string, 'null'], minLength: 1, maxLength: 500 }
         token_strategy:
-          oneOf: [{ type: string, enum: [user, client_credentials] }, { type: 'null' }]
+          oneOf: [{ type: string, enum: [user, client_credentials, skill_owner_secret] }, { type: 'null' }]
         timeout_s: { type: [integer, 'null'], minimum: 1, maximum: 300 }
         enabled: { type: [boolean, 'null'] }
+        credential_headers:
+          type: [array, 'null']
+          maxItems: 8
+          items: { type: string }
         reason: { type: string, minLength: 5, maxLength: 500 }
       additionalProperties: false
     McpServerList:
       type: object
-      required: [tenant_id, gateway, servers]
+      required: [tenant_id, gateway, credential_header_rules, servers]
       properties:
         tenant_id: { type: string }
+        credential_header_rules: { $ref: '#/components/schemas/McpCredentialHeaderRules' }
         gateway:
           type: object
           required: [configured, transport]
@@ -8860,6 +9310,281 @@ components:
         servers:
           type: array
           items: { $ref: '#/components/schemas/McpServer' }
+      additionalProperties: false
+    McpCredentialHeaderRules:
+      type: object
+      description: The `credential_headers` rule the hub applies (published for the admin form).
+      required: [pattern, reserved, max]
+      properties:
+        pattern: { type: string }
+        reserved: { type: array, items: { type: string } }
+        max: { type: integer, minimum: 1 }
+      additionalProperties: false
+    McpCredentialStatus: { type: string, enum: [active, expired, revoked] }
+    McpUsageStatus:
+      type: string
+      enum: [ready, missing, binding_revoked, credential_revoked, expired, owner_changed, server_mismatch, no_credential_headers]
+    McpEnvironment:
+      type: string
+      enum: [ci, uat, prod]
+    McpEndpointStatus:
+      type: string
+      enum: [planned, ready, verified]
+    McpEndpointRow:
+      type: object
+      description: A system's endpoint in one FRT environment. No value here can be a secret.
+      required: [server_key, environment, base_url, auth_method, credential_headers, gateway_target,
+                 test_account, rate_limit, notes, cross_env_of, status, source, verified_at,
+                 verified_by, updated_by, created_at, updated_at]
+      properties:
+        server_key: { type: string }
+        environment: { $ref: '#/components/schemas/McpEnvironment' }
+        base_url: { type: string, description: "'' when cross_env_of is set or not yet known" }
+        auth_method: { type: string, enum: ['', pat, sso_passthrough, service_account, client_credentials, none] }
+        credential_headers: { type: array, items: { type: string } }
+        gateway_target: { type: string }
+        test_account: { type: string, description: Login NAME only, never a password. }
+        rate_limit: { type: string }
+        notes: { type: string }
+        cross_env_of:
+          description: Environment whose URL this one borrows; null = own URL.
+          oneOf:
+            - { $ref: '#/components/schemas/McpEnvironment' }
+            - { type: 'null' }
+        status: { $ref: '#/components/schemas/McpEndpointStatus' }
+        source: { type: string, enum: [admin, import] }
+        verified_at: { type: [string, 'null'], format: date-time }
+        verified_by: { type: [string, 'null'] }
+        updated_by: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      additionalProperties: false
+    McpActiveEndpoint:
+      type: object
+      required: [server_key, environment, source_environment, base_url, auth_method,
+                 credential_headers, gateway_target, status, cross_env]
+      properties:
+        server_key: { type: string }
+        environment: { $ref: '#/components/schemas/McpEnvironment' }
+        source_environment: { $ref: '#/components/schemas/McpEnvironment' }
+        base_url: { type: string }
+        auth_method: { type: string }
+        credential_headers: { type: array, items: { type: string } }
+        gateway_target: { type: string }
+        status: { $ref: '#/components/schemas/McpEndpointStatus' }
+        cross_env: { type: boolean }
+      additionalProperties: false
+    McpEndpointEnvironments:
+      type: object
+      required: [ci, uat, prod]
+      properties:
+        ci: { oneOf: [{ $ref: '#/components/schemas/McpEndpointRow' }, { type: 'null' }] }
+        uat: { oneOf: [{ $ref: '#/components/schemas/McpEndpointRow' }, { type: 'null' }] }
+        prod: { oneOf: [{ $ref: '#/components/schemas/McpEndpointRow' }, { type: 'null' }] }
+      additionalProperties: false
+    McpEndpointServer:
+      type: object
+      required: [server_key, environments, active, unresolved]
+      properties:
+        server_key: { type: string }
+        environments: { $ref: '#/components/schemas/McpEndpointEnvironments' }
+        active:
+          oneOf:
+            - { $ref: '#/components/schemas/McpActiveEndpoint' }
+            - { type: 'null' }
+        unresolved:
+          type: string
+          description: "'' or no_row | planned | cross_env_target_missing | cross_env_target_planned | unsafe_url"
+      additionalProperties: false
+    McpEndpointList:
+      type: object
+      required: [environments, auth_methods, statuses, active_environment, active_environment_error, servers]
+      properties:
+        environments: { type: array, items: { $ref: '#/components/schemas/McpEnvironment' } }
+        auth_methods: { type: array, items: { type: string } }
+        statuses: { type: array, items: { $ref: '#/components/schemas/McpEndpointStatus' } }
+        active_environment:
+          oneOf:
+            - { $ref: '#/components/schemas/McpEnvironment' }
+            - { type: 'null' }
+        active_environment_error: { type: string }
+        servers: { type: array, items: { $ref: '#/components/schemas/McpEndpointServer' } }
+      additionalProperties: false
+    McpEndpointUpdateRequest:
+      type: object
+      required: [reason]
+      properties:
+        base_url: { type: [string, 'null'], maxLength: 500 }
+        auth_method: { type: [string, 'null'], maxLength: 40 }
+        credential_headers: { type: [array, 'null'], items: { type: string }, maxItems: 8 }
+        gateway_target: { type: [string, 'null'], maxLength: 63 }
+        test_account: { type: [string, 'null'], maxLength: 120 }
+        rate_limit: { type: [string, 'null'], maxLength: 120 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        cross_env_of: { type: [string, 'null'], maxLength: 10, description: "'' clears the borrow" }
+        status: { type: [string, 'null'], enum: [planned, ready, null] }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      additionalProperties: false
+    McpReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      additionalProperties: false
+    McpCredential:
+      type: object
+      description: Owner credential METADATA — no value, no vault reference.
+      required: [id, tenant_id, owner_sub, server_key, label, status, expires_at, consent_at, consent_text_version,
+                 rotation_reminded_at, created_by, created_at, updated_at, revoked_at, revoked_by]
+      properties:
+        id: { type: string }
+        tenant_id: { type: string }
+        owner_sub: { type: string }
+        server_key: { type: string }
+        label: { type: string }
+        status: { $ref: '#/components/schemas/McpCredentialStatus' }
+        expires_at: { type: string, format: date-time }
+        consent_at: { type: string, format: date-time }
+        consent_text_version: { type: string }
+        rotation_reminded_at: { type: [string, 'null'], format: date-time }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        revoked_at: { type: [string, 'null'], format: date-time }
+        revoked_by: { type: [string, 'null'] }
+      additionalProperties: false
+    McpOwnerSecretServer:
+      type: object
+      required: [server_key, display_name, enabled]
+      properties:
+        server_key: { type: string }
+        display_name: { type: string }
+        enabled: { type: boolean }
+      additionalProperties: false
+    McpMyCredentials:
+      type: object
+      required: [tenant_id, tenants, items, servers, max_days, consent]
+      properties:
+        tenant_id: { type: string, description: The tenant listed (the `tenant` asked for, else home). }
+        tenants:
+          type: array
+          description: Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1).
+          items: { type: string }
+        items: { type: array, items: { $ref: '#/components/schemas/McpCredential' } }
+        servers: { type: array, items: { $ref: '#/components/schemas/McpOwnerSecretServer' } }
+        max_days: { type: integer, minimum: 1 }
+        consent:
+          type: object
+          required: [version, text]
+          properties:
+            version: { type: string }
+            text: { type: string }
+          additionalProperties: false
+      additionalProperties: false
+    McpCredentialRegisterRequest:
+      type: object
+      required: [server_key, secret, expires_at, consent_text_version]
+      properties:
+        server_key: { type: string, minLength: 1 }
+        secret: { type: string, minLength: 1, maxLength: 4096, writeOnly: true }
+        label: { type: string, maxLength: 120 }
+        expires_at: { type: string, format: date-time }
+        consent_text_version: { type: string }
+        tenant:
+          type: [string, 'null']
+          maxLength: 63
+          description: Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant.
+    McpCredentialRotateRequest:
+      type: object
+      required: [secret, expires_at]
+      properties:
+        secret: { type: string, minLength: 1, maxLength: 4096, writeOnly: true }
+        expires_at: { type: string, format: date-time }
+    McpCredentialRevokeResult:
+      type: object
+      required: [status, credential_id, bindings_revoked]
+      properties:
+        status: { type: string, enum: [revoked] }
+        credential_id: { type: string }
+        bindings_revoked: { type: integer, minimum: 0 }
+      additionalProperties: false
+    McpSkillUsage:
+      type: object
+      required: [usage_id, server_key, server_name, skill_id, status, message, credential_id, bound_at]
+      properties:
+        usage_id: { type: string }
+        server_key: { type: string }
+        server_name: { type: string }
+        skill_id: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/McpUsageStatus' }
+        message: { type: [string, 'null'], description: Names the skill and the system when not ready. }
+        credential_id: { type: [string, 'null'] }
+        bound_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    McpWorkflowReadiness:
+      type: object
+      required: [workflow_id, workflow_name, worker_id, owner_sub, ready, usages]
+      properties:
+        workflow_id: { type: string }
+        workflow_name: { type: string }
+        worker_id: { type: [string, 'null'] }
+        owner_sub: { type: [string, 'null'] }
+        ready: { type: boolean }
+        usages: { type: array, items: { $ref: '#/components/schemas/McpSkillUsage' } }
+        tenant_id: { type: string, description: Only on GET — the tenant of the workflow (X1). }
+        candidates:
+          type: array
+          description: Only on GET — the owner's active credentials for the servers used.
+          items: { $ref: '#/components/schemas/McpCredential' }
+      additionalProperties: false
+    McpWorkerReadiness:
+      type: object
+      required: [worker_id, worker_name, tenant_id, instances, ready, workflows, servers]
+      properties:
+        worker_id: { type: string }
+        worker_name: { type: [string, 'null'] }
+        tenant_id: { type: string }
+        instances:
+          type: array
+          description: Instances of the same HO-shared worker family the caller owns (all for an admin); `[]` for an ordinary worker (X1).
+          items:
+            type: object
+            required: [worker_id, tenant_id]
+            properties:
+              worker_id: { type: string }
+              tenant_id: { type: string }
+            additionalProperties: false
+        ready: { type: boolean }
+        workflows: { type: array, items: { $ref: '#/components/schemas/McpWorkflowReadiness' } }
+        servers: { type: array, items: { $ref: '#/components/schemas/McpOwnerSecretServer' } }
+        bound: { type: integer, minimum: 0, description: Only on the bulk bind response. }
+      additionalProperties: false
+    McpCredentialBindRequest:
+      type: object
+      required: [server_key, credential_id]
+      properties:
+        server_key: { type: string, minLength: 1, maxLength: 63 }
+        credential_id: { type: string, minLength: 1, maxLength: 64 }
+      additionalProperties: false
+    McpCredentialBulkBindRequest:
+      type: object
+      required: [credential_id]
+      properties:
+        credential_id: { type: string, minLength: 1, maxLength: 64 }
+      additionalProperties: false
+    McpAdminCredentialList:
+      type: object
+      required: [tenant_id, items]
+      properties:
+        tenant_id: { type: string }
+        items: { type: array, items: { $ref: '#/components/schemas/McpCredential' } }
+      additionalProperties: false
+    McpAdminRevokeRequest:
+      type: object
+      required: [tenant_id, reason]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        reason: { type: string, minLength: 5, maxLength: 500 }
       additionalProperties: false
     McpRefreshRequest:
       type: object
@@ -12627,6 +13352,42 @@ components:
       properties:
         tenant_id: { type: string, minLength: 1 }
         key: { type: string, description: 'Registry key, e.g. `teach.lesson.token_budget`.' }
+        value: { type: [integer, 'null'], description: '`null` removes the override.' }
+      additionalProperties: false
+    IntentSettings:
+      type: object
+      description: A tenant's intent-routing settings; each row has the typed-setting shape of `KbSetting`.
+      required: [tenant_id, settings]
+      properties:
+        tenant_id: { type: string }
+        settings:
+          type: array
+          items: { $ref: '#/components/schemas/KbSetting' }
+      additionalProperties: false
+    IntentSettingWrite:
+      type: object
+      required: [tenant_id, key, value]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        key: { type: string, description: 'Registry key, e.g. `intent.card_language_mode`.' }
+        value: { type: [string, number, 'null'], description: '`null` removes the override.' }
+      additionalProperties: false
+    WorkflowOcrSettings:
+      type: object
+      description: A tenant's workflow-OCR settings; each row has the typed-setting shape of `KbSetting`.
+      required: [tenant_id, settings]
+      properties:
+        tenant_id: { type: string }
+        settings:
+          type: array
+          items: { $ref: '#/components/schemas/KbSetting' }
+      additionalProperties: false
+    WorkflowOcrSettingWrite:
+      type: object
+      required: [tenant_id, key, value]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        key: { type: string, description: 'Registry key, e.g. `workflow.ocr.retention_days`.' }
         value: { type: [integer, 'null'], description: '`null` removes the override.' }
       additionalProperties: false
     KbSettingList:

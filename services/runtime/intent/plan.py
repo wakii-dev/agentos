@@ -13,12 +13,11 @@ the dispatched effect, so it must be computed over a CANONICAL serialisation —
 sorted keys, no whitespace variance — or the same plan would hash differently on
 two machines.
 
-Parameter FILLING is deliberately limited in this slice: values supplied by the
-caller (Cowork's input picker, a clarify answer) are validated against the
-target's schema, and nothing else is invented. The LLM-assisted
-``fill_params`` of SDD 3.5 (forced tool-call on the light tier) is handoff
-IR-7 — until it lands, a required field the caller did not provide becomes a
-``missing`` entry and the turn elicits it instead of guessing a value.
+Parameter FILLING happens before this module (:mod:`.slots`, T-11): caller values,
+then values PROVEN from the turn by code, then — only with the tenant switch on — the
+schema-checked, grounded light-tier proposal (IR-7, :mod:`.slot_model`). Here every
+value is filtered to schema-known keys again, and a required field still absent
+becomes a ``missing`` entry: the turn elicits it instead of guessing a value.
 """
 from __future__ import annotations
 
@@ -57,6 +56,8 @@ class TargetSchema:
     #: so the audit row can say which contract was read.
     source: str = "none"
     title: str = ""
+    #: Typed inputs (:class:`.slots.SlotSpec`) — what S4 slot filling reads (T-11).
+    fields: tuple[Any, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -121,21 +122,13 @@ def _workflow_schema(conn: Any, workflow_id: str, tenant_id: str) -> TargetSchem
         raise PlanError(f"workflow {workflow_id!r} not visible in this tenant")
     name, definition = row["name"], row["definition_json"] or {}
     inputs = definition.get("inputs") if isinstance(definition, dict) else None
-    required: list[str] = []
-    optional: list[str] = []
-    for item in inputs or ():
-        if isinstance(item, str):
-            required.append(item)
-        elif isinstance(item, dict):
-            key = str(item.get("name") or item.get("key") or "").strip()
-            if not key:
-                continue
-            if item.get("required") is False or item.get("optional") is True:
-                optional.append(key)
-            else:
-                required.append(key)
+    from .slots import spec_from_input
+
+    specs = [s for s in (spec_from_input(i) for i in inputs or ()) if s is not None]
+    required = [s.name for s in specs if s.required]
+    optional = [s.name for s in specs if not s.required]
     return TargetSchema(tuple(required), tuple(optional), "workflow",
-                        str(name or workflow_id))
+                        str(name or workflow_id), tuple(specs))
 
 
 def _tool_schema(tool_name: str) -> TargetSchema:
@@ -155,7 +148,8 @@ def _tool_schema(tool_name: str) -> TargetSchema:
     required = [str(k) for k in (schema.get("required") or []) if k not in bound]
     optional = [k for k in properties if k not in required]
     return TargetSchema(tuple(required), tuple(optional), "tool",
-                        str(descriptor.display_name or descriptor.name))
+                        str(descriptor.display_name or descriptor.name),
+                        _fields(schema, properties, required))
 
 
 def _skill_type_schema(type_id: str) -> TargetSchema:
@@ -169,7 +163,17 @@ def _skill_type_schema(type_id: str) -> TargetSchema:
     required = [str(k) for k in (schema.get("required") or [])]
     properties = [k for k in (schema.get("properties") or {}) if k not in required]
     return TargetSchema(tuple(required), tuple(properties), "skill_type",
-                        get_skill_type_label(type_id))
+                        get_skill_type_label(type_id),
+                        _fields(schema, [*required, *properties], required))
+
+
+def _fields(schema: Mapping[str, Any], names: Any, required: Any) -> tuple[Any, ...]:
+    """JSON-Schema properties as typed slot specs (T-11)."""
+    from .slots import spec_from_property
+
+    props = schema.get("properties") or {}
+    return tuple(spec_from_property(k, props.get(k), required=k in set(required))
+                 for k in names)
 
 
 def target_schema(conn: Any, label: str, *, tenant_id: str) -> TargetSchema:

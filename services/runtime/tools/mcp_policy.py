@@ -40,6 +40,7 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from .mcp_catalog_levels import WRITE_LEVEL, derived_level, is_destructive
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS, TABLE_SERVERS
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_policy")
@@ -49,20 +50,11 @@ logger = logging.getLogger("agentos.runtime.tools.mcp_policy")
 _CACHE_NAMESPACE = "mcp_policy"
 _CACHE_TTL_SECONDS = 30
 
-#: The delegation floor for *acting on* a company system through a tool. SDD ch.7
-#: classifies the ACT of reaching into a company system as L3, so a WRITE tool's
-#: is ``max(tool level, L3)`` — a tool declared L1 does not make the ACT of filing
-#: a ticket in SSC an L1 act.
-#:
-#: The floor applies to ``effects='write'`` ONLY. A read keeps its declared level,
-#: because the floor's whole purpose is to force a human approval in front of a
-#: side effect (:func:`requires_approval`); applying it to reads would demand an
-#: approval before merely looking up a leave balance, which is both absurd and
-#: contradicted by the registry data itself (``inside.leave_balance`` is L1 and is
-#: called with nothing in front of it, while ``ssc.ticket_create`` is L3 and is
-#: gated). Getting this wrong in either direction is a governance bug: too low
-#: lets a write through ungated, too high makes every read need a signature.
-ACTION_FLOOR_LEVEL = "L3"
+#: The delegation floor for *acting on* a company system through a DESTRUCTIVE (or
+#: undeclared) write tool — SDD ch.7 classifies reaching into a company system as L3.
+#: The value and the rule live in ``mcp_catalog_levels`` (THE level function); this
+#: name is kept for the callers that cite the floor.
+ACTION_FLOOR_LEVEL = WRITE_LEVEL
 
 #: Levels at or above which a human approval must gate the step (ADR-0053).
 _APPROVAL_REQUIRED_FROM = 3
@@ -92,17 +84,15 @@ def _level_int(level: str) -> int:
     return 5
 
 
-def effective_level(tool_level: str, *, effects: str = "write") -> str:
-    """The delegation level that actually applies to a call.
-
-    ``effects='write'`` ⇒ ``max(tool, action floor)``; ``effects='read'`` ⇒ the
-    tool's declared level, unchanged. Defaults to ``write`` so a caller that omits
-    the argument gets the STRICTER answer — an unknown effect must never be the
-    reason a side effect escapes its approval gate.
-    """
-    if effects != "write":
-        return f"L{_level_int(tool_level)}"
-    return f"L{max(_level_int(tool_level), _level_int(ACTION_FLOOR_LEVEL))}"
+def effective_level(tool_level: str | None, *, effects: str = "write",
+                    destructive: bool = True) -> str:
+    """The delegation level that actually applies to a call — delegated to THE level
+    function (:func:`~.mcp_catalog_levels.derived_level`), never a second copy of its
+    floors: a destructive write ≥ L3, an undeclared write = L3, a non-destructive write
+    keeps its declared level, a read keeps its declared level, a corrupt level = L5.
+    ``effects``/``destructive`` default to the STRICT case, so a caller that omits them
+    can never be the reason a side effect escapes its approval gate."""
+    return derived_level(effects, declared=tool_level, destructive=destructive)
 
 
 def requires_approval(level: str) -> bool:
@@ -161,7 +151,7 @@ def _fetch_rows(conn, tenant_id: str, server_key: str, tool_name: str) -> tuple[
         server = cur.fetchone()
         cur.execute(
             f"SELECT tool_name, description, input_schema, output_schema, effects, "
-            f"delegation_level, idempotency, enabled, updated_at "
+            f"delegation_level, idempotency, enabled, updated_at, annotations "
             f"FROM {TABLE_SERVER_TOOLS} "
             "WHERE tenant_id = %(tenant)s AND server_key = %(server)s "
             "  AND tool_name = %(tool)s",
@@ -226,7 +216,8 @@ def _resolve(conn, tenant_id: str, server_key: str, tool_name: str) -> McpToolPo
         input_schema=dict(tool["input_schema"] or {}),
         output_schema=dict(tool["output_schema"] or {}),
         effects=effects,
-        delegation_level=effective_level(declared, effects=effects),
+        delegation_level=effective_level(
+            declared, effects=effects, destructive=is_destructive(tool.get("annotations"))),
         tool_delegation_level=declared,
         idempotency=str(tool["idempotency"]),
         policy_revision=max(_as_iso(server["updated_at"]), _as_iso(tool["updated_at"])),

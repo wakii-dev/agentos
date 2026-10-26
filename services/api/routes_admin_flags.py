@@ -50,6 +50,21 @@ from .routes_admin_teach_lesson_settings import router as _teach_lesson_router  
 
 router.include_router(_teach_lesson_router)
 
+# Per-tenant intent routing (TD-1964 / capability-registry R2b) — same family + permission.
+from .routes_admin_intent_settings import router as _intent_settings_router  # noqa: E402
+
+router.include_router(_intent_settings_router)
+
+# Workflow OCR page-image retention (factory S2b) — same family + permission.
+from .routes_admin_workflow_ocr_settings import router as _workflow_ocr_router  # noqa: E402
+
+router.include_router(_workflow_ocr_router)
+
+# Pack tables / reference masterdata (factory S1e TD-1976) — same family + permission.
+from .routes_admin_pack_tables import router as _pack_tables_router  # noqa: E402
+
+router.include_router(_pack_tables_router)
+
 # config-sot P4 (§3D): the admin gate moved into the DB-overridable RBAC matrix as
 # the admin-class permission ``admin_flags.manage`` (default = platform.admin, with
 # platform.admin as an un-removable floor — an admin can never orphan admin access).

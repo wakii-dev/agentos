@@ -26,7 +26,8 @@ from .chat_card_schema import (
     CARD_APPROVAL, CARD_CITATION, CARD_CLARIFY, CARD_CONFIRM, CARD_ERROR_RECOVERY,
     CARD_FORM, CARD_HELD, CARD_NEXT_STEPS, CARD_PERMISSION_REQUEST, CARD_RUN_RESULT,
     CARD_RUN_STATUS, CARD_SHEET_PREVIEW, CARD_THINKING, CARD_WORK_PLAN,
-    MANAGER_SOURCES, RUN_PHASES, SHEET_PREVIEW_MAX_SAMPLE_ROWS, validate_card,
+    MANAGER_SOURCES, RUN_PHASES, SHEET_PREVIEW_MAX_SAMPLE_ROWS, card_clarify_reason,
+    validate_card,
 )
 from .chat_card_values import _coerce, _default_of, _field_type, derive_date  # noqa: F401
 
@@ -104,7 +105,7 @@ def clarify(*, turn_id: str, reason: str, question: str,
                  "p": float(option.get("p") or 0.0)}
                 for option in list(options)[:MAX_NEXT_STEPS]]
     return validate_card({
-        "card": CARD_CLARIFY, "turn_id": str(turn_id), "reason": str(reason),
+        "card": CARD_CLARIFY, "turn_id": str(turn_id), "reason": card_clarify_reason(reason),
         "question": str(question), "allow_free_text": bool(allow_free_text),
         "options": rendered})
 
@@ -303,6 +304,12 @@ def _labels_of(definition: Mapping[str, Any] | None) -> dict[str, str]:
     return out
 
 
+#: ``plan.context_refs["slot_sources"]`` values that were read from the turn, not typed
+#: into a form (spec capability-registry R-9 / T-11).
+AUTO_FILLED_SOURCES = ("text", "model")
+AUTO_FILLED_SUFFIX = " (em hiểu từ câu chat — anh chị kiểm lại)"
+
+
 def confirm_from_plan(
     plan: Any, *, definition: Mapping[str, Any] | None = None,
     title: str = "", manager: Mapping[str, Any] | None = None,
@@ -318,9 +325,13 @@ def confirm_from_plan(
     labels = _labels_of(definition)
     # ``rows`` given: a plan whose params are ids/hashes (a sheet plan) shows what
     # they STAND FOR (file, row count …); the hash still binds those very params.
+    # Otherwise a value the platform READ from the chat turn (code or the checked
+    # light-tier proposal, intent/slots.py) is flagged, so the person checks it first.
+    sources = dict((getattr(plan, "context_refs", {}) or {}).get("slot_sources") or {})
     pairs = ([(str(r["label"]), r["value"]) for r in rows] if rows is not None
-             else [(labels.get(name, name), value) for name, value
-                   in dict(getattr(plan, "params", {}) or {}).items()])
+             else [(labels.get(name, name) + (AUTO_FILLED_SUFFIX if sources.get(name)
+                                              in AUTO_FILLED_SOURCES else ""), value)
+                   for name, value in dict(getattr(plan, "params", {}) or {}).items()])
     shown = [{"label": label, "value": str(value)[:ROW_VALUE_CHARS]}
              for label, value in pairs[:MAX_ROWS]]
     if manager:

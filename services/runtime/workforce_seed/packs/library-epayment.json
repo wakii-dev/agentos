@@ -1,0 +1,157 @@
+{
+  "pack_id": "library-epayment",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L, configuration/access systems).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_wl_config_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_epayment_get_approver",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "epayment",
+      "tools": [
+        "get_approver"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Tên đăng nhập (một trong hai: tên đăng nhập hoặc phòng ban)",
+          "required": false
+        },
+        {
+          "name": "department",
+          "description": "Phòng ban (một trong hai: tên đăng nhập hoặc phòng ban)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_epayment_get_approver",
+        "name": "Đọc người duyệt của phòng ban trên ePayment",
+        "skill_type": "fetch",
+        "mission": "Đọc phòng ban và Manager/trưởng phòng được định nghĩa duyệt trên ePayment (theo người dùng hoặc phòng ban) qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": false,
+            "description": "Tên đăng nhập (một trong hai: tên đăng nhập hoặc phòng ban)"
+          },
+          {
+            "name": "department",
+            "type": "string",
+            "required": false,
+            "description": "Phòng ban (một trong hai: tên đăng nhập hoặc phòng ban)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "department",
+            "type": "string"
+          },
+          {
+            "name": "manager_username",
+            "type": "string"
+          },
+          {
+            "name": "department_manager",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_approver",
+            "kind": "fetch",
+            "description": "Đọc phòng ban và Manager/trưởng phòng được định nghĩa duyệt trên ePayment (theo người dùng hoặc phòng ban) qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "epayment",
+              "tool": "get_approver",
+              "idempotency": "none",
+              "arguments": {
+                "username": "${username}",
+                "department": "${department}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:epayment.get_approver"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_epayment_list_user_groups",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "epayment",
+      "tools": [
+        "list_user_groups"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Tên đăng nhập",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_epayment_list_user_groups",
+        "name": "Đọc group mail của người dùng trên ePayment",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách group mail mà người dùng thuộc về trên ePayment qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Tên đăng nhập"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "group_mails",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_user_groups",
+            "kind": "fetch",
+            "description": "Đọc danh sách group mail mà người dùng thuộc về trên ePayment qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "epayment",
+              "tool": "list_user_groups",
+              "idempotency": "none",
+              "arguments": {
+                "username": "${username}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:epayment.list_user_groups"
+        }
+      }
+    }
+  ]
+}

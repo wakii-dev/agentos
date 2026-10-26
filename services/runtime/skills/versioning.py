@@ -144,10 +144,31 @@ def infer_bump(old_spec: Any, new_spec: Any) -> str:
     if not isinstance(old_spec, dict) or not isinstance(new_spec, dict):
         return "patch"
     if _io_signature(old_spec) != _io_signature(new_spec):
-        return "major"
+        # An added OPTIONAL input (``required: false``) or an added output keeps every
+        # existing usage valid (S1c I-1): a compatible ``minor``; anything else that
+        # touches the I/O contract stays ``major``.
+        return "minor" if _io_extends(old_spec, new_spec) else "major"
     if _chain_shape(old_spec) != _chain_shape(new_spec):
         return "minor"
     return "patch"
+
+
+def _io_extends(old_spec: dict, new_spec: dict) -> bool:
+    """``new_spec`` keeps every input (name, type, required) and output (name, type) of
+    ``old_spec`` and only ADDS optional inputs / outputs."""
+    def ins(spec: dict) -> dict:
+        return {str(i.get("name", "")): (str(i.get("type", "")), bool(i.get("required", False)))
+                for i in spec.get("inputs") or [] if isinstance(i, dict)}
+
+    def outs(spec: dict) -> dict:
+        return {str(o.get("name", "")): str(o.get("type", ""))
+                for o in spec.get("outputs") or [] if isinstance(o, dict)}
+
+    old_in, new_in, old_out, new_out = ins(old_spec), ins(new_spec), outs(old_spec), outs(new_spec)
+    kept = all(new_in.get(k) == v for k, v in old_in.items()) and all(
+        new_out.get(k) == v for k, v in old_out.items())
+    added_required = any(req for k, (_t, req) in new_in.items() if k not in old_in)
+    return kept and not added_required
 
 
 def max_bump(a: str, b: str) -> str:

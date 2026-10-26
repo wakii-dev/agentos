@@ -1,0 +1,91 @@
+{
+  "pack_id": "library-payroll",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory S2a — HR quick wins): payroll / C&B system.",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Read only (L0); PII in the answer stays in the workflow (no log, redacted before any model).",
+    "Contract test: services/tests/test_s2a_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_payroll_list_payroll_rows",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "payroll",
+      "tools": [
+        "list_payroll_rows"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "period",
+          "description": "Kỳ lương (YYYY-MM)",
+          "required": true
+        },
+        {
+          "name": "employee_ids",
+          "description": "Mã nhân viên cần đọc (tối đa 500)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_payroll_list_payroll_rows",
+        "name": "Đọc bảng lương trong kỳ",
+        "skill_type": "fetch",
+        "mission": "Đọc bảng lương của các nhân viên trong kỳ qua MCP — chỉ đọc, trả tham chiếu MinIO (không trả số trực tiếp).",
+        "inputs": [
+          {
+            "name": "period",
+            "type": "string",
+            "required": true,
+            "description": "Kỳ lương (YYYY-MM)"
+          },
+          {
+            "name": "employee_ids",
+            "type": "array",
+            "required": true,
+            "description": "Mã nhân viên cần đọc (tối đa 500)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_ref",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_payroll_rows",
+            "kind": "fetch",
+            "description": "Đọc bảng lương của các nhân viên trong kỳ qua MCP — chỉ đọc, trả tham chiếu MinIO (không trả số trực tiếp).",
+            "params": {
+              "source": "mcp",
+              "server": "payroll",
+              "tool": "list_payroll_rows",
+              "idempotency": "none",
+              "arguments": {
+                "period": "${period}",
+                "employee_ids": "${employee_ids}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:payroll.list_payroll_rows"
+        }
+      }
+    }
+  ]
+}

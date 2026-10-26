@@ -54,6 +54,8 @@ REQUIRED_TABLES = (
     "edge_device_denylist", "edge_policy_packs",
     # spec v3-teach-byot O-3/O-4 — the worker roster.
     "worker_members", "worker_service_grants",
+    # spec mcp-enabler T-4 — owner PAT per skill usage.
+    "mcp_credentials", "skill_credential_bindings",
     # kb-v2-port T-2 — the four v2 KB tables that need no KB layer (no pgvector).
     "kb_shorthand", "kb_category", "kb_approval_stage", "kb_category_suggestion",
 )

@@ -116,7 +116,8 @@ def _require_exam(session_id: str, sess: dict | None) -> None:
 
 @router.post("/{session_id}/activate")
 @canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID",
-                  "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED")
+                  "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED",
+                  "RESOURCE_CONFLICT")
 async def activate_taught_workflow(
     session_id: str, body: TeachActivateBody,
     p: Principal = Depends(current_principal),
@@ -149,7 +150,19 @@ async def activate_taught_workflow(
     # ``model_dump`` lọc ``worker_id`` ra vì ActivateBody không có field đó.
     team_body = ActivateBody(**body.model_dump(exclude={"worker_id", "draft_version"}))
     team_body.timezone = extras.activation_timezone(team_body.timezone, form_draft)
-    result = await _activate_team(session_id, team_body, p)
+    from services.runtime.workflow_versions import PublishRefused
+
+    try:
+        result = await _activate_team(session_id, team_body, p)
+    except PublishRefused as exc:  # a pre-publish gate (e.g. owner credential, T-6)
+        raise workflow_problem(
+            "RESOURCE_CONFLICT", detail=f"Chưa kích hoạt được: {exc}",
+            detail_en=f"Activation refused ({exc.reason}).",
+            resolution="Hoàn tất điều kiện nêu trên rồi kích hoạt lại.",
+            resolution_en="Resolve the condition above, then activate again.",
+            scope="team_creation", phase="activate", phase_label="Kích hoạt",
+            phase_label_en="Activate", resource_id=session_id,
+            extensions={"reason": exc.reason}) from exc
 
     data = dict(result.get("data") or {})
     workflow_id = str(data.get("workflow_id") or "")
@@ -198,14 +211,15 @@ async def activate_taught_workflow(
         raise extras.extras_problem(exc, session_id) from None
 
     data["worker_id"] = worker_id
-    # Spec tax-reconciliation-onboarding R-2 (v3 T-30): ground the Intent Gateway in
-    # the workflow just activated — ``workflow:<id>`` + ``status:<id>`` examples from
-    # its name/description. Never fails the activation (metered + logged instead).
-    from services.runtime.intent.examples import refresh_workflow_examples_safely
+    # Registry R-2: activation published the row through ``set_published``; this is
+    # its post-commit half (``workflow:<id>`` + ``status:<id>`` corpus). Never fails
+    # the activation (metered + logged instead).
+    from services.runtime.workflow_versions import Published, refresh_published_examples
 
     await asyncio.to_thread(
-        refresh_workflow_examples_safely, tenant_id=tenant_id,
-        workflow_id=workflow_id, connection=kb_connection)
+        refresh_published_examples,
+        Published(workflow_id=workflow_id, tenant_id=tenant_id, version_id=None),
+        kb_connection)
     _record_audit(tenant_id, session_id, p, "teach_activate", "activate",
                   after_state={"workflow_id": workflow_id, "worker_id": worker_id})
     logger.info("quy trình %s (phiên %s) được gắn cho nhân viên số %s bởi %s",

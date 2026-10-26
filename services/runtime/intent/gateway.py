@@ -27,15 +27,18 @@ from __future__ import annotations
 import secrets
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 from . import config as intent_config
 from . import decision as t1
-from . import router
+from . import router, slots, stage_a, stage_a_decide, stage_b
 from .context import AllowedLabels, allowed_labels
 from .gate import GateDecision, effect_and_level, policy_gate
 from .labels import FALLBACK_LABEL, is_effectful_prefix, kind_of, split
-from .metrics import INTENT_BLOCKED, INTENT_CLARIFY, INTENT_ROUTE, observe
+from .metrics import (
+    INTENT_BLOCKED, INTENT_CLARIFY, INTENT_FAMILY, INTENT_KB_FALLBACK, INTENT_ROUTE, count,
+    observe,
+)
 from .plan import GATE_DENY, JobPlan, compile_plan, target_schema, with_gate
 
 #: Surfaces allowed to use the gateway. A new surface must be added HERE (and to
@@ -55,38 +58,16 @@ OUTCOME_BLOCKED = "blocked"
 WANTS_ACTION_AT = 0.5
 
 
+# What a turn carries besides text (an attachment) — its own module (size budget).
+from .turn_context import (  # noqa: E402 - re-exported names of this module
+    ContextCandidate,
+    TurnContext,
+    _asks_something_else,
+)
+
+
 class SurfaceError(ValueError):
     """An unknown surface tried to use the gateway (fail-loud)."""
-
-
-@dataclass(frozen=True)
-class ContextCandidate:
-    """ONE label the turn's own context offers, decided by CODE (no model).
-
-    E.g. an attached sheet whose link column matches a page-reader profile offers
-    ``sheet_read:<proposal>`` (``intent/sheet_page_read.py``). ``inputs`` are the
-    plan params (validated against the label's ``target_schema`` like any input).
-    """
-
-    label: str
-    title: str
-    inputs: Mapping[str, Any] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class TurnContext:
-    """What a turn carries besides text (an attachment), handed to S2.
-
-    ``propose`` is called AFTER S0 passed — a refused turn never reaches the
-    context's own work — and only when ``request`` (the person's own words, without
-    the context's subject such as a filename) does not ask something else: a
-    question about the file ("file này có bao nhiêu dòng?") keeps normal routing.
-    An empty ``request`` with nothing proposed has nothing to route ⇒ the gateway
-    answers ``clarify`` / ``context_empty`` instead of matching a filename.
-    """
-
-    propose: Callable[[], ContextCandidate | None]
-    request: str = ""
 
 
 @dataclass(frozen=True)
@@ -163,16 +144,59 @@ def _guard_and_redact(
 
 def _clarify_options(
     top: Sequence[router.Candidate], allowed: AllowedLabels,
-    probs: Mapping[str, float] | None = None,
+    probs: Mapping[str, float] | None = None, chips: Sequence[str] = (),
 ) -> tuple[dict[str, Any], ...]:
-    """Clarify choices, titled for humans (never raw labels in the question)."""
+    """Clarify choices, titled for humans (never raw labels in the question).
+
+    ``chips`` (Stage A / Stage B) fix WHICH labels are offered, best first, KB chip
+    last; without them the first four candidates are offered (near-duplicate card).
+    """
+    sims = {c.label: c.sim for c in top}
+    labels = list(chips) if chips else [c.label for c in top[:4]]
     out: list[dict[str, Any]] = []
-    for candidate in top[:4]:
-        probability = (probs or {}).get(candidate.label, candidate.sim)
-        out.append({"label": candidate.label,
-                    "title": allowed.title_of(candidate.label),
+    for label in labels:
+        probability = (probs or {}).get(label, sims.get(label, 0.0))
+        out.append({"label": label, "title": allowed.title_of(label),
                     "p": round(float(probability), 4)})
     return tuple(out)
+
+
+def _t0_top(top: Sequence[router.Candidate]) -> tuple[dict[str, Any], ...]:
+    return tuple({"label": c.label, "score": round(c.sim, 6),
+                  "source_ref": c.source_ref} for c in top)
+
+
+_DECISION_OF = {
+    stage_a_decide.DECISION_ROUTE: router.DECISION_ROUTE,
+    stage_a_decide.DECISION_FALLBACK: router.DECISION_FALLBACK,
+    stage_a_decide.DECISION_T1: router.DECISION_T1,
+    stage_a_decide.DECISION_CLARIFY: router.DECISION_T1,
+}
+
+
+def _as_verdict(res: stage_a_decide.Resolution) -> router.RouterDecision:
+    """The Stage-A resolution in the router's audit shape (shortlist as candidates)."""
+    top = tuple(router.Candidate(label=c.label, sim=c.score, source_ref=c.source_ref,
+                                 origin=c.origin) for c in res.shortlist)
+    return router.RouterDecision(_DECISION_OF[res.decision], res.label, res.score,
+                                 res.margin, top, res.reason)
+
+
+def _clarify(conn: Any, reason: str, chips: Sequence[str],
+             top: Sequence[router.Candidate], allowed: AllowedLabels, *, label: str,
+             label_source: str, t1_payload: dict[str, Any] | None, turn: str,
+             tenant_id: str, sub: str, surface: str, redacted: str, audit: bool,
+             ) -> GatewayOutcome:
+    """A clarify card with chips (Stage A ambiguous / Stage B middle band)."""
+    INTENT_CLARIFY.labels(reason=reason).inc()
+    return _finish(conn, GatewayOutcome(
+        OUTCOME_CLARIFY, reason=reason, turn_id=turn,
+        question="Anh chị muốn làm việc nào ạ?",
+        options=_clarify_options(top, allowed, (t1_payload or {}).get("probs"), chips),
+        label=label, label_source=label_source, t0_top=_t0_top(top), t1=t1_payload,
+        decision="clarify", allowed=allowed.labels),
+        tenant_id=tenant_id, principal_sub=sub, surface=surface, text=redacted,
+        audit=audit)
 
 
 def gateway_turn(
@@ -213,7 +237,8 @@ def gateway_turn(
         allowed = allowed_labels(conn, principal, tenant_id=tenant_id,
                                  include_tools=include_tools)
 
-    # S2 — the turn's context, kNN, or a pinned label (a clarify answer).
+    # S2 — the turn's context, Stage A, or a pinned label (a clarify answer).
+    resolution: stage_a_decide.Resolution | None = None
     offered = None
     if context is not None and not chosen_label:
         offered = None if _asks_something_else(context.request) else context.propose()
@@ -242,37 +267,40 @@ def gateway_turn(
                                           1.0, 1.0, top)
         label_source = "pinned"
     else:
-        candidates = router.knn(
+        # S2 — Stage A: label-balanced scores + the deterministic decision (R-6, R-7).
+        scored = stage_a.candidates(
             conn, tenant_id=tenant_id, query_vector=router.embed(redacted),
-            labels=allowed.labels, owner_sub=sub, top_k=settings.top_k)
-        verdict_t0 = router.decide(candidates, settings, question=redacted,
-                                   names=allowed.names)
+            labels=allowed.labels, owner_sub=sub)
+        resolution = stage_a_decide.resolve(
+            scored, settings, question=redacted, names=allowed.names,
+            tier_enabled=stage_b.decision_enabled(settings))
+        verdict_t0 = _as_verdict(resolution)
         top = verdict_t0.top
         label_source = "t0"
+        if resolution.decision == stage_a_decide.DECISION_CLARIFY:
+            return _clarify(conn, resolution.reason, resolution.chips, top, allowed,
+                            label=resolution.label, label_source="t0",
+                            t1_payload=None, turn=turn, tenant_id=tenant_id, sub=sub,
+                            surface=surface, redacted=redacted, audit=audit)
 
-    t0_top = tuple({"label": c.label, "score": round(c.sim, 6),
-                    "source_ref": c.source_ref} for c in top)
+    t0_top = _t0_top(top)
     label = verdict_t0.label
     t1_payload: dict[str, Any] | None = None
 
-    # S3 — decision tier, only where T0 asked for it.
-    if verdict_t0.decision == router.DECISION_T1:
-        outcome = _run_t1(verdict_t0, allowed, redacted, settings,
-                          transport=transport)
-        label, label_source, t1_payload, clarify = outcome
+    # S3 — Stage B (decision model), only where Stage A asked for it.
+    if verdict_t0.decision == router.DECISION_T1 and resolution is not None:
+        outcome = _run_t1(conn, resolution, allowed, redacted, settings,
+                          tenant_id=tenant_id, transport=transport)
+        label, label_source, t1_payload, clarify, chips = outcome
         if clarify is not None:
-            INTENT_CLARIFY.labels(reason=clarify).inc()
-            return _finish(conn, GatewayOutcome(
-                OUTCOME_CLARIFY, reason=clarify, turn_id=turn,
-                question="Anh chị muốn làm việc nào ạ?",
-                options=_clarify_options(top, allowed,
-                                         (t1_payload or {}).get("probs")),
-                label=verdict_t0.label, label_source="t1", t0_top=t0_top,
-                t1=t1_payload, decision="clarify", allowed=allowed.labels),
-                tenant_id=tenant_id, principal_sub=sub, surface=surface,
-                text=redacted, audit=audit)
+            return _clarify(conn, clarify, chips, top, allowed, label=verdict_t0.label,
+                            label_source="t1", t1_payload=t1_payload, turn=turn,
+                            tenant_id=tenant_id, sub=sub, surface=surface,
+                            redacted=redacted, audit=audit)
     elif verdict_t0.decision == router.DECISION_FALLBACK:
         label = FALLBACK_LABEL
+    if label_source == "t0" and label.startswith("kb:"):
+        count(INTENT_KB_FALLBACK, reason=verdict_t0.reason or "route")
 
     # Status granularity: whichever stage chose a status label, the WORKFLOW comes
     # from what the turn names (grounding), else the caller's latest runs (bare).
@@ -295,14 +323,17 @@ def gateway_turn(
             tenant_id=tenant_id, principal_sub=sub, surface=surface,
             text=redacted, audit=audit)
 
-    # S4 — compile the plan in code.
+    # S4 — fill typed inputs from the turn (code first, never a guess), compile in code.
     schema = target_schema(conn, label, tenant_id=tenant_id)
+    filled = slots.fill(schema.fields, redacted, tenant_id=tenant_id, given=inputs,
+                        model_fill=settings.slot_model_fill)
     effects, level = effect_and_level(label, kind=kind_of(label))
     plan = compile_plan(
         label=label, turn_id=turn, label_source=label_source,
         confidence=verdict_t0.score if label_source != "t1"
         else max((t1_payload or {}).get("probs", {}).values(), default=0.0),
-        schema=schema, inputs=inputs, effects=effects, delegation_level=level)
+        schema=schema, inputs=filled.params, effects=effects, delegation_level=level,
+        context_refs=filled.context_refs() if schema.fields else None)
 
     # S5 — gate.
     gate = policy_gate(plan, allowed=allowed, policy_decision=policy_decision)
@@ -338,18 +369,6 @@ def gateway_turn(
         text=redacted, audit=audit)
 
 
-def _asks_something_else(request: str) -> bool:
-    """The person's own words ask HOW / a question rather than for the work the
-    context offers (deterministic markers; a polite command that leads with a work
-    verb — "cập nhật giúp em được không?" — still counts as the request)."""
-    from .grounding import is_question, leads_with_work_verb
-
-    text = (request or "").strip()
-    if not text:
-        return False
-    return router.asks_how(text) or (is_question(text) and not leads_with_work_verb(text))
-
-
 def _status_of(label: str, text: str, allowed: AllowedLabels) -> str:
     """``status:<the workflow the turn names>`` or bare ``status`` (read-only either way)."""
     from .grounding import named_workflow
@@ -383,41 +402,32 @@ def _confusable(
 
 
 def _run_t1(
-    verdict_t0: router.RouterDecision, allowed: AllowedLabels, redacted: str,
-    settings: intent_config.IntentSettings, *, transport: Any = None,
-) -> tuple[str, str, dict[str, Any] | None, str | None]:
-    """S3. Returns ``(label, label_source, t1_payload, clarify_reason|None)``.
+    conn: Any, resolution: stage_a_decide.Resolution, allowed: AllowedLabels,
+    redacted: str, settings: intent_config.IntentSettings, *, tenant_id: str,
+    transport: Any = None,
+) -> tuple[str, str, dict[str, Any] | None, str | None, tuple[str, ...]]:
+    """S3. Returns ``(label, label_source, t1_payload, clarify_reason|None, chips)``.
 
-    The KB fallback is ALWAYS one of the options (spec tax-reconciliation-
-    onboarding R-2): it is the safe target of the whole gateway, so the decision
-    tier must be able to choose "answer it" even when the kNN top-k is filled by
-    run/status twins of the same workflow — otherwise a policy question that sits
-    near a workflow could only ever be offered effectful choices.
+    Stage B (:mod:`.stage_b`) chooses among the Stage-A SHORTLIST — the KB fallback is
+    always one of the options (spec tax-reconciliation-onboarding R-2) and the last
+    one is "none of these". Tier unreachable ⇒ ASK (never the Stage-A guess, which
+    already said it could not separate these labels).
     """
-    candidates = [c.label for c in verdict_t0.top]
-    if router.leads_with_imperative(redacted) and not router.asks_status(redacted):
-        # A command ("chạy …") is never a progress question (those were resolved at
-        # T0 by ``router._mood_label``): drop the read-only ``status:*`` twins, which
-        # share the workflow's name and drew T1 off the run (intent golden 2026-10-20).
-        candidates = [c for c in candidates if not c.startswith("status")]
-    if FALLBACK_LABEL not in candidates:
-        candidates = candidates[: len(t1.SYMBOLS) - 1] + [FALLBACK_LABEL]
-    options = t1.letter_options(candidates)
-    choice = t1.choose_label(
-        text_redacted=redacted, options=options,
-        temperature=settings.t1_temperature_choice, titles=allowed.titles,
-        transport=transport)
-    if choice is None:
-        # Tier disabled or unreachable: ASK. Never fall back to the T0 guess —
-        # T0 already said it could not separate these labels.
-        return verdict_t0.label, "t1", None, "tier_unavailable"
-    payload = {"model": choice.model, "probs": choice.probs,
-               "raw_mass": choice.raw_mass, "calibrated": choice.calibrated,
-               "latency_ms": round(choice.latency_ms, 1),
-               "symbol_map": choice.symbol_map}
-    if not choice.calibrated or choice.top_prob < settings.t1_min_prob:
-        return verdict_t0.label, "t1", payload, "low_confidence"
-    label = choice.label
+    drop_status = (router.leads_with_imperative(redacted)
+                   and not router.asks_status(redacted))
+    result = stage_b.run(
+        conn, tenant_id=tenant_id, text_redacted=redacted, short=resolution.shortlist,
+        titles=allowed.titles, settings=settings,
+        is_question=(resolution.family == stage_a.FAMILY_QUESTION
+                     or stage_a_decide.asks_about(redacted)),
+        drop_status=drop_status, transport=transport)
+    payload = result.payload
+    if result.band != stage_b.BAND_ROUTE:
+        return resolution.label, "t1", payload, result.reason or "low_confidence", result.chips
+    if result.label == FALLBACK_LABEL and result.reason:
+        count(INTENT_KB_FALLBACK, reason=result.reason)
+    label = result.label
+    payload = dict(payload or {})
     # Mood check: an effectful label on an informational turn is a question
     # about the procedure, not a request to run it. Deterministic markers first
     # (free, measured); the Noul readout only arbitrates what they flag.
@@ -432,10 +442,10 @@ def _run_t1(
             transport=transport)
         payload["wants_action"] = probability
         if probability is None:
-            return label, "t1", payload, "tier_unavailable"
+            return label, "t1", payload, "tier_unavailable", ()
         if probability < WANTS_ACTION_AT:
             label = FALLBACK_LABEL
-    return label, "t1", payload, None
+    return label, "t1", payload, None, ()
 
 
 def _finish(
@@ -443,6 +453,11 @@ def _finish(
     surface: str, text: str, audit: bool,
 ) -> GatewayOutcome:
     """S7 — write the audit row (unless the caller is measuring) and return."""
+    if outcome.outcome in (OUTCOME_PLAN, OUTCOME_CLARIFY) and outcome.label:
+        try:
+            count(INTENT_FAMILY, family=stage_a.family_of(outcome.label))
+        except ValueError:
+            pass  # not a family label (e.g. a malformed pinned label) — nothing to count
     if not audit or conn is None:
         return outcome
     from .events import write_intent_event

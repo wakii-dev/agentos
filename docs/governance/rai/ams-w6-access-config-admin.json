@@ -1,0 +1,208 @@
+{
+  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "ams-w6-access-config-admin",
+  "pack_version": "1.1.0",
+  "worker_id": "wk_ams_w6",
+  "effective_level": "L3",
+  "decision": "approved_with_conditions",
+  "signed_by": {
+    "sub": "khoipd",
+    "email": "KhoiPD@fpt.com",
+    "capacity": [
+      "A (Approver)",
+      "B (Builder)",
+      "CTO",
+      "đại diện BOD",
+      "domain owner",
+      "skill-library maintainer"
+    ]
+  },
+  "signed_at": "2026-10-25",
+  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "data_classes": {
+    "wf_ams_inc_17_1": [
+      "user_account",
+      "org_unit"
+    ],
+    "wf_ams_inc_17_2": [
+      "user_account",
+      "group_membership"
+    ],
+    "wf_ams_sr_05_1": [
+      "shop_master_data"
+    ],
+    "wf_ams_sr_09_1": [
+      "user_account",
+      "access_rights"
+    ],
+    "wf_ams_sr_10_1": [
+      "user_account",
+      "access_rights"
+    ],
+    "wf_ams_sr_12_1": [
+      "supplier_account",
+      "purchase_order"
+    ],
+    "wf_ams_sr_17_1": [
+      "shop_master_data"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": true,
+    "security_threats_assessed": true,
+    "human_oversight_defined": true,
+    "bias_fairness_evaluated": true,
+    "transparency_documented": true,
+    "error_handling_tested": true,
+    "performance_baselined": true,
+    "data_quality_validated": true,
+    "rollback_plan_ready": true,
+    "stakeholder_approval_obtained": true
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "conditional",
+      "evidence": [
+        "Chỉ đọc vai trò hiện có của đúng tài khoản được yêu cầu (data_purpose, NĐ 13 tối thiểu hoá).",
+        "Không gửi dữ liệu tài khoản vào LLM ngoài op extract (redact fail-closed)."
+      ],
+      "conditions": [
+        "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật. [Sửa đổi 1.1, 2026-10-25, GOV2: phần RÒ RỈ đã chặn bằng code — workflow khai báo dữ liệu cá nhân chỉ publish/gọi LLM trên tier tự host (llm_data_class_guard, fail-closed, metric + audit); điều kiện còn lại = tier trên CI phải tự host để workflow publish được. Một phần đạt.]"
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "conditional",
+      "evidence": [
+        "MAESTRO (ADR-0009); cấp quyền IAM chỉ sau 2 bước người: s02_approval (TBP/owner hệ thống) + s03_human_task (người cập nhật tài liệu quyền, R-11).",
+        "Guard approval = \"True\" (không auto-skip); lint 0 finding; tool cắt còn đúng tool SR-09.1 gọi.",
+        "1.1.0: mọi ghi L3 (uservices.create_fim_ticket, dsms.upsert_shop/create_warehouses, jira-confluence/doc-library grant_user_access) chạy sau một bước duyệt guard \"True\"; SR-12.1/SR-17.1 chỉ đọc + bình luận Jira L2."
+      ],
+      "conditions": [
+        "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed).",
+        "Tên header credential thật của server iam/jira-confluence (OQ-W67-4)."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "conditional",
+      "evidence": [
+        "2 duyệt, người duyệt khác người khởi tạo, giữ đúng role (fake engine kiểm; test_s1_w6_pack 9 passed).",
+        "1.1.0: 5 workflow ghi có duyệt AMS (finance.approver, khác người khởi tạo); golden rejection ⇒ 0 ghi (test_s3_w6_golden)."
+      ],
+      "conditions": [
+        "Role stand-in finance.approver / platform.admin; tạo ams.tbp / ams.operator (OQ-W67-2).",
+        "SR-05.1/SR-17.1: template ghi 'Người làm, agent hỗ trợ' — pilot để agent ghi DSMS sau duyệt AMS; AMS xác nhận mức này trước dữ liệu thật (OQ-W6-1)."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "conditional",
+      "evidence": [
+        "Không chấm điểm/quyết định về con người; cấp quyền theo yêu cầu đã duyệt."
+      ],
+      "conditions": [
+        "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic)."
+      ]
+    },
+    "transparency_documented": {
+      "status": "conditional",
+      "evidence": [
+        "Pack + audit skill_id/acting_as (T-7)."
+      ],
+      "conditions": [
+        "Thông báo cho người dùng cuối rằng có AI tham gia (dòng ghi chú trong comment/chat do worker viết) chưa được kiểm trong golden — bổ sung trước khi bật cho người ngoài nhóm pilot."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "conditional",
+      "evidence": [
+        "Golden 5 case decision_strict 1.0, unapproved_writes 0; _broken exit 1; red-on-revert: role không có trong realm ⇒ 3 test đỏ.",
+        "Publish bị từ chối khi thiếu credential (PG test).",
+        "1.1.0: golden 6 workflow decision_strict 1.0, unapproved_writes 0; mỗi _broken exit 1; nhánh suy giảm khai báo (INC-17.1 không có Manager, INC-17.2 chưa thuộc group mail) ⇒ run degraded, không ghi FIM."
+      ],
+      "conditions": [
+        "Circuit breaker / retry trên server MCP THẬT chưa thử (chỉ mock); thử khi nối connector thật.",
+        "Nhánh 'phòng ban chưa có Manager' (INC-17.1) và 'shop chưa có' (SR-05.1) chưa chạy được trên mock (thiếu fixture mode — integration request Stage 3 W6)."
+      ]
+    },
+    "performance_baselined": {
+      "status": "conditional",
+      "evidence": [
+        "Metric factory + ai_invocations sẵn có."
+      ],
+      "conditions": [
+        "Đo baseline latency p95, token/lượt, chi phí từ lane E2E kind + soak CI; đặt ngưỡng cảnh báo trên agentos_factory_runs_total và ai_invocations. Chưa đo."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "conditional",
+      "evidence": [
+        "Input workflow khai kiểu: issue_key, username, role, scope.",
+        "1.1.0: input tên todo_input_<sha8> do generator sinh (cụm template chưa vào config) — nhãn/ghi chú đã khai; đổi tên khi config có cụm."
+      ],
+      "conditions": [
+        "6 chuẩn dữ liệu (Đúng/Đủ/Sạch/Sống/Thống nhất/Dùng chung) mới kiểm trên mock/synthetic; kiểm lại trên nguồn thật khi có thông tin hệ thống thật (OQ-4 / mcp-enabler OQ-1)."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "conditional",
+      "evidence": [
+        "workflow_versions bất biến; gỡ binding credential ⇒ chặn run."
+      ],
+      "conditions": [
+        "Runbook D: đường tắt workflow trên CI (đưa về tested/archived hoặc gỡ binding credential để readiness gate chặn run) phải được chạy thử 1 lần và ghi lại."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pass",
+      "evidence": [
+        "khoipd ký (authority)."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật. [Sửa đổi 1.1, 2026-10-25, GOV2: phần RÒ RỈ đã chặn bằng code — workflow khai báo dữ liệu cá nhân chỉ publish/gọi LLM trên tier tự host (llm_data_class_guard, fail-closed, metric + audit); điều kiện còn lại = tier trên CI phải tự host để workflow publish được. Một phần đạt.]",
+    "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic).",
+    "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed)."
+  ],
+  "residual_risks_accepted": [
+    "Cấp quyền sai người nếu người duyệt sai — giảm thiểu: 2 duyệt + bước người cập nhật tài liệu quyền.",
+    "Ghi DSMS sai trường nếu W1 trích sai thông tin KSNH — giảm thiểu: AMS duyệt trước mọi ghi, bình luận Jira ghi lại trường đã ghi.",
+    "SR-10.1 chỉ tự động space Confluence + Tailieu; yêu cầu project Jira kèm Tailieu có thể bỏ sót phần Jira (tham số chọn lúc cài) — AMS thấy yêu cầu nguyên văn ở bước duyệt."
+  ],
+  "sources": [
+    "docs/specs/digital-worker-factory.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/roadmap/decisions/0009-maestro-threat-model.md",
+    "docs/roadmap/decisions/0093-handoff-step-type-and-workflow-call-op.md",
+    "docs/_handoff/digital-worker-factory-stage-1-w6w7.md",
+    "services/tests/test_s1_w6_pack.py",
+    "docs/_handoff/digital-worker-factory-stage-3-w6.md",
+    "services/tests/test_s3_w6_pack.py"
+  ],
+  "notes": [
+    "Bản 1.1.0 phủ cả 7 workflow W6 (SR-09.1 không đổi so với 1.0.0)."
+  ],
+  "revisions": [
+    {
+      "revision": "1.1",
+      "date": "2026-10-25",
+      "source": "factory GOV2 — docs/_handoff/digital-worker-factory-gov2.md",
+      "signature": "không đổi — chữ ký signed_by/signed_at của bản 1.0 giữ nguyên; sửa đổi chỉ thêm kiểm soát, không đổi quyết định",
+      "changes": [
+        "Guard data-class cho LLM (C-1 phần rò rỉ): đạt trong code, xem điều kiện đã chú thích.",
+        "Hạn lưu tệp tải lên + kết quả chạy theo nhóm dữ liệu, job xoá hằng ngày, giữ khi còn phiếu duyệt pending: wf_ams_sr_09_1 = personal (mặc định nhạy cảm 30 / cá nhân 90 / không cá nhân 365 ngày, theo tenant trên Portal)."
+      ]
+    },
+    {
+      "revision": "2.0",
+      "date": "2026-10-25",
+      "source": "factory Stage 3 W6 — docs/_handoff/digital-worker-factory-stage-3-w6.md",
+      "signature": "ký lại cho pack_version 1.1.0 bởi khoipd (signed_by/signed_at)",
+      "changes": [
+        "Thêm INC-17.1, INC-17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1; mức hiệu lực vẫn L3.",
+        "Hạn lưu theo nhóm dữ liệu: INC-17.x/SR-10.1 = personal; SR-05.1/SR-12.1/SR-17.1 = không cá nhân."
+      ]
+    }
+  ],
+  "data_classes_note": "SR-05.1/SR-17.1/SR-12.1 không xử lý dữ liệu cá nhân (dữ liệu shop, NCC, PO); INC-17.x/SR-10.1 đọc tài khoản/nhóm của đúng user trên ticket."
+}

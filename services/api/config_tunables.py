@@ -438,6 +438,18 @@ def get_kb_check_password() -> str:
     return (os.environ.get(KB_CHECK_PASSWORD_ENV) or "").strip()
 
 
+#: The env var the eval CLIs' login rule (``ai/eval/kb_eval_auth.resolve_password``,
+#: R-11) reads — kept as-is (``KB_CHECK_PASSWORD``) for the runbooks. Read HERE, the
+#: config home, so a runner injects :func:`get_kb_eval_auth_env` instead of passing
+#: ``os.environ`` (single-config-home guard). A SECRET: never defaulted, never logged.
+KB_EVAL_PASSWORD_ENV = "KB_CHECK_PASSWORD"
+
+
+def get_kb_eval_auth_env() -> dict[str, str]:
+    """The env slice ``resolve_password(..., env)`` consults; ``''`` = unset."""
+    return {KB_EVAL_PASSWORD_ENV: os.environ.get(KB_EVAL_PASSWORD_ENV) or ""}
+
+
 # ── Teach lesson budget seeds (spec teach-compose-v2 OQ-RF1-1, B 2026-10-23) ─
 # A v3 lesson is NOT under the chat quota (R-28: no turn ceiling). Its abuse/cost guard
 # is a token budget per SITTING; a sitting ends after ``idle timeout`` minutes without a
@@ -460,36 +472,13 @@ def get_teach_lesson_idle_timeout_min() -> int:
                          TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT)
 
 
-# ── Map (fan-out) row ceiling (spec cowork-sheet-row-enrich H6 / OQ-6, ADR-0090) ─
-# Bounds how many items ONE map expands into per run — rows of a param set (the
-# ``PUT /workflows/{wf}/param-sets`` ``max_length``) and link rows read from a run's
-# input workbook. One browser, one person (concurrency 1): the bound is the run's
-# length, not memory. Over it, expansion fails loud ``map_rows_over_limit``.
-MAP_MAX_ROWS_DEFAULT = 500
-
-
-def get_map_max_rows() -> int:
-    """Items one map may expand into (``AGENTOS_MAP_MAX_ROWS``, default
-    :data:`MAP_MAX_ROWS_DEFAULT`, clamped ``>= 1``)."""
-    return _at_least_one("AGENTOS_MAP_MAX_ROWS", MAP_MAX_ROWS_DEFAULT)
-
-
-# ── Map breaker (spec cowork-sheet-row-enrich R-6) ────────────────────────────
-# A collect-mode map stops dispatching once this many CONSECUTIVE rows ended
-# ``failed`` (the machine job failed or the page read failed) — a site that blocks
-# or wants a sign-in fails every row the same way, so reading on wastes the run and
-# keeps knocking on the site. The rest become failed rows ``paused_after_failures``;
-# "Thử lại các dòng lỗi" picks them up. ``0`` turns the breaker off.
-MAP_BREAKER_CONSECUTIVE_DEFAULT = 3
-
-
-def get_map_breaker_consecutive() -> int:
-    """Consecutive failed rows that pause a collect-mode map
-    (``AGENTOS_MAP_BREAKER_CONSECUTIVE``, default :data:`MAP_BREAKER_CONSECUTIVE_DEFAULT`,
-    ``0`` = off; junk or a negative value ⇒ the default)."""
-    raw = os.environ.get("AGENTOS_MAP_BREAKER_CONSECUTIVE")
-    try:
-        value = int(raw) if raw is not None else MAP_BREAKER_CONSECUTIVE_DEFAULT
-    except ValueError:
-        return MAP_BREAKER_CONSECUTIVE_DEFAULT
-    return value if value >= 0 else MAP_BREAKER_CONSECUTIVE_DEFAULT
+# Run bounds (map fan-out ceiling + breaker) and artifact retention seeds live in
+# ``config_run_limits`` (size budget); re-exported so the import path is unchanged.
+from .config_run_limits import (  # noqa: E402,F401  (re-export)
+    ARTIFACT_RETENTION_DAYS_DEFAULT,
+    MAP_BREAKER_CONSECUTIVE_DEFAULT,
+    MAP_MAX_ROWS_DEFAULT,
+    get_artifact_retention_days,
+    get_map_breaker_consecutive,
+    get_map_max_rows,
+)

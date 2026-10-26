@@ -78,6 +78,31 @@ CARD_KINDS: tuple[str, ...] = (
 CLARIFY_REASONS: tuple[str, ...] = (
     "ambiguous", "low_confidence", "missing_params", "tier_unavailable",
 )
+#: The router's INTERNAL clarify reasons (``intent/gateway.py``, ``stage_a_decide``,
+#: ``stage_b``) → the card's user-facing vocabulary above. The internal reason stays on
+#: the ``intent_event`` audit row; the card only says WHY it asks. One table, so a new
+#: router reason fails loud here (and in ``test_chat_cards_schema``) instead of crashing
+#: every clarify turn on both doors (E2E-3: ``effectful_margin`` → CardSchemaError).
+CLARIFY_REASON_OF: dict[str, str] = {
+    "ambiguous": "ambiguous", "low_confidence": "low_confidence",
+    "missing_params": "missing_params", "tier_unavailable": "tier_unavailable",
+    "near_duplicate": "ambiguous", "effectful_margin": "ambiguous",
+    "mood_teach": "ambiguous", "stage_b_none": "low_confidence",
+    "stage_b_low": "low_confidence",
+    # An attachment turn with no sentence and nothing the file offers (cowork-sheet-row-
+    # enrich): the person has not said what to do yet. ``surface_cowork.on_context``
+    # answers it itself; this keeps every router reason renderable (fail-loud map).
+    "context_empty": "missing_params",
+}
+
+
+def card_clarify_reason(reason: str) -> str:
+    """The card reason for a router clarify reason — unknown ⇒ :class:`CardSchemaError`."""
+    try:
+        return CLARIFY_REASON_OF[str(reason)]
+    except KeyError:
+        raise CardSchemaError(f"clarify.reason: router reason {reason!r} has no card "
+                              f"reason (add it to CLARIFY_REASON_OF)") from None
 #: A next step is either a chip the client posts back or a link it opens.
 NEXT_STEP_KINDS: tuple[str, ...] = ("chip", "link")
 #: ``run_status.phase`` is ``runs.status`` VERBATIM — the same values the
@@ -460,14 +485,14 @@ def validate_card(card: Mapping[str, Any]) -> dict[str, Any]:
 
 
 __all__ = [
-    "APPROVAL_STATES", "CARD_APPROVAL", "CARD_CITATION", "CARD_CLARIFY",
-    "CARD_CONFIRM", "CARD_ERROR_RECOVERY", "CARD_FORM", "CARD_HELD", "CARD_KINDS",
-    "CARD_NEXT_STEPS", "CARD_PERMISSION_REQUEST", "CARD_RUN_RESULT", "CARD_RUN_STATUS",
-    "CARD_SHEET_PREVIEW", "CARD_THINKING", "CARD_WORK_PLAN", "CLARIFY_REASONS",
+    "APPROVAL_STATES", "CARD_APPROVAL", "CARD_CITATION", "CARD_CLARIFY", "CARD_CONFIRM",
+    "CARD_ERROR_RECOVERY", "CARD_FORM", "CARD_HELD", "CARD_KINDS", "CARD_NEXT_STEPS",
+    "CARD_PERMISSION_REQUEST", "CARD_RUN_RESULT", "CARD_RUN_STATUS", "CARD_SHEET_PREVIEW",
+    "CARD_THINKING", "CARD_WORK_PLAN", "CLARIFY_REASONS", "CLARIFY_REASON_OF",
     "CardSchemaError", "EFFECTS", "FIELD_SOURCES", "FIELD_TYPES", "HELD_REASONS",
     "MANAGER_SOURCES", "NARRATIVE_STATUSES", "NEXT_STEP_KINDS", "PARKED_RUN_PHASES",
     "PERMISSION_LEVELS", "PERMISSION_REQUEST_LEVELS", "PERMISSION_SCOPES",
     "RECOVERY_ACTION_KINDS", "RUN_PHASES", "SHEET_COLUMN_KINDS",
     "SHEET_PREVIEW_MAX_SAMPLE_ROWS", "TERMINAL_RUN_PHASES", "WORK_PLAN_BADGES",
-    "card_schema", "chat_card_schema", "validate_card",
+    "card_clarify_reason", "card_schema", "chat_card_schema", "validate_card",
 ]

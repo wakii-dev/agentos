@@ -88,7 +88,8 @@ def _meta() -> dict[str, Any]:
 
 
 def build_request(method: str, params: dict[str, Any], *, request_id: int,
-                  token: str) -> tuple[dict[str, Any], dict[str, str]]:
+                  token: str, extra_headers: dict[str, str] | None = None,
+                  ) -> tuple[dict[str, Any], dict[str, str]]:
     """The JSON-RPC body + headers for one stateless request (pure — unit-tested)."""
     if not token:
         # The gateway runs jwtAuth ``strict``: an anonymous call would only earn a
@@ -97,6 +98,9 @@ def build_request(method: str, params: dict[str, Any], *, request_id: int,
     body = {"jsonrpc": "2.0", "id": request_id, "method": method,
             "params": {**params, "_meta": {**_meta(), **(params.get("_meta") or {})}}}
     headers = {
+        # skill_owner_secret credential header(s), allow-listed by the hub
+        # (mcp_credentials_resolve.RESERVED_HEADERS); the protocol keys below win.
+        **(extra_headers or {}),
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
         "MCP-Protocol-Version": PROTOCOL_VERSION,
@@ -230,14 +234,16 @@ async def _post_once(endpoint: str, body: dict, headers: dict, *, timeout_s: flo
 
 
 async def rpc(endpoint: str, method: str, params: dict[str, Any], *, token: str,
-              timeout_s: float, repeatable: bool) -> dict[str, Any]:
+              timeout_s: float, repeatable: bool,
+              extra_headers: dict[str, str] | None = None) -> dict[str, Any]:
     """One JSON-RPC request through the shared door; returns ``result``.
 
     401/403 from the gateway ⇒ ``reason="auth"`` (token missing/invalid/expired —
     the activity parks for re-login on that, it never falls back to another
     identity). Other HTTP errors ⇒ ``"http"``."""
     request_id = random.randint(1, 2**31 - 1)  # noqa: S311 - correlation id, not a secret
-    body, headers = build_request(method, params, request_id=request_id, token=token)
+    body, headers = build_request(method, params, request_id=request_id, token=token,
+                                  extra_headers=extra_headers)
     attempts = 1 + (MAX_RETRIES if repeatable else 0)
     started = time.monotonic()
     outcome = "error"
@@ -356,14 +362,15 @@ def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
 
 async def call_tool(endpoint: str, gateway_name: str, arguments: dict[str, Any], *,
                     token: str, timeout_s: float, repeatable: bool,
-                    idempotency_key: str | None = None) -> dict[str, Any]:
+                    idempotency_key: str | None = None,
+                    extra_headers: dict[str, str] | None = None) -> dict[str, Any]:
     """``tools/call`` for the gateway-qualified name (``<target>_<tool>``). A write's
     ``idempotency_key`` travels as ``params._meta[IDEMPOTENCY_META_KEY]``."""
     params: dict[str, Any] = {"name": gateway_name, "arguments": arguments}
     if idempotency_key:
         params["_meta"] = {IDEMPOTENCY_META_KEY: idempotency_key}
-    result = await rpc(endpoint, "tools/call", params,
-                       token=token, timeout_s=timeout_s, repeatable=repeatable)
+    result = await rpc(endpoint, "tools/call", params, token=token, timeout_s=timeout_s,
+                       repeatable=repeatable, extra_headers=extra_headers)
     return tool_output(result, qualified=gateway_name)
 
 

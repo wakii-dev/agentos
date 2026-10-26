@@ -206,16 +206,29 @@ def sync_kb_examples(conn: Any, *, tenant_id: str) -> int:
     return added
 
 
-def refresh_workflow_examples(
+def refresh_tenant_examples(conn: Any, *, tenant_id: str, embed: Embed | None = None
+                            ) -> dict[str, int]:
+    """The TENANT-level half of a refresh: the platform pack + the KB mirror.
+
+    Independent of any one workflow (TD-1962), so a batch over N workflows
+    (:mod:`.backfill`) runs it ONCE instead of re-syncing ≤ 2 000 KB rows N times.
+    Idempotent (missing rows only)."""
+    from . import router
+
+    return {"pack": ensure_platform_pack(conn, tenant_id=tenant_id,
+                                         embed=embed or router.embed),
+            "kb": sync_kb_examples(conn, tenant_id=tenant_id)}
+
+
+def write_workflow_examples(
     conn: Any, *, tenant_id: str, workflow_id: str, embed: Embed | None = None,
 ) -> dict[str, int]:
-    """Regenerate ``workflow:<id>`` + ``status:<id>`` examples from the row.
+    """The WORKFLOW-level half: regenerate ``workflow:<id>`` + ``status:<id>`` rows.
 
     Reads the row itself (tenant-scoped) rather than trusting a caller's copy of
     the name, so the corpus describes what is actually stored. A row that is not
     runnable from chat (not ``published``, ephemeral, missing) keeps NO generated
-    examples. Caller decides how to treat an exception; see
-    :func:`refresh_workflow_examples_safely` for the activation path.
+    examples. Returns ``{"removed", "workflow", "status"}``.
     """
     from . import router
 
@@ -227,7 +240,7 @@ def refresh_workflow_examples(
         row = cur.fetchone()
     removed = _delete_generated(conn, tenant_id=tenant_id, workflow_id=workflow_id)
     if row is None or str(row["status"]) != "published" or row["ephemeral"]:
-        return {"removed": removed, "workflow": 0, "status": 0, "pack": 0}
+        return {"removed": removed, "workflow": 0, "status": 0}
     texts = workflow_example_texts(str(row["name"] or ""), str(row["description"] or ""))
     ref = f"workflow:{workflow_id}"
     counts = {"removed": removed}
@@ -237,8 +250,25 @@ def refresh_workflow_examples(
             rows=[(f"{family}:{workflow_id}", text) for text in texts[family]],
             origin=ORIGIN_GENERATED, source_ref=ref, embed=embed_fn)
         INTENT_EXAMPLES_WRITTEN.labels(source="workflow").inc(counts[family])
-    counts["pack"] = ensure_platform_pack(conn, tenant_id=tenant_id, embed=embed_fn)
-    counts["kb"] = sync_kb_examples(conn, tenant_id=tenant_id)
+    return counts
+
+
+def refresh_workflow_examples(
+    conn: Any, *, tenant_id: str, workflow_id: str, embed: Embed | None = None,
+) -> dict[str, int]:
+    """One publish: :func:`write_workflow_examples` + :func:`refresh_tenant_examples`.
+
+    The publish door's post-commit half calls this (one workflow at a time). A row that
+    is not runnable from chat removes its generated examples and skips the tenant half
+    (``pack``/``kb`` = 0). Caller decides how to treat an exception; see
+    :func:`refresh_workflow_examples_safely` for the activation path.
+    """
+    counts = write_workflow_examples(conn, tenant_id=tenant_id, workflow_id=workflow_id,
+                                     embed=embed)
+    if counts["workflow"] or counts["status"]:
+        counts.update(refresh_tenant_examples(conn, tenant_id=tenant_id, embed=embed))
+    else:
+        counts.update({"pack": 0, "kb": 0})
     logger.info("intent examples for %s (tenant %s): %s", workflow_id, tenant_id, counts)
     return counts
 
@@ -269,6 +299,7 @@ __all__ = [
     "FOLDED_STATUS_TEMPLATES", "FOLDED_WORKFLOW_TEMPLATES", "MAX_KB_EXAMPLES",
     "ORIGIN_GENERATED", "PACK_SOURCE_REF", "PLATFORM_PACK",
     "STATUS_TEMPLATES", "WORKFLOW_TEMPLATES", "ensure_platform_pack",
-    "refresh_workflow_examples", "refresh_workflow_examples_safely",
-    "sync_kb_examples", "workflow_example_texts",
+    "refresh_tenant_examples", "refresh_workflow_examples",
+    "refresh_workflow_examples_safely", "sync_kb_examples", "workflow_example_texts",
+    "write_workflow_examples",
 ]

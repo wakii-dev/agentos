@@ -1,0 +1,138 @@
+{
+  "pack_id": "library-omni",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L, order & payment systems).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_wl_orders_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_omni_search_comments",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "omni",
+      "tools": [
+        "search_comments"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "omni_link",
+          "description": "Link OmniSupport",
+          "required": true
+        },
+        {
+          "name": "post_url",
+          "description": "Link bài viết",
+          "required": false
+        },
+        {
+          "name": "conversation_id",
+          "description": "Mã hội thoại",
+          "required": false
+        },
+        {
+          "name": "keyword",
+          "description": "Từ khoá trong comment",
+          "required": false
+        },
+        {
+          "name": "from",
+          "description": "Từ thời điểm (ISO 8601)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Đến thời điểm (ISO 8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_omni_search_comments",
+        "name": "Tìm comment khách",
+        "skill_type": "fetch",
+        "mission": "Tìm comment của khách trên OmniSupport theo bài viết / link Omni / hội thoại trong khoảng thời gian qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "omni_link",
+            "type": "string",
+            "required": true,
+            "description": "Link OmniSupport"
+          },
+          {
+            "name": "post_url",
+            "type": "string",
+            "required": false,
+            "description": "Link bài viết"
+          },
+          {
+            "name": "conversation_id",
+            "type": "string",
+            "required": false,
+            "description": "Mã hội thoại"
+          },
+          {
+            "name": "keyword",
+            "type": "string",
+            "required": false,
+            "description": "Từ khoá trong comment"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Từ thời điểm (ISO 8601)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Đến thời điểm (ISO 8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "comments",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_comments",
+            "kind": "fetch",
+            "description": "Tìm comment của khách trên OmniSupport theo bài viết / link Omni / hội thoại trong khoảng thời gian qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "omni",
+              "tool": "search_comments",
+              "idempotency": "none",
+              "arguments": {
+                "omni_link": "${omni_link}",
+                "post_url": "${post_url}",
+                "conversation_id": "${conversation_id}",
+                "keyword": "${keyword}",
+                "from": "${from}",
+                "to": "${to}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:omni.search_comments"
+        }
+      }
+    }
+  ]
+}

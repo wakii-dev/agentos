@@ -443,6 +443,9 @@ class TestPermissionCatalog:
     EXPECTED_KEYS = {
         "skill.read", "skill.create", "skill.edit", "skill.clone", "skill.publish",
         "skill.publish_wide", "skill.deprecate", "skill.delete", "skill.unarchive",
+        # digital-worker-factory R-20: the library-maintainer review of a shared
+        # definition (admin floor until the realm role exists).
+        "skill.library.publish",
     }
 
     def test_nothing_is_injected_into_the_shared_registry_at_import(self):
@@ -479,9 +482,10 @@ class TestPermissionCatalog:
         from services.api._skill_permissions import skill_permissions
 
         rows = skill_permissions(perms.Permission, perms._ALL_ROLES)
-        assert {r.key for r in rows if r.admin_floor} == {"skill.unarchive"}
+        assert {r.key for r in rows if r.admin_floor} == {
+            "skill.unarchive", "skill.library.publish"}
         assert {r.key for r in rows if not r.open_to_all} == {
-            "skill.unarchive", "skill.publish_wide"}
+            "skill.unarchive", "skill.publish_wide", "skill.library.publish"}
 
     def test_the_gate_delegates_to_the_canonical_evaluator_once_registered(
             self, monkeypatch):

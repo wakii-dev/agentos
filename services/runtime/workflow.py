@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 from temporalio import workflow, activity
-from temporalio.common import RetryPolicy
 from temporalio.exceptions import ApplicationError, CancelledError
 
 # MR-M / P3-3: the fail-loud error type + literal detector are shared with the dev
@@ -68,181 +67,22 @@ from .workflow_resolve import (  # noqa: E402,F401
     _resolve,
     _resolve_amount,
 )
-
-
-def _describe_failure(exc: BaseException) -> str:
-    """Build a SPECIFIC, human-readable failure reason from a Temporal exception.
-
-    R-4 (spec spec-and-run-fixes-2026-06-09 §R-4): the workflow ``except`` branch
-    used to record ``str(exc)`` where ``exc`` is the Temporal ``ActivityError``
-    WRAPPER, whose ``str()`` is the opaque ``"Activity task failed"`` — the run
-    table then lost the inner cause and the UI had nothing actionable to show.
-
-    Temporal nests the real cause on ``.cause`` (verified via Context7 against
-    temporalio python SDK 1.27.2): an activity that raises is surfaced as an
-    ``ActivityError`` whose ``.cause`` is the inner ``ApplicationError``; that
-    ``ApplicationError`` carries ``.type`` (the worker's ``error_code`` —
-    ``ValueError`` / ``PermissionError`` / ``SESSION_EXPIRED`` / ``WorkerFailed`` …)
-    and ``.message``. A guard raised directly in the workflow body (the R-2
-    ``NOT_RUNNABLE`` guard) is itself an ``ApplicationError`` with its own
-    ``.type`` / ``.message`` and no ``.cause``.
-
-    This walks the ``.cause`` chain defensively (some links have no ``.cause``;
-    ``ActivityError`` / ``FailureError`` expose ``.message`` but NOT ``.type`` in
-    1.27.2) to find the deepest ``ApplicationError`` carrying a ``.type``, then
-    returns ``"TYPE: message"`` so the FE can map ``error -> {message, CTA}``
-    (e.g. ``"ValueError: session sess_x has no bound fetch worker"`` or
-    ``"NOT_RUNNABLE: workflow has no executable worker steps …"``). It NEVER raises
-    — the error-capture path must stay non-fatal — and falls back to the best
-    available string if no typed cause is found.
-    """
-    try:
-        best_typed: ApplicationError | None = None
-        best_msg: str | None = None
-        cur: BaseException | None = exc
-        seen: set[int] = set()
-        # Defensive bound: cause chains are short; guard against cycles too.
-        for _ in range(16):
-            if cur is None or id(cur) in seen:
-                break
-            seen.add(id(cur))
-            # An ApplicationError with a non-empty .type is the richest signal —
-            # prefer the FIRST (outermost) typed one we meet so a workflow-body
-            # guard (NOT_RUNNABLE) wins over a deeper generic wrapper, and the
-            # innermost worker ApplicationError wins when the wrapper is untyped.
-            if isinstance(cur, ApplicationError) and getattr(cur, "type", None):
-                if best_typed is None:
-                    best_typed = cur
-            # Track the best human-readable message seen (prefer a FailureError's
-            # .message over a bare str(); skip the opaque wrapper string).
-            msg = getattr(cur, "message", None)
-            if not msg:
-                msg = str(cur) or None
-            if msg and msg.strip() and msg.strip() != "Activity task failed":
-                if best_msg is None:
-                    best_msg = msg.strip()
-            cur = getattr(cur, "cause", None)
-
-        if best_typed is not None:
-            typed_msg = (getattr(best_typed, "message", None) or "").strip()
-            if not typed_msg:
-                typed_msg = best_msg or ""
-            etype = best_typed.type or ""
-            # If the message already leads with the type (str(ApplicationError)
-            # renders "TYPE: message"), don't double-prefix.
-            if typed_msg and not typed_msg.startswith(f"{etype}:"):
-                return f"{etype}: {typed_msg}" if typed_msg else etype
-            return typed_msg or etype
-        if best_msg:
-            return best_msg
-        # Last resort: the raw string (may be the wrapper). Never empty/raise.
-        return str(exc) or type(exc).__name__
-    except Exception:  # noqa: BLE001 - error-capture must NEVER throw.
-        try:
-            return str(exc) or type(exc).__name__
-        except Exception:  # noqa: BLE001
-            return "unknown error"
-
-
-# Activities that talk to external portals — retry on transient failures.
-_FETCH_ACTIVITIES = {
-    "fetch_tax_sources",
-    "fetch_cqt_sources",
-    "fetch_bi_source",
-    "fetch_einvoice_sources",
-}
-_BI_FETCH_ACTIVITIES = {"fetch_bi_source"}
-_CQT_FETCH_ACTIVITIES = {"fetch_tax_sources", "fetch_cqt_sources"}
-# Price-intelligence crawl (W5 T-5.1). A long / rate-limited EXTERNAL crawl on its
-# OWN dedicated task-queue (``agentos-price-crawler``) — kept SEPARATE from the
-# finance ``_FETCH_ACTIVITIES`` so a slow competitor crawl never blocks finance
-# fetches. Retries transient HTTP failures; a ToS-allowlist rejection raises a
-# ValueError (TargetNotAllowedError) → non-retryable.
-_PRICE_CRAWLER_ACTIVITIES = {"fetch_competitor_prices"}
-
-
-def _is_fetch_step(step: dict, activity_name: str = "") -> bool:
-    """Classify a step as a FETCH step for task-queue routing (MR-N / P1-9).
-
-    PURE (no I/O, no env, no clock) — safe to call from the deterministic workflow
-    body. A step is a fetch step when ANY of:
-      * its dispatched ``activity_name`` is a registered long-fetch activity
-        (``_FETCH_ACTIVITIES``), OR
-      * it carries a ``config.fetch`` block (an ``ai_generated`` spec's fetch op /
-        a generic step's fetch config), OR
-      * its canonical designer type is ``fetch`` (``step.type`` / ``step.stepType``
-        / ``step.data.stepType``).
-    """
-    name = activity_name or step.get("activity") or ""
-    if name in _FETCH_ACTIVITIES:
-        return True
-    cfg = step.get("config") or {}
-    if isinstance(cfg, dict) and cfg.get("fetch"):
-        return True
-    if step.get("fetch"):
-        return True
-    data = step.get("data") or {}
-    declared = step.get("stepType") or (data.get("stepType") if isinstance(data, dict) else None)
-    # ``step.type`` is the EXECUTABLE type (ai_generated/noop/…) post-compile, so we
-    # do NOT key on it for "fetch" — only on an explicit canonical designer stepType.
-    if declared == "fetch":
-        return True
-    return False
-
-
-def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> RetryPolicy:
-    """Build retry policy. Worker-level config takes precedence over defaults."""
-    if worker_retry:
-        return RetryPolicy(
-            initial_interval=timedelta(seconds=worker_retry.get("initial_interval_s", 60)),
-            maximum_interval=timedelta(seconds=worker_retry.get("max_interval_s", 900)),
-            maximum_attempts=worker_retry.get("max_attempts", 3),
-            backoff_coefficient=worker_retry.get("backoff_coefficient", 2.0),
-        )
-    if activity_name in _FETCH_ACTIVITIES:
-        return RetryPolicy(
-            initial_interval=timedelta(minutes=2),
-            maximum_interval=timedelta(minutes=15),
-            maximum_attempts=3,
-            non_retryable_error_types=[
-                "PermissionError",
-                "ValueError",
-                # D1c (harness-hardening): a missing workflow/def is permanent —
-                # belt-and-suspenders with the non_retryable=True flag on the raise.
-                "WorkflowNotFound",
-                "WorkflowDefNotFound",
-                # A missing login-session binding is DETERMINISTIC: no retry can bind a
-                # session the user never created → fail fast (was a 30+ min retry storm).
-                "SessionNotBoundError",
-            ],
-        )
-    if activity_name in _PRICE_CRAWLER_ACTIVITIES:
-        # Price crawl: the connector already does in-activity retry+backoff+jitter
-        # per request, so the Temporal-level policy is lighter. A ToS-allowlist
-        # rejection is non-retryable — and it must be listed by its CONCRETE class
-        # name: Temporal matches ``non_retryable_error_types`` against the
-        # ApplicationError's type string (the raising class's name), NOT Python
-        # subclassing, so "ValueError" alone would NOT cover TargetNotAllowedError.
-        return RetryPolicy(
-            initial_interval=timedelta(seconds=30),
-            maximum_interval=timedelta(minutes=5),
-            maximum_attempts=3,
-            non_retryable_error_types=["PermissionError", "ValueError", "TargetNotAllowedError"],
-        )
-    # D1c (harness-hardening): even the DEFAULT policy marks a missing workflow/def
-    # non-retryable so a permanent "not found" never storms the worker (the live
-    # cluster saw create_scheduled_run/load_workflow_def retried 3000+ times).
-    return RetryPolicy(
-        maximum_attempts=3,
-        non_retryable_error_types=[
-            "PermissionError",
-            "ValueError",
-            "WorkflowNotFound",
-            "WorkflowDefNotFound",
-            # Missing login-session binding is permanent → fail fast, never retry-storm.
-            "SessionNotBoundError",
-        ],
-    )
+from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E402
+from .approval_decision import (  # noqa: E402
+    APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
+from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
+from .step_for_each import run_on_temporal as run_for_each_on_temporal  # noqa: E402
+from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY  # noqa: E402
+# Failure text + fetch routing + retry policy (pure; extracted for §6.2, re-exported).
+from .workflow_step_policy import (  # noqa: E402,F401
+    _BI_FETCH_ACTIVITIES,
+    _CQT_FETCH_ACTIVITIES,
+    _FETCH_ACTIVITIES,
+    _PRICE_CRAWLER_ACTIVITIES,
+    _describe_failure,
+    _is_fetch_step,
+    _retry_policy_for,
+)
 
 
 # ── DSL-loader activity (lives here so it's always registered with the worker)
@@ -673,10 +513,13 @@ async def approval_is_terminal(approval_id: str) -> dict:
 async def set_run_status(
     run_id: str, status: str, outputs: dict | None = None, error: str | None = None
 ) -> dict:
-    """Update run lifecycle status from Temporal workflow code."""
+    """Update run lifecycle status from Temporal workflow code (+ the run-end metric)."""
     from .store import Store
+    from .triggers.run_metrics import recording_run_end
 
-    Store().set_run_status(run_id, status, outputs=outputs, error=error)
+    store = Store()
+    with recording_run_end(store, run_id, status):  # agentos_factory_runs_total, once
+        store.set_run_status(run_id, status, outputs=outputs, error=error)
     return {"run_id": run_id, "status": status}
 
 
@@ -1405,6 +1248,12 @@ class RunWorkflow(FrontierSchedulerMixin):
                              governance reject); the caller returns ``outputs``
                              immediately WITHOUT a second ``set_run_status``.
         """
+        # S1c-data: once per item through THIS dispatcher (D-1: un-patched replay = once)
+        if step.get(FOR_EACH_KEY) and workflow.patched(FOR_EACH_PATCH):
+            return await run_for_each_on_temporal(
+                self, step, vars_, outputs, resolve=_resolve, run_id=run_id, inputs=inputs,
+                guard=guard, fail_loud_refs=fail_loud_refs, route_fetch=route_fetch,
+                fetch_task_queue=fetch_task_queue)
         step_id = step["id"]
         step_type = step["type"]
         if step_type == "approval":
@@ -1458,7 +1307,8 @@ class RunWorkflow(FrontierSchedulerMixin):
                         **self._approval_payload.get(appr_id, {}),
                     }
                     decision["status"] = terminal_status
-                if decision.get("status") == "approved" and step.get("on_approve"):
+                branch = approval_branch(decision, has_on_approve=bool(step.get("on_approve")))
+                if branch == APPROVAL_DISPATCH:
                     on = step["on_approve"]
                     resolved = _resolve(on.get("inputs", {}), vars_)
                     resolved.setdefault("_run_id", run_id)
@@ -1526,9 +1376,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                     args=[run_id, step_id, "succeeded", vars_[step_id]],
                     start_to_close_timeout=timedelta(seconds=30),
                 )
-                if decision.get("status") != "approved":
-                    return "break"
-                return "continue"
+                return "break" if branch == APPROVAL_REJECT else "continue"
 
             # ── Legacy path (pre-patch; preserved verbatim for replay) ──
             rec = await workflow.execute_activity(
@@ -1668,6 +1516,13 @@ class RunWorkflow(FrontierSchedulerMixin):
                 for k, v in result.items():
                     vars_.setdefault(k, v)
             outputs[step_id] = result
+            return "continue"
+        elif step_type == "handoff":  # ADR-0093 / T-6: detached child run, triggers.workflows
+            if step.get("guard") and not guard(step["guard"], vars_):
+                vars_[step_id] = outputs[step_id] = {"skipped": True, "guard": step["guard"]}
+                return "continue"
+            hand = _resolve(step.get("inputs", {}), vars_, fail_loud=fail_loud_refs)
+            vars_[step_id] = outputs[step_id] = await _run_handoff_step(step, hand, run_id=run_id)
             return "continue"
         elif step_type == "noop":
             # P1-4: a graph node with no executable spec. The dev Executor
@@ -1954,6 +1809,10 @@ class RunWorkflow(FrontierSchedulerMixin):
             _guard = _select_guard(workflow.patched, shared=_eval_guard,
                                    legacy=_legacy_eval_guard,
                                    raise_with=ApplicationError)
+            # S1c-fix D-1: ``${a.list.0.x}`` indexes a list only on a patched run (decided
+            # once per run; an in-flight older run replays the legacy ``None``).
+            if not workflow.patched(LIST_INDEX_PATCH):
+                vars_[NO_LIST_INDEX_KEY] = True
 
             # MR-M / P3-3 (fail-loud on a missing required ref). Decided ONCE per run
             # (deterministic) and gated by workflow.patched so an in-flight workflow

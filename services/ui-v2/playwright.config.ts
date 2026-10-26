@@ -144,5 +144,16 @@ export default defineConfig({
       testMatch: /mcp-write-confirm\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
     },
+    // "Kết nối của tôi" → gắn từng bước → phát hành (spec mcp-enabler T-7). Lane
+    // `mcp_credentials` in `scripts/e2e-local.sh` seeds the unpublished workflow first.
+    { name: "mcp-credentials", testMatch: /mcp-credentials\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    // Capability registry review screen (capability-registry T-4b). Lane `capability_review`.
+    { name: "capability-review", testMatch: /capability-review\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    // Admin "Định tuyến ý định" (TD-1964): save effectful_margin → audit row, reversible. Lane `intent_settings`.
+    { name: "intent-settings", testMatch: /intent-settings\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    // Admin "Bảng tra cứu" (factory S1e TD-1976): edit a pack table → new version + audit + flagged workflows. Lane `reference_tables`.
+    { name: "reference-tables", testMatch: /reference-tables\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    { name: "factory-admin", testMatch: /factory-admin\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    { name: "team-guide-sample", testMatch: /team-guide-sample\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
   ],
 });

@@ -60,19 +60,30 @@ def refresh_tool_examples(
     )
     from services.runtime.intent.schema_ddl import TABLE_EXAMPLE
 
+    wanted = {(_SOURCE_PREFIX + name, f"action:{name}", text)
+              for name in tools for text in tool_example_texts(tools[name])}
     with conn.cursor() as cur:
         cur.execute(
-            f"DELETE FROM {TABLE_EXAMPLE} WHERE tenant_id = %s AND origin = %s "
-            "AND owner_sub IS NULL AND source_ref LIKE %s",
+            f"SELECT source_ref, label, text FROM {TABLE_EXAMPLE} WHERE tenant_id = %s "
+            "AND origin = %s AND owner_sub IS NULL AND source_ref LIKE %s",
             (tenant_id, ORIGIN_GENERATED, _SOURCE_PREFIX + "%"))
-        removed = int(cur.rowcount or 0)
+        have = {(str(r["source_ref"]), str(r["label"]), str(r["text"])) for r in cur.fetchall()}
+        # Only the DIFFERENCE is written: a row whose (tool, label, text) is unchanged keeps
+        # its embedding. Re-embedding every tool of the tenant on every admin catalog write
+        # took ~2-3 min per write on kind with 36 systems (E2E-4: a header PATCH 130-220 s,
+        # "Làm mới danh mục" past the Portal's wait) — the texts are deterministic, so an
+        # unchanged text has an unchanged embedding (same pinned embedder).
+        stale = sorted(have - wanted)
+        for source_ref, label, text in stale:
+            cur.execute(
+                f"DELETE FROM {TABLE_EXAMPLE} WHERE tenant_id = %s AND origin = %s "
+                "AND owner_sub IS NULL AND source_ref = %s AND label = %s AND text = %s",
+                (tenant_id, ORIGIN_GENERATED, source_ref, label, text))
     conn.commit()
-    written = 0
-    for name in sorted(tools):
-        texts = tool_example_texts(tools[name])
-        written += _write(conn, tenant_id=tenant_id,
-                          rows=[(f"action:{name}", text) for text in texts],
-                          origin=ORIGIN_GENERATED, source_ref=_SOURCE_PREFIX + name,
+    removed, written = len(stale), 0
+    for source_ref, label, text in sorted(wanted - have):
+        written += _write(conn, tenant_id=tenant_id, rows=[(label, text)],
+                          origin=ORIGIN_GENERATED, source_ref=source_ref,
                           embed=embed or router.embed)
     INTENT_EXAMPLES_WRITTEN.labels(source="mcp_tool").inc(written)
     return {"removed": removed, "written": written}

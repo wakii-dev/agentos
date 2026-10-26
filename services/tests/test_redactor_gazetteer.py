@@ -442,11 +442,18 @@ class TestHeldOutPii:
         assert g.allows("Nguyễn Văn An") is False         # whole span still refused
         assert g.allows("Trần Thị Tân") is False
 
-    def test_the_gazetteer_measurably_stops_masking_covered_places(self, db):
+    def test_the_gazetteer_measurably_stops_masking_covered_places(self, db, monkeypatch):
         """False-mask rate on the held-out places must FALL once rows exist.
 
         Reported, not asserted at 100%: ward/commune coverage is BU AF's catalogue
-        deliverable, so the bootstrap only covers province-level mentions."""
+        deliverable, so the bootstrap only covers province-level mentions.
+
+        Measures THIS (per-tenant DB) layer alone: since W3-fix2 the static non-PII
+        gazetteer (``redactor_entities``) already keeps province names, so it is
+        switched off here — otherwise ``before`` would include them too."""
+        from services.runtime.ai import redactor_entities
+
+        monkeypatch.setattr(redactor_entities, "is_non_pii_entity", lambda _v: False)
         places = _load_heldout()["places"]
 
         def _kept() -> list[str]:

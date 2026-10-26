@@ -39,7 +39,9 @@ How a step's level is resolved
 * a ``fetch`` skill calling a tool the catalog marks ``write`` is refused outright: the
   read side cannot carry a write (R-1, ADR-0073).
 * level: the catalog's declared level; with no catalog a read is L0 (OQ-6) and a write
-  the action floor L3. Then ``mcp_policy.effective_level`` (write ⇒ ``max(tool, L3)``).
+  the action floor L3. Then ``mcp_policy.effective_level`` (THE level function: a
+  destructive write ⇒ ``max(tool, L3)``; a catalog row whose annotations mark it
+  non-destructive keeps its declared level).
 * a step compiled from a skill also passes ``binding.check_mcp_tool_delegation``.
 
 All refusals are ``ValueError`` subclasses whose message starts with a stable
@@ -59,6 +61,7 @@ from .mcp_policy import (
     effective_level,
     requires_approval,
 )
+from .mcp_catalog_levels import is_destructive
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_gate")
@@ -163,13 +166,15 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
             declared = str(decl["delegation_level"])
         else:
             declared = READ_DEFAULT_LEVEL if effects == "read" else ACTION_FLOOR_LEVEL
+        # No catalog row (static / pack lookup without hints) ⇒ destructive (strict).
+        destructive = bool(decl.get("destructive", True)) if decl else True
         skill_type = origin.get("skill_type")
         if skill_type:
             refusal = check_mcp_tool_delegation(
-                str(skill_type), effects=effects, tool_level=declared)
+                str(skill_type), effects=effects, tool_level=declared, destructive=destructive)
             if refusal:
                 raise McpGateError(ERR_BINDING, f"step {step_id!r}: {refusal}")
-        levels[step_id] = effective_level(declared, effects=effects)
+        levels[step_id] = effective_level(declared, effects=effects, destructive=destructive)
     return levels
 
 
@@ -179,15 +184,77 @@ def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
             if str(s.get("type")) == "approval" and str(s.get("id")) in ancestors]
 
 
+#: Step-input keys only the platform stamps on a governed call (tenant, identity, level,
+#: run) — the compiler never writes them (``ai.mcp_step._MCP_INPUT_KEYS``), so an
+#: authored one (PUT /workflows, pack data) could re-point the call at another tenant's
+#: server/credential or relabel who acts. Refused on every governed step.
+RESERVED_CALL_INPUTS = frozenset({"tenant_id", "_tenant_id", "worker_id", "principal_token",
+                                  "delegation_level", "run_id"})
+#: Activities a governed side effect dispatches (never allowed in an approval branch).
+_GOVERNED_ACTIVITIES = frozenset({MCP_ACTIVITY, DEVICE_SUBMIT_SHAPE["activity"]})
+
+
+def _enforces(approval: dict, write: dict) -> bool:
+    """Does this approval ancestor really put a human in front of ``write``?
+
+    * a guard that may be cleanly FALSE at run time auto-approves the barrier (decided by
+      ``system``, ``specs.guard.barrier_skip``) — so it only counts when it is the
+      always-true :data:`ENFORCED_APPROVAL_GUARD`, or the SAME expression as the write's
+      own guard (the write is skipped exactly when the approval is);
+    * an ``amount_expr`` lets the governance policy auto-approve below a threshold
+      (``executor_governance.evaluate_and_maybe_auto_approve``) — never a gate."""
+    if approval.get("amount_expr"):
+        return False
+    guard = str(approval.get("guard") or "").strip()
+    return bool(guard) and (guard == ENFORCED_APPROVAL_GUARD
+                            or guard == str(write.get("guard") or "").strip())
+
+
+def enforced_approval_upstream(steps: list[dict], write: dict) -> bool:
+    """Is at least one approval ancestor of ``write`` ENFORCED (:func:`_enforces`)? Pure
+    over ``depends_on`` — the one rule shared by the gate below, the pack lint and the
+    pack generator (a personal-data notice, factory TD-2035)."""
+    return any(_enforces(a, write) for a in _gating_approvals(steps, str(write.get("id"))))
+
+
+def _assert_no_hidden_governed_calls(definition: dict) -> None:
+    """A governed call nested in an approval's ``on_approve`` / ``on_reject`` branch is
+    invisible to the level resolver and the credential gate, and ``on_reject`` runs AFTER
+    a human said no — refused; a side effect is a step of its own."""
+    for step in definition.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        for branch in ("on_approve", "on_reject"):
+            act = step.get(branch)
+            if isinstance(act, dict) and act.get("activity") in _GOVERNED_ACTIVITIES:
+                raise McpGateError(
+                    ERR_APPROVAL_REQUIRED,
+                    f"step {step.get('id')!r}: {branch} dispatches {act.get('activity')!r}"
+                    " — a governed call must be its own step behind the approval")
+
+
+def _assert_no_reserved_inputs(definition: dict) -> None:
+    for step in mcp_steps(definition):
+        inputs = step.get("inputs") if isinstance(step.get("inputs"), dict) else {}
+        clash = sorted(set(inputs) & RESERVED_CALL_INPUTS)
+        if clash:
+            raise McpGateError(
+                ERR_BINDING, f"step {step.get('id')!r}: input(s) {clash} are stamped by the "
+                "platform (tenant / identity / level) and may not be authored")
+
+
 def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
                     external_writes: dict[str, str] | None = None) -> None:
     """Resolve every MCP step's level and prove an ENFORCED ``approval`` ancestor gates
-    each L3+ one (a guardless approval was auto-approved by the pre-TD-1216 engine, so it
-    proves nothing for a pre-patch history). ``external_writes`` adds other governed steps
-    with their level (R-15: a notify step with extra recipients). Raises
-    :class:`McpGateError`; a definition with nothing to govern is a no-op."""
+    each L3+ one (:func:`_enforces`: always-true guard or the write's own guard, no
+    policy auto-approve). ``external_writes`` adds other governed steps with their level
+    (R-15: a notify step with extra recipients). Also refuses governed calls hidden in an
+    approval branch and authored platform keys. Raises :class:`McpGateError`; a
+    definition with nothing to govern is a no-op."""
+    _assert_no_hidden_governed_calls(definition)
     if not mcp_steps(definition) and not external_writes:
         return
+    _assert_no_reserved_inputs(definition)
     levels = {**mcp_step_levels(definition, tool_lookup=tool_lookup),
               **(external_writes or {})}
     try:
@@ -195,14 +262,16 @@ def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
     except ValueError as exc:
         raise McpGateError(ERR_APPROVAL_REQUIRED, str(exc)) from exc
     steps = list(definition.get("steps") or [])
+    by_id = {str(s.get("id")): s for s in steps if isinstance(s, dict)}
     for step_id, level in levels.items():
-        if requires_approval(level) and not any(
-                a.get("guard") for a in _gating_approvals(steps, step_id)):
+        write = by_id.get(step_id, {})
+        if requires_approval(level) and not enforced_approval_upstream(steps, write):
             raise McpGateError(
                 ERR_APPROVAL_REQUIRED,
-                f"step {step_id!r} calls an {level} tool but every approval upstream of it "
-                f"has no guard — a pre-TD-1216 engine auto-approves a guardless approval, "
-                f"so the write could run un-approved")
+                f"step {step_id!r} calls an {level} tool but no approval upstream of it is "
+                f"enforced — each one has no guard, a condition the write does not share "
+                f"(a false guard auto-approves the barrier) or an amount_expr the policy "
+                f"may auto-approve, so the write could run un-approved")
 
 
 def govern_mcp_writes(definition: dict) -> None:
@@ -242,14 +311,15 @@ def db_tool_lookup(cur, tenant_id: str | None) -> ToolLookup:
         if not state["exists"]:
             return None
         cur.execute(
-            f"SELECT effects, delegation_level FROM {TABLE_SERVER_TOOLS} "
+            f"SELECT effects, delegation_level, annotations FROM {TABLE_SERVER_TOOLS} "
             "WHERE tenant_id = %s AND server_key = %s AND tool_name = %s AND enabled",
             (tenant_id, server, tool))
         row = cur.fetchone()
         if row is None:
             return None
         return {"effects": _cell(row, "effects", 0),
-                "delegation_level": _cell(row, "delegation_level", 1)}
+                "delegation_level": _cell(row, "delegation_level", 1),
+                "destructive": is_destructive(_cell(row, "annotations", 2))}
 
     return lookup
 

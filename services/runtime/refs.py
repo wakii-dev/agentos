@@ -16,6 +16,23 @@ from __future__ import annotations
 
 from typing import Any
 
+#: ``workflow.patched`` id of the list-index segment in :func:`walk_path` (S1c-fix D-1).
+#: Before it, ``${a.items.0.x}`` on a LIST resolved to ``None`` (``getattr(list, "0")``);
+#: a guard on such a path was False and the step SKIPPED. A Temporal run recorded before
+#: the change must replay that verdict: the body asks the patch ONCE per run and, for an
+#: un-patched run only, marks the blackboard with :data:`NO_LIST_INDEX_KEY`.
+LIST_INDEX_PATCH = "ref-list-index-v1"
+
+#: Private blackboard key (``vars_``) of a pre-:data:`LIST_INDEX_PATCH` run. Carried in
+#: the data both resolvers already receive — the guard is passed through the Temporal
+#: sandbox and the body is not, so module state would not be shared between them.
+NO_LIST_INDEX_KEY = "_ref_no_list_index"
+
+
+def lists_indexable(vars_: Any) -> bool:
+    """``False`` only on a pre-patch Temporal run (:data:`NO_LIST_INDEX_KEY` set)."""
+    return not (isinstance(vars_, dict) and vars_.get(NO_LIST_INDEX_KEY) is True)
+
 
 class UnresolvedReferenceError(Exception):
     """MR-M / P3-3: a REQUIRED full-match ``${ref}`` resolved to ``None``.
@@ -37,6 +54,91 @@ class UnresolvedReferenceError(Exception):
             f"value that is missing/None. Make it optional (${{{ref}?}}) or supply a "
             f"fallback (${{{ref} || 'default'}}) if absence is acceptable."
         )
+
+
+#: ``perf.table_transport.FRAME_ENVELOPE_KIND`` (literal here: ``refs`` stays import-free —
+#: it runs inside the Temporal sandbox; ``test_s1e_conclusions`` pins the two equal).
+FRAME_ENVELOPE_KIND = "agentos.frame_envelope/v1"
+
+
+def walk_path(cur: Any, parts: list[str], *, index_lists: bool = True) -> Any:
+    """Follow a dotted path's segments from ``cur`` — the ONE path walk of every
+    ``${ref}`` / guard resolver (Temporal body, dev executor, shared guard).
+
+    A segment is a dict key, then an attribute; on a LIST (or tuple) an all-digit
+    segment is a 0-based index (``${a.issues.0.key}``, factory S1c-data). A frame-like
+    value (``iloc`` + ``columns``, the in-process engine keeps tables as DataFrames
+    where the Temporal engine has ``list[dict]``) indexes to that row as a dict, so
+    both engines resolve the same path to the same value. A missing key, an index out
+    of range or a ``None`` on the way resolves to ``None``; a frame ENVELOPE indexes its
+    ``records`` like the list form — the callers' fail-loud
+    rules (``UnresolvedReferenceError``) apply unchanged. ``index_lists=False`` (a
+    pre-:data:`LIST_INDEX_PATCH` run) keeps the legacy walk: a digit on a list is ``None``.
+
+    A ``*`` segment on a list / table (S2c, column → list) PROJECTS the rest of the path
+    over every row: ``${s01.rows.*.employee_id}`` is the list of that column's values —
+    the distinct NON-EMPTY values in first-seen order (a key set for a filter argument:
+    an empty cell is not a key; a row repeating a key adds nothing). Nothing to project
+    (no rows, every value empty) is ``None``, so a required reference fails loud. Same
+    patch gate as the index segment (a pre-patch run resolves ``*`` to ``None``)."""
+    for n, p in enumerate(parts):
+        if p == PROJECT_SEGMENT and index_lists:
+            return _project(cur, parts[n + 1:])
+        if isinstance(cur, dict) and p.isdigit() and index_lists \
+                and cur.get("__kind__") == FRAME_ENVELOPE_KIND:
+            # A table that crossed the activity boundary as a frame ENVELOPE (it carries
+            # column lineage, perf.table_transport.frame_to_inline) indexes its records
+            # exactly like the plain list form — else ``${s.rows.0.col}`` silently
+            # resolved to None (and a ``|| default`` fallback won) (S1e).
+            records = cur.get("records") or []
+            i = int(p)
+            cur = records[i] if i < len(records) else None
+        elif isinstance(cur, dict):
+            cur = cur.get(p)
+        elif isinstance(cur, (list, tuple)) and p.isdigit() and index_lists:
+            i = int(p)
+            cur = cur[i] if i < len(cur) else None
+        elif p.isdigit() and hasattr(cur, "iloc") and hasattr(cur, "columns") \
+                and index_lists:
+            i = int(p)
+            cur = cur.iloc[i].to_dict() if i < len(cur) else None
+        else:
+            cur = getattr(cur, p, None)
+        if cur is None:
+            return None
+    return cur
+
+
+#: The projection segment of :func:`walk_path` (``${a.rows.*.col}``).
+PROJECT_SEGMENT = "*"
+
+
+def _rows_of(cur: Any) -> list | None:
+    """The rows of a list / frame envelope / frame-like value, else ``None``."""
+    if isinstance(cur, dict) and cur.get("__kind__") == FRAME_ENVELOPE_KIND:
+        return list(cur.get("records") or [])
+    if isinstance(cur, (list, tuple)):
+        return list(cur)
+    if hasattr(cur, "iloc") and hasattr(cur, "columns") and hasattr(cur, "to_dict"):
+        return cur.to_dict(orient="records")
+    return None
+
+
+def _empty(value: Any) -> bool:
+    return value is None or (isinstance(value, float) and value != value) or (
+        isinstance(value, str) and not value.strip())
+
+
+def _project(cur: Any, rest: list[str]) -> list | None:
+    rows = _rows_of(cur)
+    if rows is None:
+        return None
+    out: list = []
+    for row in rows:
+        value = walk_path(row, rest) if rest else row
+        if not _empty(value) and value not in out:
+            out.append(value)
+    return out or None
 
 
 def maybe_literal(token: str) -> tuple[bool, Any]:

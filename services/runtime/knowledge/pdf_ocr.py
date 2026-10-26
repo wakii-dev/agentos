@@ -374,7 +374,7 @@ def sanitize_ocr_markdown(text: str) -> tuple[str, int]:
 def ocr_pdf_to_markdown(
     content: bytes, *, filename: str, tenant_id: str, page_count: int | None = None,
     pages: tuple[int, ...] | None = None, keep_text: dict[int, str] | None = None,
-    service: Any = None,
+    service: Any = None, page_key: Any = None,
 ) -> OcrResult:
     """OCR the pages of a PDF that have no usable text layer into one Markdown document.
 
@@ -390,6 +390,8 @@ def ocr_pdf_to_markdown(
     ``None`` — is re-checked against the cap once the document is open. ``service``
     injects the gateway (tests pass a double); the default is the real
     :class:`~services.runtime.ai.llm_service.LLMService` — no other client exists.
+    ``page_key(digest, page_no) -> key`` places the page images outside the KB prefix
+    (a workflow attachment: ``workflow_ocr.page_key``, factory S2b); default = KB.
     """
     from ..kb_settings_store import effective  # DB override → env seed (R-23)
 
@@ -432,7 +434,9 @@ def ocr_pdf_to_markdown(
                     blocks.append(kept)
                 continue
             image = _render_page_jpeg(doc, page_no - 1, dpi=dpi, quality=quality)
-            url = _store_page_image(page_object_key(tenant_id, digest, page_no), image)
+            key = (page_key(digest, page_no) if page_key is not None
+                   else page_object_key(tenant_id, digest, page_no))
+            url = _store_page_image(key, image)
             text, page_tokens = _ocr_page(service, url, page_no=page_no, total=total,
                                           tenant_id=tenant_id, image_bytes=len(image))
             tokens += page_tokens

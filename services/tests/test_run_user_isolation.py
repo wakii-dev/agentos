@@ -52,3 +52,34 @@ class TestRunOwnerAccess:
         legacy = {"initiator": "alice", "inputs_json": {}}
         assert _run_owner_access(legacy, _p("alice", "fptshop")) is True
         assert _run_owner_access(legacy, _p("bob", "fptshop")) is False
+
+
+def test_factory_trigger_runs_belong_to_the_workflow_owner():
+    """E2E-1 (kind): a ticket poll / handoff starts the run for the workflow owner, so
+    the owner — not a person called 'ticket_poll' — owns it (detail, list, notify)."""
+    from services.runtime.activities import handoff
+    from services.runtime.run_owner import is_person_initiator, run_owner
+    from services.runtime.triggers import ticket_poll
+
+    for initiator in (ticket_poll.INITIATOR, handoff.INITIATOR):
+        run = {"initiator": initiator, "workflow_id": "wf_x"}
+        assert not is_person_initiator(run)
+        assert run_owner(run, {"owner_sub": "finance.lead"}) == "finance.lead"
+
+
+def test_the_holder_of_an_approval_role_of_the_run_may_open_it(pg_store, monkeypatch):
+    """E2E-4 (kind): wf_hr_07's QHLĐ step is decided by ``hr.lead`` — not an ``*.approver``
+    role — and the decide route answered 403 "run belongs to another user"."""
+    from services.api import routes_runs_views as views
+
+    monkeypatch.setattr(views, "_get_store", lambda: pg_store)
+    with pg_store._conn() as conn:
+        pg_store._exec(conn, "INSERT INTO workflows (id, tenant_id, name, status) "
+                             "VALUES ('wf_hr_x', 'fptshop', 'x', 'published')")
+    run_id = pg_store.create_run("wf_hr_x", "1", {"chain": "fptshop"}, "default",
+                                 initiator="hr.operator")
+    pg_store.create_approval(run_id, "s05_approval", "hr.lead", {})
+    run = {**pg_store.get_run(run_id), "initiator": "hr.operator"}
+    assert views._run_owner_access(run, _p("lan", "fptshop", roles=["hr.lead"])) is True
+    assert views._run_owner_access(run, _p("minh", "fptshop", roles=["hr.operator"])) is False
+    assert views._run_owner_access(run, _p("lan", "long_chau", roles=["hr.lead"])) is False

@@ -16,8 +16,12 @@ from __future__ import annotations
 
 from typing import Any
 
-#: Initiators that are not a person: the run then belongs to the workflow owner.
-NON_PERSON_INITIATORS = frozenset({"", "scheduler", "system", "trial"})
+#: Initiators that are not a person: the run then belongs to the workflow owner. The
+#: factory triggers (``triggers.ticket_poll.INITIATOR``, ``activities.handoff.INITIATOR``)
+#: start runs for the owner too — without them the owner could not open the run a
+#: ticket poll created for them (found on the kind E2E, digital-worker-factory E2E-1).
+NON_PERSON_INITIATORS = frozenset({"", "scheduler", "system", "trial", "ticket_poll",
+                                   "handoff"})
 
 
 def is_person_initiator(run: dict[str, Any]) -> bool:

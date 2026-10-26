@@ -698,6 +698,80 @@ export type TeachSkillLoopWiringCheckCode =
  */
 export type TeachSkillLoopExamVerdict = "pass" | "fail" | "key_error";
 /**
+ * A seed pack: DATA that installs one digital worker (and its workflows) or a set of shared skill-library definitions through the ONE loader services/runtime/workforce_seed/loader.py::seed_worker_pack (spec digital-worker-factory R-2, R-19). One format, three closed shapes told apart by the `schema` key: v1 (no `schema`, or `schema: 1`) is the original single-`workflow` pack and stays valid unchanged; v2 worker (`schema: 2` + `worker` + `workflows[]`) whose skill steps only REFERENCE library definitions (`skill_ref` + `params`); v2 library (`schema: 2` + `skills[]`, no worker) that publishes the shared definitions. A pack never carries a secret: an MCP skill only declares `credential: required`, and the owner binds a credential to each skill usage after seeding (token_strategy `skill_owner_secret`, mcp-enabler R-6/R-7).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPack".
+ */
+export type WorkerPack = WorkerPackV1 | WorkerPackV2 | WorkerPackLibrary;
+/**
+ * Pack identifier: ASCII lowercase kebab-case, English (rules §13.1). Matches the file name without .json.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackSlug".
+ */
+export type WorkerPackSlug = string;
+/**
+ * major.minor.patch — the same grammar as services/runtime/skills/versioning.py::parse_semver.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackSemver".
+ */
+export type WorkerPackSemver = string;
+/**
+ * Free-text notes for the person reading the pack. Ignored by the loader.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackComment".
+ */
+export type WorkerPackComment = string[];
+/**
+ * Machine identifier (worker, workflow, skill, step): ASCII lowercase snake_case, English (rules §13.1).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackId".
+ */
+export type WorkerPackId = string;
+/**
+ * How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackTokenStrategy".
+ */
+export type WorkerPackTokenStrategy = "user" | "client_credentials" | "skill_owner_secret";
+/**
+ * Mirror of services/runtime/tools/mcp_schema_ddl.py::DELEGATION_LEVELS.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackDelegationLevel".
+ */
+export type WorkerPackDelegationLevel = "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
+/**
+ * Where the pack is installed (R-14). `tenant` (default) = the pack's `tenant_id`; `ho_shared` = one instance per listed tenant, each with its own data, bindings and intent examples.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackDeployment".
+ */
+export type WorkerPackDeployment = WorkerPackDeploymentTenant | WorkerPackDeploymentHoShared;
+/**
+ * One credential header name, e.g. X-Jira-Token. A name, never a value.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackCredentialHeader".
+ */
+export type WorkerPackCredentialHeader = string;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackTrigger".
+ */
+export type WorkerPackTrigger =
+  WorkerPackTriggerChat | WorkerPackTriggerSchedule | WorkerPackTriggerHandoff | WorkerPackTriggerTicket;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackStep".
+ */
+export type WorkerPackStep = WorkerPackSkillUsageStep | WorkerPackOtherStep;
+/**
  * The closed set of frame types. A new kind of work does NOT get a new frame type — the personal notebook, for instance, rides on file_read / file_write jobs with a purpose marker in the payload.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -823,6 +897,7 @@ export interface AgentosContracts {
   rule_ir?: RuleIr;
   skill_spec?: SkillSpec;
   teach_skill_loop?: TeachSkillLoop;
+  worker_pack?: WorkerPack;
 }
 /**
  * One server-sent event as it reaches the browser through the BFF. The BFF relays what the core emitted UNCHANGED — same event name, same payload, same timestamp, same trace id — and only re-establishes the stream when it drops, resuming from the last event id. It must not re-wrap, rename, summarise or soften a frame: the browser and the core agree on this one shape, and the BFF is a pipe between them, which is what keeps a failure looking the same to the user as it does in the logs. `event` must equal the SSE `event:` line, because a client filtering on that line would otherwise silently miss payloads it was told it would get. This schema is the single owner of that envelope; the transport rules around it (an `id:` line the client echoes as Last-Event-ID, and a heartbeat sent as an SSE COMMENT rather than a data frame, so it never reaches onmessage and never invalidates a cache) live in the SSE convention and are deliberately not modelled as frames here. The BFF's own HTTP surface — login, callback, logout, session, the CSRF header — is an HTTP contract, not a frame, and is described by the BFF service's own OpenAPI document when that service is built.
@@ -2535,6 +2610,498 @@ export interface TeachSkillLoopPendingUnlock {
    * The correction turn to apply after the unlock.
    */
   turn: number;
+}
+/**
+ * Original pack: one worker, one workflow with embedded skill specs. Unchanged; still loads.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackV1".
+ */
+export interface WorkerPackV1 {
+  pack_id: WorkerPackSlug;
+  pack_version: WorkerPackSemver;
+  schema?: 1;
+  tenant_id?: string;
+  _comment?: WorkerPackComment;
+  worker: WorkerPackWorker;
+  mcp_servers?: WorkerPackMcpServer[];
+  manager_overrides?: WorkerPackManagerOverride[];
+  workflow: WorkerPackLegacyWorkflow;
+  intent_labels?: string[];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackWorker".
+ */
+export interface WorkerPackWorker {
+  worker_id: WorkerPackId;
+  display_name?: string;
+  description?: string;
+  owner_role?: string;
+  /**
+   * Keycloak `sub` of the worker owner (R-18). Only this owner (or a tenant admin) binds credentials to the worker's skill usages.
+   */
+  owner_sub?: string;
+  visibility?: string;
+  workplace?: string;
+  delegation_level?: number;
+  status?: string;
+  risk_level?: string;
+  version?: WorkerPackSemver;
+}
+/**
+ * An MCP server the pack uses. Closed on purpose: there is no field that can hold a token, key or password. A v2 pack may declare only `server_key` + `allow_tools` and take the tool schemas from the mcp-enabler contract fixture.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackMcpServer".
+ */
+export interface WorkerPackMcpServer {
+  server_key: WorkerPackSlug;
+  display_name?: string;
+  base_url?: string;
+  token_strategy?: WorkerPackTokenStrategy;
+  delegation_level?: WorkerPackDelegationLevel;
+  timeout_s?: number;
+  /**
+   * Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
+   */
+  transport?: "aegis";
+  allow_tools?: string[];
+  tools?: WorkerPackMcpTool[];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackMcpTool".
+ */
+export interface WorkerPackMcpTool {
+  name: string;
+  description?: string;
+  effects?: "read" | "write";
+  delegation_level?: WorkerPackDelegationLevel;
+  idempotency?: "run_step" | "none";
+  input_schema?: {};
+  output_schema?: {};
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackManagerOverride".
+ */
+export interface WorkerPackManagerOverride {
+  user_username: string;
+  manager_username: string;
+  manager_email?: string;
+  manager_display_name?: string;
+}
+/**
+ * The v1 single workflow. Steps embed `config.skill_spec`; the definition is validated by the loader (spec_workflow shape), not re-described here.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackLegacyWorkflow".
+ */
+export interface WorkerPackLegacyWorkflow {
+  id: WorkerPackId;
+  name?: string;
+  description?: string;
+  domain?: string;
+  version?: WorkerPackSemver;
+  visibility?: string;
+  status?: string;
+  owner_role?: string;
+  definition: {
+    /**
+     * @minItems 1
+     */
+    steps: [{}, ...{}[]];
+    [k: string]: unknown;
+  };
+}
+/**
+ * One worker, many workflows; every skill step references the library.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackV2".
+ */
+export interface WorkerPackV2 {
+  pack_id: WorkerPackSlug;
+  pack_version: WorkerPackSemver;
+  schema: 2;
+  tenant_id?: string;
+  deployment?: WorkerPackDeployment;
+  /**
+   * R-22: who asked for the worker.
+   */
+  requested_by?: string;
+  /**
+   * R-22: who built the pack.
+   */
+  built_by?: string;
+  _comment?: WorkerPackComment;
+  worker: WorkerPackWorker;
+  mcp_servers?: WorkerPackV2McpServer[];
+  manager_overrides?: WorkerPackManagerOverride[];
+  /**
+   * @minItems 1
+   */
+  workflows: [WorkerPackWorkflow, ...WorkerPackWorkflow[]];
+  tables?: WorkerPackTable[];
+  intent_labels?: string[];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackDeploymentTenant".
+ */
+export interface WorkerPackDeploymentTenant {
+  kind: "tenant";
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackDeploymentHoShared".
+ */
+export interface WorkerPackDeploymentHoShared {
+  kind: "ho_shared";
+  /**
+   * @minItems 1
+   */
+  tenants: [string, ...string[]];
+  /**
+   * Per-tenant install-time parameters (R-14 trigger tenancy): `{tenant: {name: value}}`. A trigger query or step param references one as `${tenant.<name>}`; each instance binds its own tenant's value at install (pack_v2.instance_view). A ticket trigger of an ho_shared pack MUST reference one, and the bound queries must differ per tenant (loader + lint refuse otherwise).
+   */
+  tenant_params?: {
+    [k: string]: {
+      [k: string]: string;
+    };
+  };
+  /**
+   * Per-workflow tenant scope (R-14, factory S1d G-c): `{workflow id: [tenant, …]}` — a workflow listed here installs ONLY into those tenants (a subset of `tenants`); an unlisted workflow installs into every tenant. Generated from the template's tenant of each use case (scripts/pack_from_template.py); pack_v2.instance_view leaves an out-of-scope workflow out of that tenant's instance.
+   */
+  workflow_tenants?: {
+    /**
+     * @minItems 1
+     */
+    [k: string]: [string, ...string[]];
+  };
+}
+/**
+ * An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackV2McpServer".
+ */
+export interface WorkerPackV2McpServer {
+  server_key: WorkerPackSlug;
+  display_name?: string;
+  token_strategy?: WorkerPackTokenStrategy;
+  delegation_level?: WorkerPackDelegationLevel;
+  timeout_s?: number;
+  allow_tools?: string[];
+  tools?: WorkerPackMcpTool[];
+  /**
+   * Header names that receive the owner's secret. Mirrors services/runtime/tools/mcp_credentials_resolve.py::credential_header_rules (pattern + max); the reserved-name check stays in check_credential_headers, which the seed writer calls.
+   *
+   * @minItems 1
+   * @maxItems 4
+   */
+  credential_headers?:
+    | [WorkerPackCredentialHeader]
+    | [WorkerPackCredentialHeader, WorkerPackCredentialHeader]
+    | [WorkerPackCredentialHeader, WorkerPackCredentialHeader, WorkerPackCredentialHeader]
+    | [WorkerPackCredentialHeader, WorkerPackCredentialHeader, WorkerPackCredentialHeader, WorkerPackCredentialHeader];
+}
+/**
+ * One workflow of a v2 worker pack. Seeded idempotently by its definition hash, all workflows of the pack in one transaction.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackWorkflow".
+ */
+export interface WorkerPackWorkflow {
+  id: WorkerPackId;
+  name: string;
+  description?: string;
+  domain?: string;
+  version: WorkerPackSemver;
+  visibility?: string;
+  /**
+   * Requested status. Seed lands on `tested` while any MCP skill usage lacks a credential binding; `published` only via the publish gate (R-13).
+   */
+  status?: "tested" | "published";
+  owner_role?: string;
+  /**
+   * Trace back to the template row.
+   */
+  source_ref?: string;
+  /**
+   * Processing purpose (R-15, Decree 13/2023).
+   */
+  data_purpose: string;
+  /**
+   * Data classes the workflow touches (R-15). Empty array = none.
+   */
+  data_classes: string[];
+  intent?: WorkerPackIntent;
+  triggers?: WorkerPackTrigger[];
+  /**
+   * Repo-relative path of the workflow's golden cases (R-8).
+   */
+  golden?: string;
+  definition: WorkerPackDefinition;
+}
+/**
+ * Author-written routing examples (R-7), seeded via intent.events.upsert_example(origin='seed', source_ref='pack:<pack_id>').
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackIntent".
+ */
+export interface WorkerPackIntent {
+  /**
+   * @minItems 8
+   */
+  examples: [string, string, string, string, string, string, string, string, ...string[]];
+  /**
+   * @minItems 3
+   */
+  negative_examples: [string, string, string, ...string[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackTriggerChat".
+ */
+export interface WorkerPackTriggerChat {
+  kind: "chat";
+}
+/**
+ * Installed through temporal_schedule.build_scheduled_run_schedule. A ticket poll is a schedule on the poll workflow, which hands each new ticket off to its target.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackTriggerSchedule".
+ */
+export interface WorkerPackTriggerSchedule {
+  kind: "schedule";
+  /**
+   * 5-field cron, evaluated in `time_zone` (default: the tenant's).
+   */
+  cron: string;
+  /**
+   * IANA zone, e.g. Asia/Ho_Chi_Minh.
+   */
+  time_zone?: string;
+  /**
+   * Default run inputs for each firing.
+   */
+  inputs?: {};
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackTriggerHandoff".
+ */
+export interface WorkerPackTriggerHandoff {
+  kind: "handoff";
+  from: WorkerPackId;
+}
+/**
+ * Run once per new or updated ticket (R-6c, T-5 ticket_poll). The poller calls `server`.`tool` with `query` and updated_since = watermark every `interval_s`; dedup on (tenant, source, issue_key, updated). The watermark/cursor lives in the trigger_cursor table, never in the pack. Closed: no credential field — the poll call uses the skill usage's owner binding.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackTriggerTicket".
+ */
+export interface WorkerPackTriggerTicket {
+  kind: "ticket";
+  server: WorkerPackSlug;
+  /**
+   * Search tool, e.g. jira_search / search_tickets.
+   */
+  tool: string;
+  /**
+   * JQL or the server's filter expression.
+   */
+  query: string;
+  /**
+   * Poll interval, 2–5 minutes (Design §Trigger). Default chosen by the poller.
+   */
+  interval_s?: number;
+}
+/**
+ * Workflow definition in the spec_workflow shape. Only `steps` is pinned here; inputs, next_steps, tenant_timezone… stay owned by the definition compiler.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackDefinition".
+ */
+export interface WorkerPackDefinition {
+  /**
+   * @minItems 1
+   */
+  steps: [WorkerPackStep, ...WorkerPackStep[]];
+  [k: string]: unknown;
+}
+/**
+ * One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackSkillUsageStep".
+ */
+export interface WorkerPackSkillUsageStep {
+  id: WorkerPackId;
+  type: "ai_generated";
+  title?: string;
+  depends_on?: WorkerPackId[];
+  skill_ref: WorkerPackSkillRef;
+  /**
+   * Usage-specific values for the definition's declared parameters (JQL template, field, key, threshold). Values may use ${…} bindings.
+   */
+  params?: {};
+  guard?: string;
+  degrade_when_skipped?: WorkerPackDegrade;
+  /**
+   * Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).
+   */
+  inputs?: {};
+  for_each?: WorkerPackForEach;
+  /**
+   * Trace back to the template row.
+   */
+  source_ref?: string;
+}
+/**
+ * A pin on a published library definition: skill_id@version. Resolved by the loader against skill_versions; missing or deprecated ⇒ PackValidationError.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackSkillRef".
+ */
+export interface WorkerPackSkillRef {
+  skill_id: WorkerPackId;
+  version: WorkerPackSemver;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackDegrade".
+ */
+export interface WorkerPackDegrade {
+  reason: string;
+}
+/**
+ * Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackForEach".
+ */
+export interface WorkerPackForEach {
+  /**
+   * One `${ref}` that resolves to a list (e.g. `${s01_search.issues}`).
+   */
+  over: string;
+  /**
+   * Name the current item is bound to (`${item.key}`).
+   */
+  as?: string;
+  max_items?: number;
+  /**
+   * `fail`: run every item, then fail the step when any failed; `continue`: keep a partial result.
+   */
+  on_item_error?: "fail" | "continue";
+}
+/**
+ * Any non-skill step of the closed executable vocabulary (services/runtime/specs/step_vocab.py::EXECUTABLE_STEP_TYPES minus ai_generated): approval, governance_gate, noop, activity. The remaining members follow spec_workflow.build_workflow_definition and are validated by the loader.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackOtherStep".
+ */
+export interface WorkerPackOtherStep {
+  id: WorkerPackId;
+  type: "approval" | "governance_gate" | "noop" | "activity";
+  depends_on?: WorkerPackId[];
+  [k: string]: unknown;
+}
+/**
+ * A small named, versioned reference table (masterdata: role/group names, codes — never a person; S1c-data, workforce_seed/pack_tables.py). Installed per tenant into `pack_tables`, bound by `${table.<name>}`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackTable".
+ */
+export interface WorkerPackTable {
+  name: string;
+  version: WorkerPackSemver;
+  description?: string;
+  /**
+   * @minItems 1
+   * @maxItems 30
+   */
+  columns: [
+    {
+      name: string;
+      /**
+       * array = a list of short texts (e.g. Jira labels)
+       */
+      type: "string" | "number" | "integer" | "boolean" | "array";
+    },
+    ...{
+      name: string;
+      /**
+       * array = a list of short texts (e.g. Jira labels)
+       */
+      type: "string" | "number" | "integer" | "boolean" | "array";
+    }[]
+  ];
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  rows: [{}, ...{}[]];
+}
+/**
+ * Library pack (packs/library-<system>.json): shared skill definitions only, no worker.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackLibrary".
+ */
+export interface WorkerPackLibrary {
+  pack_id: WorkerPackSlug;
+  pack_version: WorkerPackSemver;
+  schema: 2;
+  tenant_id?: string;
+  deployment?: WorkerPackDeployment;
+  requested_by?: string;
+  built_by?: string;
+  _comment?: WorkerPackComment;
+  mcp_servers?: WorkerPackV2McpServer[];
+  /**
+   * @minItems 1
+   */
+  skills: [WorkerPackSkillDefinition, ...WorkerPackSkillDefinition[]];
+}
+/**
+ * One shared library definition (R-19 layer 1), stored as skill_versions.spec_json. Same skill_id@version ⇒ same definition_hash in every tenant. Carries `credential: required` but never a credential.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackSkillDefinition".
+ */
+export interface WorkerPackSkillDefinition {
+  skill_id: WorkerPackId;
+  version: WorkerPackSemver;
+  status?: "draft" | "published" | "deprecated";
+  /**
+   * Library team that maintains the definition.
+   */
+  owner?: string;
+  mcp_server?: WorkerPackSlug;
+  tools?: string[];
+  /**
+   * `required` ⇒ every usage needs an owner credential binding before publish/run.
+   */
+  credential?: "required" | "none";
+  delegation_level?: WorkerPackDelegationLevel;
+  parameters?: WorkerPackSkillParameter[];
+  spec: SkillSpec;
+}
+/**
+ * A parameter a usage may set through `params`. Anything not declared here cannot be overridden (the op-chain is fixed by the definition).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackSkillParameter".
+ */
+export interface WorkerPackSkillParameter {
+  name: WorkerPackId;
+  description?: string;
+  required?: boolean;
+  default?: unknown;
 }
 /**
  * What the person is asked to confirm: which workflow and step, which site, and every field with the value the machine filled in. The same object is stored with the confirmation (`edge_write_confirmations.summary`) for audit, for manual and standing approvals alike.

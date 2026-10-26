@@ -22,6 +22,7 @@ import pytest
 
 from services.runtime.intent import grounding, router
 from services.runtime.intent import decision as t1
+from services.runtime.intent import stage_b
 from services.runtime.intent import gateway as intent_gateway
 from services.runtime.intent.config import IntentSettings
 from services.runtime.intent.schema_ddl import apply_to
@@ -214,21 +215,26 @@ def _turn(conn, text, monkeypatch, *, choose):
 
     monkeypatch.setattr(t1, "choose_label", _choose)
     monkeypatch.setattr(t1, "wants_action", lambda **kw: 1.0)
+    monkeypatch.setattr(stage_b, "tier_enabled", lambda: True)  # a deployed tier (R-0)
+    # … switched on for the tenant (intent.decision_enabled, T-21; default off)
+    from services.runtime.intent import config as intent_config_
+    monkeypatch.setattr(intent_config_, "DEFAULT_DECISION_ENABLED", True)
     return intent_gateway.gateway_turn(conn, principal=FakePrincipal(),
                                        surface="kb_chat", text=text, tenant_id=TENANT)
 
 
 def test_the_decision_tier_picking_one_of_two_near_duplicates_becomes_a_clarify(
         intent_db, monkeypatch):
-    """RED when ``gateway._confusable`` is removed: T1 picked the copy with p≈0.99
-    (intent golden over the ingress, 2026-10-20, cr-033 → the lane's leftover)."""
+    """T1 picked the copy with p≈0.99 (intent golden over the ingress, 2026-10-20,
+    cr-033). Since R-fix (OQ-Rfix-1) the tier's pick is held by the effectful-margin
+    rule itself — two runs within the margin are asked — before ``gateway._confusable``
+    (which the T0 test below still pins). RED when Stage B's re-check is removed."""
     text = "chạy quy trình đối soát sao kê"
     _example(intent_db, f"workflow:{WF_A}", text)
     _example(intent_db, f"workflow:{WF_B}", text)
     outcome = _turn(intent_db, text, monkeypatch, choose=f"workflow:{WF_B}")
-    assert outcome.outcome == "clarify" and outcome.reason == "near_duplicate"
-    assert {o["label"] for o in outcome.options} == {f"workflow:{WF_A}",
-                                                      f"workflow:{WF_B}"}
+    assert outcome.outcome == "clarify" and outcome.reason == "effectful_margin"
+    assert {f"workflow:{WF_A}", f"workflow:{WF_B}"} <= {o["label"] for o in outcome.options}
     assert outcome.plan is None
 
 
@@ -285,8 +291,15 @@ def test_an_effectful_pick_on_a_question_goes_through_the_mood_readout(monkeypat
     asked: list = []
     monkeypatch.setattr(t1, "wants_action",
                         lambda **kw: asked.append(kw) or 0.1)
-    verdict = router.RouterDecision(router.DECISION_T1, label, 0.9, 0.0,
-                                    (_c(label, 0.9), _c("kb:default", 0.89)), "ambiguous")
-    chosen, _src, _payload, clarify = intent_gateway._run_t1(
-        verdict, AllowedLabels(labels=()), "tồn kho cửa hàng xử lý ở khâu nào rồi?", S)
+    from services.runtime.intent import stage_a, stage_a_decide
+
+    short = (stage_a.Scored(label, 0.9, "task", 0.9, 0.9),
+             # the run clears intent.effectful_margin, so the mood readout is what
+             # must catch the question (a near-tie is held earlier: test_intent_router_rfix)
+             stage_a.Scored("kb:default", 0.85, "question", 0.85, 0.85))
+    resolution = stage_a_decide.Resolution(stage_a_decide.DECISION_T1, label, 0.9, 0.0,
+                                           short, "ambiguous", "task")
+    chosen, _src, _payload, clarify, _chips = intent_gateway._run_t1(
+        None, resolution, AllowedLabels(labels=()),
+        "tồn kho cửa hàng xử lý ở khâu nào rồi?", S, tenant_id="t")
     assert asked and chosen == "kb:default" and clarify is None

@@ -1,4 +1,10 @@
-# mcp-mocks — mock Inside + SSC MCP servers for Golden 2 ("Xin nghỉ phép").
+# mcp-mocks — mock MCP servers for every internal company system (spec mcp-enabler T-2).
+#
+#   mcp-mock          ONE Deployment, `--server all`: every tools/mcp_mock/fixtures/*.json
+#                     under /<server_key>/mcp (+ /<server_key>/__stats, /__fixture, /__reset).
+#                     Adding a system = one fixture file + one gateway target, no new pod.
+#   mcp-mock-inside   Golden 2 ("Xin nghỉ phép") keeps its own Inside + SSC Deployments
+#   mcp-mock-ssc      until golden2 moves to the shared mock (spec Design §Mock chung).
 #
 # ⚠️ MOCKS, and in-cluster ONLY. ClusterIP with NO Ingress, reachable only from the
 # api/worker pods — the same containment tools/llm_sim uses. They are deliberately
@@ -10,7 +16,7 @@
 # decision B-b 2026-10-16): the CONTRACT is real (tracked JSON Schemas, idempotency
 # by header, call counters) while the upstream systems are stand-ins.
 #
-# ONE image serves both; `args: --server <key>` picks the fixture. No env config.
+# ONE image serves all three; `args: --server <key|all>` picks the fixture(s). No env config.
 #
 # Apply (after building + loading the image):
 #   docker build -f tools/mcp_mock/Dockerfile -t mcp-mock:dev .
@@ -20,6 +26,13 @@
 # Register them with the platform (writes mcp_servers / mcp_server_tools):
 #   .venv/bin/python scripts/seed_worker_pack.py \
 #     --pack services/runtime/workforce_seed/packs/hr-leave-request.json --tenant fptshop
+#
+# Shared-mock controls (per server, state is never shared between servers):
+#   curl -s http://mcp-mock:8000/__stats                       # every server
+#   curl -s -X POST http://mcp-mock:8000/rsa-ecom/__reset
+#   curl -s -X POST http://mcp-mock:8000/rsa-ecom/__fixture \
+#        -H 'Content-Type: application/json' \
+#        -d '{"rsa-ecom.get_voucher_state":"__used__"}'
 #
 # Golden-2 controls:
 #   curl -s http://mcp-mock-inside:8000/__stats
@@ -151,16 +164,80 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  name: mcp-mock
+  namespace: agentos
+  labels: { app: mcp-mock, server: all, role: mock-only }
+spec:
+  # ONE replica: counters / fixture modes / idempotency map / write ledger are
+  # per-process in-memory state, one MockState per server (see mcp-mock-inside).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: all }
+  template:
+    metadata:
+      labels: { app: mcp-mock, server: all, role: mock-only }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "all", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            # One SDK app per fixture in one process: more headroom than a single mock.
+            requests: { cpu: "50m", memory: "128Mi" }
+            limits: { cpu: "1", memory: "512Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock
+  namespace: agentos
+  labels: { app: mcp-mock, server: all, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: all }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
   name: mcp-mock-lc-inside-service
   namespace: agentos
   labels: { app: mcp-mock, server: lc-inside-service, role: mock-only }
 spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the hr-leave-request pack's base_url points at (mcp-aegis-inside).
   replicas: 1
   selector:
     matchLabels: { app: mcp-mock, server: lc-inside-service }
   template:
     metadata:
-      labels: { app: mcp-mock, server: lc-inside-service, role: mock-only }
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: lc-inside-service, role: mock-only, mcp-transport: aegis }
     spec:
       securityContext:
         runAsNonRoot: true

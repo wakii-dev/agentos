@@ -21,8 +21,9 @@ THE FLOW
   annotation ⇒ WRITE (fail-safe — OpenAPI-generated tools carry none, S0 §1).
   Annotations are untrusted (MCP spec), so an admin can override either way, with a
   reason, and a refresh never clobbers that override.
-* Levels: read ⇒ L0 (OQ-6, B 2026-10-21); write ⇒ L3 (the action floor of
-  ``mcp_policy``). An admin may override the level (a write never below L3).
+* Levels: THE level function ``mcp_catalog_levels.derived_level`` (shared with
+  ``mcp_policy``/``mcp_gate``) over the server's declaration (``Tool._meta`` or the
+  seeded row); a destructive write ≥ L3, undeclared write = L3; admin can only raise.
 
 FAIL-LOUD / DEGRADE-TO-RESOLVABLE
 =================================
@@ -41,6 +42,16 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .mcp_catalog_levels import (  # noqa: F401 - re-exported (public names of this module)
+    _LEVEL_ORDER,
+    DELEGATION_META_KEY,
+    READ_LEVEL,
+    WRITE_LEVEL,
+    declared_level,
+    derived_level,
+    is_destructive,
+    label_from_annotations,
+)
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS, TABLE_SERVERS
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_catalog_sync")
@@ -50,9 +61,6 @@ CATALOG_PREFIX = "mcp:"
 _SERVER_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 _TOOL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
-READ_LEVEL = "L0"    # OQ-6
-WRITE_LEVEL = "L3"   # mcp_policy.ACTION_FLOOR_LEVEL
-_LEVEL_ORDER = ("L0", "L1", "L2", "L3", "L4", "L5")
 
 #: How often each process re-reads the source into its registry. An admin write
 #: also busts it locally; other replicas converge within this bound.
@@ -70,21 +78,6 @@ class CatalogError(ValueError):
 
 def catalog_name(server_key: str, tool_name: str) -> str:
     return f"{CATALOG_PREFIX}{server_key}.{tool_name}"
-
-
-def label_from_annotations(annotations: Any) -> tuple[str, str]:
-    """``(effects, label_source)`` from MCP ``ToolAnnotations`` (fail-safe WRITE: no
-    annotation — Higress/aegis, OpenAPI-generated — is ``("write", "default")``)."""
-    if not isinstance(annotations, dict) or "readOnlyHint" not in annotations:
-        return "write", "default"
-    # readOnlyHint AND destructiveHint is a contradiction (the conformance checker
-    # flags it): the destructive side wins — never label a possible delete a read.
-    read = annotations.get("readOnlyHint") is True and annotations.get("destructiveHint") is not True
-    return ("read" if read else "write"), "annotation"
-
-
-def derived_level(effects: str) -> str:
-    return READ_LEVEL if effects == "read" else WRITE_LEVEL
 
 
 def _schema_hash(input_schema: Any, output_schema: Any) -> str:
@@ -142,12 +135,14 @@ def _row_from_tool(tool: dict[str, Any], server: str, tname: str
     output_schema = tool.get("outputSchema") if isinstance(tool.get("outputSchema"), dict) else {}
     annotations = tool.get("annotations") if isinstance(tool.get("annotations"), dict) else None
     effects, label_source = label_from_annotations(annotations)
+    declared, destructive = declared_level(tool), is_destructive(annotations)
     return {
         "server_key": server, "tool_name": tname,
         "description": str(tool.get("description") or "")[:2000],
         "input_schema": input_schema, "output_schema": output_schema,
         "annotations": annotations, "effects": effects, "label_source": label_source,
-        "delegation_level": derived_level(effects),
+        "delegation_level": derived_level(effects, declared=declared, destructive=destructive),
+        "declared_level": declared, "destructive": destructive,
         "idempotency": "none" if effects == "read" else "run_step",
         "schema_hash": _schema_hash(input_schema, output_schema),
     }, None
@@ -164,12 +159,37 @@ def _ensure_server(cur, tenant_id: str, server_key: str, endpoint: str, actor: s
 
 
 def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
-    """Upsert one source row. EFFECTIVE label = the admin override, else the derived one
-    — but a refresh never relabels a known write as a read (annotations are untrusted,
-    review Pass 2): it stays write and returns drift (``True``) for the admin. A seeded
-    row keeps ``source='seed'``; a write always carries ``run_step`` idempotency."""
-    # An upstream that says NOTHING (no annotation — Higress/aegis) never overrides the
-    # label a seed pack declared; nor does an absent outputSchema erase the seeded one.
+    """Upsert one source row. EFFECTIVE label = the admin override when present, else
+    the freshly derived one — EXCEPT that a refresh never relabels a known write tool
+    as a read (annotations are untrusted: an upstream flipping ``readOnlyHint`` must not
+    drop a write below its approval with no admin action, review Pass 2). Such a tool
+    stays write and is returned as drift (``True``) for the admin to decide. An upstream
+    that says NOTHING (no annotation — Higress/aegis) never overrides the label and level
+    a seed pack declared, nor does an absent outputSchema erase the seeded one. A seeded
+    row keeps ``source='seed'`` (a refresh never disables it). A write always carries
+    ``run_step`` idempotency."""
+    cur.execute(f"SELECT effects, source, delegation_level, override_effects, label_source "
+                f"FROM {TABLE_SERVER_TOOLS} WHERE tenant_id = %s AND server_key = %s AND "
+                "tool_name = %s", (tenant_id, row["server_key"], row["tool_name"]))
+    old = cur.fetchone()
+    old = dict(old) if isinstance(old, dict) else (
+        dict(zip(("effects", "source", "delegation_level", "override_effects",
+                  "label_source"), old)) if old else {})
+    keep_seed = old.get("label_source") == "seed" and row["label_source"] == "default"
+    if keep_seed:
+        eff = old.get("override_effects") or old["effects"]
+        level = old["delegation_level"]
+    else:
+        eff = old.get("override_effects") or (
+            "write" if old.get("effects") == "write" and row["effects"] == "read"
+            else row["effects"])
+        # A seeded row carries the CATALOG's declared level; the wire declaration wins. A
+        # write kept despite an upstream "read" has no declaration that applies to it.
+        declared = row["declared_level"] or (
+            old.get("delegation_level") if old.get("source") == "seed" else None)
+        kept_write = eff == "write" and row["effects"] == "read"
+        level = derived_level(eff, declared=None if kept_write else declared,
+                              destructive=row["destructive"])
     seeded = "(t.label_source = 'seed' AND EXCLUDED.label_source = 'default')"
     effective = (f"COALESCE(t.override_effects, CASE WHEN {seeded} THEN t.effects WHEN "
                  "t.effects = 'write' AND EXCLUDED.effects = 'read' THEN 'write' "
@@ -194,9 +214,7 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
             source = CASE WHEN t.source = 'seed' THEN 'seed' ELSE 'gateway' END,
             enabled = TRUE,
             effects = {effective},
-            delegation_level = COALESCE(t.override_delegation_level,
-                CASE WHEN {seeded} THEN t.delegation_level WHEN {effective} = 'read'
-                     THEN %(read_level)s ELSE %(write_level)s END),
+            delegation_level = COALESCE(t.override_delegation_level, %(conflict_level)s),
             idempotency = CASE WHEN {effective} = 'write' THEN 'run_step'
                                WHEN {seeded} THEN t.idempotency ELSE EXCLUDED.idempotency END,
             label_source = CASE WHEN t.override_effects IS NOT NULL
@@ -215,7 +233,7 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
          "level": row["delegation_level"], "idem": row["idempotency"],
          "hash": row["schema_hash"], "label": row["label_source"],
          "ann": json.dumps(row["annotations"]) if row["annotations"] is not None else None,
-         "actor": actor, "read_level": READ_LEVEL, "write_level": WRITE_LEVEL})
+         "actor": actor, "conflict_level": level})
     drift = cur.fetchone()
     return bool(drift and (drift["drift"] if isinstance(drift, dict) else drift[0]))
 
@@ -297,9 +315,12 @@ def _tool_row(cur, tenant_id: str, server_key: str, tool_name: str) -> dict[str,
 def set_tool_override(conn, *, tenant_id: str, server_key: str, tool_name: str,
                       effects: str | None, delegation_level: str | None, reason: str,
                       actor: str, clear: bool = False) -> dict[str, Any]:
-    """Admin override of a tool's read/write label and/or level. A reason is mandatory
-    (audited); ``clear=True`` returns to the upstream label. A write may not go below L3
-    (``mcp_policy``'s floor would ignore it — the recorded level would not be enforced)."""
+    """Admin override of a tool's read/write label and/or delegation level.
+
+    A reason is mandatory (audited). ``clear=True`` drops the override and returns
+    the tool to its upstream label. A level override can only RAISE: never below
+    ``derived_level`` of the label without an override (declaration kept only when the
+    label is unchanged, else the strict default) — an admin never opens a gate."""
     if len((reason or "").strip()) < _MIN_REASON_CHARS:
         raise CatalogError("reason_required", "Cần ghi lý do (≥5 ký tự) khi đổi nhãn công cụ.")
     if not clear and effects is None and delegation_level is None:
@@ -315,10 +336,14 @@ def set_tool_override(conn, *, tenant_id: str, server_key: str, tool_name: str,
         o_effects = None if clear else (effects or row.get("override_effects"))
         o_level = None if clear else (delegation_level or row.get("override_delegation_level"))
         eff = o_effects or upstream
-        level = o_level or derived_level(eff)
-        if eff == "write" and _LEVEL_ORDER.index(level) < _LEVEL_ORDER.index(WRITE_LEVEL):
-            raise CatalogError("write_below_floor",
-                               f"Công cụ ghi không thể đặt dưới {WRITE_LEVEL} (cổng duyệt).")
+        prior = row.get("override_effects") or row.get("override_delegation_level")
+        same = not prior and eff == row["effects"]
+        floor = derived_level(eff, declared=row["delegation_level"] if same else None,
+                              destructive=is_destructive(row.get("annotations")))
+        level = o_level or floor
+        if _LEVEL_ORDER.index(level) < _LEVEL_ORDER.index(floor):
+            raise CatalogError("write_below_floor" if eff == "write" else "level_below_floor",
+                               f"Không thể hạ mức uỷ quyền dưới {floor} (cổng duyệt).")
         label = "admin" if (o_effects or o_level) else (
             "seed" if row.get("source") == "seed" else
             label_from_annotations(row.get("annotations"))[1])
@@ -362,51 +387,6 @@ def set_allow_tools(conn, *, tenant_id: str, server_key: str, tools: list[str] |
     conn.commit()
     invalidate_catalog()
     return {"server_key": server_key, "allow_tools": None if tools is None else sorted(set(tools))}
-
-
-def tool_view(row: dict[str, Any]) -> dict[str, Any]:
-    """The admin API shape of one source row (ISO timestamps, catalog name)."""
-    def iso(v: Any) -> str | None:
-        return v.isoformat() if hasattr(v, "isoformat") else v
-
-    return {
-        "name": catalog_name(row["server_key"], row["tool_name"]),
-        "server_key": row["server_key"], "tool_name": row["tool_name"],
-        "description": row.get("description") or "", "effects": row["effects"],
-        "delegation_level": row["delegation_level"], "enabled": bool(row["enabled"]),
-        "source": row.get("source") or "seed", "label_source": row.get("label_source") or "seed",
-        "upstream_effects": row.get("upstream_effects"),
-        "annotations": row.get("annotations"),
-        "override": None if not (row.get("override_effects") or row.get(
-            "override_delegation_level")) else {
-            "effects": row.get("override_effects"),
-            "delegation_level": row.get("override_delegation_level"),
-            "reason": row.get("override_reason"), "by": row.get("override_by"),
-            "at": iso(row.get("override_at"))},
-        "last_seen_at": iso(row.get("last_seen_at")),
-    }
-
-
-def list_servers(conn, *, tenant_id: str) -> list[dict[str, Any]]:
-    """Servers of a tenant with their tools (admin list view)."""
-    with conn.cursor() as cur:
-        cur.execute(f"SELECT * FROM {TABLE_SERVERS} WHERE tenant_id = %s ORDER BY server_key",
-                    (tenant_id,))
-        servers = cur.fetchall()
-        cur.execute(f"SELECT * FROM {TABLE_SERVER_TOOLS} WHERE tenant_id = %s "
-                    "ORDER BY server_key, tool_name", (tenant_id,))
-        tools = cur.fetchall()
-    by_server: dict[str, list[dict[str, Any]]] = {}
-    for t in tools:
-        by_server.setdefault(t["server_key"], []).append(tool_view(t))
-    return [{
-        "server_key": s["server_key"], "display_name": s.get("display_name") or s["server_key"],
-        "enabled": bool(s["enabled"]), "source": s.get("source") or "seed",
-        "base_url": s["base_url"], "timeout_s": int(s["timeout_s"]),
-        "token_strategy": s["token_strategy"], "allow_tools": s.get("allow_tools"),
-        "transport": s.get("transport"),
-        "tools": by_server.get(s["server_key"], []),
-    } for s in servers]
 
 
 # ── projection into the ONE registry ─────────────────────────────────────────
@@ -489,9 +469,27 @@ def sync_registry(registry: Any, *, force: bool = False) -> None:
     _sync_state.update(at=now, dsn=dsn, registry=id(registry))
 
 
+# The admin API shapes (``tool_view`` / ``list_servers``) live in their own module.
+from .mcp_catalog_views import list_servers, tool_view  # noqa: E402 - re-exported
+
 __all__ = [
-    "CATALOG_PREFIX", "CatalogError", "RefreshReport", "apply_refresh", "catalog_name",
-    "derived_level", "invalidate_catalog", "label_from_annotations", "list_servers",
-    "parse_aegis_tool", "parse_gateway_tool", "refresh_catalog", "registry_descriptors",
-    "set_allow_tools", "set_tool_override", "sync_registry", "tool_view",
+    "CATALOG_PREFIX",
+    "CatalogError",
+    "RefreshReport",
+    "apply_refresh",
+    "catalog_name",
+    "declared_level",
+    "derived_level",
+    "is_destructive",
+    "invalidate_catalog",
+    "label_from_annotations",
+    "list_servers",
+    "parse_aegis_tool",
+    "parse_gateway_tool",
+    "refresh_catalog",
+    "registry_descriptors",
+    "set_allow_tools",
+    "set_tool_override",
+    "sync_registry",
+    "tool_view",
 ]

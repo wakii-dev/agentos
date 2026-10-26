@@ -28,6 +28,9 @@ overlay set a strict JWT policy with an issuer and a JWKS source.
 {{- if contains "!=" . -}}
 {{- fail (printf "agentos-mcp-gateway: RBAC rule %q uses '!=' — rules must allow-list tool names, never deny-list them" .) -}}
 {{- end -}}
+{{- if and (contains "agentos-runtime-" .) (not (contains "mcp.tool.target ==" .)) -}}
+{{- fail (printf "agentos-mcp-gateway: RBAC rule %q admits the platform service identity without naming a target — the runtime client may reach skill_owner_secret targets only (mcp-enabler OQ-A)" .) -}}
+{{- end -}}
 {{- end -}}
 {{- if not ($pol.mcpAuthorization | default dict).rules -}}
 {{- fail "agentos-mcp-gateway: config.mcp.policies.mcpAuthorization.rules is required — per-tool RBAC is not optional" -}}

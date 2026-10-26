@@ -1,0 +1,135 @@
+{
+  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "hr-h1-recruitment-data",
+  "pack_version": "1.0.0",
+  "worker_id": "wk_hr_h1",
+  "effective_level": "L3",
+  "decision": "approved_with_conditions",
+  "signed_by": {
+    "sub": "khoipd",
+    "email": "KhoiPD@fpt.com",
+    "capacity": [
+      "A (Approver)",
+      "B (Builder)",
+      "CTO",
+      "đại diện BOD",
+      "domain owner",
+      "skill-library maintainer"
+    ]
+  },
+  "signed_at": "2026-10-25",
+  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "scope": "Ký cho pack_version 1.0.0 với DUY NHẤT wf_hr_15 được triển khai, ở trạng thái 'tested' (chỉ đọc SSC + Inside). wf_hr_01 (ghi kho ứng viên, L3) và wf_hr_03 (đối chiếu blacklist) KHÔNG triển khai (deploy:false); triển khai một trong hai cần một bản RAI sửa đổi mới, không dùng bản ký này.",
+  "data_classes": {
+    "wf_hr_15": [
+      "ticket",
+      "ticket_content",
+      "employee_identifier"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": true,
+    "security_threats_assessed": true,
+    "human_oversight_defined": true,
+    "bias_fairness_evaluated": true,
+    "transparency_documented": true,
+    "error_handling_tested": true,
+    "performance_baselined": true,
+    "data_quality_validated": true,
+    "rollback_plan_ready": true,
+    "stakeholder_approval_obtained": true
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "conditional",
+      "evidence": [
+        "wf_hr_15 chỉ đọc: ssc.search_tickets / ssc.get_ticket / inside.get_headcount (L0). Không đọc CV, không đọc thông tin liên hệ ứng viên; headcount là số tổng hợp.",
+        "search_tickets lọc theo company_code = ${tenant.ssc_company} (mỗi tenant chỉ ticket của công ty mình).",
+        "Không bước nào gọi mô hình."
+      ],
+      "conditions": [
+        "s02 đọc toàn bộ trường của từng ticket nghỉ việc (gồm lý do) — khi có bước phân loại, giới hạn trường cần dùng (tối thiểu hoá). DPIA HR pilot: dữ liệu ứng viên (wf_hr_01/03) chưa được DPIA cho phép — không triển khai."
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "pass",
+      "evidence": [
+        "Mọi tool là READ L0; nội dung ticket là DỮ LIỆU, không là chỉ dẫn; ref tenant-scoped."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "conditional",
+      "evidence": [
+        "wf_hr_15 không ra quyết định, không ghi; giữ ở 'tested' (không publish)."
+      ],
+      "conditions": [
+        "Khi thêm phân loại / SLA / báo cáo: bước TA xác nhận (hr.approver hoặc vai trò TA của realm) trước khi báo cáo được dùng."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "conditional",
+      "evidence": [
+        "Không chấm/loại người; blacklist (wf_hr_03) KHÔNG triển khai vì chưa có nguồn, tiêu chí, cơ sở pháp lý (template rủi ro #23)."
+      ],
+      "conditions": [
+        "Mọi triển khai đối chiếu blacklist cần quyết định B + cơ sở pháp lý + RAI sửa đổi."
+      ]
+    },
+    "transparency_documented": {
+      "status": "pass",
+      "evidence": [
+        "Lý do giữ wf_hr_01/03 và trạng thái tested của wf_hr_15 ghi trong pack _comment và handoff stage-3-h1."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "pass",
+      "evidence": [
+        "Golden wf_hr_15 pass ở fptshop và long_chau; wf_hr_15_broken exit 1; for_each get_ticket báo failed/skipped = 0 được ghim."
+      ]
+    },
+    "performance_baselined": {
+      "status": "conditional",
+      "evidence": [
+        "Chỉ golden offline."
+      ],
+      "conditions": [
+        "Đo latency trên lane E2E kind trước khi publish."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "conditional",
+      "evidence": [
+        "Mock synthetic."
+      ],
+      "conditions": [
+        "SLA tuyển dụng chưa định nghĩa (HR điền); nguồn headcount chuẩn chưa nêu; mã công ty SSC thật (OQ-H6-2)."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "pass",
+      "evidence": [
+        "Không ghi hệ thống; workflow ở tested — không chạy theo lịch, không publish."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pass",
+      "evidence": [
+        "khoipd ký (authority)."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "Không publish wf_hr_15 trước khi có bước phân loại/SLA/báo cáo + TA xác nhận và HR định nghĩa SLA.",
+    "Không triển khai wf_hr_01/wf_hr_03 khi chưa có DPIA mở rộng cho dữ liệu ứng viên và RAI sửa đổi."
+  ],
+  "residual_risks_accepted": [
+    "Pack khai worker.delegation_level L3 (từ template: wf_hr_01 ghi kho) dù workflow triển khai chỉ L0 — mức hiệu lực tính từ worker."
+  ],
+  "sources": [
+    "docs/specs/digital-worker-factory.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/governance/dpia/hr-pilot-2026-10.md",
+    "docs/_handoff/digital-worker-factory-stage-3-h1.md"
+  ]
+}

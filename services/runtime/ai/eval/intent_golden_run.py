@@ -184,10 +184,14 @@ def seed_corpus(conn, rows: Iterable[dict], *, tenant_id: str,
 
 
 def _embed_batch(texts: list[str]) -> list[list[float]]:
-    """Batch-embed through the one embedding path (§6.4)."""
-    from services.runtime.knowledge.ingest import _embed_batch as batch
+    """Batch-embed exactly as the gateway embeds a turn (``router.embed_many``).
 
-    return batch(list(texts), kind="passage")
+    The corpus and the query must share the model AND the instruction prefix; a
+    ``passage``-seeded corpus scored against ``query`` turns measures prefix noise.
+    """
+    from services.runtime.intent.router import embed_many
+
+    return embed_many(list(texts))
 
 
 def _skip_guard() -> None:
@@ -239,8 +243,87 @@ def run_item(conn, item: dict, principal: EvalPrincipal, *, allowed: Any,
             "kind": outcome.plan.kind if outcome.plan else None,
             "gate": outcome.gate.gate if outcome.gate else None,
             "t0_top": list(outcome.t0_top), "t1": outcome.t1,
+            "options": [str(o.get("label")) for o in outcome.options],
         })
+    if item.get("family"):
+        row["expected_family"] = str(item["family"])
     return row
+
+
+#: The registry-derived scenario (spec capability-registry-orchestrator T-12): the
+#: workflows of the factory packs, published as rows, with the corpus the PUBLISH DOOR
+#: writes (``examples.refresh_workflow_examples`` — generated examples + platform pack +
+#: the tenant's KB questions), never a hand-written seed. Its turns were written blind.
+FACTORY_SET = "factory"
+
+
+#: Where the factory packs live (the scenario's name/description SOURCE).
+PACKS_DIR = Path(__file__).resolve().parents[2] / "workforce_seed" / "packs"
+
+
+def factory_scenario_from_packs(scenario: dict, *, packs_dir: Path = PACKS_DIR) -> dict:
+    """The scenario with every workflow's ``name``/``description`` re-read from its pack.
+
+    Registry-derived, never hand-edited: the scenario only CHOOSES which pack workflows
+    take part (``id`` + ``pack``); their text comes from ``packs/*.json`` +
+    ``packs/drafts/*.json`` through ``pack_v2.pack_workflows`` (v1 and v2 packs). A
+    listed workflow missing from its pack fails loud.
+    """
+    from services.runtime.workforce_seed.pack_v2 import KIND_LIBRARY, pack_kind, pack_workflows
+
+    index: dict[tuple[str, str], dict] = {}
+    for path in sorted(packs_dir.glob("*.json")) + sorted(packs_dir.glob("drafts/*.json")):
+        pack = json.loads(path.read_text(encoding="utf-8"))
+        if pack_kind(pack) == KIND_LIBRARY:
+            continue  # skill library packs carry no workflows
+        for wf in pack_workflows(pack):
+            index[(str(pack.get("pack_id")), str(wf.get("id")))] = wf
+    workflows = []
+    for wf in scenario["workflows"]:
+        src = index.get((str(wf["pack"]), str(wf["id"])))
+        if src is None:
+            raise ValueError(f"factory scenario: {wf['id']} is not in pack {wf['pack']}")
+        workflows.append({**wf, "name": str(src["name"]),
+                          "description": str(src.get("description") or "")})
+    return {**scenario, "workflows": workflows}
+
+
+def refresh_factory_scenario(*, fixture_dir: Path = FIXTURE_DIR,
+                             packs_dir: Path = PACKS_DIR) -> Path:
+    """Rewrite ``factory_scenario.json`` from the packs (``--refresh-factory-scenario``)."""
+    path = fixture_dir / f"{FACTORY_SET}_scenario.json"
+    scenario = factory_scenario_from_packs(
+        json.loads(path.read_text(encoding="utf-8")), packs_dir=packs_dir)
+    path.write_text(json.dumps(scenario, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+    return path
+
+
+def ensure_factory_scenario(conn, *, fixture_dir: Path = FIXTURE_DIR) -> dict:
+    """Publish the factory scenario's workflows and build their corpus. Idempotent."""
+    from services.runtime.intent import examples
+    from services.runtime.knowledge import intent_seed
+    from services.runtime.tools.builtin_tools import register_builtin_tools
+
+    register_builtin_tools()
+    scenario = json.loads((fixture_dir / f"{FACTORY_SET}_scenario.json")
+                          .read_text(encoding="utf-8"))
+    tenant, owner = str(scenario["tenant"]), str(scenario["owner_sub"])
+    with conn.cursor() as cur:
+        for wf in scenario["workflows"]:
+            cur.execute(
+                "INSERT INTO workflows (id, tenant_id, name, description, owner_sub, "
+                "visibility, status, definition_json) VALUES (%s, %s, %s, %s, %s, "
+                "'tenant', 'published', '{}'::jsonb) ON CONFLICT (id) DO UPDATE SET "
+                "tenant_id = EXCLUDED.tenant_id, name = EXCLUDED.name, "
+                "description = EXCLUDED.description, owner_sub = EXCLUDED.owner_sub, "
+                "status = 'published', visibility = 'tenant'",
+                (wf["id"], tenant, wf["name"], wf["description"], owner))
+    conn.commit()
+    intent_seed.ensure_intent_seed(conn, tenant)
+    for wf in scenario["workflows"]:
+        examples.refresh_workflow_examples(conn, tenant_id=tenant, workflow_id=wf["id"])
+    return scenario
 
 
 def _done_ids(path: Path) -> set[str]:
@@ -259,8 +342,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run the intent golden set through the real gateway")
     parser.add_argument("--set", default="golden",
-                        choices=["golden", "heldout"])
-    parser.add_argument("--out", required=True)
+                        choices=["golden", "heldout", FACTORY_SET])
+    parser.add_argument("--out", default="")
+    parser.add_argument("--refresh-factory-scenario", action="store_true",
+                        help="rewrite factory_scenario.json from the packs, then exit")
     parser.add_argument("--tenant", default="fptshop")
     parser.add_argument("--principal", default="finance.lead")
     parser.add_argument("--guard", default="skip", choices=["real", "skip"])
@@ -271,6 +356,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     fixture_dir = Path(args.fixture_dir)
+    if args.refresh_factory_scenario:
+        print(f"wrote {refresh_factory_scenario(fixture_dir=fixture_dir)}", flush=True)
+        return 0
+    if not args.out:
+        parser.error("--out is required")
     items = load_set(args.set, fixture_dir=fixture_dir)
     if args.limit:
         items = items[: args.limit]
@@ -287,9 +377,16 @@ def main(argv: list[str] | None = None) -> int:
     conn = connect()
     try:
         ensure_schema(conn)
-        ensure_scenario(conn, tenant_id=args.tenant,
-                        owner_sub=principal.username)
-        if not args.no_seed:
+        if args.set == FACTORY_SET:
+            scenario = ensure_factory_scenario(conn, fixture_dir=fixture_dir)
+            args.tenant = str(scenario["tenant"])
+            principal = EvalPrincipal(username=str(scenario["owner_sub"]),
+                                      tenant_id=args.tenant, departments=[])
+            print(f"factory scenario: {len(scenario['workflows'])} workflows", flush=True)
+        else:
+            ensure_scenario(conn, tenant_id=args.tenant,
+                            owner_sub=principal.username)
+        if not args.no_seed and args.set != FACTORY_SET:
             seeded = seed_corpus(conn, load_set("seed", fixture_dir=fixture_dir),
                                  tenant_id=args.tenant)
             print(f"seeded {seeded} corpus examples (+1 RBAC bait)", flush=True)

@@ -23,10 +23,18 @@ describe("thứ tự NAV_ITEMS (R-10, kb-faq-admin-restore)", () => {
 
   it("các mục còn lại giữ nguyên thứ tự tương đối, danh sách vẫn phẳng", () => {
     expect(order.filter((to) => to !== "/kb-admin")).toEqual([
-      "/overview", "/kb-chat", "/workflows", "/workflows/new", "/sessions", "/runs", "/approvals",
+      "/overview", "/kb-chat", "/workflows", "/workflows/new", "/sessions", "/my-connections", "/runs", "/approvals",
       "/tasks", "/workforce", "/devices", "/templates", "/insights", "/audit", "/content-safety",
       "/skill-type-proposals", "/admin/users", "/settings",
     ]);
     expect(new Set(order).size).toBe(order.length);
+  });
+});
+
+describe("Kết nối của tôi (mcp-enabler T-7)", () => {
+  it("đứng ngay sau Phiên đăng nhập và có cổng mcp.credential.manage", () => {
+    const order = NAV_ITEMS.map((i) => i.to);
+    expect(order.indexOf("/my-connections")).toBe(order.indexOf("/sessions") + 1);
+    expect(NAV_ITEMS.find((i) => i.to === "/my-connections")?.capability).toBe("mcp.credential.manage");
   });
 });

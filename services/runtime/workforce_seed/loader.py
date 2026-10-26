@@ -40,6 +40,23 @@ pack's own tool declarations and proves an ``approval`` step precedes each L3+ o
 A pack that would let a write-tool run without a human in front of it fails HERE —
 at install, offline — rather than at run time when the side effect is one line away
 (ADR-0053). ``publish_version`` re-runs the gate against the rows just written.
+
+PACK V2 (factory R-2, R-7, R-13, R-19)
+======================================
+* ``workflows[]`` — several workflows per pack, each through the SAME
+  ``_seed_workflow`` in ONE transaction (v1 ``workflow`` is read as a 1-item list,
+  ``pack_v2.pack_workflows``);
+* a step may REFERENCE a library definition (``skill_ref`` + ``params``) instead of
+  embedding one; it is resolved (``skill_library.resolve_step``), compiled and
+  gated like an embedded skill, and recorded in ``workflow_versions.skill_refs``;
+* LIBRARY packs (``skills[]``, no worker) install definitions into every tenant of
+  ``deployment`` with the same id@version + hash;
+* status: rows are written ``tested``; a workflow the pack declares ``published``
+  is promoted through ``workflow_versions.set_published`` — the ONE writer of that
+  status, whose pre-publish hooks (credential readiness, Stage 0B) may keep it
+  ``tested`` — inside the same transaction. After commit: the generated corpus
+  (``refresh_published_examples``) and the pack's authored examples
+  (``pack_intent``) are written, degrade-to-resolvable.
 """
 from __future__ import annotations
 
@@ -47,73 +64,34 @@ import hashlib
 import json
 import logging
 from pathlib import Path
-from typing import Any
-from uuid import uuid4
 
+from ..activities.handoff_compile import compile_handoff_steps
 from ..ai.mcp_step import compile_mcp_steps
-from ..specs.run_terminal import DECLARE_KEY as DEGRADE_DECLARE_KEY
+from ..tools.mcp_catalog_levels import is_destructive
 from ..tools.mcp_gate import MCP_ACTIVITY, assert_mcp_gate
+from . import data_flow, pack_checks, pack_tables, pack_v2
+from .skill_library import LibraryError
+from ..triggers.pack_triggers import DEFINITION_KEY as TRIGGERS_KEY
+from ..triggers.pack_triggers import armable as armable_triggers
+from .writers import (
+    _seed_manager_overrides,
+    _seed_servers,
+    _seed_usage_strategies,
+    _seed_worker,
+)
 
 logger = logging.getLogger("agentos.runtime.workforce_seed.loader")
 
 PACK_DIR = Path(__file__).parent / "packs"
 
-_REQUIRED_TOP_LEVEL = ("pack_id", "pack_version", "worker", "workflow")
-
-
-class PackValidationError(Exception):
-    """A pack that must not be installed (malformed, or would break an invariant)."""
-
-
-def pack_path(name: str) -> Path:
-    """Resolve a pack name or path to a file, refusing directory traversal.
-
-    Accepts either a bare pack id (``hr-leave-request``) or an explicit path. A
-    bare id is resolved inside ``packs/`` via ``Path.name``, so ``../../secrets``
-    can never become a read.
-    """
-    candidate = Path(name)
-    if candidate.suffix == ".json" and candidate.exists():
-        return candidate
-    resolved = PACK_DIR / Path(f"{Path(name).stem}.json").name
-    if not resolved.is_file():
-        raise PackValidationError(f"no pack {name!r} in {PACK_DIR}")
-    return resolved
-
-
-def load_pack(name: str) -> dict[str, Any]:
-    """Read + structurally validate a pack. Raises :class:`PackValidationError`."""
-    path = pack_path(name)
-    try:
-        pack = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise PackValidationError(f"pack {path} is not valid JSON: {exc}") from exc
-    if not isinstance(pack, dict):
-        raise PackValidationError(f"pack {path} must be a JSON object")
-    missing = [k for k in _REQUIRED_TOP_LEVEL if k not in pack]
-    if missing:
-        raise PackValidationError(f"pack {path} is missing {missing}")
-    _validate_worker_name(pack, str(path))
-    _validate_workflow(pack)
-    return pack
-
-
-def _validate_worker_name(pack: dict, source: str) -> None:
-    """The pack's worker must pass the SAME naming rule the registry enforces on load.
-
-    Otherwise the seed writes a row that ``workers.registry`` then SKIPS with only a
-    WARNING — the worker exists in the DB (and in pickers) but never in the runtime
-    registry. Observed: ``wk_device_sample_v1`` "Trợ lý lấy dữ liệu trên máy". Reuses
-    ``registry._validate_display_name`` so the two can never disagree. ``source`` names
-    the pack in the error (a file path, or that it arrived as a dict).
-    """
-    from services.runtime.workers.persona_name import validate_persona_name as _validate_display_name
-
-    name = str((pack.get("worker") or {}).get("display_name") or "")
-    try:
-        _validate_display_name(name)
-    except ValueError as exc:
-        raise PackValidationError(f"pack {source}: worker {exc}") from exc
+from .pack_files import (  # noqa: E402  (file loading + offline document checks)
+    PackValidationError,
+    _validate_document,
+    _validate_worker_name,  # noqa: F401  (re-exported; tests + writers import it here)
+    available_packs,
+    load_pack,
+    pack_path,
+)
 
 
 def definition_hash(definition: dict) -> str:
@@ -124,71 +102,62 @@ def definition_hash(definition: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _tool_index(pack: dict) -> dict[tuple[str, str], dict]:
-    """``(server_key, tool_name)`` → tool declaration, for the gate below."""
-    index: dict[tuple[str, str], dict] = {}
-    for server in pack.get("mcp_servers") or []:
-        for tool in server.get("tools") or []:
-            index[(str(server.get("server_key")), str(tool.get("name")))] = tool
-    return index
+def _tool_index(pack: dict, catalog=None) -> dict[tuple[str, str], dict]:
+    """``(server, tool)`` → declaration for the gate; v2: from the platform (pack_tools)."""
+    from .pack_tools import PackToolsError, tool_index
+
+    try:
+        return tool_index(pack, catalog)
+    except PackToolsError as exc:
+        raise PackValidationError(f"pack {pack.get('pack_id')!r}: {exc}") from exc
 
 
-def published_definition(pack: dict) -> dict:
-    """The definition this pack publishes: its steps with every MCP skill step
-    compiled to ``mcp_call`` (pure; a pack without skill steps is returned as is)."""
-    definition = (pack.get("workflow") or {}).get("definition") or {}
-    steps = definition.get("steps")
+def published_definition(pack: dict, workflow: dict | None = None,
+                         steps: list | None = None) -> dict:
+    """The definition a workflow of this pack publishes: its steps (``steps`` when the
+    caller resolved ``skill_ref`` usages) with every MCP skill step compiled to
+    ``mcp_call``. ``workflow`` defaults to the pack's first (v1: its only) workflow."""
+    if workflow is None:
+        try:
+            workflow = pack_v2.pack_workflows(pack)[0]
+        except pack_v2.PackShapeError as exc:
+            raise PackValidationError(f"pack {pack.get('pack_id')!r}: {exc}") from exc
+    definition = workflow.get("definition") or {}
+    steps = definition.get("steps") if steps is None else steps
     if not isinstance(steps, list) or not steps:
         raise PackValidationError(
-            f"pack {pack.get('pack_id')!r}: workflow.definition.steps must be a "
-            "non-empty array (a stepless process is a silent no-op)")
-    try:
-        compiled = compile_mcp_steps(steps)
+            f"pack {pack.get('pack_id')!r}: workflow {workflow.get('id')!r} definition."
+            "steps must be a non-empty array (a stepless process is a silent no-op)")
+    try:  # MCP op → mcp_call; workflow_call op → handoff (T-6, ADR-0093)
+        compiled = compile_handoff_steps(compile_mcp_steps(steps))
     except ValueError as exc:
         raise PackValidationError(f"pack {pack.get('pack_id')!r}: {exc}") from exc
-    return {**definition, "steps": compiled}
+    out = {**definition, "steps": compiled}
+    armable = armable_triggers(workflow.get("triggers"))
+    if armable:  # durable, versioned home of schedule/ticket triggers (triggers.arming)
+        out[TRIGGERS_KEY] = armable
+    return out
 
 
-def _validate_skill_steps(definition: dict) -> None:
-    """A skill step's spec passes the common skill-spec gate (schema + I-op + I-tool)."""
-    from ..specs.validator import validate_skill_spec
-
-    for step in definition.get("steps") or []:
-        spec = (step.get("config") or {}).get("skill_spec")
-        if step.get("type") != "ai_generated" or not isinstance(spec, dict):
-            continue
-        result = validate_skill_spec(spec)
-        if not result.ok:
-            raise PackValidationError(
-                f"step {step.get('id')!r}: skill_spec invalid: "
-                + "; ".join(f"{e.path}: {e.message}" for e in result.errors))
-
-
-def _validate_workflow(pack: dict) -> None:
-    """Structural + governance validation of the pack's process definition."""
-    _validate_skill_steps((pack.get("workflow") or {}).get("definition") or {})
-    definition = published_definition(pack)
-    tools = _tool_index(pack)
+def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
+                       tools: dict | None = None) -> None:
+    """Structural + governance validation of one workflow's definition. Offline, a
+    ``skill_ref`` step is not resolvable yet; the seed re-runs this with ``steps``
+    resolved, so the MCP gate always sees the compiled usage."""
+    raw = steps if steps is not None else (workflow.get("definition") or {}).get("steps")
+    try:
+        pack_checks.check_skill_steps(raw)
+    except ValueError as exc:
+        raise PackValidationError(str(exc)) from exc
+    definition = published_definition(pack, workflow, steps)
+    tools = _tool_index(pack) if tools is None else tools
+    try:
+        for step in definition["steps"]:
+            pack_checks.check_degrade_declaration(step)
+        pack_checks.check_ticket_triggers(definition, tools)
+    except ValueError as exc:
+        raise PackValidationError(str(exc)) from exc
     for step in definition["steps"]:
-        # DATA contract of the degrade writer (specs/run_terminal.py, gap F-2):
-        # a step may declare that SKIPPING it means the run did not achieve its
-        # purpose. Validated HERE because a workflow body cannot fail loud on a
-        # malformed definition (a non-FailureError would retry the task forever),
-        # so the only safe gate is the seam where definitions enter the platform.
-        declared = step.get(DEGRADE_DECLARE_KEY)
-        if declared is not None:
-            if not isinstance(declared, dict):
-                raise PackValidationError(
-                    f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY} must be an "
-                    "object like {\"reason\": \"<one sentence>\"}")
-            if not str(declared.get("reason") or "").strip():
-                raise PackValidationError(
-                    f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY}.reason must be "
-                    "a non-empty sentence — a degraded run has to say why")
-            if not str(step.get("guard") or "").strip():
-                raise PackValidationError(
-                    f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY} is meaningless "
-                    "without a `guard` — nothing would ever skip the step")
         if step.get("activity") != MCP_ACTIVITY:
             continue
         step_inputs = step.get("inputs") or {}
@@ -201,10 +170,11 @@ def _validate_workflow(pack: dict) -> None:
                 "does not declare")
 
     def _pack_tool(server: str, tool: str) -> dict:
-        # An undeclared effect/level resolves STRICT (write, L3), as it always has.
+        # Undeclared effect/level/hints resolve STRICT (write, L3, destructive).
         decl = tools[(server, tool)]
         return {"effects": decl.get("effects") or "write",
-                "delegation_level": decl.get("delegation_level") or "L3"}
+                "delegation_level": decl.get("delegation_level") or "L3",
+                "destructive": is_destructive(decl.get("annotations"))}
 
     # Raises (ValueError) naming the offending step when an L3+ call has no approval
     # ancestor; re-raised as a pack error so the CLI reports one type.
@@ -214,137 +184,34 @@ def _validate_workflow(pack: dict) -> None:
         raise PackValidationError(str(exc)) from exc
 
 
-# ── writers (FK order) ───────────────────────────────────────────────────────
+def _resolve_steps(store, conn, workflow: dict, tenant_id: str) -> tuple[list, list, list]:
+    """``(steps, skill_refs, deprecated refs)``: every ``skill_ref`` usage resolved."""
+    from .pack_tables import pinned_versions
+    from .skill_library import resolve_step
+
+    pins = pinned_versions(store, conn, workflow, pack_version=None)  # S1e TD-1976
+    steps, refs, deprecated = [], [], []
+    for step in (workflow.get("definition") or {}).get("steps") or []:
+        if not (isinstance(step, dict) and "skill_ref" in step):
+            steps.append(step)
+            continue
+        try:
+            embedded, ref, status = resolve_step(store, conn, step, tenant_id, pins)
+        except LibraryError as exc:
+            raise PackValidationError(f"workflow {workflow.get('id')!r}: {exc}") from exc
+        steps.append(embedded)
+        refs.append(ref)
+        if status != "published":
+            deprecated.append(ref["ref"])
+    return steps, refs, deprecated
 
 
-def _seed_worker(store, conn, pack: dict, tenant_id: str) -> str:
-    worker = pack["worker"]
-    worker_id = str(worker["worker_id"])
-    store._exec(
-        conn,
-        "INSERT INTO workers (worker_id, tenant_id, display_name, description, "
-        " visibility, workplace, delegation_level, status, owner_role, version, "
-        " risk_level) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?) "
-        "ON CONFLICT (worker_id) DO UPDATE SET "
-        " tenant_id = EXCLUDED.tenant_id, display_name = EXCLUDED.display_name, "
-        " description = EXCLUDED.description, visibility = EXCLUDED.visibility, "
-        " workplace = EXCLUDED.workplace, "
-        " delegation_level = EXCLUDED.delegation_level, status = EXCLUDED.status, "
-        " owner_role = EXCLUDED.owner_role, version = EXCLUDED.version, "
-        " risk_level = EXCLUDED.risk_level, updated_at = NOW()",
-        (worker_id, tenant_id, worker.get("display_name") or "",
-         worker.get("description") or "", worker.get("visibility") or "tenant",
-         worker.get("workplace") or "cluster",
-         int(worker.get("delegation_level") or 1),
-         worker.get("status") or "active", worker.get("owner_role") or "",
-         worker.get("version") or "1.0.0", worker.get("risk_level") or "normal"),
-    )
-    return worker_id
-
-
-def _server_base_url(server: dict) -> str:
-    """The pack's ``base_url``, except a ``transport='aegis'`` server when
-    ``AGENTOS_MCP_AEGIS_BASE_URL`` is set: then ``<base>/mcp/<server_key>`` (spec
-    mcp-aegis-inside R-6 — kind keeps the pack's mock URL, CI/prod point at aegis)."""
-    from services.api.config_integrations import get_mcp_aegis_base_url
-
-    aegis = get_mcp_aegis_base_url() if server.get("transport") == "aegis" else None
-    return f"{aegis}/mcp/{server['server_key']}" if aegis else str(server["base_url"])
-
-
-def _seed_servers(store, conn, pack: dict, tenant_id: str) -> tuple[int, int]:
-    servers = pack.get("mcp_servers") or []
-    tool_count = 0
-    for server in servers:
-        server_key = str(server["server_key"])
-        store._exec(
-            conn,
-            "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, "
-            " base_url, token_strategy, delegation_level, allow_tools, timeout_s, "
-            " transport, enabled, updated_by) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,TRUE,'seed') "
-            "ON CONFLICT (tenant_id, server_key) DO UPDATE SET "
-            " display_name = EXCLUDED.display_name, base_url = EXCLUDED.base_url, "
-            " token_strategy = EXCLUDED.token_strategy, "
-            " delegation_level = EXCLUDED.delegation_level, "
-            " allow_tools = EXCLUDED.allow_tools, timeout_s = EXCLUDED.timeout_s, "
-            " transport = EXCLUDED.transport, "
-            " enabled = TRUE, updated_by = 'seed', updated_at = NOW()",
-            (f"mcps_{uuid4().hex[:12]}", tenant_id, server_key,
-             server.get("display_name") or "", _server_base_url(server),
-             server.get("token_strategy") or "user",
-             server.get("delegation_level") or "L3",
-             store._json(server.get("allow_tools")) if server.get("allow_tools")
-             is not None else None,
-             int(server.get("timeout_s") or 30), server.get("transport")),
-        )
-        for tool in server.get("tools") or []:
-            _seed_tool(store, conn, tenant_id, server_key, tool)
-            tool_count += 1
-    return len(servers), tool_count
-
-
-def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None:
-    input_schema = tool.get("input_schema")
-    output_schema = tool.get("output_schema")
-    if not isinstance(input_schema, dict) or not input_schema:
-        # An empty input_schema would make the hub's validation vacuous, so a
-        # tool without one is never installed.
-        raise PackValidationError(
-            f"tool {server_key}.{tool.get('name')} has no input_schema")
-    if not isinstance(output_schema, dict) or not output_schema:
-        raise PackValidationError(
-            f"tool {server_key}.{tool.get('name')} has no output_schema")
-    schemas = json.dumps([input_schema, output_schema], sort_keys=True,
-                         separators=(",", ":"), ensure_ascii=False)
-    store._exec(
-        conn,
-        "INSERT INTO mcp_server_tools (id, tenant_id, server_key, tool_name, "
-        " description, input_schema, output_schema, effects, delegation_level, "
-        " idempotency, enabled, schema_hash, updated_by) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,TRUE,?,'seed') "
-        "ON CONFLICT (tenant_id, server_key, tool_name) DO UPDATE SET "
-        " description = EXCLUDED.description, "
-        " input_schema = EXCLUDED.input_schema, "
-        " output_schema = EXCLUDED.output_schema, effects = EXCLUDED.effects, "
-        " delegation_level = EXCLUDED.delegation_level, "
-        " idempotency = EXCLUDED.idempotency, enabled = TRUE, "
-        " schema_hash = EXCLUDED.schema_hash, updated_by = 'seed', "
-        " updated_at = NOW()",
-        (f"mcpt_{uuid4().hex[:12]}", tenant_id, server_key, str(tool["name"]),
-         tool.get("description") or "", store._json(input_schema),
-         store._json(output_schema), tool.get("effects") or "read",
-         tool.get("delegation_level") or "L3",
-         tool.get("idempotency") or "run_step",
-         hashlib.sha256(schemas.encode("utf-8")).hexdigest()),
-    )
-
-
-def _seed_manager_overrides(store, conn, pack: dict, tenant_id: str) -> int:
-    rows = pack.get("manager_overrides") or []
-    for row in rows:
-        store._exec(
-            conn,
-            "INSERT INTO user_manager_override (id, tenant_id, user_username, "
-            " manager_username, manager_email, manager_display_name, enabled, "
-            " updated_by) "
-            "VALUES (?,?,?,?,?,?,TRUE,'seed') "
-            "ON CONFLICT (tenant_id, user_username) DO UPDATE SET "
-            " manager_username = EXCLUDED.manager_username, "
-            " manager_email = EXCLUDED.manager_email, "
-            " manager_display_name = EXCLUDED.manager_display_name, "
-            " enabled = TRUE, updated_by = 'seed', updated_at = NOW()",
-            (f"umo_{uuid4().hex[:12]}", tenant_id, str(row["user_username"]),
-             str(row["manager_username"]), row.get("manager_email"),
-             row.get("manager_display_name")),
-        )
-    return len(rows)
-
-
-def _seed_workflow(store, conn, pack: dict, tenant_id: str, worker_id: str) -> str:
-    workflow = pack["workflow"]
-    definition = published_definition(pack)
+def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
+                   worker_id: str, tools: dict) -> dict:
+    steps, skill_refs, deprecated = _resolve_steps(store, conn, workflow, tenant_id)
+    data_flow.assert_installable(workflow, steps, PackValidationError)  # S1c-data
+    _validate_workflow(pack, workflow, steps, tools)
+    definition = published_definition(pack, workflow, steps)
     wf_id = str(workflow["id"])
     version = str(workflow.get("version") or pack["pack_version"])
     new_hash = definition_hash(definition)
@@ -362,25 +229,50 @@ def _seed_workflow(store, conn, pack: dict, tenant_id: str, worker_id: str) -> s
             "(trg_workflow_versions_immutable) — bump workflow.version / "
             "pack_version instead of editing a published one."
         )
+    if existing is None and deprecated:
+        # R-20: a deprecated definition blocks NEW use; an already-installed identical
+        # version (existing is not None) keeps running.
+        raise PackValidationError(
+            f"workflow {wf_id!r} uses deprecated definition(s) {deprecated} — point the "
+            "step at the replacement")
 
     store._exec(
         conn,
         "INSERT INTO workflows (id, tenant_id, name, description, domain, "
         " worker_id, visibility, status, version, owner_role, definition_json, "
-        " created_by, published_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,'seed',NOW()) "
+        " created_by, owner_sub, published_at, data_classes) "
+        "VALUES (?,?,?,?,?,?,?,'tested',?,?,?,'seed',"
+        " COALESCE((SELECT NULLIF(owner_sub, '') FROM workers WHERE worker_id = ?), ?),"
+        " NOW(),?) "
         "ON CONFLICT (id) DO UPDATE SET "
         " tenant_id = EXCLUDED.tenant_id, name = EXCLUDED.name, "
         " description = EXCLUDED.description, domain = EXCLUDED.domain, "
         " worker_id = EXCLUDED.worker_id, visibility = EXCLUDED.visibility, "
-        " status = EXCLUDED.status, version = EXCLUDED.version, "
+        # same-version re-install (every api boot) keeps the owner's lifecycle state
+        # (E2E-3: restarts unpublished the AMS pilots); a new version re-enters as tested
+        " status = CASE WHEN workflows.version = EXCLUDED.version "
+        "          THEN workflows.status ELSE EXCLUDED.status END, "
+        " version = EXCLUDED.version, "
         " owner_role = EXCLUDED.owner_role, "
-        " definition_json = EXCLUDED.definition_json, updated_at = NOW()",
+        # a person re-assigned in the Portal keeps it; only an unowned row takes the pack's
+        " owner_sub = COALESCE(NULLIF(workflows.owner_sub, ''), EXCLUDED.owner_sub), "
+        " definition_json = EXCLUDED.definition_json, "
+        " data_classes = EXCLUDED.data_classes, updated_at = NOW()",
         (wf_id, tenant_id, workflow.get("name") or wf_id,
          workflow.get("description") or "", workflow.get("domain") or "",
-         worker_id, workflow.get("visibility") or "tenant",
-         workflow.get("status") or "published", version,
-         workflow.get("owner_role") or "", store._json(definition)),
+         worker_id, workflow.get("visibility") or "tenant", version,
+         workflow.get("owner_role") or "", store._json(definition),
+         # The worker owner owns its pack workflows — the SAME person every factory door
+         # already resolves (triggers.targets.OWNER_SQL: worker owner first). Without it
+         # the run/lifecycle rules (run_owner, owner_of) fell back to created_by='seed',
+         # so the owner could neither open a ticket-poll run nor retire the workflow.
+         # It is the worker ROW's owner (written just before), so a workflow a later pack
+         # version adds follows a Portal re-assign; the pack's owner only for a new row
+         # (E2E-4: new W6 workflows went to the pack owner of a re-assigned worker).
+         worker_id,
+         str((pack.get("worker") or {}).get("owner_sub") or "").strip(),
+         # GOV2: the declared classes the LLM guard + retention read (not in the hash)
+         store._json(sorted(set(workflow.get("data_classes") or [])))),
     )
     if existing is None:
         # TD-0441: the ONE writer of workflow_versions (§13.1.3) — same id shape,
@@ -393,48 +285,128 @@ def _seed_workflow(store, conn, pack: dict, tenant_id: str, worker_id: str) -> s
         version_id = publish_version(
             conn.cursor(), wf_id, definition, published_by="seed",
             changelog=f"seeded from pack {pack['pack_id']} {pack['pack_version']}",
-            tenant_id=tenant_id, version=version,
+            tenant_id=tenant_id, version=version, skill_refs=skill_refs,
         )["version_id"]
     else:
         version_id = str(existing["id"])
     store._exec(
         conn, "UPDATE workflows SET current_version_id = ? WHERE id = ?",
         (version_id, wf_id))
-    return wf_id
+    _seed_usage_strategies(store, conn, pack, tenant_id, wf_id, definition)  # AD-S5-1
+    result = {"workflow_id": wf_id, "published": False, "reason": "", "skill_refs": len(skill_refs)}
+    kept = store._fetchone(conn, "SELECT status FROM workflows WHERE id = ?", (wf_id,))["status"]
+    wants = (workflow.get("status") or "published") == "published"
+    if wants and kept != "tested":  # owner's state kept: never re-publish a deprecated one
+        result.update(published=kept == "published", reason=f"kept: {kept}" * (kept != "published"))
+    elif wants:
+        from ..workflow_versions import PublishRefused, set_published
+
+        cur = conn.cursor()
+        # SAVEPOINT: a refusing hook may have written nothing or something — either way
+        # the workflow stays exactly 'tested' (no half-publish), and the pack goes on.
+        cur.execute("SAVEPOINT dwf_pre_publish")
+        try:  # registry R-2 / factory R-13: the ONE door; its hooks may keep it 'tested'
+            set_published(cur, wf_id, tenant_id=tenant_id, version_id=version_id,
+                          actor="seed", source=f"pack:{pack['pack_id']}")
+            result["published"] = True
+        except PublishRefused as exc:
+            cur.execute("ROLLBACK TO SAVEPOINT dwf_pre_publish")
+            result["reason"] = f"{exc.reason}: {exc}"
+        cur.execute("RELEASE SAVEPOINT dwf_pre_publish")
+    return result
 
 
-def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None) -> dict:
+def _seed_library(store, document: dict, tenants: list[str],
+                  maintainer_sub: str | None, owner_sub: str | None) -> dict:
+    """Install a library pack into every tenant (one transaction each).
+
+    The rows' owner is the installing maintainer (``owner_sub``, else ``maintainer_sub``)
+    — from the call, never from the pack; none given ⇒ refused before any write."""
+    from .skill_library import publish_library_entries, seed_library_entries
+
+    owner = owner_sub or maintainer_sub
+    if not owner:
+        raise PackValidationError(
+            f"pack {document['pack_id']!r}: a library pack needs owner_sub or "
+            "maintainer_sub from the install call (packs carry no owner)")
+    instances = []
+    for tenant in tenants:
+        try:
+            with store._conn() as conn:
+                installed = seed_library_entries(store, conn, document, tenant, owner)
+                conn.commit()
+        except LibraryError as exc:
+            raise PackValidationError(f"pack {document['pack_id']!r}: {exc}") from exc
+        published = publish_library_entries(store, tenant, installed, maintainer_sub)
+        instances.append({"tenant_id": tenant,
+                          "skills": sorted(f"{i['row_id']}@{i['version']}" for i in installed),
+                          "published": published})
+    return {"pack_id": document["pack_id"], "pack_version": document["pack_version"],
+            "kind": pack_v2.KIND_LIBRARY, "instances": instances}
+
+
+def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
+                     maintainer_sub: str | None = None,
+                     owner_sub: str | None = None) -> dict:
     """Install ``pack`` (a loaded document, a pack id, or a path). Idempotent.
 
-    ``tenant_id`` overrides the pack's own, so one pack installs into several
-    tenants without being copied. Returns a summary of what was written.
+    ``tenant_id`` overrides the pack's own (or its ``deployment``), so one pack
+    installs into several tenants without being copied. ``maintainer_sub`` (library
+    packs only) publishes the tested definitions through the maintainer review.
+    ``owner_sub`` (library packs only) owns the installed rows; it defaults to
+    ``maintainer_sub``, and a library pack with neither is refused.
 
-    Writes inside ONE transaction: a half-installed pack (tools without a server,
-    a process whose worker is missing) would be a broken registry that fails at
-    run time, so it either all lands or none of it does.
+    A worker pack writes inside ONE transaction: a half-installed pack (tools without
+    a server, a process whose worker is missing) would be a broken registry that
+    fails at run time, so it either all lands or none of it does.
     """
     document = pack if isinstance(pack, dict) else load_pack(pack)
     if isinstance(pack, dict):
-        _validate_worker_name(document, "<in-memory dict>")  # a dict arrives unvalidated
-        _validate_workflow(document)
-    tenant = tenant_id or document.get("tenant_id")
-    if not tenant:
-        raise PackValidationError(
-            f"pack {document.get('pack_id')!r} has no tenant_id and none was given")
+        _validate_document(document, "<in-memory dict>")  # a dict arrives unvalidated
+    try:
+        tenants = pack_v2.deployment_tenants(document, tenant_id)
+    except pack_v2.PackShapeError as exc:
+        raise PackValidationError(str(exc)) from exc
+    if pack_v2.pack_kind(document) == pack_v2.KIND_LIBRARY:
+        return _seed_library(store, document, tenants, maintainer_sub, owner_sub)
+    if not pack_v2.is_shared(document):
+        return _seed_instance(store, document, tenants[0])
+    # R-14 worker shared by HO: one definition, one instance per tenant, each in its
+    # own transaction, ids ``<pack id>.<tenant>`` (pack_v2.instance_view).
+    instances = [_seed_instance(store, pack_v2.instance_view(document, t), t)
+                 for t in tenants]
+    return {"pack_id": document["pack_id"], "pack_version": document["pack_version"],
+            "kind": pack_v2.KIND_WORKER, "instances": instances}
+
+
+def _seed_instance(store, document: dict, tenant: str) -> dict:
+    """Install ONE tenant instance of a worker pack in ONE transaction."""
+    workflows = pack_v2.pack_workflows(document)
+    from .pack_tools import catalog_lookup
 
     with store._conn() as conn:
+        # before any write: a tenant catalog row is the authority (pack_tools)
+        tools = _tool_index(document, catalog_lookup(store, conn, tenant))
         worker_id = _seed_worker(store, conn, document, tenant)
-        server_count, tool_count = _seed_servers(store, conn, document, tenant)
+        server_count, tool_count = _seed_servers(store, conn, document, tenant, tools)
         manager_count = _seed_manager_overrides(store, conn, document, tenant)
-        workflow_id = _seed_workflow(store, conn, document, tenant, worker_id)
+        pack_tables.install_tables(store, conn, document, tenant, PackValidationError)
+        results = [_seed_workflow(store, conn, document, wf, tenant, worker_id, tools)
+                   for wf in workflows]
         conn.commit()
+    _after_commit(store, document, tenant, workflows, results)
 
     summary = {
         "pack_id": document["pack_id"],
         "pack_version": document["pack_version"],
         "tenant_id": tenant,
         "worker_id": worker_id,
-        "workflow_id": workflow_id,
+        "workflow_id": results[0]["workflow_id"],
+        "workflow_ids": [r["workflow_id"] for r in results],
+        "published": [r["workflow_id"] for r in results if r["published"]],
+        "unpublished": {r["workflow_id"]: r["reason"] for r in results
+                        if not r["published"]},
+        "skill_refs": sum(r["skill_refs"] for r in results),
         "mcp_servers": server_count,
         "mcp_server_tools": tool_count,
         "manager_overrides": manager_count,
@@ -443,9 +415,24 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None) -
     return summary
 
 
-def available_packs() -> tuple[str, ...]:
-    """Pack ids shipped in ``packs/`` (sorted, stable)."""
-    return tuple(sorted(p.stem for p in PACK_DIR.glob("*.json")))
+def _after_commit(store, document: dict, tenant: str, workflows: list[dict],
+                  results: list[dict]) -> None:
+    """Post-commit corpus writes (both degrade-to-resolvable, never undo the install)."""
+    from ..workflow_versions import Published, refresh_published_examples
+    from .pack_intent import write_pack_examples_safely
+
+    for r in results:
+        if r["reason"]:  # a refused publish is a state, not an error — but auditable
+            store.audit(event_type="workflow.publish_refused", actor="seed",
+                        tenant_id=tenant,
+                        payload={"workflow_id": r["workflow_id"], "status": "tested",
+                                 "pack_id": document["pack_id"], "reason": r["reason"]})
+    refresh_published_examples(
+        [Published(workflow_id=r["workflow_id"], tenant_id=tenant, version_id=None)
+         for r in results if r["published"]], store._conn)
+    if any(pack_v2.intent_examples(w) for w in workflows):
+        write_pack_examples_safely(store._conn, pack_id=str(document["pack_id"]),
+                                   tenant_id=tenant, workflows=workflows)
 
 
 __all__ = [

@@ -57,7 +57,7 @@ def test_pack_is_published_tenant_wide_at_a_pinned_version():
     workflow = load_pack(PACK_ID)["workflow"]
     assert workflow["status"] == "published"
     assert workflow["visibility"] == "tenant"
-    assert workflow["version"] == "1.1.0"
+    assert workflow["version"] == "1.2.0"
 
 
 def test_pack_declares_next_steps_as_data(load_once=None):
@@ -175,7 +175,7 @@ def test_editing_a_published_version_is_refused(store):
 def test_a_bumped_version_installs_alongside_the_old_one(store):
     seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
     bumped = copy.deepcopy(load_pack(PACK_ID))
-    bumped["workflow"]["version"] = "1.2.0"
+    bumped["workflow"]["version"] = "9.0.0"  # any version above the shipped one
     bumped["workflow"]["definition"]["steps"][0]["title"] = "Changed"
     seed_worker_pack(store, bumped, tenant_id=TENANT)
     assert _count(store, "workflow_versions",
@@ -427,9 +427,13 @@ def test_every_shipped_pack_worker_passes_the_registry_naming_rule():
     Observed: ``wk_device_sample_v1`` "Trợ lý lấy dữ liệu trên máy" — in the DB and the
     owner picker, never in the runtime registry."""
     from services.runtime.workers.registry import _validate_display_name
+    from services.runtime.workforce_seed import pack_v2
 
     for name in available_packs():
-        _validate_display_name(load_pack(name)["worker"]["display_name"])
+        pack = load_pack(name)
+        if pack_v2.pack_kind(pack) == pack_v2.KIND_LIBRARY:
+            continue  # a library pack (skills[] only) installs no worker
+        _validate_display_name(pack["worker"]["display_name"])
 
 
 def test_a_pack_whose_worker_breaks_the_naming_rule_is_refused(store):
@@ -437,3 +441,22 @@ def test_a_pack_whose_worker_breaks_the_naming_rule_is_refused(store):
     pack["worker"]["display_name"] = "Trợ lý lấy dữ liệu trên máy"
     with pytest.raises(PackValidationError, match="persona naming rule"):
         seed_worker_pack(store, pack, tenant_id=TENANT)
+
+
+# ── pack v2 (digital-worker-factory T-1): same loader, seed twice ─────────────
+
+
+def test_a_v2_pack_with_library_usages_seeds_twice_idempotently(store, monkeypatch):
+    """``workflows[]`` + ``skill_ref`` usages: the second install is a no-op (same
+    summary, no new version rows), exactly like a v1 pack."""
+    from services.tests._dwf_lib_support import GATEWAY_URL, install_library, worker_pack_v2
+
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GATEWAY_URL)  # v2 servers: registry URL
+
+    install_library(store)
+    first = seed_worker_pack(store, worker_pack_v2(), tenant_id=TENANT)
+    second = seed_worker_pack(store, worker_pack_v2(), tenant_id=TENANT)
+    assert first == second
+    assert first["workflow_ids"] == ["wf_dwf_lib_main", "wf_dwf_lib_second"]
+    assert _count(store, "workflow_versions", "WHERE workflow_id LIKE ?",
+                  ("wf_dwf_lib_%",)) == 2

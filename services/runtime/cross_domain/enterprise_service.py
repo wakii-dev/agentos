@@ -223,11 +223,15 @@ class EnterpriseOrchestrationService:
                 "updated_at, published_at, tenant_id) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT (id) DO UPDATE SET definition_json=EXCLUDED.definition_json, "
-                "updated_at=EXCLUDED.updated_at, status='published'",
+                "updated_at=EXCLUDED.updated_at",
                 (workflow_id, name, "cross-domain compiled (MR-P/D2)", "1.0.0",
                  "cross_domain", initiator or "system", self._store._json(definition),
-                 "published", initiator or "system", ts, ts, ts, tenant_id or None),
+                 "tested", initiator or "system", ts, ts, ts, tenant_id or None),
             )
+            from ..workflow_versions import set_published  # registry R-2: the ONE door
+
+            set_published(c.cursor(), workflow_id, tenant_id=tenant_id or None,
+                          actor=initiator or "system", source="cross_domain")
 
     def _run_simulated(
         self,

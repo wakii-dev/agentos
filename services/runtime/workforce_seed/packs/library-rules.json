@@ -1,0 +1,419 @@
+{
+  "pack_id": "library-rules",
+  "pack_version": "1.5.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definition (factory T-0c): decide by a rule table.",
+    "The rule table is the usage parameter `rules` (detect checks: id = decision, conditions, reason, severity);",
+    "it is schema-checked when a usage binds it (skill_library.resolve_step). No MCP, no credential.",
+    "Contract test: services/tests/test_dwf_library_defs.py.",
+    "1.1.0: rule_check_summary (factory Stage 1) — the verdict view of the same rule vocabulary; contract case packs/trials/library-rules.json.",
+    "1.2.0: rule_check_summary@1.1.0 (S1c-fix F-2) — checks are conditions[] only (detect check_form), so null / '' / a missing value are one empty cell; 1.0.0 kept for pins.",
+    "1.3.0: rule_table_decision@1.1.0 (S1e TD-1975) — rules are conditions[] only (detect check_form); W3 moved to it; 1.0.0 kept (immutable) and deprecated per version through skills.lifecycle.deprecate_version once no pin uses it.",
+    "1.4.0 (factory S2a): row_rule_check — the rows a rule table flags (detect emit exceptions, conditions[] only: one empty-cell rule), each with every firing check_id + reason; serves 'kiểm tra lỗi thông tin' and 'kiểm tra trường bắt buộc'. Contract case: packs/trials/library-rules.json.",
+    "1.5.0 (factory S2-H4): row_rule_check@1.1.0 — adds the OPTIONAL table input `rules` (a reference rule catalogue, one condition per row, rows of a check_id AND-ed — detect checks_table, operations/_rule_rows.py), folded into the usage's `checks`; a rule catalogue (e.g. C&B 'danh mục thông tin cơ bản + rule') changes as pack-table DATA. 1.0.0 kept (immutable). Contract case: packs/trials/library-rules.json."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "rule_table_decision",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "rules",
+          "description": "Bảng luật: mỗi luật {id = kết luận, conditions[], match, reason, severity}",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "rule_table_decision",
+        "name": "Kết luận theo bảng luật",
+        "skill_type": "detect",
+        "mission": "Áp bảng luật lên từng dòng dữ kiện; mỗi dòng khớp luật nhận kết luận = mã luật (tất định, không dùng mô hình).",
+        "inputs": [
+          {
+            "name": "facts",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Dữ kiện cần kết luận (một dòng một đối tượng)"
+          },
+          {
+            "name": "rules",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng luật do lượt dùng khai"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "decisions",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "apply_rules",
+            "kind": "detect",
+            "description": "Áp bảng luật; dòng khớp nhận check_id = kết luận, reason = căn cứ.",
+            "input_ref": "facts",
+            "params": {
+              "emit": "exceptions",
+              "checks": "${rules}"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "detect:kết luận pl/label/hướng xử",
+          "library_keys": [
+            "detect:kết luận pl/label/hướng xử",
+            "detect:quyết định"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "rule_table_decision",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "rules",
+          "description": "Bảng luật: mỗi luật {id = kết luận, conditions[], match, reason, severity} — chỉ conditions (ô trống = null / rỗng / thiếu, một luật chung)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "rule_table_decision",
+        "name": "Kết luận theo bảng luật",
+        "skill_type": "detect",
+        "mission": "Áp bảng luật lên từng dòng dữ kiện; mỗi dòng khớp luật nhận kết luận = mã luật (tất định, không dùng mô hình).",
+        "inputs": [
+          {
+            "name": "facts",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Dữ kiện cần kết luận (một dòng một đối tượng)"
+          },
+          {
+            "name": "rules",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng luật do lượt dùng khai (chỉ conditions[])"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "decisions",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "apply_rules",
+            "kind": "detect",
+            "description": "Áp bảng luật; dòng khớp nhận check_id = kết luận, reason = căn cứ.",
+            "input_ref": "facts",
+            "params": {
+              "emit": "exceptions",
+              "checks": "${rules}",
+              "check_form": "conditions"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "detect:kết luận pl/label/hướng xử",
+          "library_keys": [
+            "detect:kết luận pl/label/hướng xử",
+            "detect:quyết định"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "rule_check_summary",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "checks",
+          "description": "Bảng kiểm: mỗi kiểm {id, conditions[], match, reason, severity}",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "rule_check_summary",
+        "name": "Kết luận kiểm theo bảng kiểm",
+        "skill_type": "detect",
+        "mission": "Áp bảng kiểm lên dữ kiện và trả một kết luận tổng (tổng, đạt, ngoại lệ, chặn, theo từng kiểm) — tất định, không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "facts",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Dữ kiện cần kiểm"
+          },
+          {
+            "name": "checks",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng kiểm do lượt dùng khai"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "verdict",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "check_summary",
+            "kind": "detect",
+            "input_ref": "facts",
+            "description": "Đếm dòng đạt / ngoại lệ / bị chặn theo bảng kiểm.",
+            "params": {
+              "emit": "summary",
+              "checks": "${checks}"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "evaluator:kiểm đủ thông tin"
+        }
+      }
+    },
+    {
+      "skill_id": "rule_check_summary",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "checks",
+          "description": "Bảng kiểm: mỗi kiểm {id, conditions[], match, reason, severity} — chỉ conditions (ô trống = null / rỗng / thiếu, một luật chung)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "rule_check_summary",
+        "name": "Kết luận kiểm theo bảng kiểm",
+        "skill_type": "detect",
+        "mission": "Áp bảng kiểm lên dữ kiện và trả một kết luận tổng (tổng, đạt, ngoại lệ, chặn, theo từng kiểm) — tất định, không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "facts",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Dữ kiện cần kiểm"
+          },
+          {
+            "name": "checks",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng kiểm do lượt dùng khai (chỉ conditions[])"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "verdict",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "check_summary",
+            "kind": "detect",
+            "input_ref": "facts",
+            "description": "Đếm dòng đạt / ngoại lệ / bị chặn theo bảng kiểm.",
+            "params": {
+              "emit": "summary",
+              "checks": "${checks}",
+              "check_form": "conditions"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "evaluator:kiểm đủ thông tin"
+        }
+      }
+    },
+    {
+      "skill_id": "row_rule_check",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "checks",
+          "description": "Bảng kiểm: mỗi kiểm {id, conditions[], match, reason, severity} — chỉ conditions (ô trống = null / rỗng / thiếu, một luật chung)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "row_rule_check",
+        "name": "Đánh dấu dòng vi phạm luật kiểm",
+        "skill_type": "detect",
+        "mission": "Áp bảng kiểm (do lượt dùng khai) lên từng dòng; trả các dòng vi phạm, mỗi dòng kèm mọi mã kiểm + lý do — tất định, không dùng mô hình; ô trống = null / rỗng / thiếu (một luật chung).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần kiểm"
+          },
+          {
+            "name": "checks",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng kiểm (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "exceptions",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "exceptions",
+            "kind": "detect",
+            "input_ref": "rows",
+            "description": "Dòng vi phạm ít nhất một kiểm, kèm check_id/reason/severity.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": "${checks}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_violation_listed",
+            "kind": "row_count",
+            "expect": "Mọi dòng vi phạm có mặt đúng một lần, kèm mọi mã kiểm đã vi phạm; dòng hợp lệ không có mặt."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "evaluator:kiểm tra lỗi thông",
+          "library_keys": [
+            "evaluator:kiểm tra lỗi thông",
+            "evaluator:kiểm tra trường bắt"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "row_rule_check",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "checks",
+          "description": "Bảng kiểm của lượt dùng: mỗi kiểm {id, conditions[], match, reason, severity} — chỉ conditions (ô trống = null / rỗng / thiếu, một luật chung); thêm vào các luật của bảng `rules` nếu có",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "row_rule_check",
+        "name": "Đánh dấu dòng vi phạm luật kiểm",
+        "skill_type": "detect",
+        "mission": "Áp bảng kiểm (do lượt dùng khai) và bảng luật tham chiếu (nếu có — danh mục luật của chủ nghiệp vụ, mỗi dòng một điều kiện) lên từng dòng; trả các dòng vi phạm, mỗi dòng kèm mọi mã kiểm + lý do — tất định, không dùng mô hình; ô trống = null / rỗng / thiếu (một luật chung).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần kiểm"
+          },
+          {
+            "name": "rules",
+            "type": "table",
+            "source": "skill",
+            "required": false,
+            "description": "Bảng luật tham chiếu (tuỳ chọn): mỗi dòng {check_id, column, op, value, ci, reason, severity}; các dòng cùng check_id là một luật (mọi điều kiện cùng đúng). Gắn bằng ${table.<tên>} — đổi danh mục luật = đổi dữ liệu, không đổi code."
+          },
+          {
+            "name": "checks",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Bảng kiểm (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "exceptions",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "exceptions",
+            "kind": "detect",
+            "input_ref": "rows",
+            "description": "Dòng vi phạm ít nhất một kiểm (bảng kiểm + bảng luật tham chiếu), kèm check_id/reason/severity.",
+            "params": {
+              "emit": "exceptions",
+              "check_form": "conditions",
+              "checks": "${checks}",
+              "checks_table": "rules"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_violation_listed",
+            "kind": "row_count",
+            "expect": "Mọi dòng vi phạm có mặt đúng một lần, kèm mọi mã kiểm đã vi phạm; dòng hợp lệ không có mặt."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "evaluator:kiểm tra lỗi thông",
+          "library_keys": [
+            "evaluator:kiểm tra lỗi thông",
+            "evaluator:kiểm tra trường bắt"
+          ]
+        }
+      }
+    }
+  ]
+}

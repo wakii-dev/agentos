@@ -18,6 +18,7 @@ import { findJobRoleSkillTypes } from "@/components/workforce/orgChartModel";
 import { WorkerFacts, WorkerSkills, WorkerWorkflows } from "@/components/workforce/WorkerPanels";
 import { WorkerLifecycle } from "@/components/workforce/WorkerLifecycle";
 import { WorkerMembers } from "@/components/workforce/WorkerMembers";
+import { WorkerConnectionsPanel } from "@/components/connections/ConnectionReadiness";
 import { workerStatusChip, workforceApi, workforceErrorMessage } from "@/lib/workforceApi";
 
 export function WorkforceWorkerPage() {
@@ -89,6 +90,8 @@ export function WorkforceWorkerPage() {
         </div>
         {/* v3-teach-byot O-3: ai được giao nhân viên số này (quyền chạy + người duyệt là dữ liệu). */}
         <WorkerMembers workerId={workerId} />
+        {/* mcp-enabler T-7: kết nối hệ thống của mọi quy trình + gắn theo hệ thống (chủ sở hữu). */}
+        <WorkerConnectionsPanel workerId={workerId} />
         {/* R-3: chuyển người sở hữu / lưu trữ — ghi qua `/workers/{id}/…`. */}
         <WorkerLifecycle worker={data} />
       </div>

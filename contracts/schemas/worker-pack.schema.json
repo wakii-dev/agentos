@@ -1,0 +1,1180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos/contracts/worker-pack.schema.json",
+  "title": "WorkerPack",
+  "description": "A seed pack: DATA that installs one digital worker (and its workflows) or a set of shared skill-library definitions through the ONE loader services/runtime/workforce_seed/loader.py::seed_worker_pack (spec digital-worker-factory R-2, R-19). One format, three closed shapes told apart by the `schema` key: v1 (no `schema`, or `schema: 1`) is the original single-`workflow` pack and stays valid unchanged; v2 worker (`schema: 2` + `worker` + `workflows[]`) whose skill steps only REFERENCE library definitions (`skill_ref` + `params`); v2 library (`schema: 2` + `skills[]`, no worker) that publishes the shared definitions. A pack never carries a secret: an MCP skill only declares `credential: required`, and the owner binds a credential to each skill usage after seeding (token_strategy `skill_owner_secret`, mcp-enabler R-6/R-7).",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/WorkerPackV1"
+    },
+    {
+      "$ref": "#/$defs/WorkerPackV2"
+    },
+    {
+      "$ref": "#/$defs/WorkerPackLibrary"
+    }
+  ],
+  "$defs": {
+    "WorkerPackComment": {
+      "title": "WorkerPackComment",
+      "description": "Free-text notes for the person reading the pack. Ignored by the loader.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "WorkerPackSemver": {
+      "title": "WorkerPackSemver",
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "major.minor.patch — the same grammar as services/runtime/skills/versioning.py::parse_semver."
+    },
+    "WorkerPackId": {
+      "title": "WorkerPackId",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Machine identifier (worker, workflow, skill, step): ASCII lowercase snake_case, English (rules §13.1)."
+    },
+    "WorkerPackSlug": {
+      "title": "WorkerPackSlug",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Pack identifier: ASCII lowercase kebab-case, English (rules §13.1). Matches the file name without .json."
+    },
+    "WorkerPackDelegationLevel": {
+      "title": "WorkerPackDelegationLevel",
+      "type": "string",
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "description": "Mirror of services/runtime/tools/mcp_schema_ddl.py::DELEGATION_LEVELS."
+    },
+    "WorkerPackTokenStrategy": {
+      "title": "WorkerPackTokenStrategy",
+      "type": "string",
+      "enum": [
+        "user",
+        "client_credentials",
+        "skill_owner_secret"
+      ],
+      "description": "How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value."
+    },
+    "WorkerPackWorker": {
+      "title": "WorkerPackWorker",
+      "type": "object",
+      "required": [
+        "worker_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "worker_id": {
+          "$ref": "#/$defs/WorkerPackId"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "owner_role": {
+          "type": "string"
+        },
+        "owner_sub": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Keycloak `sub` of the worker owner (R-18). Only this owner (or a tenant admin) binds credentials to the worker's skill usages."
+        },
+        "visibility": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workplace": {
+          "type": "string",
+          "minLength": 1
+        },
+        "delegation_level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "risk_level": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "$ref": "#/$defs/WorkerPackSemver"
+        }
+      }
+    },
+    "WorkerPackMcpTool": {
+      "title": "WorkerPackMcpTool",
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "effects": {
+          "type": "string",
+          "enum": [
+            "read",
+            "write"
+          ]
+        },
+        "delegation_level": {
+          "$ref": "#/$defs/WorkerPackDelegationLevel"
+        },
+        "idempotency": {
+          "type": "string",
+          "enum": [
+            "run_step",
+            "none"
+          ]
+        },
+        "input_schema": {
+          "type": "object"
+        },
+        "output_schema": {
+          "type": "object"
+        }
+      }
+    },
+    "WorkerPackMcpServer": {
+      "title": "WorkerPackMcpServer",
+      "description": "An MCP server the pack uses. Closed on purpose: there is no field that can hold a token, key or password. A v2 pack may declare only `server_key` + `allow_tools` and take the tool schemas from the mcp-enabler contract fixture.",
+      "type": "object",
+      "required": [
+        "server_key"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "server_key": {
+          "$ref": "#/$defs/WorkerPackSlug"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "base_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "token_strategy": {
+          "$ref": "#/$defs/WorkerPackTokenStrategy"
+        },
+        "delegation_level": {
+          "$ref": "#/$defs/WorkerPackDelegationLevel"
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "transport": {
+          "description": "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.",
+          "type": "string",
+          "enum": ["aegis"]
+        },
+        "allow_tools": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackMcpTool"
+          }
+        }
+      }
+    },
+    "WorkerPackCredentialHeader": {
+      "title": "WorkerPackCredentialHeader",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$",
+      "description": "One credential header name, e.g. X-Jira-Token. A name, never a value."
+    },
+    "WorkerPackV2McpServer": {
+      "title": "WorkerPackV2McpServer",
+      "description": "An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.",
+      "type": "object",
+      "required": [
+        "server_key"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "server_key": {
+          "$ref": "#/$defs/WorkerPackSlug"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "token_strategy": {
+          "$ref": "#/$defs/WorkerPackTokenStrategy"
+        },
+        "delegation_level": {
+          "$ref": "#/$defs/WorkerPackDelegationLevel"
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "allow_tools": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackMcpTool"
+          }
+        },
+        "credential_headers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/WorkerPackCredentialHeader"
+          },
+          "description": "Header names that receive the owner's secret. Mirrors services/runtime/tools/mcp_credentials_resolve.py::credential_header_rules (pattern + max); the reserved-name check stays in check_credential_headers, which the seed writer calls."
+        }
+      }
+    },
+    "WorkerPackManagerOverride": {
+      "title": "WorkerPackManagerOverride",
+      "type": "object",
+      "required": [
+        "user_username",
+        "manager_username"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "user_username": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manager_username": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manager_email": {
+          "type": "string"
+        },
+        "manager_display_name": {
+          "type": "string"
+        }
+      }
+    },
+    "WorkerPackDeployment": {
+      "title": "WorkerPackDeployment",
+      "description": "Where the pack is installed (R-14). `tenant` (default) = the pack's `tenant_id`; `ho_shared` = one instance per listed tenant, each with its own data, bindings and intent examples.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/WorkerPackDeploymentTenant"
+        },
+        {
+          "$ref": "#/$defs/WorkerPackDeploymentHoShared"
+        }
+      ]
+    },
+    "WorkerPackDeploymentTenant": {
+      "title": "WorkerPackDeploymentTenant",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "tenant"
+        }
+      }
+    },
+    "WorkerPackDeploymentHoShared": {
+      "title": "WorkerPackDeploymentHoShared",
+      "type": "object",
+      "required": [
+        "kind",
+        "tenants"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "ho_shared"
+        },
+        "tenants": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tenant_params": {
+          "type": "object",
+          "description": "Per-tenant install-time parameters (R-14 trigger tenancy): `{tenant: {name: value}}`. A trigger query or step param references one as `${tenant.<name>}`; each instance binds its own tenant's value at install (pack_v2.instance_view). A ticket trigger of an ho_shared pack MUST reference one, and the bound queries must differ per tenant (loader + lint refuse otherwise).",
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "workflow_tenants": {
+          "type": "object",
+          "description": "Per-workflow tenant scope (R-14, factory S1d G-c): `{workflow id: [tenant, …]}` — a workflow listed here installs ONLY into those tenants (a subset of `tenants`); an unlisted workflow installs into every tenant. Generated from the template's tenant of each use case (scripts/pack_from_template.py); pack_v2.instance_view leaves an out-of-scope workflow out of that tenant's instance.",
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "WorkerPackLegacyWorkflow": {
+      "title": "WorkerPackLegacyWorkflow",
+      "description": "The v1 single workflow. Steps embed `config.skill_spec`; the definition is validated by the loader (spec_workflow shape), not re-described here.",
+      "type": "object",
+      "required": [
+        "id",
+        "definition"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/WorkerPackId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/WorkerPackSemver"
+        },
+        "visibility": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner_role": {
+          "type": "string"
+        },
+        "definition": {
+          "type": "object",
+          "required": [
+            "steps"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "steps": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "WorkerPackSkillRef": {
+      "title": "WorkerPackSkillRef",
+      "description": "A pin on a published library definition: skill_id@version. Resolved by the loader against skill_versions; missing or deprecated ⇒ PackValidationError.",
+      "type": "object",
+      "required": [
+        "skill_id",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "skill_id": {
+          "$ref": "#/$defs/WorkerPackId"
+        },
+        "version": {
+          "$ref": "#/$defs/WorkerPackSemver"
+        }
+      }
+    },
+    "WorkerPackDegrade": {
+      "title": "WorkerPackDegrade",
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "WorkerPackSkillUsageStep": {
+      "title": "WorkerPackSkillUsageStep",
+      "description": "One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.",
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "skill_ref"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/WorkerPackId"
+        },
+        "type": {
+          "type": "string",
+          "const": "ai_generated"
+        },
+        "title": {
+          "type": "string"
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackId"
+          },
+          "uniqueItems": true
+        },
+        "skill_ref": {
+          "$ref": "#/$defs/WorkerPackSkillRef"
+        },
+        "params": {
+          "type": "object",
+          "description": "Usage-specific values for the definition's declared parameters (JQL template, field, key, threshold). Values may use ${…} bindings."
+        },
+        "guard": {
+          "type": "string",
+          "minLength": 1
+        },
+        "degrade_when_skipped": {
+          "$ref": "#/$defs/WorkerPackDegrade"
+        },
+        "inputs": {
+          "type": "object",
+          "description": "Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{\"k\": \"${x}\"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          }
+        },
+        "for_each": {
+          "$ref": "#/$defs/WorkerPackForEach"
+        },
+        "source_ref": {
+          "type": "string",
+          "description": "Trace back to the template row."
+        }
+      }
+    },
+    "WorkerPackForEach": {
+      "title": "WorkerPackForEach",
+      "description": "Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0.",
+      "type": "object",
+      "required": [
+        "over"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "over": {
+          "type": "string",
+          "pattern": "^\\$\\{[^}]+\\}$",
+          "description": "One `${ref}` that resolves to a list (e.g. `${s01_search.issues}`)."
+        },
+        "as": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "default": "item",
+          "description": "Name the current item is bound to (`${item.key}`)."
+        },
+        "max_items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        },
+        "on_item_error": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "continue"
+          ],
+          "default": "fail",
+          "description": "`fail`: run every item, then fail the step when any failed; `continue`: keep a partial result."
+        }
+      }
+    },
+    "WorkerPackTable": {
+      "title": "WorkerPackTable",
+      "description": "A small named, versioned reference table (masterdata: role/group names, codes — never a person; S1c-data, workforce_seed/pack_tables.py). Installed per tenant into `pack_tables`, bound by `${table.<name>}`.",
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "columns",
+        "rows"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "version": {
+          "$ref": "#/$defs/WorkerPackSemver"
+        },
+        "description": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "type"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "string",
+                  "number",
+                  "integer",
+                  "boolean",
+                  "array"
+                ],
+                "description": "array = a list of short texts (e.g. Jira labels)"
+              }
+            }
+          }
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "WorkerPackOtherStep": {
+      "title": "WorkerPackOtherStep",
+      "description": "Any non-skill step of the closed executable vocabulary (services/runtime/specs/step_vocab.py::EXECUTABLE_STEP_TYPES minus ai_generated): approval, governance_gate, noop, activity. The remaining members follow spec_workflow.build_workflow_definition and are validated by the loader.",
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/WorkerPackId"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "approval",
+            "governance_gate",
+            "noop",
+            "activity"
+          ]
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackId"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "WorkerPackStep": {
+      "title": "WorkerPackStep",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/WorkerPackSkillUsageStep"
+        },
+        {
+          "$ref": "#/$defs/WorkerPackOtherStep"
+        }
+      ]
+    },
+    "WorkerPackDefinition": {
+      "title": "WorkerPackDefinition",
+      "description": "Workflow definition in the spec_workflow shape. Only `steps` is pinned here; inputs, next_steps, tenant_timezone… stay owned by the definition compiler.",
+      "type": "object",
+      "required": [
+        "steps"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/WorkerPackStep"
+          }
+        }
+      }
+    },
+    "WorkerPackIntent": {
+      "title": "WorkerPackIntent",
+      "description": "Author-written routing examples (R-7), seeded via intent.events.upsert_example(origin='seed', source_ref='pack:<pack_id>').",
+      "type": "object",
+      "required": [
+        "examples",
+        "negative_examples"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "examples": {
+          "type": "array",
+          "minItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "negative_examples": {
+          "type": "array",
+          "minItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "WorkerPackTrigger": {
+      "title": "WorkerPackTrigger",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/WorkerPackTriggerChat"
+        },
+        {
+          "$ref": "#/$defs/WorkerPackTriggerSchedule"
+        },
+        {
+          "$ref": "#/$defs/WorkerPackTriggerHandoff"
+        },
+        {
+          "$ref": "#/$defs/WorkerPackTriggerTicket"
+        }
+      ]
+    },
+    "WorkerPackTriggerChat": {
+      "title": "WorkerPackTriggerChat",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "chat"
+        }
+      }
+    },
+    "WorkerPackTriggerSchedule": {
+      "title": "WorkerPackTriggerSchedule",
+      "description": "Installed through temporal_schedule.build_scheduled_run_schedule. A ticket poll is a schedule on the poll workflow, which hands each new ticket off to its target.",
+      "type": "object",
+      "required": [
+        "kind",
+        "cron"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "schedule"
+        },
+        "cron": {
+          "type": "string",
+          "pattern": "^\\S+( \\S+){4}$",
+          "description": "5-field cron, evaluated in `time_zone` (default: the tenant's)."
+        },
+        "time_zone": {
+          "type": "string",
+          "minLength": 1,
+          "description": "IANA zone, e.g. Asia/Ho_Chi_Minh."
+        },
+        "inputs": {
+          "type": "object",
+          "description": "Default run inputs for each firing."
+        }
+      }
+    },
+    "WorkerPackTriggerHandoff": {
+      "title": "WorkerPackTriggerHandoff",
+      "type": "object",
+      "required": [
+        "kind",
+        "from"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "handoff"
+        },
+        "from": {
+          "$ref": "#/$defs/WorkerPackId"
+        }
+      }
+    },
+    "WorkerPackTriggerTicket": {
+      "title": "WorkerPackTriggerTicket",
+      "description": "Run once per new or updated ticket (R-6c, T-5 ticket_poll). The poller calls `server`.`tool` with `query` and updated_since = watermark every `interval_s`; dedup on (tenant, source, issue_key, updated). The watermark/cursor lives in the trigger_cursor table, never in the pack. Closed: no credential field — the poll call uses the skill usage's owner binding.",
+      "type": "object",
+      "required": [
+        "kind",
+        "server",
+        "tool",
+        "query"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "ticket"
+        },
+        "server": {
+          "$ref": "#/$defs/WorkerPackSlug"
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Search tool, e.g. jira_search / search_tickets."
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "JQL or the server's filter expression."
+        },
+        "interval_s": {
+          "type": "integer",
+          "minimum": 120,
+          "maximum": 300,
+          "description": "Poll interval, 2–5 minutes (Design §Trigger). Default chosen by the poller."
+        }
+      }
+    },
+    "WorkerPackWorkflow": {
+      "title": "WorkerPackWorkflow",
+      "description": "One workflow of a v2 worker pack. Seeded idempotently by its definition hash, all workflows of the pack in one transaction.",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "version",
+        "data_purpose",
+        "data_classes",
+        "definition"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/WorkerPackId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/WorkerPackSemver"
+        },
+        "visibility": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tested",
+            "published"
+          ],
+          "description": "Requested status. Seed lands on `tested` while any MCP skill usage lacks a credential binding; `published` only via the publish gate (R-13)."
+        },
+        "owner_role": {
+          "type": "string"
+        },
+        "source_ref": {
+          "type": "string",
+          "description": "Trace back to the template row."
+        },
+        "data_purpose": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Processing purpose (R-15, Decree 13/2023)."
+        },
+        "data_classes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Data classes the workflow touches (R-15). Empty array = none."
+        },
+        "intent": {
+          "$ref": "#/$defs/WorkerPackIntent"
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackTrigger"
+          }
+        },
+        "golden": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_./-]*\\.jsonl$",
+          "description": "Repo-relative path of the workflow's golden cases (R-8)."
+        },
+        "definition": {
+          "$ref": "#/$defs/WorkerPackDefinition"
+        }
+      }
+    },
+    "WorkerPackSkillParameter": {
+      "title": "WorkerPackSkillParameter",
+      "description": "A parameter a usage may set through `params`. Anything not declared here cannot be overridden (the op-chain is fixed by the definition).",
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/WorkerPackId"
+        },
+        "description": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "default": {}
+      }
+    },
+    "WorkerPackSkillDefinition": {
+      "title": "WorkerPackSkillDefinition",
+      "description": "One shared library definition (R-19 layer 1), stored as skill_versions.spec_json. Same skill_id@version ⇒ same definition_hash in every tenant. Carries `credential: required` but never a credential.",
+      "type": "object",
+      "required": [
+        "skill_id",
+        "version",
+        "spec"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "skill_id": {
+          "$ref": "#/$defs/WorkerPackId"
+        },
+        "version": {
+          "$ref": "#/$defs/WorkerPackSemver"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "published",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Library team that maintains the definition."
+        },
+        "mcp_server": {
+          "$ref": "#/$defs/WorkerPackSlug"
+        },
+        "tools": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "credential": {
+          "type": "string",
+          "enum": [
+            "required",
+            "none"
+          ],
+          "description": "`required` ⇒ every usage needs an owner credential binding before publish/run."
+        },
+        "delegation_level": {
+          "$ref": "#/$defs/WorkerPackDelegationLevel"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackSkillParameter"
+          }
+        },
+        "spec": {
+          "$ref": "skill-spec.schema.json"
+        }
+      }
+    },
+    "WorkerPackV1": {
+      "title": "WorkerPackV1",
+      "description": "Original pack: one worker, one workflow with embedded skill specs. Unchanged; still loads.",
+      "type": "object",
+      "required": [
+        "pack_id",
+        "pack_version",
+        "worker",
+        "workflow"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "pack_id": {
+          "$ref": "#/$defs/WorkerPackSlug"
+        },
+        "pack_version": {
+          "$ref": "#/$defs/WorkerPackSemver"
+        },
+        "schema": {
+          "type": "integer",
+          "const": 1
+        },
+        "tenant_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "_comment": {
+          "$ref": "#/$defs/WorkerPackComment"
+        },
+        "worker": {
+          "$ref": "#/$defs/WorkerPackWorker"
+        },
+        "mcp_servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackMcpServer"
+          }
+        },
+        "manager_overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackManagerOverride"
+          }
+        },
+        "workflow": {
+          "$ref": "#/$defs/WorkerPackLegacyWorkflow"
+        },
+        "intent_labels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "WorkerPackV2": {
+      "title": "WorkerPackV2",
+      "description": "One worker, many workflows; every skill step references the library.",
+      "type": "object",
+      "required": [
+        "pack_id",
+        "pack_version",
+        "schema",
+        "worker",
+        "workflows"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "pack_id": {
+          "$ref": "#/$defs/WorkerPackSlug"
+        },
+        "pack_version": {
+          "$ref": "#/$defs/WorkerPackSemver"
+        },
+        "schema": {
+          "type": "integer",
+          "const": 2
+        },
+        "tenant_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "deployment": {
+          "$ref": "#/$defs/WorkerPackDeployment"
+        },
+        "requested_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "R-22: who asked for the worker."
+        },
+        "built_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "R-22: who built the pack."
+        },
+        "_comment": {
+          "$ref": "#/$defs/WorkerPackComment"
+        },
+        "worker": {
+          "$ref": "#/$defs/WorkerPackWorker"
+        },
+        "mcp_servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackV2McpServer"
+          }
+        },
+        "manager_overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackManagerOverride"
+          }
+        },
+        "workflows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/WorkerPackWorkflow"
+          }
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackTable"
+          }
+        },
+        "intent_labels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "WorkerPackLibrary": {
+      "title": "WorkerPackLibrary",
+      "description": "Library pack (packs/library-<system>.json): shared skill definitions only, no worker.",
+      "type": "object",
+      "required": [
+        "pack_id",
+        "pack_version",
+        "schema",
+        "skills"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "pack_id": {
+          "$ref": "#/$defs/WorkerPackSlug"
+        },
+        "pack_version": {
+          "$ref": "#/$defs/WorkerPackSemver"
+        },
+        "schema": {
+          "type": "integer",
+          "const": 2
+        },
+        "tenant_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "deployment": {
+          "$ref": "#/$defs/WorkerPackDeployment"
+        },
+        "requested_by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "built_by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "_comment": {
+          "$ref": "#/$defs/WorkerPackComment"
+        },
+        "mcp_servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkerPackV2McpServer"
+          }
+        },
+        "skills": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/WorkerPackSkillDefinition"
+          }
+        }
+      }
+    }
+  }
+}

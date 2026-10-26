@@ -1,0 +1,102 @@
+# digital-worker-factory — Stage 1 slice S1a (library part of T-10..T-13) — 2026-10-25
+
+> Worktree `tmp/wt-factory-s1`, branch `feat/digital-worker-factory-s1` @ `1d72f065`. Nothing committed. No kind.
+> Harness: **Tool** (the shared library is the registry of reusable capabilities) + **Validation** (every definition is
+> trialled before `mark_tested`: MCP on the mock contract, the rest on a shipped deterministic contract case) +
+> **Security** (LLM definitions use the ONE LLM path: `extract` op = redaction fail-closed + quote grounding + token caps
+> + `ai_invocations`; `llm_generate` = `ai/gateway.complete_text` with redaction and cost guard; a trial never calls a model) +
+> **Governance** (installing maintainer owns rows; publish only through the maintainer review; drafts route LLM text
+> through the approval step that follows it in the template).
+
+## Files
+| File | Change |
+|---|---|
+| `services/runtime/workforce_seed/packs/library-jira-confluence.json` | +5 MCP definitions, pack 1.1.0 (T-0c entries byte-identical) |
+| `services/runtime/workforce_seed/packs/library-fund-report.json` | +1 MCP definition, pack 1.1.0 |
+| `services/runtime/workforce_seed/packs/library-bravo.json`, `library-iam.json` (**new**) | 1 + 2 MCP definitions |
+| `services/runtime/workforce_seed/packs/library-rules.json` | +`rule_check_summary`, pack 1.1.0 (`rule_table_decision@1.0.0` unchanged) |
+| `services/runtime/workforce_seed/packs/library-text.json`, `library-table.json`, `library-workflow.json` (**new**) | 2 + 2 + 1 generic definitions |
+| `services/runtime/workforce_seed/packs/trials/library-{rules,text,table,workflow}.json` (**new**) | contract cases (data) of the 7 generic definitions |
+| `services/runtime/skills/contract_trial_cases.py` (**new**, 170 LOC) | ONE generic case trial: bind (usage binder + validator) → `refuse` cases must fail at bind → interpreter with `trial=True` (LLM ops on their fail-closed mock, recorded in `_llm_simulated`) or compile seam for `workflow_call` → subset-match `expect` → gate signature |
+| `services/runtime/skills/contract_trial.py` (**W3's, minimal**, +8 lines, 243 LOC) | `trial()`: MCP → mock trial; else the shipped case if any; else the rule-table trial. Signature `trial(mock, entry)` unchanged (W3 CLI test monkeypatches it) |
+| `services/tests/test_dwf_library_defs.py` (**T-0c's, minimal**, 5 hunks) | scoped to its 18 definitions: "exactly the 18 shipped" → "the 18 stay shipped"; directory test ⊇; key test skips later stages' ids; trial/publish counts filtered |
+| `services/tests/test_dwf_s1_library_defs.py` (**new**, 27 tests) | see Tests |
+| `services/runtime/workforce_seed/packs/drafts/*.json` + `docs/_handoff/digital-worker-factory-stage-0b-gen-mapping.md` | regenerated only (`scripts/pack_from_template.py`, `--check` rc 0) |
+
+## Definitions (18 new, all `1.0.0`, `ho_shared [fptshop, long_chau]`, no owner, no secret)
+| id | kind | key(s) (`spec.provenance.library_key(s)`) | pilot rows |
+|---|---|---|---|
+| `mcp_jira_confluence_jira_search` | fetch L0 | `mcp:jira-confluence.jira_search` (arg `jql`) | W1-03#1, W1-01#1 (part) |
+| `mcp_jira_confluence_jira_list_project_fields` | fetch L0 | `…jira_list_project_fields` | W1-02#6 (part) |
+| `mcp_jira_confluence_jira_update_issue` | action L3 | `…jira_update_issue` | W1-01#6, W1-02#6 (part) |
+| `mcp_jira_confluence_jira_transition` | action L3 | `…jira_transition` | W1-02#7 |
+| `mcp_jira_confluence_jira_create_issue` | action L2 | `…jira_create_issue` | INC-13.1#3 |
+| `mcp_fund_report_get_daily_fund_compare` | fetch L0 | `mcp:fund-report.get_daily_fund_compare` | INC-13.1#1 (part) |
+| `mcp_bravo_list_receipt_vouchers` | fetch L0 | `mcp:bravo.list_receipt_vouchers` | INC-05.1#2 (part) |
+| `mcp_iam_get_user_permissions` / `mcp_iam_grant_permission` | fetch L0 / action L3 | `mcp:iam.*` | SR-09.1#1, #4 |
+| `rule_check_summary` | detect, `emit: summary`, param `checks` | `evaluator:kiểm đủ thông tin` | W1-01#3 |
+| `document_field_extract` | extractor (`extract`), param `fields` | `detect:nhận diện use case` | W1-01#2 |
+| `text_draft` | narrative (`llm_generate`, feature `narrative`), param `instruction`, input `context` | `narrative:soạn phản hồi cho`, `narrative:tóm tắt yêu cầu` | W1-04#2, W1-02#4 |
+| `table_lookup` | transform (`merge` left join, `mark_unmatched`, `key_normalize: trim`), params `left_on`/`right_on` | `mapping:gắn`, `mapping:gắn monitor, chuỗi, label`, `mapping:ánh xạ pl /` | W1-02#1, #3, INC-01.1#4, INC-05.1#3 |
+| `column_derive` | transform (`derive_column`), params `derivations`, `column_formats` | `transform:tính due date theo` | W1-02#2 |
+| `workflow_handoff` | action L1 (`workflow_call`), params `target_workflow`, `handoff_inputs` | `action:chuyển sang workflow use` | W1-01#7 |
+
+MCP entries follow the T-0c shape exactly (reads `fetch`/`idempotency none`, writes `tool_call`/`run_step`, level = fixture, required tool args = required params, outputs = `output_schema.required`); generated by a scratch script from `tools/mcp_mock/fixtures` (not tracked).
+
+## Contract case shape (`packs/trials/<pack>.json`)
+`{"cases": [{skill_id, version, params, inputs, expect, simulated?, compile?, refuse?}]}` — `params` bound like a usage; `inputs` list-of-dicts → DataFrame; `expect` = subset match (dict keys recursive, lists same length; NaN→null, timestamps→ISO); `simulated` = LLM op ids that must have run on the mock (anything else fails "a trial must never call a model"); `compile` = subset of the compiled `handoff` step; `refuse[]` = `{params, match}` that `bind_usage` must reject with that validator path. Unknown case keys / duplicates fail loud. Directory is `packs/trials/` (not globbed by the loader `packs/*.json` nor the generator `library-*.json`).
+
+## Pilot mapping (fresh regen, 12 workflows, 55 steps)
+| | before (HEAD) | after |
+|---|---|---|
+| mapped | 18 | **34** |
+| partial | 11 | 11 |
+| cần skill mới | 17 | **1** — INC-13.1#2 `notify:fpt-chat` (declared exception, see below) |
+| approval / human | 9 | 9 |
+
+- W1: 15 mapped, 2 partial, 0 new. W3 (5 wf): 17 mapped, 2 partial, 1 new (notify). W6 SR-09.1: 2 mapped, 1 partial. W7 SR-06.1/07.1: 0 mapped, 3 partial each (6 total) — every W7 skill row combines two tools.
+- Every key a partial pilot step still lists now has its own published definition (test pinned). Partials stay partial **by platform design**: an MCP skill has exactly one op (`ai/mcp_step.compile_mcp_step` refuses more — "split it into separate skills"), so a multi-tool template row must become N steps.
+- Whole template: mapped 88 → **106**, partial 51, cần skill mới 123 → **105**; library 18 → 33 keyed definitions (14 packs).
+
+## Tests (real output, PG :5434 under the mutex)
+- `test_dwf_s1_library_defs.py` + `test_dwf_library_defs.py` → `72 passed in 32.67s`.
+- Neighbours (`test_dwf_*.py` all 31 files, `test_mcp_mock_c*`, `test_op_family`, `test_seed_worker_pack_cli`, `test_workforce_seed_pack`, `test_skill_types_registry`) → **`756 passed, 1 warning in 93.20s`**.
+- S1 tests: directory = T-0c ∪ S1 packs; ids generic + keys; 9 MCP contracts on the mock; 6 generic contract cases; drift caught (join_how inner ⇒ rows lost), unmet expectation, accepted malformed usage, LLM op not simulated, text draft without its grounding data, no case ⇒ not green, extraction demotes an unquoted value; pilot 0 new except declared; partial keys all exist; **PG: install → maintainer CLI `trial` per pack → `tested` → maintainer review → 18 × 2 tenants published, `ho`, owner = maintainer, same `definition_hash` per id in both tenants; `resolve_step` of `table_lookup` (long_chau) and `mcp_iam_grant_permission` (fptshop); malformed `left_on` refused at bind.**
+- `pack_lint.py packs/library-*.json` → 14 × OK, 0 findings, rc 0. `pack_from_template.py … --check` → rc 0. `maintainer_cli trial --dry-run` on the 8 touched packs → all trialled. ruff clean. `secret-scan.sh` (new code, packs, cases, drafts) → `BLOCK=0 WARN=0 INFO=0 CLEAN`.
+
+## Red-on-revert (reverted, run, restored → 27 passed)
+| Revert | Result |
+|---|---|
+| `contract_trial.trial` dispatch → HEAD | **7 failed** (6 generic cases + the PG publish) |
+| drafts → HEAD | **1 failed** (`test_the_pilot_workflows_need_no_new_definition`: 16 new steps) |
+| `table_lookup` `join_how` left → inner (in-test mutation) | `ContractTrialError … rows_mapped` |
+
+## Autonomous decisions
+- **No composite definitions.** Platform forbids >1 MCP op per skill; the generator's "định nghĩa gộp" option is impossible for MCP rows. Built every uncovered key as its own definition; the author (or the generator, see requests) splits the row.
+- **`mapping:gắn` reclassified** from "platform step" (T-0c) to the generic `table_lookup`: the T-0c basis was "empty op family ⇒ no signature", but a lookup is a `merge` op (signed). The masterdata (AMS-03) is an upstream table (dataset/fetch), never inlined in the definition.
+- **`rule_check_summary` is a separate definition**, not a new version of `rule_table_decision`: different op params (`emit: summary`) and output (`verdict` object) = different capability; keeps T-0c `1.0.0` untouched.
+- **Extended T-0c packs** (jira-confluence, fund-report, rules) instead of side packs; T-0c tests re-scoped to their 18 ids (the library will keep growing per stage).
+- `document_field_extract` serves "Nhận diện use case + từ khoá" (spec: detect = LLM keyword extract + fixed masterdata mapping): extraction is quote-grounded; the label→PL/Epic mapping is `table_lookup`.
+- `text_draft` has no deterministic verifier of its own (free text); reliability = grounding data required (`${context}` unresolved ⇒ op fails) + the approval step that follows it in both pilot workflows (W1-02#5, W1-04#3).
+- `workflow_handoff` level L1 (internal start of a published workflow; `start_handoff_run` checks inputs, loops, assignment, credentials).
+
+## Declared exception
+- **INC-13.1#2 `notify:fpt-chat`** — not a Cowork/human step but a **platform activity** (`activity_graph.ACTIVITY_BY_SKILL_TYPE["notify"] = "notify_send"`); no library definition can carry it (no op kind). Needs the generator change below.
+
+## Integration requests
+1. **Generator (`scripts/_pack_from_template_build.py`, owner T-2):** (a) emit a `notify` row as the native `activity: notify_send` step (approval-guarded for extras) instead of `todo_new_skill` — closes the last pilot "cần skill mới"; (b) a partial row whose every key has a single-key definition → one linear step per key (keeps `source_ref …#TT`, suffix `a/b`), instead of the "tách bước" note. Spec §Design T-2 should drop "dùng định nghĩa gộp" for MCP rows.
+2. **CI seeding (T-14):** the 8 touched packs follow the same 3 commands (seed `--owner-sub` → `maintainer_cli trial` → seed `--maintainer-sub`); extended packs re-seed idempotently (T-0c rows unchanged hash).
+
+## Open questions
+- **OQ-S1a-1:** W1-01#7 routes to "the use case's workflow" per ticket; `workflow_call.target_workflow` must be a literal (pattern) at bind. Dynamic routing = one usage per target behind the rule decision, or the capability router (R2)? Today one usage = one target.
+- **OQ-S1a-2:** `text_draft` text goes to Jira only after approval — confirm B is fine with no automatic verifier on narrative drafts (HITL only), per R-10 suggest-mode.
+
+## New debt (orchestrator to ledger)
+- **P2** filter condition `{"op": "==", "value": ""}` never matches an empty cell (empty value treated as "no value"); a predicate `col['x'] == ''` does. Silent-wrong for "missing field" rule tables (case uses the predicate form). Fix in `operations/_conditions*` (+ an `is_empty` op).
+- **P2** `derive_column` date guard treats every column inside a `dt_*` call as a date (a numeric `hours=col['h']` from the input is refused); workaround: derive the number first (case does).
+- **P3** `llm_generate` mock reason "no-api-key" checks the Anthropic key even for `openai_compat` tiers.
+- **P3** `rule_table_decision` still has no shipped case (built-in rule trial) — move it to a case file for one trial path.
+- **P3** scratch MCP entry generator (now 2 slices) — track under `scripts/` when the library grows again.
+
+## Versions
+No new dependency. pandas / jsonschema / psycopg as pinned; Context7 not used (no new library API) — `unverified` vs latest.

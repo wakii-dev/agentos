@@ -31,7 +31,8 @@ CONSERVATIVE BY DESIGN — the risk is a false-block, so every narrowing is deli
   * fires ONLY on the both-``match=any`` over-count case (the De Morgan dual A=all→B=any
     and the disjoint all/all case do NOT over-count, so they are not flagged).
 
-Leaf module: imports ONLY the stdlib (re/logging). It does NOT import
+Leaf module: imports the stdlib plus the stdlib-only executor composer
+``operations/_conditions`` (for the ONE empty-cell rule). It does NOT import
 ``contract_validator`` / ``spec_workflow`` / ``activate_flow`` (which import THIS), so the
 dependency edge is one-way + cycle-free — same shape as ``group_key_reconcile``.
 """
@@ -41,6 +42,8 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Any
+
+from services.runtime.operations._conditions import ORDERING_OPS, is_empty_cell_test
 
 logger = logging.getLogger("agentos.runtime.ai.filter_complement_check")
 
@@ -80,6 +83,13 @@ _REF_RE = re.compile(r"\$\{\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\}")
 #: and its presence makes an op a non-simple filter we do not pair.
 _ROW_FILTER_RULE_TYPES = frozenset({"keep_rows", "drop_rows"})
 
+#: Canonical value of an ``==``/``!=`` condition that tests "cell is empty" under the
+#: executor's ONE empty-cell rule (``operations/_conditions.is_empty_cell_test``): absent /
+#: ``None`` / ``""`` / ``''`` / ``'null'`` are the SAME condition there, so they must be the
+#: same here. Distinct from every literal ``_canon_value`` can return, so a literal text
+#: (e.g. ``'None'``) never pairs with an empty-cell test the executor treats differently.
+_EMPTY_CELL = "\x00empty-cell"
+
 
 def negate_op(op: Any) -> str | None:
     """The structural negation of a condition op, or ``None`` when the op has no clean
@@ -106,7 +116,10 @@ def _canon_value(value: Any) -> str:
         return str(int(f)) if f.is_integer() else repr(f)
     s = str(value).strip()
     low = s.casefold()
-    if low in ("null", "none", "nan"):
+    # Only ``null`` is the engine's null literal (``quote_filter_value``); the texts
+    # ``None``/``nan`` are compared as literal text by both executors (TD-1973), so they
+    # must not pair with a null test here.
+    if low == "null":
         return "null"
     if low in ("true", "false"):
         return low
@@ -128,7 +141,13 @@ def _canon_condition(cond: Any) -> tuple[str, str, str] | None:
     op = str(cond.get("op") or "").strip().lower()
     if not column or not op:
         return None
-    return (column, op, _canon_value(cond.get("value")))
+    value = cond.get("value")
+    if is_empty_cell_test(op, value):
+        return (column, op, _EMPTY_CELL)
+    if op in ORDERING_OPS and (value is None or not str(value).strip()):
+        # Ordering comparator with no value = the đối-soát 0 in ``compose_one`` (one rule).
+        return (column, op, "0")
+    return (column, op, _canon_value(value))
 
 
 def _condition_set(conditions: Any) -> frozenset[tuple[str, str, str]] | None:

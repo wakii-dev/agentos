@@ -86,6 +86,21 @@ def is_question(text: str) -> bool:
         re.sub(r"[^\w\s]", " ", _fold(text))))
 
 
+#: The WH-subset of :data:`INTERROGATIVES`: words that ask for information and have no
+#: second reading as a negation ("không"/"chưa" also mean "not"/"not yet" in a
+#: request — "phiếu thu chưa lên Bravo, đẩy lại giúp em") or a noun ("mấy"/"máy").
+WH_INTERROGATIVES: tuple[str, ...] = ("nao", "gi", "ai", "dau", "bao nhieu", "sao")
+_WH_RE = re.compile(r"\b(?:" + "|".join(
+    re.escape(w) + (rf"(?!\s+{_NOT_INTERROGATIVE_AFTER[w]}\b)"
+                    if w in _NOT_INTERROGATIVE_AFTER else "")
+    for w in WH_INTERROGATIVES) + r")\b")
+
+
+def asks_wh(text: str) -> bool:
+    """``True`` when the turn carries a question mark or a WH word (:data:`WH_INTERROGATIVES`)."""
+    return "?" in (text or "") or bool(_WH_RE.search(re.sub(r"[^\w\s]", " ", _fold(text))))
+
+
 def leads_with_work_verb(text: str) -> bool:
     """``True`` when the turn opens (after politeness) with a run or work verb."""
     from .mood import leads_with_imperative, strip_leads

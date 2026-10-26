@@ -60,9 +60,10 @@ from ..tenant_stamp import HO_TENANT, require_tenant
 
 logger = logging.getLogger("agentos.runtime.migrations.workflow_owner_backfill")
 
-#: Display name of the per-tenant placeholder owner. Scoped by tenant because
-#: ``uq_workers_display_name_ci`` is GLOBAL (``LOWER(display_name)`` across every
-#: tenant), so a bare "Chưa phân công" would collide on the second tenant.
+#: Display name of the per-tenant placeholder owner. Carries the tenant because the
+#: persona index used to be GLOBAL (``uq_workers_display_name_ci``); it is per tenant
+#: since OQ-1b (``uq_workers_tenant_display_name_ci``). Kept so existing rows keep
+#: their name.
 #: Must satisfy the persona naming rule (``workers.registry._validate_display_name``:
 #: "An " + 1..3 capitalised words) or the registry silently skips the row.
 UNASSIGNED_NAME_PREFIX = "An Chờ Giao"
@@ -186,7 +187,7 @@ def ensure_unassigned_worker(cur, tenant_id: str) -> str:
         return existing
     name = unassigned_worker_name(tenant_id)
     # ON CONFLICT with NO target: the row can collide on the primary key (a racing
-    # boot) OR on uq_workers_display_name_ci (a human already owns that name), and
+    # boot) OR on uq_workers_tenant_display_name_ci (a human already owns that name), and
     # both mean "somebody else has it" — resolved by the lookups below.
     cur.execute(
         "INSERT INTO workers (worker_id, tenant_id, display_name, description, "

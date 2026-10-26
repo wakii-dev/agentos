@@ -42,6 +42,16 @@
 #                invoked by the driver)                   replay, schedule + expired sessions, FPT
 #                                                         Chat stub (spec teach-recorded-workflow-e2e)
 #   teach_recorded_generic  same driver, --variant warehouse — a second domain (R-17)
+#   mcp_credentials playwright --project=mcp-credentials  "Kết nối của tôi": PAT → publish refused →
+#                                                         bind each step → publish (mcp-enabler T-7)
+#   capability_review playwright --project=capability-review  capability cards review (registry T-4b)
+#   intent_settings playwright --project=intent-settings  admin "Định tuyến ý định": save margin → audit
+#   reference_tables playwright --project=reference-tables admin "Bảng tra cứu": edit cell → new version (needs a seeded pack table)
+#   factory_admin   playwright --project=factory-admin    registry per environment + X1 Kết nối per tenant (needs seeded factory packs)
+#   factory     scripts/e2e/factory_e2e.py                digital-worker factory (T-8): a v2 pack
+#                                                         with a ticket trigger on the mock Jira →
+#                                                         owner PAT bind → publish → poll → approval
+#                                                         → L2 notify, acting as the owner + golden
 #   sheet_row_enrich scripts/e2e/sheet_row_enrich_e2e.py  Cowork: drop a sheet of links in chat →
 #                                                         plan → allow the site → each row's page
 #                                                         read in a real Chromium → updated copy
@@ -131,10 +141,10 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic sheet_row_enrich"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
-LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding"
+LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings"
 
 pw_run() { # pw_run <project>
   cd "$UI_DIR" || return 1
@@ -148,6 +158,18 @@ lane_device1()    { "$PY" "$REPO_ROOT/scripts/e2e/device_e2e.py"; }
 lane_device2()    { bash "$REPO_ROOT/scripts/e2e/device_browser_e2e.sh"; }
 lane_device_recon() { "$PY" -u "$REPO_ROOT/scripts/e2e/device_recon_e2e.py"; }
 lane_intent_chat()  { "$PY" -u "$REPO_ROOT/scripts/e2e/intent_chat_e2e.py"; }
+lane_factory()      { "$PY" -u "$REPO_ROOT/scripts/e2e/factory_e2e.py"; }
+# The driver seeds an UNPUBLISHED personal workflow (factory pack, no trigger) owned by
+# finance.lead; the Portal half registers a PAT, sees publish refused, binds, publishes.
+lane_mcp_credentials() {
+  local wf
+  wf="$("$PY" "$REPO_ROOT/scripts/e2e/factory_e2e.py" --seed-mc | tail -1)" || return 1
+  E2E_MC_WORKFLOW_ID="$wf" pw_run mcp-credentials
+}
+lane_capability_review() { pw_run capability-review; }
+lane_intent_settings() { pw_run intent-settings; }
+lane_reference_tables() { pw_run reference-tables; }
+lane_factory_admin() { pw_run factory-admin; }
 lane_parity()     { pw_run parity; }
 # The simulated company IdP is dev infra the lane needs; the provisioner is
 # idempotent and refuses any non-local Keycloak, so (re)applying it first makes a
@@ -258,6 +280,12 @@ lane_desc() {
     device_recon) echo "3+1 machine downloads → union → reconcile (API)" ;;
     intent_chat) echo "Intent golden · Portal + Cowork (REAL MODEL)" ;;
     mcp_admin)  echo "Playwright · Kết nối hệ thống (MCP admin, R-12)" ;;
+    mcp_credentials) echo "Playwright · Kết nối của tôi: PAT → gắn từng bước → phát hành" ;;
+    capability_review) echo "Playwright · Năng lực & thẻ mô tả (duyệt thẻ)" ;;
+    intent_settings) echo "Playwright · Định tuyến ý định: lưu khoảng cách → kiểm toán" ;;
+    reference_tables) echo "Playwright · Bảng tra cứu: sửa ô → phiên bản mới + kiểm toán" ;;
+    factory_admin) echo "Playwright · Địa chỉ hệ thống theo môi trường + Kết nối theo đơn vị (X1)" ;;
+    factory)    echo "Nhà máy nhân viên số: gói v2 + trigger ticket + PAT chủ + duyệt + golden (API)" ;;
     mcp_onboarding) echo "Onboarding nhân sự mới: chat → MCP + Cowork + duyệt → golden (API + Playwright)" ;;
     teach_recorded) echo "Dạy quy trình có bước ghi: chạy thử, map 3 hồ sơ, lịch + phiên hết hạn, FPT Chat (API + Playwright)" ;;
     teach_recorded_generic) echo "Như teach_recorded, miền thứ hai (tồn kho ↔ sổ kho, R-17)" ;;

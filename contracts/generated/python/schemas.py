@@ -16,7 +16,7 @@ from __future__ import annotations
 from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel, constr
+from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootModel, constr
 from typing_extensions import TypeAliasType
 
 
@@ -2223,6 +2223,484 @@ class TeachSkillLoopWiringSource(StrEnum):
     tim = 'tim'
 
 
+class WorkerPackComment(RootModel[list[str]]):
+    """
+    Free-text notes for the person reading the pack. Ignored by the loader.
+    """
+
+    root: Annotated[list[str], Field(title='WorkerPackComment')]
+    """
+    Free-text notes for the person reading the pack. Ignored by the loader.
+    """
+
+
+class WorkerPackCredentialHeader(RootModel[str]):
+    root: Annotated[
+        str, Field(pattern='^[A-Za-z0-9][A-Za-z0-9-]{0,63}$', title='WorkerPackCredentialHeader')
+    ]
+    """
+    One credential header name, e.g. X-Jira-Token. A name, never a value.
+    """
+
+
+class WorkerPackDegrade(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: Annotated[str, Field(min_length=1)]
+
+
+class WorkerPackDelegationLevel(StrEnum):
+    """
+    Mirror of services/runtime/tools/mcp_schema_ddl.py::DELEGATION_LEVELS.
+    """
+
+    L0 = 'L0'
+    L1 = 'L1'
+    L2 = 'L2'
+    L3 = 'L3'
+    L4 = 'L4'
+    L5 = 'L5'
+
+
+class Tenant(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+TenantParamsAdditionalProperty = TypeAliasType(
+    "TenantParamsAdditionalProperty", Annotated[str, Field(min_length=1)]
+)
+
+
+class WorkflowTenantsAdditionalPropertyItem(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+WorkflowTenantsAdditionalProperty = TypeAliasType(
+    "WorkflowTenantsAdditionalProperty",
+    Annotated[list[WorkflowTenantsAdditionalPropertyItem], Field(min_length=1)],
+)
+
+
+class WorkerPackDeploymentHoShared(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['ho_shared']
+    tenants: Annotated[list[Tenant], Field(min_length=1)]
+    tenant_params: (
+        dict[constr(min_length=1), dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), TenantParamsAdditionalProperty]] | None
+    ) = None
+    """
+    Per-tenant install-time parameters (R-14 trigger tenancy): `{tenant: {name: value}}`. A trigger query or step param references one as `${tenant.<name>}`; each instance binds its own tenant's value at install (pack_v2.instance_view). A ticket trigger of an ho_shared pack MUST reference one, and the bound queries must differ per tenant (loader + lint refuse otherwise).
+    """
+    workflow_tenants: dict[constr(min_length=1), WorkflowTenantsAdditionalProperty] | None = None
+    """
+    Per-workflow tenant scope (R-14, factory S1d G-c): `{workflow id: [tenant, …]}` — a workflow listed here installs ONLY into those tenants (a subset of `tenants`); an unlisted workflow installs into every tenant. Generated from the template's tenant of each use case (scripts/pack_from_template.py); pack_v2.instance_view leaves an out-of-scope workflow out of that tenant's instance.
+    """
+
+
+class WorkerPackDeploymentTenant(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['tenant']
+
+
+class OnItemError1(StrEnum):
+    """
+    `fail`: run every item, then fail the step when any failed; `continue`: keep a partial result.
+    """
+
+    fail = 'fail'
+    continue_ = 'continue'
+
+
+class WorkerPackForEach(BaseModel):
+    """
+    Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    over: Annotated[str, Field(pattern='^\\$\\{[^}]+\\}$')]
+    """
+    One `${ref}` that resolves to a list (e.g. `${s01_search.issues}`).
+    """
+    as_: Annotated[str | None, Field(alias='as', pattern='^[a-z][a-z0-9_]{0,31}$')] = 'item'
+    """
+    Name the current item is bound to (`${item.key}`).
+    """
+    max_items: Annotated[int | None, Field(ge=1, le=200)] = 50
+    on_item_error: OnItemError1 | None = 'fail'
+    """
+    `fail`: run every item, then fail the step when any failed; `continue`: keep a partial result.
+    """
+
+
+class WorkerPackId(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[a-z][a-z0-9_]*$', title='WorkerPackId')]
+    """
+    Machine identifier (worker, workflow, skill, step): ASCII lowercase snake_case, English (rules §13.1).
+    """
+
+
+class Example(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class NegativeExample(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class WorkerPackIntent(BaseModel):
+    """
+    Author-written routing examples (R-7), seeded via intent.events.upsert_example(origin='seed', source_ref='pack:<pack_id>').
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    examples: Annotated[list[Example], Field(min_length=8)]
+    negative_examples: Annotated[list[NegativeExample], Field(min_length=3)]
+
+
+class Definition(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    steps: Annotated[list[dict[str, Any]], Field(min_length=1)]
+
+
+class WorkerPackManagerOverride(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    user_username: Annotated[str, Field(min_length=1)]
+    manager_username: Annotated[str, Field(min_length=1)]
+    manager_email: str | None = None
+    manager_display_name: str | None = None
+
+
+class Transport(StrEnum):
+    """
+    Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
+    """
+
+    aegis = 'aegis'
+
+
+class AllowTool(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class Effects1(StrEnum):
+    read = 'read'
+    write = 'write'
+
+
+class Idempotency(StrEnum):
+    run_step = 'run_step'
+    none = 'none'
+
+
+class WorkerPackMcpTool(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(min_length=1)]
+    description: str | None = None
+    effects: Effects1 | None = None
+    delegation_level: WorkerPackDelegationLevel | None = None
+    idempotency: Idempotency | None = None
+    input_schema: dict[str, Any] | None = None
+    output_schema: dict[str, Any] | None = None
+
+
+class Type2(StrEnum):
+    approval = 'approval'
+    governance_gate = 'governance_gate'
+    noop = 'noop'
+    activity = 'activity'
+
+
+class WorkerPackOtherStep(BaseModel):
+    """
+    Any non-skill step of the closed executable vocabulary (services/runtime/specs/step_vocab.py::EXECUTABLE_STEP_TYPES minus ai_generated): approval, governance_gate, noop, activity. The remaining members follow spec_workflow.build_workflow_definition and are validated by the loader.
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    id: WorkerPackId
+    type: Type2
+    depends_on: list[WorkerPackId] | None = None
+
+
+class WorkerPackSemver(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[0-9]+\\.[0-9]+\\.[0-9]+$', title='WorkerPackSemver')]
+    """
+    major.minor.patch — the same grammar as services/runtime/skills/versioning.py::parse_semver.
+    """
+
+
+class Status(StrEnum):
+    draft = 'draft'
+    published = 'published'
+    deprecated = 'deprecated'
+
+
+class Tool(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class Credential(StrEnum):
+    """
+    `required` ⇒ every usage needs an owner credential binding before publish/run.
+    """
+
+    required = 'required'
+    none = 'none'
+
+
+class WorkerPackSkillParameter(BaseModel):
+    """
+    A parameter a usage may set through `params`. Anything not declared here cannot be overridden (the op-chain is fixed by the definition).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: WorkerPackId
+    description: str | None = None
+    required: bool | None = None
+    default: Any | None = None
+
+
+class WorkerPackSkillRef(BaseModel):
+    """
+    A pin on a published library definition: skill_id@version. Resolved by the loader against skill_versions; missing or deprecated ⇒ PackValidationError.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    skill_id: WorkerPackId
+    version: WorkerPackSemver
+
+
+class WorkerPackSkillUsageStep(BaseModel):
+    """
+    One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: WorkerPackId
+    type: Literal['ai_generated']
+    title: str | None = None
+    depends_on: list[WorkerPackId] | None = None
+    skill_ref: WorkerPackSkillRef
+    params: dict[str, Any] | None = None
+    """
+    Usage-specific values for the definition's declared parameters (JQL template, field, key, threshold). Values may use ${…} bindings.
+    """
+    guard: Annotated[str | None, Field(min_length=1)] = None
+    degrade_when_skipped: WorkerPackDegrade | None = None
+    inputs: dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), Any] | None = None
+    """
+    Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).
+    """
+    for_each: WorkerPackForEach | None = None
+    source_ref: str | None = None
+    """
+    Trace back to the template row.
+    """
+
+
+class WorkerPackSlug(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[a-z0-9]+(-[a-z0-9]+)*$', title='WorkerPackSlug')]
+    """
+    Pack identifier: ASCII lowercase kebab-case, English (rules §13.1). Matches the file name without .json.
+    """
+
+
+class WorkerPackStep(RootModel[WorkerPackSkillUsageStep | WorkerPackOtherStep]):
+    root: Annotated[WorkerPackSkillUsageStep | WorkerPackOtherStep, Field(title='WorkerPackStep')]
+
+
+class Type3(StrEnum):
+    """
+    array = a list of short texts (e.g. Jira labels)
+    """
+
+    string = 'string'
+    number = 'number'
+    integer = 'integer'
+    boolean = 'boolean'
+    array = 'array'
+
+
+class Column1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    type: Type3
+    """
+    array = a list of short texts (e.g. Jira labels)
+    """
+
+
+class WorkerPackTable(BaseModel):
+    """
+    A small named, versioned reference table (masterdata: role/group names, codes — never a person; S1c-data, workforce_seed/pack_tables.py). Installed per tenant into `pack_tables`, bound by `${table.<name>}`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    version: WorkerPackSemver
+    description: str | None = None
+    columns: Annotated[list[Column1], Field(max_length=30, min_length=1)]
+    rows: Annotated[list[dict[str, Any]], Field(max_length=500, min_length=1)]
+
+
+class WorkerPackTokenStrategy(StrEnum):
+    """
+    How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value.
+    """
+
+    user = 'user'
+    client_credentials = 'client_credentials'
+    skill_owner_secret = 'skill_owner_secret'
+
+
+class WorkerPackTriggerChat(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['chat']
+
+
+class WorkerPackTriggerHandoff(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['handoff']
+    from_: Annotated[WorkerPackId, Field(alias='from')]
+
+
+class WorkerPackTriggerSchedule(BaseModel):
+    """
+    Installed through temporal_schedule.build_scheduled_run_schedule. A ticket poll is a schedule on the poll workflow, which hands each new ticket off to its target.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['schedule']
+    cron: Annotated[str, Field(pattern='^\\S+( \\S+){4}$')]
+    """
+    5-field cron, evaluated in `time_zone` (default: the tenant's).
+    """
+    time_zone: Annotated[str | None, Field(min_length=1)] = None
+    """
+    IANA zone, e.g. Asia/Ho_Chi_Minh.
+    """
+    inputs: dict[str, Any] | None = None
+    """
+    Default run inputs for each firing.
+    """
+
+
+class WorkerPackTriggerTicket(BaseModel):
+    """
+    Run once per new or updated ticket (R-6c, T-5 ticket_poll). The poller calls `server`.`tool` with `query` and updated_since = watermark every `interval_s`; dedup on (tenant, source, issue_key, updated). The watermark/cursor lives in the trigger_cursor table, never in the pack. Closed: no credential field — the poll call uses the skill usage's owner binding.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['ticket']
+    server: WorkerPackSlug
+    tool: Annotated[str, Field(min_length=1)]
+    """
+    Search tool, e.g. jira_search / search_tickets.
+    """
+    query: Annotated[str, Field(min_length=1)]
+    """
+    JQL or the server's filter expression.
+    """
+    interval_s: Annotated[int | None, Field(ge=120, le=300)] = None
+    """
+    Poll interval, 2–5 minutes (Design §Trigger). Default chosen by the poller.
+    """
+
+
+class IntentLabel(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class WorkerPackV2McpServer(BaseModel):
+    """
+    An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: WorkerPackSlug
+    display_name: str | None = None
+    token_strategy: WorkerPackTokenStrategy | None = None
+    delegation_level: WorkerPackDelegationLevel | None = None
+    timeout_s: Annotated[int | None, Field(ge=1)] = None
+    allow_tools: list[AllowTool] | None = None
+    tools: list[WorkerPackMcpTool] | None = None
+    credential_headers: Annotated[
+        list[WorkerPackCredentialHeader] | None, Field(max_length=4, min_length=1)
+    ] = None
+    """
+    Header names that receive the owner's secret. Mirrors services/runtime/tools/mcp_credentials_resolve.py::credential_header_rules (pattern + max); the reserved-name check stays in check_credential_headers, which the seed writer calls.
+    """
+
+
+class WorkerPackWorker(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    worker_id: WorkerPackId
+    display_name: str | None = None
+    description: str | None = None
+    owner_role: str | None = None
+    owner_sub: Annotated[str | None, Field(min_length=1)] = None
+    """
+    Keycloak `sub` of the worker owner (R-18). Only this owner (or a tenant admin) binds credentials to the worker's skill usages.
+    """
+    visibility: Annotated[str | None, Field(min_length=1)] = None
+    workplace: Annotated[str | None, Field(min_length=1)] = None
+    delegation_level: Annotated[int | None, Field(ge=0, le=5)] = None
+    status: Annotated[str | None, Field(min_length=1)] = None
+    risk_level: Annotated[str | None, Field(min_length=1)] = None
+    version: WorkerPackSemver | None = None
+
+
+class Status1(StrEnum):
+    """
+    Requested status. Seed lands on `tested` while any MCP skill usage lacks a credential binding; `published` only via the publish gate (R-13).
+    """
+
+    tested = 'tested'
+    published = 'published'
+
+
+class DataClass(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class BffFrame(BaseModel):
     """
     One server-sent event as it reaches the browser through the BFF. The BFF relays what the core emitted UNCHANGED — same event name, same payload, same timestamp, same trace id — and only re-establishes the stream when it drops, resuming from the last event id. It must not re-wrap, rename, summarise or soften a frame: the browser and the core agree on this one shape, and the BFF is a pipe between them, which is what keeps a failure looking the same to the user as it does in the logs. `event` must equal the SSE `event:` line, because a client filtering on that line would otherwise silently miss payloads it was told it would get. This schema is the single owner of that envelope; the transport rules around it (an `id:` line the client echoes as Last-Event-ID, and a heartbeat sent as an SSE COMMENT rather than a data frame, so it never reaches onmessage and never invalidates a cache) live in the SSE convention and are deliberately not modelled as frames here. The BFF's own HTTP surface — login, callback, logout, session, the CSRF header — is an HTTP contract, not a frame, and is described by the BFF service's own OpenAPI document when that service is built.
@@ -2983,6 +3461,142 @@ class TeachSkillLoopWiringProposal(BaseModel):
     checks: list[TeachSkillLoopWiringCheck]
 
 
+class WorkerPackDefinition(BaseModel):
+    """
+    Workflow definition in the spec_workflow shape. Only `steps` is pinned here; inputs, next_steps, tenant_timezone… stay owned by the definition compiler.
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    steps: Annotated[list[WorkerPackStep], Field(min_length=1)]
+
+
+class WorkerPackDeployment(RootModel[WorkerPackDeploymentTenant | WorkerPackDeploymentHoShared]):
+    root: Annotated[
+        WorkerPackDeploymentTenant | WorkerPackDeploymentHoShared,
+        Field(title='WorkerPackDeployment'),
+    ]
+    """
+    Where the pack is installed (R-14). `tenant` (default) = the pack's `tenant_id`; `ho_shared` = one instance per listed tenant, each with its own data, bindings and intent examples.
+    """
+
+
+class WorkerPackLegacyWorkflow(BaseModel):
+    """
+    The v1 single workflow. Steps embed `config.skill_spec`; the definition is validated by the loader (spec_workflow shape), not re-described here.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: WorkerPackId
+    name: str | None = None
+    description: str | None = None
+    domain: str | None = None
+    version: WorkerPackSemver | None = None
+    visibility: Annotated[str | None, Field(min_length=1)] = None
+    status: Annotated[str | None, Field(min_length=1)] = None
+    owner_role: str | None = None
+    definition: Definition
+
+
+class WorkerPackMcpServer(BaseModel):
+    """
+    An MCP server the pack uses. Closed on purpose: there is no field that can hold a token, key or password. A v2 pack may declare only `server_key` + `allow_tools` and take the tool schemas from the mcp-enabler contract fixture.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: WorkerPackSlug
+    display_name: str | None = None
+    base_url: AnyUrl | None = None
+    token_strategy: WorkerPackTokenStrategy | None = None
+    delegation_level: WorkerPackDelegationLevel | None = None
+    timeout_s: Annotated[int | None, Field(ge=1)] = None
+    transport: Transport | None = None
+    """
+    Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
+    """
+    allow_tools: list[AllowTool] | None = None
+    tools: list[WorkerPackMcpTool] | None = None
+
+
+class WorkerPackTrigger(
+    RootModel[
+        WorkerPackTriggerChat
+        | WorkerPackTriggerSchedule
+        | WorkerPackTriggerHandoff
+        | WorkerPackTriggerTicket
+    ]
+):
+    root: Annotated[
+        WorkerPackTriggerChat | WorkerPackTriggerSchedule | WorkerPackTriggerHandoff | WorkerPackTriggerTicket,
+        Field(title='WorkerPackTrigger'),
+    ]
+
+
+class WorkerPackV1(BaseModel):
+    """
+    Original pack: one worker, one workflow with embedded skill specs. Unchanged; still loads.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    pack_id: WorkerPackSlug
+    pack_version: WorkerPackSemver
+    schema_: Annotated[Literal[1] | None, Field(alias='schema')] = None
+    tenant_id: Annotated[str | None, Field(min_length=1)] = None
+    field_comment: Annotated[WorkerPackComment | None, Field(alias='_comment')] = None
+    worker: WorkerPackWorker
+    mcp_servers: list[WorkerPackMcpServer] | None = None
+    manager_overrides: list[WorkerPackManagerOverride] | None = None
+    workflow: WorkerPackLegacyWorkflow
+    intent_labels: list[IntentLabel] | None = None
+
+
+class WorkerPackWorkflow(BaseModel):
+    """
+    One workflow of a v2 worker pack. Seeded idempotently by its definition hash, all workflows of the pack in one transaction.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: WorkerPackId
+    name: Annotated[str, Field(min_length=1)]
+    description: str | None = None
+    domain: str | None = None
+    version: WorkerPackSemver
+    visibility: Annotated[str | None, Field(min_length=1)] = None
+    status: Status1 | None = None
+    """
+    Requested status. Seed lands on `tested` while any MCP skill usage lacks a credential binding; `published` only via the publish gate (R-13).
+    """
+    owner_role: str | None = None
+    source_ref: str | None = None
+    """
+    Trace back to the template row.
+    """
+    data_purpose: Annotated[str, Field(min_length=1)]
+    """
+    Processing purpose (R-15, Decree 13/2023).
+    """
+    data_classes: list[DataClass]
+    """
+    Data classes the workflow touches (R-15). Empty array = none.
+    """
+    intent: WorkerPackIntent | None = None
+    triggers: list[WorkerPackTrigger] | None = None
+    golden: Annotated[str | None, Field(pattern='^[a-z0-9][a-z0-9_./-]*\\.jsonl$')] = None
+    """
+    Repo-relative path of the workflow's golden cases (R-8).
+    """
+    definition: WorkerPackDefinition
+
+
 class EdgeJob(BaseModel):
     """
     ONE unit of work handed to a paired user workstation. This file is the single owner of the job shape (B-P1-03): the Edge Gateway (Rust), the Cowork host (Rust), the Temporal worker (Python) and the portal (TypeScript) all use types generated from here, so no side hand-writes a second copy. Field names and value sets mirror the edge_jobs table exactly (SDD ch.5 §5.3) — if one changes, both change in the same merge request. Server->device frames carry a freshly dispatched job; device->server frames carry the same job with its progress or terminal state filled in.
@@ -3317,6 +3931,62 @@ class TeachSkillLoopLessonWiring(BaseModel):
     pending: TeachSkillLoopWiringPending | None = None
 
 
+class WorkerPackSkillDefinition(BaseModel):
+    """
+    One shared library definition (R-19 layer 1), stored as skill_versions.spec_json. Same skill_id@version ⇒ same definition_hash in every tenant. Carries `credential: required` but never a credential.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    skill_id: WorkerPackId
+    version: WorkerPackSemver
+    status: Status | None = None
+    owner: Annotated[str | None, Field(min_length=1)] = None
+    """
+    Library team that maintains the definition.
+    """
+    mcp_server: WorkerPackSlug | None = None
+    tools: list[Tool] | None = None
+    credential: Credential | None = None
+    """
+    `required` ⇒ every usage needs an owner credential binding before publish/run.
+    """
+    delegation_level: WorkerPackDelegationLevel | None = None
+    parameters: list[WorkerPackSkillParameter] | None = None
+    spec: SkillSpec
+
+
+class WorkerPackV2(BaseModel):
+    """
+    One worker, many workflows; every skill step references the library.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    pack_id: WorkerPackSlug
+    pack_version: WorkerPackSemver
+    schema_: Annotated[Literal[2], Field(alias='schema')]
+    tenant_id: Annotated[str | None, Field(min_length=1)] = None
+    deployment: WorkerPackDeployment | None = None
+    requested_by: Annotated[str | None, Field(min_length=1)] = None
+    """
+    R-22: who asked for the worker.
+    """
+    built_by: Annotated[str | None, Field(min_length=1)] = None
+    """
+    R-22: who built the pack.
+    """
+    field_comment: Annotated[WorkerPackComment | None, Field(alias='_comment')] = None
+    worker: WorkerPackWorker
+    mcp_servers: list[WorkerPackV2McpServer] | None = None
+    manager_overrides: list[WorkerPackManagerOverride] | None = None
+    workflows: Annotated[list[WorkerPackWorkflow], Field(min_length=1)]
+    tables: list[WorkerPackTable] | None = None
+    intent_labels: list[IntentLabel] | None = None
+
+
 class EdgeFrameHello(BaseModel):
     """
     Server to device, connection accepted: here is your lease, your current policy and the point to resume from.
@@ -3411,6 +4081,26 @@ class TeachSkillLoopLessonState(BaseModel):
     resume: TeachSkillLoopResume
 
 
+class WorkerPackLibrary(BaseModel):
+    """
+    Library pack (packs/library-<system>.json): shared skill definitions only, no worker.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    pack_id: WorkerPackSlug
+    pack_version: WorkerPackSemver
+    schema_: Annotated[Literal[2], Field(alias='schema')]
+    tenant_id: Annotated[str | None, Field(min_length=1)] = None
+    deployment: WorkerPackDeployment | None = None
+    requested_by: Annotated[str | None, Field(min_length=1)] = None
+    built_by: Annotated[str | None, Field(min_length=1)] = None
+    field_comment: Annotated[WorkerPackComment | None, Field(alias='_comment')] = None
+    mcp_servers: list[WorkerPackV2McpServer] | None = None
+    skills: Annotated[list[WorkerPackSkillDefinition], Field(min_length=1)]
+
+
 class EdgeFrame(
     RootModel[
         EdgeFrameChallenge
@@ -3434,6 +4124,13 @@ class EdgeFrame(
     """
 
 
+class WorkerPack(RootModel[WorkerPackV1 | WorkerPackV2 | WorkerPackLibrary]):
+    root: Annotated[WorkerPackV1 | WorkerPackV2 | WorkerPackLibrary, Field(title='WorkerPack')]
+    """
+    A seed pack: DATA that installs one digital worker (and its workflows) or a set of shared skill-library definitions through the ONE loader services/runtime/workforce_seed/loader.py::seed_worker_pack (spec digital-worker-factory R-2, R-19). One format, three closed shapes told apart by the `schema` key: v1 (no `schema`, or `schema: 1`) is the original single-`workflow` pack and stays valid unchanged; v2 worker (`schema: 2` + `worker` + `workflows[]`) whose skill steps only REFERENCE library definitions (`skill_ref` + `params`); v2 library (`schema: 2` + `skills[]`, no worker) that publishes the shared definitions. A pack never carries a secret: an MCP skill only declares `credential: required`, and the owner binds a credential to each skill usage after seeding (token_strategy `skill_owner_secret`, mcp-enabler R-6/R-7).
+    """
+
+
 class AgentosContracts(BaseModel):
     """
     Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary.
@@ -3452,6 +4149,7 @@ class AgentosContracts(BaseModel):
     rule_ir: RuleIr | None = None
     skill_spec: SkillSpec | None = None
     teach_skill_loop: TeachSkillLoop | None = None
+    worker_pack: WorkerPack | None = None
 
 
 class ProcessIr(BaseModel):

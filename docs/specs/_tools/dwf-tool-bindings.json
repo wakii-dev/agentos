@@ -1,5 +1,5 @@
 {
- "_doc": "Reviewed skill-row -> MCP tool bindings (source of truth for gen-dwf-inventory.py and the MCP endpoint requirements). Key = '<Workflow ID>#<TT>'. 'skill' must equal the xlsx cell, else the generator fails loud (re-review the row). tools = {} means the step does not call an MCP system (reasoning, human-done, or a non-MCP channel). Pass 1: independent audit 2026-10-24.",
+ "_doc": "Reviewed skill-row -> MCP tool bindings (source of truth for gen-dwf-inventory.py and the MCP endpoint requirements). Key = '<Workflow ID>#<TT>'. 'skill' must equal the xlsx cell, else the generator fails loud (re-review the row). tools = {} means the step does not call an MCP system (reasoning, human-done, or a non-MCP channel). Pass 1: independent audit 2026-10-24. no_step = true (Wave L, WL-gen): the reviewer found NO work for the platform in this row (navigation only, or a duplicate of the workflow's final result + evidence step) — scripts/pack_from_template.py emits no step for it and lists it with the row's note in the mapping report; only allowed with tools = {}. definitions (S3i-gen) = {'<server>.<tool>': '<skill_id>'}: the reviewed choice of a library definition for that tool on THIS row when several answer it (e.g. a lookup by phone instead of by code) — the generator uses it instead of its default pick; an unknown skill fails the build.",
  "rows": {
   "WF-W1-01#1": {
    "skill": "Đọc ticket mới (tiêu đề, mô tả, đính kèm)",
@@ -324,7 +324,10 @@
     ]
    },
    "verdict_pass1": "should_call",
-   "note": "Bước 4.3 tra tab serial Promotion theo SĐT (Cowork), không phải logic thuần"
+   "note": "Bước 4.3 tra tab serial Promotion theo SĐT (Cowork), không phải logic thuần",
+   "definitions": {
+    "promotion.get_voucher_status": "mcp_promotion_find_vouchers_by_phone"
+   }
   },
   "INC-10.1#4": {
    "skill": "Quyết định: Voucher phát sinh trên Promotion; tin nhắn gửi KH trên PTT",
@@ -338,7 +341,10 @@
    },
    "verdict_pass1": "should_call",
    "note": "Bước 4.4 vào PTT kiểm tra tin gửi KH; cần đọc log tin; voucher phát sinh trên Promotion",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "definitions": {
+    "promotion.get_voucher_status": "mcp_promotion_find_vouchers_by_phone"
+   }
   },
   "INC-10.1#5": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
@@ -422,7 +428,10 @@
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status"
+   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status",
+   "definitions": {
+    "promotion.get_voucher_status": "mcp_promotion_find_vouchers_by_phone"
+   }
   },
   "INC-15.1#3": {
    "skill": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
@@ -458,7 +467,10 @@
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status"
+   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status",
+   "definitions": {
+    "promotion.get_voucher_status": "mcp_promotion_find_vouchers_by_phone"
+   }
   },
   "INC-15.2#3": {
    "skill": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
@@ -1087,7 +1099,8 @@
    "tools": {},
    "verdict_pass1": "wrong_tool",
    "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "no_step": true
   },
   "SR-01.1#6": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
@@ -1144,7 +1157,8 @@
    "tools": {},
    "verdict_pass1": "wrong_tool",
    "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "no_step": true
   },
   "SR-01.2#6": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
@@ -1513,7 +1527,8 @@
    "tools": {},
    "verdict_pass1": "ok",
    "note": "Chỉ điều hướng tới màn kho; tạo kho ở bước kho con (sau khi shop tồn tại)",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "no_step": true
   },
   "SR-05.1#4": {
    "skill": "Thực hiện: Mã shop; các trường cần cập nhật",
@@ -1552,7 +1567,8 @@
    "tools": {},
    "verdict_pass1": "missing_tool",
    "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "no_step": true
   },
   "SR-05.1#8": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
@@ -2253,6 +2269,108 @@
    "tools": {},
    "verdict_pass1": "added",
    "note": "Duyệt trên AgentOS, không gọi MCP"
+  },
+  "INC-02.1#1": {
+   "skill": "Tra Web/App FPTShop: Thông tin theo mô tả của Requester",
+   "tools": {
+    "fptshop-web": [
+     "get_product_page"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+  },
+  "INC-02.1#3": {
+   "skill": "Thực hiện: Sản phẩm, luồng mua theo ticket",
+   "tools": {
+    "fptshop-web": [
+     "reproduce_purchase_flow"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+  },
+  "INC-02.1#4": {
+   "skill": "Tra Web/App FPTShop: Trang chi tiết sản phẩm → Mua ngay",
+   "tools": {
+    "fptshop-web": [
+     "get_product_page"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+  },
+  "INC-02.1#5": {
+   "skill": "Tra Web/App FPTShop: Danh sách khuyến mãi hiển thị cho sản phẩm",
+   "tools": {
+    "fptshop-web": [
+     "get_product_page"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+  },
+  "INC-02.1#7": {
+   "skill": "Tra Web/App FPTShop: Phương thức thanh toán; thông báo lỗi",
+   "tools": {
+    "fptshop-web": [
+     "get_product_page"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+  },
+  "INC-02.2#1": {
+   "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI",
+   "tools": {
+    "fptshop-web": [
+     "get_product_page"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+  },
+  "INC-02.3#1": {
+   "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; giao diện hiển thị trên UI",
+   "tools": {
+    "fptshop-web": [
+     "get_product_page"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+  },
+  "INC-04.1#2": {
+   "skill": "Tra Facebook: Comment trên bài viết Facebook",
+   "tools": {
+    "facebook": [
+     "get_post_comments"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "S3i-gen (B 2026-10-25): API chính thức qua MCP gateway ngoài (planned, spec mcp-external-gateway)"
+  },
+  "INC-04.1#3": {
+   "skill": "Quyết định: Kết quả tìm comment ở Bước 4.1–4.2",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "S3i-gen: quyết định trên kết quả các bước tra trước (không gọi hệ thống)"
+  },
+  "INC-04.2#2": {
+   "skill": "Tra Facebook: Comment trên bài viết Facebook; thời điểm comment",
+   "tools": {
+    "facebook": [
+     "get_post_comments"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "S3i-gen (B 2026-10-25): API chính thức qua MCP gateway ngoài (planned, spec mcp-external-gateway)"
+  },
+  "INC-04.2#3": {
+   "skill": "Quyết định: Thời điểm comment",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "S3i-gen: quyết định trên kết quả các bước tra trước (không gọi hệ thống)"
   }
  }
 }

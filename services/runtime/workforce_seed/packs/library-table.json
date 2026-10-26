@@ -1,0 +1,731 @@
+{
+  "pack_id": "library-table",
+  "pack_version": "1.4.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
+    "Contract cases: packs/trials/library-table.json · test: services/tests/test_dwf_s1_library_generic.py.",
+    "1.1.0 (factory S1e TD-1971): table_union — stack two tables of the same kind (e.g. the pairwise comparisons of an N-way comparison) into one; contract case packs/trials/library-table.json.",
+    "1.2.0 (factory S2a): uploaded_table_intake — the file a person uploads to the run (platform form_upload shape: one upload input, identity concat); template_columns_select — keep and rename columns into a template's column names (transform select, absent column fails loud). Contract cases: packs/trials/library-table.json.",
+    "1.3.0 (factory S2b): ref_table_read — a table an MCP tool wrote into the platform object store and returned as a ref (rows_ref / dataset_ref) → a real table (read_ref op: csv_io reader, platform bucket only, size/row caps, schema check); interval_continuity — per key, sorted date intervals → continuous or the gap list (inclusive/exclusive rule in operations/interval_continuity.py). Contract cases: packs/trials/library-table.json.",
+    "1.4.0 (factory Wave L, WL-gen): template_columns_select@1.0.1, column_derive@1.0.1 — the SAME definition (op-chain, params, outputs unchanged) published for MORE template phrases: 1.0.1 declares only the alias phrases (provenance.library_keys), so the generator reuses this definition instead of a copy, while 1.0.0 keeps answering its own phrase and every finished pack pinned to it stays byte-identical (a published workflow version is immutable); 1.0.0 unchanged; contract case copied."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "table_lookup",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "left_on",
+          "description": "Cột khoá của bảng dữ kiện",
+          "required": true
+        },
+        {
+          "name": "right_on",
+          "description": "Cột khoá tương ứng của bảng tham chiếu",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "table_lookup",
+        "name": "Tra bảng tham chiếu theo khoá",
+        "skill_type": "transform",
+        "mission": "Gắn giá trị từ bảng tham chiếu (masterdata) vào từng dòng theo khoá; dòng không có trong bảng tham chiếu được đánh dấu để người xử lý, không bị bỏ.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dữ kiện cần gắn giá trị"
+          },
+          {
+            "name": "reference",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng tham chiếu (masterdata)"
+          },
+          {
+            "name": "left_on",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá của bảng dữ kiện"
+          },
+          {
+            "name": "right_on",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá của bảng tham chiếu"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_mapped",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "lookup",
+            "kind": "merge",
+            "input_ref": [
+              "rows",
+              "reference"
+            ],
+            "description": "Nối trái theo khoá; cột _join_status = left_only cho dòng không tra được.",
+            "params": {
+              "mode": "join",
+              "join_how": "left",
+              "left_on": "${left_on}",
+              "right_on": "${right_on}",
+              "mark_unmatched": true,
+              "key_normalize": [
+                "trim"
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_row_lost",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng dữ kiện vào; dòng không tra được có _join_status = left_only."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "mapping:gắn",
+          "library_keys": [
+            "mapping:gắn",
+            "mapping:gắn monitor, chuỗi, label",
+            "mapping:ánh xạ pl /"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "column_derive",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "derivations",
+          "description": "Cột cần tính: {as, expr} (biểu thức an toàn của expr_engine)",
+          "required": true
+        },
+        {
+          "name": "column_formats",
+          "description": "Định dạng ngày của từng cột ngày dạng chữ mà công thức đọc ({} nếu không có)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "column_derive",
+        "name": "Tính cột theo công thức",
+        "skill_type": "transform",
+        "mission": "Thêm cột tính từ các cột có sẵn bằng biểu thức an toàn (vd hạn xử lý = ngày tạo + số giờ SLA).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dữ kiện"
+          },
+          {
+            "name": "derivations",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột cần tính (do lượt dùng khai)"
+          },
+          {
+            "name": "column_formats",
+            "type": "object",
+            "source": "const",
+            "required": true,
+            "description": "Định dạng ngày của cột ngày dạng chữ (không đoán định dạng)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính từng cột theo thứ tự khai; biểu thức lỗi ⇒ dừng, không ghi cột sai.",
+            "params": {
+              "derivations": "${derivations}",
+              "column_formats": "${column_formats}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:tính due date theo"
+        }
+      }
+    },
+    {
+      "skill_id": "column_derive",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "derivations",
+          "description": "Cột cần tính: {as, expr} (biểu thức an toàn của expr_engine)",
+          "required": true
+        },
+        {
+          "name": "column_formats",
+          "description": "Định dạng ngày của từng cột ngày dạng chữ mà công thức đọc ({} nếu không có)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "column_derive",
+        "name": "Tính cột theo công thức",
+        "skill_type": "transform",
+        "mission": "Thêm cột tính từ các cột có sẵn bằng biểu thức an toàn (vd hạn xử lý = ngày tạo + số giờ SLA).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dữ kiện"
+          },
+          {
+            "name": "derivations",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột cần tính (do lượt dùng khai)"
+          },
+          {
+            "name": "column_formats",
+            "type": "object",
+            "source": "const",
+            "required": true,
+            "description": "Định dạng ngày của cột ngày dạng chữ (không đoán định dạng)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính từng cột theo thứ tự khai; biểu thức lỗi ⇒ dừng, không ghi cột sai.",
+            "params": {
+              "derivations": "${derivations}",
+              "column_formats": "${column_formats}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:trộn nội dung cá",
+          "library_keys": [
+            "transform:trộn nội dung cá"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "table_union",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "table_union",
+        "name": "Gộp hai bảng cùng loại",
+        "skill_type": "transform",
+        "mission": "Xếp nối các dòng của hai bảng cùng loại thành một bảng (cột thiếu ở một bên để trống), giữ đủ mọi dòng theo đúng thứ tự — dùng để gộp kết quả các phép đối chiếu từng cặp nguồn trước khi kết luận.",
+        "inputs": [
+          {
+            "name": "first",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng thứ nhất"
+          },
+          {
+            "name": "second",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng thứ hai"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "stack",
+            "kind": "merge",
+            "input_ref": [
+              "first",
+              "second"
+            ],
+            "description": "Nối dọc hai bảng, không bỏ dòng.",
+            "params": {
+              "mode": "concat"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_row_lost",
+            "kind": "row_count",
+            "expect": "Số dòng ra = tổng số dòng hai bảng vào."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:gộp bảng cùng loại"
+        }
+      }
+    },
+    {
+      "skill_id": "uploaded_table_intake",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "uploaded_table_intake",
+        "name": "Nhận file người dùng tải lên",
+        "skill_type": "form_upload",
+        "mission": "Nhận bảng từ file người nghiệp vụ tải lên cho lượt chạy (đủ dòng, không đổi dữ liệu).",
+        "inputs": [
+          {
+            "name": "file",
+            "type": "table",
+            "source": "upload",
+            "required": true,
+            "description": "File dữ liệu tải lên (Excel/CSV)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "ingest",
+            "kind": "merge",
+            "input_ref": "file",
+            "description": "Nhận nguyên bảng tải lên.",
+            "params": {
+              "mode": "concat"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_row_kept",
+            "kind": "row_count",
+            "expect": "Đủ mọi dòng của file tải lên."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "form_upload:file"
+        }
+      }
+    },
+    {
+      "skill_id": "template_columns_select",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "columns",
+          "description": "Cột của mẫu theo thứ tự: tên cột nguồn hoặc {field, as}",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "template_columns_select",
+        "name": "Chuyển bảng sang cột của mẫu",
+        "skill_type": "transform",
+        "mission": "Giữ và đổi tên các cột của bảng theo đúng tên cột của mẫu (do lượt dùng khai); cột nguồn không có ⇒ dừng, không đoán.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dữ liệu nguồn"
+          },
+          {
+            "name": "columns",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột của mẫu: {field, as} (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_templated",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "select_columns",
+            "kind": "transform",
+            "input_ref": "rows",
+            "description": "Chỉ giữ cột khai, đúng thứ tự, đổi tên theo mẫu.",
+            "params": {
+              "rules": [
+                {
+                  "type": "select",
+                  "columns": "${columns}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "template_shape",
+            "kind": "invariant",
+            "expect": "Bảng ra có đúng các cột của mẫu, đúng thứ tự, đủ dòng."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:chuyển đổi sang template"
+        }
+      }
+    },
+    {
+      "skill_id": "template_columns_select",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "columns",
+          "description": "Cột của mẫu theo thứ tự: tên cột nguồn hoặc {field, as}",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "template_columns_select",
+        "name": "Chuyển bảng sang cột của mẫu",
+        "skill_type": "transform",
+        "mission": "Giữ và đổi tên các cột của bảng theo đúng tên cột của mẫu (do lượt dùng khai); cột nguồn không có ⇒ dừng, không đoán.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dữ liệu nguồn"
+          },
+          {
+            "name": "columns",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột của mẫu: {field, as} (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_templated",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "select_columns",
+            "kind": "transform",
+            "input_ref": "rows",
+            "description": "Chỉ giữ cột khai, đúng thứ tự, đổi tên theo mẫu.",
+            "params": {
+              "rules": [
+                {
+                  "type": "select",
+                  "columns": "${columns}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "template_shape",
+            "kind": "invariant",
+            "expect": "Bảng ra có đúng các cột của mẫu, đúng thứ tự, đủ dòng."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:lập ds theo template",
+          "library_keys": [
+            "transform:lập ds theo template"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "ref_table_read",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "columns",
+          "description": "Cột bắt buộc phải có trong bảng (kiểm lược đồ)",
+          "required": true
+        },
+        {
+          "name": "max_rows",
+          "description": "Số dòng tối đa (vượt ⇒ dừng, không cắt bớt)",
+          "required": false,
+          "default": 50000
+        }
+      ],
+      "spec": {
+        "skill_id": "ref_table_read",
+        "name": "Đọc bảng từ tệp hệ thống trả về",
+        "skill_type": "fetch",
+        "mission": "Đọc bảng dữ liệu mà một công cụ hệ thống (MCP) đã ghi vào kho đối tượng của nền tảng và trả về dưới dạng tham chiếu tệp; kiểm đủ cột khai báo, giới hạn kích thước và số dòng — sai thì dừng, không đoán, không cắt bớt.",
+        "inputs": [
+          {
+            "name": "ref",
+            "type": "string",
+            "source": "skill",
+            "required": true,
+            "description": "Tham chiếu tệp (minio://… hoặc s3://…) do bước đọc hệ thống trả về"
+          },
+          {
+            "name": "columns",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột bắt buộc (do lượt dùng khai)"
+          },
+          {
+            "name": "max_rows",
+            "type": "integer",
+            "source": "const",
+            "required": false,
+            "description": "Số dòng tối đa",
+            "default": 50000
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "read_rows",
+            "kind": "read_ref",
+            "input_ref": "ref",
+            "description": "Đọc tệp CSV/Excel qua bộ đọc chung (csv_io) từ kho đối tượng của nền tảng; thiếu cột / vượt giới hạn ⇒ lỗi.",
+            "params": {
+              "content_kind": "table",
+              "format": "auto",
+              "columns": "${columns}",
+              "max_rows": "${max_rows}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "schema_checked",
+            "kind": "invariant",
+            "expect": "Bảng ra có đủ các cột khai báo và mọi dòng của tệp (không cắt bớt)."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "fetch:đọc bảng từ tệp tham chiếu"
+        }
+      }
+    },
+    {
+      "skill_id": "interval_continuity",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "keys",
+          "description": "Cột khoá: mỗi khoá xét riêng ([] = cả bảng)",
+          "required": true
+        },
+        {
+          "name": "start_field",
+          "description": "Cột ngày bắt đầu",
+          "required": true
+        },
+        {
+          "name": "end_field",
+          "description": "Cột ngày kết thúc",
+          "required": true
+        },
+        {
+          "name": "end_inclusive",
+          "description": "Ngày kết thúc có tính là ngày được phủ không (mặc định có)",
+          "required": false,
+          "default": true
+        },
+        {
+          "name": "allowed_gap_days",
+          "description": "Khoảng hở tối đa (ngày) vẫn coi là liên tục",
+          "required": false,
+          "default": 0
+        }
+      ],
+      "spec": {
+        "skill_id": "interval_continuity",
+        "name": "Kiểm khoảng ngày liên tục hay đứt quãng",
+        "skill_type": "transform",
+        "mission": "Theo từng khoá, sắp các khoảng ngày theo ngày bắt đầu, gộp khoảng chồng/nối nhau và báo liên tục hay đứt quãng kèm danh sách khoảng hở và số ngày hở — tất định, không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng có cột ngày bắt đầu / kết thúc"
+          },
+          {
+            "name": "keys",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá (do lượt dùng khai)"
+          },
+          {
+            "name": "start_field",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột ngày bắt đầu"
+          },
+          {
+            "name": "end_field",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột ngày kết thúc"
+          },
+          {
+            "name": "end_inclusive",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Ngày kết thúc được tính",
+            "default": true
+          },
+          {
+            "name": "allowed_gap_days",
+            "type": "integer",
+            "source": "const",
+            "required": false,
+            "description": "Khoảng hở cho phép (ngày)",
+            "default": 0
+          }
+        ],
+        "outputs": [
+          {
+            "name": "continuity",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "check_continuity",
+            "kind": "interval_continuity",
+            "input_ref": "rows",
+            "description": "Mỗi khoá một dòng: continuous, gap_count, gap_days, gaps[{after, before, days}].",
+            "params": {
+              "keys": "${keys}",
+              "start_field": "${start_field}",
+              "end_field": "${end_field}",
+              "end_inclusive": "${end_inclusive}",
+              "allowed_gap_days": "${allowed_gap_days}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "one_row_per_key",
+            "kind": "row_count",
+            "expect": "Mỗi khoá có đúng một dòng kết quả; khoảng chồng nhau không tạo khoảng hở."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:kiểm tra khoảng ngày liên tục"
+        }
+      }
+    }
+  ]
+}

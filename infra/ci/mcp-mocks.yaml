@@ -1,0 +1,333 @@
+# mcp-mocks (CI) — mock MCP servers for the company systems, cluster CI, namespace agentos.
+#
+# CI variant of infra/kind/mcp-mocks.yaml (spec mcp-enabler T-2, factory E2E). Same three
+# Deployments, same Service names and ports, so the gateway targets and the workflow
+# goldens (http://mcp-mock.agentos.svc.cluster.local:8000/<server_key>/…) are identical on
+# kind and on CI. Differences from kind: harbor image + pull secret, pull policy, no
+# `kind load`, labels in the app.kubernetes.io/* scheme, no service-account token.
+#
+#   mcp-mock          ONE Deployment, `--server all`: every tools/mcp_mock/fixtures/*.json
+#                     under /<server_key>/mcp (+ /<server_key>/__stats, /__fixture, /__reset,
+#                     /__records). Every gateway target except inside/ssc points here.
+#   mcp-mock-inside   Inside and SSC keep their own Deployments (Golden 2 + the BYOT
+#   mcp-mock-ssc      targets `inside` / `ssc` in the gateway values).
+#
+# ⚠️ MOCKS, in-cluster ONLY. ClusterIP, NO Ingress, NO NodePort. They are deliberately
+# unauthenticated (they only check that a bearer / PAT header was presented, so the
+# platform's token passthrough is observable). Never expose them outside the cluster.
+#
+# ONE replica each, on purpose: call counters, fixture modes, the idempotency map and the
+# write ledger are per-process in-memory state (tools/mcp_mock/__init__.py::MockState).
+# A second replica would split them and make every /__stats assertion flaky.
+#
+# Image: built by Jenkins from tools/mcp_mock/Dockerfile (build context = repo root).
+# The pipeline replaces __MCP_MOCK_TAG__ with the built tag before `kubectl apply`:
+#   sed "s/__MCP_MOCK_TAG__/${TAG}/g" infra/ci/mcp-mocks.yaml | kubectl -n agentos apply -f -
+# Runbook: docs/devops-deployment/ci-factory-test-handoff.md (bước D-2).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-inside
+  namespace: agentos
+  labels:
+    app.kubernetes.io/name: mcp-mock
+    app.kubernetes.io/instance: mcp-mock-inside
+    app.kubernetes.io/part-of: agentos
+    agentos.frt/role: mock-only
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: Recreate # never two pods with split in-memory state, even during a rollout
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-mock
+      app.kubernetes.io/instance: mcp-mock-inside
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mcp-mock
+        app.kubernetes.io/instance: mcp-mock-inside
+        app.kubernetes.io/part-of: agentos
+        agentos.frt/role: mock-only
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: harbor-frt
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp-mock
+          image: harbor.frt.vn/frt/agentos-mcp-mock:__MCP_MOCK_TAG__
+          imagePullPolicy: IfNotPresent
+          args: ["--server", "inside", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-inside
+  namespace: agentos
+  labels:
+    app.kubernetes.io/name: mcp-mock
+    app.kubernetes.io/instance: mcp-mock-inside
+    app.kubernetes.io/part-of: agentos
+    agentos.frt/role: mock-only
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mcp-mock
+    app.kubernetes.io/instance: mcp-mock-inside
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-ssc
+  namespace: agentos
+  labels:
+    app.kubernetes.io/name: mcp-mock
+    app.kubernetes.io/instance: mcp-mock-ssc
+    app.kubernetes.io/part-of: agentos
+    agentos.frt/role: mock-only
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-mock
+      app.kubernetes.io/instance: mcp-mock-ssc
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mcp-mock
+        app.kubernetes.io/instance: mcp-mock-ssc
+        app.kubernetes.io/part-of: agentos
+        agentos.frt/role: mock-only
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: harbor-frt
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp-mock
+          image: harbor.frt.vn/frt/agentos-mcp-mock:__MCP_MOCK_TAG__
+          imagePullPolicy: IfNotPresent
+          args: ["--server", "ssc", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-ssc
+  namespace: agentos
+  labels:
+    app.kubernetes.io/name: mcp-mock
+    app.kubernetes.io/instance: mcp-mock-ssc
+    app.kubernetes.io/part-of: agentos
+    agentos.frt/role: mock-only
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mcp-mock
+    app.kubernetes.io/instance: mcp-mock-ssc
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock
+  namespace: agentos
+  labels:
+    app.kubernetes.io/name: mcp-mock
+    app.kubernetes.io/instance: mcp-mock
+    app.kubernetes.io/part-of: agentos
+    agentos.frt/role: mock-only
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-mock
+      app.kubernetes.io/instance: mcp-mock
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mcp-mock
+        app.kubernetes.io/instance: mcp-mock
+        app.kubernetes.io/part-of: agentos
+        agentos.frt/role: mock-only
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: harbor-frt
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp-mock
+          image: harbor.frt.vn/frt/agentos-mcp-mock:__MCP_MOCK_TAG__
+          imagePullPolicy: IfNotPresent
+          args: ["--server", "all", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            # One SDK app per fixture (37) in one process: more headroom than a single mock.
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock
+  namespace: agentos
+  labels:
+    app.kubernetes.io/name: mcp-mock
+    app.kubernetes.io/instance: mcp-mock
+    app.kubernetes.io/part-of: agentos
+    agentos.frt/role: mock-only
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mcp-mock
+    app.kubernetes.io/instance: mcp-mock
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP

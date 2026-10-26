@@ -268,6 +268,8 @@ async def start_run(
         raise DispatchError(
             "refusing to start a run without a tenant: the caller has no chain")
     row = _assert_assigned(store, principal, workflow_id, tenant_id, conn)
+    _assert_credentials_ready(store, row, tenant_id=tenant_id, workflow_id=workflow_id,
+                              conn=conn)
     inputs = {**dict(plan.params), "chain": tenant_id, "initiator": initiator,
               "plan_hash": plan.plan_hash}
     inputs.pop(PARAM_CLOCK_KEY, None)               # server-owned, never from a client
@@ -307,7 +309,32 @@ async def start_run(
     except Exception as exc:  # noqa: BLE001 - re-raised after marking the run
         store.set_run_status(run_id, "failed", error=str(exc))
         raise DispatchError(f"failed to start workflow: {exc}") from exc
+    from ..factory_metrics import record_run
+    record_run(worker=(row or {}).get("worker_id"), workflow=workflow_id, trigger="chat",
+               outcome="started")
     return run_id
+
+
+def _assert_credentials_ready(store: Any, row: dict, *, tenant_id: str, workflow_id: str,
+                              conn: Any = None) -> None:
+    """mcp-enabler R-7 / T-6: a chat run never starts while a ``skill_owner_secret``
+    usage of the workflow lacks a live binding. Refused BEFORE the run row exists, so the
+    person sees the sentence naming skill + system instead of a run that fails at the
+    tool. Re-raised as the gate's ``CredentialNotReady`` (not a :class:`DispatchError`):
+    "the owner must connect X" is a 409 for the surface, not "the queue is down"."""
+    from ..factory_metrics import record_run
+    from ..tools.mcp_credential_gate import CredentialNotReady, assert_run_ready
+
+    # The row ``_assert_assigned`` just read IS the definition this run starts (same
+    # decision, same row) — never a second read that could see another definition.
+    row = row or {}
+    try:
+        assert_run_ready(conn if conn is not None else store, tenant_id=tenant_id,
+                         workflow_id=workflow_id, definition=row.get("definition_json") or {})
+    except CredentialNotReady:
+        record_run(worker=row.get("worker_id"), workflow=workflow_id, trigger="chat",
+                   outcome="refused")
+        raise
 
 
 def compile_ephemeral(plan: JobPlan, *, principal: Any, conn: Any) -> str:

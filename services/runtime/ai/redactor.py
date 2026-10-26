@@ -256,9 +256,16 @@ _PLACE_RELIGION_ALLOW = frozenset({
 
 
 def _is_place_or_religion(value: str) -> bool:
-    """True when ``value`` (a recognised NAME/PERSON span) is an allowlisted place
-    or religion rather than a person — so it must NOT be masked."""
-    return _fold_ascii(value) in _PLACE_RELIGION_ALLOW
+    """True when ``value`` (a recognised NAME/PERSON span) is an allowlisted place,
+    religion, brand, program or tenant name rather than a person — so it must NOT be
+    masked. The in-code set above stays tight; the data-driven non-PII gazetteer
+    (``redactor_entities``: data file + tenant registry, whole-span only) is consulted
+    here so the regex AND the NER layer share one rule."""
+    if _fold_ascii(value) in _PLACE_RELIGION_ALLOW:
+        return True
+    from .redactor_entities import is_non_pii_entity
+
+    return is_non_pii_entity(value)
 
 
 def _gazetteer_for(tenant_id: str) -> Any:
@@ -291,11 +298,22 @@ def _find_identities(text: str, gazetteer: Any = None) -> list[tuple[str, str, i
     findings: list[tuple[str, str, int, int]] = []
 
     for m in _RE_VN_NAME.finditer(text):
-        if _is_place_or_religion(m.group(0)):
-            continue  # T-10: Hoàng Sa / Đạo Phật / … are places/faiths, not names
-        if gazetteer is not None and gazetteer.allows(m.group(0)):
-            continue  # R-4: an administrative unit of THIS tenant, not a person
-        findings.append(("NAME", m.group(0), m.start(), m.end()))
+        # A name never crosses a line break: on a form the next line's label ("Ngày sinh")
+        # was swallowed into the token, so the value restored from it was
+        # "Con Mẫu Một\n\nNgày" (E2E-4b HR-10). The pattern applies per line: each
+        # line's part is a name only when it is one by the SAME definition (two or more
+        # capitalised words) — a lone capitalised word ("Ngày", a system name "Bravo") is
+        # not, exactly as it is not when it stands alone on a line.
+        for part in re.finditer(r"[^\r\n]+", m.group(0)):
+            value = part.group(0).strip()
+            if not value or not _RE_VN_NAME.fullmatch(value):
+                continue
+            start = m.start() + part.start() + (len(part.group(0)) - len(part.group(0).lstrip()))
+            if _is_place_or_religion(value):
+                continue  # T-10: Hoàng Sa / Đạo Phật / … are places/faiths, not names
+            if gazetteer is not None and gazetteer.allows(value):
+                continue  # R-4: an administrative unit of THIS tenant, not a person
+            findings.append(("NAME", value, start, start + len(value)))
 
     for m in _RE_CCCD.finditer(text):
         val = m.group(1)

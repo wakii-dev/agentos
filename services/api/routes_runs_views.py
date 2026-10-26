@@ -137,7 +137,24 @@ def _run_owner_access(run: dict, p: Principal) -> bool:
         return True
     if username and _workflow_owner_of_unattended_run(run) == username:
         return True
-    return _is_oversight_role(p)
+    return _is_oversight_role(p) or _holds_an_approval_role_of(run, p)
+
+
+def _holds_an_approval_role_of(run: dict, p: Principal) -> bool:
+    """The caller holds the ``approver_role`` of an approval of THIS run (same tenant —
+    checked above). A step's approver is named by role, and not every such role is
+    ``*.approver`` (HR ``hr.lead`` confirms the contract in wf_hr_07): without this the
+    assigned approver could not open the run to decide (E2E-4: 403 "run belongs to
+    another user"). The decide route still asserts the assignment itself."""
+    roles = {r for r in (getattr(p, "roles", []) or []) if isinstance(r, str)}
+    run_id = run.get("run_id")
+    if not roles or not run_id:
+        return False
+    store = _get_store()
+    with store._conn() as c:
+        row = store._fetchone(c, "SELECT 1 FROM approvals WHERE run_id=%s AND approver_role "
+                                 "= ANY(%s) LIMIT 1", (run_id, sorted(roles)))
+    return row is not None
 
 
 def _workflow_owner_of_unattended_run(run: dict) -> str:

@@ -1,0 +1,3447 @@
+{
+  "_comment": [
+    "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+    "1.0.0 = SR-09.1 only (unchanged, byte-identical in 1.1.0). 1.1.0 (factory Stage 3) adds INC-17.1/17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1 — every system step maps since Wave L (library-epayment/uservices/dsms/doc-library/outside/mrp, jira-confluence 1.3.0).",
+    "Approver roles are pilot placeholders held by B (R-18): finance.approver = trưởng bộ phận / owner hệ thống / AMS xác nhận; platform.admin = người cập nhật tài liệu phân quyền (ams.* roles do not exist in the realm — OQ-W67-2). Every L3 write (FIM ticket, DSMS shop/warehouses, Jira/Confluence/Tailieu group) runs only after an approval whose guard is 'True'. No evidence attachment (generator G-a); the result goes back to WF-W1-04.",
+    "Input names come from the generator config workflow_inputs.phrases (S3i-gen closed W6 IR-1); labels/notes are authored here."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ],
+    "workflow_tenants": {
+      "wf_ams_inc_17_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_17_2": [
+        "long_chau"
+      ],
+      "wf_ams_sr_09_1": [
+        "long_chau"
+      ],
+      "wf_ams_sr_12_1": [
+        "fptshop"
+      ]
+    }
+  },
+  "intent_labels": [
+    "workflow:wf_ams_inc_17_1",
+    "workflow:wf_ams_inc_17_2",
+    "workflow:wf_ams_sr_05_1",
+    "workflow:wf_ams_sr_09_1",
+    "workflow:wf_ams_sr_10_1",
+    "workflow:wf_ams_sr_12_1",
+    "workflow:wf_ams_sr_17_1"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "get_user_access",
+        "grant_user_access"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Tailieu (thư viện tài liệu nội bộ)",
+      "server_key": "doc-library",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "create_warehouses",
+        "get_region",
+        "get_shop",
+        "upsert_shop"
+      ],
+      "delegation_level": "L3",
+      "display_name": "DSMS (danh mục shop/kho)",
+      "server_key": "dsms",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_approver",
+        "list_user_groups"
+      ],
+      "delegation_level": "L0",
+      "display_name": "ePayment",
+      "server_key": "epayment",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_user_permissions",
+        "grant_permission"
+      ],
+      "delegation_level": "L3",
+      "display_name": "IAM (phân quyền)",
+      "server_key": "iam",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_user_access",
+        "grant_user_access",
+        "jira_add_comment",
+        "jira_get_attachment",
+        "jira_get_issue"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
+      "server_key": "jira-confluence",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "classify_skus"
+      ],
+      "delegation_level": "L0",
+      "display_name": "MRP",
+      "server_key": "mrp",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_supplier_account"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Outside (cổng nhà cung cấp)",
+      "server_key": "outside",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "create_fim_ticket"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Uservices (ticket FIM)",
+      "server_key": "uservices",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "ams-w6-access-config-admin",
+  "pack_version": "1.1.0",
+  "requested_by": "khoipd",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 3,
+    "description": "Tạo shop/kho, IAM, Confluence/Jira, phân quyền NCC, khu vực, ePayment",
+    "display_name": "An Quản Trị TruyCậpCấuHình",
+    "owner_sub": "khoipd",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_ams_w6",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [
+        "user_account",
+        "org_unit"
+      ],
+      "data_purpose": "Kiểm tra phòng ban của user đã có Manager phê duyệt trên ePayment và log ticket FIM khi đã có; chỉ đọc đúng phòng ban/tài khoản trên ticket (tối thiểu hoá, Nghị định 13/2023).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Cụm 'Phòng ban' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Tên/mã user",
+            "max_length": 128,
+            "name": "username",
+            "note": "Cụm 'Tên/mã user' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Epayment – Không tìm thấy Manager phê duyệt",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_approver",
+            "params": {
+              "department": "${department}",
+              "username": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_epayment_get_approver",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#1",
+            "title": "Tra ePayment: Phòng ban; Manager được định nghĩa",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "finance.approver",
+            "depends_on": [
+              "s01_get_approver"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#2",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "degrade_when_skipped": {
+              "reason": "Phòng ban chưa có Manager phê duyệt trên ePayment — em chưa log ticket FIM; anh/chị vui lòng báo user liên hệ KTHO để được định nghĩa Manager."
+            },
+            "depends_on": [
+              "s02_approval"
+            ],
+            "guard": "s01_get_approver.manager_username",
+            "id": "s03_create_fim_ticket",
+            "params": {
+              "department": "${department}",
+              "reason": "User ${username} (phòng ban ${department}) báo ePayment không tìm thấy Manager phê duyệt. Trên ePayment phòng ban đã định nghĩa Manager '${s01_get_approver.manager_username}' — nhờ FIM kiểm tra luồng phê duyệt. Ticket gốc: ${issue_key}.",
+              "summary": "ePayment – không tìm thấy Manager phê duyệt (${issue_key})",
+              "user": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_uservices_create_fim_ticket",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#3",
+            "title": "Thực hiện: Ticket về FIM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_create_fim_ticket"
+            ],
+            "id": "s04a_jira_add_comment",
+            "params": {
+              "comment_body": "Kết quả kiểm tra ePayment cho phòng ban ${department}: Manager được định nghĩa '${s01_get_approver.manager_username}'. Ticket FIM: ${s03_create_fim_ticket.ticket_id?} ${s03_create_fim_ticket.url?}. Nếu chưa có Manager (chưa có ticket FIM), user vui lòng liên hệ KTHO để được định nghĩa Manager phê duyệt.",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#4.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_jira_add_comment"
+            ],
+            "id": "s04b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1#4.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_17_1"
+      },
+      "description": "Không tìm thấy Manager phê duyệt – ePayment, không tìm thấy Manager phê duyệt, phân quyền, FIM. Đầu vào: Phòng ban; tên/mã user; ảnh lỗi. Kết quả: Bước 8: báo user liên hệ KTHO; log ticket về FIM (Uservices).",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_17_1.jsonl",
+      "id": "wf_ams_inc_17_1",
+      "intent": {
+        "examples": [
+          "ePayment báo không tìm thấy Manager phê duyệt",
+          "em không trình duyệt được trên ePayment vì không có manager phê duyệt",
+          "phòng ban của em trên ePayment chưa có Manager duyệt",
+          "ePayment không ra người phê duyệt cho phiếu của em",
+          "lỗi ePayment không tìm thấy quản lý phê duyệt",
+          "nhờ AMS kiểm tra manager phê duyệt của phòng ban trên ePayment",
+          "đề nghị thanh toán bị kẹt vì ePayment không có manager",
+          "ePayment thiếu Manager phê duyệt, cần log ticket FIM"
+        ],
+        "negative_examples": [
+          "ePayment không tìm thấy đơn vị phê duyệt, chưa vào group mail",
+          "phân quyền IAM cho user mới",
+          "phân quyền Confluence space cho user mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn"
+        ]
+      },
+      "name": "Epayment – Không tìm thấy Manager phê duyệt",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.1.0"
+    },
+    {
+      "data_classes": [
+        "user_account",
+        "group_membership"
+      ],
+      "data_purpose": "Kiểm tra user đã thuộc group mail phân quyền phê duyệt (FLC@) trên ePayment và log ticket FIM khi đã thuộc; chỉ đọc nhóm mail của đúng user trên ticket (tối thiểu hoá, Nghị định 13/2023).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Email user",
+            "max_length": 128,
+            "name": "user_email",
+            "note": "Cụm 'Email user' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "max_length": 128,
+            "name": "approval_group_mail",
+            "note": "Template INC-17.2 chỉ nêu 'group mail FLC@' — địa chỉ đầy đủ do AMS khai (OQ-W6-3); khi biết sẽ chuyển thành tham số tenant.",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_list_user_groups",
+            "params": {
+              "username": "${user_email}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_epayment_list_user_groups",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#1",
+            "title": "Tra ePayment: Group mail của user (FLC@)",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "finance.approver",
+            "depends_on": [
+              "s01_list_user_groups"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#2",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "degrade_when_skipped": {
+              "reason": "User chưa thuộc group mail phân quyền phê duyệt — em chưa log ticket FIM; anh/chị vui lòng báo user liên hệ HR để được add vào group mail phân quyền."
+            },
+            "depends_on": [
+              "s02_approval"
+            ],
+            "guard": "approval_group_mail in s01_list_user_groups.group_mails",
+            "id": "s03_create_fim_ticket",
+            "params": {
+              "department": "FLC",
+              "reason": "User ${user_email} đã thuộc group mail ${approval_group_mail} nhưng ePayment vẫn báo không tìm thấy đơn vị phê duyệt — nhờ FIM kiểm tra. Ticket gốc: ${issue_key}.",
+              "summary": "ePayment – không tìm thấy đơn vị phê duyệt (${issue_key})",
+              "user": "${user_email}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_uservices_create_fim_ticket",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#3",
+            "title": "Thực hiện: Ticket về FIM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_create_fim_ticket"
+            ],
+            "id": "s04a_jira_add_comment",
+            "params": {
+              "comment_body": "Kết quả kiểm tra group mail của ${user_email}: ${s01_list_user_groups.group_mails} (cần: ${approval_group_mail}). Ticket FIM: ${s03_create_fim_ticket.ticket_id?} ${s03_create_fim_ticket.url?}. Nếu user chưa thuộc group mail phân quyền (chưa có ticket FIM), user vui lòng liên hệ HR để được add vào group mail.",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#4.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_jira_add_comment"
+            ],
+            "id": "s04b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2#4.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (4.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_17_2"
+      },
+      "description": "Không tìm thấy đơn vị phê duyệt – ePayment, không tìm thấy đơn vị phê duyệt, group mail FLC@. Đầu vào: Email user; ảnh lỗi. Kết quả: Bước 8: báo user liên hệ HR add group mail; log ticket về FIM (Uservices).",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_17_2.jsonl",
+      "id": "wf_ams_inc_17_2",
+      "intent": {
+        "examples": [
+          "ePayment báo không tìm thấy đơn vị phê duyệt",
+          "em trình phiếu ePayment thì báo không có đơn vị phê duyệt",
+          "ePayment không nhận đơn vị duyệt của em, chắc chưa vào group mail FLC",
+          "kiểm tra giúp em đã được add group mail FLC@ chưa để duyệt ePayment",
+          "lỗi ePayment không tìm thấy đơn vị phê duyệt cho tài khoản mới",
+          "user mới không có đơn vị phê duyệt trên ePayment",
+          "ePayment không tìm được đơn vị duyệt, nhờ AMS check group mail",
+          "không chọn được đơn vị phê duyệt trên ePayment"
+        ],
+        "negative_examples": [
+          "ePayment báo không tìm thấy Manager phê duyệt của phòng ban",
+          "phân quyền IAM cho user mới",
+          "cấp quyền project Jira cho nhân viên mới",
+          "xuất data chuỗi ICT theo template excel"
+        ]
+      },
+      "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.1.0"
+    },
+    {
+      "data_classes": [
+        "shop_master_data"
+      ],
+      "data_purpose": "Tạo/cập nhật shop và 9 kho con trên DSMS theo thông tin KSNH trên ticket, sau khi AMS xác nhận; không xử lý dữ liệu cá nhân.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đối tượng các trường DSMS do W1 trích từ ticket/tệp KSNH — khoá: legal_entity, region, name, address, main_warehouse, tm_account, sales_zone, business_type (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh). Tên input do generator sinh (chờ cụm vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "object"
+          },
+          {
+            "advanced": false,
+            "label": "Mã shop",
+            "max_length": 64,
+            "name": "shop_code",
+            "note": "Mã shop trong thông tin KSNH (nhà thuốc 8xxxx, vaccine/xét nghiệm 58xxx).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Mã kết nối kho",
+            "max_length": 64,
+            "name": "connector_code",
+            "note": "Quy tắc template SR-05.1 bước 4.2.3: nhà thuốc bỏ chữ số đầu 8 thay bằng L (81287 → L1287); vaccine bỏ 58 thay bằng VX (58187 → VX187). AMS kiểm khi duyệt.",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Tạo kho và shop",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01a_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.1",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_jira_get_issue"
+            ],
+            "guard": "s01a_jira_get_issue.attachments.0.id",
+            "id": "s01b_jira_get_attachment",
+            "params": {
+              "attachment_id": "${s01a_jira_get_issue.attachments.0.id}",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.2",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "finance.approver",
+            "depends_on": [
+              "s01b_jira_get_attachment"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#2",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02_approval"
+            ],
+            "id": "s04a_get_shop",
+            "params": {
+              "shop_code": "${shop_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_get_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.1",
+            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_get_shop"
+            ],
+            "guard": "s04a_get_shop.name",
+            "id": "s04b_upsert_shop",
+            "params": {
+              "fields": "${shop_info}",
+              "shop_code": "${shop_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_upsert_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.2",
+            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_upsert_shop"
+            ],
+            "id": "s05a_get_shop",
+            "params": {
+              "shop_code": "${shop_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_get_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5.1",
+            "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_get_shop"
+            ],
+            "guard": "not s04a_get_shop.name",
+            "id": "s05b_upsert_shop",
+            "params": {
+              "fields": "${shop_info}",
+              "shop_code": "${shop_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_upsert_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5.2",
+            "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_upsert_shop"
+            ],
+            "id": "s06_create_warehouses",
+            "params": {
+              "connector_code": "${connector_code}",
+              "shop_code": "${shop_code}",
+              "sub_warehouses": [
+                "010",
+                "020",
+                "030",
+                "040",
+                "050",
+                "060",
+                "073",
+                "077",
+                "090"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_create_warehouses",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6",
+            "title": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06_create_warehouses"
+            ],
+            "id": "s08a_jira_add_comment",
+            "params": {
+              "comment_body": "Đã tạo/cập nhật shop ${shop_code} trên DSMS sau khi AMS xác nhận (mã shop DSMS: ${s04b_upsert_shop.shop_id?}${s05b_upsert_shop.shop_id?}; trường đã ghi: ${s04b_upsert_shop.updated_fields?}${s05b_upsert_shop.updated_fields?}). Kho cửa hàng mã kết nối ${connector_code}, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090: ${s06_create_warehouses.warehouse_ids}. Thông tin shop sau khi ghi: tên '${s05a_get_shop.name}', khu vực '${s05a_get_shop.region}'.",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08a_jira_add_comment"
+            ],
+            "id": "s08b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_05_1"
+      },
+      "description": "tạo shop, tạo kho, DSMS, mã shop, KSNH. Đầu vào: Thông tin shop từ KSNH (pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, Vùng BH, đặc điểm kinh doanh). Kết quả: Shop + kho (9 kho con) được tạo/cập nhật trên DSMS, ảnh đính kèm Jira.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_05_1.jsonl",
+      "id": "wf_ams_sr_05_1",
+      "intent": {
+        "examples": [
+          "tạo shop mới trên DSMS theo thông tin KSNH",
+          "nhờ AMS tạo kho cho shop mới mở",
+          "tạo shop và kho cửa hàng cho mã shop mới",
+          "KSNH gửi thông tin shop mới, cần tạo trên DSMS",
+          "shop tạo tạm để nhập hàng, cần cập nhật đủ thông tin trên DSMS",
+          "tạo 9 kho con cho shop nhà thuốc mới",
+          "mở shop vaccine mới, cần tạo shop và kho trên DSMS",
+          "cập nhật thông tin shop trên DSMS theo yêu cầu ticket"
+        ],
+        "negative_examples": [
+          "hỗ trợ thay đổi khu vực của shop",
+          "phân quyền IAM cho user mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "xuất data chuỗi nhà thuốc theo template excel"
+        ]
+      },
+      "name": "Tạo kho và shop",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.1.0"
+    },
+    {
+      "data_classes": [
+        "user_account",
+        "access_rights"
+      ],
+      "data_purpose": "Cấp quyền IAM theo ticket hỗ trợ sau khi trưởng bộ phận/owner hệ thống duyệt; chỉ đọc vai trò hiện có của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "advanced": false,
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Tài khoản cần phân quyền",
+            "max_length": 128,
+            "name": "username",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Vai trò IAM cần cấp",
+            "max_length": 128,
+            "name": "role",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Phạm vi cấp quyền",
+            "max_length": 256,
+            "name": "scope",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Phân quyền IAM",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_user_permissions",
+            "params": {
+              "username": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_iam_get_user_permissions",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "Tra IAM: Permission, role hiện tại của user",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "finance.approver",
+            "depends_on": [
+              "s01_get_user_permissions"
+            ],
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "Người duyệt ngoài nền tảng (hệ thống gửi yêu cầu, đọc phản hồi)",
+              "summary": "Lấy duyệt: Confirm trưởng bộ phận/owner hệ thống"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#2",
+            "title": "Lấy duyệt: Confirm trưởng bộ phận/owner hệ thống",
+            "type": "approval"
+          },
+          {
+            "approver_role": "platform.admin",
+            "degrade_when_skipped": {
+              "reason": "Bước cập nhật tài liệu phân quyền chưa được người thực hiện xác nhận nên em chưa cấp quyền IAM."
+            },
+            "depends_on": [
+              "s02_approval"
+            ],
+            "guard": "True",
+            "id": "s03_human_task",
+            "payload": {
+              "approver_hint": "Người thực hiện (hệ thống chuẩn bị dữ liệu)",
+              "summary": "Thực hiện: Tài liệu phân quyền"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#3",
+            "title": "Thực hiện: Tài liệu phân quyền",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_human_task"
+            ],
+            "id": "s04_grant_permission",
+            "params": {
+              "role": "${role}",
+              "scope": "${scope}",
+              "username": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_iam_grant_permission",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#4",
+            "title": "Thực hiện: Phân quyền user trên IAM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_grant_permission"
+            ],
+            "id": "s05a_jira_add_comment",
+            "params": {
+              "comment_body": "Đã cấp quyền IAM '${role}' (phạm vi ${scope}) cho tài khoản ${username} sau khi trưởng bộ phận/owner hệ thống duyệt và tài liệu phân quyền được cập nhật. Mã audit IAM: ${s04_grant_permission.audit_ref}. Vai trò trước khi cấp: ${s01_get_user_permissions.roles}.",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_09_1"
+      },
+      "description": "phân quyền IAM, role, permission. Đầu vào: User cần phân quyền; quyền/role yêu cầu; confirm trưởng bộ phận/owner hệ thống. Kết quả: Tài liệu phân quyền được cập nhật + quyền IAM được cấp.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_09_1.jsonl",
+      "id": "wf_ams_sr_09_1",
+      "intent": {
+        "examples": [
+          "phân quyền IAM cho user mới",
+          "cấp role trên IAM cho nhân viên",
+          "xin thêm permission IAM cho tài khoản của em",
+          "user cần được cấp quyền trên hệ thống IAM",
+          "nhờ AMS add role IAM giúp em",
+          "ticket phân quyền IAM đã có trưởng bộ phận xác nhận",
+          "cập nhật role và permission trên IAM cho user",
+          "mở quyền IAM cho bạn mới vào team",
+          "kiểm tra role hiện tại rồi cấp thêm quyền IAM",
+          "yêu cầu phân quyền IAM theo xác nhận của owner hệ thống"
+        ],
+        "negative_examples": [
+          "phân quyền Confluence space cho user mới",
+          "cấp quyền project Jira cho nhân viên mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "ePayment không tìm thấy manager phê duyệt",
+          "xuất data chuỗi ICT theo template excel"
+        ]
+      },
+      "name": "Phân quyền IAM",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.1.0"
+    },
+    {
+      "data_classes": [
+        "user_account",
+        "access_rights"
+      ],
+      "data_purpose": "Add user vào group của space/project Confluence, Jira hoặc Tailieu theo ticket sau khi AMS xác nhận; chỉ đọc trạng thái và group của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "User",
+            "max_length": 128,
+            "name": "username",
+            "note": "Cụm 'User' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Link/space/project cần phân quyền",
+            "max_length": 512,
+            "name": "access_request",
+            "note": "Cụm 'Link/space/project cần phân quyền' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Group cần add (Confluence)",
+            "max_length": 255,
+            "name": "group",
+            "note": "Template SR-10.1 bước 4: 'Add group vào Space/Project'.",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Space Confluence cần phân quyền",
+            "max_length": 64,
+            "name": "space_key",
+            "note": "Space Confluence cần phân quyền. Phân quyền theo project Jira chưa tự động: tham số project_key/space_key của công cụ chỉ chọn được lúc cài, chưa theo lượt chạy (integration request) — AMS add group trên Jira.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Group Tailieu cần add",
+            "max_length": 128,
+            "name": "doc_group",
+            "note": "Chỉ khi ticket yêu cầu quyền Tailieu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Phân quyền Confluence, Jira, tailieu",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#1",
+            "title": "Tra Jira/conflu/Tailieu: User, link, space, project",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_jira_get_issue"
+            ],
+            "guard": "space_key or not doc_group",
+            "id": "s02a_get_user_access",
+            "params": {
+              "space_key": "${space_key}",
+              "username": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_get_user_access",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.1",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_user_access"
+            ],
+            "guard": "doc_group",
+            "id": "s02b_get_user_access",
+            "params": {
+              "username": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_doc_library_get_user_access",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.2",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "finance.approver",
+            "depends_on": [
+              "s02b_get_user_access"
+            ],
+            "guard": "True",
+            "id": "s03_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#3",
+            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03_approval"
+            ],
+            "guard": "space_key or not doc_group",
+            "id": "s04a_grant_user_access",
+            "params": {
+              "group": "${group}",
+              "space_key": "${space_key}",
+              "username": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_grant_user_access",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4.1",
+            "title": "Thực hiện: Group; Space/Project (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_grant_user_access"
+            ],
+            "guard": "doc_group",
+            "id": "s04b_grant_user_access",
+            "params": {
+              "group": "${doc_group}",
+              "username": "${username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_doc_library_grant_user_access",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4.2",
+            "title": "Thực hiện: Group; Space/Project (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_grant_user_access"
+            ],
+            "id": "s05a_jira_add_comment",
+            "params": {
+              "comment_body": "Đã phân quyền cho ${username} theo yêu cầu (${access_request}) sau khi AMS xác nhận. Confluence: group '${group}' space ${space_key?} — mã audit ${s04a_grant_user_access.audit_ref?} (trạng thái tài khoản trước khi cấp: ${s02a_get_user_access.account_status?}, đăng nhập lần đầu: ${s02a_get_user_access.first_login_at?}). Tailieu: group '${doc_group?}' — mã audit ${s04b_grant_user_access.audit_ref?}.",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_add_comment"
+            ],
+            "id": "s05b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_10_1"
+      },
+      "description": "phân quyền Confluence, Jira, tailieu, space, project. Đầu vào: User; link/space/project cần phân quyền. Kết quả: User được add group vào Space/Project.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_10_1.jsonl",
+      "id": "wf_ams_sr_10_1",
+      "intent": {
+        "examples": [
+          "phân quyền Confluence space cho user mới",
+          "add group cho user để xem space trên Confluence",
+          "add user vào group của space Confluence",
+          "nhờ AMS mở quyền tailieu cho bạn mới",
+          "user cần quyền vào space tài liệu của team trên Confluence",
+          "xin quyền truy cập space tài liệu trên Confluence",
+          "phân quyền Confluence và tailieu cho thành viên mới của team",
+          "cấp quyền thư viện tailieu cho user"
+        ],
+        "negative_examples": [
+          "phân quyền IAM cho user mới",
+          "ePayment không tìm thấy Manager phê duyệt",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "tạo shop mới trên DSMS theo thông tin KSNH"
+        ]
+      },
+      "name": "Phân quyền Confluence, Jira, tailieu",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.1.0"
+    },
+    {
+      "data_classes": [
+        "supplier_account",
+        "purchase_order"
+      ],
+      "data_purpose": "Đối chiếu nhóm quyền/nhãn của account NCC trên Outside với ngành/loại/nhãn của SKU trong PO trên MRP để AMS kết luận; chỉ đọc, không ghi hệ thống nguồn.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Account NCC",
+            "max_length": 64,
+            "name": "supplier_code",
+            "note": "Cụm 'Account NCC' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã PO",
+            "max_length": 64,
+            "name": "po_no",
+            "note": "Cụm 'Mã PO' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "SKU",
+            "name": "sku",
+            "note": "Danh sách SKU trong PO mà NCC không thấy (tên input do generator sinh, chờ cụm 'SKU' vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "array"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_supplier_account",
+            "params": {
+              "supplier_code": "${supplier_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_outside_get_supplier_account",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#1",
+            "title": "Tra Outside: Account NCC; nhóm quyền; ngành/loại/nhãn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_supplier_account"
+            ],
+            "id": "s02_classify_skus",
+            "params": {
+              "po_no": "${po_no}",
+              "sku": "${sku}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_mrp_classify_skus",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#2",
+            "title": "Tra MRP: Ngành, loại, nhãn của SKU trong PO",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "finance.approver",
+            "depends_on": [
+              "s02_classify_skus"
+            ],
+            "guard": "True",
+            "id": "s03a_jira_add_comment_notice_approval",
+            "payload": {
+              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
+              "notice": {
+                "comment_body": "Kết quả kiểm tra PO ${po_no} cho NCC ${supplier_code}: account Outside '${s01_get_supplier_account.account}', nhóm quyền ${s01_get_supplier_account.permission_groups}, nhãn được phân quyền ${s01_get_supplier_account.brands}. Ngành/loại/nhãn SKU trong PO (MRP): ${s02_classify_skus.items}. AMS đối chiếu nhãn SKU có nằm trong quyền của NCC rồi xử lý phân quyền nhãn nếu thiếu.",
+                "issue_key": "${issue_key}"
+              },
+              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.1)"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.1",
+            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.1)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s03a_jira_add_comment_notice_approval"
+            ],
+            "id": "s03a_jira_add_comment",
+            "params": {
+              "comment_body": "Kết quả kiểm tra PO ${po_no} cho NCC ${supplier_code}: account Outside '${s01_get_supplier_account.account}', nhóm quyền ${s01_get_supplier_account.permission_groups}, nhãn được phân quyền ${s01_get_supplier_account.brands}. Ngành/loại/nhãn SKU trong PO (MRP): ${s02_classify_skus.items}. AMS đối chiếu nhãn SKU có nằm trong quyền của NCC rồi xử lý phân quyền nhãn nếu thiếu.",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_jira_add_comment"
+            ],
+            "id": "s03b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_12_1"
+      },
+      "description": "NCC, PO, phân quyền nhãn, Outside, MRP. Đầu vào: Account NCC; mã PO; SKU. Kết quả: Chưa nêu trong v01.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_12_1.jsonl",
+      "id": "wf_ams_sr_12_1",
+      "intent": {
+        "examples": [
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "nhà cung cấp không xem được PO trên Outside",
+          "NCC báo không thấy đơn mua hàng, kiểm tra quyền nhãn giúp",
+          "account NCC trên Outside thiếu quyền nhãn hàng của PO",
+          "kiểm tra nhóm quyền NCC và nhãn SKU trong PO MRP",
+          "NCC không thấy PO mới tạo trên cổng Outside",
+          "PO đã duyệt nhưng NCC không xem được, nghi chưa phân quyền nhãn",
+          "nhờ AMS check quyền ngành loại nhãn của NCC trên Outside"
+        ],
+        "negative_examples": [
+          "phân quyền IAM cho user mới",
+          "phân quyền Confluence space cho user mới",
+          "ePayment không tìm thấy Manager phê duyệt",
+          "tạo shop mới trên DSMS theo thông tin KSNH"
+        ]
+      },
+      "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.2.0"
+    },
+    {
+      "data_classes": [
+        "shop_master_data"
+      ],
+      "data_purpose": "Kiểm tra khu vực mới có chứa tỉnh thành của shop trên DSMS để AMS thay đổi khu vực; chỉ đọc, không xử lý dữ liệu cá nhân.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã shop",
+            "max_length": 64,
+            "name": "shop_code",
+            "note": "Cụm 'Mã shop' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Khu vực mới",
+            "max_length": 128,
+            "name": "new_region",
+            "note": "Cụm 'Khu vực mới' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Hỗ trợ thay đổi khu vực",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_get_region",
+            "params": {
+              "region": "${new_region}",
+              "shop_code": "${shop_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_get_region",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#1",
+            "title": "Tra DSMS: Khu vực; tỉnh thành của shop",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_region"
+            ],
+            "id": "s02a_jira_add_comment",
+            "params": {
+              "comment_body": "Kết quả kiểm tra DSMS cho shop ${shop_code}: tỉnh thành của shop '${s01_get_region.province}'; khu vực '${s01_get_region.region}' gồm các tỉnh ${s01_get_region.region_provinces} (khu vực yêu cầu: ${new_region}). AMS kiểm tỉnh thành của shop có thuộc khu vực mới rồi thực hiện thay đổi khu vực.",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.1",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_add_comment"
+            ],
+            "id": "s02b_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_17_1"
+      },
+      "description": "thay đổi khu vực, tỉnh thành, shop, DSMS. Đầu vào: Mã shop; khu vực mới. Kết quả: Chưa nêu trong v01.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_17_1.jsonl",
+      "id": "wf_ams_sr_17_1",
+      "intent": {
+        "examples": [
+          "hỗ trợ thay đổi khu vực của shop",
+          "chuyển shop sang khu vực mới trên DSMS",
+          "shop đổi khu vực quản lý, nhờ AMS kiểm tra",
+          "kiểm tra khu vực mới có tỉnh thành của shop không",
+          "cập nhật khu vực cho shop theo tỉnh thành",
+          "đổi vùng khu vực của cửa hàng trên DSMS",
+          "shop bị sai khu vực, cần chuyển sang khu vực khác",
+          "nhờ check tỉnh thành của shop thuộc khu vực nào trên DSMS"
+        ],
+        "negative_examples": [
+          "tạo shop mới trên DSMS theo thông tin KSNH",
+          "phân quyền IAM cho user mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "xuất data chuỗi vaccine theo template excel"
+        ]
+      },
+      "name": "Hỗ trợ thay đổi khu vực",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.1.0"
+    }
+  ]
+}

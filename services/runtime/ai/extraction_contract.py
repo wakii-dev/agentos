@@ -141,10 +141,23 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]]) -> dict[str, 
         if not isinstance(ev, dict) or set(ev) != {"source_span"}:
             raise _error(f"Evidence của trường {name!r} không hợp lệ.")
         span = ev["source_span"]
+        if isinstance(span, str) and span.strip():
+            # The self-hosted tier does not enforce the nested tool schema and answers
+            # ``"source_span": "<quote>"`` (E2E-3, gemma-4 on kind: every W1-01 run
+            # failed). The SAME evidence, unambiguously: normalise to ``{"quote": …}``.
+            # Phase C still grounds the quote verbatim in the source — nothing is trusted.
+            span = ev["source_span"] = {"quote": span}
         if value is None:
             if span is not None:
                 raise _error(f"Trường {name!r} null thì source_span cũng phải null.")
             continue
+        if by_name[name]["type"] == "date":
+            # The self-hosted tier does not enforce ``format: date`` and copies the
+            # document's own writing (E2E-4b, gemma-4 on kind: ``"05/10/2026"`` failed
+            # every HR-08 run). The SAME date, read by the platform's one document-date
+            # reader, is normalised to ISO; anything else (two dates, prose, an impossible
+            # day) still fails loud below. Phase C still grounds it against the quote.
+            value = data[name] = _normalise_date(value)
         _validate_value(name, value, by_name[name]["type"])
         if not isinstance(span, dict) or set(span) != {"quote"}:
             raise _error(f"Trường {name!r} có giá trị nhưng thiếu source_span.")
@@ -164,6 +177,17 @@ def validate_result(result: Any, fields: list[dict[str, str]]) -> dict[str, Any]
     grounds the quote and the extract operation derives display provenance later.
     """
     return {"content_kind": "structured_data", **validate_raw_result(result, fields)}
+
+
+def _normalise_date(value: Any) -> Any:
+    """ISO text of the one date ``value`` writes (``grounding.document_date``), else
+    ``value`` unchanged for :func:`_validate_value` to refuse."""
+    from services.runtime.ai.eval.grounding import document_date
+
+    if not isinstance(value, str):
+        return value
+    parsed = document_date(value.strip())
+    return parsed.isoformat() if parsed is not None else value
 
 
 def _validate_value(name: str, value: Any, field_type: str) -> None:

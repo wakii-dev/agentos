@@ -179,12 +179,15 @@ def _finish(
         "UPDATE tool_invocations SET status = ?, response_redacted = ?, "
         "error_reason = ?, latency_ms = ?, finished_at = NOW(), "
         "identity_kind = COALESCE(?, identity_kind), "
-        "identity_sub = COALESCE(?, identity_sub) "
+        "identity_sub = COALESCE(?, identity_sub), "
+        "credential_id = COALESCE(?, credential_id), skill_id = COALESCE(?, skill_id) "
         "WHERE idempotency_key = ?",
         (status,
          store._json(response_redacted) if response_redacted is not None else None,
          error_reason, latency_ms,
-         getattr(identity, "kind", None), getattr(identity, "sub", None), key),
+         getattr(identity, "kind", None), getattr(identity, "sub", None),
+         getattr(identity, "credential_id", None), getattr(identity, "skill_id", None),
+         key),
     )
 
 
@@ -221,12 +224,15 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             "Tham số 'arguments' phải là một đối tượng.", reason="policy")
     run_id = inputs.get("run_id") or ctx.get("run_id")
     step_id = inputs.get("step_id")
-    tenant_id = (
-        inputs.get("tenant_id")
-        or (ctx.get("vars") or {}).get("chain")
-        or inputs.get("_tenant_id")
-        or ""
-    )
+    # The RUN's tenant (the chain the engine stamped) wins; an input naming another tenant
+    # is refused, never followed — it would resolve another tenant's server/credential
+    # (senior review 2026-10-25; the activation gate refuses authored keys too).
+    run_tenant = (ctx.get("vars") or {}).get("chain") or inputs.get("_tenant_id") or ""
+    asked = inputs.get("tenant_id")
+    if run_tenant and asked and str(asked) != str(run_tenant):
+        raise McpCallActivityError(
+            "Lời gọi công cụ nêu một đơn vị khác với đơn vị của lượt chạy.", reason="policy")
+    tenant_id = run_tenant or asked or ""
     if not tenant_id:
         raise McpCallActivityError(
             "Không xác định được đơn vị (tenant) cho lời gọi công cụ.",
@@ -308,17 +314,27 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 principal_token=principal_token, vault=vault,
                 worker_id=worker_id, principal_sub=principal_sub,
                 compiled_effects=inputs.get("compiled_effects"),
+                # skill_owner_secret: the SKILL USAGE whose owner credential is used
+                # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
+                run_id=run_id, usage_id=inputs.get("usage_id") or step_id,
             )
         except McpCallError as exc:
             _finish(store, connection, key=key, status="failed",
                     error_reason=exc.reason)
+            # mcp-enabler T-5/T-7: a refusal answers "who asked, as whom" too — no
+            # identity was resolved, so record whom the call WOULD act as (no secret).
+            from ..tools.mcp_credential_gate import acting_identity
+            acting = acting_identity(connection, tenant_id=tenant_id, server_key=server_key,
+                                     run_id=run_id, requester=principal_sub)
             activity_audit(
                 ctx, store, connection=connection, run_id=run_id,
                 actor=principal_sub, event_type="tool.call.failed",
                 tenant_id=tenant_id,
                 payload={"server": server_key, "tool": tool_name,
                          "reason": exc.reason, "idempotency_key": key,
-                         "worker_id": worker_id},
+                         "worker_id": worker_id, "requester": principal_sub,
+                         "acting_as": acting["acting_as"],
+                         "token_strategy": acting["token_strategy"]},
             )
             connection.commit()
             # The message may quote upstream text (a JSON-RPC error, an isError block):
@@ -346,6 +362,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                      "identity_kind": getattr(outcome.identity, "kind", None),
                      "identity_sub": getattr(outcome.identity, "sub", None),
                      "service_grant_id": getattr(outcome.identity, "grant_id", None),
+                     # mcp-enabler T-5: who asked vs whose credential acted.
+                     "requester": principal_sub,
+                     "acting_as": getattr(outcome.identity, "sub", None),
+                     "credential_id": getattr(outcome.identity, "credential_id", None),
+                     "skill_id": getattr(outcome.identity, "skill_id", None),
+                     "token_strategy": outcome.policy.token_strategy,
                      "worker_id": worker_id,
                      "response": response_redacted},
         )

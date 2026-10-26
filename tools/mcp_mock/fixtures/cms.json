@@ -1,0 +1,65 @@
+{
+  "server_key": "cms",
+  "display_name": "CMS FPTShop (mock)",
+  "_comment": "SYNTHETIC. Contract of the cms MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/cms/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "get_product_config",
+      "description": "Cấu hình hiển thị sản phẩm trên CMS FPTShop: thuộc tính và ảnh.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "sku"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "attributes",
+          "images"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "attributes": {
+            "mau_sac": "Đen",
+            "dung_luong": "128GB"
+          },
+          "images": [
+            "https://cdn.mock.example/sku-mock-1001/1.jpg"
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

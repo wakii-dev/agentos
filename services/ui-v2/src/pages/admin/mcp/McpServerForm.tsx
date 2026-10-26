@@ -9,7 +9,7 @@
  * ⇒ ô địa chỉ chỉ đọc và không bao giờ gửi `base_url` (spec mcp-aegis-inside R-8).
  */
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { SelectInput } from "@/components/admin/adminUi";
 import { adminErrorMessage } from "@/lib/adminApi";
@@ -17,6 +17,7 @@ import {
   mcpAdminApi, TOKEN_STRATEGY_LABEL, type McpServer, type McpServerUpdate, type McpTokenStrategy,
 } from "@/lib/mcpAdminApi";
 import { mcpServersKey, ReasonField, reasonOk } from "./mcpShared";
+import { headerNamesProblem, parseHeaderNames } from "./credentialHeaders";
 
 export function McpServerForm({
   tenantId, server, onDone, onCancel,
@@ -37,6 +38,13 @@ export function McpServerForm({
   const [timeout, setTimeoutS] = useState(String(server?.timeout_s ?? 30));
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [headersRaw, setHeadersRaw] = useState((server?.credential_headers ?? []).join(", "));
+  // Cùng khoá với danh sách của panel ⇒ dùng lại dữ liệu đã tải (luật header do server công bố).
+  const rules = useQuery({ queryKey: mcpServersKey(tenantId), queryFn: () => mcpAdminApi.listServers(tenantId) })
+    .data?.credential_header_rules;
+  const ownerSecret = strategy === "skill_owner_secret";
+  const headers = ownerSecret ? parseHeaderNames(headersRaw) : [];
+  const headersProblem = ownerSecret ? headerNamesProblem(headers, rules) : null;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -44,7 +52,8 @@ export function McpServerForm({
       if (!server) {
         return mcpAdminApi.createServer({
           tenant_id: tenantId, server_key: key.trim(), display_name: name.trim(),
-          base_url: url.trim(), token_strategy: strategy, timeout_s, reason: reason.trim(),
+          base_url: url.trim(), token_strategy: strategy, timeout_s, credential_headers: headers,
+          reason: reason.trim(),
         });
       }
       const body: McpServerUpdate = { tenant_id: tenantId, reason: reason.trim() };
@@ -52,6 +61,7 @@ export function McpServerForm({
       if (!urlLocked && url.trim() !== server.base_url) body.base_url = url.trim();
       if (strategy !== server.token_strategy) body.token_strategy = strategy;
       if (timeout_s !== server.timeout_s) body.timeout_s = timeout_s;
+      if (headers.join(",") !== (server.credential_headers ?? []).join(",")) body.credential_headers = headers;
       return mcpAdminApi.updateServer(server.server_key, body);
     },
     onMutate: () => setError(""),
@@ -62,7 +72,7 @@ export function McpServerForm({
     onError: (e) => setError(adminErrorMessage(e, "Không lưu được máy chủ.")),
   });
 
-  const ready = (server || key.trim()) && name.trim() && url.trim() && reasonOk(reason);
+  const ready = (server || key.trim()) && name.trim() && url.trim() && reasonOk(reason) && !headersProblem;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (ready) save.mutate();
@@ -98,6 +108,15 @@ export function McpServerForm({
         <Field label="Thời gian chờ (giây)" id={`${idp}-timeout`}>
           <TextInput id={`${idp}-timeout`} type="number" min={1} max={300} value={timeout} onChange={(e) => setTimeoutS(e.target.value)} />
         </Field>
+        {ownerSecret && (
+          <Field label="Header nhận mã truy cập" id={`${idp}-headers`}
+            hint="Tên header máy chủ đọc mã của chủ sở hữu (vd X-Jira-Token), cách nhau bằng dấu phẩy.">
+            <TextInput id={`${idp}-headers`} value={headersRaw} onChange={(e) => setHeadersRaw(e.target.value)}
+              maxLength={300} aria-invalid={headersProblem ? true : undefined}
+              aria-describedby={headersProblem ? `${idp}-headers-err` : undefined} />
+            {headersProblem && <p id={`${idp}-headers-err`} className="text-xs text-status-err" role="alert">{headersProblem}</p>}
+          </Field>
+        )}
       </div>
       <ReasonField id={`${idp}-reason`} value={reason} onChange={setReason} />
       {error && <ErrorNote message={error} />}

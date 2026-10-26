@@ -14,6 +14,8 @@ import re
 from typing import Any
 
 from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal
+from .refs import walk_path as _walk_path
+from .refs import lists_indexable as _lists_indexable
 
 # Same logger name as workflow.py so the resolver's warnings keep their channel.
 logger = logging.getLogger("agentos.workflow")
@@ -38,15 +40,7 @@ def _lookup(path: str, vars_: dict) -> Any:
             if result is not None:
                 return result
         return None
-    cur: Any = vars_
-    for p in path.split("."):
-        if isinstance(cur, dict):
-            cur = cur.get(p)
-        else:
-            cur = getattr(cur, p, None)
-        if cur is None:
-            return None
-    return cur
+    return _walk_path(vars_, path.split("."), index_lists=_lists_indexable(vars_))
 
 
 def _resolve_amount(amount_expr: Any, vars_: dict) -> float | None:

@@ -2,7 +2,7 @@
 
 ``ownership.guard_batch`` only knows the natural keys the plan DECLARES
 (``unique_keys``). v3 has others the plan never mentions, some on expressions or
-partial: ``uq_workers_display_name_ci (lower(display_name)) WHERE display_name <> ''``,
+partial: ``uq_workers_tenant_display_name_ci (tenant_id, lower(display_name)) WHERE display_name <> ''``,
 ``uq_workflow_versions (workflow_id, version)``. A dry run therefore said PASS and the
 write pass died mid-entity on an opaque ``UniqueViolation`` (v3 CI 2026-10-22).
 

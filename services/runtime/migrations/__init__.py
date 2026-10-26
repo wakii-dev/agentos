@@ -113,6 +113,14 @@ from .cross_tenant_policies import apply_postgres as _apply_cross_tenant_policie
 from .etl_bookkeeping import apply_postgres as _apply_etl_bookkeeping_postgres
 from .worker_members import apply_postgres as _apply_worker_members_postgres
 from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
+from .mcp_credentials import apply_postgres as _apply_mcp_credentials_postgres
+from .mcp_endpoints import apply_postgres as _apply_mcp_endpoints_postgres
+from .trigger_cursor import apply_postgres as _apply_trigger_cursor_postgres
+from .capability_cards import apply_postgres as _apply_capability_cards_postgres
+from .pack_tables import apply_postgres as _apply_pack_tables_postgres
+from .workflow_data_classes import apply_postgres as _apply_workflow_data_classes
+from .run_outcome import apply_postgres as _apply_run_outcome
+from .worker_persona_per_tenant import apply_postgres as _apply_worker_persona_per_tenant_postgres
 from .unattributed_worker import apply_postgres as _apply_unattributed_worker_postgres
 from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
 from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
@@ -416,6 +424,20 @@ def _apply_all(conn) -> None:
     _apply_worker_members_postgres(conn)
     # BYOT O-6: per-tool service-identity grants + identity audit columns.
     _apply_worker_service_grants_postgres(conn)
+    # mcp-enabler T-4/T-5: owner PAT per skill usage + ledger audit columns.
+    _apply_mcp_credentials_postgres(conn)
+    # B 2026-10-25: endpoint registry per FRT environment (ci/uat/prod).
+    _apply_mcp_endpoints_postgres(conn)
+    # digital-worker-factory T-5: ticket_poll cursor (stub until Stage 0C lands).
+    _apply_trigger_cursor_postgres(conn)
+    # capability-registry T-4b: capability cards (stub until Stage R1 lands).
+    _apply_capability_cards_postgres(conn)
+    # digital-worker-factory S1c-data: named reference tables of worker packs.
+    _apply_pack_tables_postgres(conn)
+    _apply_workflow_data_classes(conn)  # factory GOV2: declared data classes
+    _apply_run_outcome(conn)  # AD-S5-4: business outcome of a succeeded run
+    # digital-worker-factory OQ-1b: persona names unique per tenant (stub until B-lib2).
+    _apply_worker_persona_per_tenant_postgres(conn)
     _apply_unattributed_worker_postgres(conn)  # TD-0373: owner-less invocations' FK target
     # Device layer (v3-device-execution O-1, tax-reconciliation-onboarding R-4).
     _apply_device_layer_postgres(conn)

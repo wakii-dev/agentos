@@ -1,0 +1,2322 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/ams-w2-order-payment-investigation.json (factory Stage 3 W2): ONLY authored values — owner, params, bindings, guards, approver role, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w2-order-payment-investigation.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (platform.admin: realm has no ams.* role — OQ-W1-2).",
+      "PL: the template names a PL only for INC-07.1 (PL1 / PL2.2, generated table ams_w2_conclusions). Every other use case says 'gán PL (PL chưa nêu)' ⇒ the run input `pl` (AMS) — absent, the hand-back to WF-W1-02 is skipped with a stated reason.",
+      "INC-10.1 / INC-15.1 / INC-15.2 stay 'tested': the template searches Promotion by the customer's phone; mcp_promotion_get_voucher_status@1.0.0 only takes a voucher code (integration request).",
+      "S3i-gen: a use case whose template conclusions include 'Bước 8: phản hồi Requester' now also hands back to WF-W1-04 (generator reply_handback); the overlay guards that branch with the same decision the W1-02 hand-back excludes."
+    ],
+    "requested_by": "KhoiPD@fpt.com",
+    "worker": {
+      "owner_sub": "khoipd"
+    }
+  },
+  "workflows": {
+    "wf_ams_inc_03_1": {
+      "data_classes": [
+        "order",
+        "payment",
+        "ticket_attachment",
+        "customer_reference"
+      ],
+      "data_purpose": "Đối chiếu đơn web/app thanh toán online (chuyển khoản) với ảnh khách gửi và trạng thái isPayment trên RSA Ecom để kết luận hướng xử lý ticket; chỉ đọc RSA, ghi duy nhất comment Jira không chứa dữ liệu cá nhân.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_03_1.jsonl",
+      "inputs": [
+        {
+          "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
+          "name": "payment_proof_attachment_id",
+          "note": "Mã tệp đính kèm (attachment id) của ảnh trên ticket Jira; trống ⇒ bước 1 xin ảnh Requester.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Số đơn KH đã thanh toán (đọc trên ảnh KH gửi)",
+          "name": "paid_order_code",
+          "note": "AMS hoặc bước nhận diện của W1 đọc trên ảnh KH thanh toán thành công; trống ⇒ không đối chiếu được số đơn, AMS xem ảnh.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Số tiền KH đã thanh toán (đọc trên ảnh KH gửi)",
+          "name": "paid_amount",
+          "note": "Trống ⇒ không đối chiếu được số tiền với đơn.",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "khách thanh toán online chuyển khoản thành công nhưng đơn không đẩy về shop",
+          "đơn TTOL web đã trừ tiền khách mà chưa đẩy đơn",
+          "kiểm tra isPayment của đơn app khách đã chuyển khoản",
+          "đơn thanh toán online thành công không đẩy thẳng shop",
+          "khách gửi ảnh chuyển khoản thành công, đơn web vẫn treo",
+          "RSA Ecom chưa ghi nhận tiền của đơn khách đã thanh toán online",
+          "đơn app chuyển khoản xong không thấy đẩy xuống cửa hàng",
+          "tra giúp đơn TTOL này đã ghi nhận thanh toán chưa"
+        ],
+        "negative_examples": [
+          "đơn chuyển khoản có dùng voucher nhưng không đẩy đơn",
+          "đơn bị thiếu phiếu thu trên Bravo",
+          "khách không nhận được tin nhắn OTP",
+          "hoàn tất đơn báo lỗi Pay_Core.0090x"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_jira_add_comment": {
+          "guard": "not payment_proof_attachment_id",
+          "params": {
+            "comment_body": "AMS cần ảnh khách hàng thanh toán thành công của đơn ${order_code} để kiểm tra. Anh/chị đính kèm ảnh vào ticket giúp AMS.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02b_jira_get_attachment": {
+          "guard": "payment_proof_attachment_id",
+          "params": {
+            "attachment_id": "${payment_proof_attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02c_compare": {
+          "guard": "paid_order_code and paid_amount",
+          "inputs": {
+            "left": [
+              {
+                "amount": "${s02a_get_order.amount_total}",
+                "order_code": "${order_code}"
+              }
+            ],
+            "right": [
+              {
+                "amount": "${paid_amount}",
+                "order_code": "${paid_order_code}"
+              }
+            ]
+          },
+          "params": {
+            "compare_fields": [
+              "amount"
+            ],
+            "keys": [
+              "order_code"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s03b_compare": {
+          "degrade_when_skipped": {
+            "reason": "Bước 4.1: chưa có số đơn KH đã thanh toán (đọc trên ảnh) — AMS đối chiếu ảnh với đơn đang báo lỗi."
+          },
+          "guard": "paid_order_code",
+          "inputs": {
+            "left": [
+              {
+                "order_code": "${order_code}"
+              }
+            ],
+            "right": [
+              {
+                "order_code": "${paid_order_code}"
+              }
+            ]
+          },
+          "params": {
+            "compare_fields": [],
+            "keys": [
+              "order_code"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s04_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s05_jira_add_comment": {
+          "params": {
+            "comment_body": "Kết quả kiểm tra đơn ${order_code} trên RSA Ecom: isPayment = ${s04_get_order.is_payment}; đối chiếu số đơn KH đã thanh toán: ${s03b_compare.reconciled.0._match || 'chưa đối chiếu'}.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s06a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "is_payment": "${s04_get_order.is_payment}",
+                "order_match": "${s03b_compare.reconciled.0._match || 'not_checked'}",
+                "ticket_match": "${s02c_compare.reconciled.0._match || 'not_checked'}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "in",
+                    "value": [
+                      "missing_left",
+                      "missing_right"
+                    ]
+                  }
+                ],
+                "id": "order_mismatch",
+                "reason": "Bước 4.1 No: số đơn KH đã thanh toán không khớp đơn đang báo lỗi → Bước 8: phản hồi Requester (đơn không khớp)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "==",
+                    "value": "mismatch"
+                  }
+                ],
+                "id": "ticket_info_mismatch",
+                "reason": "Bước 2.2: thông tin đơn trên ticket không khớp ảnh KH thanh toán (số tiền) — AMS xác nhận lại với Requester",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "not_checked"
+                  }
+                ],
+                "id": "not_checked",
+                "reason": "Chưa có số đơn KH đã thanh toán (đọc trên ảnh) — AMS đối chiếu ảnh trước khi kết luận",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "!=",
+                    "value": "mismatch"
+                  },
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": true
+                  }
+                ],
+                "id": "paid",
+                "reason": "Bước 4.2: isPayment = true (đã ghi nhận thanh toán) — template chưa nêu PL theo isPayment, AMS kết luận PL",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "!=",
+                    "value": "mismatch"
+                  },
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "id": "not_paid",
+                "reason": "Bước 4.2: isPayment = false (chưa ghi nhận thanh toán) — template chưa nêu PL theo isPayment, AMS kết luận PL",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s06b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Template chưa nêu PL theo isPayment: AMS khai PL rồi chuyển WF-W1-02; đơn không khớp ⇒ AMS phản hồi Requester (Bước 8)."
+          },
+          "guard": "pl and s06a_detect.decisions.0.check_id != 'order_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s06c_handoff": {
+          "guard": "s06a_detect.decisions.0.check_id == 'order_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "approver_role": "platform.admin"
+    },
+    "wf_ams_inc_03_2": {
+      "data_classes": [
+        "order",
+        "payment",
+        "ticket_attachment",
+        "customer_reference"
+      ],
+      "data_purpose": "Đối chiếu đơn web/app thanh toán chuyển khoản kèm voucher với ảnh khách gửi, isPayment và trạng thái voucher trên RSAECOM để kết luận hướng xử lý ticket; chỉ đọc, ghi duy nhất comment Jira không chứa dữ liệu cá nhân.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_03_2.jsonl",
+      "inputs": [
+        {
+          "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
+          "name": "payment_proof_attachment_id",
+          "note": "Mã tệp đính kèm (attachment id) của ảnh trên ticket Jira; trống ⇒ bước 1 xin ảnh Requester.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Số đơn KH đã thanh toán (đọc trên ảnh KH gửi)",
+          "name": "paid_order_code",
+          "note": "AMS hoặc bước nhận diện của W1 đọc trên ảnh KH thanh toán thành công; trống ⇒ không đối chiếu được số đơn, AMS xem ảnh.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Số tiền KH đã thanh toán (đọc trên ảnh KH gửi)",
+          "name": "paid_amount",
+          "note": "Trống ⇒ không đối chiếu được số tiền với đơn.",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "đơn chuyển khoản kèm voucher thành công nhưng không đẩy đơn",
+          "khách trả online có áp voucher mà đơn không ghi nhận",
+          "kiểm tra voucher used hay unused của đơn TTOL",
+          "đơn app chuyển khoản cộng voucher bị treo không đẩy shop",
+          "isPayment và trạng thái voucher của đơn web này thế nào",
+          "voucher của đơn thanh toán online vẫn unused dù khách đã trả tiền",
+          "đơn TTOL dùng voucher chưa được đẩy xuống cửa hàng",
+          "khách chuyển khoản và dùng mã giảm giá, đơn không ghi nhận đẩy đơn"
+        ],
+        "negative_examples": [
+          "đơn chuyển khoản thành công không dùng voucher nhưng không đẩy đơn về shop",
+          "voucher đổi điểm của đơn Long Châu đang bị book",
+          "khách đủ điều kiện nhưng không nhận được voucher ORCA",
+          "lỗi hoàn tất đơn có đính kèm danh sách voucher"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_jira_add_comment": {
+          "guard": "not payment_proof_attachment_id",
+          "params": {
+            "comment_body": "AMS cần ảnh khách hàng thanh toán thành công của đơn ${order_code} để kiểm tra. Anh/chị đính kèm ảnh vào ticket giúp AMS.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02b_jira_get_attachment": {
+          "guard": "payment_proof_attachment_id",
+          "params": {
+            "attachment_id": "${payment_proof_attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02c_compare": {
+          "guard": "paid_order_code and paid_amount",
+          "inputs": {
+            "left": [
+              {
+                "amount": "${s02a_get_order.amount_total}",
+                "order_code": "${order_code}"
+              }
+            ],
+            "right": [
+              {
+                "amount": "${paid_amount}",
+                "order_code": "${paid_order_code}"
+              }
+            ]
+          },
+          "params": {
+            "compare_fields": [
+              "amount"
+            ],
+            "keys": [
+              "order_code"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s03b_compare": {
+          "degrade_when_skipped": {
+            "reason": "Bước 4.1: chưa có số đơn KH đã thanh toán (đọc trên ảnh) — AMS đối chiếu ảnh với đơn đang báo lỗi."
+          },
+          "guard": "paid_order_code",
+          "inputs": {
+            "left": [
+              {
+                "order_code": "${order_code}"
+              }
+            ],
+            "right": [
+              {
+                "order_code": "${paid_order_code}"
+              }
+            ]
+          },
+          "params": {
+            "compare_fields": [],
+            "keys": [
+              "order_code"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s04a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s04b_get_voucher_state": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s05_jira_add_comment": {
+          "params": {
+            "comment_body": "Kết quả kiểm tra đơn ${order_code} trên RSAECOM: isPayment = ${s04a_get_order.is_payment}; trạng thái voucher ${s04b_get_voucher_state.vouchers.0.state || 'không có'}; đối chiếu số đơn KH đã thanh toán: ${s03b_compare.reconciled.0._match || 'chưa đối chiếu'}.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s06a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "is_payment": "${s04a_get_order.is_payment}",
+                "order_match": "${s03b_compare.reconciled.0._match || 'not_checked'}",
+                "ticket_match": "${s02c_compare.reconciled.0._match || 'not_checked'}",
+                "voucher_state": "${s04b_get_voucher_state.vouchers.0.state || 'none'}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "in",
+                    "value": [
+                      "missing_left",
+                      "missing_right"
+                    ]
+                  }
+                ],
+                "id": "order_mismatch",
+                "reason": "Bước 4.1 No: số đơn KH đã thanh toán không khớp đơn đang báo lỗi → Bước 8: phản hồi Requester (đơn không khớp)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "==",
+                    "value": "mismatch"
+                  }
+                ],
+                "id": "ticket_info_mismatch",
+                "reason": "Bước 2.2: thông tin đơn trên ticket không khớp ảnh KH thanh toán (số tiền) — AMS xác nhận lại với Requester",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "not_checked"
+                  }
+                ],
+                "id": "not_checked",
+                "reason": "Chưa có số đơn KH đã thanh toán (đọc trên ảnh) — AMS đối chiếu ảnh trước khi kết luận",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "!=",
+                    "value": "mismatch"
+                  },
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "==",
+                    "value": "used"
+                  }
+                ],
+                "id": "paid_voucher_used",
+                "reason": "Bước 4.2: isPayment = true và voucher = used — template chưa nêu PL, AMS kết luận PL",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "!=",
+                    "value": "mismatch"
+                  },
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "!=",
+                    "value": "used"
+                  }
+                ],
+                "id": "paid_voucher_unused",
+                "reason": "Bước 4.2: isPayment = true nhưng voucher chưa dùng (unused) — template chưa nêu PL, AMS kết luận PL",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "!=",
+                    "value": "mismatch"
+                  },
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "id": "not_paid",
+                "reason": "Bước 4.2: isPayment = false (chưa ghi nhận thanh toán) — template chưa nêu PL, AMS kết luận PL",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s06b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Template chưa nêu PL theo isPayment: AMS khai PL rồi chuyển WF-W1-02; đơn không khớp ⇒ AMS phản hồi Requester (Bước 8)."
+          },
+          "guard": "pl and s06a_detect.decisions.0.check_id != 'order_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s06c_handoff": {
+          "guard": "s06a_detect.decisions.0.check_id == 'order_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "approver_role": "platform.admin"
+    },
+    "wf_ams_inc_07_1": {
+      "data_classes": [
+        "order",
+        "payment",
+        "ticket_attachment",
+        "customer_reference"
+      ],
+      "data_purpose": "Đối chiếu voucher đổi điểm trên ticket với đơn RSA Thuốc và trạng thái voucher trên Web Promotion để kết luận PL (PL1 / PL2.2) cho lỗi hoàn tất đơn có đính kèm danh sách voucher; chỉ đọc.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_07_1.jsonl",
+      "inputs": [
+        {
+          "label": "Mã tệp ảnh lỗi trên ticket",
+          "name": "error_attachment_id",
+          "note": "Mã tệp đính kèm (attachment id) của ảnh lỗi trên ticket Jira (tuỳ chọn; template coi ảnh lỗi là bằng chứng).",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "hoàn tất đơn báo đơn hàng của bạn có đính kèm danh sách voucher",
+          "không hoàn tất được đơn vì có đính kèm danh sách voucher",
+          "lỗi hoàn tất đơn Long Châu dùng voucher đổi điểm",
+          "voucher đổi điểm làm đơn không hoàn tất được",
+          "kiểm tra voucher đổi điểm đã sử dụng hay đang book của đơn lỗi hoàn tất",
+          "đơn thuốc báo lỗi danh sách voucher khi hoàn tất",
+          "line thanh toán voucher của đơn bị lỗi khi hoàn tất",
+          "đơn có voucher đổi điểm báo lỗi lúc bấm hoàn tất"
+        ],
+        "negative_examples": [
+          "khách đủ điều kiện nhưng không nhận được voucher ORCA",
+          "đơn hủy nhưng điểm bị book trên Fsell",
+          "đơn TTOL chuyển khoản kèm voucher không đẩy đơn"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s01b_jira_get_attachment": {
+          "guard": "error_attachment_id",
+          "params": {
+            "attachment_id": "${error_attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02a_get_voucher_status": {
+          "params": {
+            "voucher_code": "${voucher_code}"
+          }
+        },
+        "s02b_compare": {
+          "inputs": {
+            "left": [
+              {
+                "voucher_code": "${voucher_code}"
+              }
+            ],
+            "right": [
+              {
+                "voucher_code": "${s02a_get_voucher_status.vouchers.0.code || ''}"
+              }
+            ]
+          },
+          "params": {
+            "compare_fields": [],
+            "keys": [
+              "voucher_code"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "voucher_match": "${s02b_compare.reconciled.0._match}",
+                "voucher_state": "${s02a_get_voucher_status.vouchers.0.state || 'none'}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "voucher_match",
+                    "op": "!=",
+                    "value": "match"
+                  }
+                ],
+                "id": "info_mismatch",
+                "reason": "Bước 4.1: voucher trên ticket không khớp hệ thống → Bước 8: phản hồi Requester (không khớp)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "voucher_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "==",
+                    "value": "used"
+                  }
+                ],
+                "id": "pl_pl1",
+                "reason": "Bước 4.2: voucher đổi điểm đã sử dụng → Bước 5: PL=PL1 → WF-W1-02",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "voucher_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "==",
+                    "value": "issued"
+                  }
+                ],
+                "id": "pl_pl2_2",
+                "reason": "Bước 4.2: voucher đổi điểm đang book / chưa sử dụng → Bước 5: PL=PL2.2 → WF-W1-02",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "voucher_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "in",
+                    "value": [
+                      "expired",
+                      "cancelled"
+                    ]
+                  }
+                ],
+                "id": "other_state",
+                "reason": "Bước 4.2: voucher hết hạn / huỷ — template chưa nêu, AMS kết luận",
+                "severity": "warn"
+              }
+            ]
+          }
+        },
+        "s03b_conclusion": {
+          "inputs": {
+            "rows": [
+              {
+                "conclusion": "${s03a_detect.decisions.0.check_id || 'none'}",
+                "use_case": "INC-07.1"
+              }
+            ]
+          }
+        },
+        "s03c_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Kết luận không có PL trong template (không khớp ⇒ AMS phản hồi Requester; voucher hết hạn/huỷ ⇒ AMS kết luận) — không chuyển WF-W1-02."
+          },
+          "guard": "s03b_conclusion.rows_mapped.0._join_status == 'both'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "labels": "${s03b_conclusion.rows_mapped.0.labels}",
+              "pl": "${s03b_conclusion.rows_mapped.0.pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s03d_handoff": {
+          "guard": "s03a_detect.decisions.0.check_id == 'info_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_inc_08_1": {
+      "data_classes": [
+        "order",
+        "payment"
+      ],
+      "data_purpose": "Đọc trạng thái, phương thức, số tiền thanh toán và isPayment của một đơn để làm rõ lỗi hoàn tất 'đã được ghi nhận thanh toán bằng Phương thức đã chọn'; chỉ đọc.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_08_1.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "hoàn tất đơn báo đã được ghi nhận thanh toán bằng phương thức đã chọn",
+          "lỗi vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng khi hoàn tất",
+          "đơn FPTShop không hoàn tất được vì đã ghi nhận thanh toán",
+          "kiểm tra isPayment đơn báo đã ghi nhận thanh toán bằng phương thức đã chọn",
+          "hoàn tất đơn báo lỗi phương thức thanh toán đã chọn",
+          "đơn báo đã ghi nhận thanh toán nhưng không hoàn tất được",
+          "check phương thức và số tiền thanh toán của đơn lỗi hoàn tất",
+          "thông báo kiểm tra lại thông tin thanh toán khi bấm hoàn tất đơn"
+        ],
+        "negative_examples": [
+          "hoàn tất đơn báo lỗi Pay_Core.0090x",
+          "thanh toán không thành công vui lòng thử lại",
+          "đơn TTOL thành công không đẩy thẳng shop"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s03a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "amount_total": "${s01_get_order.amount_total}",
+                "is_payment": "${s02_get_order.is_payment}",
+                "payment_method": "${s01_get_order.payment_method}",
+                "status": "${s01_get_order.status}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": true
+                  }
+                ],
+                "id": "paid",
+                "reason": "Bước 4.2: isPayment = True (đơn đã ghi nhận thanh toán) — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "id": "not_paid",
+                "reason": "Bước 4.2: isPayment chưa bằng True — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s03b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Template chưa nêu PL theo isPayment: AMS khai PL rồi chuyển WF-W1-02 (ảnh isPayment AMS đính kèm lên ticket)."
+          },
+          "guard": "pl",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_inc_10_1": {
+      "data_classes": [
+        "order",
+        "customer_personal_data",
+        "customer_reference"
+      ],
+      "data_purpose": "Đọc đơn, cơ cấu khuyến mãi voucher ORCA, trạng thái voucher và log tin PTT gửi khách để làm rõ vì sao khách đủ điều kiện không nhận voucher; chỉ đọc, SĐT khách chỉ dùng để tra log tin.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_10_1.jsonl",
+      "inputs": [
+        {
+          "label": "SĐT khách hàng",
+          "name": "customer_phone",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "label": "Mã chương trình khuyến mãi voucher ORCA",
+          "name": "promotion_code",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "label": "Từ ngày kiểm tra tin PTT",
+          "name": "date_from",
+          "required": true,
+          "type": "date"
+        },
+        {
+          "label": "Đến ngày kiểm tra tin PTT",
+          "name": "date_to",
+          "required": true,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "khách đủ điều kiện nhưng không nhận được voucher ORCA",
+          "không thấy voucher ORCA sau khi mua đơn thuốc",
+          "voucher ORCA chưa phát sinh cho khách dù đủ điều kiện",
+          "kiểm tra cơ cấu khuyến mãi ORCA còn hiệu lực không",
+          "khách không nhận tin nhắn voucher ORCA từ PTT",
+          "tháng này khách đã nhận voucher ORCA chưa",
+          "đơn mới chưa sinh voucher ORCA, có bị trễ không",
+          "khách mua đủ điều kiện mà không có voucher ORCA gửi về"
+        ],
+        "negative_examples": [
+          "voucher đổi điểm của đơn hủy chưa được hoàn",
+          "lỗi hoàn tất đơn có đính kèm danh sách voucher",
+          "khách không nhận được tin nhắn OTP đăng nhập"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02_get_promotion": {
+          "params": {
+            "promotion_code": "${promotion_code}"
+          }
+        },
+        "s03_get_voucher_status": {
+          "params": {
+            "phone": "${customer_phone}",
+            "promotion_code": "${promotion_code}"
+          }
+        },
+        "s04a_list_messages": {
+          "guard": "s03_get_voucher_status.vouchers.0.code",
+          "params": {
+            "date_from": "${date_from}",
+            "date_to": "${date_to}",
+            "phone": "${customer_phone}"
+          }
+        },
+        "s04b_get_voucher_status": {
+          "params": {
+            "phone": "${customer_phone}",
+            "promotion_code": "${promotion_code}"
+          }
+        },
+        "s05a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "message_status": "${s04a_list_messages.messages.0.status || 'none'}",
+                "promotion_valid_to": "${s02_get_promotion.valid_to}",
+                "voucher_state": "${s04b_get_voucher_status.vouchers.0.state || 'none'}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "voucher_state",
+                    "op": "==",
+                    "value": "none"
+                  }
+                ],
+                "id": "no_voucher",
+                "reason": "Bước 4.4: Promotion không phát sinh voucher → Bước 5: gán PL (template chưa nêu PL)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "voucher_state",
+                    "op": "!=",
+                    "value": "none"
+                  },
+                  {
+                    "column": "message_status",
+                    "op": "==",
+                    "value": "none"
+                  }
+                ],
+                "id": "voucher_no_message",
+                "reason": "Bước 4.4: có voucher nhưng PTT không có tin gửi khách — template chưa nêu kết quả sau PTT, AMS kết luận",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "voucher_state",
+                    "op": "!=",
+                    "value": "none"
+                  },
+                  {
+                    "column": "message_status",
+                    "op": "!=",
+                    "value": "none"
+                  }
+                ],
+                "id": "voucher_message_found",
+                "reason": "Bước 4.4: có voucher và PTT có tin gửi khách — template chưa nêu kết quả sau PTT, AMS kết luận",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s05b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Template chưa nêu PL cho INC-10.1: AMS khai PL rồi chuyển WF-W1-02."
+          },
+          "guard": "pl",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_inc_11_1": {
+      "data_classes": [
+        "order",
+        "payment"
+      ],
+      "data_purpose": "Đọc trạng thái, phương thức, số tiền thanh toán, tổng tiền và isPayment của một đơn tiêm chủng để làm rõ lỗi hoàn tất Pay_Core.0090x; chỉ đọc.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_11_1.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "hoàn tất đơn báo lỗi Pay_Core.0090x",
+          "đơn tiêm chủng lỗi Pay_Core khi hoàn tất",
+          "RSA VAC báo Pay_Core.0090x không hoàn tất được đơn",
+          "kiểm tra isPayment đơn vaccine lỗi Pay_Core",
+          "lỗi Pay_Core.00901 khi hoàn tất đơn",
+          "đơn vaccine báo lỗi Pay_Core lúc thanh toán hoàn tất",
+          "tổng tiền đơn tiêm có bằng số tiền thanh toán không, đơn lỗi Pay_Core",
+          "check giúp đơn RSA Vaccine bị Pay_Core.0090x"
+        ],
+        "negative_examples": [
+          "hoàn tất đơn báo đã được ghi nhận thanh toán bằng phương thức đã chọn",
+          "thanh toán không thành công vui lòng thử lại",
+          "khách đủ điều kiện nhưng không nhận voucher ORCA"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s03a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "amount_total": "${s01_get_order.amount_total}",
+                "is_payment": "${s02_get_order.is_payment}",
+                "payment_method": "${s01_get_order.payment_method}",
+                "status": "${s01_get_order.status}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": true
+                  }
+                ],
+                "id": "paid",
+                "reason": "Bước 4.2: isPayment = True (đơn đã ghi nhận thanh toán) — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "id": "not_paid",
+                "reason": "Bước 4.2: isPayment chưa bằng True — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s03b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Template chưa nêu PL theo isPayment: AMS khai PL rồi chuyển WF-W1-02 (ảnh isPayment AMS đính kèm lên ticket)."
+          },
+          "guard": "pl",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_inc_14_1": {
+      "data_classes": [
+        "order",
+        "payment"
+      ],
+      "data_purpose": "Đọc đơn rồi (sau khi AMS duyệt) chạy thử thanh toán — KHÔNG thanh toán thật — để tái hiện lỗi 'Thanh toán không thành công! Vui lòng thử lại'; chỉ đọc.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_14_1.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "hoàn tất đơn báo thanh toán không thành công vui lòng thử lại",
+          "lỗi thanh toán không thành công khi hoàn tất đơn thuốc",
+          "bấm thanh toán trên đơn báo không thành công",
+          "tái hiện lỗi thanh toán không thành công của đơn mRSA",
+          "đơn Long Châu không thanh toán được, báo vui lòng thử lại",
+          "thanh toán không thành công! vui lòng thử lại trên RSA thuốc",
+          "kiểm tra đơn hoàn tất bị lỗi thanh toán thất bại",
+          "user shop không hoàn tất được đơn vì thanh toán không thành công"
+        ],
+        "negative_examples": [
+          "hoàn tất đơn báo lỗi Pay_Core.0090x",
+          "đơn đã được ghi nhận thanh toán bằng phương thức đã chọn",
+          "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "platform.admin"
+        },
+        "s03_check_order_payment": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s04a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "error_message": "${s03_check_order_payment.error_message || ''}",
+                "order_status": "${s01_get_order.status}",
+                "would_fail": "${s03_check_order_payment.would_fail}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "would_fail",
+                    "op": "==",
+                    "value": true
+                  }
+                ],
+                "id": "error_reproduced",
+                "reason": "Bước 4.2 Yes: thanh toán thử hiện thông báo lỗi → Bước 5: gán PL (template chưa nêu PL)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "would_fail",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "id": "no_error",
+                "reason": "Bước 4.2 No: không hiện lỗi → Bước 8; AMS tạo ticket Support Request đổi sang user shop cập nhật hoàn tất đơn",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Tái hiện được lỗi nhưng template chưa nêu PL ⇒ AMS khai PL; không hiện lỗi ⇒ AMS phản hồi Requester và tạo ticket SR (Bước 8)."
+          },
+          "guard": "pl and s04a_detect.decisions.0.check_id == 'error_reproduced'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s04c_handoff": {
+          "guard": "s04a_detect.decisions.0.check_id == 'no_error'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_inc_15_1": {
+      "data_classes": [
+        "order",
+        "payment",
+        "customer_personal_data",
+        "customer_reference"
+      ],
+      "data_purpose": "Đọc đơn huỷ, trạng thái voucher đổi điểm Fsell và lịch sử điểm để làm rõ vì sao điểm chưa hoàn; chỉ đọc, SĐT khách chỉ dùng để tra lịch sử điểm.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_15_1.jsonl",
+      "inputs": [
+        {
+          "label": "SĐT khách hàng",
+          "name": "customer_phone",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "đơn hàng đã hủy nhưng điểm Fsell không hoàn",
+          "khách hủy đơn mà chưa được hoàn điểm",
+          "điểm đổi voucher Fsell không trả lại sau khi đơn huỷ",
+          "đơn huỷ chưa cộng lại điểm cho khách trên Outbound",
+          "kiểm tra lịch sử tích điểm của đơn đã huỷ",
+          "voucher đổi điểm của đơn huỷ vẫn chưa hoàn điểm",
+          "hoàn điểm Fsell cho đơn huỷ bị lỗi",
+          "khách báo huỷ đơn xong mất điểm đổi voucher"
+        ],
+        "negative_examples": [
+          "đơn huỷ nhưng điểm Fsell đang bị book",
+          "khách đủ điều kiện không nhận được voucher ORCA",
+          "check INC điểm thưởng nhân viên của đơn"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02_get_voucher_status": {
+          "params": {
+            "phone": "${customer_phone}"
+          }
+        },
+        "s03_list_points_history": {
+          "params": {
+            "order_code": "${order_code}",
+            "phone": "${customer_phone}"
+          }
+        },
+        "s04a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "order_status": "${s01_get_order.status}",
+                "points_line": "${s03_list_points_history.lines.0.type || 'none'}",
+                "voucher_state": "${s02_get_voucher_status.vouchers.0.state || 'none'}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "!=",
+                    "value": "cancelled"
+                  }
+                ],
+                "id": "order_not_cancelled",
+                "reason": "Bước 4.1: đơn chưa ở trạng thái huỷ — AMS xác nhận lại với Requester",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "==",
+                    "value": "cancelled"
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "==",
+                    "value": "cancelled"
+                  }
+                ],
+                "id": "voucher_cancelled",
+                "reason": "Bước 4.2: voucher đổi điểm Fsell ở trạng thái Huỷ → Bước 8: phản hồi Requester",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "==",
+                    "value": "cancelled"
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "!=",
+                    "value": "cancelled"
+                  }
+                ],
+                "id": "other_state",
+                "reason": "Bước 4.2: voucher ở trạng thái còn lại → Bước 5: gán PL (template chưa nêu PL)",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Bước 5 cần PL mà template chưa nêu ⇒ AMS khai PL; voucher Huỷ ⇒ AMS phản hồi Requester (Bước 8)."
+          },
+          "guard": "pl and s04a_detect.decisions.0.check_id == 'other_state'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s04c_handoff": {
+          "guard": "s04a_detect.decisions.0.check_id == 'voucher_cancelled'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_inc_15_2": {
+      "data_classes": [
+        "order",
+        "payment",
+        "customer_personal_data",
+        "customer_reference"
+      ],
+      "data_purpose": "Đọc đơn huỷ, trạng thái voucher đổi điểm Fsell (đang book) và lịch sử điểm để làm rõ điểm bị book sau khi huỷ đơn; chỉ đọc, SĐT khách chỉ dùng để tra lịch sử điểm.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_15_2.jsonl",
+      "inputs": [
+        {
+          "label": "SĐT khách hàng",
+          "name": "customer_phone",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "đơn hàng đã hủy nhưng điểm Fsell bị book",
+          "điểm của khách vẫn bị book dù đơn đã huỷ",
+          "voucher đổi điểm đang book sau khi huỷ đơn",
+          "đơn huỷ mà điểm Fsell chưa được nhả book",
+          "khách không dùng được điểm vì đơn huỷ còn giữ book",
+          "kiểm tra voucher đổi điểm đang book của đơn đã huỷ",
+          "điểm bị treo book trên Fsell của đơn huỷ",
+          "huỷ đơn rồi nhưng điểm Fsell vẫn ở trạng thái book"
+        ],
+        "negative_examples": [
+          "đơn huỷ nhưng điểm Fsell không được hoàn",
+          "lỗi hoàn tất đơn có đính kèm danh sách voucher",
+          "khách không nhận được tin nhắn ZNS"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02_get_voucher_status": {
+          "params": {
+            "phone": "${customer_phone}"
+          }
+        },
+        "s03_list_points_history": {
+          "params": {
+            "order_code": "${order_code}",
+            "phone": "${customer_phone}"
+          }
+        },
+        "s04a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "order_status": "${s01_get_order.status}",
+                "points_line": "${s03_list_points_history.lines.0.type || 'none'}",
+                "voucher_state": "${s02_get_voucher_status.vouchers.0.state || 'none'}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "!=",
+                    "value": "cancelled"
+                  }
+                ],
+                "id": "order_not_cancelled",
+                "reason": "Bước 4.1: đơn chưa ở trạng thái huỷ — AMS xác nhận lại với Requester",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "==",
+                    "value": "cancelled"
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "==",
+                    "value": "cancelled"
+                  }
+                ],
+                "id": "voucher_cancelled",
+                "reason": "Bước 4.2: voucher đổi điểm Fsell ở trạng thái Huỷ → Bước 8: phản hồi Requester",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "==",
+                    "value": "cancelled"
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "==",
+                    "value": "issued"
+                  }
+                ],
+                "id": "voucher_booked",
+                "reason": "Bước 4.2: voucher đổi điểm Fsell đang book → Bước 5: gán PL (template chưa nêu PL)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_status",
+                    "op": "==",
+                    "value": "cancelled"
+                  },
+                  {
+                    "column": "voucher_state",
+                    "op": "in",
+                    "value": [
+                      "used",
+                      "expired",
+                      "none"
+                    ]
+                  }
+                ],
+                "id": "other_state",
+                "reason": "Bước 4.2: trạng thái voucher khác — template chưa nêu, AMS kết luận",
+                "severity": "warn"
+              }
+            ]
+          }
+        },
+        "s04b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Bước 5 cần PL mà template chưa nêu ⇒ AMS khai PL; voucher Huỷ ⇒ AMS phản hồi Requester (Bước 8)."
+          },
+          "guard": "pl and s04a_detect.decisions.0.check_id == 'voucher_booked'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s04c_handoff": {
+          "guard": "s04a_detect.decisions.0.check_id == 'voucher_cancelled'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_inc_20_1": {
+      "data_classes": [
+        "order",
+        "payment",
+        "ticket_attachment",
+        "customer_reference"
+      ],
+      "data_purpose": "Đối chiếu đơn RSA Ecom không map tiền / không đẩy đơn với ảnh khách gửi và isPayment để kết luận hướng xử lý ticket; chỉ đọc RSA, ghi duy nhất comment Jira không chứa dữ liệu cá nhân.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_20_1.jsonl",
+      "inputs": [
+        {
+          "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
+          "name": "payment_proof_attachment_id",
+          "note": "Mã tệp đính kèm (attachment id) của ảnh trên ticket Jira; trống ⇒ bước 1 xin ảnh Requester.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Số đơn KH đã thanh toán (đọc trên ảnh KH gửi)",
+          "name": "paid_order_code",
+          "note": "AMS hoặc bước nhận diện của W1 đọc trên ảnh KH thanh toán thành công; trống ⇒ không đối chiếu được số đơn, AMS xem ảnh.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Số tiền KH đã thanh toán (đọc trên ảnh KH gửi)",
+          "name": "paid_amount",
+          "note": "Trống ⇒ không đối chiếu được số tiền với đơn.",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "đơn RSA Ecom không map tiền, không đẩy đơn",
+          "lỗi không map được tiền thanh toán vào đơn ecom",
+          "tiền khách trả không map vào đơn trên RSA Ecom",
+          "đơn ecom chưa map tiền nên không đẩy đơn được",
+          "kiểm tra isPayment đơn RSA Ecom bị lỗi không map tiền",
+          "khách đã thanh toán nhưng hệ thống không map tiền vào đơn",
+          "đơn không map tiền trên RSA ECOM, khách có ảnh chuyển khoản",
+          "map tiền lỗi làm đơn không đẩy về shop"
+        ],
+        "negative_examples": [
+          "đơn hủy nhưng điểm Fsell không hoàn",
+          "check log thao tác của user trên đơn hàng",
+          "Bravo ghi nhận phiếu thu bị trùng hai lần",
+          "đơn chuyển khoản kèm voucher không đẩy đơn"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_jira_add_comment": {
+          "guard": "not payment_proof_attachment_id",
+          "params": {
+            "comment_body": "AMS cần ảnh khách hàng thanh toán thành công của đơn ${order_code} để kiểm tra. Anh/chị đính kèm ảnh vào ticket giúp AMS.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02b_jira_get_attachment": {
+          "guard": "payment_proof_attachment_id",
+          "params": {
+            "attachment_id": "${payment_proof_attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02c_compare": {
+          "guard": "paid_order_code and paid_amount",
+          "inputs": {
+            "left": [
+              {
+                "amount": "${s02a_get_order.amount_total}",
+                "order_code": "${order_code}"
+              }
+            ],
+            "right": [
+              {
+                "amount": "${paid_amount}",
+                "order_code": "${paid_order_code}"
+              }
+            ]
+          },
+          "params": {
+            "compare_fields": [
+              "amount"
+            ],
+            "keys": [
+              "order_code"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s03b_compare": {
+          "degrade_when_skipped": {
+            "reason": "Bước 4.1: chưa có số đơn KH đã thanh toán (đọc trên ảnh) — AMS đối chiếu ảnh với đơn đang báo lỗi."
+          },
+          "guard": "paid_order_code",
+          "inputs": {
+            "left": [
+              {
+                "order_code": "${order_code}"
+              }
+            ],
+            "right": [
+              {
+                "order_code": "${paid_order_code}"
+              }
+            ]
+          },
+          "params": {
+            "compare_fields": [],
+            "keys": [
+              "order_code"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s04_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s05_jira_add_comment": {
+          "params": {
+            "comment_body": "Kết quả kiểm tra đơn ${order_code} trên RSA Ecom: isPayment = ${s04_get_order.is_payment}; đối chiếu số đơn KH đã thanh toán: ${s03b_compare.reconciled.0._match || 'chưa đối chiếu'}.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s06a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "is_payment": "${s04_get_order.is_payment}",
+                "order_match": "${s03b_compare.reconciled.0._match || 'not_checked'}",
+                "ticket_match": "${s02c_compare.reconciled.0._match || 'not_checked'}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "in",
+                    "value": [
+                      "missing_left",
+                      "missing_right"
+                    ]
+                  }
+                ],
+                "id": "order_mismatch",
+                "reason": "Bước 4.1 No: số đơn KH đã thanh toán không khớp đơn đang báo lỗi → Bước 8: phản hồi Requester (đơn không khớp)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "==",
+                    "value": "mismatch"
+                  }
+                ],
+                "id": "ticket_info_mismatch",
+                "reason": "Bước 2.2: thông tin đơn trên ticket không khớp ảnh KH thanh toán (số tiền) — AMS xác nhận lại với Requester",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "not_checked"
+                  }
+                ],
+                "id": "not_checked",
+                "reason": "Chưa có số đơn KH đã thanh toán (đọc trên ảnh) — AMS đối chiếu ảnh trước khi kết luận",
+                "severity": "warn"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "!=",
+                    "value": "mismatch"
+                  },
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": true
+                  }
+                ],
+                "id": "paid",
+                "reason": "Bước 4.2: isPayment = true (đã ghi nhận thanh toán) — template chưa nêu PL theo isPayment, AMS kết luận PL",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "ticket_match",
+                    "op": "!=",
+                    "value": "mismatch"
+                  },
+                  {
+                    "column": "is_payment",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "id": "not_paid",
+                "reason": "Bước 4.2: isPayment = false (chưa ghi nhận thanh toán) — template chưa nêu PL theo isPayment, AMS kết luận PL",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s06b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Template chưa nêu PL theo isPayment: AMS khai PL rồi chuyển WF-W1-02; đơn không khớp ⇒ AMS phản hồi Requester (Bước 8)."
+          },
+          "guard": "pl and s06a_detect.decisions.0.check_id != 'order_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s06c_handoff": {
+          "guard": "s06a_detect.decisions.0.check_id == 'order_mismatch'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "approver_role": "platform.admin"
+    },
+    "wf_ams_sr_02_1": {
+      "data_classes": [
+        "order",
+        "payment",
+        "sales_data"
+      ],
+      "data_purpose": "Đọc đơn, dòng hàng (khuyến mãi, hoá đơn điện tử) và log thao tác của user trên đơn để AMS phản hồi Requester kết quả kiểm tra; chỉ đọc.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_1.jsonl",
+      "inputs": [
+        {
+          "label": "Mã sản phẩm",
+          "name": "sku",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "label": "Từ ngày xem log thao tác",
+          "name": "date_from",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "label": "Đến ngày xem log thao tác",
+          "name": "date_to",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "check log thao tác của user trên đơn hàng",
+          "kiểm tra thời gian tạo và hoàn tất của đơn",
+          "xem thông tin khuyến mãi đã áp trên đơn",
+          "check log cấp phát hoá đơn điện tử của đơn",
+          "hỗ trợ kiểm tra thông tin đơn hàng giúp em",
+          "ai đã thao tác trên đơn này",
+          "đơn này đã xuất hoá đơn điện tử chưa",
+          "kiểm tra khuyến mãi và tiền thanh toán của mã sản phẩm trong đơn"
+        ],
+        "negative_examples": [
+          "check INC điểm thưởng của nhân viên trên đơn",
+          "đơn TTOL không đẩy thẳng shop",
+          "xuất dữ liệu đơn hàng theo tháng"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s01b_list_user_actions": {
+          "degrade_when_skipped": {
+            "reason": "Chưa có khoảng ngày — không xem được log thao tác của user trên đơn; AMS hỏi Requester."
+          },
+          "guard": "date_from and date_to",
+          "params": {
+            "from": "${date_from}",
+            "order_code": "${order_code}",
+            "to": "${date_to}"
+          }
+        },
+        "s01c_get_order_lines": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "completed_at": "${s01a_get_order.completed_at || ''}",
+                "status": "${s01a_get_order.status}",
+                "einvoice_no": "${s01c_get_order_lines.einvoice_no || ''}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "status",
+                    "op": "==",
+                    "value": "completed"
+                  }
+                ],
+                "id": "order_completed",
+                "reason": "Đơn đã hoàn tất — đã tra đơn, dòng hàng (khuyến mãi) và log thao tác → Bước 8: AMS phản hồi Requester kết quả kiểm tra",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "status",
+                    "op": "!=",
+                    "value": "completed"
+                  }
+                ],
+                "id": "order_not_completed",
+                "reason": "Đơn chưa hoàn tất (trạng thái khác) — đã tra đơn, dòng hàng và log thao tác → Bước 8: AMS phản hồi Requester kết quả kiểm tra",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "status",
+                    "op": "==",
+                    "value": "completed"
+                  },
+                  {
+                    "column": "einvoice_no",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "einvoice_missing",
+                "reason": "Đơn đã hoàn tất nhưng RSA chưa có số HĐĐT → Bước 8: AMS phản hồi Requester (HĐĐT chưa cấp)",
+                "severity": "warn"
+              }
+            ]
+          }
+        },
+        "s02b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Hỗ trợ kiểm tra: kết quả để AMS phản hồi Requester (Bước 8); chỉ chuyển WF-W1-02 khi AMS khai PL."
+          },
+          "guard": "pl",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s02c_handoff": {
+          "guard": "not pl",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_sr_03_1": {
+      "data_classes": [
+        "order",
+        "sales_data"
+      ],
+      "data_purpose": "Đọc dòng hàng của một đơn để báo điểm thưởng (INC) của sản phẩm tại thời điểm bán; chỉ đọc, mã nhân viên không gửi tới hệ thống nào.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_03_1.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "check INC của nhân viên trên đơn hàng",
+          "kiểm tra điểm thưởng incentive của nhân viên bán đơn này",
+          "điểm thưởng sản phẩm tại thời điểm bán là bao nhiêu",
+          "nhân viên hỏi INC đơn hàng chưa được tính",
+          "xem incentive của sản phẩm trong đơn",
+          "hỗ trợ kiểm tra INC của user bán hàng",
+          "điểm INC của đơn này có đúng không",
+          "tra điểm thưởng của từng sản phẩm trên đơn"
+        ],
+        "negative_examples": [
+          "đơn huỷ nhưng điểm Fsell của khách không hoàn",
+          "check log thao tác của user trên đơn hàng",
+          "lỗi incident hoàn tất đơn Pay_Core"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_order_lines": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02a_detect": {
+          "inputs": {
+            "facts": "${s01_get_order_lines.lines}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "reward_points",
+                    "op": "!=",
+                    "value": null
+                  }
+                ],
+                "id": "line_reward_points",
+                "reason": "Điểm thưởng của sản phẩm tại thời điểm bán → Bước 8: phản hồi Requester",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "reward_points",
+                    "op": "==",
+                    "value": null
+                  }
+                ],
+                "id": "line_no_reward_points",
+                "reason": "Dòng hàng không có điểm thưởng tại thời điểm bán → Bước 8: phản hồi Requester",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s02b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Hỗ trợ kiểm tra INC: kết quả để AMS phản hồi Requester (Bước 8); chỉ chuyển WF-W1-02 khi AMS khai PL."
+          },
+          "guard": "pl",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s02c_handoff": {
+          "guard": "not pl",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_sr_13_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "ticket"
+      ],
+      "data_purpose": "Tra log tin SMS/ZNS/OTP PTT gửi tới SĐT khách trong ngày khách báo để biết hệ thống có gửi tin không; chỉ đọc, comment Jira chỉ hỏi bổ sung thông tin (không chứa SĐT).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_13_1.jsonl",
+      "inputs": [
+        {
+          "label": "SĐT khách hàng",
+          "name": "customer_phone",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "label": "Ngày nhận tin",
+          "name": "message_date",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "label": "Kênh nhận tin",
+          "name": "channel",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "sms",
+            "zns",
+            "otp"
+          ]
+        },
+        {
+          "label": "Nội dung tin",
+          "name": "message_text",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "khách không nhận được tin nhắn SMS",
+          "khách không nhận được mã OTP",
+          "kiểm tra tin ZNS gửi khách có tới không",
+          "hệ thống có gửi SMS cho số điện thoại này không",
+          "tin nhắn OTP đăng nhập không về máy khách",
+          "khách nhận tin lạ, tin đến từ thao tác nào",
+          "check log gửi tin PTT của khách",
+          "khách báo không nhận được ZNS xác nhận đơn"
+        ],
+        "negative_examples": [
+          "khách không nhận được voucher ORCA",
+          "đơn huỷ nhưng điểm không hoàn",
+          "kiểm tra thông tin khuyến mãi trên đơn"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_jira_add_comment": {
+          "guard": "not message_date",
+          "params": {
+            "comment_body": "AMS cần thêm thông tin để kiểm tra tin nhắn: ngày giờ nhận tin, kênh nhận tin (SMS/ZNS/OTP) và nội dung tin. Anh/chị bổ sung vào ticket giúp AMS.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02_list_messages": {
+          "degrade_when_skipped": {
+            "reason": "Bước 4.1: chưa có ngày nhận tin — đã hỏi Requester bổ sung, chưa tra được log PTT."
+          },
+          "guard": "message_date",
+          "params": {
+            "date_from": "${message_date}",
+            "date_to": "${message_date}",
+            "phone": "${customer_phone}"
+          }
+        },
+        "s03_detect": {
+          "guard": "message_date",
+          "inputs": {
+            "facts": [
+              {
+                "message_status": "${s02_list_messages.messages.0.status || 'none'}",
+                "template": "${s02_list_messages.messages.0.template || ''}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "message_status",
+                    "op": "!=",
+                    "value": "none"
+                  }
+                ],
+                "id": "system_sent",
+                "reason": "Bước 4.3: hệ thống có gửi tin → Bước 8: báo user tin đến từ thao tác nào (theo template tin)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "message_status",
+                    "op": "==",
+                    "value": "none"
+                  }
+                ],
+                "id": "not_sent",
+                "reason": "Bước 4.3: hệ thống không gửi tin → Bước 5: chuyển dự án kiểm tra",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04a_detect": {
+          "guard": "message_date",
+          "inputs": {
+            "facts": "${s03_detect.decisions}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "check_id",
+                    "op": "==",
+                    "value": "not_sent"
+                  }
+                ],
+                "id": "route_project",
+                "reason": "Bước 5: chuyển dự án kiểm tra — template chưa nêu PL, AMS khai PL",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04b_handoff": {
+          "degrade_when_skipped": {
+            "reason": "Hệ thống có gửi tin ⇒ AMS báo user tin đến từ thao tác nào (Bước 8); không gửi ⇒ chuyển dự án cần PL mà template chưa nêu — AMS khai PL."
+          },
+          "guard": "pl and s04a_detect.decisions.0.check_id == 'route_project'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl}",
+              "project_key": "${project_key}"
+            }
+          }
+        },
+        "s04c_handoff": {
+          "guard": "s03_detect.decisions.0.check_id == 'system_sent'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "approver_role": "platform.admin"
+    }
+  }
+}

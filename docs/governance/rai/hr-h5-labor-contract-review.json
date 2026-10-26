@@ -1,0 +1,147 @@
+{
+  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "hr-h5-labor-contract-review",
+  "pack_version": "1.0.0",
+  "worker_id": "wk_hr_h5",
+  "effective_level": "L3",
+  "decision": "approved_with_conditions",
+  "signed_by": {
+    "sub": "khoipd",
+    "email": "KhoiPD@fpt.com",
+    "capacity": [
+      "A (Approver)",
+      "B (Builder)",
+      "CTO",
+      "đại diện BOD",
+      "domain owner",
+      "skill-library maintainer"
+    ]
+  },
+  "signed_at": "2026-10-25",
+  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "data_classes": {
+    "wf_hr_07": [
+      "employee_personal_data",
+      "labor_contract"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": true,
+    "security_threats_assessed": true,
+    "human_oversight_defined": true,
+    "bias_fairness_evaluated": true,
+    "transparency_documented": true,
+    "error_handling_tested": true,
+    "performance_baselined": true,
+    "data_quality_validated": true,
+    "rollback_plan_ready": true,
+    "stakeholder_approval_obtained": true
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "conditional",
+      "evidence": [
+        "Tối thiểu trường: mã NV, họ tên, chức danh, đơn vị, loại biến động, ngày hiệu lực, ngày hết hạn HĐ (template_columns_select); không lương, không số định danh.",
+        "Không có bước LLM; nếu thêm, guard data-class GOV2 chỉ cho tier tự host (dữ liệu cá nhân).",
+        "labor_contract chưa có trong bảng data_classes ⇒ fail-closed thành 'personal'."
+      ],
+      "conditions": [
+        "Trước dữ liệu thật: DPIA HR pilot (docs/governance/dpia/hr-pilot-2026-10.md) được xem lại cho WF-HR-07 (§'Xem lại: khi thêm workflow HR (H1, H5, …)') — hồ sơ HĐLĐ, mã NV, chức danh, đơn vị, ngày hiệu lực/hết hạn HĐ."
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "conditional",
+      "evidence": [
+        "Ghi L3 (eContract create/submit, Inside attach) chỉ qua MCP gateway, credential owner theo tenant; idempotency run_step mỗi item (for_each).",
+        "Ghép HĐ ↔ CBNV theo input employee_id của lượt chạy, không suy đoán (một lượt = một CBNV)."
+      ],
+      "conditions": [
+        "Trước khi bật trên CI: eContract + Inside (attach_contract) là MCP server THẬT có hợp đồng tool khớp mock (mcp-enabler); credential do owner bind theo tenant (skill_owner_secret)."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "conditional",
+      "evidence": [
+        "s03 HR xác nhận dữ liệu → mới tạo HĐ; s05 QHLĐ xác nhận HĐ → mới trình ký; s10 HR xác nhận kết quả ký → mới lưu Inside.",
+        "Ký/đóng dấu do người có thẩm quyền (input signer) và CBNV trên eContract; worker chỉ chuyển luồng."
+      ],
+      "conditions": [
+        "Role hr.lead (stand-in QHLĐ) và hr.approver (stand-in HR) được thay bằng role HR thật của realm khi có (R-18)."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "pass",
+      "evidence": [
+        "Không chấm/xếp hạng người: chọn CBNV theo mã NV + loại biến động deterministic (guard), không có quyết định tự động về người lao động."
+      ]
+    },
+    "transparency_documented": {
+      "status": "conditional",
+      "evidence": [
+        "Tin nhắn Long Chill cho CBNV theo mẫu cố định; data_purpose khai trong pack."
+      ],
+      "conditions": [
+        "Ghi chú 'có AI hỗ trợ' trong tin nhắn CBNV chưa kiểm trong golden — bổ sung trước khi mở ngoài nhóm pilot."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "pass",
+      "evidence": [
+        "Golden wf_hr_07 6 case ở fptshop + long_chau: thiếu ngày hết hạn HĐ ⇒ run failed trước mọi ghi; loại biến động không khớp ⇒ degraded có lý do; 3 từ chối (HR dữ liệu, QHLĐ, HR kết quả ký) ⇒ không ghi bước sau; _broken exit 1."
+      ]
+    },
+    "performance_baselined": {
+      "status": "conditional",
+      "evidence": [
+        "Metric factory + mcp_call latency/counter."
+      ],
+      "conditions": [
+        "Đo baseline latency/lượt trên lane E2E kind + soak CI. Chưa đo."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "conditional",
+      "evidence": [
+        "Trường bắt buộc thiếu ⇒ fail loud (resolver), không gửi null sang eContract."
+      ],
+      "conditions": [
+        "Tên trường mẫu eContract thật + mã người ký thật (OQ-H5-2/OQ-H5-3); chỉ đã kiểm trên mock synthetic."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "conditional",
+      "evidence": [
+        "workflow_versions bất biến; HĐ tạo trên eContract khi QHLĐ từ chối là bản nháp (không trình ký)."
+      ],
+      "conditions": [
+        "Runbook D: huỷ HĐ nháp / gỡ tệp đính kèm sai trên Inside (thao tác tay trên hệ thống nguồn) được ghi lại trước khi bật CI."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pass",
+      "evidence": [
+        "khoipd ký (authority)."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "Trước dữ liệu thật: DPIA HR pilot (docs/governance/dpia/hr-pilot-2026-10.md) được xem lại cho WF-HR-07 (§'Xem lại: khi thêm workflow HR (H1, H5, …)') — hồ sơ HĐLĐ, mã NV, chức danh, đơn vị, ngày hiệu lực/hết hạn HĐ.",
+    "Trước khi bật trên CI: eContract + Inside (attach_contract) là MCP server THẬT có hợp đồng tool khớp mock (mcp-enabler); credential do owner bind theo tenant (skill_owner_secret).",
+    "Role hr.lead (stand-in QHLĐ) và hr.approver (stand-in HR) được thay bằng role HR thật của realm khi có (R-18)."
+  ],
+  "residual_risks_accepted": [
+    "Một lượt = một CBNV (khối lượng lớn ⇒ HR chạy nhiều lượt) tới khi for_each giữ khoá item / có bước ghép HĐ ↔ CBNV.",
+    "Nhắc lại sau 2–3 ngày chưa ký chưa tự động (không có bước chờ); HR chờ ở bước s10."
+  ],
+  "sources": [
+    "docs/specs/digital-worker-factory.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/governance/dpia/hr-pilot-2026-10.md",
+    "docs/_handoff/digital-worker-factory-wave-l-hr.md",
+    "docs/_handoff/digital-worker-factory-stage-3-h5.md"
+  ],
+  "notes": [
+    "Ký cho pack_version 1.0.0. WF-HR-06 (đánh giá 360) không có trong pack (deploy:false, chờ sub-system khảo sát) — cần chữ ký mới khi thêm."
+  ]
+}

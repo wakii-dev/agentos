@@ -157,6 +157,24 @@ def get_mcp_transport() -> str:
     return value
 
 
+#: FRT environments a company system can have (B 2026-10-25). Kind calls ``ci``.
+PLATFORM_ENVIRONMENTS: tuple[str, ...] = ("ci", "uat", "prod")
+
+
+def get_platform_environment() -> str:
+    """Which FRT environment THIS deployment belongs to (``AGENTOS_PLATFORM_ENVIRONMENT``):
+    ``ci`` | ``uat`` | ``prod``. It picks each MCP server's active row in the endpoint
+    registry (``tools/mcp_endpoints``). Missing or unknown ⇒ raise — never a silent
+    default (a missing setting defaulting to ``prod`` would point a test cluster at
+    production systems). Kind overlay sets ``ci``."""
+    value = os.environ.get("AGENTOS_PLATFORM_ENVIRONMENT", "").strip().lower()
+    if value not in PLATFORM_ENVIRONMENTS:
+        raise ValueError(
+            "AGENTOS_PLATFORM_ENVIRONMENT must be one of "
+            f"{PLATFORM_ENVIRONMENTS} (got {value!r}); set it in the deployment overlay")
+    return value
+
+
 # ── Keycloak identity-provider brokers (SSO seed; spec v3-sso-login R-2/R-8) ──
 # Moved VERBATIM from ``config_infra`` (TD-1333) so that owner keeps its 400-LOC
 # headroom for Package 4A; ``config_infra`` re-exports both names.

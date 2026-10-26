@@ -1,4 +1,4 @@
-import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, Laptop, type LucideIcon } from "lucide-react";
+import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, Laptop, Link2, type LucideIcon } from "lucide-react";
 
 /** Một mục điều hướng chính của Portal v2. */
 export interface NavItem {
@@ -27,6 +27,10 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/workflows", label: "Chạy quy trình", icon: PlayCircle },
   { to: "/workflows/new", label: "Dạy việc", icon: PlusCircle },
   { to: "/sessions", label: "Phiên đăng nhập", icon: KeyRound },
+  // mcp-enabler T-7 / R-11: mã truy cập cá nhân của chủ sở hữu nhân viên số — cạnh
+  // "Phiên đăng nhập" (cùng loại: thông tin đăng nhập CỦA CHÍNH MÌNH vào hệ thống đích).
+  // `mcp.credential.manage` là open-to-all; khai ở đây để mục ẩn đúng lúc nếu bị siết.
+  { to: "/my-connections", label: "Kết nối của tôi", icon: Link2, capability: "mcp.credential.manage" },
   { to: "/runs", label: "Ca làm", icon: History },
   { to: "/approvals", label: "Phiếu duyệt", icon: Stamp },
   { to: "/tasks", label: "Việc chờ tôi", icon: Inbox, capability: "tasks.manage" },

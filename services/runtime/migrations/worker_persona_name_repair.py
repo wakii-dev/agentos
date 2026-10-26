@@ -14,8 +14,9 @@ and the repaired rows agree by construction.
   index and allowed by the reader) and rows that already pass are not touched.
 * Soft history: the original name is kept in the row,
   ``config_json -> 'persona_name_repair' = {"from", "to", "at"}``.
-* ``uq_workers_display_name_ci`` is GLOBAL: a normalised name that another worker
-  already holds gets the worker id glued onto its last word (still valid, still unique).
+* Persona names are unique per tenant (``uq_workers_tenant_display_name_ci``): a
+  normalised name that another worker of the SAME tenant already holds gets the worker
+  id glued onto its last word (still valid, still unique).
 * A name that cannot be normalised (e.g. it maps onto a banned name) falls back to the
   worker id's words ("An Wk850e9f…"); if even that fails the migration raises — never a
   silently skipped row.
@@ -36,8 +37,10 @@ logger = logging.getLogger("agentos.runtime.migrations.worker_persona_name_repai
 
 _SELECT = ("SELECT worker_id, display_name FROM workers WHERE display_name <> '' "
            "ORDER BY worker_id")
-_TAKEN = ("SELECT 1 FROM workers WHERE LOWER(display_name) = LOWER(%s) "
-          "AND worker_id <> %s")
+#: Same scope as ``uq_workers_tenant_display_name_ci``: the repaired worker's tenant.
+_TAKEN = ("SELECT 1 FROM workers o JOIN workers w ON w.worker_id = %(wid)s "
+          "AND o.tenant_id = w.tenant_id "
+          "WHERE LOWER(o.display_name) = LOWER(%(name)s) AND o.worker_id <> w.worker_id")
 _UPDATE = (
     "UPDATE workers SET display_name = %(to)s::text, updated_at = NOW(), config_json = "
     "CASE WHEN jsonb_typeof(config_json) = 'object' THEN config_json ELSE '{}'::jsonb END"
@@ -66,10 +69,10 @@ def apply_postgres(conn) -> int:
             if is_valid_persona_name(name):
                 continue
             target = repaired_name(name, worker_id)
-            cur.execute(_TAKEN, (target, worker_id))
+            cur.execute(_TAKEN, {"name": target, "wid": worker_id})
             if cur.fetchone():
                 target = disambiguate_persona_name(target, "W" + worker_id)
-                cur.execute(_TAKEN, (target, worker_id))
+                cur.execute(_TAKEN, {"name": target, "wid": worker_id})
                 if cur.fetchone():
                     raise RuntimeError(
                         f"worker {worker_id!r}: repaired persona name {target!r} is taken; "

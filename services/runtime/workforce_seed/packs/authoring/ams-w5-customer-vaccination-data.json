@@ -1,0 +1,1019 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/ams-w5-customer-vaccination-data.json (factory Stage 3): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w5-customer-vaccination-data.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "W5 'Hỗ trợ dữ liệu khách hàng & tiêm chủng' — FINISHED pack = draft + this overlay (scripts/pack_from_template.py --finish). Long Châu only (template Worker-Workflow-Skill: tenant long_chau for all 11 workflows).",
+      "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; the only L3 write (rsa-vaccine.update_customer) runs after an AMS approval guarded on the same condition. Deletions (SR-04.x) and the TCQG push (SR-19.1) are done by a person (approval-type human step), never by the worker.",
+      "wf_ams_sr_01_1 published (S3i-gen): the generator emits TWO update steps for its two-change row (split_writes) — s04a sets the TCQG code on the right customer, s04b removes it from the other one, both after AMS approval.",
+      "Approver roles are realm stand-ins held by B (R-18): finance.approver = AMS / Trưởng bộ phận CSKH; platform.admin = người thực hiện / dự án (no ams.* role)."
+    ],
+    "pack_version": "1.0.0",
+    "requested_by": "khoipd",
+    "worker": {
+      "owner_sub": "khoipd"
+    }
+  },
+  "workflows": {
+    "wf_ams_sr_01_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "health_data",
+        "ticket",
+        "ticket_attachment"
+      ],
+      "data_purpose": "Chuyển mã TCQG sang đúng hồ sơ khách hàng trên RSA Vaccine sau khi AMS duyệt; chỉ đọc hồ sơ đã che của 2 mã KH được nêu và ảnh minh chứng trên ticket (Nghị định 13/2023, tối thiểu hoá).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH đúng (nhận mã TCQG)",
+          "max_length": 64,
+          "name": "customer_code",
+          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH còn lại",
+          "max_length": 64,
+          "name": "customer_code_other",
+          "note": "Mã KH thứ hai do user cung cấp.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Mã TCQG",
+          "max_length": 64,
+          "name": "tcqg_code",
+          "note": "Mã tiêm chủng quốc gia cần gắn vào mã KH đúng.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Mã tệp ảnh minh chứng trên ticket",
+          "name": "attachment_id",
+          "note": "Mã tệp (attachment id) của ảnh reporter đính kèm; AMS xem ảnh khi duyệt.",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "cập nhật mã TCQG sang đúng profile khách hàng",
+          "gỡ mã tiêm chủng quốc gia khỏi mã KH bị gắn nhầm",
+          "mã TCQG đang nằm ở mã khách hàng sai, nhờ chuyển giúp",
+          "khách có 2 mã KH, cần gắn mã TCQG vào mã đúng",
+          "hỗ trợ cập nhật mã tiêm chủng quốc gia trên hồ sơ KH",
+          "profile khách bị trùng mã TCQG, nhờ AMS sửa",
+          "đổi mã TCQG từ mã KH cũ sang mã KH mới",
+          "ticket cập nhật mã TCQG kèm ảnh minh chứng"
+        ],
+        "negative_examples": [
+          "inactive mã khách hàng trùng",
+          "lỗi đẩy mũi tiêm lên cổng TCQG",
+          "cập nhật account tiêm chủng quốc gia cho shop",
+          "xoá lịch sử mũi tiêm của KH"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_customer": {
+          "params": {
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s02a_get_customer": {
+          "params": {
+            "customer_code": "${customer_code_other}"
+          }
+        },
+        "s02b_jira_get_attachment": {
+          "params": {
+            "attachment_id": "${attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02c_compare": {
+          "inputs": {
+            "left": [
+              "${s01_get_customer.profile}"
+            ],
+            "right": [
+              "${s02a_get_customer.profile}"
+            ]
+          },
+          "params": {
+            "compare_fields": [
+              "phone_masked"
+            ],
+            "keys": [
+              "full_name_masked"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03_approval": {
+          "approver_role": "finance.approver",
+          "guard": "s02c_compare.reconciled.0._match == 'match'"
+        },
+        "s06a_jira_add_comment": {
+          "params": {
+            "comment_body": "Kết quả kiểm tra 2 mã KH ${customer_code} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã TCQG ${tcqg_code} đã gắn vào mã KH ${customer_code} và gỡ khỏi mã KH ${customer_code_other} sau khi AMS duyệt. Mã audit RSA: ${s04a_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'} / ${s04b_update_customer.audit_ref || 'chưa gỡ'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s06b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        },
+        "s04a_update_customer": {
+          "degrade_when_skipped": {
+            "reason": "Hai mã KH không khớp cùng một khách hàng trên RSA Vaccine (họ tên/SĐT đã che khác nhau) nên em chưa cập nhật; AMS kiểm lại với reporter."
+          },
+          "guard": "s02c_compare.reconciled.0._match == 'match'",
+          "params": {
+            "changes": {
+              "tcqg_code": "${tcqg_code}"
+            },
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s04b_update_customer": {
+          "degrade_when_skipped": {
+            "reason": "Hai mã KH không khớp cùng một khách hàng trên RSA Vaccine nên em chưa gỡ mã TCQG khỏi mã KH còn lại; AMS kiểm lại với reporter."
+          },
+          "guard": "s02c_compare.reconciled.0._match == 'match'",
+          "params": {
+            "changes": {
+              "tcqg_code": null
+            },
+            "customer_code": "${customer_code_other}"
+          }
+        }
+      },
+      "version": "1.2.0"
+    },
+    "wf_ams_sr_01_2": {
+      "data_classes": [
+        "customer_personal_data",
+        "ticket",
+        "ticket_attachment"
+      ],
+      "data_purpose": "Inactive mã KH trùng trên RSA Vaccine sau khi AMS duyệt, giữ mã KH chính; chỉ đọc hồ sơ đã che của 2 mã KH được nêu và ảnh minh chứng trên ticket (Nghị định 13/2023, tối thiểu hoá).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH chính (giữ lại)",
+          "max_length": 64,
+          "name": "customer_code",
+          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH trùng (sẽ inactive)",
+          "max_length": 64,
+          "name": "customer_code_other",
+          "note": "Mã KH thứ hai do user cung cấp.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Mã tệp ảnh minh chứng trên ticket",
+          "name": "attachment_id",
+          "note": "Mã tệp (attachment id) của ảnh reporter đính kèm; AMS xem ảnh khi duyệt.",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "inactive mã khách hàng trùng",
+          "khách có 2 mã KH, nhờ inactive mã thừa",
+          "gộp mã khách hàng bị tạo trùng trên RSA Vaccine",
+          "vô hiệu hoá mã KH dư, giữ mã chính",
+          "hỗ trợ inactive khách hàng bị trùng hồ sơ",
+          "KH bị tạo 2 profile, nhờ khoá profile sai",
+          "inactive mã KH cũ vì khách đã có mã mới",
+          "ticket inactive khách hàng kèm ảnh minh chứng"
+        ],
+        "negative_examples": [
+          "cập nhật mã TCQG sang đúng profile khách hàng",
+          "xoá tài khoản gia đình của khách",
+          "kiểm tra lịch sử tiêm của KH",
+          "khoá tài khoản IAM của nhân viên nghỉ việc"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_customer": {
+          "params": {
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s02a_get_customer": {
+          "params": {
+            "customer_code": "${customer_code_other}"
+          }
+        },
+        "s02b_jira_get_attachment": {
+          "params": {
+            "attachment_id": "${attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02c_compare": {
+          "inputs": {
+            "left": [
+              "${s01_get_customer.profile}"
+            ],
+            "right": [
+              "${s02a_get_customer.profile}"
+            ]
+          },
+          "params": {
+            "compare_fields": [
+              "phone_masked"
+            ],
+            "keys": [
+              "full_name_masked"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03_approval": {
+          "approver_role": "finance.approver",
+          "guard": "s02c_compare.reconciled.0._match == 'match'"
+        },
+        "s04_update_customer": {
+          "degrade_when_skipped": {
+            "reason": "Hai mã KH không khớp cùng một khách hàng trên RSA Vaccine (họ tên/SĐT đã che khác nhau) nên em chưa cập nhật; AMS kiểm lại với reporter."
+          },
+          "guard": "s02c_compare.reconciled.0._match == 'match'",
+          "params": {
+            "changes": {
+              "status": "inactive"
+            },
+            "customer_code": "${customer_code_other}"
+          }
+        },
+        "s06a_jira_add_comment": {
+          "params": {
+            "comment_body": "Kết quả kiểm tra 2 mã KH ${customer_code} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã KH ${customer_code_other} đã được inactive (giữ mã chính ${customer_code}) sau khi AMS duyệt. Mã audit RSA: ${s04_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s06b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0"
+    },
+    "wf_ams_sr_04_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "order",
+        "ticket"
+      ],
+      "data_purpose": "Xoá lịch sử mua hàng theo yêu cầu khiếu nại, chỉ sau khi Trưởng bộ phận CSKH duyệt trên AgentOS và người thực hiện xác nhận đã làm trên Tool 87333; worker không xoá dữ liệu và không chép SĐT vào ticket (Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_04_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "SĐT KH",
+          "max_length": 20,
+          "name": "customer_phone",
+          "note": "SĐT khách hàng — chỉ người thực hiện trên Tool 87333 dùng; worker không chép SĐT vào bình luận.",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "xoá lịch sử mua hàng của SĐT khách hàng",
+          "ẩn lịch sử mua hàng theo khiếu nại của khách",
+          "khách khiếu nại muốn xoá lịch sử mua hàng",
+          "nhờ đồng bộ chuyển số điện thoại mặc định để xoá lịch sử",
+          "KH đồng ý mất điểm tích luỹ, xoá lịch sử mua giúp",
+          "yêu cầu xoá thông tin mua hàng của số điện thoại",
+          "hỗ trợ ẩn lịch sử giao dịch của khách trên tool 87333",
+          "ticket xoá lịch sử mua hàng đã có confirm CSKH"
+        ],
+        "negative_examples": [
+          "xoá tài khoản gia đình của khách",
+          "xoá lịch sử mũi tiêm của KH",
+          "inactive mã khách hàng trùng",
+          "kiểm tra tin nhắn ZNS nhắc lịch hẹn"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_jira_add_comment": {
+          "params": {
+            "comment_body": "AMS đã nhận yêu cầu xoá lịch sử mua hàng. Lưu ý trước khi thực hiện: khách hàng sẽ mất toàn bộ lịch sử mua hàng và điểm tích luỹ — dữ liệu không thể khôi phục. Cần xác nhận đồng ý của khách hàng trên ticket và confirm của Trưởng bộ phận CSKH (duyệt trên AgentOS). (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "finance.approver"
+        },
+        "s03_human_task": {
+          "approver_role": "platform.admin",
+          "degrade_when_skipped": {
+            "reason": "Người thực hiện chưa xác nhận đã xoá lịch sử mua hàng trên Tool 87333 nên em chưa báo kết quả."
+          },
+          "guard": "True"
+        },
+        "s04a_jira_add_comment": {
+          "params": {
+            "comment_body": "Đã xoá lịch sử mua hàng cho SĐT trên ticket sau khi Trưởng bộ phận CSKH duyệt (${s02_approval.status}) và người thực hiện xác nhận trên Tool 87333 (${s03_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s04b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0"
+    },
+    "wf_ams_sr_04_2": {
+      "data_classes": [
+        "customer_personal_data",
+        "order",
+        "ticket"
+      ],
+      "data_purpose": "Huỷ tài khoản gia đình theo yêu cầu khiếu nại, chỉ sau khi Trưởng bộ phận CSKH duyệt trên AgentOS và người thực hiện xác nhận đã làm trên Tool 87333; worker không xoá dữ liệu và không chép SĐT vào ticket (Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_04_2.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "SĐT KH",
+          "max_length": 20,
+          "name": "customer_phone",
+          "note": "SĐT khách hàng — chỉ người thực hiện trên Tool 87333 dùng; worker không chép SĐT vào bình luận.",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "xoá tài khoản gia đình của khách",
+          "huỷ tài khoản family theo yêu cầu khách hàng",
+          "khách muốn huỷ tài khoản gia đình, đã đồng ý mất quyền lợi",
+          "nhờ huỷ family account trên tool 87333",
+          "hỗ trợ xoá tài khoản gia đình theo khiếu nại",
+          "yêu cầu huỷ tài khoản gia đình gắn với SĐT khách",
+          "KH yêu cầu bỏ tài khoản gia đình, CSKH đã confirm",
+          "ticket huỷ tài khoản gia đình lý do theo mã ticket"
+        ],
+        "negative_examples": [
+          "xoá lịch sử mua hàng của SĐT khách hàng",
+          "inactive mã khách hàng trùng",
+          "xoá lịch sử mũi tiêm của KH",
+          "phân quyền IAM cho user mới"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_jira_add_comment": {
+          "params": {
+            "comment_body": "AMS đã nhận yêu cầu huỷ tài khoản gia đình. Lưu ý trước khi thực hiện: khách hàng sẽ mất hết quyền lợi của tài khoản gia đình — dữ liệu không thể khôi phục. Cần xác nhận đồng ý của khách hàng trên ticket và confirm của Trưởng bộ phận CSKH (duyệt trên AgentOS). (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "finance.approver"
+        },
+        "s03_human_task": {
+          "approver_role": "platform.admin",
+          "degrade_when_skipped": {
+            "reason": "Người thực hiện chưa xác nhận đã huỷ tài khoản gia đình trên Tool 87333 nên em chưa báo kết quả."
+          },
+          "guard": "True"
+        },
+        "s04a_jira_add_comment": {
+          "params": {
+            "comment_body": "Đã huỷ tài khoản gia đình cho SĐT trên ticket sau khi Trưởng bộ phận CSKH duyệt (${s02_approval.status}) và người thực hiện xác nhận trên Tool 87333 (${s03_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s04b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0"
+    },
+    "wf_ams_sr_11_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "health_data",
+        "ticket"
+      ],
+      "data_purpose": "Tra cứu đúng khách hàng trên RSA Vaccine theo mã trên ticket để AMS phản hồi; chỉ đọc mã KH / mã LCV / mã TCQG / mũi tiêm cần cho ticket, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_11_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH",
+          "max_length": 64,
+          "name": "customer_code",
+          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Mã TCQG trên ticket",
+          "max_length": 64,
+          "name": "tcqg_code",
+          "note": "Mã TCQG user báo để đối chiếu.",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "lỗi đẩy tiêm TCQG",
+          "mũi tiêm không đẩy được lên cổng tiêm chủng quốc gia",
+          "cổng TCQG báo lỗi đẩy tiêm cho khách",
+          "kiểm tra mã tiêm chủng của KH vì đẩy mũi lỗi",
+          "đẩy mũi tiêm lên TCQG bị báo lỗi, nhờ AMS xem",
+          "verify mã TCQG của khách do lỗi đẩy tiêm",
+          "báo lỗi đẩy tiêm TCQG kèm ảnh lỗi",
+          "mũi tiêm của khách chưa lên cổng quốc gia do lỗi đẩy"
+        ],
+        "negative_examples": [
+          "đồng bộ mũi tiêm báo yêu cầu không hợp lệ",
+          "cập nhật mã TCQG sang đúng profile",
+          "kiểm tra lịch hẹn tiêm của KH",
+          "xuất data chuỗi Vaccine theo template excel"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_customer": {
+          "params": {
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s02a_jira_add_comment": {
+          "params": {
+            "comment_body": "Đã kiểm mã tiêm chủng của KH ${customer_code} trên RSA: mã TCQG trên RSA = ${s01_get_customer.tcqg_code || 'chưa có'}; mã trên ticket = ${tcqg_code}. AMS đối chiếu và xử lý lỗi đẩy tiêm. (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
+    },
+    "wf_ams_sr_14_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "health_data",
+        "ticket"
+      ],
+      "data_purpose": "Tra cứu đúng khách hàng trên RSA Vaccine theo mã trên ticket để AMS phản hồi; chỉ đọc mã KH / mã LCV / mã TCQG / mũi tiêm cần cho ticket, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_14_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH",
+          "max_length": 64,
+          "name": "customer_code",
+          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "kiểm tra thông tin khách hàng trên RSA Vaccine",
+          "kiểm tra mã LCV của khách hàng",
+          "xem lịch sử tiêm của KH có đúng không",
+          "kiểm tra lịch hẹn tiêm của khách",
+          "verify mã KH và mã TCQG như user mô tả",
+          "nhờ AMS tra thông tin tiêm chủng của khách",
+          "thông tin mũi tiêm của KH hiển thị sai, kiểm tra giúp",
+          "kiểm tra hồ sơ tiêm chủng và lấy log thao tác"
+        ],
+        "negative_examples": [
+          "cập nhật mã TCQG sang đúng profile",
+          "xoá lịch sử mũi tiêm của KH",
+          "kiểm tra tin nhắn ZNS nhắc lịch hẹn",
+          "đơn hàng Long Châu thiếu phiếu thu"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01a_get_customer": {
+          "params": {
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s01b_get_vaccination_history": {
+          "params": {
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s02_human_task": {
+          "approver_role": "platform.admin",
+          "degrade_when_skipped": {
+            "reason": "Dự án chưa xác nhận đã lấy log thao tác của user."
+          },
+          "guard": "True"
+        },
+        "s03a_jira_add_comment": {
+          "params": {
+            "comment_body": "Thông tin KH ${customer_code} trên RSA Vaccine: mã LCV ${s01a_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01b_get_vaccination_history.tcqg_code || 'chưa có'}; mũi tiêm: ${s01b_get_vaccination_history.doses}; lịch hẹn: ${s01b_get_vaccination_history.appointments}. Dự án đã lấy log thao tác (${s02_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s03b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    },
+    "wf_ams_sr_15_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "health_data",
+        "ticket"
+      ],
+      "data_purpose": "Kiểm log SMS/ZNS (PTT) và cuộc gọi (RSA Vaccine) gửi tới SĐT khách trong ngày khách báo, để trả lời khiếu nại lịch nhắc hẹn; không chép SĐT hay nội dung tin vào LLM (Nghị định 13/2023, tối thiểu hoá).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_15_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "SĐT KH",
+          "max_length": 20,
+          "name": "customer_phone",
+          "note": "SĐT nhận tin/cuộc gọi — chỉ dùng để tra log, không chép vào bình luận.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Ngày nhận tin (YYYY-MM-DD)",
+          "max_length": 10,
+          "name": "message_date",
+          "note": "Ngày khách báo đáng lẽ nhận tin.",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Kênh nhận tin",
+          "max_length": 32,
+          "name": "channel",
+          "note": "SMS, ZNS hoặc cuộc gọi (theo ticket).",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Nội dung tin",
+          "max_length": 256,
+          "name": "message_content",
+          "note": "Nội dung tin khách báo (tóm tắt).",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "khách không nhận được tin nhắc lịch hẹn tiêm",
+          "kiểm tra log SMS nhắc hẹn tiêm của khách",
+          "ZNS nhắc lịch tiêm không tới khách hàng",
+          "khách báo không có cuộc gọi nhắc lịch hẹn",
+          "kiểm tra hệ thống có gửi SMS nhắc hẹn cho KH không",
+          "lịch nhắc hẹn của KH qua SMS và cuộc gọi bị sót",
+          "nhờ AMS check log gửi ZNS nhắc tiêm",
+          "khách phản ánh nhận tin nhắc hẹn sai ngày"
+        ],
+        "negative_examples": [
+          "lỗi đẩy tiêm TCQG",
+          "kiểm tra lịch sử tiêm của KH",
+          "xoá lịch sử mua hàng của SĐT khách hàng",
+          "giao dịch thẻ nạp đã trừ tiền nhưng chưa trả kết quả"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_jira_add_comment": {
+          "params": {
+            "comment_body": "AMS đã nhận thông tin: kênh ${channel}, ngày ${message_date}, nội dung \"${message_content}\". Em kiểm log gửi tin và cuộc gọi trên hệ thống. (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02a_list_messages": {
+          "params": {
+            "date_from": "${message_date}",
+            "date_to": "${message_date}",
+            "phone": "${customer_phone}"
+          }
+        },
+        "s02b_list_calls": {
+          "params": {
+            "from": "${message_date}",
+            "phone": "${customer_phone}",
+            "to": "${message_date}"
+          }
+        },
+        "s03_human_task": {
+          "approver_role": "platform.admin",
+          "degrade_when_skipped": {
+            "reason": "Hệ thống đã có tin/cuộc gọi trong ngày khách báo nên dự án không cần kiểm log hệ thống."
+          },
+          "guard": "not s02a_list_messages.messages and not s02b_list_calls.calls"
+        },
+        "s04a_jira_add_comment": {
+          "params": {
+            "comment_body": "Log ngày ${message_date}: tin SMS/ZNS (PTT) = ${s02a_list_messages.messages}; cuộc gọi (RSA Vaccine) = ${s02b_list_calls.calls}. Không có tin/cuộc gọi nào thì dự án đã kiểm log hệ thống (${s03_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s04b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
+    },
+    "wf_ams_sr_16_1": {
+      "data_classes": [
+        "user_account",
+        "ticket"
+      ],
+      "data_purpose": "Đối chiếu mã shop, địa chỉ và account shop tiêm chủng quốc gia trên RSA Vaccine với thông tin trên ticket; không có dữ liệu khách hàng.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_16_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "Mã shop",
+          "max_length": 64,
+          "name": "shop_code",
+          "note": "Mã shop tiêm chủng trên RSA Vaccine.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Địa chỉ (theo ticket)",
+          "max_length": 256,
+          "name": "shop_address",
+          "note": "Địa chỉ shop user báo.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Account shop (theo ticket)",
+          "max_length": 128,
+          "name": "shop_account",
+          "note": "Account TCQG của shop user báo.",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "cập nhật account tiêm chủng quốc gia cho shop",
+          "kiểm tra account TCQG của shop tiêm",
+          "verify mã shop và địa chỉ shop tiêm chủng",
+          "account shop trên cổng tiêm chủng quốc gia bị sai",
+          "nhờ AMS kiểm account shop TCQG",
+          "shop tiêm chủng đổi địa chỉ, kiểm tra account TCQG",
+          "hỗ trợ account tiêm chủng quốc gia của trung tâm",
+          "thông tin account shop trên RSA Vaccine không khớp"
+        ],
+        "negative_examples": [
+          "cập nhật mã TCQG sang đúng profile khách hàng",
+          "phân quyền IAM cho user mới",
+          "lỗi đẩy tiêm TCQG",
+          "kiểm tra lịch hẹn tiêm của KH"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_shop": {
+          "params": {
+            "shop_code": "${shop_code}"
+          }
+        },
+        "s02a_jira_add_comment": {
+          "params": {
+            "comment_body": "Shop ${shop_code} trên RSA Vaccine: địa chỉ \"${s01_get_shop.address}\" (ticket: \"${shop_address}\"); account: ${s01_get_shop.accounts} (ticket: ${shop_account}). AMS đối chiếu và cập nhật account. (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
+    },
+    "wf_ams_sr_18_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "health_data",
+        "ticket"
+      ],
+      "data_purpose": "Tra cứu đúng khách hàng trên RSA Vaccine theo mã trên ticket để AMS phản hồi; chỉ đọc mã KH / mã LCV / mã TCQG / mũi tiêm cần cho ticket, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH",
+          "max_length": 64,
+          "name": "customer_code",
+          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Thông tin mũi tiêm cần cập nhật",
+          "max_length": 256,
+          "name": "dose_info",
+          "note": "Mô tả mũi tiêm user yêu cầu (tóm tắt, không chẩn đoán).",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "cập nhật thông tin mũi tiêm cho khách hàng",
+          "sửa thông tin mũi tiêm bị nhập sai",
+          "mũi tiêm của khách ghi sai ngày, nhờ cập nhật",
+          "hỗ trợ cập nhật mũi tiêm trên RSA Vaccine",
+          "verify mã LC Vaccine và mã TCQG trước khi sửa mũi tiêm",
+          "cập nhật lại tên vắc xin của mũi tiêm",
+          "mũi tiêm hiển thị sai số mũi, cần sửa",
+          "ticket cập nhật thông tin mũi tiêm của KH"
+        ],
+        "negative_examples": [
+          "xoá lịch sử mũi tiêm của KH",
+          "lỗi đẩy tiêm TCQG",
+          "cập nhật mã TCQG sang đúng profile khách hàng",
+          "kiểm tra lịch hẹn tiêm của KH"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_customer": {
+          "params": {
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s02a_jira_add_comment": {
+          "params": {
+            "comment_body": "KH ${customer_code} trên RSA Vaccine: mã LC Vaccine ${s01_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01_get_customer.tcqg_code || 'chưa có'}. Yêu cầu cập nhật: \"${dose_info}\" — AMS thực hiện sau khi đối chiếu. (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
+    },
+    "wf_ams_sr_18_2": {
+      "data_classes": [
+        "customer_personal_data",
+        "health_data",
+        "ticket"
+      ],
+      "data_purpose": "Tra cứu đúng khách hàng trên RSA Vaccine theo mã trên ticket để AMS phản hồi; chỉ đọc mã KH / mã LCV / mã TCQG / mũi tiêm cần cho ticket, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_18_2.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH",
+          "max_length": 64,
+          "name": "customer_code",
+          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Mã mũi tiêm cần xoá",
+          "max_length": 64,
+          "name": "dose_id",
+          "note": "Mã mũi tiêm (dose id) user yêu cầu xoá.",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "xoá lịch sử mũi tiêm của KH",
+          "xoá mũi tiêm bị nhập trùng",
+          "khách có mũi tiêm ghi nhầm, nhờ xoá",
+          "hỗ trợ xoá lịch sử mũi tiêm trên RSA Vaccine",
+          "mũi tiêm bị tạo dư, cần xoá khỏi lịch sử",
+          "kiểm tra mũi tiêm trước khi xoá theo yêu cầu",
+          "xoá mũi tiêm sai của khách hàng",
+          "ticket xoá lịch sử mũi tiêm của khách"
+        ],
+        "negative_examples": [
+          "cập nhật thông tin mũi tiêm cho khách hàng",
+          "xoá lịch sử mua hàng của SĐT khách hàng",
+          "xoá tài khoản gia đình của khách",
+          "lỗi đẩy tiêm TCQG"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_vaccination_history": {
+          "params": {
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s02a_jira_add_comment": {
+          "params": {
+            "comment_body": "Mũi tiêm của KH ${customer_code} trên RSA Vaccine: ${s01_get_vaccination_history.doses}. Mũi user yêu cầu xoá: ${dose_id}. Nhân viên số không xoá dữ liệu tiêm chủng — AMS xác nhận và thực hiện. (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
+    },
+    "wf_ams_sr_19_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "health_data",
+        "ticket"
+      ],
+      "data_purpose": "Tra cứu đúng khách hàng trên RSA Vaccine theo mã trên ticket để AMS phản hồi; chỉ đọc mã KH / mã LCV / mã TCQG / mũi tiêm cần cho ticket, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_19_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH",
+          "max_length": 64,
+          "name": "customer_code",
+          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "đồng bộ mũi tiêm lên cổng TCQG báo yêu cầu không hợp lệ",
+          "cổng tiêm chủng quốc gia báo yêu cầu không hợp lệ",
+          "đồng bộ mũi tiêm thất bại với lỗi yêu cầu không hợp lệ",
+          "nhờ đẩy lại thông tin KH qua cổng TCQG",
+          "mũi tiêm không đồng bộ được vì yêu cầu không hợp lệ",
+          "verify thông tin KH rồi đẩy lại lên cổng tiêm chủng",
+          "lỗi yêu cầu không hợp lệ khi sync mũi tiêm",
+          "ticket đồng bộ mũi tiêm TCQG báo không hợp lệ kèm ảnh lỗi"
+        ],
+        "negative_examples": [
+          "lỗi đẩy tiêm TCQG",
+          "cập nhật mã TCQG sang đúng profile khách hàng",
+          "kiểm tra lịch hẹn tiêm của KH",
+          "xoá lịch sử mũi tiêm của KH"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01a_get_customer": {
+          "params": {
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s01b_get_vaccination_history": {
+          "params": {
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s02_human_task": {
+          "approver_role": "platform.admin",
+          "degrade_when_skipped": {
+            "reason": "Người thực hiện chưa xác nhận đã đẩy thông tin KH qua cổng TCQG."
+          },
+          "guard": "True"
+        },
+        "s03a_jira_add_comment": {
+          "params": {
+            "comment_body": "KH ${customer_code}: mã LC Vaccine ${s01a_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01b_get_vaccination_history.tcqg_code || 'chưa có'}; mũi tiêm: ${s01b_get_vaccination_history.doses}. Người thực hiện đã đẩy thông tin KH qua cổng TCQG (${s02_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s03b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    }
+  }
+}

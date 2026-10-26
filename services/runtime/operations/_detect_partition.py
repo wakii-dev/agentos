@@ -40,10 +40,29 @@ def _mask(df: pd.DataFrame, check: dict[str, Any], expr) -> pd.Series:
     raise OperationError(f"detect check {cid!r} needs conditions or predicate", kind="detect")
 
 
-def partition(df: pd.DataFrame, checks: list[dict[str, Any]], emit: str, expr) -> Any:
-    """The ``emit`` view of ``df`` under ``checks`` (fail-closed on a malformed check)."""
+#: ``check_form`` values: ``conditions`` = structured checks only (a rule-table definition).
+CHECK_FORMS = ("conditions",)
+
+
+def partition(df: pd.DataFrame, checks: list[dict[str, Any]], emit: str, expr,
+              check_form: str | None = None) -> Any:
+    """The ``emit`` view of ``df`` under ``checks`` (fail-closed on a malformed check).
+
+    ``check_form="conditions"`` (pinned by the rule-table library definitions, S1c-fix
+    F-2): a check MUST be structured ``conditions[]`` — emptiness is then judged by the
+    ONE empty-cell rule (``_conditions.is_empty_cell_test``: null, blank and an absent
+    value alike), never by a predicate's own ``== ''`` (which misses ``null`` and crashed
+    on ``None in …``). A predicate check is refused, fail-loud."""
     if emit not in EMITS:
         raise OperationError(f"detect emit must be one of {list(EMITS)}", kind="detect")
+    if check_form is not None and check_form not in CHECK_FORMS:
+        raise OperationError(f"detect check_form must be one of {list(CHECK_FORMS)}",
+                             kind="detect")
+    if check_form == "conditions":
+        free = [str(c.get("id")) for c in checks if isinstance(c, dict) and c.get("predicate")]
+        if free:
+            raise OperationError(f"checks {free} use a predicate — this rule table takes "
+                                 "conditions[] only (one empty-cell rule)", kind="detect")
     fired: list[tuple[dict[str, Any], pd.Series]] = []
     for check in checks:
         if not isinstance(check, dict) or not check.get("id"):
@@ -76,4 +95,4 @@ def partition(df: pd.DataFrame, checks: list[dict[str, Any]], emit: str, expr) -
     return rows.reset_index(drop=True)
 
 
-__all__ = ["EMITS", "EXCEPTION_COLUMNS", "partition"]
+__all__ = ["CHECK_FORMS", "EMITS", "EXCEPTION_COLUMNS", "partition"]

@@ -1,0 +1,190 @@
+"""Checks on the TARGET workflow of a spawned run — shared by ticket and handoff.
+
+One function per question, in the order a refusal must be decided (cheapest first,
+side-effect free): tenant → status → assignment (``may_run_as_subject``, the rule
+every door uses) → credential readiness (``assert_bindings_ready``, mcp-enabler T-6)
+→ declared inputs. Every refusal is a :class:`SpawnRefused` with a bounded ``code``
+that the activity turns into a NON-retryable ``ApplicationError`` of that type —
+a config/permission problem does not heal by retrying.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+
+class SpawnRefused(Exception):
+    """The platform will not start this run. ``code`` is the ApplicationError type."""
+
+    def __init__(self, message: str, *, code: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
+@dataclass(frozen=True)
+class TargetWorkflow:
+    """The columns of ``workflows`` (+ its worker's owner) a spawn decision reads."""
+
+    id: str
+    tenant_id: str
+    status: str
+    worker_id: str
+    owner_sub: str
+    created_by: str
+    definition: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def row(self) -> dict[str, Any]:
+        """The ``workflow_row`` shape ``may_run_as_subject`` accepts."""
+        return {"id": self.id, "tenant_id": self.tenant_id, "worker_id": self.worker_id,
+                "created_by": self.created_by}
+
+
+def _definition(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw:
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+#: THE owner rule of a run the platform starts on its own (R-18: ticket, handoff, pack
+#: schedule act with the WORKER OWNER's rights): the owning worker's ``owner_sub`` — for an
+#: HO-shared instance that is the tenant instance's worker row (``<id>.<tenant>``) — else
+#: ``workflows.owner_sub``. Needs aliases ``w`` (workflows) and ``k`` (LEFT JOIN workers).
+OWNER_SQL = "COALESCE(NULLIF(k.owner_sub, ''), NULLIF(w.owner_sub, ''), '')"
+
+
+def worker_owner(store: Any, workflow_id: str) -> str:
+    """:data:`OWNER_SQL` for one workflow; ``""`` when none (callers refuse loud)."""
+    with store._conn() as conn:
+        row = store._fetchone(
+            conn, f"SELECT {OWNER_SQL} AS owner_sub FROM workflows w LEFT JOIN workers k "
+                  "ON k.worker_id = w.worker_id WHERE w.id = %s", (workflow_id,))
+    return str(dict(row)["owner_sub"] or "") if row else ""
+
+
+def load_target(store: Any, workflow_id: str) -> TargetWorkflow:
+    """The target row, or ``SpawnRefused(code='TargetNotFound')``.
+
+    ``owner_sub`` = the owning worker's owner (spec R-18: runs by ticket/handoff act
+    with the worker owner's rights), falling back to ``workflows.owner_sub``.
+    """
+    with store._conn() as conn:
+        row = store._fetchone(
+            conn,
+            "SELECT w.id, COALESCE(w.tenant_id, '') AS tenant_id, w.status, "
+            "COALESCE(w.worker_id, '') AS worker_id, w.definition_json, "
+            "COALESCE(w.created_by, '') AS created_by, "
+            f"{OWNER_SQL} AS owner_sub "
+            "FROM workflows w LEFT JOIN workers k ON k.worker_id = w.worker_id "
+            "WHERE w.id = %s", (workflow_id,))
+    if row is None:
+        raise SpawnRefused(f"quy trình đích {workflow_id!r} không tồn tại",
+                           code="TargetNotFound")
+    return TargetWorkflow(
+        id=row["id"], tenant_id=row["tenant_id"], status=str(row["status"] or ""),
+        worker_id=row["worker_id"], owner_sub=row["owner_sub"],
+        created_by=row["created_by"], definition=_definition(row.get("definition_json")))
+
+
+def assert_ready(store: Any, target: TargetWorkflow, *, scope: str = "workflow") -> None:
+    """The credential readiness gate (mcp-enabler T-6, run-door form) — fail-closed.
+
+    ``mcp_credential_gate.assert_run_ready`` is the one gate every run door calls
+    (chat, schedule, ticket, handoff); its refusal names skill + system.
+    """
+    from ..tools.mcp_credential_gate import CredentialNotReady, assert_run_ready
+
+    try:
+        assert_run_ready(store, tenant_id=target.tenant_id, workflow_id=target.id,
+                         definition=target.definition, scope=scope)
+    except CredentialNotReady as exc:
+        raise SpawnRefused(str(exc), code="CredentialNotReady") from exc
+
+
+def assert_target_runnable(store: Any, target: TargetWorkflow, *, tenant_id: str,
+                           subject_sub: str, scope: str = "workflow") -> None:
+    """Tenant, status, assignment and readiness — in that order. ``scope`` is the
+    readiness scope (``"trigger:<id>"`` for a ticket poll: steps + that trigger)."""
+    from ..workers.membership import may_run_as_subject
+
+    if not str(tenant_id or "").strip() or target.tenant_id != tenant_id:  # '' == '' is no tenant
+        raise SpawnRefused(f"quy trình đích {target.id!r} thuộc đơn vị khác",
+                           code="TargetForbidden")
+    if target.status != "published":
+        raise SpawnRefused(
+            f"quy trình đích {target.id!r} chưa phát hành (trạng thái {target.status!r})",
+            code="TargetNotReady")
+    if not str(subject_sub or "").strip():
+        raise SpawnRefused(f"không xác định được người đứng tên cho {target.id!r}",
+                           code="TargetForbidden")
+    decision = may_run_as_subject(store, subject_sub=subject_sub, workflow_row=target.row)
+    if not decision.allowed:
+        raise SpawnRefused(f"{target.id}: {decision.reason}", code="TargetForbidden")
+    assert_ready(store, target, scope=scope)
+
+
+_TYPE_CHECKS: dict[str, tuple[type, ...]] = {
+    "string": (str,), "text": (str,), "date": (str,), "datetime": (str,), "enum": (str,),
+    "number": (int, float), "integer": (int,), "int": (int,),
+    "bool": (bool,), "boolean": (bool,),
+    "object": (dict,), "json": (dict, list), "array": (list,), "list": (list,),
+}
+
+
+def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) -> None:
+    """``inputs`` against the target's declared ``definition.inputs`` — fail-loud.
+
+    * every key must be declared (an undeclared key would be silently ignored);
+    * every required input without a default must be present and non-null;
+    * a value's JSON type must match the declared ``type`` (types outside the table
+      — ``file``, ``table`` … — cannot be supplied by a machine and are refused);
+    * an ``enum`` (``values``) must contain the value.
+
+    Keys starting with ``_`` and ``chain`` are platform-stamped and not checked.
+    """
+    declared = {str(d.get("name")): d for d in (definition or {}).get("inputs") or []
+                if isinstance(d, dict) and d.get("name")}
+    supplied = {k: v for k, v in (inputs or {}).items()
+                if not str(k).startswith("_") and k != "chain"}
+    unknown = sorted(set(supplied) - set(declared))
+    if unknown:
+        raise SpawnRefused(f"đầu vào không khai báo ở quy trình đích: {unknown}",
+                           code="HandoffInputInvalid")
+    for name, decl in declared.items():
+        value = supplied.get(name)
+        if value is None:
+            if decl.get("required") and decl.get("default") is None:
+                raise SpawnRefused(f"thiếu đầu vào bắt buộc {name!r}",
+                                   code="HandoffInputInvalid")
+            continue
+        kind = str(decl.get("type") or "string")
+        allowed = _TYPE_CHECKS.get(kind)
+        if allowed is None:
+            raise SpawnRefused(f"đầu vào {name!r} kiểu {kind!r} không truyền tự động được",
+                               code="HandoffInputInvalid")
+        if isinstance(value, bool) and bool not in allowed:
+            raise SpawnRefused(f"đầu vào {name!r} phải là {kind}", code="HandoffInputInvalid")
+        if not isinstance(value, allowed):
+            raise SpawnRefused(f"đầu vào {name!r} phải là {kind}", code="HandoffInputInvalid")
+        values = decl.get("values")
+        if isinstance(values, list) and values and value not in values:
+            raise SpawnRefused(f"đầu vào {name!r} ngoài danh sách cho phép",
+                               code="HandoffInputInvalid")
+
+
+def application_error(exc: SpawnRefused):
+    """``exc`` as the non-retryable ``ApplicationError`` an activity raises."""
+    from temporalio.exceptions import ApplicationError
+
+    return ApplicationError(str(exc), type=exc.code, non_retryable=True)
+
+
+__all__ = ["OWNER_SQL", "SpawnRefused", "TargetWorkflow", "application_error", "assert_ready",
+           "assert_target_runnable", "check_declared_inputs", "load_target", "worker_owner"]

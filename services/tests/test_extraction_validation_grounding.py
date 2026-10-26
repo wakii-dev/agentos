@@ -179,7 +179,7 @@ async def test_extract_grounds_redacted_coordinates_before_restoring(monkeypatch
     }
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (redacted, {"skipped": False, "reason": "test"}, token_map),
+        lambda text, tenant, **_: (redacted, {"skipped": False, "reason": "test"}, token_map),
     )
     monkeypatch.setattr(
         LLMService,
@@ -243,3 +243,22 @@ def test_number_grounding_accepts_present_token_readings(quote, value, field_typ
     """Positive twin of the anti-hallucination test: the genuine reading of a present token
     still grounds, so the negative guard above is not merely rejecting everything."""
     assert verify_span(quote, value, {"quote": quote}, field_type)["status"] == "verified"
+
+
+def test_a_quote_given_as_a_bare_string_is_the_same_evidence():
+    """E2E-3 on kind: the self-hosted tier answered ``"source_span": "Mã đơn: DH-1"`` (not
+    ``{"quote": …}``) on every W1-01 run, which failed structurally. Same evidence ⇒
+    normalised, and the quote is STILL grounded verbatim (a non-verbatim string fails)."""
+    fields = [{"name": "code", "type": "string", "instruction": ""}]
+    doc = "Ticket mẫu. Mã đơn: DH-1."
+    out = validate_extraction_result(
+        doc, {"data": {"code": "DH-1"}, "evidence": {"code": {"source_span": "Mã đơn: DH-1"}}},
+        fields)
+    assert out["data"]["code"] == "DH-1"
+    invented = validate_extraction_result(
+        doc, {"data": {"code": "DH-9"}, "evidence": {"code": {"source_span": "Mã đơn: DH-9"}}},
+        fields)
+    assert invented["data"]["code"] is None  # not in the document ⇒ demoted, never trusted
+    with pytest.raises(OperationError):
+        validate_extraction_result(
+            doc, {"data": {"code": "DH-1"}, "evidence": {"code": {"source_span": "  "}}}, fields)

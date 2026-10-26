@@ -129,13 +129,56 @@ def test_the_approval_gating_a_write_is_built_enforced_not_auto_approved():
     assert gate["guard"] == mcp_gate.ENFORCED_APPROVAL_GUARD
 
 
-def test_an_author_guard_on_the_gating_approval_is_kept():
+def test_an_author_guard_the_write_does_not_share_never_gates_it():
+    """Senior review 2026-10-25 (P0): a guard that is cleanly false auto-approves the
+    barrier (``specs.guard.barrier_skip``) while an unguarded write still runs — a
+    conditional approval is no human in front of the write."""
     graph, specs = _graph(approval=True)
     graph = copy.deepcopy(graph)
     graph["nodes"][1]["data"]["guard"] = "read_rows.people != None"
-    definition = build_workflow_definition(graph, specs, workflow_id="wf_k", name="k")
-    gate = next(s for s in definition["steps"] if s["type"] == "approval")
-    assert gate["guard"] == "read_rows.people != None"
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        build_workflow_definition(graph, specs, workflow_id="wf_k", name="k")
+
+
+def _with_gate(**approval) -> dict:
+    definition = copy.deepcopy(_built())
+    for step in definition["steps"]:
+        if step["type"] == "approval":
+            step.update(approval)
+    return definition
+
+
+def test_an_author_guard_shared_by_the_write_is_kept_and_gates_it():
+    definition = _with_gate(guard="read_rows.people != None")
+    next(s for s in definition["steps"] if s["id"] == "write_rows")["guard"] = (
+        "read_rows.people != None")
+    mcp_gate.assert_mcp_gate(definition)  # the write is skipped exactly when the gate is
+
+
+def test_a_false_guard_on_the_only_gating_approval_is_refused():
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        mcp_gate.assert_mcp_gate(_with_gate(guard="False"))
+
+
+def test_an_approval_the_policy_may_auto_approve_does_not_gate_a_write():
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        mcp_gate.assert_mcp_gate(_with_gate(amount_expr="${read_rows.total}"))
+
+
+@pytest.mark.parametrize("branch", ["on_approve", "on_reject"])
+def test_a_governed_call_hidden_in_an_approval_branch_is_refused(branch):
+    definition = _with_gate(**{branch: {"activity": "mcp_call",
+                                        "inputs": {"server": "hr", "tool": "update_status"}}})
+    with pytest.raises(mcp_gate.McpGateError, match="governed call must be its own step"):
+        mcp_gate.assert_mcp_gate(definition)
+
+
+@pytest.mark.parametrize("key", sorted(mcp_gate.RESERVED_CALL_INPUTS))
+def test_an_authored_platform_key_on_a_governed_step_is_refused(key):
+    definition = _with_gate()
+    next(s for s in definition["steps"] if s["id"] == "write_rows")["inputs"][key] = "other"
+    with pytest.raises(mcp_gate.McpGateError, match="stamped by the platform"):
+        mcp_gate.assert_mcp_gate(definition)
 
 
 def test_a_definition_whose_only_gating_approval_is_guardless_is_refused():
@@ -299,21 +342,29 @@ def test_a_database_without_the_mcp_tables_degrades_to_the_static_gate(pg_conn, 
 
 
 def test_an_ad_hoc_write_plan_is_refused_not_run(pg_conn):
-    """``action`` now has a single op kind, so a chat ``run_skill`` plan on it would
-    compile — the build gate must refuse it (a lone skill has no approval step)."""
+    """A chat ``run_skill`` plan naming the MCP write op of ``action`` would compile —
+    the build gate must refuse it (a lone skill has no approval step). ``action`` has two
+    op kinds since ADR-0093 (``tool_call``, ``workflow_call``), so the plan names one;
+    without it the plan is refused as ambiguous, never silently picked."""
     from services.runtime.intent import dispatch as intent_dispatch
     from services.runtime.intent import plan as intent_plan
 
     plan = intent_plan.compile_plan(
         label="skill:action", turn_id="t", label_source="t0", confidence=0.9,
-        schema=intent_plan.TargetSchema(required=("server", "tool")),
-        inputs={"server": "hr", "tool": "update_status"})
+        schema=intent_plan.TargetSchema(required=("server", "tool"), optional=("op_kind",)),
+        inputs={"server": "hr", "tool": "update_status", "op_kind": "tool_call"})
 
     class _P:
         username, tenant_id, domain = "u1", TENANT, "hr"
 
     with pytest.raises(intent_dispatch.DispatchError, match="ERR_MCP_APPROVAL_REQUIRED"):
         intent_dispatch.compile_ephemeral(plan, principal=_P(), conn=pg_conn)
+    ambiguous = intent_plan.compile_plan(
+        label="skill:action", turn_id="t", label_source="t0", confidence=0.9,
+        schema=intent_plan.TargetSchema(required=("server", "tool")),
+        inputs={"server": "hr", "tool": "update_status"})
+    with pytest.raises(intent_dispatch.DispatchError, match="op_kind"):
+        intent_dispatch.compile_ephemeral(ambiguous, principal=_P(), conn=pg_conn)
 
 
 # ── review Pass 2: every path that makes a definition runnable ──────────────

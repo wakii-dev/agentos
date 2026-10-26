@@ -34,13 +34,18 @@ import inspect
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
+from psycopg.types.json import Jsonb
+
 from .mcp_catalog_sync import _SERVER_RE, CatalogError, invalidate_catalog, list_servers
 from .mcp_schema_ddl import TABLE_SERVERS, TOKEN_STRATEGIES
 
 _MAX_URL = 500
 _MAX_NAME = 120
 #: Columns an admin may edit (the route passes only the keys it received).
-EDITABLE = ("display_name", "base_url", "token_strategy", "timeout_s", "enabled")
+EDITABLE = ("display_name", "base_url", "token_strategy", "timeout_s", "enabled",
+            "credential_headers")
+#: The strategy whose servers receive an owner credential in ``credential_headers``.
+OWNER_SECRET = "skill_owner_secret"
 
 
 def _check_url(url: str, *, server_transport: str | None = None) -> str:
@@ -68,7 +73,14 @@ def _check_url(url: str, *, server_transport: str | None = None) -> str:
             or parts.username or parts.password or len(url) > _MAX_URL):
         raise CatalogError("invalid_base_url",
                            "Địa chỉ phải là URL http(s) đầy đủ, không kèm tài khoản/mật khẩu.")
-    return url
+    # R-12 (mcp-enabler): no private/loopback/link-local/metadata/IPv4-mapped target,
+    # https outside the cluster.
+    from .mcp_credentials_url import UnsafeMcpUrl, assert_safe_mcp_base_url
+
+    try:
+        return assert_safe_mcp_base_url(url)
+    except UnsafeMcpUrl as exc:
+        raise CatalogError(exc.code, str(exc)) from exc
 
 
 def _check(field: str, value: Any, *, server_transport: str | None = None) -> Any:
@@ -89,7 +101,36 @@ def _check(field: str, value: Any, *, server_transport: str | None = None) -> An
         return value
     if field == "enabled":
         return bool(value)
+    if field == "credential_headers":
+        return _check_headers(value)
     raise CatalogError("unknown_field", f"Trường {field!r} không sửa được.")
+
+
+def _check_headers(names: Any) -> dict[str, str]:
+    """Admin input = header NAMES; stored as ``{name: "secret"}`` and validated by THE rule
+    the hub applies at call time (``mcp_credentials_resolve.check_credential_headers``).
+    ``[]`` clears the list (allowed only off ``skill_owner_secret`` — see ``_check_pair``)."""
+    from .mcp_credentials_resolve import (
+        HEADER_VALUE_SECRET, CredentialUnavailable, check_credential_headers,
+    )
+
+    if not isinstance(names, (list, tuple)) or not all(isinstance(n, str) for n in names):
+        raise CatalogError("invalid_credential_headers", "Danh sách header phải là tên chữ.")
+    spec = {n.strip(): HEADER_VALUE_SECRET for n in names if n.strip()}
+    if not spec:
+        return {}
+    try:
+        return check_credential_headers(spec, server_key="")
+    except CredentialUnavailable as exc:
+        raise CatalogError("invalid_credential_headers", str(exc)) from exc
+
+
+def _check_pair(strategy: str, headers: dict[str, str]) -> None:
+    """A ``skill_owner_secret`` server must name where the owner credential goes."""
+    if strategy == OWNER_SECRET and not headers:
+        raise CatalogError(
+            "credential_headers_required",
+            "Máy chủ nhận mã truy cập cá nhân phải khai ít nhất một header nhận mã.")
 
 
 def _server_view(conn, tenant_id: str, server_key: str) -> dict[str, Any]:
@@ -100,7 +141,8 @@ def _server_view(conn, tenant_id: str, server_key: str) -> dict[str, Any]:
 
 
 def create_server(conn, *, tenant_id: str, server_key: str, display_name: str, base_url: str,
-                  token_strategy: str, timeout_s: int, actor: str) -> dict[str, Any]:
+                  token_strategy: str, timeout_s: int, actor: str,
+                  credential_headers: list[str] | None = None) -> dict[str, Any]:
     """Provision a server row for a tenant. An existing key is refused (never overwritten)."""
     if not _SERVER_RE.match(server_key or ""):
         raise CatalogError("invalid_server_key",
@@ -108,14 +150,18 @@ def create_server(conn, *, tenant_id: str, server_key: str, display_name: str, b
     values = {f: _check(f, v) for f, v in (("display_name", display_name), ("base_url", base_url),
                                           ("token_strategy", token_strategy),
                                           ("timeout_s", timeout_s))}
+    headers = _check_headers(credential_headers or [])
+    _check_pair(values["token_strategy"], headers)
     with conn.cursor() as cur:
         cur.execute(
             f"INSERT INTO {TABLE_SERVERS} (id, tenant_id, server_key, display_name, base_url, "
-            " token_strategy, timeout_s, delegation_level, enabled, source, updated_by) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, 'L3', TRUE, 'seed', %s) "
+            " token_strategy, timeout_s, delegation_level, enabled, source, updated_by, "
+            " credential_headers) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, 'L3', TRUE, 'seed', %s, %s) "
             "ON CONFLICT (tenant_id, server_key) DO NOTHING RETURNING server_key",
             (f"mcps_{tenant_id}_{server_key}", tenant_id, server_key, values["display_name"],
-             values["base_url"], values["token_strategy"], values["timeout_s"], actor))
+             values["base_url"], values["token_strategy"], values["timeout_s"], actor,
+             Jsonb(headers)))
         created = cur.fetchone()
     if created is None:
         conn.rollback()
@@ -142,10 +188,18 @@ def update_server(conn, *, tenant_id: str, server_key: str, changes: dict[str, A
         raise
     cols = ", ".join(f"{f} = %s" for f in values)  # f ∈ EDITABLE (checked) — not user text
     with conn.cursor() as cur:
+        if "token_strategy" in values or "credential_headers" in values:
+            cur.execute(f"SELECT token_strategy, credential_headers FROM {TABLE_SERVERS} "
+                        "WHERE tenant_id = %s AND server_key = %s", (tenant_id, server_key))
+            current = cur.fetchone() or {}
+            _check_pair(values.get("token_strategy", current.get("token_strategy")),
+                        values.get("credential_headers",
+                                   current.get("credential_headers") or {}))
+        params = [Jsonb(v) if f == "credential_headers" else v for f, v in values.items()]
         cur.execute(
             f"UPDATE {TABLE_SERVERS} SET {cols}, updated_at = NOW(), updated_by = %s "
             "WHERE tenant_id = %s AND server_key = %s RETURNING server_key",
-            (*values.values(), actor, tenant_id, server_key))
+            (*params, actor, tenant_id, server_key))
         updated = cur.fetchone()
     if updated is None:
         conn.rollback()

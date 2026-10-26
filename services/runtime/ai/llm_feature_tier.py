@@ -35,6 +35,10 @@ FEATURE_TIER: dict[str, str] = {
     # Optional end-of-run narrative (spec teach-recorded-workflow-e2e R-14): a short
     # sentence over a deterministic table; the verifier, not the model, makes it right.
     "run.summary": "light",
+    # Intent slot filling IR-7 (spec capability-registry-orchestrator R-9): one forced tool
+    # call AFTER the label is chosen; every value is schema-checked and must appear in the
+    # turn (``intent/slot_model.py``), so the light tier is enough.
+    "intent.slot_fill": "light",
 }
 
 #: Per-tenant OPT-IN to a DEDICATED routing tier (ADR-0084), as data:

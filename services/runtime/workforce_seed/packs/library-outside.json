@@ -1,0 +1,86 @@
+{
+  "pack_id": "library-outside",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L, configuration/access systems).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_wl_config_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_outside_get_supplier_account",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "outside",
+      "tools": [
+        "get_supplier_account"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "supplier_code",
+          "description": "Mã nhà cung cấp",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_outside_get_supplier_account",
+        "name": "Đọc tài khoản nhà cung cấp trên Outside",
+        "skill_type": "fetch",
+        "mission": "Đọc tài khoản nhà cung cấp, nhóm quyền và các nhãn hàng được gán trên Outside qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "supplier_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhà cung cấp"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "account",
+            "type": "string"
+          },
+          {
+            "name": "permission_groups",
+            "type": "array"
+          },
+          {
+            "name": "brands",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_supplier_account",
+            "kind": "fetch",
+            "description": "Đọc tài khoản nhà cung cấp, nhóm quyền và các nhãn hàng được gán trên Outside qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "outside",
+              "tool": "get_supplier_account",
+              "idempotency": "none",
+              "arguments": {
+                "supplier_code": "${supplier_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:outside.get_supplier_account"
+        }
+      }
+    }
+  ]
+}

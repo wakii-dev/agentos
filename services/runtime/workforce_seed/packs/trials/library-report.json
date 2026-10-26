@@ -1,0 +1,140 @@
+{
+  "_comment": [
+    "Contract cases of library-report (factory S2a): run by services/runtime/skills/contract_trial_cases.py",
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+  ],
+  "cases": [
+    {
+      "skill_id": "table_report_file",
+      "version": "1.0.0",
+      "params": {
+        "filename": "ket-qua-kiem-tra.xlsx"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv",
+            "reason": "=HYPERLINK(\"x\")"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 1,
+          "columns": [
+            "line",
+            "check_id",
+            "reason"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "ket-qua-kiem-tra.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "filename": 1
+          },
+          "match": "operations/0/params/deliverables/0/filename"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_report_file",
+      "version": "1.0.1",
+      "params": {
+        "filename": "ket-qua-kiem-tra.xlsx"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv",
+            "reason": "=HYPERLINK(\"x\")"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 1,
+          "columns": [
+            "line",
+            "check_id",
+            "reason"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "ket-qua-kiem-tra.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "filename": 1
+          },
+          "match": "operations/0/params/deliverables/0/filename"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.0.0",
+      "params": {
+        "template_input": "bhxh_template",
+        "sheet": "Mau",
+        "filename": "ho-so-bhxh.xlsx"
+      },
+      "templates": {
+        "bhxh_template": {
+          "sheet": "Mau",
+          "header": [
+            "Mã NV",
+            "Loại biến động",
+            "Từ ngày"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "Mã NV": "NV-MOCK-0001",
+            "Loại biến động": "new_hire",
+            "Từ ngày": "2026-10-01"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 1,
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "ho-so-bhxh.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "",
+            "sheet": "Mau",
+            "filename": "x.xlsx"
+          },
+          "match": "operations/0/params/deliverables/0/template/input"
+        }
+      ]
+    }
+  ]
+}

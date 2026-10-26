@@ -25,8 +25,8 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 import jsonschema
@@ -49,6 +49,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from .contract import Catalog, CatalogError, ToolFailure, ToolSpec, error_meta
+from .refs import render_tenant
 
 logger = logging.getLogger("agentos_mcp_sdk.server")
 
@@ -61,9 +62,13 @@ TOOL_SECONDS = Histogram("agentos_mcp_tool_seconds", "tools/call latency", ["ser
 @dataclass(frozen=True)
 class CallContext:
     """What a handler gets besides its arguments. ``token`` is the caller's bearer:
-    forward it upstream, never log or store it."""
+    forward it upstream, never log or store it. ``headers`` are the request headers
+    (lower-case names) — a server whose system needs a per-call personal token
+    (``skill_owner_secret``: e.g. ``X-Jira-Token`` inserted by the platform client
+    hub) reads it here; same rule: never log, store or echo a value."""
     token: str
     tool: ToolSpec
+    headers: Mapping[str, str] = field(default_factory=dict)
 
 
 Handler = Callable[[dict[str, Any], CallContext], Awaitable[dict[str, Any]]]
@@ -146,12 +151,15 @@ def build_app(catalog: Catalog, handlers: dict[str, Handler], *, mock: bool = Fa
         except jsonschema.ValidationError as exc:
             return tool_error("invalid_arguments", f"Tham số không hợp lệ: {exc.message}")
         request = getattr(ctx, "request", None)
-        token = bearer_of(getattr(request, "headers", None)) or ""
+        req_headers = getattr(request, "headers", None)
+        token = bearer_of(req_headers) or ""
+        headers = {k.lower(): v for k, v in (req_headers or {}).items()}
         try:
             if mock:
-                output = spec.mock_output(args)
+                output = render_tenant(spec.mock_output(args), headers)
             else:
-                output = await handlers[spec.name](args, CallContext(token=token, tool=spec))
+                output = await handlers[spec.name](args, CallContext(token=token, tool=spec,
+                                                                     headers=headers))
         except ToolFailure as exc:
             return tool_error(exc.code, exc.message)
         except Exception:  # noqa: BLE001 - mapped to the contract's `internal`, logged in full

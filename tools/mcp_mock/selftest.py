@@ -8,6 +8,7 @@ real ASGI app are exercised: the SDK is deliberately absent from the services vi
 
 Per server key it proves:
 
+* the fixture meets the contract (``contract.validate_fixture``);
 * every descriptor round-trips through ``mcp.types.Tool`` and its schemas are valid;
 * ``/mcp`` (the fixture's ``wire.mcp_path``) refuses a request without a bearer (401);
 * ``tools/list`` publishes ``annotations`` / ``outputSchema`` exactly when ``wire`` says so;
@@ -24,8 +25,17 @@ from typing import Any
 import jsonschema
 from mcp.types import Tool
 
-from . import load_fixture, resolve_output, seed_rows, server_keys, tool_descriptors, wire_config
-from .server import build_app, require_bearer_on_mcp
+from . import (
+    load_fixture,
+    resolve_output,
+    seed_rows,
+    server_keys,
+    tool_descriptors,
+    validate_server,
+    wire_config,
+)
+from .contract import FixtureContractError, credential_headers
+from .server import build_all_app, build_app, require_bearer_on_mcp
 
 _ACCEPT = "application/json, text/event-stream"  # streamable HTTP requires both
 
@@ -36,8 +46,8 @@ def _fail(message: str) -> int:
 
 
 def _rpc(client, path: str, method: str, params: dict | None = None,
-         bearer: bool = True) -> Any:
-    headers = {"accept": _ACCEPT}
+         bearer: bool = True, extra: dict[str, str] | None = None) -> Any:
+    headers = {"accept": _ACCEPT, **(extra or {})}
     if bearer:
         headers["authorization"] = "Bearer selftest"
     body: dict[str, Any] = {"jsonrpc": "2.0", "id": 1, "method": method}
@@ -89,16 +99,23 @@ def _minimal_arguments(input_schema: dict) -> dict[str, str] | None:
         if prop.get("type") != "string" or "pattern" in prop or "enum" in prop:
             return None
         args[name] = "x" * max(int(prop.get("minLength", 1)), 1)
-    return args
+    # A root combinator (``anyOf`` …) or any other rule may still refuse it: then the
+    # tool is not called blind either.
+    return args if jsonschema.Draft202012Validator(input_schema).is_valid(args) else None
 
 
 def _check_calls(key: str, client, wire: dict) -> int:
     path = wire["mcp_path"]
+    # A server that requires the skill owner's credential header gets a stand-in value
+    # (the mock checks presence only, never the value).
+    declared = credential_headers(load_fixture(key))
+    extra = {declared[0]: "selftest"} if declared else None
     for entry in load_fixture(key)["tools"]:
         args = _minimal_arguments(entry.get("input_schema") or {})
-        if args is None:
+        if args is None or entry.get("serves_files") is True:  # a file tool needs a real ref
             continue
-        call = _rpc(client, path, "tools/call", {"name": entry["name"], "arguments": args})
+        call = _rpc(client, path, "tools/call", {"name": entry["name"], "arguments": args},
+                    extra=extra)
         if call.status_code != 200:
             return _fail(f"{key}.{entry['name']}: tools/call returned {call.status_code}")
         result = call.json().get("result", {})
@@ -121,6 +138,10 @@ def selftest() -> int:
     from starlette.testclient import TestClient
 
     for key in server_keys():
+        try:
+            validate_server(key)
+        except FixtureContractError as exc:
+            return _fail(f"{key}: {exc}")
         if _check_descriptors(key):
             return 1
         wire = wire_config(key)
@@ -132,4 +153,6 @@ def selftest() -> int:
                 return 1
         print(f"selftest OK: {key} — {len(tools)} tools, {len(seed_rows(key))} seed rows, "
               "wire contract verified")
+    build_all_app()
+    print(f"selftest OK: all — {len(server_keys())} servers in one process")
     return 0

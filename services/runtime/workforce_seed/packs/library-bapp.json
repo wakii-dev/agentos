@@ -1,0 +1,87 @@
+{
+  "pack_id": "library-bapp",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L — HR): Bapp (nguồn ứng viên nội bộ).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Read only (L0); personal data in the answer stays in the workflow (no log, redacted before any model).",
+    "Contract test: services/tests/test_wl_hr_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_bapp_export_candidates",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "bapp",
+      "tools": [
+        "export_candidates"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "since",
+          "description": "Từ thời điểm (ISO 8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_bapp_export_candidates",
+        "name": "Xuất ứng viên từ Bapp",
+        "skill_type": "fetch",
+        "mission": "Xuất các ứng viên mới từ Bapp từ một thời điểm qua MCP (trả ref tệp dòng + ref tệp CV) — chỉ đọc; dữ liệu ứng viên ở lại trong quy trình, che trước khi tới mô hình.",
+        "inputs": [
+          {
+            "name": "since",
+            "type": "string",
+            "required": true,
+            "description": "Từ thời điểm (ISO 8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_ref",
+            "type": "string"
+          },
+          {
+            "name": "count",
+            "type": "integer"
+          },
+          {
+            "name": "cv_file_refs",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_export_candidates",
+            "kind": "fetch",
+            "description": "Xuất các ứng viên mới từ Bapp từ một thời điểm qua MCP (trả ref tệp dòng + ref tệp CV) — chỉ đọc; dữ liệu ứng viên ở lại trong quy trình, che trước khi tới mô hình.",
+            "params": {
+              "source": "mcp",
+              "server": "bapp",
+              "tool": "export_candidates",
+              "idempotency": "none",
+              "arguments": {
+                "since": "${since}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:bapp.export_candidates"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "pack_id": "library-cms",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L, configuration/access systems).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_wl_config_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_cms_get_product_config",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "cms",
+      "tools": [
+        "get_product_config"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "sku",
+          "description": "Mã SKU",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_cms_get_product_config",
+        "name": "Đọc cấu hình hiển thị sản phẩm trên CMS",
+        "skill_type": "fetch",
+        "mission": "Đọc thuộc tính và ảnh hiển thị của một sản phẩm trên CMS qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "sku",
+            "type": "string",
+            "required": true,
+            "description": "Mã SKU"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "attributes",
+            "type": "object"
+          },
+          {
+            "name": "images",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_product_config",
+            "kind": "fetch",
+            "description": "Đọc thuộc tính và ảnh hiển thị của một sản phẩm trên CMS qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "cms",
+              "tool": "get_product_config",
+              "idempotency": "none",
+              "arguments": {
+                "sku": "${sku}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:cms.get_product_config"
+        }
+      }
+    }
+  ]
+}

@@ -28,7 +28,8 @@ def test_op_family_matches_inverse_of_canonical_map():
 
 def test_op_family_lookup():
     assert at.op_family("transform") == frozenset(
-        {"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot"})
+        {"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot",
+         "interval_continuity"})  # factory S2b: per-key date-interval continuity
     assert at.op_family("reconcile") == frozenset({"reconcile"})
     # a non-op skill_type (human gate) has an EMPTY family.
     assert at.op_family("approval") == frozenset()
@@ -41,10 +42,12 @@ def test_action_owns_exactly_the_mcp_write_op():
     mapping stays 1:1 — the read side is NOT a second op kind but ``fetch`` with
     ``params.source="mcp"``. RED if ``tool_call`` is dropped from either view, moved to
     another skill_type, or if a second MCP op kind is invented."""
-    assert at.op_family("action") == frozenset({"tool_call"})
+    assert at.op_family("action") == frozenset({"tool_call", "workflow_call"})  # ADR-0093
     assert at.skill_type_for_op("tool_call") == "action"
     assert _OP_KIND_TO_SKILL_TYPE["tool_call"] == "action"
-    assert at.op_family("fetch") == frozenset({"fetch"})   # the read side stays fetch
+    # the MCP read side stays fetch; ``read_ref`` (factory S2b) reads only the PLATFORM's
+    # own object store (a ref a tool returned) — not an MCP op, never a second MCP kind.
+    assert at.op_family("fetch") == frozenset({"fetch", "read_ref"})
     owners = [st for st, fam in at.SKILL_TYPE_OP_FAMILY.items() if "tool_call" in fam]
     assert owners == ["action"]
 

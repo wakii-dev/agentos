@@ -9,6 +9,10 @@ Three representations of the same tool contract exist, by necessity:
    nothing from ``tools/``);
 3. ``mcp_server_tools`` rows — what the hub enforces at call time.
 
+(The generic, every-fixture checks of the one mock framework — spec mcp-enabler R-3 —
+are at the end of this file; catalog/bindings/kind wiring are in
+``test_mcp_mock_catalog.py``.)
+
 They are separate files for a real reason (the pack must ship in the services
 image; the mock must not), and THIS test is what keeps them one contract. If it is
 deleted, a schema can drift between the mock and the registry and every golden run
@@ -30,6 +34,8 @@ dependency closure and is absent from this virtualenv (see
 wraps, so this is testing the real thing, not a copy.
 """
 from __future__ import annotations
+
+import json
 
 import pytest
 
@@ -376,3 +382,197 @@ def test_onboarding_update_answers_per_employee(mock_pkg):
                                    {"employee_id": "someone-else", "status": "done"})
     assert hit["updated"] is True and hit["employee_id"] == hire["employee_id"]
     assert miss["updated"] is False
+
+
+# ── every fixture, generically (spec mcp-enabler R-3, T-1) ──────────────────
+# One framework serves every fixtures/<server>.json, so every file is checked by the
+# same rules — a new system gets these tests by adding its fixture, with no test edit.
+
+ALL_SERVERS = __import__("tools.mcp_mock", fromlist=["server_keys"]).server_keys()
+
+
+@pytest.mark.parametrize("server_key", ALL_SERVERS)
+def test_every_fixture_meets_the_contract(mock_pkg, server_key):
+    """Names, effects, levels, closed input, valid schemas, ``fixtures.default``, and every
+    canned answer valid against its own ``output_schema`` (``contract.validate_fixture``)."""
+    mock_pkg.validate_server(server_key)
+    assert mock_pkg.wire_tools(server_key), f"{server_key} serves no tool"
+
+
+#: Candidate strings for a ``pattern``-constrained argument (test-local argument synthesis).
+_PATTERN_CANDIDATES = ("X-MOCK-1", "2026-10", "2026-10-01", "MOCK-1", "MOCK", "10001",
+                       "customfield_10001", "https://mock.example/x", "text/plain", "nv.mau")
+
+
+def _example(schema: dict):
+    """Smallest argument value that satisfies ``schema`` (enough for every fixture today)."""
+    import re
+
+    if "enum" in schema:
+        return schema["enum"][0]
+    kind = schema.get("type")
+    kind = kind[0] if isinstance(kind, list) else kind
+    if kind == "string":
+        fmt = schema.get("format")
+        if fmt in ("date", "date-time", "email", "uri"):
+            return {"date": "2026-10-01", "date-time": "2026-10-01T00:00:00+07:00",
+                    "email": "nv.mau@mock.example", "uri": "https://mock.example/x"}[fmt]
+        pattern = schema.get("pattern")
+        if not pattern:
+            return "X-MOCK-1"
+        for cand in _PATTERN_CANDIDATES:
+            if re.search(pattern, cand):
+                return cand
+        pytest.fail(f"no test example matches pattern {pattern!r}")
+    if kind in ("integer", "number"):
+        return max(1, schema.get("minimum", 1))
+    if kind == "boolean":
+        return True
+    if kind == "array":
+        return [_example(schema["items"])]
+    props = schema.get("properties") or {}
+    want = set(schema.get("required") or [])
+    for branch_key in ("anyOf", "oneOf"):  # first branch only (oneOf: exactly one)
+        if schema.get(branch_key):
+            want |= set(schema[branch_key][0].get("required") or [])
+    if not want and props and schema.get("minProperties"):
+        want = {next(iter(props))}
+    return {k: _example(v) for k, v in props.items() if k in want}
+
+
+@pytest.mark.parametrize("server_key", ALL_SERVERS)
+def test_every_tool_answers_through_the_one_call_path(mock_pkg, server_key):
+    """``run_call`` (the path BOTH transports use) answers each tool with valid arguments:
+    the answer satisfies the tool's ``output_schema``; a write carries an ``audit_ref`` and
+    one ledger entry, a read neither."""
+    import jsonschema
+
+    state = mock_pkg.MockState(server_key)
+    tools = mock_pkg.load_fixture(server_key)["tools"]
+    for tool in tools:
+        args = _example(tool["input_schema"])
+        if tool.get("serves_files"):  # AD-S5-2: a ref this server really answers with
+            import re
+
+            ref = re.search(r"minio://mock/tenants/\{tenant\}/[^\"]+",
+                            json.dumps(mock_pkg.load_fixture(server_key))).group(0)
+            args = {"ref": ref.replace("{tenant}", "fptshop")}
+        out = mock_pkg.run_call(state, server_key, tool["name"], args, idempotency_key=None,
+                                tenant="fptshop")
+        # What the PLATFORM validates: the hub reads a bare JSON array (aegis/Higress)
+        # as ``{"items": [...]}`` (``mcp_wire.tool_output``, mcp-aegis-inside R-5).
+        from services.runtime.tools.mcp_wire import tool_output
+
+        seen = tool_output({"content": [{"type": "text", "text": json.dumps(out.output)}]},
+                           qualified=f"{server_key}.{tool['name']}")
+        jsonschema.validate(seen, tool["output_schema"])
+        assert (out.audit_ref is not None) == (tool["effects"] == "write"), tool["name"]
+    assert len(state.stats()["writes"]) == sum(t["effects"] == "write" for t in tools)
+
+
+def test_a_write_returns_an_audit_ref_in_its_output_when_the_contract_declares_it(mock_pkg):
+    state = mock_pkg.MockState("iam")
+    args = {"username": "u", "role": "r", "scope": "s"}
+    first = mock_pkg.run_call(state, "iam", "grant_permission", args, idempotency_key="K1")
+    assert first.audit_ref and first.output["audit_ref"] == first.audit_ref
+    assert first.replayed is False
+    assert state.stats()["writes"] == [{"tool": "iam.grant_permission",
+                                        "audit_ref": first.audit_ref, "idempotency_key": True,
+                                        "run_id": "", "arguments": args}]  # D-4: no run
+
+
+def test_a_replayed_write_has_the_same_answer_and_no_second_side_effect(mock_pkg):
+    """Idempotency-Key ⇒ the first answer and its audit_ref; counter + ledger unchanged."""
+    state = mock_pkg.MockState("iam")
+    args = {"username": "u", "role": "r", "scope": "s"}
+    first = mock_pkg.run_call(state, "iam", "grant_permission", args, idempotency_key="K1")
+    again = mock_pkg.run_call(state, "iam", "grant_permission", args, idempotency_key="K1")
+    assert again.replayed is True
+    assert again.output == first.output and again.audit_ref == first.audit_ref
+    stats = state.stats()
+    assert stats["calls"] == {"iam.grant_permission": 1}
+    assert len(stats["writes"]) == 1 and stats["idempotency_keys"] == ["K1"]
+
+
+def test_a_write_without_a_key_is_a_new_side_effect_each_time(mock_pkg):
+    state = mock_pkg.MockState("uservices")
+    args = {"summary": "s", "user": "u", "department": "d", "reason": "r"}
+    a = mock_pkg.run_call(state, "uservices", "create_fim_ticket", args, idempotency_key=None)
+    b = mock_pkg.run_call(state, "uservices", "create_fim_ticket", args, idempotency_key=None)
+    assert a.audit_ref != b.audit_ref
+    assert [w["idempotency_key"] for w in state.stats()["writes"]] == [False, False]
+
+
+def test_an_idempotency_key_is_scoped_to_its_tool(mock_pkg):
+    """A key reused for ANOTHER write must not replay the first tool's (differently shaped)
+    answer — red when the idempotency map is keyed by the raw key alone."""
+    state = mock_pkg.MockState("dsms")
+    mock_pkg.run_call(state, "dsms", "create_warehouses",
+                      {"shop_code": "S", "connector_code": "C", "sub_warehouses": ["A"]},
+                      idempotency_key="K1")
+    other = mock_pkg.run_call(state, "dsms", "upsert_shop",
+                              {"shop_code": "S", "fields": {"name": "N"}}, idempotency_key="K1")
+    assert other.replayed is False and "shop_id" in other.output
+
+
+@pytest.mark.parametrize(("server_key", "tool", "args"), [
+    ("rsa-ict", "check_return", {"order_code": "O", "lines": [{"sku": "S", "qty": 1}]}),
+    ("rsa-pharmacy", "check_order_payment", {"order_code": "O"}),
+])
+def test_a_dry_run_never_mutates(mock_pkg, server_key, tool, args):
+    """``check_*`` tools are reads: no ledger entry, no idempotency record, only the counter."""
+    state = mock_pkg.MockState(server_key)
+    out = mock_pkg.run_call(state, server_key, tool, args, idempotency_key="K1")
+    assert out.audit_ref is None and out.replayed is False
+    stats = state.stats()
+    assert stats["writes"] == [] and stats["idempotency_keys"] == []
+    assert stats["calls"] == {f"{server_key}.{tool}": 1}
+
+
+def test_a_write_tool_named_as_a_dry_run_is_a_contract_break(mock_pkg):
+    from tools.mcp_mock.contract import FixtureContractError, validate_fixture
+
+    data = mock_pkg.load_fixture("rsa-ict")
+    tool = next(t for t in data["tools"] if t["name"] == "check_return")
+    tool["effects"] = "write"
+    with pytest.raises(FixtureContractError, match="dry-run"):
+        validate_fixture(data)
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda t: t["input_schema"].pop("additionalProperties"),
+    lambda t: t["fixtures"].pop("default"),
+    lambda t: t.update(delegation_level="L9"),
+    lambda t: t.update(description="ngắn"),
+    lambda t: t["fixtures"].update(__broken__={"not_in_schema": 1}),
+    lambda t: t.update(fixture_by_argument="no_such_input"),
+    lambda t: t["annotations"].update(destructiveHint=True),
+    lambda t: t.pop("annotations"),
+])
+def test_each_fixture_contract_break_is_caught(mock_pkg, mutate):
+    from tools.mcp_mock.contract import FixtureContractError, validate_fixture
+
+    data = mock_pkg.load_fixture("dsms")
+    mutate(data["tools"][0])
+    with pytest.raises(FixtureContractError):
+        validate_fixture(data)
+
+
+def test_an_off_contract_mode_must_be_declared(mock_pkg):
+    """``inside.manager_of.__unknown__`` deliberately violates its schema; that is only
+    legal because it is listed in ``off_contract_modes`` — never silently."""
+    from tools.mcp_mock.contract import FixtureContractError, validate_fixture
+
+    data = mock_pkg.load_fixture("inside")
+    tool = next(t for t in data["tools"] if t["name"] == "manager_of")
+    assert tool["off_contract_modes"] == ["__unknown__"]
+    validate_fixture(data)
+    tool.pop("off_contract_modes")
+    with pytest.raises(FixtureContractError, match="__unknown__"):
+        validate_fixture(data)
+
+
+def test_a_state_refuses_another_servers_fixture_mode(mock_pkg):
+    """``--server all`` keeps one state per server: ``/ssc/__fixture`` must not flip Inside."""
+    with pytest.raises(mock_pkg.MockFixtureError):
+        mock_pkg.MockState("ssc").set_mode("inside.leave_balance", "__negative__")

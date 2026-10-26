@@ -45,6 +45,14 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     key = params.get("key")
     if not key:
         raise OperationError("reconcile requires key", kind="reconcile")
+    # An EMPTY side (an upstream list with no rows — e.g. a rejected return with no lines)
+    # carries no schema: it gets the declared key / compare columns, so every row of the
+    # other side lands in its ``missing_*`` bucket. A side WITH rows that lacks a key
+    # column is still a wrong binding and fails loud (factory S1d).
+    declared = list(key) + [f for f in params.get("compare_fields") or [] if f not in key]
+    left, right = (df.reindex(columns=list(df.columns) + [c for c in declared
+                                                           if c not in df.columns])
+                   if df.empty else df for df in (left, right))
     for name, df in (("left", left), ("right", right)):
         missing = [k for k in key if k not in df.columns]
         if missing:

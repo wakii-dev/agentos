@@ -17,7 +17,7 @@ import { call, qs } from "@/lib/http";
 
 export type McpEffects = "read" | "write";
 export type McpLevel = "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
-export type McpTokenStrategy = "user" | "client_credentials";
+export type McpTokenStrategy = "user" | "client_credentials" | "skill_owner_secret";
 export type McpLabelSource = "seed" | "annotation" | "default" | "admin";
 
 export const MCP_LEVELS: McpLevel[] = ["L0", "L1", "L2", "L3", "L4", "L5"];
@@ -55,6 +55,8 @@ export interface McpServer {
   base_url: string;
   timeout_s: number;
   token_strategy: McpTokenStrategy;
+  /** Tên header nhận mã truy cập cá nhân (chỉ có nghĩa với `skill_owner_secret`). */
+  credential_headers: string[];
   /** `null` = không giới hạn (theo danh mục); mảng = chỉ các tool này; `[]` = chặn hết. */
   allow_tools: string[] | null;
   tools: McpTool[];
@@ -62,9 +64,17 @@ export interface McpServer {
   transport?: "aegis" | null;
 }
 
+/** Luật header do server công bố (`mcp_credentials_resolve.credential_header_rules`). */
+export interface McpCredentialHeaderRules {
+  pattern: string;
+  reserved: string[];
+  max: number;
+}
+
 export interface McpServerList {
   tenant_id: string;
   gateway: { configured: boolean; transport: "gateway" | "legacy_http" };
+  credential_header_rules: McpCredentialHeaderRules;
   servers: McpServer[];
 }
 
@@ -87,6 +97,7 @@ export interface McpServerCreate {
   base_url: string;
   token_strategy: McpTokenStrategy;
   timeout_s: number;
+  credential_headers: string[];
   reason: string;
 }
 
@@ -97,6 +108,7 @@ export interface McpServerUpdate {
   token_strategy?: McpTokenStrategy;
   timeout_s?: number;
   enabled?: boolean;
+  credential_headers?: string[];
   reason: string;
 }
 
@@ -152,6 +164,7 @@ export const LABEL_SOURCE_LABEL: Record<McpLabelSource, string> = {
 export const TOKEN_STRATEGY_LABEL: Record<McpTokenStrategy, string> = {
   user: "Dùng quyền của chính người dùng",
   client_credentials: "Tài khoản dịch vụ của nền tảng",
+  skill_owner_secret: "Mã truy cập cá nhân của chủ sở hữu nhân viên số",
 };
 
 export const SOURCE_LABEL: Record<McpServer["source"], string> = {

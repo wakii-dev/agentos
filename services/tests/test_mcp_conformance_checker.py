@@ -45,21 +45,9 @@ def _contract_keys() -> tuple[str, ...]:
 
 
 def _wire_tools(server_key: str) -> list[dict]:
-    """The mock's tools in MCP wire form, as tools/list serves them (``outputSchema`` and
-    ``annotations`` only when the fixture's ``wire`` publishes them)."""
-    effects = {t["name"]: t["effects"] for t in mcp_mock.load_fixture(server_key)["tools"]}
-    wire = mcp_mock.wire_config(server_key)
-    out = []
-    for d in mcp_mock.tool_descriptors(server_key):
-        read = effects[d["name"]] == "read"
-        tool = {"name": d["name"], "description": d["description"],
-                "inputSchema": d["input_schema"]}
-        if wire["output_schema"]:
-            tool["outputSchema"] = d["output_schema"]
-        if wire["annotations"]:
-            tool["annotations"] = {"readOnlyHint": read, "destructiveHint": not read}
-        out.append(tool)
-    return out
+    """The mock's tools in MCP wire form, exactly as tools/list serves them (the mock's
+    own projection, ``mcp_mock.wire_tools`` — no second copy of the annotation rule)."""
+    return mcp_mock.wire_tools(server_key)
 
 
 def _levels(report) -> dict[str, str]:
@@ -82,7 +70,8 @@ def test_label_and_key_match_the_catalog_sync(server_key):
         row, why = sync.parse_gateway_tool(
             {**tool, "name": mcp_wire.gateway_tool_name(server_key, tool["name"])})
         assert why is None
-        assert checker.label_of(tool["annotations"]) == (row["effects"], row["delegation_level"])
+        assert checker.label_of(tool["annotations"], tool.get("_meta")) == (
+            row["effects"], row["delegation_level"])
         desc = checker.project_descriptor(server_key, tool)
         assert desc["name"] == sync.catalog_name(server_key, tool["name"])
 
@@ -93,17 +82,14 @@ def test_no_annotation_is_write_like_the_catalog_sync():
 
 
 @pytest.mark.parametrize("server_key", _contract_keys())
-def test_mock_tools_have_no_fail(server_key):
-    """The legacy mock passes the default level. Its one known strict gap — a write
-    tool states no ``idempotentHint`` (SSC ``ticket_create``, Inside
-    ``onboarding_update``; the mock derives annotations from ``effects`` only) — is a
-    WARN (reported as debt in S2-C and T-8)."""
-    report = checker.Report(url="-", strict=False)
+def test_mock_tools_pass_strict(server_key):
+    """Every mock server passes ``--strict`` (spec mcp-enabler T-2). The old strict gap —
+    write tools without ``idempotentHint`` — is closed: the mock now states every hint by
+    the agentos-mcps SDK rule (``tools/mcp_mock/contract.tool_annotations``)."""
+    report = checker.Report(url="-", strict=True)
     for tool in _wire_tools(server_key):
         checker.check_tool(report, server_key, tool, DESCRIPTOR_SCHEMA)
     assert [c for c in report.checks if c.level == checker.FAIL] == []
-    assert {(c.tool, c.id) for c in report.checks if c.level == checker.WARN} <= {
-        ("ticket_create", "tool.annotations"), ("onboarding_update", "tool.annotations")}
 
 
 def _one(tool: dict, *, strict: bool = False, server_key: str = "inside") -> dict[str, str]:

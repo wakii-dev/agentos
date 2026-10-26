@@ -333,9 +333,12 @@ def _insert_worker(store: Any, c: Any, tenant_id: str, name: str, job_role_id: s
             raise RosterValidationError(
                 f"unknown org_unit_id {org_unit_id!r} for tenant {tenant_id!r}")
     level = _delegation_for(store, c, job_role_id)
+    # Persona names are unique PER TENANT (uq_workers_tenant_display_name_ci,
+    # OQ-1b): another tenant's "An Phép" is a different roster's worker.
     dup = store._fetchone(  # noqa: SLF001
-        c, "SELECT worker_id FROM workers WHERE LOWER(display_name) = LOWER(%s)",
-        (name,))
+        c, "SELECT worker_id FROM workers WHERE tenant_id = %s "
+           "AND LOWER(display_name) = LOWER(%s)",
+        (tenant_id, name))
     if dup:
         raise RosterConflictError(f"display_name {name!r} is already taken")
     store._exec(  # noqa: SLF001
@@ -439,10 +442,12 @@ def patch_worker(store: Any, worker_id: str, patch: dict[str, Any]) -> None:
         if not sets:
             return
         if "display_name" in patch:
+            # Same scope as the index: the patched worker's own tenant (OQ-1b).
             dup = store._fetchone(  # noqa: SLF001
-                c, "SELECT worker_id FROM workers "
-                   "WHERE LOWER(display_name) = LOWER(%s) AND worker_id <> %s",
-                (patch["display_name"].strip(), worker_id))
+                c, "SELECT o.worker_id FROM workers o JOIN workers w "
+                   "ON w.worker_id = %s AND o.tenant_id = w.tenant_id "
+                   "WHERE LOWER(o.display_name) = LOWER(%s) AND o.worker_id <> w.worker_id",
+                (worker_id, patch["display_name"].strip()))
             if dup:
                 raise RosterConflictError(
                     f"display_name {patch['display_name']!r} is already taken")

@@ -527,34 +527,32 @@ class SkillLifecycleAck(BaseModel):
     version: str | None = None
 
 
-class Run(BaseModel):
+class RunOutcome(Enum):
     """
-    One shift — a single execution of one pinned workflow version.
+    The business outcome of a `succeeded` shift (AD-S5-4); null for any other
+    status. A shift a person rejected at an approval ends `succeeded` with
+    `outcome: rejected` — it stopped where it had to, it did not fail.
+
+    """
+
+    completed = 'completed'
+    rejected = 'rejected'
+    NoneType_None = None
+
+
+class RunOutcomeDetail(BaseModel):
+    """
+    For `outcome = rejected` — which approval/step, who decided, why.
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    run_id: RunId
-    workflow_id: str
-    workflow_version_id: str
-    """
-    The exact version this shift ran. Never null.
-    """
-    worker_id: WorkerId | None = None
-    parent_run_id: str | None = None
-    status: RunStatus
-    initiator: str | None = None
-    """
-    `user:<sub>`, `worker:<id>` or `external-agent:<card>`.
-    """
-    trace_id: str | None = None
-    """
-    W3C trace id, the same one carried through BFF, core, worker and edge.
-    """
-    error: str | None = None
-    started_at: AwareDatetime
-    finished_at: AwareDatetime | None = None
+    approval_id: str | None = None
+    step_id: str | None = None
+    decided_by: str | None = None
+    reason: str | None = None
+    decided_at: AwareDatetime | None = None
 
 
 class RunCreate(BaseModel):
@@ -598,15 +596,6 @@ class RunStep(BaseModel):
     error: str | None = None
     started_at: AwareDatetime
     finished_at: AwareDatetime | None = None
-
-
-class RunPage(PageMeta):
-    items: list[Run]
-    next_cursor: str | None
-    """
-    Cursor for the next page; null when the page is the last one.
-    """
-    has_more: bool
 
 
 class RunLifecycleAck(BaseModel):
@@ -2463,6 +2452,7 @@ class McpTool(BaseModel):
 class TokenStrategy(StrEnum):
     user = 'user'
     client_credentials = 'client_credentials'
+    skill_owner_secret = 'skill_owner_secret'
 
 
 class Transport(Enum):
@@ -2486,6 +2476,10 @@ class McpServer(BaseModel):
     timeout_s: Annotated[int, Field(ge=1, le=300)]
     token_strategy: TokenStrategy
     allow_tools: list[str] | None
+    credential_headers: list[str]
+    """
+    Header names an owner credential is sent in (`skill_owner_secret`).
+    """
     tools: list[McpTool]
     transport: Transport | None = None
     """
@@ -2503,6 +2497,10 @@ class McpServerCreateRequest(BaseModel):
     base_url: Annotated[str, Field(max_length=500, min_length=1)]
     token_strategy: TokenStrategy | None = 'user'
     timeout_s: Annotated[int | None, Field(ge=1, le=300)] = 30
+    credential_headers: Annotated[list[str] | None, Field(max_length=8)] = None
+    """
+    Required (≥1) for `skill_owner_secret`; validated by the hub's rule (`McpCredentialHeaderRules`).
+    """
     reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
@@ -2516,6 +2514,7 @@ class McpServerUpdateRequest(BaseModel):
     token_strategy: TokenStrategy | None = None
     timeout_s: Annotated[int | None, Field(ge=1, le=300)] = None
     enabled: bool | None = None
+    credential_headers: Annotated[list[str] | None, Field(max_length=8)] = None
     reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
@@ -2532,13 +2531,363 @@ class Gateway(BaseModel):
     transport: Transport1
 
 
-class McpServerList(BaseModel):
+class McpCredentialHeaderRules(BaseModel):
+    """
+    The `credential_headers` rule the hub applies (published for the admin form).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    pattern: str
+    reserved: list[str]
+    max: Annotated[int, Field(ge=1)]
+
+
+class McpCredentialStatus(StrEnum):
+    active = 'active'
+    expired = 'expired'
+    revoked = 'revoked'
+
+
+class McpUsageStatus(StrEnum):
+    ready = 'ready'
+    missing = 'missing'
+    binding_revoked = 'binding_revoked'
+    credential_revoked = 'credential_revoked'
+    expired = 'expired'
+    owner_changed = 'owner_changed'
+    server_mismatch = 'server_mismatch'
+    no_credential_headers = 'no_credential_headers'
+
+
+class McpEnvironment(StrEnum):
+    ci = 'ci'
+    uat = 'uat'
+    prod = 'prod'
+
+
+class McpEndpointStatus(StrEnum):
+    planned = 'planned'
+    ready = 'ready'
+    verified = 'verified'
+
+
+class AuthMethod(StrEnum):
+    field_ = ''
+    pat = 'pat'
+    sso_passthrough = 'sso_passthrough'
+    service_account = 'service_account'
+    client_credentials = 'client_credentials'
+    none = 'none'
+
+
+class Source3(StrEnum):
+    admin = 'admin'
+    import_ = 'import'
+
+
+class McpEndpointRow(BaseModel):
+    """
+    A system's endpoint in one FRT environment. No value here can be a secret.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    environment: McpEnvironment
+    base_url: str
+    """
+    '' when cross_env_of is set or not yet known
+    """
+    auth_method: AuthMethod
+    credential_headers: list[str]
+    gateway_target: str
+    test_account: str
+    """
+    Login NAME only
+    """
+    rate_limit: str
+    notes: str
+    cross_env_of: McpEnvironment | None
+    """
+    Environment whose URL this one borrows; null = own URL.
+    """
+    status: McpEndpointStatus
+    source: Source3
+    verified_at: AwareDatetime | None
+    verified_by: str | None
+    updated_by: str
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class McpActiveEndpoint(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    environment: McpEnvironment
+    source_environment: McpEnvironment
+    base_url: str
+    auth_method: str
+    credential_headers: list[str]
+    gateway_target: str
+    status: McpEndpointStatus
+    cross_env: bool
+
+
+class McpEndpointEnvironments(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ci: McpEndpointRow | None
+    uat: McpEndpointRow | None
+    prod: McpEndpointRow | None
+
+
+class McpEndpointServer(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    environments: McpEndpointEnvironments
+    active: McpActiveEndpoint | None
+    unresolved: str
+    """
+    '' or no_row | planned | cross_env_target_missing | cross_env_target_planned | unsafe_url
+    """
+
+
+class McpEndpointList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    environments: list[McpEnvironment]
+    auth_methods: list[str]
+    statuses: list[McpEndpointStatus]
+    active_environment: McpEnvironment | None
+    active_environment_error: str
+    servers: list[McpEndpointServer]
+
+
+class Status9(Enum):
+    planned = 'planned'
+    ready = 'ready'
+    NoneType_None = None
+
+
+class McpEndpointUpdateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    base_url: Annotated[str | None, Field(max_length=500)] = None
+    auth_method: Annotated[str | None, Field(max_length=40)] = None
+    credential_headers: Annotated[list[str] | None, Field(max_length=8)] = None
+    gateway_target: Annotated[str | None, Field(max_length=63)] = None
+    test_account: Annotated[str | None, Field(max_length=120)] = None
+    rate_limit: Annotated[str | None, Field(max_length=120)] = None
+    notes: Annotated[str | None, Field(max_length=1000)] = None
+    cross_env_of: Annotated[str | None, Field(max_length=10)] = None
+    """
+    '' clears the borrow
+    """
+    status: Status9 | None = None
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
+
+
+class McpReasonRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
+
+
+class McpCredential(BaseModel):
+    """
+    Owner credential METADATA — no value, no vault reference.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: str
+    tenant_id: str
+    owner_sub: str
+    server_key: str
+    label: str
+    status: McpCredentialStatus
+    expires_at: AwareDatetime
+    consent_at: AwareDatetime
+    consent_text_version: str
+    rotation_reminded_at: AwareDatetime | None
+    created_by: str
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    revoked_at: AwareDatetime | None
+    revoked_by: str | None
+
+
+class McpOwnerSecretServer(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    display_name: str
+    enabled: bool
+
+
+class Consent(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    version: str
+    text: str
+
+
+class McpMyCredentials(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
     tenant_id: str
-    gateway: Gateway
-    servers: list[McpServer]
+    """
+    The tenant listed (the `tenant` asked for
+    """
+    tenants: list[str]
+    """
+    Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1).
+    """
+    items: list[McpCredential]
+    servers: list[McpOwnerSecretServer]
+    max_days: Annotated[int, Field(ge=1)]
+    consent: Consent
+
+
+class McpCredentialRegisterRequest(BaseModel):
+    server_key: Annotated[str, Field(min_length=1)]
+    secret: Annotated[str, Field(max_length=4096, min_length=1)]
+    label: Annotated[str | None, Field(max_length=120)] = None
+    expires_at: AwareDatetime
+    consent_text_version: str
+    tenant: Annotated[str | None, Field(max_length=63)] = None
+    """
+    Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant.
+    """
+
+
+class McpCredentialRotateRequest(BaseModel):
+    secret: Annotated[str, Field(max_length=4096, min_length=1)]
+    expires_at: AwareDatetime
+
+
+class Status10(StrEnum):
+    revoked = 'revoked'
+
+
+class McpCredentialRevokeResult(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    status: Status10
+    credential_id: str
+    bindings_revoked: Annotated[int, Field(ge=0)]
+
+
+class McpSkillUsage(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    usage_id: str
+    server_key: str
+    server_name: str
+    skill_id: str | None
+    status: McpUsageStatus
+    message: str | None
+    """
+    Names the skill and the system when not ready.
+    """
+    credential_id: str | None
+    bound_at: AwareDatetime | None
+
+
+class McpWorkflowReadiness(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    workflow_name: str
+    worker_id: str | None
+    owner_sub: str | None
+    ready: bool
+    usages: list[McpSkillUsage]
+    tenant_id: str | None = None
+    """
+    Only on GET — the tenant of the workflow (X1).
+    """
+    candidates: list[McpCredential] | None = None
+    """
+    Only on GET — the owner's active credentials for the servers used.
+    """
+
+
+class Instance(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    worker_id: str
+    tenant_id: str
+
+
+class McpWorkerReadiness(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    worker_id: str
+    worker_name: str | None
+    tenant_id: str
+    instances: list[Instance]
+    """
+    Instances of the same HO-shared worker family the caller owns (all for an admin); `[]` for an ordinary worker (X1).
+    """
+    ready: bool
+    workflows: list[McpWorkflowReadiness]
+    servers: list[McpOwnerSecretServer]
+    bound: Annotated[int | None, Field(ge=0)] = None
+    """
+    Only on the bulk bind response.
+    """
+
+
+class McpCredentialBindRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: Annotated[str, Field(max_length=63, min_length=1)]
+    credential_id: Annotated[str, Field(max_length=64, min_length=1)]
+
+
+class McpCredentialBulkBindRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    credential_id: Annotated[str, Field(max_length=64, min_length=1)]
+
+
+class McpAdminCredentialList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    items: list[McpCredential]
+
+
+class McpAdminRevokeRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
 class McpRefreshRequest(BaseModel):
@@ -2693,7 +3042,7 @@ class SsoProvider(BaseModel):
     """
 
 
-class Source3(StrEnum):
+class Source4(StrEnum):
     """
     `env` = nothing saved yet (seed); `db` = admin-saved list.
     """
@@ -2707,7 +3056,7 @@ class SsoProviderList(BaseModel):
         extra='forbid',
     )
     providers: list[SsoProvider]
-    source: Source3
+    source: Source4
     """
     `env` = nothing saved yet (seed); `db` = admin-saved list.
     """
@@ -2970,7 +3319,7 @@ class RecordingStepListPut(BaseModel):
     """
 
 
-class Status9(StrEnum):
+class Status11(StrEnum):
     draft = 'draft'
 
 
@@ -2985,7 +3334,7 @@ class RecordingStepListSaved(BaseModel):
     recording_id: str
     parent_recording_id: str
     version: Annotated[int, Field(ge=1)]
-    status: Status9
+    status: Status11
     submit_seq: int | None
     effect: Effect1 | None
     teach_steps_rebound: Annotated[int, Field(ge=0)]
@@ -3358,7 +3707,7 @@ class DeviceTestReplayVerdict(StrEnum):
     error = 'error'
 
 
-class Status10(StrEnum):
+class Status12(StrEnum):
     ok = 'ok'
     failed = 'failed'
     skipped = 'skipped'
@@ -3370,7 +3719,7 @@ class DeviceTestReplayStep(BaseModel):
     )
     seq: Annotated[int, Field(ge=0)]
     action: str
-    status: Status10
+    status: Status12
     error: str | None = None
     screenshot_object_key: str | None = None
     """
@@ -3621,7 +3970,7 @@ class LoginPolicy1(StrEnum):
     shared = 'shared'
 
 
-class Status11(StrEnum):
+class Status13(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -3674,7 +4023,7 @@ class Role1(StrEnum):
     extra = 'extra'
 
 
-class Status12(StrEnum):
+class Status14(StrEnum):
     active = 'active'
     removed = 'removed'
 
@@ -3689,7 +4038,7 @@ class NotifyRecipient(BaseModel):
     Lower-cased address.
     """
     role: Role1
-    status: Status12
+    status: Status14
     added_by: str | None = None
     added_at: AwareDatetime | None = None
 
@@ -3721,7 +4070,7 @@ class NotifyRecipientsPut(BaseModel):
     """
 
 
-class Source4(StrEnum):
+class Source5(StrEnum):
     tenant = 'tenant'
     tenant_users = 'tenant_users'
     unknown = 'unknown'
@@ -3736,7 +4085,7 @@ class NotifyRecipientDomains(BaseModel):
     """
     The tenant's stored list (empty = no override).
     """
-    source: Source4
+    source: Source5
     effective_domains: list[str]
     """
     Domains the policy allows now (a sub-domain of one is allowed too).
@@ -3858,7 +4207,7 @@ class RunSummaryNumbers(BaseModel):
     rules: list[Rule] | None = None
 
 
-class Status13(StrEnum):
+class Status15(StrEnum):
     pending = 'pending'
     running = 'running'
     ok = 'ok'
@@ -3886,7 +4235,7 @@ class RunMapItemEvent(BaseModel):
     index: Annotated[int, Field(ge=0)]
     total: Annotated[int, Field(ge=1)]
     row_label: str | None = None
-    status: Status13
+    status: Status15
 
 
 class RunAwaitingLoginEvent(BaseModel):
@@ -4178,7 +4527,7 @@ class KbChatConfirmResult(BaseModel):
     data: Data2
 
 
-class Status14(StrEnum):
+class Status16(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -4191,7 +4540,7 @@ class KbConversationBrief(BaseModel):
     id: str
     title: str
     scope_id: int | None
-    status: Status14
+    status: Status16
     created_at: AwareDatetime
     updated_at: AwareDatetime
     scope_label: str | None
@@ -4293,13 +4642,13 @@ class CoworkConversationRenamed(BaseModel):
     conversation: Conversation
 
 
-class Status16(StrEnum):
+class Status18(StrEnum):
     hidden = 'hidden'
 
 
 class CoworkConversationHidden(BaseModel):
     conversation_id: str
-    status: Status16
+    status: Status18
     changed: bool
 
 
@@ -4308,7 +4657,7 @@ class Kind8(StrEnum):
     teach = 'teach'
 
 
-class Status17(StrEnum):
+class Status19(StrEnum):
     running = 'running'
     needs_me = 'needs_me'
     done = 'done'
@@ -4322,7 +4671,7 @@ class CoworkMyWorkItem(BaseModel):
     """
     Human name, never an id.
     """
-    status: Status17
+    status: Status19
     started_at: AwareDatetime
     finished_at: AwareDatetime | None
     conversation_id: str | None
@@ -4765,7 +5114,7 @@ class ValueType(StrEnum):
     text = 'text'
 
 
-class Status18(StrEnum):
+class Status20(StrEnum):
     candidate = 'candidate'
     published = 'published'
     rejected = 'rejected'
@@ -4785,7 +5134,7 @@ class KbFact(BaseModel):
     value_type: ValueType
     section_id: int | None
     evidence_span: str
-    status: Status18
+    status: Status20
     published_by: str | None
     published_at: AwareDatetime | None
     reject_reason: str | None
@@ -4864,7 +5213,7 @@ class Kind9(StrEnum):
     doc_date = 'doc_date'
 
 
-class Status19(StrEnum):
+class Status21(StrEnum):
     open = 'open'
     resolved = 'resolved'
 
@@ -4879,7 +5228,7 @@ class KbConflict(BaseModel):
     subject_a: str
     subject_b: str
     detail: str
-    status: Status19
+    status: Status21
     scope_id: int | None
     scope_label: str | None
     resolved_by: str | None
@@ -5508,7 +5857,7 @@ class KbUploadAccepted(BaseModel):
     """
 
 
-class Status20(StrEnum):
+class Status22(StrEnum):
     processing = 'processing'
     ready = 'ready'
     failed = 'failed'
@@ -5522,7 +5871,7 @@ class KbJob(BaseModel):
 
     job_id: str
     document_id: int | None
-    status: Status20
+    status: Status22
     error_code: str | None
     filename: str
     title: str
@@ -5538,7 +5887,7 @@ class KbJob(BaseModel):
     """
 
 
-class Status21(StrEnum):
+class Status23(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -5562,7 +5911,7 @@ class KbScope(BaseModel):
     label: str
     aliases: list[str]
     source_department_codes: list[str]
-    status: Status21
+    status: Status23
 
 
 class KbScopeListItem(KbScope):
@@ -5801,7 +6150,7 @@ class Mode4(StrEnum):
     link_only = 'link_only'
 
 
-class Status22(StrEnum):
+class Status24(StrEnum):
     processing = 'processing'
     link_only = 'link_only'
 
@@ -5826,7 +6175,7 @@ class KbDocLinkResult(BaseModel):
     """
     Ingest job / Temporal workflow id (`kb-ingest-…`); null on link_only.
     """
-    status: Status22
+    status: Status24
     external_url: str
     reason: Reason2 | None
     reason_text: str | None
@@ -5836,7 +6185,7 @@ class KbDocLinkResult(BaseModel):
     document: KbDocLinkDocument | None
 
 
-class Status23(StrEnum):
+class Status25(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -5853,7 +6202,7 @@ class KbCategory(BaseModel):
     """
     label: str
     ord: int
-    status: Status23
+    status: Status25
     owner_contact: str | None
     owner_department_slug: str | None
     created_at: AwareDatetime
@@ -5942,7 +6291,7 @@ class KbWorklistCounts(BaseModel):
     """
 
 
-class Status24(StrEnum):
+class Status26(StrEnum):
     quarantined = 'quarantined'
 
 
@@ -5965,7 +6314,7 @@ class KbTableQuarantined(BaseModel):
     measure: str | None
     unit: str | None
     row_count: int
-    status: Status24
+    status: Status26
     quarantine_reason: QuarantineReason
     source_hash: str
     created_at: AwareDatetime
@@ -6061,7 +6410,7 @@ class KbShorthandList(BaseModel):
     kinds: list[KbShorthandKind]
 
 
-class Status25(StrEnum):
+class Status27(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6089,7 +6438,7 @@ class KbShorthandCreate(BaseModel):
     """
     Required (non-empty) when `status` is `active`.
     """
-    status: Status25 | None = 'active'
+    status: Status27 | None = 'active'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6100,7 +6449,7 @@ class KbShorthandCreate(BaseModel):
     note: Annotated[str | None, Field(max_length=300)] = ''
 
 
-class Status26(Enum):
+class Status28(Enum):
     active = 'active'
     proposed = 'proposed'
     rejected = 'rejected'
@@ -6118,7 +6467,7 @@ class KbShorthandPatch(BaseModel):
     At least one field must be non-null (422 otherwise).
     """
 
-    status: Status26 | None = None
+    status: Status28 | None = None
     expansion: Annotated[str | None, Field(max_length=200)] = None
     """
     Stored trimmed.
@@ -6413,7 +6762,7 @@ class KbSource(BaseModel):
     updated_at: AwareDatetime
 
 
-class Status27(StrEnum):
+class Status29(StrEnum):
     running = 'running'
     ok = 'ok'
     partial = 'partial'
@@ -6453,7 +6802,7 @@ class KbSourceSyncRun(BaseModel):
     """
     True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
-    status: Status27
+    status: Status29
     trigger: Trigger
     workflow_id: str
     since_cursor: str | None
@@ -6525,7 +6874,7 @@ class KbSourceCreate(BaseModel):
     """
 
 
-class Status28(Enum):
+class Status30(Enum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6550,7 +6899,7 @@ class KbSourcePatch(BaseModel):
     """
     Empty string clears it.
     """
-    status: Status28 | None = None
+    status: Status30 | None = None
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6594,7 +6943,7 @@ class KbSourceRunList(BaseModel):
     source_id: int
 
 
-class Status29(StrEnum):
+class Status31(StrEnum):
     running = 'running'
 
 
@@ -6604,7 +6953,7 @@ class KbSourceSyncStarted(BaseModel):
     """
     `kb-sync-<source_id>-<run_id>`
     """
-    status: Status29
+    status: Status31
     source_id: int
 
 
@@ -6623,7 +6972,7 @@ class Kind14(StrEnum):
     str = 'str'
 
 
-class Source5(StrEnum):
+class Source6(StrEnum):
     db = 'db'
     env = 'env'
     default = 'default'
@@ -6651,7 +7000,7 @@ class KbSetting(BaseModel):
     """
     kind: Kind14
     value: KbSettingValue
-    source: Source5
+    source: Source6
     seed_value: KbSettingValue
     seed_source: SeedSource
     read_only: bool
@@ -6701,6 +7050,60 @@ class TeachLessonSettingWrite(BaseModel):
     """
 
 
+class IntentSettings(BaseModel):
+    """
+    A tenant's intent-routing settings; each row has the typed-setting shape of `KbSetting`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    settings: list[KbSetting]
+
+
+class IntentSettingWrite(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    key: str
+    """
+    Registry key, e.g. `intent.card_language_mode`.
+    """
+    value: str | float | None
+    """
+    `null` removes the override.
+    """
+
+
+class WorkflowOcrSettings(BaseModel):
+    """
+    A tenant's workflow-OCR settings; each row has the typed-setting shape of `KbSetting`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    settings: list[KbSetting]
+
+
+class WorkflowOcrSettingWrite(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    key: str
+    """
+    Registry key, e.g. `workflow.ocr.retention_days`.
+    """
+    value: int | None
+    """
+    `null` removes the override.
+    """
+
+
 class KbSettingList(BaseModel):
     settings: list[KbSetting]
 
@@ -6732,6 +7135,47 @@ class KbErrorEnvelope(RootModel[Error | KbError]):
     """
     Either the platform `Error` (FastAPI 422 field list, legacy string refusals) or a KB code object.
     """
+
+
+class Run(BaseModel):
+    """
+    One shift — a single execution of one pinned workflow version.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: RunId
+    workflow_id: str
+    workflow_version_id: str
+    """
+    The exact version this shift ran. Never null.
+    """
+    worker_id: WorkerId | None = None
+    parent_run_id: str | None = None
+    status: RunStatus
+    initiator: str | None = None
+    """
+    `user:<sub>`, `worker:<id>` or `external-agent:<card>`.
+    """
+    trace_id: str | None = None
+    """
+    W3C trace id, the same one carried through BFF, core, worker and edge.
+    """
+    error: str | None = None
+    started_at: AwareDatetime
+    finished_at: AwareDatetime | None = None
+    outcome: RunOutcome | None = None
+    outcome_detail: RunOutcomeDetail | None = None
+
+
+class RunPage(PageMeta):
+    items: list[Run]
+    next_cursor: str | None
+    """
+    Cursor for the next page; null when the page is the last one.
+    """
+    has_more: bool
 
 
 class DeviceRecordingCreate(BaseModel):
@@ -6797,6 +7241,16 @@ class ChatTurnRequest(BaseModel):
         ChatTextMessage | ChatChipMessage | ChatFormMessage | ChatConfirmMessage | ChatAttachmentMessage,
         Field(discriminator='kind'),
     ]
+
+
+class McpServerList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    credential_header_rules: McpCredentialHeaderRules
+    gateway: Gateway
+    servers: list[McpServer]
 
 
 class RecordingParam(BaseModel):
@@ -6937,7 +7391,7 @@ class WorkflowParamSet(BaseModel):
     step_id: str
     rows: list[WorkflowParamSetRow]
     login_policy: LoginPolicy1
-    status: Status11
+    status: Status13
     updated_by: str | None = None
     updated_at: AwareDatetime | None = None
     iterate_params: list[RecordingParam] | None = None
@@ -6979,7 +7433,7 @@ class KbConversationDetail(BaseModel):
 
     id: str
     title: str
-    status: Status14
+    status: Status16
     scope: KbChatScopeOption | None
     """
     The conversation's kept scope; null when none (or the scope row is gone).

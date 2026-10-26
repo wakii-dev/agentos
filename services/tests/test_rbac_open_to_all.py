@@ -59,6 +59,8 @@ _OPEN_TO_ALL = {
     # sibling devices.manage (someone else's machine) is deliberately NOT here:
     # that one is admin-floor.
     "devices.link",
+    # mcp-enabler T-7: registering / binding YOUR OWN MCP credential (owner-scoped rows).
+    "mcp.credential.manage",
 }
 
 

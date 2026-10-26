@@ -61,8 +61,10 @@ TABLE_MANAGER_OVERRIDE = "user_manager_override"
 #: ``user`` = the requesting person's own token is passed through (so the upstream
 #: system applies ITS authorisation to the real human — fact-fix #27 / R-8b, still
 #: ``unverified`` pending the company SSO metadata, OQ-8); ``client_credentials``
-#: = a service identity minted for the platform.
-TOKEN_STRATEGIES: tuple[str, ...] = ("user", "client_credentials")
+#: = a service identity minted for the platform; ``skill_owner_secret`` = the workflow
+#: owner's own credential (a PAT) bound to ONE skill usage (spec mcp-enabler R-6/R-7,
+#: ``tools/mcp_credentials*``), sent in the headers named by ``credential_headers``.
+TOKEN_STRATEGIES: tuple[str, ...] = ("user", "client_credentials", "skill_owner_secret")
 
 #: CASAN delegation levels, as TEXT — the same representation ``tool_catalog``
 #: already stores (``_VALID_DELEGATION`` in ``tool_catalog_store``), so one
@@ -275,6 +277,19 @@ def statements() -> tuple[str, ...]:
             ADD COLUMN IF NOT EXISTS override_by TEXT,
             ADD COLUMN IF NOT EXISTS override_at TIMESTAMPTZ,
             ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ
+        """,
+        # ── mcp-enabler T-4: owner credential per skill usage ────────────────
+        # Widen the token_strategy CHECK on an EXISTING table (the inline CHECK above
+        # only shapes a fresh one). DROP IF EXISTS + ADD over the full vocabulary is a
+        # no-op in effect on every later pass.
+        f"ALTER TABLE {TABLE_SERVERS} DROP CONSTRAINT IF EXISTS "
+        f"chk_{TABLE_SERVERS}_token_strategy",
+        f"ALTER TABLE {TABLE_SERVERS} ADD {_chk(TABLE_SERVERS, 'token_strategy', TOKEN_STRATEGIES)}",
+        # ``{"<Header-Name>": "secret"}`` — the ONLY headers the hub may fill from a
+        # bound credential (allow-list; the server port names them in catalog.json).
+        f"""
+        ALTER TABLE {TABLE_SERVERS}
+            ADD COLUMN IF NOT EXISTS credential_headers JSONB NOT NULL DEFAULT '{{}}'::jsonb
         """,
         # ── per-server transport (spec mcp-aegis-inside R-1) ─────────────────
         # NULL keeps every existing row on the global switch. Same idempotency as

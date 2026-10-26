@@ -1,0 +1,1241 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/ams-w4-channel-integration-check.json (factory Stage 3 T-31): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w4-channel-integration-check.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "DEPLOYED: INC-18.1 and INC-09.1 (RSA ↔ POS, Boltech return — real MCP systems) published; INC-02.1/02.2/02.3 (Web/App FPTShop — planned internal MCP of the FPTShop team), INC-04.1/04.2 (Facebook — official API behind the EXTERNAL MCP gateway, spec mcp-external-gateway) and INC-06.1 (NVC portal — no API: a machine step replays a recording; none bound yet) install as 'tested' (pack_lint planned_tool / recording keep them out of 'published').",
+      "Every 'khớp' branch hands back to WF-W1-04 (reply to the requester, generator reply_handback); the other branch to WF-W1-02 with the decision id when AMS gave no PL.",
+      "Approver role platform.admin = stand-in for AMS (the realm has no ams.* role — OQ-W1-2, as W1)."
+    ],
+    "requested_by": "KhoiPD@fpt.com",
+    "worker": {
+      "owner_sub": "khoipd"
+    }
+  },
+  "workflows": {
+    "wf_ams_inc_02_1": {
+      "status": "tested",
+      "data_classes": [
+        "ticket",
+        "sales_data"
+      ],
+      "data_purpose": "Tái hiện lỗi giỏ hàng/thanh toán trên Web/App FPTShop như khách (chạy thử, không tạo đơn) và đối chiếu khuyến mãi hiển thị với cơ cấu trên Promotion để kết luận ticket (đúng cấu hình → AMS phản hồi Requester; lỗi tái hiện / KM không hiển thị → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': MCP Web/App FPTShop do đội FPTShop cung cấp chưa có (planned).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_1.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "không add được khuyến mãi khi thanh toán trên app FPTShop",
+          "màn hình thanh toán FPTShop hiện sai số tiền",
+          "giỏ hàng web FPTShop báo lỗi khi bấm thanh toán",
+          "khách mua online FPTShop không áp được KM như quảng cáo",
+          "lỗi thanh toán trên website FPTShop với sản phẩm này",
+          "tái hiện lỗi mua ngay trên app FPTShop giúp em",
+          "khuyến mãi không load ở trang thanh toán FPTShop",
+          "số tiền phải trả trên app FPTShop khác giá niêm yết"
+        ],
+        "negative_examples": [
+          "trang chi tiết sản phẩm FPTShop thiếu thông tin cấu hình",
+          "ảnh sản phẩm trên web bị lệch layout",
+          "đơn hàng lệch trạng thái giữa RSA và POS",
+          "comment Facebook không về Omni"
+        ]
+      },
+      "steps": {
+        "s01_get_product_page": {
+          "params": {
+            "product_ref": "${product_ref}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "platform.admin"
+        },
+        "s03_reproduce_purchase_flow": {
+          "params": {
+            "product_ref": "${product_ref}",
+            "steps": "${repro_steps}"
+          }
+        },
+        "s04_get_product_page": {
+          "params": {
+            "product_ref": "${product_ref}"
+          }
+        },
+        "s05_get_product_page": {
+          "params": {
+            "product_ref": "${product_ref}"
+          }
+        },
+        "s06_get_promotion": {
+          "params": {
+            "promotion_code": "${promotion_code}"
+          }
+        },
+        "s07_get_product_page": {
+          "params": {
+            "product_ref": "${product_ref}"
+          }
+        },
+        "s08a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "error_message": "${s03_reproduce_purchase_flow.error_message || ''}",
+                "promotion_shown": "${s05_get_product_page.promotions_displayed.0.promotion_code || 'none'}",
+                "promotion_code": "${promotion_code}",
+                "promotion_valid_to": "${s06_get_promotion.valid_to}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "checkout_error",
+                "conditions": [
+                  {
+                    "column": "error_message",
+                    "op": "!=",
+                    "value": ""
+                  }
+                ],
+                "reason": "Bước 4.3/4.4: luồng mua tái hiện được lỗi → Bước 5: gán PL (PL chưa nêu — AMS chọn ở WF-W1-02)",
+                "severity": "info"
+              },
+              {
+                "id": "promotion_not_shown",
+                "conditions": [
+                  {
+                    "column": "error_message",
+                    "op": "==",
+                    "value": ""
+                  },
+                  {
+                    "column": "promotion_shown",
+                    "op": "==",
+                    "value": "none"
+                  }
+                ],
+                "reason": "Bước 4.1: KM không load trên giao diện như Requester báo → Bước 5: gán PL (KM sai cấu hình — AMS chọn PL)",
+                "severity": "info"
+              },
+              {
+                "id": "config_ok",
+                "conditions": [
+                  {
+                    "column": "error_message",
+                    "op": "==",
+                    "value": ""
+                  },
+                  {
+                    "column": "promotion_shown",
+                    "op": "!=",
+                    "value": "none"
+                  }
+                ],
+                "reason": "Bước 4.2: KM hiển thị và luồng mua chạy đúng cấu hình → Bước 8: phản hồi Requester (KM đúng cấu hình)",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s08b_handoff": {
+          "guard": "s08a_detect.decisions.0.check_id != 'config_ok'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "project_key": "${project_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl || s08a_detect.decisions.0.check_id}"
+            }
+          }
+        },
+        "s08c_handoff": {
+          "guard": "s08a_detect.decisions.0.check_id == 'config_ok'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_inc_02_2": {
+      "status": "tested",
+      "data_classes": [
+        "ticket",
+        "sales_data"
+      ],
+      "data_purpose": "Đọc trang chi tiết sản phẩm trên Web/App FPTShop như khách và cấu hình sản phẩm trên CMS để kết luận ticket thiếu thông tin sản phẩm (CMS khớp UI → AMS phản hồi Requester; khác → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': MCP Web/App FPTShop chưa có (planned).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_2.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "trang chi tiết sản phẩm FPTShop thiếu thông tin",
+          "sản phẩm trên web FPTShop không hiện đủ thông số",
+          "thông tin chi tiết sản phẩm trên app FPTShop bị thiếu",
+          "kiểm tra cấu hình chi tiết sản phẩm trên CMS giúp em",
+          "web FPTShop thiếu mô tả cấu hình của máy này",
+          "trang sản phẩm FPTShop không hiển thị thông số kỹ thuật",
+          "khách báo sản phẩm trên app thiếu thông tin bảo hành",
+          "chi tiết sản phẩm trên FPTShop khác với CMS"
+        ],
+        "negative_examples": [
+          "ảnh sản phẩm trên web FPTShop bị lệch layout",
+          "không add được khuyến mãi khi thanh toán",
+          "comment Facebook không về Omni",
+          "đơn hàng lệch trạng thái giao hàng với NVC"
+        ]
+      },
+      "steps": {
+        "s01_get_product_page": {
+          "params": {
+            "product_ref": "${product_ref}"
+          }
+        },
+        "s02a_get_product_config": {
+          "params": {
+            "sku": "${s01_get_product_page.product.sku}"
+          }
+        },
+        "s02b_compare": {
+          "inputs": {
+            "left": [
+              {
+                "sku": "${s01_get_product_page.product.sku}"
+              }
+            ],
+            "right": [
+              {
+                "sku": "${s01_get_product_page.product.sku}",
+                "cms_images": "${s02a_get_product_config.images.0 || ''}"
+              }
+            ]
+          },
+          "params": {
+            "keys": [
+              "sku"
+            ],
+            "compare_fields": [],
+            "tolerance": 0
+          }
+        },
+        "s03a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "match": "${s02b_compare.reconciled.0._match}",
+                "cms_images": "${s02a_get_product_config.images.0 || ''}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "cms_matches_ui",
+                "conditions": [
+                  {
+                    "column": "match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "cms_images",
+                    "op": "!=",
+                    "value": ""
+                  }
+                ],
+                "reason": "Bước 4.2: CMS có cấu hình chi tiết sản phẩm khớp sản phẩm trên giao diện → Bước 8: phản hồi Requester (CMS khớp UI)",
+                "severity": "info"
+              },
+              {
+                "id": "cms_differs",
+                "conditions": [
+                  {
+                    "column": "match",
+                    "op": "!=",
+                    "value": "match"
+                  }
+                ],
+                "reason": "Bước 4.2: sản phẩm trên giao diện không có cấu hình tương ứng trên CMS → Bước 5: gán PL (khác) — AMS chọn PL",
+                "severity": "info"
+              },
+              {
+                "id": "cms_missing_config",
+                "conditions": [
+                  {
+                    "column": "match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "cms_images",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "reason": "Bước 4.2: CMS chưa có cấu hình chi tiết sản phẩm → Bước 5: gán PL (khác) — AMS chọn PL",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s03b_handoff": {
+          "guard": "s03a_detect.decisions.0.check_id != 'cms_matches_ui'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "project_key": "${project_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl || s03a_detect.decisions.0.check_id}"
+            }
+          }
+        },
+        "s03c_handoff": {
+          "guard": "s03a_detect.decisions.0.check_id == 'cms_matches_ui'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_inc_02_3": {
+      "status": "tested",
+      "data_classes": [
+        "ticket",
+        "sales_data"
+      ],
+      "data_purpose": "Đọc giao diện sản phẩm trên Web/App FPTShop như khách và config hình ảnh trên CMS để kết luận ticket lỗi UI (CMS khớp UI → AMS phản hồi Requester; khác → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': MCP Web/App FPTShop chưa có (planned).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_3.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "ảnh sản phẩm trên web FPTShop bị lệch layout",
+          "lỗi giao diện padding trên trang sản phẩm FPTShop",
+          "tiêu đề sản phẩm trên app FPTShop hiển thị sai",
+          "kiểm tra config hình ảnh sản phẩm trên CMS giúp em",
+          "hình sản phẩm trên FPTShop bị vỡ khung",
+          "layout trang sản phẩm app FPTShop bị lỗi",
+          "ảnh đại diện sản phẩm trên web không đúng",
+          "lỗi UI thuần ở trang sản phẩm FPTShop"
+        ],
+        "negative_examples": [
+          "trang chi tiết sản phẩm thiếu thông số kỹ thuật",
+          "màn hình thanh toán hiện sai số tiền",
+          "comment Facebook kéo về Omni rất trễ",
+          "đơn boltech trả hàng báo lỗi"
+        ]
+      },
+      "steps": {
+        "s01_get_product_page": {
+          "params": {
+            "product_ref": "${product_ref}"
+          }
+        },
+        "s02a_get_product_config": {
+          "params": {
+            "sku": "${s01_get_product_page.product.sku}"
+          }
+        },
+        "s02b_compare": {
+          "inputs": {
+            "left": [
+              {
+                "sku": "${s01_get_product_page.product.sku}"
+              }
+            ],
+            "right": [
+              {
+                "sku": "${s01_get_product_page.product.sku}",
+                "cms_images": "${s02a_get_product_config.images.0 || ''}"
+              }
+            ]
+          },
+          "params": {
+            "keys": [
+              "sku"
+            ],
+            "compare_fields": [],
+            "tolerance": 0
+          }
+        },
+        "s03a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "match": "${s02b_compare.reconciled.0._match}",
+                "cms_images": "${s02a_get_product_config.images.0 || ''}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "cms_matches_ui",
+                "conditions": [
+                  {
+                    "column": "match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "cms_images",
+                    "op": "!=",
+                    "value": ""
+                  }
+                ],
+                "reason": "Bước 4.2: CMS có cấu hình hình ảnh sản phẩm khớp sản phẩm trên giao diện → Bước 8: phản hồi Requester (CMS khớp UI)",
+                "severity": "info"
+              },
+              {
+                "id": "cms_differs",
+                "conditions": [
+                  {
+                    "column": "match",
+                    "op": "!=",
+                    "value": "match"
+                  }
+                ],
+                "reason": "Bước 4.2: sản phẩm trên giao diện không có cấu hình tương ứng trên CMS → Bước 5: gán PL (khác) — AMS chọn PL",
+                "severity": "info"
+              },
+              {
+                "id": "cms_missing_config",
+                "conditions": [
+                  {
+                    "column": "match",
+                    "op": "==",
+                    "value": "match"
+                  },
+                  {
+                    "column": "cms_images",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "reason": "Bước 4.2: CMS chưa có cấu hình hình ảnh sản phẩm → Bước 5: gán PL (khác) — AMS chọn PL",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s03b_handoff": {
+          "guard": "s03a_detect.decisions.0.check_id != 'cms_matches_ui'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "project_key": "${project_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl || s03a_detect.decisions.0.check_id}"
+            }
+          }
+        },
+        "s03c_handoff": {
+          "guard": "s03a_detect.decisions.0.check_id == 'cms_matches_ui'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_inc_04_1": {
+      "status": "tested",
+      "data_classes": [
+        "ticket",
+        "ticket_content"
+      ],
+      "data_purpose": "Tìm comment khách nêu trên OmniSupport và trên bài viết Facebook (API chính thức, không lấy thông tin người viết) để kết luận ticket comment không đồng bộ (có trên Facebook, không có trên Omni → chuyển WF-W1-02 gán PL + Label Omni_ICT; không có trên Facebook → AMS đề nghị Requester kiểm tra Pancake); chỉ đọc. Giữ 'tested': Facebook qua MCP gateway ngoài chưa có (spec mcp-external-gateway).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_04_1.jsonl",
+      "intent": {
+        "examples": [
+          "comment Facebook không về OmniSupport",
+          "bình luận trên fanpage không đồng bộ sang Omni",
+          "Omni thiếu comment khách để lại trên bài viết Facebook",
+          "comment trên bài đăng Facebook không hiện ở Omni",
+          "kiểm tra giúp comment Facebook chưa sync về Omni",
+          "khách comment trên Facebook mà Omni không thấy",
+          "lỗi không đồng bộ cmt từ Fb về Omni",
+          "Omni không nhận được bình luận mới của bài viết Facebook"
+        ],
+        "negative_examples": [
+          "comment Facebook về Omni rất trễ",
+          "màn hình thanh toán app FPTShop sai số tiền",
+          "đơn hàng lệch trạng thái RSA và POS",
+          "trang sản phẩm thiếu thông tin"
+        ]
+      },
+      "steps": {
+        "s01_search_comments": {
+          "params": {
+            "omni_link": "${omni_link}",
+            "from": "${comment_from}",
+            "to": "${comment_to}"
+          }
+        },
+        "s02_get_post_comments": {
+          "params": {
+            "post_link": "${facebook_post_link}"
+          }
+        },
+        "s03_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "fb_comment": "${s02_get_post_comments.comments.0.comment_id || 'none'}",
+                "fb_created_at": "${s02_get_post_comments.comments.0.created_at || ''}",
+                "omni_comment": "${s01_search_comments.comments.0.id || 'none'}",
+                "omni_synced_at": "${s01_search_comments.comments.0.synced_at || ''}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "not_synced",
+                "conditions": [
+                  {
+                    "column": "fb_comment",
+                    "op": "!=",
+                    "value": "none"
+                  },
+                  {
+                    "column": "omni_comment",
+                    "op": "==",
+                    "value": "none"
+                  }
+                ],
+                "reason": "Bước 4.1–4.2: comment có trên Facebook nhưng không có trên Omni → Bước 5: gán PL + Label Omni_ICT",
+                "severity": "info"
+              },
+              {
+                "id": "check_pancake",
+                "conditions": [
+                  {
+                    "column": "fb_comment",
+                    "op": "==",
+                    "value": "none"
+                  }
+                ],
+                "reason": "Bước 4.2: không thấy comment trên bài viết Facebook → Bước 8: đề nghị Requester kiểm tra Pancake",
+                "severity": "info"
+              },
+              {
+                "id": "synced",
+                "conditions": [
+                  {
+                    "column": "fb_comment",
+                    "op": "!=",
+                    "value": "none"
+                  },
+                  {
+                    "column": "omni_comment",
+                    "op": "!=",
+                    "value": "none"
+                  }
+                ],
+                "reason": "Bước 4.1: comment đã có trên Omni → Bước 8: đề nghị Requester kiểm tra Pancake",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04_mapping": {
+          "inputs": {
+            "reference": "${table.ams_w4_conclusions}",
+            "rows": [
+              {
+                "use_case": "INC-04.1",
+                "conclusion": "label_omni_ict"
+              }
+            ]
+          },
+          "params": {
+            "left_on": [
+              "use_case",
+              "conclusion"
+            ],
+            "right_on": [
+              "use_case",
+              "conclusion"
+            ]
+          }
+        },
+        "s05a_detect": {
+          "inputs": {
+            "facts": "${s03_detect.decisions}"
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "label_omni_ict",
+                "conditions": [
+                  {
+                    "column": "check_id",
+                    "op": "==",
+                    "value": "not_synced"
+                  }
+                ],
+                "reason": "Bước 5: gán PL + Label Omni_ICT → WF-W1-02 (PL chưa nêu — AMS chọn)",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s05b_conclusion": {
+          "inputs": {
+            "rows": [
+              {
+                "use_case": "INC-04.1",
+                "conclusion": "${s05a_detect.decisions.0.check_id || 'none'}"
+              }
+            ]
+          }
+        },
+        "s05c_handoff": {
+          "guard": "s05b_conclusion.rows_mapped.0._join_status == 'both'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "project_key": "${project_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl || s05b_conclusion.rows_mapped.0.conclusion}",
+              "labels": "${s05b_conclusion.rows_mapped.0.labels}"
+            }
+          }
+        },
+        "s05d_handoff": {
+          "guard": "s03_detect.decisions.0.check_id != 'not_synced'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "comment_from",
+          "type": "string",
+          "label": "Comment từ thời điểm (ISO 8601)",
+          "required": true,
+          "note": "Khoảng thời gian tìm comment trên Omni — AMS lấy từ 'nội dung/thời gian comment' trên ticket."
+        },
+        {
+          "name": "comment_to",
+          "type": "string",
+          "label": "Comment đến thời điểm (ISO 8601)",
+          "required": true
+        }
+      ]
+    },
+    "wf_ams_inc_04_2": {
+      "status": "tested",
+      "data_classes": [
+        "ticket",
+        "ticket_content"
+      ],
+      "data_purpose": "So thời điểm comment trên bài viết Facebook (API chính thức, không lấy thông tin người viết) với lúc comment về OmniSupport để kết luận ticket comment về trễ (comment cũ — policy Meta → AMS phản hồi Requester; trễ do đồng bộ → chuyển WF-W1-02 gán PL + Label Omni_ICT); chỉ đọc. Giữ 'tested': Facebook qua MCP gateway ngoài chưa có (spec mcp-external-gateway).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_04_2.jsonl",
+      "intent": {
+        "examples": [
+          "comment Facebook về Omni rất trễ",
+          "bình luận fanpage kéo về OmniSupport chậm",
+          "Omni nhận comment Facebook sau mấy tiếng",
+          "comment cũ trên bài viết Facebook mới hiện ở Omni",
+          "kiểm tra thời điểm comment Facebook so với lúc về Omni",
+          "comment khách về Omni trễ so với Facebook",
+          "độ trễ đồng bộ comment Facebook sang Omni",
+          "Omni hiện comment Facebook muộn bất thường"
+        ],
+        "negative_examples": [
+          "comment Facebook không về Omni",
+          "giỏ hàng web FPTShop báo lỗi thanh toán",
+          "trạng thái giao hàng lệch với nhà vận chuyển",
+          "lỗi giao diện trang sản phẩm"
+        ]
+      },
+      "steps": {
+        "s01_search_comments": {
+          "params": {
+            "omni_link": "${omni_link}",
+            "from": "${comment_from}",
+            "to": "${comment_to}"
+          }
+        },
+        "s02_get_post_comments": {
+          "params": {
+            "post_link": "${facebook_post_link}"
+          }
+        },
+        "s03_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "fb_comment": "${s02_get_post_comments.comments.0.comment_id || 'none'}",
+                "fb_created_at": "${s02_get_post_comments.comments.0.created_at || ''}",
+                "omni_comment": "${s01_search_comments.comments.0.id || 'none'}",
+                "omni_synced_at": "${s01_search_comments.comments.0.synced_at || ''}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "old_comment",
+                "conditions": [
+                  {
+                    "column": "fb_comment",
+                    "op": "==",
+                    "value": "none"
+                  }
+                ],
+                "reason": "Bước 4.2: API Facebook không trả comment này (comment cũ — policy Meta chỉ cho kéo comment gần đây) → Bước 8: phản hồi Requester (comment cũ – policy Meta)",
+                "severity": "info"
+              },
+              {
+                "id": "late_sync",
+                "conditions": [
+                  {
+                    "column": "fb_comment",
+                    "op": "!=",
+                    "value": "none"
+                  },
+                  {
+                    "column": "omni_comment",
+                    "op": "!=",
+                    "value": "none"
+                  }
+                ],
+                "reason": "Bước 4.2: comment còn trên Facebook và đã về Omni nhưng trễ → Bước 5: gán PL + Label Omni_ICT",
+                "severity": "info"
+              },
+              {
+                "id": "not_found",
+                "conditions": [
+                  {
+                    "column": "fb_comment",
+                    "op": "!=",
+                    "value": "none"
+                  },
+                  {
+                    "column": "omni_comment",
+                    "op": "==",
+                    "value": "none"
+                  }
+                ],
+                "reason": "Bước 4.1: comment còn trên Facebook nhưng chưa có trên Omni → Bước 5: gán PL + Label Omni_ICT",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04_mapping": {
+          "inputs": {
+            "reference": "${table.ams_w4_conclusions}",
+            "rows": [
+              {
+                "use_case": "INC-04.2",
+                "conclusion": "label_omni_ict"
+              }
+            ]
+          },
+          "params": {
+            "left_on": [
+              "use_case",
+              "conclusion"
+            ],
+            "right_on": [
+              "use_case",
+              "conclusion"
+            ]
+          }
+        },
+        "s05a_detect": {
+          "inputs": {
+            "facts": "${s03_detect.decisions}"
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "label_omni_ict",
+                "conditions": [
+                  {
+                    "column": "check_id",
+                    "op": "!=",
+                    "value": "old_comment"
+                  }
+                ],
+                "reason": "Bước 5: gán PL + Label Omni_ICT → WF-W1-02 (PL chưa nêu — AMS chọn)",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s05b_conclusion": {
+          "inputs": {
+            "rows": [
+              {
+                "use_case": "INC-04.2",
+                "conclusion": "${s05a_detect.decisions.0.check_id || 'none'}"
+              }
+            ]
+          }
+        },
+        "s05c_handoff": {
+          "guard": "s05b_conclusion.rows_mapped.0._join_status == 'both'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "project_key": "${project_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl || s05b_conclusion.rows_mapped.0.conclusion}",
+              "labels": "${s05b_conclusion.rows_mapped.0.labels}"
+            }
+          }
+        },
+        "s05d_handoff": {
+          "guard": "s03_detect.decisions.0.check_id == 'old_comment'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "comment_from",
+          "type": "string",
+          "label": "Comment từ thời điểm (ISO 8601)",
+          "required": true,
+          "note": "Khoảng thời gian tìm comment trên Omni — AMS lấy từ 'nội dung/thời gian comment' trên ticket."
+        },
+        {
+          "name": "comment_to",
+          "type": "string",
+          "label": "Comment đến thời điểm (ISO 8601)",
+          "required": true
+        }
+      ]
+    },
+    "wf_ams_inc_06_1": {
+      "status": "tested",
+      "data_classes": [
+        "ticket",
+        "order"
+      ],
+      "data_purpose": "Đối chiếu trạng thái giao hàng của đơn trên RSA Thuốc với trạng thái vận đơn trên portal nhà vận chuyển (đọc bằng bản ghi thao tác chạy trên máy AMS — portal không có API) để kết luận ticket lệch trạng thái giao hàng (khớp → AMS phản hồi Requester; lệch → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': chưa có bản ghi thao tác thật trên portal NVC.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_06_1.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "trạng thái giao hàng của đơn khác với portal nhà vận chuyển",
+          "đơn Long Châu báo đã giao nhưng NVC chưa giao",
+          "vận đơn trên portal NVC khác trạng thái trên RSA",
+          "lệch trạng thái giao hàng giữa đơn hàng và nhà vận chuyển",
+          "kiểm tra giúp em mã vận đơn này trên portal NVC",
+          "RSA ghi đang giao mà NVC báo đã hoàn",
+          "đơn thuốc giao rồi nhưng thanh tiến trình chưa cập nhật",
+          "so trạng thái vận đơn NVC với đơn RSA Thuốc"
+        ],
+        "negative_examples": [
+          "đơn hàng lệch trạng thái giữa RSA và POS",
+          "comment Facebook không về Omni",
+          "đơn boltech trả hàng báo lỗi hủy hợp đồng",
+          "khuyến mãi không load ở trang thanh toán"
+        ]
+      },
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s03b_read_rows": {
+          "params": {
+            "columns": [
+              "tracking_no",
+              "delivery_status"
+            ]
+          }
+        },
+        "s03c_reconcile": {
+          "inputs": {
+            "left": [
+              {
+                "tracking_no": "${tracking_no}",
+                "delivery_status": "${s02_get_order.delivery_status}"
+              }
+            ]
+          },
+          "params": {
+            "keys": [
+              "tracking_no"
+            ],
+            "compare_fields": [
+              "delivery_status"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s04a_detect": {
+          "inputs": {
+            "facts": "${s03c_reconcile.reconciled}"
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "carrier_match",
+                "conditions": [
+                  {
+                    "column": "_match",
+                    "op": "==",
+                    "value": "match"
+                  }
+                ],
+                "reason": "Bước 4.2 khớp: trạng thái NVC giống RSA → Bước 8: phản hồi Requester (khớp)",
+                "severity": "info"
+              },
+              {
+                "id": "carrier_mismatch",
+                "conditions": [
+                  {
+                    "column": "_match",
+                    "op": "!=",
+                    "value": "match"
+                  }
+                ],
+                "reason": "Bước 4.2 lệch: trạng thái NVC khác RSA → Bước 5: gán PL (lệch — PL chưa nêu, AMS chọn)",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s04b_handoff": {
+          "guard": "s03c_reconcile.reconciled.0._match != 'match'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "project_key": "${project_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl || s04a_detect.decisions.0.check_id}"
+            }
+          }
+        },
+        "s04c_handoff": {
+          "guard": "s03c_reconcile.reconciled.0._match == 'match'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_inc_09_1": {
+      "status": "published",
+      "data_classes": [
+        "ticket",
+        "order",
+        "return_order"
+      ],
+      "data_purpose": "Kiểm đơn mua có Bảo hành Boltech và đơn trả trên RSA ICT, rồi sau khi AMS duyệt chạy thử thao tác trả hàng (không trả thật) để tái hiện lỗi 'Hủy hợp đồng boltech thất bại'; template chưa nêu kết luận ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL; chỉ đọc.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_09_1.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "hoàn tất trả hàng báo lỗi Hủy hợp đồng boltech thất bại",
+          "đơn mua bảo hành boltech không trả hàng được",
+          "trả hàng đơn có bảo hành Boltech bị báo lỗi",
+          "lỗi hủy hợp đồng boltech khi trả hàng trên mRSA",
+          "kiểm tra đơn trả có gói bảo hành Boltech giúp em",
+          "không hoàn tất được đơn trả vì hợp đồng boltech",
+          "đơn ICT có line bảo hành boltech trả hàng thất bại",
+          "mRSA báo hủy hợp đồng boltech thất bại khi trả"
+        ],
+        "negative_examples": [
+          "đơn hàng lệch trạng thái giữa RSA và POS",
+          "màn hình thanh toán FPTShop sai số tiền",
+          "trạng thái giao hàng khác portal NVC"
+        ]
+      },
+      "steps": {
+        "s01a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s01b_get_order_lines": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02_get_return_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s03_get_return_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s04_approval": {
+          "approver_role": "platform.admin"
+        },
+        "s05a_select": {
+          "inputs": {
+            "rows": "${s03_get_return_order.lines}"
+          }
+        },
+        "s05b_check_return": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s06a_detect": {
+          "inputs": {
+            "facts": [
+              {
+                "would_fail": "${s05b_check_return.would_fail}",
+                "warranty_line": "${s01b_get_order_lines.lines.1.warranty_sku || 'none'}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "error_reproduced",
+                "conditions": [
+                  {
+                    "column": "would_fail",
+                    "op": "==",
+                    "value": true
+                  }
+                ],
+                "reason": "Bước 5: thao tác trả hàng chạy thử hiện lỗi như user báo → kết luận chưa nêu trong template — AMS chọn PL ở WF-W1-02",
+                "severity": "info"
+              },
+              {
+                "id": "no_error",
+                "conditions": [
+                  {
+                    "column": "would_fail",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "reason": "Bước 5: chạy thử trả hàng không lỗi — template chưa nêu kết luận, AMS kết luận",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s06b_handoff": {
+          "guard": "s04_approval.status == 'approved'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "project_key": "${project_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${pl || s06a_detect.decisions.0.check_id}"
+            }
+          }
+        }
+      }
+    },
+    "wf_ams_inc_18_1": {
+      "status": "published",
+      "data_classes": [
+        "order",
+        "ticket"
+      ],
+      "data_purpose": "Đối chiếu trạng thái, thời điểm tạo và hoàn tất của một đơn hàng giữa RSA và POS để kết luận ticket lệch trạng thái đơn (khớp → AMS phản hồi requester; lệch → chuyển WF-W1-02 gán PL); chỉ đọc, không ghi hệ thống nào.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_18_1.jsonl",
+      "intent": {
+        "examples": [
+          "đơn hàng lệch trạng thái giữa RSA và POS",
+          "RSA báo đơn đã hoàn tất nhưng POS vẫn đang xử lý",
+          "trạng thái đơn trên POS khác với trên Web RSA",
+          "đơn đã huỷ trên RSA mà POS vẫn ghi hoàn tất",
+          "thời gian hoàn tất đơn trên POS không giống RSA",
+          "kiểm tra giúp đơn này sao POS và mRSA hiển thị trạng thái khác nhau",
+          "đơn FPTShop bị lệch trạng thái giữa app mRSA và POS",
+          "so trạng thái đơn hàng RSA với POS giúp em"
+        ],
+        "negative_examples": [
+          "trạng thái giao hàng của đơn khác với portal nhà vận chuyển",
+          "đơn hàng bị thiếu phiếu thu trên Bravo",
+          "comment Facebook không về Omni",
+          "khách không add được khuyến mãi khi thanh toán trên app FPTShop"
+        ]
+      },
+      "steps": {
+        "s01_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02a_get_order": {
+          "params": {
+            "order_code": "${order_code}"
+          }
+        },
+        "s02b_compare": {
+          "inputs": {
+            "left": [
+              {
+                "order_code": "${order_code}",
+                "status": "${s01_get_order.status}",
+                "created_at": "${s01_get_order.created_at}",
+                "completed_at": "${s01_get_order.completed_at?}"
+              }
+            ],
+            "right": [
+              {
+                "order_code": "${order_code}",
+                "status": "${s02a_get_order.status}",
+                "created_at": "${s02a_get_order.created_at}",
+                "completed_at": "${s02a_get_order.completed_at?}"
+              }
+            ]
+          },
+          "params": {
+            "keys": [
+              "order_code"
+            ],
+            "compare_fields": [
+              "status",
+              "created_at",
+              "completed_at"
+            ],
+            "tolerance": 0
+          }
+        },
+        "s03a_detect": {
+          "inputs": {
+            "facts": "${s02b_compare.reconciled}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "_match",
+                    "op": "==",
+                    "value": "match"
+                  }
+                ],
+                "id": "rsa_pos_match",
+                "reason": "Bước 4.2 khớp: trạng thái, thời gian tạo và hoàn tất trên POS giống RSA → Bước 8: AMS phản hồi Requester",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "_match",
+                    "op": "!=",
+                    "value": "match"
+                  }
+                ],
+                "id": "rsa_pos_mismatch",
+                "reason": "Bước 4.2 không khớp: POS khác RSA (trạng thái hoặc thời gian) → Bước 5: gán PL (PL chưa nêu trong template — AMS chọn ở WF-W1-02)",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        "s03b_handoff": {
+          "guard": "s02b_compare.reconciled.0._match != 'match'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}",
+              "project_key": "${project_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${s03a_detect.decisions.0.check_id}"
+            }
+          }
+        },
+        "s03c_handoff": {
+          "guard": "s02b_compare.reconciled.0._match == 'match'",
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.0"
+    }
+  }
+}

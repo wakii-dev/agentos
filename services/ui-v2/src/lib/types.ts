@@ -125,6 +125,14 @@ export interface StepStatus {
   finished_at: string | null;
   error: string | null;
 }
+export type RunOutcome = "completed" | "rejected";
+export interface RunOutcomeDetail {
+  approval_id: string | null;
+  step_id: string | null;
+  decided_by: string | null;
+  reason: string | null;
+  decided_at: string | null;
+}
 export interface RunDetail {
   run_id: string;
   workflow_id: string | null;
@@ -133,6 +141,9 @@ export interface RunDetail {
   started_at: string | null;
   finished_at: string | null;
   error: string | null;
+  /** AD-S5-4: kết quả nghiệp vụ của lượt `succeeded` — `rejected` = có người từ chối duyệt. */
+  outcome?: RunOutcome | null;
+  outcome_detail?: RunOutcomeDetail | null;
   steps: StepStatus[];
   artifacts: ArtifactBrief[];
   source_files: { name: string | null; size_bytes: number | null }[];
