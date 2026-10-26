@@ -83,8 +83,10 @@ spec:
         - { protocol: TCP, port: {{ include "ext.mockPort" . }} }
     {{- end }}
 ---
-# proxy: ingress ONLY from adapters; egress ONLY TCP 443 to public IPs (same except-set as
-# infra/helm/agentos-worker/templates/networkpolicy.yaml). FQDNs are layer 3 (route hostnames).
+# proxy: ingress ONLY from adapters; egress ONLY TCP 443 to public IPs (the except-set of
+# infra/helm/agentos-worker/templates/networkpolicy.yaml + CGNAT, "this network", benchmark,
+# reserved, IPv4-mapped and NAT64 ranges — a public-looking DNS answer must not reach in).
+# FQDNs are layer 3 (route hostnames).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: egress-proxy, namespace: {{ $ns }} }
@@ -108,9 +110,13 @@ spec:
               - 192.168.0.0/16
               - 169.254.0.0/16
               - 127.0.0.0/8
+              - 100.64.0.0/10
+              - 0.0.0.0/8
+              - 198.18.0.0/15
+              - 240.0.0.0/4
         - ipBlock:
             cidr: "::/0"
-            except: ["::1/128", "fc00::/7", "fe80::/10"]
+            except: ["::1/128", "fc00::/7", "fe80::/10", "::ffff:0:0/96", "64:ff9b::/96"]
       ports:
         - { protocol: TCP, port: 443 }
 {{- if .Values.vendorMock.enabled }}

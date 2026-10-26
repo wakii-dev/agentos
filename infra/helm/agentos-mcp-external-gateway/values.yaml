@@ -42,6 +42,9 @@ adapter:
   appCredentials:
     existingSecret: ""
     servers: []             # keys that have app credentials in that Secret
+    # keys (⊆ servers) whose Secret also holds "<key>.client_id" (an OAuth client id that
+    # differs from app_key, e.g. a Service ID); mounted as <key>/client_id.
+    clientIdServers: []
     # kind/ci ONLY: placeholder values rendered into a Secret by the chart. The guard
     # refuses it outside environment=ci or with a value not starting with SAMPLE-.
     sampleValues: {}

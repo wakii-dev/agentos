@@ -72,6 +72,8 @@ spec:
             {{- range $k, $u := .Values.adapter.baseUrls }}
             - --base-url={{ $k }}={{ $u }}
             {{- end }}
+            # only the gateway's static key opens /<key>/mcp (Prometheus reaches :8000 too)
+            - --gateway-key-file=/var/run/vendor-rest/gateway-key/key
             - --host=0.0.0.0
             - --port={{ include "ext.adapterPort" . }}
           ports:
@@ -90,6 +92,7 @@ spec:
             - { name: profiles, mountPath: /etc/vendor-rest/profiles, readOnly: true }
             - { name: catalogs, mountPath: /etc/vendor-rest/catalogs, readOnly: true }
             - { name: tmp, mountPath: /tmp }
+            - { name: gateway-key, mountPath: /var/run/vendor-rest/gateway-key, readOnly: true }
             {{- if $credSecret }}
             - { name: apps, mountPath: /var/run/vendor-rest/apps, readOnly: true }
             {{- end }}
@@ -100,6 +103,10 @@ spec:
           configMap: { name: {{ include "ext.adapter" . }}-catalogs }
         - name: tmp
           emptyDir: {}
+        - name: gateway-key
+          secret:
+            secretName: agentos-mcp-ext-adapter-key
+            items: [{ key: key, path: key }]
         {{- if $credSecret }}
         - name: apps
           secret:
@@ -108,6 +115,10 @@ spec:
               {{- range $credServers }}
               - { key: {{ . }}.app_key, path: {{ . }}/app_key }
               - { key: {{ . }}.app_secret, path: {{ . }}/app_secret }
+              {{- end }}
+              {{- /* optional per-vendor OAuth client id (vr_auth APP_OPTIONAL_FILE) */}}
+              {{- range ($creds.clientIdServers | default list) }}
+              - { key: {{ . }}.client_id, path: {{ . }}/client_id }
               {{- end }}
         {{- end }}
 ---

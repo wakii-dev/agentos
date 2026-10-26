@@ -51,8 +51,13 @@ inward, accept a platform token for a vendor, or egress anywhere unlisted must n
 {{- if contains "!=" . -}}
 {{- fail (printf "%s RBAC rule %q uses '!=' — allow-list tool names, never deny-list them" $fail .) -}}
 {{- end -}}
-{{- if and (contains "agentos-runtime-" .) (not (contains "mcp.tool.target ==" .)) -}}
-{{- fail (printf "%s RBAC rule %q admits the runtime identity without naming a target" $fail .) -}}
+{{- /* every rule scopes ONE target (and so its tools): a caller-only rule ("any admin
+token") would open every vendor write tool and the hidden oauth_* tools at once */ -}}
+{{- if not (regexMatch "^mcp\\.tool\\.target == \"[a-z0-9-]+\" && mcp\\.tool\\.name in \\[" .) -}}
+{{- fail (printf "%s RBAC rule %q does not start with mcp.tool.target == \"<target>\" && mcp.tool.name in [...] — every rule must constrain the target and its tools" $fail .) -}}
+{{- end -}}
+{{- if contains "||" . -}}
+{{- fail (printf "%s RBAC rule %q uses '||' — one rule = one target AND its tools AND the caller" $fail .) -}}
 {{- end -}}
 {{- if and (contains "\"oauth_" .) (not (contains "mcp.tool.target == \"vendor-oauth\"" .)) -}}
 {{- fail (printf "%s RBAC rule %q names a hidden oauth_* tool outside the vendor-oauth target" $fail .) -}}
@@ -121,6 +126,11 @@ inward, accept a platform token for a vendor, or egress anywhere unlisted must n
 {{- $creds := .Values.adapter.appCredentials -}}
 {{- if and $creds.sampleValues $creds.existingSecret -}}
 {{- fail (printf "%s adapter.appCredentials: set existingSecret OR sampleValues, not both" $fail) -}}
+{{- end -}}
+{{- range ($creds.clientIdServers | default list) -}}
+{{- if not (has . ($creds.servers | default list)) -}}
+{{- fail (printf "%s adapter.appCredentials.clientIdServers has %q, which is not in appCredentials.servers" $fail .) -}}
+{{- end -}}
 {{- end -}}
 {{- if $creds.sampleValues -}}
 {{- if ne .Values.environment "ci" -}}

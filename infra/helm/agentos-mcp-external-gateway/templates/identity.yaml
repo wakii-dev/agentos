@@ -14,8 +14,9 @@ automountServiceAccountToken: false
 ---
 {{- end }}
 {{- /*
-The gateway → adapter bearer. The adapter's SDK refuses a request without one; the real
-authorisation of that hop is the NetworkPolicy (adapter ingress = gateway pods only). Kept
+The gateway → adapter bearer. The adapter (--gateway-key-file) admits on /<key>/mcp only a
+bearer equal to this key (constant time) — Prometheus may reach the same port for /metrics;
+the NetworkPolicy (adapter ingress = gateway pods + the scrape) is the second layer. Kept
 across upgrades (lookup), generated once, never in values, never printed.
 */}}
 {{- $name := "agentos-mcp-ext-adapter-key" }}

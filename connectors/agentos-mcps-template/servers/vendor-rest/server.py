@@ -17,7 +17,8 @@ Run::
         --catalog-dir /etc/vendor-rest/catalogs --environment ci \\
         --allowed-hosts api.vendor-a.example,api.vendor-b.example \\
         --egress-proxy http://agentos-mcp-ext-proxy.agentos-external.svc.cluster.local:3128 \\
-        [--app-credentials-dir /var/run/vendor-rest/apps] [--base-url key=url ...]
+        [--app-credentials-dir /var/run/vendor-rest/apps] [--base-url key=url ...] \\
+        [--gateway-key-file /var/run/vendor-rest/gateway-key/key]
 
 Configuration is CLI arguments (the Deployment ``args:``), never env reads; there is no
 default URL, no default proxy and no service token: the vendor token arrives per call.
@@ -31,7 +32,7 @@ import sys
 from typing import Any
 
 from agentos_mcp_sdk.contract import load_catalog
-from agentos_mcp_sdk.server import build_app
+from agentos_mcp_sdk.server import build_app, read_bearer_key
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -54,7 +55,12 @@ def _handler(engine: Any, tool: str) -> Any:
 def create_app(*, profiles_dir: str, catalog_dir: str, environment: str,
                allowed_hosts: str, egress_proxy: str | None = None,
                base_urls: list[str] | None = None, app_credentials_dir: str | None = None,
-               only: list[str] | None = None, inner_transport: Any = None) -> Any:
+               only: list[str] | None = None, inner_transport: Any = None,
+               gateway_key_file: str | None = None) -> Any:
+    # The gateway → adapter key (chart Secret agentos-mcp-ext-adapter-key): with it, only
+    # the gateway reaches /<key>/mcp — not Prometheus, which may reach :8000 for /metrics.
+    # A configured but missing/empty file refuses to start (BearerKeyError).
+    bearer_key = read_bearer_key(gateway_key_file)
     pairs = load_pairs(profiles_dir, catalog_dir, only)
     if any(p.server_key == OAUTH_SERVER_KEY for p, _ in pairs):
         raise ProfileError(f"server_key {OAUTH_SERVER_KEY!r} is reserved (hidden OAuth tools)")
@@ -67,7 +73,8 @@ def create_app(*, profiles_dir: str, catalog_dir: str, environment: str,
     for profile, catalog in pairs:
         engine = engines[profile.server_key]
         apps[profile.server_key] = build_app(
-            catalog, {name: _handler(engine, name) for name in catalog.tools})
+            catalog, {name: _handler(engine, name) for name in catalog.tools},
+            bearer_key=bearer_key)
     # Hidden OAuth admin tools: their OWN server (not in any vendor catalog), T-8.
     oauth = OAuthService(
         engines, environment=environment, allowed_hosts=hosts, egress_proxy=egress_proxy,
@@ -75,7 +82,8 @@ def create_app(*, profiles_dir: str, catalog_dir: str, environment: str,
                    for p, _ in pairs},
         apps=load_app_credentials(app_credentials_dir, [p.server_key for p, _ in pairs]),
         inner_transport=inner_transport)
-    apps[OAUTH_SERVER_KEY] = build_app(load_catalog(CATALOG_PATH), oauth.handlers())
+    apps[OAUTH_SERVER_KEY] = build_app(load_catalog(CATALOG_PATH), oauth.handlers(),
+                                       bearer_key=bearer_key)
 
     @contextlib.asynccontextmanager
     async def lifespan(_root: Any):
@@ -103,6 +111,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="comma-separated egress allow-list of this environment (exact hosts)")
     p.add_argument("--egress-proxy", help="egress proxy URL (required for Internet hosts)")
     p.add_argument("--app-credentials-dir", help="mounted Secret: <server_key>/app_key|app_secret")
+    p.add_argument("--gateway-key-file",
+                   help="mounted gateway → adapter key; /<key>/mcp then admits only it")
     p.add_argument("--base-url", action="append", default=[], metavar="KEY=URL")
     p.add_argument("--server", action="append", default=[], help="serve only these keys")
     p.add_argument("--host", default="0.0.0.0")  # noqa: S104 - container port, ClusterIP only
@@ -115,7 +125,8 @@ def main(argv: list[str] | None = None) -> int:
     app = create_app(profiles_dir=a.profiles_dir, catalog_dir=a.catalog_dir,
                      environment=a.environment, allowed_hosts=a.allowed_hosts,
                      egress_proxy=a.egress_proxy, base_urls=a.base_url,
-                     app_credentials_dir=a.app_credentials_dir, only=a.server or None)
+                     app_credentials_dir=a.app_credentials_dir, only=a.server or None,
+                     gateway_key_file=a.gateway_key_file)
     # access_log off: request lines are not needed and headers are never logged anyway.
     uvicorn.run(app, host=a.host, port=a.port, log_level="info", access_log=False)
     return 0

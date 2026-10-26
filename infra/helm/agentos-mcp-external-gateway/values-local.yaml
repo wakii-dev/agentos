@@ -18,8 +18,8 @@
 #  2. ENVIRONMENT (issuer, audience, RBAC, images, kind-only mock + SAMPLE app credentials).
 #
 # AgentOS reaches it at http://agentos-mcp-external-gateway.agentos-external.svc.cluster.local/mcp
-# from the worker only (NetworkPolicy). No real vendor is called from kind: every base URL is
-# the in-zone vendor mock.
+# from the worker only (NetworkPolicy). No real vendor is called from kind: every URL a ci
+# profile dials is the in-zone vendor mock; the allow-list holds only .test placeholders.
 
 # ── 1. DATA (rendered) ──
 # rendered by scripts/render_external_gateway_values.py --env ci
@@ -27,13 +27,12 @@ environment: ci
 egressProxy:
   allowList:
   - api.acme-social.test
-  - auth.tiktok-shops.com
-  - business-api.tiktok.com
-  - graph.facebook.com
-  - open-api.tiktokglobalshop.com
-  - openapi.zalo.me
-  - services.tiktokshop.com
-  - www.facebook.com
+  - api.meta-instagram.test
+  - api.meta-pages.test
+  - api.meta-whatsapp.test
+  - api.tiktok-ads.test
+  - api.tiktok-shop.test
+  - api.zalo-oa.test
 adapter:
   servers:
   - acme-social
@@ -58,8 +57,8 @@ adapter:
     pullPolicy: Never      # built + `kind load`ed by deploy-fast / install-all
   # tiktok-shop signs every request (hmac_sha256_signed): placeholders only (never real).
   appCredentials:
-    # zalo-oa: the T-12 "Kết nối" + direct-message E2E against the in-zone mock (its ci
-    # OAuth URLs are the mock; the meta-* ci token URLs are real hosts, so no kind OAuth).
+    # Every ci OAuth URL is the in-zone mock; zalo-oa runs the T-12 "Kết nối" +
+    # direct-message E2E. Vendors without a row here have no app on kind.
     servers: [acme-social, tiktok-shop, zalo-oa]
     sampleValues:
       acme-social.app_key: SAMPLE-APP-KEY
@@ -92,8 +91,10 @@ agentgateway-standalone:
             file: /var/run/ext-gateway/jwks/jwks.json
         mcpAuthorization:
           rules:
-            # Catalog refresh (R-8) runs as a platform admin.
-            - '"platform.admin" in jwt.realm_access.roles'
+            # Every rule names ONE target and its tools (guard). Catalog refresh (R-8) runs in
+            # the worker as the runtime identity (AD-ORCH-1, mcp_catalog_sync.refresh_catalog
+            # zone=external + external_bearer), so the per-target rules below are all it
+            # needs: no caller-only rule (e.g. "platform.admin") is admitted.
             # The runtime service identity, per target AND per catalog tool (an allow-list =
             # tools/mcp_mock/fixtures/<key>.json, pinned by test_mcp_external_chart): a tool
             # outside the catalog — e.g. the adapter's hidden oauth_* admin tools — is never

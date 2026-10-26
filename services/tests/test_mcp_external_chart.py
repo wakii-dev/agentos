@@ -116,7 +116,7 @@ def test_values_yaml_ships_no_vendor_url_host_or_credential():
     assert base["environment"] == "" and base["egressProxy"]["allowList"] == []
     assert base["adapter"]["servers"] == [] and base["adapter"]["baseUrls"] == {}
     assert base["adapter"]["appCredentials"] == {"existingSecret": "", "servers": [],
-                                                 "sampleValues": {}}
+                                                 "clientIdServers": [], "sampleValues": {}}
     assert base["gatewayJwks"] == "" and base["vendorMock"]["enabled"] is False
     mcp = base["agentgateway-standalone"]["config"]["mcp"]
     assert mcp["targets"] == [] and "issuer" not in mcp["policies"]["jwtAuth"]
@@ -155,8 +155,10 @@ def test_network_policies_are_exactly_the_spec_chain(tmp_path):
     assert px["egress"][0]["ports"] == [{"protocol": "TCP", "port": 443}]
     v4, v6 = (b["ipBlock"] for b in px["egress"][0]["to"])
     assert v4["cidr"] == "0.0.0.0/0" and set(v4["except"]) == {
-        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8"}
-    assert v6["cidr"] == "::/0" and set(v6["except"]) == {"::1/128", "fc00::/7", "fe80::/10"}
+        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8",
+        "100.64.0.0/10", "0.0.0.0/8", "198.18.0.0/15", "240.0.0.0/4"}       # T-13 C7
+    assert v6["cidr"] == "::/0" and set(v6["except"]) == {
+        "::1/128", "fc00::/7", "fe80::/10", "::ffff:0:0/96", "64:ff9b::/96"}
     assert "egress" not in pol["vendor-mock"]["spec"]          # the mock dials nothing
 
 
@@ -244,7 +246,19 @@ REFUSALS = {
     "rbac_deny_list": (_gw({"policies": {"mcpAuthorization": {
         "rules": ['mcp.tool.name != "publish_post"']}}}), "never deny-list"),
     "runtime_without_target": (_gw({"policies": {"mcpAuthorization": {
-        "rules": ['jwt.azp in ["agentos-runtime-fptshop"]']}}}), "without naming a target"),
+        "rules": ['jwt.azp in ["agentos-runtime-fptshop"]']}}}), "must constrain the target"),
+    # T-13 C6: a caller-only rule (any admin token) would open every write + oauth_* tool
+    "caller_only_rule": (_gw({"policies": {"mcpAuthorization": {
+        "rules": ['"platform.admin" in jwt.realm_access.roles']}}}),
+        "must constrain the target"),
+    "target_without_tools": (_gw({"policies": {"mcpAuthorization": {
+        "rules": ['mcp.tool.target == "zalo-oa" && jwt.azp in ["agentos-runtime-fptshop"]']}}}),
+        "must constrain the target"),
+    "or_escape": (_gw({"policies": {"mcpAuthorization": {"rules": [
+        'mcp.tool.target == "zalo-oa" && mcp.tool.name in ["list_followers"] || true']}}}),
+        "uses '||'"),
+    "client_id_outside_servers": ({"adapter": {"appCredentials": {
+        "clientIdServers": ["meta-pages"]}}}, "clientIdServers has"),
     "no_image": ({"adapter": {"image": {"repository": ""}}}, "adapter.image.repository"),
 }
 
@@ -293,6 +307,10 @@ def _seed_registry_local(conn) -> None:
 
 
 def test_values_local_data_half_is_the_registry_render(pg_conn):
+    from services.runtime.tools import vendor_profiles as vp
+
+    vp.seed_profiles(pg_conn, vp.SHIPPED_DIR)                 # gaps + surplus vs real data
+    vp.seed_profiles(pg_conn, vp.SHIPPED_DIR / "synthetic")
     _seed_registry_local(pg_conn)
     rendered = _render_module().render_overlay(pg_conn, "ci")
     local = _local()
@@ -394,6 +412,47 @@ def test_vendor_mock_counts_requests_per_operation():
     by_op = client.get("/__requests").json()["zalo-oa"]
     assert by_op == {"list_followers": 1, "send_cs_message": 1, "oauth_token": 1, "unrouted": 1}
     assert client.get("/__stats").json()["zalo-oa"] == 4
+
+
+# ── T-13 C5/C6/C7 ───────────────────────────────────────────────────────────────────────
+
+@needs_helm
+def test_the_adapter_admits_only_the_gateway_key(tmp_path):
+    """C5: the adapter mounts the SAME Secret the gateway sends as its bearer and is told
+    to compare against it (Prometheus reaches :8000 too)."""
+    spec = _by(_docs(tmp_path), "Deployment")["agentos-mcp-ext-adapter"]["spec"]["template"][
+        "spec"]
+    args = spec["containers"][0]["args"]
+    assert "--gateway-key-file=/var/run/vendor-rest/gateway-key/key" in args
+    mount = next(m for m in spec["containers"][0]["volumeMounts"] if m["name"] == "gateway-key")
+    assert mount["mountPath"] == "/var/run/vendor-rest/gateway-key" and mount["readOnly"]
+    vol = next(v for v in spec["volumes"] if v["name"] == "gateway-key")
+    assert vol["secret"] == {"secretName": "agentos-mcp-ext-adapter-key",
+                             "items": [{"key": "key", "path": "key"}]}
+
+
+def test_values_local_rbac_has_no_caller_only_rule():
+    """C6: every rule names one target and its tools (catalog refresh = runtime identity)."""
+    rules = _local_mcp()["policies"]["mcpAuthorization"]["rules"]
+    assert rules and all(r.startswith("mcp.tool.target == ") and "mcp.tool.name in [" in r
+                         for r in rules)
+    assert not [r for r in rules if "platform.admin" in r]
+
+
+@needs_helm
+def test_client_id_files_are_mounted_for_the_listed_servers(tmp_path):
+    """C7: the optional per-vendor OAuth client id (vr_auth ``client_id``) reaches the pod."""
+    over = {"adapter": {"appCredentials": {"clientIdServers": ["tiktok-shop"], "sampleValues": {
+        **_local()["adapter"]["appCredentials"]["sampleValues"],
+        "tiktok-shop.client_id": "SAMPLE-SERVICE-ID"}}}}
+    spec = _by(_docs(tmp_path, over), "Deployment")["agentos-mcp-ext-adapter"]["spec"][
+        "template"]["spec"]
+    items = next(v for v in spec["volumes"] if v["name"] == "apps")["secret"]["items"]
+    assert {"key": "tiktok-shop.client_id", "path": "tiktok-shop/client_id"} in items
+    plain = _by(_docs(tmp_path), "Deployment")["agentos-mcp-ext-adapter"]["spec"]["template"][
+        "spec"]
+    plain_items = next(v for v in plain["volumes"] if v["name"] == "apps")["secret"]["items"]
+    assert not [i for i in plain_items if i["path"].endswith("client_id")]
 
 
 # ── Prometheus scrape of the adapter (T-11 IR-2, T-10) ─────────────────────────────────
