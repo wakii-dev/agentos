@@ -16,10 +16,11 @@ from services.runtime.ai import mcp_chat_plan
 from services.runtime.ai.mcp_tool_choice import McpToolView, principal_bound
 from services.runtime.ai.mcp_tool_examples import tool_example_texts
 from services.runtime.ai.spec_workflow import build_workflow_definition
+from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH
 from tools import mcp_mock
 
 ROOT = Path(__file__).resolve().parents[2]
-PACK = ROOT / "services" / "runtime" / "workforce_seed" / "packs" / "hr-leave-request.json"
+PACK = LEGACY_LEAVE_PACK_PATH
 BOUND = {"inside.leave_balance": ("employee_id",), "inside.manager_of": ("employee_id",),
          "ssc.ticket_create": ("requester",)}
 

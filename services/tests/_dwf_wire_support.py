@@ -13,6 +13,7 @@ import pytest
 
 from services.runtime.workforce_seed import load_pack
 from services.tests._dwf_lib_support import GATEWAY_URL
+from services.tests._legacy_leave_pack import legacy_leave_pack
 
 TENANT = "fptshop"
 OWNER = "owner.sub-wire"
@@ -26,7 +27,7 @@ HEADER = "X-Jira-Token"
 def wire_pack(*, strategy: str = "user", triggers: list | None = None,
               status: str = "published", version: str = "3.0.0") -> dict:
     """``hr-leave-request`` as a v2 pack whose workflow declares the triggers."""
-    pack = copy.deepcopy(load_pack("hr-leave-request"))
+    pack = copy.deepcopy(legacy_leave_pack())
     pack["schema"] = 2
     pack["pack_id"] = "dwf-wire-demo"
     pack["pack_version"] = version

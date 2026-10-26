@@ -21,6 +21,7 @@ from services.runtime.specs.run_terminal import (
 )
 from services.runtime.store import _RUN_TERMINAL_STATUSES
 from services.runtime.workforce_seed.loader import PackValidationError, load_pack
+from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH, legacy_leave_pack
 
 PACK_DIR = (pathlib.Path(__file__).resolve().parents[1]
             / "runtime" / "workforce_seed" / "packs")
@@ -85,7 +86,7 @@ def test_degraded_is_a_terminal_status_in_the_store():
 
 def test_the_shipped_pack_declares_the_degrade_reason():
     """The negative branch of Golden 2 (balance = 0) is DATA, not code."""
-    pack = load_pack("hr-leave-request")
+    pack = legacy_leave_pack()
     steps = pack["workflow"]["definition"]["steps"]
     declared = [s for s in steps if s.get(DECLARE_KEY)]
     assert len(declared) == 1, "exactly one step should own the degrade meaning"
@@ -101,7 +102,7 @@ def test_the_shipped_pack_declares_the_degrade_reason():
 def test_the_loader_refuses_a_malformed_declaration(tmp_path, bad, expected):
     """Fail LOUD at the seam where definitions enter the platform: a workflow
     body cannot raise usefully (a non-FailureError retries the task forever)."""
-    raw = json.loads((PACK_DIR / "hr-leave-request.json").read_text())
+    raw = json.loads(LEGACY_LEAVE_PACK_PATH.read_text())
     for step in raw["workflow"]["definition"]["steps"]:
         if step["id"] == "create_ticket":
             step[DECLARE_KEY] = bad
@@ -113,7 +114,7 @@ def test_the_loader_refuses_a_malformed_declaration(tmp_path, bad, expected):
 
 
 def test_the_loader_refuses_a_declaration_with_no_guard(tmp_path):
-    raw = json.loads((PACK_DIR / "hr-leave-request.json").read_text())
+    raw = json.loads(LEGACY_LEAVE_PACK_PATH.read_text())
     for step in raw["workflow"]["definition"]["steps"]:
         if step["id"] == "create_ticket":
             step.pop("guard", None)

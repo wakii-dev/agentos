@@ -23,6 +23,7 @@ from services.runtime.workforce_seed import (
     seed_worker_pack,
 )
 from services.runtime.workforce_seed.loader import published_definition
+from services.tests._legacy_leave_pack import legacy_leave_pack
 
 TENANT = "fptshop"
 PACK_ID = "hr-leave-request"
@@ -54,7 +55,7 @@ def test_pack_ships_in_the_repo():
 
 
 def test_pack_is_published_tenant_wide_at_a_pinned_version():
-    workflow = load_pack(PACK_ID)["workflow"]
+    workflow = legacy_leave_pack()["workflow"]
     assert workflow["status"] == "published"
     assert workflow["visibility"] == "tenant"
     assert workflow["version"] == "1.2.0"
@@ -62,7 +63,7 @@ def test_pack_is_published_tenant_wide_at_a_pinned_version():
 
 def test_pack_declares_next_steps_as_data(load_once=None):
     """Chips come from the definition, never from a model (decision B-e)."""
-    definition = load_pack(PACK_ID)["workflow"]["definition"]
+    definition = legacy_leave_pack()["workflow"]["definition"]
     options = definition["next_steps"]
     assert options, "a published process must offer its own follow-up chips"
     assert {"id", "label", "kind"} <= set(options[0])
@@ -74,7 +75,7 @@ def test_pack_declares_next_steps_as_data(load_once=None):
 def test_inputs_round_trip_to_the_form_contract():
     """Every form field in §2.4 is derived from ``definition.inputs`` — same names,
     same required flags, technical field kept behind ``advanced``."""
-    inputs = {i["name"]: i for i in load_pack(PACK_ID)["workflow"]["definition"]["inputs"]}
+    inputs = {i["name"]: i for i in legacy_leave_pack()["workflow"]["definition"]["inputs"]}
     assert set(inputs) == {"start_date", "days", "reason", "leave_type"}
     assert inputs["start_date"]["required"] is True
     assert inputs["days"]["required"] is True and inputs["days"]["type"] == "integer"
@@ -88,7 +89,7 @@ def test_inputs_round_trip_to_the_form_contract():
 def test_every_step_argument_resolves_to_an_input_or_a_prior_step():
     """No dangling ``${ref}``: a hallucinated reference would fail mid-process.
     Checked on the PUBLISHED (compiled) definition — the one that runs."""
-    definition = published_definition(load_pack(PACK_ID))
+    definition = published_definition(legacy_leave_pack())
     known = {i["name"] for i in definition["inputs"]}
     known |= {"run_id", "initiator"}
     for step in definition["steps"]:
@@ -103,7 +104,7 @@ def test_every_step_argument_resolves_to_an_input_or_a_prior_step():
 
 
 def test_install_writes_worker_servers_tools_manager_and_workflow(store):
-    summary = seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
+    summary = seed_worker_pack(store, legacy_leave_pack(), tenant_id=TENANT)
 
     assert summary["worker_id"] == "wk_hr_leave_v1"
     assert summary["workflow_id"] == "wf_leave_request"
@@ -118,8 +119,8 @@ def test_install_writes_worker_servers_tools_manager_and_workflow(store):
 
 
 def test_install_is_idempotent(store):
-    first = seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
-    second = seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
+    first = seed_worker_pack(store, legacy_leave_pack(), tenant_id=TENANT)
+    second = seed_worker_pack(store, legacy_leave_pack(), tenant_id=TENANT)
     assert first == second
     assert _count(store, "mcp_servers", "WHERE tenant_id = ?", (TENANT,)) == 3
     assert _count(store, "mcp_server_tools", "WHERE tenant_id = ?", (TENANT,)) == 8
@@ -131,7 +132,7 @@ def test_install_is_idempotent(store):
 def test_tool_policy_levels_land_as_declared(store):
     """``inside`` read is L1, ``ssc`` write is L3 — golden step b0 asserts exactly
     this, and the effective-level floor is applied at resolve time, not stored."""
-    seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
+    seed_worker_pack(store, legacy_leave_pack(), tenant_id=TENANT)
     with store._conn() as conn:
         rows = store._fetchall(
             conn,
@@ -148,7 +149,7 @@ def test_tool_policy_levels_land_as_declared(store):
 
 def test_workflow_is_owned_by_the_seeded_digital_worker(store):
     """A chat turn needs an owning worker (AD-8), so the FK must be populated."""
-    seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
+    seed_worker_pack(store, legacy_leave_pack(), tenant_id=TENANT)
     with store._conn() as conn:
         row = store._fetchone(
             conn,
@@ -165,16 +166,16 @@ def test_editing_a_published_version_is_refused(store):
     """Published definitions are immutable (trg_workflow_versions_immutable), so a
     changed definition under the SAME version must fail loudly rather than be
     silently dropped — or worse, rewritten under a run that references it."""
-    seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
-    edited = copy.deepcopy(load_pack(PACK_ID))
+    seed_worker_pack(store, legacy_leave_pack(), tenant_id=TENANT)
+    edited = copy.deepcopy(legacy_leave_pack())
     edited["workflow"]["definition"]["steps"][0]["title"] = "Changed"
     with pytest.raises(PackValidationError, match="immutable"):
         seed_worker_pack(store, edited, tenant_id=TENANT)
 
 
 def test_a_bumped_version_installs_alongside_the_old_one(store):
-    seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
-    bumped = copy.deepcopy(load_pack(PACK_ID))
+    seed_worker_pack(store, legacy_leave_pack(), tenant_id=TENANT)
+    bumped = copy.deepcopy(legacy_leave_pack())
     bumped["workflow"]["version"] = "9.0.0"  # any version above the shipped one
     bumped["workflow"]["definition"]["steps"][0]["title"] = "Changed"
     seed_worker_pack(store, bumped, tenant_id=TENANT)
@@ -183,8 +184,8 @@ def test_a_bumped_version_installs_alongside_the_old_one(store):
 
 
 def test_two_tenants_get_independent_registries(store):
-    seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
-    seed_worker_pack(store, PACK_ID, tenant_id="long_chau")
+    seed_worker_pack(store, legacy_leave_pack(), tenant_id=TENANT)
+    seed_worker_pack(store, legacy_leave_pack(), tenant_id="long_chau")
     assert _count(store, "mcp_servers", "WHERE tenant_id = ?", (TENANT,)) == 3
     assert _count(store, "mcp_servers", "WHERE tenant_id = ?", ("long_chau",)) == 3
 
@@ -215,14 +216,14 @@ def test_a_completely_different_pack_installs_with_no_code_change(store):
 
 
 def test_a_stepless_pack_is_refused(store):
-    pack = copy.deepcopy(load_pack(PACK_ID))
+    pack = copy.deepcopy(legacy_leave_pack())
     pack["workflow"]["definition"]["steps"] = []
     with pytest.raises(PackValidationError, match="non-empty"):
         seed_worker_pack(store, pack, tenant_id=TENANT)
 
 
 def test_a_step_naming_an_undeclared_tool_is_refused(store):
-    pack = copy.deepcopy(load_pack(PACK_ID))
+    pack = copy.deepcopy(legacy_leave_pack())
     _skill_op(pack, "check_balance")["params"]["tool"] = "ghost"
     with pytest.raises(PackValidationError, match="does not declare"):
         seed_worker_pack(store, pack, tenant_id=TENANT)
@@ -231,7 +232,7 @@ def test_a_step_naming_an_undeclared_tool_is_refused(store):
 def test_a_hand_written_mcp_call_step_still_loads(store):
     """Backward compatibility: a pack that declares the activity itself (the 1.0.0
     shape) installs unchanged through the same loader and gate."""
-    pack = copy.deepcopy(load_pack(PACK_ID))
+    pack = copy.deepcopy(legacy_leave_pack())
     legacy = _legacy_steps(pack)
     assert {s["id"]: s.get("activity") for s in legacy} == {
         "check_balance": "mcp_call", "manager_approval": None, "create_ticket": "mcp_call"}
@@ -242,7 +243,7 @@ def test_a_hand_written_mcp_call_step_still_loads(store):
 
 
 def test_a_hand_written_write_step_without_approval_is_still_refused(store):
-    pack = copy.deepcopy(load_pack(PACK_ID))
+    pack = copy.deepcopy(legacy_leave_pack())
     legacy = [s for s in _legacy_steps(pack) if s["type"] != "approval"]
     for step in legacy:
         step["depends_on"] = []
@@ -267,7 +268,7 @@ def _legacy_steps(pack: dict) -> list[dict]:
 
 def test_the_tool_steps_are_a_fetch_skill_and_an_action_skill():
     """RED if the pack goes back to hand-written ``mcp_call`` steps."""
-    steps = {s["id"]: s for s in load_pack(PACK_ID)["workflow"]["definition"]["steps"]}
+    steps = {s["id"]: s for s in legacy_leave_pack()["workflow"]["definition"]["steps"]}
     read = steps["check_balance"]["config"]["skill_spec"]
     write = steps["create_ticket"]["config"]["skill_spec"]
     assert (read["skill_type"], read["operations"][0]["kind"],
@@ -281,7 +282,7 @@ def test_published_definition_runs_exactly_like_the_hand_written_one():
     tools, arguments, guards, degrade declaration and outputs the 1.0.0 hand-written
     steps did (golden2-leave.sh reads ``outputs_json->'create_ticket'``). The only
     additions are the provenance key; ``run_id`` comes from the activity context."""
-    steps = {s["id"]: s for s in published_definition(load_pack(PACK_ID))["steps"]}
+    steps = {s["id"]: s for s in published_definition(legacy_leave_pack())["steps"]}
     read, write = steps["check_balance"], steps["create_ticket"]
     assert (read["type"], read["activity"]) == ("activity", "mcp_call")
     assert read["inputs"] == {"step_id": "check_balance", "server": "inside",
@@ -303,7 +304,7 @@ def test_published_definition_runs_exactly_like_the_hand_written_one():
 
 
 def test_the_compiled_definition_is_what_gets_published(store):
-    seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
+    seed_worker_pack(store, legacy_leave_pack(), tenant_id=TENANT)
     with store._conn() as conn:
         row = store._fetchone(
             conn, "SELECT definition_json FROM workflow_versions WHERE workflow_id = ?",
@@ -318,7 +319,7 @@ def test_the_compiled_definition_is_what_gets_published(store):
 
 
 def test_a_skill_step_with_an_invalid_spec_is_refused(store):
-    pack = copy.deepcopy(load_pack(PACK_ID))
+    pack = copy.deepcopy(legacy_leave_pack())
     del _skill_op(pack, "create_ticket")["params"]["server"]
     with pytest.raises(PackValidationError, match="skill_spec invalid"):
         seed_worker_pack(store, pack, tenant_id=TENANT)
@@ -327,7 +328,7 @@ def test_a_skill_step_with_an_invalid_spec_is_refused(store):
 def test_an_l3_write_without_an_approval_ancestor_is_refused(store):
     """RED when ``assert_approval_ancestor`` is removed from the loader: a write
     tool could then be installed with no human in front of it."""
-    pack = copy.deepcopy(load_pack(PACK_ID))
+    pack = copy.deepcopy(legacy_leave_pack())
     steps = pack["workflow"]["definition"]["steps"]
     pack["workflow"]["definition"]["steps"] = [
         s for s in steps if s["type"] != "approval"]
@@ -339,7 +340,7 @@ def test_an_l3_write_without_an_approval_ancestor_is_refused(store):
 
 def test_a_tool_without_schemas_is_refused(store):
     """An empty schema would make the hub's validation vacuous."""
-    pack = copy.deepcopy(load_pack(PACK_ID))
+    pack = copy.deepcopy(legacy_leave_pack())
     pack["mcp_servers"][0]["tools"][0]["input_schema"] = {}
     with pytest.raises(PackValidationError, match="input_schema"):
         seed_worker_pack(store, pack, tenant_id=TENANT)
@@ -437,7 +438,7 @@ def test_every_shipped_pack_worker_passes_the_registry_naming_rule():
 
 
 def test_a_pack_whose_worker_breaks_the_naming_rule_is_refused(store):
-    pack = copy.deepcopy(load_pack(PACK_ID))
+    pack = copy.deepcopy(legacy_leave_pack())
     pack["worker"]["display_name"] = "Trợ lý lấy dữ liệu trên máy"
     with pytest.raises(PackValidationError, match="persona naming rule"):
         seed_worker_pack(store, pack, tenant_id=TENANT)

@@ -203,7 +203,8 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
             input_schema = EXCLUDED.input_schema,
             output_schema = CASE WHEN EXCLUDED.output_schema = '{{}}'::jsonb
                                  THEN t.output_schema ELSE EXCLUDED.output_schema END,
-            annotations = EXCLUDED.annotations,
+            annotations = CASE WHEN {seeded} AND COALESCE(EXCLUDED.annotations, '{{}}'::jsonb)
+                               = '{{}}'::jsonb THEN t.annotations ELSE EXCLUDED.annotations END,
             upstream_effects = EXCLUDED.upstream_effects,
             schema_hash = EXCLUDED.schema_hash,
             source = CASE WHEN t.source = 'seed' THEN 'seed' ELSE 'gateway' END,

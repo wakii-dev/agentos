@@ -25,6 +25,7 @@ from services.runtime.tools.mcp_options import (
     MAX_OPTIONS, OPTIONS_FROM_KEY, OptionsSource, OptionsSourceError, load_options,
     parse_source, pick,
 )
+from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH
 
 SOURCE = {"server": "hr-svc", "tool": "listTypes", "items": "/types",
           "value": "code", "label": "name"}
@@ -151,7 +152,7 @@ def test_a_loaded_slot_maps_a_label_to_its_value_and_rejects_the_rest():
 def _pack_with_source(tmp_path, source):
     from services.runtime.workforce_seed.loader import PACK_DIR
 
-    raw = json.loads((PACK_DIR / "hr-leave-request.json").read_text())
+    raw = json.loads(LEGACY_LEAVE_PACK_PATH.read_text())
     for item in raw["workflow"]["definition"]["inputs"]:
         if item["name"] == "leave_type":
             item[OPTIONS_FROM_KEY] = source
