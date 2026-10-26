@@ -12,6 +12,7 @@ Gate order (unchanged):
                                        → PERMISSION_DENIED  (worker assignment, O-3)
   2. ``parse_definition``              → definition_json decode
   3. ``assert_workflow_runnable``      → RUN_NOT_RUNNABLE (no executable steps)
+     ``assert_credentials_ready``      → RESOURCE_CONFLICT (owner credential, R-13)
   4. ``assert_input_date_ranges``      → INVALID_DATE_RANGE
      ``assert_recording_params``       → 422 param_invalid / param_missing (R-5)
      ``assert_input_object_keys_in_tenant`` → PERMISSION_DENIED (TD-0198)
@@ -24,12 +25,8 @@ Gate order (unchanged):
 Dispatch-side helpers (S3 source persistence, the prod fail-loud / dev in-process
 fallback) live in the sibling ``_run_dispatch_service`` module.
 
-Store / vault / executor instances are passed IN by the endpoint (they are resolved
-through ``routes_runs``' module-level accessors, which tests monkeypatch), so this
-module never reaches back into the route module.
-
-The logger deliberately keeps the ORIGINAL ``agentos.api.routes_runs`` name so the
-emitted log stream (logger name included) is unchanged by the split.
+Store / vault / executor are passed IN by the endpoint (``routes_runs`` accessors,
+which tests monkeypatch). The logger keeps the ORIGINAL ``agentos.api.routes_runs`` name.
 """
 from __future__ import annotations
 
@@ -76,6 +73,20 @@ def resolve_workflow_for_run(store, workflow_id: str, tenant_id: str,
         assert_may_run(store, wf_data, principal)
     return wf_data
 
+
+def assert_credentials_ready(store, wf_data: dict, defn: Any, tenant_id: str,
+                             workflow_id: str) -> None:
+    """R-13 at ``POST /runs``: the run-door credential gate (as chat/schedule/handoff) —
+    refused BEFORE the run row exists (409 naming skill + system). Review 2026-10-25."""
+    from ..runtime.tools.mcp_credential_gate import CredentialNotReady, assert_run_ready
+    try:
+        assert_run_ready(store, tenant_id=tenant_id, workflow_id=workflow_id,
+                         definition=defn if defn is not None else wf_data.get("definition_json"))
+    except CredentialNotReady as exc:
+        raise workflow_problem(
+            "RESOURCE_CONFLICT", detail=str(exc), detail_en=str(exc), scope="run",
+            phase="start", resource_id=workflow_id,
+            extensions={"reason": "credential_not_ready", "missing": exc.missing}) from exc
 
 # ── 1b. Worker-assignment gate (spec v3-teach-byot O-3) ──────────────────────
 

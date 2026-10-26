@@ -1,7 +1,8 @@
 {
   "_comment": [
     "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-    "Owner, approver roles (platform.admin: realm has no ams.* role — OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's."
+    "Owner, approver roles (platform.admin: realm has no ams.* role — OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
+    "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -727,6 +728,141 @@
                   "instruction": "Phạm vi cấp quyền (hệ thống/chuỗi/cửa hàng) nếu ticket ghi nguyên văn",
                   "name": "requested_scope",
                   "type": "string"
+                },
+                {
+                  "instruction": "Link/space/project cần phân quyền được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "access_request",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Group mail phân quyền phê duyệt (FLC@…) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "approval_group_mail",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Kênh nhận tin được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "channel",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã kết nối kho được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "connector_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã KH đúng (nhận mã TCQG) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "customer_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã KH còn lại được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "customer_code_other",
+                  "type": "string"
+                },
+                {
+                  "instruction": "SĐT KH được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "customer_phone",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Từ ngày kiểm tra tin PTT được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "date_from",
+                  "type": "date"
+                },
+                {
+                  "instruction": "Đến ngày kiểm tra tin PTT được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "date_to",
+                  "type": "date"
+                },
+                {
+                  "instruction": "Phòng ban được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "department",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã mũi tiêm cần xoá được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "dose_id",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Thông tin mũi tiêm cần cập nhật được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "dose_info",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Group cần add (Confluence) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "group",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Nội dung tin được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "message_content",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Ngày nhận tin (YYYY-MM-DD) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "message_date",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Khu vực mới được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "new_region",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã PO được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "po_no",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã chương trình khuyến mãi voucher ORCA được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "promotion_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Account shop (theo ticket) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_account",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Địa chỉ (theo ticket) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_address",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã shop được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Thông tin shop từ KSNH được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_info",
+                  "type": "string"
+                },
+                {
+                  "instruction": "SKU được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "sku",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Account NCC được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "supplier_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã TCQG được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "tcqg_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Email user được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "user_email",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã voucher được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "voucher_code",
+                  "type": "string"
                 }
               ]
             },
@@ -1089,22 +1225,83 @@
                 "wf_ams_sr_06_1",
                 "wf_ams_sr_07_1",
                 "wf_ams_sr_08_1",
-                "wf_ams_sr_09_1"
+                "wf_ams_sr_09_1",
+                "wf_ams_inc_03_1",
+                "wf_ams_inc_03_2",
+                "wf_ams_inc_07_1",
+                "wf_ams_inc_08_1",
+                "wf_ams_inc_10_1",
+                "wf_ams_inc_11_1",
+                "wf_ams_inc_14_1",
+                "wf_ams_inc_15_1",
+                "wf_ams_inc_15_2",
+                "wf_ams_inc_20_1",
+                "wf_ams_sr_02_1",
+                "wf_ams_sr_03_1",
+                "wf_ams_sr_13_1",
+                "wf_ams_inc_12_1",
+                "wf_ams_inc_19_1",
+                "wf_ams_inc_09_1",
+                "wf_ams_inc_18_1",
+                "wf_ams_sr_01_1",
+                "wf_ams_sr_01_2",
+                "wf_ams_sr_04_1",
+                "wf_ams_sr_04_2",
+                "wf_ams_sr_11_1",
+                "wf_ams_sr_14_1",
+                "wf_ams_sr_15_1",
+                "wf_ams_sr_16_1",
+                "wf_ams_sr_18_1",
+                "wf_ams_sr_18_2",
+                "wf_ams_sr_19_1",
+                "wf_ams_inc_17_1",
+                "wf_ams_inc_17_2",
+                "wf_ams_sr_05_1",
+                "wf_ams_sr_10_1",
+                "wf_ams_sr_12_1",
+                "wf_ams_sr_17_1"
               ],
               "handoff_inputs": {
+                "access_request": "${s02_detect.extraction.data.access_request?}",
+                "approval_group_mail": "${s02_detect.extraction.data.approval_group_mail?}",
                 "attachment_id": "${s01a_jira_get_issue.attachments.0.id?}",
+                "channel": "${s02_detect.extraction.data.channel?}",
+                "connector_code": "${s02_detect.extraction.data.connector_code?}",
+                "customer_code": "${s02_detect.extraction.data.customer_code?}",
+                "customer_code_other": "${s02_detect.extraction.data.customer_code_other?}",
+                "customer_phone": "${s02_detect.extraction.data.customer_phone?}",
+                "date_from": "${s02_detect.extraction.data.date_from?}",
+                "date_to": "${s02_detect.extraction.data.date_to?}",
+                "department": "${s02_detect.extraction.data.department?}",
+                "dose_id": "${s02_detect.extraction.data.dose_id?}",
+                "dose_info": "${s02_detect.extraction.data.dose_info?}",
                 "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
+                "group": "${s02_detect.extraction.data.group?}",
                 "issue_key": "${ticket.key}",
                 "issue_type": "${s01a_jira_get_issue.fields.issue_type}",
+                "message_content": "${s02_detect.extraction.data.message_content?}",
+                "message_date": "${s02_detect.extraction.data.message_date?}",
+                "new_region": "${s02_detect.extraction.data.new_region?}",
                 "order_code": "${s02_detect.extraction.data.order_code?}",
                 "payment_method": "${s02_detect.extraction.data.payment_method?}",
                 "period": "${s02_detect.extraction.data.export_period?}",
+                "po_no": "${s02_detect.extraction.data.po_no?}",
                 "project_key": "${s01a_jira_get_issue.fields.project_key}",
+                "promotion_code": "${s02_detect.extraction.data.promotion_code?}",
                 "requester_email": "${s02_detect.extraction.data.requester_email?}",
                 "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
                 "role": "${s02_detect.extraction.data.requested_role?}",
                 "scope": "${s02_detect.extraction.data.requested_scope?}",
-                "username": "${s02_detect.extraction.data.target_user?}"
+                "shop_account": "${s02_detect.extraction.data.shop_account?}",
+                "shop_address": "${s02_detect.extraction.data.shop_address?}",
+                "shop_code": "${s02_detect.extraction.data.shop_code?}",
+                "shop_info": "${s02_detect.extraction.data.shop_info?}",
+                "sku": "${s02_detect.extraction.data.sku?}",
+                "supplier_code": "${s02_detect.extraction.data.supplier_code?}",
+                "tcqg_code": "${s02_detect.extraction.data.tcqg_code?}",
+                "user_email": "${s02_detect.extraction.data.user_email?}",
+                "username": "${s02_detect.extraction.data.target_user?}",
+                "voucher_code": "${s02_detect.extraction.data.voucher_code?}"
               },
               "target_workflow": "${s07a_route.rows_mapped.0.workflow_id}"
             },
@@ -1146,7 +1343,7 @@
       },
       "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01",
-      "status": "tested",
+      "status": "published",
       "triggers": [
         {
           "kind": "chat"
@@ -1159,7 +1356,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -1465,7 +1662,7 @@
       },
       "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02",
-      "status": "tested",
+      "status": "published",
       "triggers": [
         {
           "kind": "chat"
@@ -1564,7 +1761,7 @@
       },
       "name": "Theo dõi SLA & nhắc assignee (bước 7)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03",
-      "status": "tested",
+      "status": "published",
       "triggers": [
         {
           "kind": "chat"
@@ -1688,7 +1885,7 @@
       },
       "name": "Phản hồi kết quả cho requester (bước 8)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04",
-      "status": "tested",
+      "status": "published",
       "triggers": [
         {
           "kind": "chat"

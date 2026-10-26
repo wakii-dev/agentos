@@ -30,6 +30,8 @@ vi.mock("../ipc", async () => {
   const unlisten = () => Promise.resolve(() => {});
   return {
     ...ipc,
+    // H8 attach is desktop-only; these tests render the plain chat column.
+    isDesktopHost: () => false,
     onDeviceEvent: () => unlisten(),
     onDeviceNotice: (handler: (notice: DeviceNotice) => void) => {
       handlers.notice = handler;
@@ -86,9 +88,10 @@ describe("a teach step's recording request (R-4)", () => {
 
 function fakeChat(): CoworkChat {
   return {
-    turns: [], runs: {}, busy: false,
-    ask: vi.fn(), pickChip: vi.fn(), submitForm: vi.fn(), confirm: vi.fn(),
+    turns: [], runs: {}, runOrigin: {}, late: {}, settleRun: vi.fn(), busy: false, conversationId: () => "conv_test",
+    ask: vi.fn(), attach: vi.fn(), pickChip: vi.fn(), submitForm: vi.fn(), confirm: vi.fn(),
     resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
+    activeConversation: "conv_000000000000", hasOlder: false, oldestSeq: null, restore: vi.fn(), prependOlder: vi.fn(),
   };
 }
 

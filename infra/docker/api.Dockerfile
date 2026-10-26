@@ -58,7 +58,8 @@ COPY tools/mcp_mock/fixtures /app/tools/mcp_mock/fixtures
 # The mock's contract code (stdlib + jsonschema, never the MCP SDK in server.py): the
 # maintainer trial (skills/maintainer_cli `trial`) runs each MCP library entry on it.
 COPY tools/__init__.py /app/tools/__init__.py
-COPY tools/mcp_mock/__init__.py tools/mcp_mock/contract.py tools/mcp_mock/records.py /app/tools/mcp_mock/
+COPY tools/mcp_mock/__init__.py tools/mcp_mock/contract.py tools/mcp_mock/records.py \
+     tools/mcp_mock/file_refs.py /app/tools/mcp_mock/
 COPY scripts /app/scripts
 
 # Ensure all files are readable by non-root user (pod runs as uid 1000)

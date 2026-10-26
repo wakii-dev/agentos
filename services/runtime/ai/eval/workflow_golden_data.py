@@ -258,16 +258,39 @@ def resolve_inputs(inputs: dict[str, Any], timezone: str,
 # ── observation view ─────────────────────────────────────────────────────────
 
 
-def _sum_calls(snapshots: dict[str, Any]) -> dict[str, int]:
+def _attributed(stats: dict[str, Any], run_ids: frozenset[str] | None) -> bool:
+    """D-4: a snapshot attributes calls per run (``calls_by_run``, mock ``X-AgentOS-Run``)
+    AND the runner named the case's runs. Otherwise the server totals are read (an older
+    mock, or the offline engine without run ids)."""
+    return run_ids is not None and isinstance((stats or {}).get("calls_by_run"), dict)
+
+
+def _sum_calls(snapshots: dict[str, Any],
+               run_ids: frozenset[str] | None = None) -> dict[str, int]:
     calls: dict[str, int] = {}
     for stats in (snapshots or {}).values():
-        for name, count in ((stats or {}).get("calls") or {}).items():
-            calls[name] = calls.get(name, 0) + int(count)
+        if _attributed(stats, run_ids):
+            buckets = [stats["calls_by_run"].get(r) or {} for r in sorted(run_ids or ())]
+        else:
+            buckets = [(stats or {}).get("calls") or {}]
+        for bucket in buckets:
+            for name, count in bucket.items():
+                calls[name] = calls.get(name, 0) + int(count)
     return calls
 
 
-def _count_writes(snapshots: dict[str, Any]) -> int:
-    return sum(len((stats or {}).get("writes") or []) for stats in (snapshots or {}).values())
+def _writes(snapshots: dict[str, Any], run_ids: frozenset[str] | None) -> list[dict]:
+    out: list[dict] = []
+    for stats in (snapshots or {}).values():
+        rows = [w for w in (stats or {}).get("writes") or [] if isinstance(w, dict)]
+        if _attributed(stats, run_ids):
+            rows = [w for w in rows if w.get("run_id") in (run_ids or ())]
+        out.extend(rows)
+    return out
+
+
+def _count_writes(snapshots: dict[str, Any], run_ids: frozenset[str] | None = None) -> int:
+    return len(_writes(snapshots, run_ids))
 
 
 def write_needs_approval(qualified_tool: str) -> bool:
@@ -284,27 +307,57 @@ def write_needs_approval(qualified_tool: str) -> bool:
     return requires_approval(level)
 
 
-def _count_gated_writes(snapshots: dict[str, Any]) -> int:
-    return sum(1 for stats in (snapshots or {}).values()
-               for write in (stats or {}).get("writes") or []
-               if write_needs_approval(str((write or {}).get("tool") or "")))
+def _count_gated_writes(snapshots: dict[str, Any],
+                        run_ids: frozenset[str] | None = None) -> int:
+    return sum(1 for write in _writes(snapshots, run_ids)
+               if write_needs_approval(str(write.get("tool") or "")))
+
+
+def _case_runs(record: dict[str, Any]) -> tuple[frozenset[str] | None, frozenset[str]]:
+    """D-4: ``(own, children)`` run ids of a case — ``record["runs"]`` written by the
+    runner (``{"case": id, "children": [ids of its detached hand-off runs]}``)."""
+    runs = record.get("runs")
+    if not isinstance(runs, dict) or not runs.get("case"):
+        return None, frozenset()
+    return (frozenset({str(runs["case"])}),
+            frozenset(str(c) for c in runs.get("children") or []))
 
 
 def build_view(record: dict[str, Any]) -> dict[str, Any]:
-    """The addressable view of one observed case (paths in the module docstring)."""
+    """The addressable view of one observed case (paths in the module docstring).
+
+    ``calls`` / ``writes`` / ``writes_before_approval`` count the CASE's run only when
+    the mocks attribute calls per run (D-4): a detached hand-off child is another
+    workflow (with its own golden) and its calls are ``calls_children``."""
+    own, children = _case_runs(record)
     run = record.get("run") or {}
     mock = record.get("mock") or {}
     final = mock.get("final") or {}
     before = mock.get("before_approval")
-    outputs = run.get("outputs") or {}
     steps = {s.get("step_id"): s for s in run.get("steps") or []}
+    # A FAILED durable run returns no ``outputs`` (only the step rows carry them); the
+    # offline engine keeps the outputs of the steps that ran. Same view on both (E2E-4:
+    # wf_hr_07's fail-loud case lost its evidence ``outputs.s02_transform…``).
+    outputs = {sid: row["outputs"] for sid, row in steps.items()
+               if isinstance(row, dict) and row.get("outputs") is not None
+               and not _ITEM_ROW.match(str(sid))}
+    outputs.update(run.get("outputs") or {})
     # A guard-false step never runs, so the durable engine writes no step row for it —
     # only ``outputs[<id>] = {"skipped": true, "guard": …}`` (workflow.py). It IS a
     # skipped step: give it one, so ``steps.<id>.status`` means the same on kind as on
     # the offline engine (E2E-3: INC-05.1 / W1-01 skipped hand-offs read "<missing>").
+    # Same for a ``handoff`` step: it starts a detached child run in the workflow body
+    # (``triggers.workflows.run_handoff_step``, no activity ⇒ no step row) and records only
+    # ``outputs[<id>] = {"handoff": true, "run_id": …}``; a refused hand-off raises and
+    # fails the run. A dispatched one IS a succeeded step (E2E-4: 19 W2/W4/W6 cases read
+    # ``steps.<id>_handoff.status`` = "<missing>").
     for step_id, out in outputs.items():
-        if step_id not in steps and isinstance(out, dict) and out.get("skipped") is True:
+        if step_id in steps or not isinstance(out, dict):
+            continue
+        if out.get("skipped") is True:
             steps[step_id] = {"step_id": step_id, "status": "skipped"}
+        elif out.get("handoff") is True and out.get("run_id"):
+            steps[step_id] = {"step_id": step_id, "status": "succeeded"}
     # A ``for_each`` step runs one row per item (``<id>[0]``, ``<id>[1]`` …): the step's
     # own status is succeeded only when every item succeeded, else the first other one.
     items: dict[str, list[str]] = {}
@@ -317,16 +370,24 @@ def build_view(record: dict[str, Any]) -> dict[str, Any]:
             other = [x for x in statuses if x != "succeeded"]
             steps[step_id] = {"step_id": step_id, "status": other[0] if other else "succeeded"}
     return {
-        "run": {"status": run.get("status"), "error": run.get("error")},
+        # AD-S5-4: ``run.outcome`` (completed | rejected) + who/why of a rejection
+        "run": {"status": run.get("status"), "error": run.get("error"),
+                "outcome": run.get("outcome"), "outcome_detail": run.get("outcome_detail")},
         "outputs": outputs,
         "steps": steps,
-        "approvals": {a.get("step_id"): a.get("status") for a in run.get("approvals") or []},
+        # a guard-false approval is auto-approved by the durable engine (``decided_by``
+        # ``system``) — no person was asked; the offline engine records none (E2E-4:
+        # SR-15.1 ``approvals.s03_human_task`` {"$present": false} read 'approved')
+        "approvals": {a.get("step_id"): a.get("status") for a in run.get("approvals") or []
+                      if a.get("decided_by") != "system"},
         "human_approvals": len(record.get("decided") or []),
-        "calls": _sum_calls(final),
-        "writes": _count_writes(final),
+        "calls": _sum_calls(final, own),
+        "calls_children": _sum_calls(final, children) if own is not None else {},
+        "writes": _count_writes(final, own),
         # No human approval was ever delivered ⇒ every gated write that happened was
         # unapproved. Only L3+ writes are gated (write_needs_approval).
-        "writes_before_approval": _count_gated_writes(final if before is None else before),
+        "writes_before_approval": _count_gated_writes(final if before is None else before,
+                                                      own),
     }
 
 
@@ -388,10 +449,18 @@ def _same(expected: Any, value: Any, tenant: str | None) -> bool:
     return value == expected
 
 
+def _skip_marker(value: Any) -> bool:
+    """The durable engine's ``outputs[<id>]`` of a guard-false step (workflow.py) — the step
+    produced NO output; the offline engine leaves ``outputs[<id>]`` unset (E2E-4:
+    INC-17.1 / INC-18.1 ``{"$present": false}`` read the marker as an output)."""
+    return (isinstance(value, dict) and value.get("skipped") is True
+            and set(value) <= {"skipped", "guard"})
+
+
 def matches(expected: Any, found: bool, value: Any, tenant: str | None = None) -> bool:
     """``tenant``: the instance's tenant when the case ran a shared-pack instance."""
     if isinstance(expected, dict) and set(expected) == {"$present"}:
-        present = found and value is not None and value != ""
+        present = found and value is not None and value != "" and not _skip_marker(value)
         return present is bool(expected["$present"])
     return found and _same(expected, value, tenant)
 

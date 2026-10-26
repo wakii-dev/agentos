@@ -24,6 +24,7 @@ from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
     realm_roles, seed_cli, set_header_names, workflow_row,
 )
+from services.tests._dwf_finish_support import without_notice_gates
 
 PACK_ID = "ams-w5-customer-vaccination-data"
 PACK_FILE = f"{PACK_ID}.json"
@@ -32,7 +33,7 @@ TENANT = "long_chau"
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
 HELD = "wf_ams_sr_01_1"
 SAME = "s02c_compare.reconciled.0._match == 'match'"
-PHONE_INPUT = "todo_input_1e135183"  # generated name of "SĐT KH" (handoff IR-1)
+PHONE_INPUT = "customer_phone"  # generated name of "SĐT KH" (config workflow_inputs.phrases)
 TEMPLATES = ROOT.parents[1] / "tmp"
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -73,7 +74,10 @@ def test_the_finished_pack_is_the_draft_plus_the_overlay():
     done = finish(draft, load_overlays(gen.AUTHORING_DIR)[PACK_ID], load_library(gen.PACK_DIR),
                   lambda srv, tool: _level(CATALOG.TOOL_LEVEL[(srv, tool)]), PACK_ID)
     check_markers({PACK_ID: done})
-    assert dump(done) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+    from services.tests._dwf_finish_support import finished_text
+
+    assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 def test_the_pack_lints_with_zero_findings():
@@ -90,7 +94,7 @@ def test_only_author_data_differs_from_the_generator_draft():
     assert _ids() == [w["id"] for w in draft["workflows"]]
     for wf_id in _ids():
         src = _wf(draft, wf_id)["definition"]["steps"]
-        got = _wf(_pack(), wf_id)["definition"]["steps"]
+        got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
         assert [s["id"] for s in got] == [s["id"] for s in src]
         for a, b in zip(got, src, strict=True):
             assert {k: v for k, v in a.items() if k not in AUTHOR_KEYS} == \
@@ -99,12 +103,13 @@ def test_only_author_data_differs_from_the_generator_draft():
     assert "TODO_" not in json.dumps(_pack(), ensure_ascii=False)
 
 
-def test_long_chau_only_and_one_workflow_held_tested():
+def test_long_chau_only_and_every_workflow_published():
+    """S3i-gen: SR-01.1's second write (remove the code from the other customer) is now a
+    generated step (split_writes) — no workflow is held any more."""
     pack = _pack()
     assert pack["deployment"] == {"kind": "tenant"} and pack["tenant_id"] == TENANT
     status = {w["id"]: w["status"] for w in pack["workflows"]}
-    assert status.pop(HELD) == "tested"
-    assert set(status.values()) == {"published"} and len(status) == 10
+    assert set(status.values()) == {"published"} and len(status) == 11 and HELD in status
 
 
 def test_personal_and_health_data_is_declared_and_kept_minimal():
@@ -139,9 +144,12 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
 @pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_1", "wf_ams_sr_01_2"))
 def test_the_rsa_update_follows_an_ams_approval_on_the_same_condition(wf_id):
     steps = {s["id"]: s for s in _wf(_pack(), wf_id)["definition"]["steps"]}
-    update = steps["s04_update_customer"]
-    assert update["guard"] == steps["s03_approval"]["guard"] == SAME
-    assert update["depends_on"] == ["s03_approval"]
+    updates = [s for s in steps.values()
+               if s.get("skill_ref", {}).get("skill_id") == "mcp_rsa_update_customer"]
+    assert len(updates) == (2 if wf_id == "wf_ams_sr_01_1" else 1)  # set + remove (S3i)
+    for update in updates:
+        assert update["guard"] == steps["s03_approval"]["guard"] == SAME
+    assert updates[0]["depends_on"] == ["s03_approval"]
     assert steps["s03_approval"]["approver_role"] in set().union(*realm_roles().values())
     assert steps["s02c_compare"]["params"]["keys"] == ["full_name_masked"]
     assert steps["s02c_compare"]["inputs"] == {"left": ["${s01_get_customer.profile}"],

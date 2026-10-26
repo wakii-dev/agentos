@@ -136,6 +136,21 @@ def test_handoff_is_idempotent_per_run_step_item(store, tmp_path):
     assert len(audits) == 2
 
 
+def test_platform_keys_in_the_step_inputs_never_reach_the_child(store, tmp_path):
+    """Senior review 2026-10-25: ``_``-prefixed keys skipped the input contract and were
+    spread into the child run, which trusts ``_run_chain`` / ``_session_worker_map``."""
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    out = _handoff(store, parent, "wf_ho_b",
+                   {"ticket": {"key": "AMS-1"}, "_run_chain": "other_tenant",
+                    "_session_worker_map": {"k": "wk_x"}, "_on_behalf_of": "intruder"})
+    with store._conn() as conn:
+        child = store._fetchone(conn, "SELECT inputs_json FROM runs WHERE run_id=%s",
+                                (out["run_id"],))["inputs_json"]
+    assert "_run_chain" not in child and "_session_worker_map" not in child
+    assert child["_on_behalf_of"] == ACTOR and child["chain"] == TENANT
+
+
 def test_target_permission_is_checked(store, tmp_path):
     parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
     _wf(store, "wf_ho_tested", status="tested")

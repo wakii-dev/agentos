@@ -136,6 +136,23 @@ def get_mcp_external_gateway_url() -> str:
     return os.environ.get("AGENTOS_MCP_EXTERNAL_GATEWAY_URL", "").strip()
 
 
+def get_mcp_aegis_base_url() -> str | None:
+    """Base of the FRT AI gateway (aegis) for ``transport='aegis'`` servers
+    (``AGENTOS_MCP_AEGIS_BASE_URL``, spec mcp-aegis-inside R-6), e.g.
+    ``https://ci-aegis.frt.local``. The seed writes ``<base>/mcp/<server_key>``. Unset =
+    the pack's own value (the kind mock). Trailing ``/`` stripped."""
+    value = os.environ.get("AGENTOS_MCP_AEGIS_BASE_URL", "").strip().rstrip("/")
+    return value or None
+
+
+def get_mcp_ca_bundle() -> str:
+    """CA bundle (PEM path) the MCP wire trusts for TLS (``AGENTOS_MCP_CA_BUNDLE``,
+    spec mcp-aegis-inside R-10) — e.g. the internal CA behind ``ci-aegis.frt.local``,
+    mounted from a Secret/ConfigMap. Empty = the system default trust store. There is
+    no "skip verify" setting by design."""
+    return os.environ.get("AGENTOS_MCP_CA_BUNDLE", "").strip()
+
+
 def get_mcp_transport() -> str:
     """Which wire path the MCP hub uses (``AGENTOS_MCP_TRANSPORT``).
 

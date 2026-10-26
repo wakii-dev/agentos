@@ -58,6 +58,7 @@ from .kb_eval_auth import (
     tls_verify_for,
 )
 from .workflow_golden_data import GoldenSet, load_golden, resolve_inputs, target_workflow_id
+from .workflow_golden_files import handoff_children, upload_file_inputs
 
 DEFAULT_BASE = "https://agentos.test:8443/api"
 TERMINAL = frozenset({"succeeded", "failed", "cancelled", "degraded"})
@@ -135,11 +136,14 @@ class PlatformClient:
             self.http_5xx.append(f"{label} → {response.status_code}")
 
     async def request(self, method: str, path: str, username: str, *,
-                      json_body: dict[str, Any] | None = None) -> httpx.Response:
-        """One call as ``username``; a 401 re-logs in ONCE (tokens outlive no run)."""
+                      json_body: dict[str, Any] | None = None,
+                      files: dict[str, Any] | None = None) -> httpx.Response:
+        """One call as ``username``; a 401 re-logs in ONCE (tokens outlive no run).
+        ``files`` = a multipart upload (D-5: the Portal's file door)."""
         for attempt in (0, 1):
             token = self._tokens.get(username) or await self._login(username)
             response = await self._http.request(method, f"{self._base}{path}", json=json_body,
+                                                files=files,
                                                 headers={"Authorization": f"Bearer {token}"})
             self._note(response, f"{method} {path.split('?')[0]}")
             if response.status_code == 401 and attempt == 0:
@@ -154,6 +158,8 @@ def _trim_run(run: dict[str, Any]) -> dict[str, Any]:
     return {
         "status": run.get("status"),
         "error": run.get("error"),
+        "outcome": run.get("outcome"),  # AD-S5-4: completed | rejected
+        "outcome_detail": run.get("outcome_detail"),
         "outputs": run.get("outputs") if run.get("outputs") is not None
         else run.get("outputs_json"),
         "steps": [{"step_id": s.get("step_id"), "status": s.get("status"),
@@ -173,8 +179,11 @@ class CaseRunner:
     def __init__(self, golden: GoldenSet, client: PlatformClient, mocks: MockControl, *,
                  users: dict[str, str], case_timeout_s: float, poll_s: float,
                  sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-                 workflow_id: str | None = None):
+                 workflow_id: str | None = None, tenant: str | None = None):
         self.golden, self.client, self.mocks = golden, client, mocks
+        #: the tenant the case runs in (``--tenant``) — the score maps canonical ids to
+        #: this tenant's instances even when the run target itself is not suffixed
+        self.tenant = tenant
         #: the run target — the tenant instance of a shared pack (target_workflow_id)
         self.workflow_id = workflow_id or str(golden.config["workflow_id"])
         self.users, self.case_timeout_s, self.poll_s, self._sleep = (
@@ -220,7 +229,7 @@ class CaseRunner:
         deadline = started + self.case_timeout_s
         self.client.http_5xx = []
         record: dict[str, Any] = {"id": case["id"], "kind": case["kind"], "run_id": None,
-                                  "workflow_id": self.workflow_id,
+                                  "workflow_id": self.workflow_id, "tenant": self.tenant,
                                   "status_trace": [], "decided": [], "run": None,
                                   "mock": {"before_approval": None, "final": None},
                                   "error": None}
@@ -237,6 +246,10 @@ class CaseRunner:
                 await self._mock("POST", server, "/__records", {"records": records})
             requester = self.users[case["as_user"]]
             inputs = resolve_inputs(case["trigger"]["inputs"], self.golden.config["timezone"])
+            # D-5: a file input goes through the Portal's upload door, never inline rows
+            inputs = await upload_file_inputs(self.client.request, self.workflow_id,
+                                              requester, inputs,
+                                              files_dir=self.golden.path.parent / "files")
             response = await self.client.request(
                 "POST", "/runs", requester,
                 json_body={"workflow_id": self.workflow_id, "inputs": inputs})
@@ -245,6 +258,7 @@ class CaseRunner:
                                    f"{response.text[:300]}")
             run_id = response.json()["run_id"]
             record["run_id"] = run_id
+            record["runs"] = {"case": run_id, "children": []}  # D-4: calls per run
             pending = list(case.get("approvals") or [])
             run = await self._poll(run_id, requester, deadline, record["status_trace"])
             decided: set[str] = set()
@@ -259,6 +273,11 @@ class CaseRunner:
             if run.get("status") in STUCK:
                 raise RuntimeError(f"run parked on {run.get('status')!r}")
             record["run"] = _trim_run(run)
+            # D-4: wait for the detached hand-off children, so their calls are in the
+            # final snapshot under THEIR run (attributed apart, never to the next case)
+            record["runs"]["children"] = await handoff_children(
+                self.client.request, run, requester,
+                settle=lambda child: self._settle(child, requester, deadline, record))
         except (httpx.HTTPError, MockControlError, RuntimeError, TimeoutError, KeyError,
                 ValueError) as exc:
             record["error"] = f"{type(exc).__name__}: {exc}"
@@ -269,6 +288,20 @@ class CaseRunner:
         record["http_5xx"] = list(self.client.http_5xx)
         record["elapsed_s"] = round(time.monotonic() - started, 2)
         return record
+
+    async def _settle(self, run_id: str, user: str, deadline: float,
+                      record: dict[str, Any]) -> dict[str, Any] | None:
+        """A hand-off child, once it ends or parks; ``None`` when the requester may not
+        read it or it is still running at the case deadline (noted, not an error)."""
+        try:
+            return await self._poll(run_id, user, deadline, [])
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code not in (403, 404):
+                raise
+        except TimeoutError:
+            pass
+        record.setdefault("children_unsettled", []).append(run_id)
+        return None
 
     async def _decide(self, run: dict[str, Any], step: dict[str, Any],
                       record: dict[str, Any]) -> str:
@@ -306,7 +339,7 @@ async def execute(golden: GoldenSet, cases: list[dict[str, Any]], *, base_url: s
                   max_minutes: float, http: httpx.AsyncClient | None = None,
                   sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
                   clock: Callable[[], float] = time.monotonic,
-                  workflow_id: str | None = None) -> dict[str, Any]:
+                  workflow_id: str | None = None, tenant: str | None = None) -> dict[str, Any]:
     started = clock()
     budget_s = max_minutes * 60 if max_minutes > 0 else 0
     owned = http is None
@@ -318,7 +351,7 @@ async def execute(golden: GoldenSet, cases: list[dict[str, Any]], *, base_url: s
     try:
         runner = CaseRunner(golden, PlatformClient(http, base_url, password), mocks,
                             users=users, case_timeout_s=case_timeout_s, poll_s=poll_s,
-                            sleep=sleep, workflow_id=workflow_id)
+                            sleep=sleep, workflow_id=workflow_id, tenant=tenant)
         with results_path.open("a", encoding="utf-8") as sink:
             for case in cases:
                 if budget_s and clock() - started >= budget_s:
@@ -364,6 +397,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="tenant instance to run for an ho_shared pack (<id>.<tenant>)")
     parser.add_argument("--kube-context", default="kind-agentos")
     parser.add_argument("--namespace", default="agentos")
+    parser.add_argument("--container", default="worker",
+                        help="worker container to exec into (CI names it 'python')")
     parser.add_argument("--no-resume", action="store_true")
     return parser
 
@@ -385,7 +420,8 @@ def main(argv: list[str] | None = None, *, mocks: MockControl | None = None,
         return 2
     try:
         mocks = mocks or KubectlExecMockControl(context=args.kube_context,
-                                                namespace=args.namespace)
+                                                namespace=args.namespace,
+                                                container=args.container)
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
@@ -405,7 +441,7 @@ def main(argv: list[str] | None = None, *, mocks: MockControl | None = None,
             golden, pending, base_url=args.base_url, password=password, mocks=mocks,
             users=users, results_path=results_path, case_timeout_s=args.case_timeout,
             poll_s=args.poll_s, max_minutes=args.max_minutes, http=http,
-            workflow_id=workflow_id))
+            workflow_id=workflow_id, tenant=args.tenant))
     summary.update({"golden_file": str(golden.path), "golden_sha256": golden.sha256,
                     "workflow_id": workflow_id, "base_url": args.base_url,
                     "users": users, "limit": args.limit})

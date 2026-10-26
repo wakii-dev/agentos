@@ -22,6 +22,11 @@ PILOTS = ("ams-w1-ticket-coordination", "ams-w3-finance-reconciliation",
           "ams-w6-access-config-admin", "ams-w7-data-export")
 
 
+#: the dispatcher's authored targets (the pilots) — the rest is derived from the packs
+PILOT_TARGETS = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_16_1", "wf_ams_inc_16_2",
+                 "wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1", "wf_ams_sr_09_1")
+
+
 def _pack(stem: str) -> dict:
     return json.loads((PACKS / f"{stem}.json").read_text(encoding="utf-8"))
 
@@ -49,10 +54,13 @@ def test_every_shipped_hand_off_passes_its_targets_contract(handoff_findings, st
 def test_the_dispatcher_covers_every_targets_required_inputs():
     """The same check, computed directly: union of the targets' required inputs ⊆ what
     W1-01 passes ⊆ what each target declares."""
-    by_id = {w["id"]: w for s in PILOTS for w in _pack(s)["workflows"]}
+    by_id = {w["id"]: w for s in sorted(p.stem for p in PACKS.glob("ams-w*.json"))
+             for w in _pack(s)["workflows"]}
     params = _step(_pack(PILOTS[0]), "wf_ams_w1_01")["params"]
     passed = set(params["handoff_inputs"])
-    assert len(params["allowed_targets"]) == 8
+    # the 8 pilots (authored) + every published route workflow (S3i-gen derive_dispatch)
+    assert set(params["allowed_targets"][:8]) == set(PILOT_TARGETS)
+    assert len(params["allowed_targets"]) > 8
     for target in params["allowed_targets"]:
         inputs = by_id[target]["definition"]["inputs"]
         required = {i["name"] for i in inputs if i.get("required")}
@@ -63,8 +71,10 @@ def test_a_missing_required_input_is_a_finding(handoff_findings):
     pack = copy.deepcopy(_pack(PILOTS[0]))
     del _step(pack, "wf_ams_w1_01")["params"]["handoff_inputs"]["username"]
     found = handoff_findings(pack)
-    assert [f.message for f in found] == [
-        "hand-off to 'wf_ams_sr_09_1' does not pass its required input(s) ['username']"]
+    # every target that requires it says so (S3i-gen: the dispatcher reaches more targets)
+    assert "hand-off to 'wf_ams_sr_09_1' does not pass its required input(s) ['username']" in [
+        f.message for f in found]
+    assert all("['username']" in f.message for f in found)
 
 
 def test_an_undeclared_input_is_a_finding(handoff_findings):

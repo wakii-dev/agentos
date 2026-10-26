@@ -164,7 +164,7 @@
         }
       ],
       "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)",
-      "name": "ams_conclusions",
+      "name": "ams_w2_conclusions",
       "rows": [
         {
           "conclusion": "pl_pl1",
@@ -229,9 +229,8 @@
             "type": "string"
           },
           {
-            "label": "ảnh KH thanh toán thành công",
-            "name": "todo_input_925da5ae",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh KH thanh toán thành công' trong config workflow_inputs.phrases",
+            "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
+            "name": "payment_proof_attachment_id",
             "required": true,
             "type": "string"
           }
@@ -406,6 +405,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#6.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_handoff"
+            ],
+            "id": "s06c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#6.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -455,16 +474,14 @@
             "type": "string"
           },
           {
-            "label": "ảnh KH thanh toán thành công",
-            "name": "todo_input_925da5ae",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh KH thanh toán thành công' trong config workflow_inputs.phrases",
+            "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
+            "name": "payment_proof_attachment_id",
             "required": true,
             "type": "string"
           },
           {
-            "label": "mã voucher",
-            "name": "todo_input_9643e713",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'mã voucher' trong config workflow_inputs.phrases",
+            "label": "Mã voucher",
+            "name": "voucher_code",
             "required": true,
             "type": "string"
           }
@@ -655,6 +672,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#6.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_handoff"
+            ],
+            "id": "s06c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#6.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -704,16 +741,8 @@
             "type": "string"
           },
           {
-            "label": "ảnh lỗi",
-            "name": "todo_input_e001a877",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "mã voucher",
-            "name": "todo_input_9643e713",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'mã voucher' trong config workflow_inputs.phrases",
+            "label": "Mã voucher",
+            "name": "voucher_code",
             "required": true,
             "type": "string"
           }
@@ -807,7 +836,7 @@
             ],
             "id": "s03b_conclusion",
             "inputs": {
-              "reference": "${table.ams_conclusions}",
+              "reference": "${table.ams_w2_conclusions}",
               "rows": [
                 {
                   "conclusion": "TODO_AUTHOR",
@@ -851,6 +880,26 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.3",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_handoff"
+            ],
+            "id": "s03d_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.4",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.4)",
             "type": "ai_generated"
           }
         ],
@@ -897,13 +946,6 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "ảnh lỗi",
-            "name": "todo_input_e001a877",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
             "required": true,
             "type": "string"
           }
@@ -1024,9 +1066,8 @@
             "type": "string"
           },
           {
-            "label": "SĐT KH",
-            "name": "todo_input_1e135183",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
             "required": true,
             "type": "string"
           }
@@ -1069,10 +1110,10 @@
             ],
             "id": "s03_get_voucher_status",
             "params": {
-              "voucher_code": "TODO_AUTHOR"
+              "phone": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_promotion_get_voucher_status",
+              "skill_id": "mcp_promotion_find_vouchers_by_phone",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#3",
@@ -1103,10 +1144,10 @@
             ],
             "id": "s04b_get_voucher_status",
             "params": {
-              "voucher_code": "TODO_AUTHOR"
+              "phone": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_promotion_get_voucher_status",
+              "skill_id": "mcp_promotion_find_vouchers_by_phone",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#4.2",
@@ -1193,13 +1234,6 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "ảnh lỗi",
-            "name": "todo_input_e001a877",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
             "required": true,
             "type": "string"
           }
@@ -1318,13 +1352,6 @@
             "name": "order_code",
             "required": true,
             "type": "string"
-          },
-          {
-            "label": "ảnh lỗi",
-            "name": "todo_input_e001a877",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
           }
         ],
         "name": "Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"",
@@ -1409,6 +1436,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_handoff"
+            ],
+            "id": "s04c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -1458,9 +1505,8 @@
             "type": "string"
           },
           {
-            "label": "SĐT KH",
-            "name": "todo_input_1e135183",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
             "required": true,
             "type": "string"
           }
@@ -1487,10 +1533,10 @@
             ],
             "id": "s02_get_voucher_status",
             "params": {
-              "voucher_code": "TODO_AUTHOR"
+              "phone": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_promotion_get_voucher_status",
+              "skill_id": "mcp_promotion_find_vouchers_by_phone",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#2",
@@ -1548,6 +1594,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_handoff"
+            ],
+            "id": "s04c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -1597,9 +1663,8 @@
             "type": "string"
           },
           {
-            "label": "SĐT KH",
-            "name": "todo_input_1e135183",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
             "required": true,
             "type": "string"
           }
@@ -1626,10 +1691,10 @@
             ],
             "id": "s02_get_voucher_status",
             "params": {
-              "voucher_code": "TODO_AUTHOR"
+              "phone": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_promotion_get_voucher_status",
+              "skill_id": "mcp_promotion_find_vouchers_by_phone",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#2",
@@ -1687,6 +1752,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#4.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_handoff"
+            ],
+            "id": "s04c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#4.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -1736,9 +1821,8 @@
             "type": "string"
           },
           {
-            "label": "ảnh KH thanh toán thành công",
-            "name": "todo_input_925da5ae",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh KH thanh toán thành công' trong config workflow_inputs.phrases",
+            "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
+            "name": "payment_proof_attachment_id",
             "required": true,
             "type": "string"
           }
@@ -1913,6 +1997,26 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#6.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_handoff"
+            ],
+            "id": "s06c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#6.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -1962,16 +2066,8 @@
             "type": "string"
           },
           {
-            "label": "mã sản phẩm",
-            "name": "todo_input_73f02273",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'mã sản phẩm' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "thông tin KM/tiền thanh toán",
-            "name": "todo_input_3d62cda3",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'thông tin KM/tiền thanh toán' trong config workflow_inputs.phrases",
+            "label": "Mã sản phẩm",
+            "name": "sku",
             "required": true,
             "type": "string"
           }
@@ -2020,7 +2116,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_order_lines",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.3",
             "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.3)",
@@ -2060,6 +2156,26 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_handoff"
+            ],
+            "id": "s02c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.3)",
             "type": "ai_generated"
           }
         ],
@@ -2108,13 +2224,6 @@
             "name": "order_code",
             "required": true,
             "type": "string"
-          },
-          {
-            "label": "mã nhân viên",
-            "name": "todo_input_8408f1d3",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'mã nhân viên' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
           }
         ],
         "name": "Hỗ trợ kiểm tra INC của user",
@@ -2127,7 +2236,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_rsa_get_order_lines",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#1",
             "title": "Tra RSA/mRSA: Điểm thưởng của sản phẩm tại thời điểm bán",
@@ -2167,6 +2276,26 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_handoff"
+            ],
+            "id": "s02c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.3)",
             "type": "ai_generated"
           }
         ],
@@ -2211,30 +2340,26 @@
             "type": "string"
           },
           {
-            "label": "SĐT KH",
-            "name": "todo_input_1e135183",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'SĐT KH' trong config workflow_inputs.phrases",
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
             "required": true,
             "type": "string"
           },
           {
-            "label": "thời gian nhận tin",
-            "name": "todo_input_09781df9",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'thời gian nhận tin' trong config workflow_inputs.phrases",
+            "label": "Thời gian nhận tin",
+            "name": "message_date",
+            "required": true,
+            "type": "date"
+          },
+          {
+            "label": "Kênh nhận tin",
+            "name": "channel",
             "required": true,
             "type": "string"
           },
           {
-            "label": "kênh",
-            "name": "todo_input_3dc45a30",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'kênh' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "nội dung tin",
-            "name": "todo_input_cd2a81e5",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'nội dung tin' trong config workflow_inputs.phrases",
+            "label": "Nội dung tin",
+            "name": "message_text",
             "required": true,
             "type": "string"
           }
@@ -2324,6 +2449,26 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#4.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_handoff"
+            ],
+            "id": "s04c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#4.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
             "type": "ai_generated"
           }
         ],

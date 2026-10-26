@@ -75,7 +75,10 @@ def test_a_read_recording_never_pauses_even_when_it_reads_a_result(form_env):
     is the step's / the kind default — not lifted to CONFIRMABLE_LEVEL."""
     _set_effect(form_env, FORM_REC, recording_effect.EFFECT_READ)
     payload = dispatch_form(form_env, "run_td0674_read", drop_level=True)
-    assert "confirm" not in payload and "effect" not in payload
+    assert "confirm" not in payload
+    # H9 (cowork-sheet-row-enrich): the classification travels so the host can scope
+    # `allowlist.read_origins` to read jobs only.
+    assert payload["effect"] == recording_effect.EFFECT_READ
     assert payload["level"] == dispatch.DEFAULT_LEVEL_BY_KIND["replay_web"]
     assert payload["result_fields"] == ["account_id"]
 
@@ -85,7 +88,7 @@ def test_a_write_recording_always_pauses_without_expect_result(form_env, effect)
     """NULL (an old recording) and ``write`` both pause before the commit point, even
     for a step that produces a file instead of reading a result back."""
     payload = _dispatch_upload(form_env, f"run_td0674_up_{effect}", effect=effect)
-    assert "effect" not in payload  # the classification is not machine payload
+    assert payload["effect"] == recording_effect.EFFECT_WRITE  # NULL stays write (fail-closed)
     assert payload["level"] == wa.CONFIRMABLE_LEVEL
     assert payload["confirm"]["before_seq"] == 3
     assert [f["seq"] for f in payload["confirm"]["summary"]["fields"]] == [1, 2]

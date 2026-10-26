@@ -161,22 +161,13 @@
           },
           {
             "label": "Phòng ban",
-            "name": "todo_input_ce264e1a",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Phòng ban' trong config workflow_inputs.phrases",
+            "name": "department",
             "required": true,
             "type": "string"
           },
           {
-            "label": "tên/mã user",
-            "name": "todo_input_368bdc1f",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'tên/mã user' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "ảnh lỗi",
-            "name": "todo_input_e001a877",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "label": "Tên/mã user",
+            "name": "username",
             "required": true,
             "type": "string"
           }
@@ -309,15 +300,7 @@
           },
           {
             "label": "Email user",
-            "name": "todo_input_42d62fcd",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Email user' trong config workflow_inputs.phrases",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "ảnh lỗi",
-            "name": "todo_input_e001a877",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'ảnh lỗi' trong config workflow_inputs.phrases",
+            "name": "user_email",
             "required": true,
             "type": "string"
           }
@@ -451,11 +434,10 @@
             "type": "string"
           },
           {
-            "label": "Thông tin shop từ KSNH (pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, Vùng BH, đặc điểm kinh doanh)",
-            "name": "todo_input_5ed355fa",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Thông tin shop từ KSNH (pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, Vùng BH, đặc điểm kinh doanh)' trong config workflow_inputs.phrases",
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
             "required": true,
-            "type": "string"
+            "type": "object"
           }
         ],
         "name": "Tạo kho và shop",
@@ -824,15 +806,13 @@
           },
           {
             "label": "User",
-            "name": "todo_input_12dea96f",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'User' trong config workflow_inputs.phrases",
+            "name": "username",
             "required": true,
             "type": "string"
           },
           {
-            "label": "link/space/project cần phân quyền",
-            "name": "todo_input_bd23fb72",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'link/space/project cần phân quyền' trong config workflow_inputs.phrases",
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
             "required": true,
             "type": "string"
           }
@@ -1014,24 +994,21 @@
           },
           {
             "label": "Account NCC",
-            "name": "todo_input_a15a8edc",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Account NCC' trong config workflow_inputs.phrases",
+            "name": "supplier_code",
             "required": true,
             "type": "string"
           },
           {
-            "label": "mã PO",
-            "name": "todo_input_ca306983",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'mã PO' trong config workflow_inputs.phrases",
+            "label": "Mã PO",
+            "name": "po_no",
             "required": true,
             "type": "string"
           },
           {
             "label": "SKU",
-            "name": "todo_input_cf559ae3",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'SKU' trong config workflow_inputs.phrases",
+            "name": "sku",
             "required": true,
-            "type": "string"
+            "type": "array"
           }
         ],
         "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -1144,15 +1121,13 @@
           },
           {
             "label": "Mã shop",
-            "name": "todo_input_0f5d51e7",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'Mã shop' trong config workflow_inputs.phrases",
+            "name": "shop_code",
             "required": true,
             "type": "string"
           },
           {
-            "label": "khu vực mới",
-            "name": "todo_input_e67ab216",
-            "note": "TODO_AUTHOR: ánh xạ cụm 'khu vực mới' trong config workflow_inputs.phrases",
+            "label": "Khu vực mới",
+            "name": "new_region",
             "required": true,
             "type": "string"
           }

@@ -28,8 +28,12 @@ from uuid import uuid4
 
 from ..api_credentials import op_ref, put_api_secret
 from .mcp_credentials_ddl import TABLE_BINDINGS, TABLE_CREDENTIALS
-from .mcp_credentials_resolve import STRATEGY, credential_headers, definition_usages
-from .mcp_schema_ddl import TABLE_SERVERS
+from .mcp_credentials_resolve import (
+    STRATEGY,
+    credential_headers,
+    definition_usages,
+    owner_secret_server_keys,
+)
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_credentials")
 
@@ -118,10 +122,9 @@ def register_credential(
         raise CredentialRefused("consent_required",
                                 "Chủ sở hữu phải đồng ý văn bản ủy quyền trước khi lưu.")
     value, expires_at = _check_secret(secret), _check_expiry(expires_at)
-    with conn.cursor() as cur:
-        server = _one(cur, f"SELECT token_strategy FROM {TABLE_SERVERS} "
-                      "WHERE tenant_id = %s AND server_key = %s", (tenant_id, server_key))
-    if server is None or server["token_strategy"] != STRATEGY:
+    # AD-S5-1: a server takes owner credentials when ANY usage of the tenant reaches it
+    # with ``skill_owner_secret`` (its default, or one workflow's declaration).
+    if server_key not in owner_secret_server_keys(conn, tenant_id):
         raise CredentialRefused(
             "server_not_owner_secret",
             f"Máy chủ {server_key!r} không nhận kết nối của chủ sở hữu ({STRATEGY}).")

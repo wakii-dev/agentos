@@ -27,7 +27,7 @@ Edited:
 - infra: `agentos-worker/values-local.yaml` (egress → gateway :4000, `AGENTOS_MCP_EXTERNAL_GATEWAY_URL`, portal URL), `agentos-api/values-local.yaml` (`AGENTOS_PORTAL_PUBLIC_URL`), `bootstrap/install-all.sh` (step 10f), external chart `values{,-local}.yaml`, `templates/guard.yaml`, `registry-local.json`, `scripts/render_external_gateway_values.py` (target `vendor-oauth` + its RBAC rule).
 - data/adapter: `synthetic/acme-social.json` + its fixture (`vendor_oauth_http`), `vendor-rest/tests/fake_vendor.py` (OAuth answers from data), **`vendor-rest/Dockerfile` (bug fix: `vr_limits.py` from T-11 was not copied ⇒ image import gate failed — found at deploy).**
 - tests touched: `test_mcp_external_chart.py`, `test_ext_t8_{oauth_adapter,routes}.py`, `test_ext_t5_adapter_engine.py`, `test_dwf_trigger_daily_jobs.py`, `test_ext_t11_alert_rules.py` (`PENDING_PRODUCERS` emptied — producer landed).
-- docs: spec T-10 row + AD-ORCH-1 + AD-T10-1; `docs/techdebt/TECHDEBT.md` TD-2040.
+- docs: spec T-10 row + AD-ORCH-1 + AD-T10-1; `docs/techdebt/TECHDEBT.md` TD-2059.
 
 ## Contracts / shapes
 - **Hub → external gateway** (`tools/call` `<server>_<tool>`): bearer = `agentos-runtime-<tenant>` token with scope `agentos-mcp-external-gateway`; headers `X-Vendor-Token` (profile `auth.token_header`, from `mcp_servers.credential_headers`), `X-Vendor-Account` = `mcp_credentials.account_ref` (when the profile has `auth.account_header`), `X-AgentOS-Tenant`, `X-AgentOS-Acting-As`; writes: `params._meta["io.agentos/idempotency-key"] = sha256(run, step)`, `repeatable=false`.
@@ -41,7 +41,7 @@ Edited:
 ## Tests (run for real, PG :5434, `-n 0`, under the mutex)
 - `test_ext_t10_hub` 9 + `vault_scope` 7 + `bindings_and_seed` 7 = **23 passed**; forks: `test_ext_t10_oauth_worker` + affected **22 passed**, `test_ext_t10_infra_*` + chart + t11 **76 passed**.
 - **Red on revert: 14/14** for my slice (hub dial/identity/provenance/guard switches, account header, conflict→unknown, ledger burn, egress bytes, vault gate, vendor-kind check, bindings zone filter, record bindings, loader untrusted, writers zone) — script `scratchpad/t10_mutate.py`; forks 7/7 + 7/7 (+2 scrape).
-- **Full regression** `test_ext_* test_mcp_* test_dwf_* test_x1_* test_guard_surfaces`: **1731 passed, 8 skipped, 1 failed** — the one red is `test_guard_surfaces::test_input_only_surfaces_make_no_model_call[intent]`, **proved red on a clean worktree at 66fd8b11** (`tmp/wt-t10-baseline`, same assertion: `intent.slot_model` calls `LLMService`) ⇒ pre-existing, not EB-guard's `external_publish`; ledgered **TD-2040**.
+- **Full regression** `test_ext_* test_mcp_* test_dwf_* test_x1_* test_guard_surfaces`: **1731 passed, 8 skipped, 1 failed** — the one red is `test_guard_surfaces::test_input_only_surfaces_make_no_model_call[intent]`, **proved red on a clean worktree at 66fd8b11** (`tmp/wt-t10-baseline`, same assertion: `intent.slot_model` calls `LLMService`) ⇒ pre-existing, not EB-guard's `external_publish`; ledgered **TD-2059**.
 - Gates: ruff (100) clean; `secret-scan.sh` CLEAN (BLOCK 0 / WARN 0); `legacy_name_gate.py` rc 0; hub 499/500, worker.py 498/500, workflow.py within ceiling.
 
 ## Kind evidence (one lock window, `--context kind-agentos`)
@@ -66,4 +66,4 @@ T-3 IR-1 (worker egress + URL + headers) · IR-2 (audience) · IR-3a/c (acme-soc
 2. **T-6 IR-3 (schema owner)**: per-tool `recipient_arg` still missing ⇒ direct messages whose recipient is a phone number are blocked `foreign_identifier` (fail-closed).
 3. **Prod/CI DevOps**: the client scope is created by Admin REST (`provision-mcp-external-scope.py`), not by the realm template (a `clientScopes` list in an import replaces the built-ins); `env.ci`/prod need the worker egress rule + `AGENTOS_MCP_EXTERNAL_GATEWAY_URL` + `AGENTOS_PORTAL_PUBLIC_URL`.
 4. **T-12**: approval card should render `egress_bindings[].external_content` as "nội dung từ bên ngoài" (data is there; FE not touched); full DAG run through Temporal + Playwright lane; `make e2e-local-quick`.
-5. **Ledger candidates (T-14)**: TD-2040 written (ID may collide with the factory branch on merge — renumber then); temporalio 1.30→1.34; the 1.5 min worker pickup latency on kind; adapter SDK accepts any bearer (from T-3).
+5. **Ledger candidates (T-14)**: TD-2059 written (ID may collide with the factory branch on merge — renumber then); temporalio 1.30→1.34; the 1.5 min worker pickup latency on kind; adapter SDK accepts any bearer (from T-3).

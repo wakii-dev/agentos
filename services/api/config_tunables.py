@@ -472,15 +472,13 @@ def get_teach_lesson_idle_timeout_min() -> int:
                          TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT)
 
 
-# ── Workflow artifact retention seeds (factory GOV2, DPIA HR pilot C-3) ───────
-# Days an upload / run output is kept, per retention category of the workflow's declared
-# data classes (``runtime.data_classes``). Per-tenant admin DATA
-# (``runtime.artifact_retention``, ``/admin/settings``); these env vars only SEED it.
-ARTIFACT_RETENTION_DAYS_DEFAULT = {"sensitive": 30, "personal": 90, "business": 365,
-                                   "unclassified": 365}
-
-
-def get_artifact_retention_days(category: str) -> int:
-    """Seed of the retention of ``category`` (``AGENTOS_ARTIFACT_RETENTION_DAYS_<CAT>``)."""
-    return _at_least_one(f"AGENTOS_ARTIFACT_RETENTION_DAYS_{category.upper()}",
-                         ARTIFACT_RETENTION_DAYS_DEFAULT[category])
+# Run bounds (map fan-out ceiling + breaker) and artifact retention seeds live in
+# ``config_run_limits`` (size budget); re-exported so the import path is unchanged.
+from .config_run_limits import (  # noqa: E402,F401  (re-export)
+    ARTIFACT_RETENTION_DAYS_DEFAULT,
+    MAP_BREAKER_CONSECUTIVE_DEFAULT,
+    MAP_MAX_ROWS_DEFAULT,
+    get_artifact_retention_days,
+    get_map_breaker_consecutive,
+    get_map_max_rows,
+)

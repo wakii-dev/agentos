@@ -27,7 +27,7 @@ export interface KbConfirmCard {
 
 export type KbRunPhase =
   | "pending" | "running" | "awaiting_approval" | "awaiting_login"
-  | "degraded" | "succeeded" | "failed" | "cancelled";
+  | "degraded" | "succeeded" | "partially_failed" | "failed" | "cancelled";
 
 export interface KbRunStatusCard {
   card: "run_status";

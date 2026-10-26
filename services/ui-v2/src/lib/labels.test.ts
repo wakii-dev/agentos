@@ -51,6 +51,13 @@ describe("runStatusLabel ↔ vốn từ hợp đồng", () => {
     expect(label.cls).toContain("status-warn");
   });
 
+  it("partially_failed (cowork-sheet-row-enrich R-9) ⇒ 'Xong một phần', màu cảnh báo", () => {
+    const label = runStatusLabel("partially_failed");
+    expect(label.text).toBe("Xong một phần");
+    expect(label.cls).toContain("status-warn");
+    expect(contractRunStatuses()).toContain("partially_failed");
+  });
+
   it("thiếu trạng thái ⇒ '—', trạng thái lạ ⇒ hiện nguyên văn (không nổ)", () => {
     expect(runStatusLabel(null).text).toBe("—");
     expect(runStatusLabel(undefined).text).toBe("—");
@@ -74,7 +81,7 @@ describe("tập trạng thái ĐỖ chờ người", () => {
   });
 
   it("trạng thái đã kết thúc KHÔNG phải đang chờ", () => {
-    for (const status of ["running", "succeeded", "failed", "cancelled", "degraded"]) {
+    for (const status of ["running", "succeeded", "partially_failed", "failed", "cancelled", "degraded"]) {
       expect(isWaitingRunStatus(status), status).toBe(false);
     }
     expect(isWaitingRunStatus(null)).toBe(false);

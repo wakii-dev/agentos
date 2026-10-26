@@ -76,15 +76,21 @@ def test_conclusions_of_the_pilot_cells():
 
 def test_the_w3_pack_ships_the_generated_table_and_a_lookup_before_each_hand_back():
     pack = load_pack(W3)
-    table = next(t for t in pack["tables"] if t["name"] == "ams_conclusions")
+    table = next(t for t in pack["tables"] if t["name"] == "ams_w3_conclusions")
     assert {c["name"]: c["type"] for c in table["columns"]}["labels"] == "array"
     assert {r["use_case"] for r in table["rows"]} == {"INC-01.1", "INC-05.1", "INC-13.1",
                                                        "INC-16.1", "INC-16.2"}
+    concluded = {r["use_case"] for r in table["rows"]}
     for wf in pack["workflows"]:
         steps = wf["definition"]["steps"]
         at = next(i for i, s in enumerate(steps) if s["id"].endswith("_handoff"))
+        if wf["source_ref"].rsplit(":", 1)[-1] not in concluded:
+            # S4: INC-12.1 / INC-19.1 — the template names no conclusion, so no table row
+            # and no lookup; AMS gives the PL (run input) and the hand-back carries it
+            assert steps[at]["params"]["handoff_inputs"]["pl"] == "${pl}", wf["id"]
+            continue
         assert steps[at - 1]["id"].endswith("_conclusion")
-        assert steps[at - 1]["inputs"]["reference"] == "${table.ams_conclusions}"
+        assert steps[at - 1]["inputs"]["reference"] == "${table.ams_w3_conclusions}"
         assert "labels" in steps[at]["params"]["handoff_inputs"]
 
 
@@ -180,7 +186,39 @@ def test_the_generator_adds_a_conclusion_lookup_before_a_concluding_hand_back():
     steps = pack["workflows"][0]["definition"]["steps"]
     assert [s["id"] for s in steps] == ["s03a_detect", "s03b_conclusion", "s03c_handoff"]
     assert steps[1]["skill_ref"]["skill_id"] == "table_lookup"
-    assert steps[1]["inputs"] == {"reference": "${table.ams_conclusions}",
+    assert steps[1]["inputs"] == {"reference": "${table.ams_w9_conclusions}",
                                   "rows": [{"use_case": "INC-16.1", "conclusion": "TODO_AUTHOR"}]}
-    table = next(t for t in pack["tables"] if t["name"] == "ams_conclusions")
+    # ONE table per worker pack (E2E-4: a team-wide name split across packs never installs)
+    table = next(t for t in pack["tables"] if t["name"] == "ams_w9_conclusions")
     assert [r["conclusion"] for r in table["rows"]] == ["pl_data", "pl_1_payment"]
+
+
+# ── a table name belongs to one pack per tenant (E2E-4) ──────────────────────
+
+
+def test_no_two_shipped_worker_packs_share_a_table_name_in_a_tenant():
+    """The loader refuses the second pack (``pack_tables._install``); on kind W2/W4 could
+    not install behind W3's team-wide ``ams_conclusions``."""
+    from _pack_lint_context import default_library_paths, table_owners
+
+    clashes = {}
+    for name, owners in table_owners(default_library_paths()).items():
+        packs = sorted(owners)
+        for i, a in enumerate(packs):
+            for b in packs[i + 1:]:
+                if owners[a] & owners[b] or "*" in owners[a] | owners[b]:
+                    clashes.setdefault(name, []).append((a, b))
+    assert clashes == {}
+
+
+def test_pack_lint_names_a_table_another_pack_ships_into_the_same_tenant():
+    from _pack_lint_context import build_context
+    from pack_lint import lint_pack
+
+    ctx = build_context()
+    w2 = load_pack("ams-w2-order-payment-investigation")
+    assert not [f for f in lint_pack(w2, ctx) if f.check == "tables"]
+    clash = copy.deepcopy(w2)
+    clash["tables"][0]["name"] = "ams_w3_conclusions"
+    found = [f for f in lint_pack(clash, ctx) if f.check == "tables"]
+    assert any("ams-w3-finance-reconciliation" in f.message for f in found), found

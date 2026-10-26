@@ -15,6 +15,7 @@
  */
 import type { TeachDraft, TeachRuleQuestion, TeachSkillCard, TeachTrialVerdict } from "@/lib/teachApi";
 import { isDeviceOp } from "@/components/teach/teachDeviceModel";
+import { type TeachTrialOutputView, trialOutputView } from "@/components/teach/teachTrialOutputModel";
 import {
   dryRunView, elementQuestions, graphNode, graphNodeIds, isPendingNode, pendingNodes, pendingQuestions,
   pendingSkillType, pendingView, type TeachDryRunView, type TeachPendingView,
@@ -206,9 +207,10 @@ export function draftSteps(draft: TeachDraft | null): TeachStepView[] {
 export interface TeachUnderstandingView {
   summary: string;
   dataSources: { name: string; description: string }[];
-  /** Câu người dạy cần trả lời: của bước phân tích + câu bộ dựng đội hỏi lại (R-9). */
+  /** Câu người dạy PHẢI trả lời: câu bộ dựng đội hỏi lại vì một bước chưa dựng được (R-9). */
   openQuestions: string[];
-  /** Ghi chú không chặn của bộ dựng đội (`rule_questions` với `blocking: false`). */
+  /** Ghi chú không chặn: câu hỏi thêm của bước phân tích (`clarification_needed`) và
+   * `rule_questions` với `blocking: false` (teach-unpivot-honest-build R-2). */
   notes: string[];
   rules: string[];
   approvals: string[];
@@ -242,6 +244,15 @@ export function openRuleQuestions(draft: TeachDraft | null): TeachRuleQuestion[]
 
 export function draftUnderstanding(draft: TeachDraft | null): TeachUnderstandingView {
   const analysis = draft?.analysis ?? null;
+  // R-2 (teach-unpivot-honest-build): chỉ câu hỏi CHẶN của bộ dựng đội là câu hỏi; câu hỏi
+  // thêm của bước phân tích (`clarification_needed`) không gắn với bước nào chưa dựng nên
+  // là ghi chú — cùng luật với Cowork `teachDraftModel.draftUnderstanding`. Một câu có ở cả
+  // hai nguồn hiện MỘT lần, dưới dạng câu hỏi.
+  const openQuestions = [...new Set(proposalQuestions(draft, true))];
+  const asked = new Set(openQuestions);
+  const clarifications = (analysis?.clarification_needed ?? [])
+    .map((text) => (typeof text === "string" ? text.trim() : ""))
+    .filter((text) => text !== "" && !asked.has(text));
   return {
     summary: (analysis?.summary ?? "").trim(),
     dataSources: (analysis?.data_sources ?? [])
@@ -250,11 +261,8 @@ export function draftUnderstanding(draft: TeachDraft | null): TeachUnderstanding
         description: (source?.description ?? "").trim(),
       }))
       .filter((source) => source.name !== "" || source.description !== ""),
-    openQuestions: [...new Set([
-      ...(analysis?.clarification_needed ?? []).filter(Boolean),
-      ...proposalQuestions(draft, true),
-    ])],
-    notes: [...new Set(proposalQuestions(draft, false))],
+    openQuestions,
+    notes: [...new Set([...clarifications, ...proposalQuestions(draft, false)])],
     rules: (analysis?.business_rules ?? [])
       .map((rule) => [rule?.condition, rule?.action].filter(Boolean).join(" → "))
       .filter((text) => text !== ""),
@@ -273,6 +281,8 @@ export interface TeachTrialView {
   blocking: string[];
   /** Lần chạy này là chạy thật (đủ điều kiện kích hoạt khi cổng xuất bản bật). */
   realPass: boolean;
+  /** So cột đầu ra với đầu ra mong muốn (R-4) — `null` khi BE không gửi. */
+  output: TeachTrialOutputView | null;
 }
 
 /** Một dòng kết quả của bước, đã chuẩn hoá + có nhãn tiếng Việt. */
@@ -354,6 +364,7 @@ export function trialView(verdict: TeachTrialVerdict | null): TeachTrialView | n
       .map((issue) => (issue?.message ?? "").trim())
       .filter((text) => text !== ""),
     realPass: Boolean(verdict.real_pass),
+    output: trialOutputView(verdict),
   };
 }
 

@@ -3,7 +3,7 @@
  * Replaces the old DOM-renderer tests one for one (unknown card kinds skipped,
  * derived date shown, validation, confirm bound to plan_hash, inbox once-only).
  */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Transport } from "../api";
@@ -13,13 +13,19 @@ import { CardView, RunStatusView } from "./CardView";
 import { InboxPanel } from "./InboxPanel";
 import type { CoworkChat } from "./useCoworkChat";
 
+vi.mock("../ipc", () => ({
+  runPickUpload: vi.fn(),
+}));
+import { runPickUpload } from "../ipc";
+
 afterEach(cleanup);
 
 function fakeChat(): CoworkChat {
   return {
-    turns: [], runs: {}, busy: false,
-    ask: vi.fn(), pickChip: vi.fn(), submitForm: vi.fn(), confirm: vi.fn(),
+    turns: [], runs: {}, runOrigin: {}, late: {}, settleRun: vi.fn(), busy: false, conversationId: () => "conv_test",
+    ask: vi.fn(), attach: vi.fn(), pickChip: vi.fn(), submitForm: vi.fn(), confirm: vi.fn(),
     resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
+    activeConversation: "conv_000000000000", hasOlder: false, oldestSeq: null, restore: vi.fn(), prependOlder: vi.fn(),
   };
 }
 
@@ -45,6 +51,34 @@ describe("CardView", () => {
     fireEvent.change(screen.getByTestId("field-days"), { target: { value: "1" } });
     fireEvent.click(screen.getByTestId("form-submit"));
     expect(chat.submitForm).toHaveBeenCalledWith(form, expect.objectContaining({ days: 1, start_date: "2026-10-20" }));
+  });
+
+  it("uploads a run-form file through the host and submits its object key", async () => {
+    // spec cowork-run-form-file-upload T-4: a `file` field renders a picker (not a
+    // text box); picking uploads via the host and the form value becomes the key.
+    vi.mocked(runPickUpload).mockResolvedValue({
+      key: "tenants/fptshop/uploads/up_1/ca04.xlsx",
+      filename: "ca04.xlsx",
+      bytes: 10,
+    });
+    const fileForm: FormCard = {
+      card: "form", form_id: "workflow:wf_ca", turn_id: "t", plan_hash: "sha256:1",
+      title: "Sắp ca", submit_label: "Chạy",
+      fields: [{ name: "lich_upload", type: "file", label: "Tệp lịch", required: true, value: "" }],
+      advanced: [],
+    };
+    const chat = show(fileForm);
+    // No plain text box for the upload — a pick button instead.
+    expect(screen.getByTestId("field-lich_upload")).toHaveProperty("type", "hidden");
+    fireEvent.click(screen.getByTestId("field-lich_upload-pick"));
+    await waitFor(() =>
+      expect(screen.getByTestId("field-lich_upload-name").textContent).toContain("ca04.xlsx"),
+    );
+    fireEvent.click(screen.getByTestId("form-submit"));
+    expect(chat.submitForm).toHaveBeenCalledWith(
+      fileForm,
+      expect.objectContaining({ lich_upload: "tenants/fptshop/uploads/up_1/ca04.xlsx" }),
+    );
   });
 
   it("binds the confirm button to the card's plan_hash", () => {

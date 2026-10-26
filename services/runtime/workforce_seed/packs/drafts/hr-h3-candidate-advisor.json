@@ -63,80 +63,62 @@
             "type": "approval"
           },
           {
+            "approver_role": "TODO_AUTHOR",
+            "degrade_when_skipped": {
+              "reason": "Bước 'Kiểm tra câu hỏi vào (guard, fail-closed)' chưa có năng lực hệ thống (cần skill mới (evaluator:kiểm tra câu hỏi) — người thực hiện tới khi thư viện có định nghĩa) và người thực hiện chưa xác nhận nên em dừng ở đây."
+            },
             "depends_on": [
               "s01_approval"
             ],
-            "id": "s02_evaluator",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "evaluator:kiểm tra câu hỏi"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_evaluator_464d7892",
-                "skill_type": "evaluator"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+            "guard": "TODO_AUTHOR",
+            "id": "s02_human_task",
+            "payload": {
+              "approver_hint": "Người thực hiện thay cho bước hệ thống chưa có năng lực",
+              "summary": "Kiểm tra câu hỏi vào (guard, fail-closed) — cần skill mới (evaluator:kiểm tra câu hỏi) — người thực hiện tới khi thư viện có định nghĩa"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-09#2",
             "title": "Kiểm tra câu hỏi vào (guard, fail-closed)",
-            "type": "ai_generated"
+            "type": "approval"
           },
           {
-            "depends_on": [
-              "s02_evaluator"
-            ],
-            "id": "s03_narrative",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "narrative:trả lời từ faq/chính"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_narrative_f8784a19",
-                "skill_type": "narrative"
-              }
+            "approver_role": "TODO_AUTHOR",
+            "degrade_when_skipped": {
+              "reason": "Bước 'Trả lời từ FAQ/chính sách/JD' chưa có năng lực hệ thống (cần skill mới (narrative:trả lời từ faq/chính) — người thực hiện tới khi thư viện có định nghĩa) và người thực hiện chưa xác nhận nên em dừng ở đây."
             },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+            "depends_on": [
+              "s02_human_task"
+            ],
+            "guard": "TODO_AUTHOR",
+            "id": "s03_human_task",
+            "payload": {
+              "approver_hint": "Người thực hiện thay cho bước hệ thống chưa có năng lực",
+              "summary": "Trả lời từ FAQ/chính sách/JD — cần skill mới (narrative:trả lời từ faq/chính) — người thực hiện tới khi thư viện có định nghĩa"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-09#3",
             "title": "Trả lời từ FAQ/chính sách/JD",
-            "type": "ai_generated"
+            "type": "approval"
           },
           {
-            "depends_on": [
-              "s03_narrative"
-            ],
-            "id": "s04_evaluator",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "evaluator:kiểm câu trả lời"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_evaluator_a1d355d5",
-                "skill_type": "evaluator"
-              }
+            "approver_role": "TODO_AUTHOR",
+            "degrade_when_skipped": {
+              "reason": "Bước 'Kiểm câu trả lời (verifier + guard ra, fail-closed)' chưa có năng lực hệ thống (cần skill mới (evaluator:kiểm câu trả lời) — người thực hiện tới khi thư viện có định nghĩa) và người thực hiện chưa xác nhận nên em dừng ở đây."
             },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+            "depends_on": [
+              "s03_human_task"
+            ],
+            "guard": "TODO_AUTHOR",
+            "id": "s04_human_task",
+            "payload": {
+              "approver_hint": "Người thực hiện thay cho bước hệ thống chưa có năng lực",
+              "summary": "Kiểm câu trả lời (verifier + guard ra, fail-closed) — cần skill mới (evaluator:kiểm câu trả lời) — người thực hiện tới khi thư viện có định nghĩa"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-09#4",
             "title": "Kiểm câu trả lời (verifier + guard ra, fail-closed)",
-            "type": "ai_generated"
+            "type": "approval"
           },
           {
             "depends_on": [
-              "s04_evaluator"
+              "s04_human_task"
             ],
             "id": "s05_send_mail",
             "params": {

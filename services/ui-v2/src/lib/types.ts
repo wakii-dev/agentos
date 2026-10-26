@@ -38,7 +38,7 @@ export interface Paginated<T> {
 // cho "đã phủ hết vốn từ chưa" là `lib/labels.test.ts` (đọc client sinh ra).
 export type RunStatus =
   | "pending" | "running" | "awaiting_approval" | "awaiting_login" | "degraded"
-  | "succeeded" | "failed" | "cancelled"
+  | "succeeded" | "partially_failed" | "failed" | "cancelled"
   | "queued" | "success" | string;
 
 export interface RunBrief {
@@ -125,6 +125,14 @@ export interface StepStatus {
   finished_at: string | null;
   error: string | null;
 }
+export type RunOutcome = "completed" | "rejected";
+export interface RunOutcomeDetail {
+  approval_id: string | null;
+  step_id: string | null;
+  decided_by: string | null;
+  reason: string | null;
+  decided_at: string | null;
+}
 export interface RunDetail {
   run_id: string;
   workflow_id: string | null;
@@ -133,6 +141,9 @@ export interface RunDetail {
   started_at: string | null;
   finished_at: string | null;
   error: string | null;
+  /** AD-S5-4: kết quả nghiệp vụ của lượt `succeeded` — `rejected` = có người từ chối duyệt. */
+  outcome?: RunOutcome | null;
+  outcome_detail?: RunOutcomeDetail | null;
   steps: StepStatus[];
   artifacts: ArtifactBrief[];
   source_files: { name: string | null; size_bytes: number | null }[];
@@ -410,4 +421,22 @@ export interface SchedulePreview {
   next_fire: string;
   timezone: string;
   firings: ScheduleFiring[];
+}
+
+/**
+ * Phần "so đầu ra" của phán quyết chạy thử (spec teach-unpivot-honest-build R-4) — bản sao
+ * tay của BE `trial_output_check.attach_output_check`. `output_check.status` =
+ * `match | mismatch | unknown`, `source` = `report | output_sample | null`; `output_preview`
+ * = vài dòng đầu của đầu ra cuối (≤ 5 dòng, mọi ô là chuỗi ≤ 200 ký tự, BE đã cắt).
+ */
+export interface TrialOutputWire {
+  output_check?: {
+    status?: string;
+    expected_columns?: string[];
+    actual_columns?: string[];
+    missing?: string[];
+    extra?: string[];
+    source?: string | null;
+  };
+  output_preview?: { columns?: string[]; rows?: string[][] };
 }

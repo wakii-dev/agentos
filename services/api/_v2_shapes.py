@@ -182,6 +182,9 @@ def run_detail(run: dict, source_files: list[dict]) -> dict:
         "started_at": run.get("started_at"),
         "finished_at": run.get("finished_at"),
         "error": run.get("error"),
+        # AD-S5-4: ``rejected`` = a person said no at an approval (status succeeded)
+        "outcome": run.get("outcome"),
+        "outcome_detail": run.get("outcome_detail"),
         "steps": [_step_status(s) for s in (run.get("steps") or []) if isinstance(s, dict)],
         "artifacts": artifacts,
         "source_files": [

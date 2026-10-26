@@ -35,6 +35,7 @@ import re
 
 import _pack_from_template_flow as FLOW
 import _pack_from_template_parts as PARTS
+import _pack_from_template_rows as ROWS
 import _pack_from_template_steps as STEPS
 from _pack_from_template_library import (  # noqa: F401 — re-exported (tests, report)
     BuildError, LibDef, _pick, _semver_key, entry_keys, load_library, mcp_key,
@@ -143,6 +144,17 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
         PARTS.forget_ref(wf_ctx)
         return done
     parts = STEPS.cover(keys, library, match, (MAPPED, PARTIAL, NEW), channels, BuildError)
+    parts = ROWS.pin_definitions(parts, CATALOG.reviewed(row),
+                                 lambda sid: PARTS._definition(library, sid, BuildError), mcp_key)
+    parts = ROWS.logic_parts(parts, row, flow.cfg, flow.team, library,
+                             lambda sid: PARTS._definition(library, sid, BuildError),
+                             (MAPPED, NEW))
+    parts = ROWS.split_writes(parts, row, flow.cfg)
+    parts = ROWS.file_parts(parts, row, flow.cfg,
+                            lambda sid: PARTS._definition(library, sid, BuildError), MAPPED)
+    channel = ROWS.device_channel(row, CATALOG, flow.cfg, binding)
+    if channel:
+        parts = ROWS.device_parts(parts, row, flow.cfg, NEW)
     parts = PARTS.extend(parts, row, flow, wf_ctx, library, (MAPPED, NEW), BuildError)
     out: list[tuple[dict, dict]] = []
     for (status, d, part, special), (prefix, ref_tt) in zip(
@@ -155,6 +167,17 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
         if status == STEPS.NOTIFY:
             step = STEPS.notify_step(base, f"{prefix}_notify",
                                      STEPS.notify_channel(part[0], channels, BuildError))
+        elif status == ROWS.DEVICE:
+            step = ROWS.device_step(base, prefix, row, channel, flow.cfg)
+            rec.update(status=ROWS.DEVICE, reason=step["recording"]["reason"])
+            PARTS.after_step(step, None, flow, wf_ctx)
+        elif status == NEW and flow.cfg.get(ROWS.PLACEHOLDER_ROWS):
+            # S3i-gen: a person does it, with the stated reason (report keeps the backlog key)
+            reason = ROWS.placeholder_reason(row, part, rec0.get("pending"), flow.cfg)
+            step = ROWS.placeholder_step(base, prefix, row, reason, flow.cfg, TODO_AUTHOR,
+                                         TODO_AUTHOR)
+            rec.update(placeholder=reason)
+            PARTS.forget_ref(wf_ctx)
         else:
             step, servers = _skill_step(base, prefix, row, part, d, binding,
                                         PARTS.suffix(special, flow))
@@ -164,6 +187,20 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
         out.append((step, rec))
         prev = step["id"]
     return out
+
+
+def _hitl_approval(flow: FLOW.Flow, wf: str, steps: list[dict], tt: int, src: str) -> list[dict]:
+    """S3i-gen (config ``hitl_approval``): the use case names a person's check (column
+    "HITL") but no row of the workflow is an approval ⇒ one approval at the end, its title
+    the template's text — the check is a step, not a sentence in a sheet."""
+    spec, cell = flow.section("hitl_approval"), _clean_cell(flow.hitl.get(wf, ""))
+    if not spec or not cell or any(s["type"] == "approval" and not s["id"].endswith("_human_task")
+                                   for s in steps):
+        return []
+    return [{"id": f"s{tt:02d}_approval", "type": "approval", "title": cell,
+             "depends_on": [steps[-1]["id"]], "source_ref": f"{src}#HITL",
+             "approver_role": TODO_AUTHOR, "guard": ENFORCED_APPROVAL_GUARD,
+             "payload": {"summary": cell, "approver_hint": str(spec["approver_hint"])}}]
 
 
 def _skill_step(base: dict, prefix: str, row: dict, keys: list[str], d: LibDef | None,
@@ -281,13 +318,13 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
     workflows, records, tenants, uses_routes = [], [], set(), False
     concluding: list[str] = []
     for wf, wf_rows in by_wf.items():
-        wf_rows = sorted(wf_rows, key=lambda r: int(r["tt"]))
+        wf_rows = ROWS.order_rows(sorted(wf_rows, key=lambda r: int(r["tt"])), flow.cfg)
         tts = [int(r["tt"]) for r in wf_rows]
         if len(set(tts)) != len(tts):
             raise BuildError(f"{wf}: duplicate TT {tts}")
         steps, prev = [], None
         src = f"{label}!Worker-Workflow-Skill:{wf}"
-        wf_ctx = {"workflow_id": lambda code: workflow_id(team, code),
+        wf_ctx = {"workflow_id": lambda code: workflow_id(team, code), "worker_code": code,
                   "compare_tt": FLOW.compare_row(
                       flow, wf, wf_rows, lambda r: [k for k, _ in INVENTORY.definition_keys(r)])}
         for r in wf_rows:
@@ -299,6 +336,7 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
                     prev = step["id"]
         if not steps:  # every row handled outside a workflow (platform_rows): report only
             continue
+        steps += _hitl_approval(flow, wf, steps, max(tts) + 1, src)
         uses_routes = uses_routes or bool(wf_ctx.get("uses_routes"))
         concluding += [wf] if wf_ctx.get("uses_conclusions") else []
         tenants.update(wf_tenants[wf])
@@ -338,7 +376,7 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
     if uses_routes:
         pack["tables"] = [FLOW.route_table(flow)]
     if concluding:
-        pack["tables"] = [*(pack.get("tables") or []), FLOW.conclusion_table(flow, concluding)]
+        pack["tables"] = [*(pack.get("tables") or []), FLOW.conclusion_table(flow, concluding, code)]
     tenants = sorted(tenants)
     if len(tenants) > 1:
         pack["deployment"] = {"kind": "ho_shared", "tenants": tenants}
@@ -395,9 +433,13 @@ def _flow(team: str, data: dict, cfg: dict) -> FLOW.Flow:
     conclusions = {wf: CONC.rows(wf, project, cell, codes, spec)
                    for wf, (project, cell) in (data.get("wf_conclusions") or {}).items()
                    if wf in codes_set} if spec else {}
+    replies = frozenset(wf for wf, (_p, cell) in (data.get("wf_conclusions") or {}).items()
+                        if wf in codes_set and FLOW.concludes_with_reply(cell, base))
     return FLOW.Flow(team=team, cfg=cfg, wf_inputs=base.wf_inputs,
                      wf_conditions=base.wf_conditions, routes=routes,
-                     conclusions={wf: r for wf, r in conclusions.items() if r})
+                     conclusions={wf: r for wf, r in conclusions.items() if r},
+                     replies=replies, hitl={wf: c for wf, c in (data.get("wf_hitl") or {}).items()
+                                            if wf in codes_set})
 
 
 def _check_distinct_descriptions(packs: dict) -> None:

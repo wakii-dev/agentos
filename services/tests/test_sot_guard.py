@@ -91,6 +91,9 @@ _ENV_ALLOWLIST_SUBSTRINGS = (
     # as the TD-0114 ``config_fallback.py`` omission above.
     "/services/api/config_flags_extra.py",
     "/services/api/config_tunables.py",
+    # Carved out of config_tunables VERBATIM (merge of origin/ci, size budget): map
+    # fan-out bounds + artifact retention seeds — config home, in ``is_config_file`` too.
+    "/services/api/config_run_limits.py",
     "/services/tests/",
     "/services/sdk/",
     "/services/runtime/perf/benchmark_harness.py",

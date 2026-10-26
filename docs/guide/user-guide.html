@@ -461,7 +461,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 </ol>
 
 <h3 id="templates-typed-form">Form chạy theo kiểu tham số</h3>
-<p>Ô của trang <b>Khởi chạy</b> dựng từ kiểu tham số đã khai ở bản ghi: ngày / ngày giờ có bộ chọn, số chỉ nhận số, danh sách chọn chỉ cho chọn giá trị hợp lệ, có/không là công tắc. Tham số <i>Ngày tương đối</i> có gợi ý dạng <i>Để trống = Đầu tháng trước (tính lúc chạy)</i>: để trống thì máy chủ tự tính lúc chạy. Nhập sai thì lỗi hiện ngay dưới ô; máy chủ kiểm lại lần nữa và báo đúng tên ô sai.</p>
+<p>Ô của trang <b>Khởi chạy</b> dựng từ kiểu tham số đã khai ở bản ghi: ngày / ngày giờ có bộ chọn, số chỉ nhận số, danh sách chọn chỉ cho chọn giá trị hợp lệ, có/không là công tắc. Tham số <i>Ngày tương đối</i> có gợi ý dạng <i>Để trống = Đầu tháng trước (tính lúc chạy)</i>: để trống thì máy chủ tự tính lúc chạy. Nhập sai thì lỗi hiện ngay dưới ô; máy chủ kiểm lại lần nữa và báo đúng tên ô sai. Ô <i>danh sách</i> (vd SKU) nhận nhiều giá trị cách nhau dấu phẩy; ô <i>đối tượng</i> (vd Ticket) nhận JSON như <code>{"id": "SSC-MOCK-0101"}</code> — sai dạng thì báo ngay, không gửi. Khi Tím trong <b>Hỏi đáp quy định</b> cần thêm thông tin để chạy một quy trình, Tím đưa link <i>Mở «…» để nhập thông tin</i> tới đúng trang quy trình (cả quy trình dùng chung theo đơn vị).</p>
 
 <h3>Nhân bản quy trình</h3>
 
@@ -631,6 +631,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Nhấp vào một đồng đội trên sơ đồ để mở <b>Panel chi tiết agent</b> bên phải, xem input / output / log của agent đó.</li>
 </ol>
 <div class="callout tip"><b>Mẹo.</b> Sơ đồ có 2 chế độ xem: <b>Neon</b> (hiệu ứng ánh sáng, mặc định) và <b>Cổ điển</b> (dạng lưới). Lựa chọn của bạn được ghi nhớ và tự áp dụng cho lần xem sau.</div>
+<div class="callout"><b>Ca làm bị từ chối duyệt.</b> Khi người duyệt bấm <b>Từ chối</b> ở một bước duyệt, ca làm dừng tại đó và <b>kết thúc bình thường</b> (không phải <b>Lỗi</b>): huy hiệu trên trang kết quả ghi <b>Bị từ chối duyệt</b>, kèm dòng <i>"Ca làm dừng lại vì bị từ chối duyệt bởi … ở bước «…»: lý do"</i>. Các bước sau bước duyệt không chạy, nên không có thay đổi nào trên hệ thống đích. Ca làm chạy hết các bước thì vẫn ghi <b>Hoàn thành</b>.</div>
 
 <h3>2. Duyệt kết quả và phê duyệt nội tuyến</h3>
 <p>Khi công việc đang chờ bạn duyệt, hệ thống tóm tắt sẵn các bằng chứng để bạn quyết định nhanh.</p>
@@ -681,6 +682,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li><b>Bước lặp</b>: tiến độ từng lượt <i>i/N</i> kèm nhãn dòng (ví dụ <i>Đà Nẵng</i>) và trạng thái (đang chạy, xong, lỗi, sai tài khoản, chờ đăng nhập). Trang và app Cowork thấy cùng một trạng thái, cập nhật tức thời; mất kết nối thì tự nối lại không mất sự kiện.</li>
   <li><b>Chờ đăng nhập</b>: khi phiên web hết hạn, lượt chạy dừng chờ (không lỗi) và hiện ô <b>Đăng nhập cho: …</b> cho biết dùng cửa sổ Chrome thường của bạn hay hồ sơ trình duyệt riêng của dòng. Chủ máy bấm <b>Mở trang đăng nhập trên máy</b>, đăng nhập (kể cả captcha), rồi bấm <b>Tôi đã đăng nhập</b> — lượt chạy chạy tiếp. Bấm ở Portal hay ở Cowork đều được, bên kia cập nhật theo.</li>
   <li><b>Tóm tắt kết quả</b>: lượt chạy xong có bảng số tất định và câu tóm tắt (chỉ khi đã kiểm khớp số).</li>
+  <li><b>Xong một phần</b> (màu cam): lượt chạy làm xong nhưng có dòng không làm được (ví dụ một link chết). Các dòng khác vẫn có kết quả; từng dòng lỗi có lý do. Không phải lỗi cả lượt và không nằm trong tab <b>Đang chờ</b>.</li>
 </ul>
 
 <h3>5. Kiểm tra kết quả và tệp đính kèm</h3>
@@ -953,6 +955,34 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <p>Bấm <b>Thu hồi</b>, ghi lý do (ví dụ "Máy bị mất / đổi máy mới") rồi bấm <b>Thu hồi máy</b>. Máy bị cắt khỏi nền tảng và <b>mọi việc đang chờ của máy bị huỷ</b>. Không mở lại được: muốn dùng lại thì liên kết như một máy mới.</p>
 <h3>Huỷ liên kết từ app Cowork</h3>
 <p>Bấm <b>Huỷ liên kết</b> trong app Cowork trên máy cũng <b>thu hồi máy trên nền tảng</b> (giống nút Thu hồi ở trang này), dừng kết nối và xoá việc đang dở trên máy. Nếu nền tảng báo lỗi, app không đổi gì và hiện lỗi — thử lại khi có mạng.</p>
+<h3 id="cowork-site-grants">Cowork · Thu hồi quyền đọc trang web</h3>
+<p>Trong thẻ <b>Máy này</b> của app Cowork, mục <b>Trang web Cowork được phép đọc</b> liệt kê các trang anh chị đã cho phép Cowork đọc (ví dụ <i>www.facebook.com</i>) kèm ngày cho phép. Bấm <b>Thu hồi</b> rồi xác nhận <b>Thu hồi</b> để bỏ quyền đọc trang đó — lần sau một việc cần trang này, Cowork sẽ hỏi lại trước khi mở. Bấm <b>Huỷ</b> nếu đổi ý. Chưa cho phép trang nào thì mục báo <i>“Chưa cho phép trang nào. Khi một việc cần đọc trang web, Cowork sẽ hỏi anh chị.”</i></p>
+<h3 id="cowork-chat-sheet">Cowork · Thả file bảng tính vào khung chat</h3>
+<p>Trong khung chat của app Cowork, anh chị có thể thả (hoặc đính kèm) một file Excel có cột link và nói việc cần làm, ví dụ <i>“cập nhật số lượt tương tác cho các link trong file”</i>. Không cần chọn chế độ trước — Cowork tự hiểu việc từ câu nói và file.</p>
+<ol>
+  <li><b>Thả file → xem trước.</b> Thẻ xem trước cho biết tên file, trang tính, số dòng và vài dòng đầu; dưới mỗi tiêu đề cột có chữ gợi ý (<i>Đường link</i>, <i>Số</i>, <i>Ngày</i>, <i>Chữ</i>, <i>Trống</i>); cột link được tô đậm. Số liệu từng cột nằm trong <b>Chi tiết</b>.</li>
+  <li><b>Bản kế hoạch việc.</b> Mỗi bước một dòng kèm nhãn: <b>Em tự làm</b> · <b>Anh chị dạy em 1 lần</b> · <b>Cần anh chị cho phép</b> (kèm trang cần đọc). Chân thẻ nói rõ còn thiếu gì, ví dụ <i>Còn 1 việc trước khi chạy: cho phép đọc …</i>. Nút <b>Chạy</b> mờ cho tới khi đủ điều kiện.</li>
+  <li><b>Cho phép đọc trang.</b> Thẻ <b>Cần anh chị cho phép</b> nói Cowork sẽ đọc trang nào, vì sao, và <i>“Em chỉ đọc, không bấm thích, bình luận hay đăng gì.”</i> Bấm <b>Xem và cho phép</b> — cửa sổ cho phép của app Cowork mở ra, quyết định nằm ở cửa sổ đó. Cho phép xong, thẻ hiện <b>Đã cho phép</b> và bước tương ứng trong kế hoạch được đánh dấu; lần sau không hỏi lại trang đó.</li>
+  <li><b>Chạy.</b> Bấm <b>Chạy</b> (bấm hai lần cũng chỉ chạy một lượt). Ở <b>Lượt chạy</b>, dòng tiến độ nói <i>Đang xử lý dòng x/N · còn khoảng … phút</i>, kèm thanh tiến độ; anh chị cứ làm việc khác.</li>
+  <li><b>Tải bản sao.</b> Trong khung chat, thẻ kết quả nói <i>N/N dòng đã cập nhật</i> (hoặc <i>… · M dòng không đọc được</i>) và có nút <b>Tải bản đã cập nhật</b>. Bấm <b>Xem chi tiết</b> để mở <b>Lượt chạy</b>, nơi có bảng <b>Cũ → Mới</b> từng ô (dấu <b>~</b> là số làm tròn, <i>giữ nguyên</i> là ô không đổi, cột <b>Ghi chú</b> nói lý do). File gốc của anh chị không bị sửa — mỗi lượt là một bản sao mới.</li>
+</ol>
+<p><b>Chạy ngầm.</b> Khi đọc trang, Cowork mở một cửa sổ Chrome riêng ở trạng thái <b>thu nhỏ</b> (nằm ở Dock/thanh tác vụ) và lấy nội dung trang thẳng qua app — không tải file <code>.html</code> nào vào thư mục Downloads, không hiện bong bóng tải file — nên anh chị cứ làm việc khác. Dải vàng <i>"RAI Cowork đang gỡ lỗi trình duyệt này"</i> vẫn hiện trong lúc chạy: đó là dấu hiệu Chrome đang được Cowork điều khiển. Trang không mở được (mạng/VPN chặn, trang không phản hồi) thì dòng đó ghi <i>không mở được trang (mạng/VPN chặn hoặc trang không phản hồi)</i>.</p>
+<p><b>Trang Cowork đọc được.</b> <b>Facebook</b> — bài, video, reel công khai: lượt reaction, comment, chia sẻ. <b>TikTok</b> — video công khai (<code>tiktok.com/@…/video/…</code>): lượt xem, thích, comment, chia sẻ và <b>tiêu đề</b> (toàn văn caption, tối đa 500 ký tự; dài hơn thì cắt và kết thúc bằng <i>…</i>). File chỉ cần có cột link và các cột đích tên thông dụng (<i>Lượt xem</i>, <i>Lượt thích</i>, <i>Bình luận</i>, <i>Chia sẻ</i>, <i>Tiêu đề</i>…). Từ <b>10.000</b> trở lên TikTok chỉ cho số đã làm tròn, nên ô ghi dạng <b>~17,0K</b> kèm ghi chú <i>trang chỉ hiện số làm tròn</i>. Nếu máy đang bật VPN công ty mà không mở được TikTok, các dòng đó báo lỗi mở trang — tắt VPN hoặc hỏi IT.</p>
+<p>Nếu có dòng không làm được, thẻ <b>cách xử lý</b> nói lý do bằng lời và đưa nút: <b>Thử lại các dòng lỗi</b>, <b>Dạy lại bước này</b>, <b>Đăng nhập rồi thử lại</b> (mở <b>Lượt chạy</b>, nơi mỗi dòng cần đăng nhập có ô riêng) hoặc <b>Để sau</b> (ẩn thẻ). Mã kỹ thuật (mã lượt chạy, mã yêu cầu) chỉ có trong <b>Chi tiết</b>.</p>
+<h3 id="cowork-conversations">Cowork · Danh sách hội thoại</h3>
+<p>Bên trái khung chat của app Cowork là danh sách <b>Hội thoại</b>. Cửa sổ rộng thì danh sách mở sẵn; cửa sổ hẹp thì thu gọn — bấm nút ở đầu danh sách để mở hoặc thu gọn, app nhớ lựa chọn này.</p>
+<ul>
+  <li><b>Hội thoại mới</b> — bắt đầu một cuộc trò chuyện trống. Hội thoại xuất hiện trong danh sách sau tin nhắn đầu tiên, tên lấy từ chính câu đầu tiên.</li>
+  <li><b>Tìm hội thoại</b> — gõ một phần tên hoặc chữ đã nhắn (không cần dấu). Danh sách chia nhóm <b>Hôm nay</b> · <b>7 ngày qua</b> · <b>Cũ hơn</b>; bấm <b>Xem thêm hội thoại</b> để xem các cuộc cũ hơn.</li>
+  <li><b>Mở lại</b> — bấm vào một hội thoại để xem lại chữ và các khối việc của nó, rồi nhắn tiếp ngay trong đó. Tin cũ hơn nằm sau nút <b>Tải tin cũ hơn</b> ở đầu khung chat. Chuyển sang hội thoại khác <b>không dừng</b> việc đang chạy.</li>
+  <li><b>Đổi tên</b> và <b>Ẩn</b> — bấm nút <b>…</b> cạnh hội thoại. Ẩn sẽ hỏi lại <i>“Ẩn hội thoại này khỏi danh sách?”</i>; hội thoại đã ẩn không còn trong danh sách. Nếu đang mở chính hội thoại đó, Cowork chuyển sang một hội thoại mới.</li>
+</ul>
+<p>Hội thoại được giữ cho tới khi anh chị ẩn nó, và <b>chỉ anh chị thấy</b> hội thoại của mình. Người khác đăng nhập trên cùng máy không thấy hội thoại đang mở của anh chị.</p>
+<h3 id="cowork-task-blocks">Cowork · Khối việc trong khung chat</h3>
+<p>Mỗi việc anh chị nhờ (ví dụ cập nhật một file link) hiện thành <b>một khối</b> ngay dưới câu trả lời đã bắt đầu nó, không bị đẩy xuống cuối. Đầu khối có tên việc, giờ và trạng thái. Phần đã xong (xem file, kế hoạch, cho phép) thu lại thành một dòng — bấm để xem lại; phần đang diễn ra luôn mở. Khi xong, khối chỉ còn phần tóm tắt kết quả, nút tải và <b>Xem chi tiết</b> (mở <b>Lượt chạy</b>). Mã kỹ thuật chỉ có trong <b>Chi tiết</b> của khối. Việc chạy xong khi anh chị đang ở hội thoại khác vẫn cập nhật vào đúng khối của nó.</p>
+<p>Khi anh chị đang đọc phía trên, tin mới đến <b>không kéo</b> khung chat xuống; nút <b>Tin mới ↓</b> hiện ra — bấm để xuống tin mới nhất. Tin anh chị tự gửi luôn đưa khung chat xuống cuối.</p>
+<h3 id="cowork-my-work">Cowork · Việc của tôi</h3>
+<p>Thẻ <b>Việc của tôi</b> ở khung bên phải liệt kê các lượt chạy và phiên dạy việc của chính anh chị, mới nhất ở trên, kèm giờ bắt đầu hoặc giờ xong. Lọc bằng các nút <b>Đang chạy</b> · <b>Cần tôi</b> · <b>Xong</b> · <b>Lỗi</b> (bấm lại nút đang chọn để xem tất cả). Mỗi dòng có nút <b>Xem lượt chạy</b> hoặc <b>Mở phiên dạy</b>, và <b>Mở hội thoại</b> khi việc đó bắt đầu từ một hội thoại.</p>
 <div class="callout role"><b>Quyền.</b> Ai đã đăng nhập cũng liên kết được máy của chính mình (<code>devices.link</code>) — đây là tự phục vụ, không phải việc của IT. Xem máy của cả đơn vị cần quyền <code>devices.manage</code>.</div></section><section id="my-connections" class="feature"><h2>Kết nối của tôi — mã truy cập cá nhân cho nhân viên số</h2>
 <p class="meta">Vị trí: menu <b>Kết nối của tôi</b> (ngay sau <b>Phiên đăng nhập</b>) · Đường dẫn <code>/my-connections</code> · Vai trò: mọi người đã đăng nhập (<code>mcp.credential.manage</code>); quản trị xem/thu hồi ở <a href="#admin-mcp-servers">Kết nối hệ thống</a>.</p>
 <p class="lead">Một số hệ thống (vd Jira/Confluence) không nhận đăng nhập công ty mà cần <b>mã truy cập cá nhân (PAT)</b>. Khi bạn là chủ sở hữu một nhân viên số, bạn đăng ký mã của chính mình ở đây rồi <b>gắn vào từng bước</b> của quy trình. Mã được mã hoá trong kho bí mật, <b>không bao giờ hiển thị lại</b> (cả với quản trị), và mọi lượt dùng đều ghi nhật ký: ai yêu cầu, nhân viên số dùng kết nối của ai.</p>
@@ -1241,7 +1271,9 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <p class="meta">Vị trí: <b>Dạy việc</b> · Đường dẫn <code>/workflows/new/:sessionId</code> · Vai trò: <b>Người xây dựng</b></p>
 
 <p class="lead">Khi bạn kể một việc cần mở trang web trên máy mình, đăng nhập (kể cả có captcha) rồi tải file, bản nháp có khung <b>Bước làm trên máy của bạn</b>. Mỗi trang web chỉ cần ghi một lần trên app Cowork; các bước chỉ khác nhau một giá trị (ví dụ một mã) dùng lại cùng bản ghi.</p>
-<p><b>Câu hệ thống hỏi lại và ghi chú.</b> Khung <b>Còn thiếu thông tin</b> của bản nháp hiện cả câu bước phân tích hỏi lẫn câu hệ thống hỏi lại khi dựng đội: một bước quy tắc chưa dựng được vì chưa rõ cột hoặc điều kiện, một file mẫu không được coi là nguồn, danh sách lặp còn thiếu. Bước đó chưa có trong <b>Các bước sẽ làm</b> cho tới khi bạn trả lời trong hội thoại. Khung <b>Ghi chú của hệ thống</b> liệt kê điều hệ thống đã tự quyết nhưng muốn bạn biết (ví dụ một hệ thống chỉ được ghi kết quả vào, không đọc dữ liệu từ đó); bước vẫn được dựng, nói lại trong hội thoại nếu sai.</p>
+<p><b>Câu hệ thống hỏi lại và ghi chú.</b> Khung <b>Còn thiếu thông tin</b> của bản nháp chỉ hiện câu hệ thống hỏi lại khi dựng đội vì một bước chưa dựng được: một bước quy tắc chưa rõ cột hoặc điều kiện, một file mẫu không được coi là nguồn, danh sách lặp còn thiếu. Bước đó chưa có trong <b>Các bước sẽ làm</b> cho tới khi bạn trả lời trong hội thoại, và chưa kích hoạt được. Khung <b>Ghi chú của hệ thống</b> liệt kê câu bước phân tích hỏi thêm cho chắc (không bước nào chờ câu đó) và điều hệ thống đã tự quyết nhưng muốn bạn biết (ví dụ một hệ thống chỉ được ghi kết quả vào, không đọc dữ liệu từ đó); bước vẫn được dựng, nói lại trong hội thoại nếu sai. Trên app Cowork cũng vậy: chỉ câu hỏi chặn có màu cảnh báo, câu hỏi thêm hiện như tin nhắn thường của Tím.</p>
+<p><b>Câu trả lời sau khi dựng đội.</b> Khi Tím dựng xong đội trong hội thoại, câu trả lời liệt kê đúng các bước đã được lưu (số bước, tên, việc của từng bước) và các bước còn chờ bạn trả lời. Danh sách này do hệ thống viết từ bản nháp thật, nên luôn khớp với khung <b>Các bước sẽ làm</b>.</p>
+<p><b>Đầu ra của lần chạy thử.</b> Kết quả chạy thử so các cột của đầu ra cuối với đầu ra mong muốn: lấy từ các cột bạn khai cho bước báo cáo, nếu không có thì lấy tiêu đề file kết quả mẫu bạn nạp. Đầu ra <b>thiếu cột</b> thì chạy thử báo chưa đạt và chưa kích hoạt được, kể cả khi mọi bước đều chạy (thừa cột chỉ được báo, không chặn). Chưa có gì để so thì hệ thống nói rõ <i>Chưa có mẫu đầu ra để so</i>. Bên dưới có bảng <b>Xem trước đầu ra</b> (tối đa 5 dòng đầu) để bạn tự kiểm, cả trên Portal lẫn app Cowork.</p>
 
 <h3>Ghi một bước trên Cowork</h3>
 <ol class="steps">
@@ -2792,6 +2824,9 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <li><b>Sửa</b>: đổi tên, địa chỉ, cách xác thực hoặc thời gian chờ; chỉ các trường đã đổi được lưu.</li>
 <li><b>Tắt máy chủ</b>: công tắc ngắt khẩn — mọi bước quy trình gọi máy chủ này cho chuỗi đó bị từ chối ngay. Cần xác nhận kèm lý do. <b>Bật lại</b> bất cứ lúc nào.</li>
 </ul>
+
+<h3>Máy chủ đi qua aegis</h3>
+<p>Một số máy chủ (vd Inside của Long Châu) được gọi qua <b>aegis</b> — cổng AI của công ty — và có nhãn <b>Qua aegis</b>. Với các máy chủ này, ô <b>Địa chỉ máy chủ</b> bị khoá ("Địa chỉ do aegis cấp, chỉ người vận hành đổi được"); tên, cách xác thực, thời gian chờ và bật/tắt vẫn sửa được. aegis quyết định quyền theo từng tình huống sử dụng, và lời gọi dùng chính tài khoản đăng nhập của nhân viên. Khi <b>Làm mới danh mục</b>, nếu một máy chủ aegis lỗi, tóm tắt liệt kê máy chủ đó kèm lỗi; các máy chủ khác vẫn được làm mới.</p>
 
 <div class="callout warn"><b>Lưu ý.</b> Báo lỗi "Chưa cấu hình" ở dòng Cổng MCP nghĩa là môi trường chưa có địa chỉ cổng MCP; nút làm mới sẽ báo cần cấu hình. Nếu một công cụ hiện "Không còn trên cổng MCP — đang tắt", cổng đã không còn trả công cụ đó cho tài khoản của bạn.</div>
 

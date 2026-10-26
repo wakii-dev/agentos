@@ -6,6 +6,7 @@
 import { Badge, Card } from "@/components/ui";
 
 import { type TrialResultView, trialOverallLabel } from "../teachTrialModel";
+import { TrialOutputView } from "./TrialOutputView";
 
 export function TrialResultView({ view }: { view: TrialResultView }) {
   const notOk = view.notReady || ["fail", "error", "partial"].includes(view.overall);
@@ -24,6 +25,7 @@ export function TrialResultView({ view }: { view: TrialResultView }) {
             ))}
           </ul>
         )}
+        <TrialOutputView check={view.outputCheck} preview={view.outputPreview} />
         {view.rows.length > 0 && (
           <ul className="flex flex-col gap-1" data-testid="teach-trial-rows">
             {view.rows.map((row, i) => (

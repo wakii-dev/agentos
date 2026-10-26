@@ -5,10 +5,10 @@
   "pack": {
     "_comment": [
       "H8 'Phân tích nhân sự (HRBP)' — FINISHED pack = drafts/hr-h8-hr-analytics.json + authoring/hr-h8-hr-analytics.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-      "WF-HR-13 (báo cáo luân chuyển Dược): HO shared service ⇒ fptshop + long_chau (template: long_chau, 'cần HR xác nhận'). Read-only; every number is a fixed formula (rule_partition, short_return_flag, grouped_rate, grouped_summary_report) — no model call. Status 'tested', NOT published: the minimum group size of 5 (a smaller group is suppressed, re-identification risk) has no definition parameter yet — integration request IR-H8-1 in docs/_handoff/digital-worker-factory-stage-3-h8.md.",
+      "WF-HR-13 (báo cáo luân chuyển Dược): HO shared service ⇒ fptshop + long_chau (template: long_chau, 'cần HR xác nhận'). Read-only; every number is a fixed formula (rule_partition, short_return_flag, grouped_rate, grouped_summary_report) — no model call. Published (S3i-gen): grouped_rate@1.1.0 and grouped_summary_report@1.1.0 suppress every group under 5 (min_group_size default, never lowered) — only the NUMBER of hidden groups is reported; HRBP checks the figures before release (generated HITL approval s06).",
       "Analytics outputs are aggregates only: the template's 'DS luân chuyển chi tiết' (s05 dataset_store, per-person rows) is guarded off and the run degrades with the reason (OQ-H8-3: B/DPIA decide whether a per-person list may be kept, and where).",
       "Report 4205 column names (ma_nv, vung, chuc_danh, nhom_tham_nien, so_ngay_o_shop_moi, ve_lai_shop_cu) are SYNTHETIC stand-ins until HRBP describes the real report (OQ-H8-1). The denominator 'NV có mặt trong tháng' has no system source in the template ⇒ a run input table `headcount` (vung, nhom_tham_nien, nv_co_mat) that HRBP provides (OQ-H8-2).",
-      "WF-HR-14 (nghỉ việc + nhóm lý do) is 'tested', NOT published: (1) the per-ticket reason (get_ticket.fields.ly_do, a for_each over the SSC search) never becomes a flat table the rule step can read — s02_detect is bound to the for_each items and fails loud on the missing reason column until a generated select step lands (IR-H8-2); (2) the template has no reason-group table yet ('chưa có bảng nhóm lý do') ⇒ the only rule is the generic 'no reason written' check (khong_ghi_ly_do); every other ticket is 'Chưa phân loại' (rule_partition `unmatched`) for HRBP, and the HRBP-approved group table is bound later as `rules` (a pack table = data, OQ-H8-4); (3) the free-text reason can carry health / family data (PII, DPIA OQ-7); (4) no minimum group size (IR-H8-1). SSC company codes FPTSHOP/LONGCHAU = the synthetic stand-ins H6 uses (OQ-H6-2)."
+      "WF-HR-14 (nghỉ việc + nhóm lý do) is published (S3i-gen): the generated column select (s02a, list of objects → table) turns the per-ticket for_each results into a flat table of `ly_do` only (minimisation: no other ticket field reaches the rule step), the reason-group table is still HRBP's (OQ-H8-4: only the generic 'no reason written' check, the rest 'Chưa phân loại'), and the report hides groups under 5. The free-text reason can carry health / family data (PII, DPIA OQ-7): it stays inside the run record, the report is aggregate only. SSC company codes FPTSHOP/LONGCHAU = the synthetic stand-ins H6 uses (OQ-H6-2)."
     ],
     "pack_version": "1.0.0",
     "requested_by": "KhoiPD@fpt.com",
@@ -67,7 +67,7 @@
           "điều chuyển nhân viên sang shop khác"
         ]
       },
-      "status": "tested",
+      "status": "published",
       "steps": {
         "s01_fetch_report": {
           "params": {
@@ -173,13 +173,17 @@
               "ngay_chuyen"
             ]
           }
+        },
+        "s06_approval": {
+          "approver_role": "hr.approver"
         }
       },
       "triggers": [
         {
           "kind": "chat"
         }
-      ]
+      ],
+      "version": "1.1.0"
     },
     "wf_hr_14": {
       "data_classes": [
@@ -215,7 +219,7 @@
           "cảnh báo SLA ticket tuyển dụng thay thế"
         ]
       },
-      "status": "tested",
+      "status": "published",
       "steps": {
         "s01a_search_tickets": {
           "params": {
@@ -233,10 +237,20 @@
             "ticket_id": "${item.id}"
           }
         },
-        "s02_detect": {
+        "s02a_select": {
           "inputs": {
             "rows": "${s01b_get_ticket.items}"
           },
+          "params": {
+            "columns": [
+              {
+                "field": "fields.ly_do",
+                "as": "ly_do"
+              }
+            ]
+          }
+        },
+        "s02b_detect": {
           "params": {
             "checks": [
               {
@@ -260,7 +274,7 @@
         },
         "s04_report": {
           "inputs": {
-            "rows": "${s02_detect.matched}"
+            "rows": "${s02b_detect.matched}"
           },
           "params": {
             "aggregations": [
@@ -282,7 +296,8 @@
           "kind": "chat"
         }
       ],
-      "golden": "services/tests/fixtures/workflow_golden/wf_hr_14.jsonl"
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_14.jsonl",
+      "version": "1.1.0"
     }
   }
 }

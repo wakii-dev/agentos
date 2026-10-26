@@ -45,7 +45,10 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field
 
+from services.runtime.ai.chat_attachment_turn import AttachmentMessage, open_turn
+
 from ._chat_dispatch import remember_run, run_context, start_confirmed_plan, tool_reply_now
+from ._cowork_transcript import record_turn
 from ._intent_chat import teach_opener
 from .auth import Principal, bearer, require_permission, tenant_of
 from .errors import workflow_problem
@@ -117,7 +120,7 @@ class ConfirmMessage(_Message):
 
 
 ChatMessage = Annotated[
-    TextMessage | ChipMessage | FormMessage | ConfirmMessage,
+    TextMessage | ChipMessage | FormMessage | ConfirmMessage | AttachmentMessage,
     Field(discriminator="kind"),
 ]
 
@@ -253,7 +256,7 @@ async def _turn_stream(
                 return run_turn(
                     conn, principal=principal, tenant_id=tenant_id,
                     kind=message.kind, text=text, label=label, values=values,
-                    today=today, turn_id=body.turn_id,
+                    today=today, turn_id=body.turn_id, conversation_id=body.conversation_id,
                     open_teach=teach_opener(principal, tenant_id))
 
         result = await asyncio.to_thread(_work)
@@ -372,8 +375,11 @@ async def chat(
                 p, tenant_id, prepared,
                 principal_token=(creds.credentials if creds else None)))
             await asyncio.to_thread(remember_run, prepared)
-        stream = _confirm_stream(prepared)
+        stream = prepared.get("stream") or _confirm_stream(prepared)
+    elif message.kind == "attachment":  # H8: owner + conversation checked pre-stream
+        stream = await open_turn(p, tenant_id, body, connection=_connection())
     else:
+        from ._chat_dispatch import chip_turn_stream  # R-9 retry chip; other turns unchanged
         label = None
         if message.kind == "chip":
             label = _label_or_422(message.chip_id)
@@ -383,13 +389,12 @@ async def chat(
                 raise _problem("VALIDATION_ERROR",
                                "Biểu mẫu có quá nhiều trường.",
                                reason="too_many_values")
-        stream = _turn_stream(p, tenant_id, body, label)
+        stream = await chip_turn_stream(p, tenant_id, body, label, _turn_stream)
 
-    # Starlette cancels the generator when the client goes away, so the relay
-    # does not need a per-frame disconnect poll of its own.
-    return StreamingResponse(stream, media_type=SSE_MEDIA_TYPE,
-                             headers=dict(SSE_HEADERS))
+    # Starlette cancels on disconnect; H1 §2 stores the exchange after it (best effort).
+    return StreamingResponse(record_turn(stream, p, tenant_id, body, connection=_connection()),
+                             media_type=SSE_MEDIA_TYPE, headers=dict(SSE_HEADERS))
 
 
-__all__ = ["ChatBody", "ChatMessage", "ChipMessage", "ConfirmMessage",
-           "FormMessage", "TextMessage", "router"]
+__all__ = ["AttachmentMessage", "ChatBody", "ChatMessage", "ChipMessage",
+           "ConfirmMessage", "FormMessage", "TextMessage", "router"]

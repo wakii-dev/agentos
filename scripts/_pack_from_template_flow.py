@@ -33,7 +33,7 @@ the config tables only (rules §3.2 — no use case, no team in code):
   gets a handoff part to it;
 * **conclusion** (S1e TD-1977) — a hand-back from a use case whose template states its
   conclusions ("Kết quả cuối có thể có") first looks the decision up in the team table
-  ``<team>_conclusions`` (config ``conclusions``): the hand-back then carries the
+  ``<team>_<worker>_conclusions`` (config ``conclusions``): the hand-back then carries the
   masterdata PL code and the label LIST of that conclusion, not a rule id;
 * **dispatch** (G-g) — a handoff part with no named target routes through a pack table
   "use case → workflow" generated from the template's use-case ids (config
@@ -82,6 +82,7 @@ FOLD_SECTION = "report_fold"
 FINDINGS, CODE_MAP = "findings", "code_map"
 DATA_SOURCES = ("skill", "user", "upload", "fetch")  # data inputs (S1c data_flow)
 OWN_DATA = "own_data"  # wf_ctx flag: the leading read phase is over (S2a)
+DEVICE, DEVICE_REF = "device", "object_key"  # S3i-gen: a machine step part + its output
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,8 @@ class Flow:
     wf_conditions: dict = field(default_factory=dict)  # workflow code -> {tt: condition}
     routes: tuple = ()                                # ((use-case code, workflow id), …)
     conclusions: dict = field(default_factory=dict)   # workflow code -> table rows (S1e)
+    replies: frozenset = frozenset()  # workflow codes concluding "reply to requester" (S3i)
+    hitl: dict = field(default_factory=dict)          # workflow code -> HITL cell (S3i)
 
     def section(self, name: str) -> dict:
         return dict(self.cfg.get(name) or {})
@@ -143,9 +146,10 @@ def workflow_inputs(flow: Flow, wf: str) -> list[dict] | None:
         entry = table.get(_norm(phrase))
         if entry is None:
             out.append(_todo_input(phrase))
-        elif entry.get("name"):
-            out.append({"name": entry["name"], "type": entry.get("type") or "string",
-                        "label": entry.get("label") or phrase, "required": True})
+        else:  # one input, or several (``inputs``: a phrase naming a pair, "2 mã KH")
+            for item in ([entry] if entry.get("name") else entry.get("inputs") or []):
+                out.append({"name": item["name"], "type": item.get("type") or "string",
+                            "label": item.get("label") or phrase, "required": True})
     seen: set[str] = set()
     return [i for i in out if not (i["name"] in seen or seen.add(i["name"]))]
 
@@ -391,6 +395,23 @@ def fold_inputs(flow: Flow, sources: list[str], folds: list[str], index: int) ->
     return {"first": first, "second": sources[index + 1]}
 
 
+def reply_target(row: dict, flow: Flow, target: str | None) -> str | None:
+    """S3i-gen (config ``reply_handback``): the use case's conclusions include the step
+    "reply to the requester" (an item starting with ``step_marker``, "Bước 8") but the row
+    hands back elsewhere ⇒ the reply workflow too — the author guards the two branches."""
+    spec = flow.section("reply_handback")
+    if not spec or target is None or row["wf"] not in flow.replies or target == spec["target"]:
+        return None
+    return str(spec["target"])
+
+
+def concludes_with_reply(cell: str, flow: Flow) -> bool:
+    spec = flow.section("reply_handback")
+    sep = flow.section("conclusions").get("separator") or ";"
+    return bool(spec) and any(_norm(item).startswith(_norm(spec["step_marker"]))
+                              for item in str(cell or "").split(sep))
+
+
 def handback_target(row: dict, flow: Flow) -> str | None:
     """The workflow code a row hands back to (``… → WF-…`` in its text), else ``None``."""
     spec = flow.section("handback")
@@ -400,16 +421,19 @@ def handback_target(row: dict, flow: Flow) -> str | None:
     return m.group(1) if m else None
 
 
-def conclusion_table_name(flow: Flow) -> str:
-    return f"{flow.team.lower()}_{flow.section('conclusions')['table']}"
+def conclusion_table_name(flow: Flow, worker_code: str) -> str:
+    """``<team>_<worker>_conclusions``: ONE table per worker pack. A team-wide name split
+    across packs cannot install — the loader gives a table name to one pack per tenant
+    (``pack_tables._install``; E2E-4: W2/W4 refused behind W3's ``ams_conclusions``)."""
+    return f"{flow.team.lower()}_{worker_code.lower()}_{flow.section('conclusions')['table']}"
 
 
-def conclusion_table(flow: Flow, wfs: list[str]) -> dict:
-    """The team table ``<team>_conclusions`` restricted to the pack's workflows ``wfs``."""
+def conclusion_table(flow: Flow, wfs: list[str], worker_code: str) -> dict:
+    """The worker's table ``<team>_<worker>_conclusions``: the rows of its workflows."""
     from _pack_from_template_conclusions import table
 
     rows = [r for wf in wfs for r in flow.conclusions.get(wf) or []]
-    return table(conclusion_table_name(flow), rows, flow.section("conclusions"))
+    return table(conclusion_table_name(flow, worker_code), rows, flow.section("conclusions"))
 
 
 def route_table_name(flow: Flow) -> str:
@@ -437,6 +461,6 @@ __all__ = ["CODE_MAP", "COMPARE", "CONCLUSION", "CONTINUITY", "DUPLICATES", "FIN
            "asks_duplicates", "compare_row", "compares_after_read", "note_own_data",
            "comparison_plan", "is_table_source",
            "union_inputs",
-           "handback_target", "is_attachment", "is_ticket_started", "order_parts",
+           "handback_target", "reply_target", "concludes_with_reply", "is_attachment", "is_ticket_started", "order_parts",
            "produces_evidence", "route_binding", "route_table", "route_table_name",
            "with_notify_key", "workflow_inputs"]

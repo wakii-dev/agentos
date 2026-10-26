@@ -25,6 +25,7 @@ from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
     realm_roles, seed_cli, set_header_names, workflow_row,
 )
+from services.tests._dwf_finish_support import without_notice_gates
 
 PACK_ID = "ams-w6-access-config-admin"
 PACK_FILE = f"{PACK_ID}.json"
@@ -91,7 +92,10 @@ def test_the_finished_pack_is_reproducible_from_draft_and_overlay():
             if stem == PACK_ID:
                 raise
     widen_contracts(done)
-    assert (PACKS / PACK_FILE).read_text(encoding="utf-8") == dump(done[PACK_ID])
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+    from services.tests._dwf_finish_support import finished_text
+
+    assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 def test_the_pack_lints_with_zero_findings():
@@ -106,16 +110,22 @@ def test_the_pack_lints_with_zero_findings():
     assert set(record["data_classes"]) == {w["id"] for w in _pack()["workflows"]}
 
 
-def test_sr_09_1_is_byte_identical_to_pack_1_0_0():
+def test_sr_09_1_changed_only_with_a_bumped_version():
+    """S3i-gen: W1's dispatcher now reaches every published AMS workflow, so the widened
+    hand-off contract adds optional inputs to SR-09.1 — a published version is immutable,
+    so the changed definition carries a NEW version (the 1.0.0 one is SR09_PIN)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() == SR09_PIN
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.0"
+    required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
+    assert required == {"issue_key", "project_key", "issue_type", "username", "role", "scope"}
 
 
 @pytest.mark.parametrize("wf_id", NEW)
 def test_only_author_data_differs_from_the_generator_draft(wf_id):
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
-    got, src = _steps(_pack(), wf_id), _steps(draft, wf_id)
+    got = {s["id"]: s for s in without_notice_gates(list(_steps(_pack(), wf_id).values()))}
+    src = _steps(draft, wf_id)
     assert list(got) == list(src)
     for sid, step in got.items():
         fixed = {k: v for k, v in src[sid].items() if k not in AUTHOR_KEYS}
@@ -142,7 +152,10 @@ def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
     writes = [sid for sid, call in _mcp_steps(wf_id).items() if call in L3_WRITES]
     if wf_id in ("wf_ams_sr_12_1", "wf_ams_sr_17_1"):
         assert writes == []  # read + an L2 Jira comment only
-        assert not [s for s in steps.values() if s["type"] == "approval"]
+        # no L3 approval; SR-12.1 (supplier_account: personal) gets only the generated
+        # personal-data notice approval before its comment (TD-2035)
+        assert [sid for sid, s in steps.items() if s["type"] == "approval"] == (
+            ["s03a_jira_add_comment_notice_approval"] if wf_id == "wf_ams_sr_12_1" else [])
         return
     assert writes
     for sid in writes:

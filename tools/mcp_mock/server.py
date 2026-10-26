@@ -91,12 +91,11 @@ from . import (
     credential_refusal,
     load_fixture,
     run_call,
-    seed_rows,
     server_keys,
     tool_descriptors,
-    validate_server,
+    wire_config,
 )
-from .contract import CREDENTIAL_ERROR_CODE, FixtureContractError
+from .contract import CREDENTIAL_ERROR_CODE
 from .contract import tool_annotations as _wire_annotations
 from .contract import tool_meta as _wire_meta
 
@@ -109,6 +108,8 @@ IDEMPOTENCY_META_KEY = "io.agentos/idempotency-key"
 #: The caller's tenant (platform ``object_key_scope.TENANT_HEADER``; mirrored here — this
 #: container does not import the platform). Renders ``{tenant}`` in fixture refs (S2b).
 TENANT_HEADER_NAME = "x-agentos-tenant"
+#: The platform run a call belongs to (``mcp_client_hub.RUN_HEADER``, D-4): counted per run.
+RUN_HEADER_NAME = "x-agentos-run"
 #: Where a write's audit reference travels on the MCP wire (and ``X-Mock-Audit-Ref`` on HTTP).
 AUDIT_META_KEY = "io.agentos/audit-ref"
 #: Same as the agentos-mcps contract (``agentos_mcp_sdk.contract.ERROR_META_KEY``).
@@ -171,7 +172,8 @@ def _build_routes(server_key: str) -> list[Route]:
         try:
             outcome = run_call(state_of(server_key), server_key, tool_name, payload,
                                idempotency_key=request.headers.get("idempotency-key"),
-                               tenant=request.headers.get(TENANT_HEADER_NAME))
+                               tenant=request.headers.get(TENANT_HEADER_NAME),
+                               run_id=request.headers.get(RUN_HEADER_NAME))
         except MockFixtureError as exc:
             return _problem(404, str(exc), code="unknown_tool")
         except jsonschema.ValidationError as exc:
@@ -232,7 +234,11 @@ def tool_annotations(server_key: str) -> dict[str, ToolAnnotations]:
     """MCP ``ToolAnnotations`` per tool, every hint explicit, derived from the fixture's
     ``effects`` + ``idempotency`` by the SAME rule as the agentos-mcps SDK
     (``contract.tool_annotations``). This lets the catalog refresh (mcp-enablement R-2)
-    label a tool from what the server says; the label stays admin-overridable."""
+    label a tool from what the server says; the label stays admin-overridable.
+
+    A server whose fixture ``wire`` publishes no annotations (aegis) gets none."""
+    if not wire_config(server_key)["annotations"]:
+        return {}
     out: dict[str, ToolAnnotations] = {}
     for tool in load_fixture(server_key)["tools"]:
         ann = _wire_annotations(tool)
@@ -269,10 +275,13 @@ def require_bearer_on_mcp(app, path_prefix: str = "/mcp"):
 
 def build_app(server_key: str) -> Starlette:
     """One server's Starlette ASGI app: the SDK's streamable-HTTP MCP app at ``/mcp``
+    (the fixture's ``wire.mcp_path``)
     plus the plain-HTTP routes mounted alongside it (NOT bearer-wrapped; see ``serve``)."""
+    wire = wire_config(server_key)
     descriptors = tool_descriptors(server_key)
     annotations = tool_annotations(server_key)
-    metas = {t["name"]: _wire_meta(t) for t in load_fixture(server_key)["tools"]}
+    metas = ({t["name"]: _wire_meta(t) for t in load_fixture(server_key)["tools"]}
+             if wire["annotations"] else {})
     known = {d["name"] for d in descriptors}
 
     async def handle_list_tools(
@@ -280,6 +289,7 @@ def build_app(server_key: str) -> Starlette:
     ) -> ListToolsResult:
         # ``Tool(**d)`` over the SAME dicts the contract test deep-equals, so what
         # MCP publishes and what the registry stores cannot drift.
+        # (``outputSchema`` is already absent from the descriptors when wire says so.)
         return ListToolsResult(tools=[
             Tool(**d, annotations=annotations.get(d["name"]), meta=metas.get(d["name"]))
             for d in descriptors])
@@ -301,19 +311,23 @@ def build_app(server_key: str) -> Starlette:
             outcome = run_call(
                 state_of(server_key), server_key, params.name, dict(params.arguments or {}),
                 idempotency_key=(params.meta or {}).get(IDEMPOTENCY_META_KEY),
-                tenant=(getattr(request, "headers", None) or {}).get(TENANT_HEADER_NAME))
+                tenant=(getattr(request, "headers", None) or {}).get(TENANT_HEADER_NAME),
+                run_id=(getattr(request, "headers", None) or {}).get(RUN_HEADER_NAME))
         except jsonschema.ValidationError as exc:
             return _tool_error("invalid_arguments", f"Tham số không hợp lệ: {exc.message}")
         except MockFixtureError as exc:
             logger.error("fixture error %s.%s: %s", server_key, params.name, exc)
             return _tool_error("internal", "Lỗi nội bộ của máy chủ mock.")
-        return CallToolResult(
+        result = CallToolResult(
             content=[TextContent(
                 type="text", text=json.dumps(outcome.output, ensure_ascii=False))],
-            structured_content=outcome.output,
             is_error=False,
             _meta={AUDIT_META_KEY: outcome.audit_ref} if outcome.audit_ref else None,
         )
+        # ``structuredContent`` only where the wire publishes it (aegis answers text JSON)
+        if wire["structured_content"]:
+            result.structured_content = outcome.output
+        return result
 
     server = Server(
         f"agentos-mock-{server_key}",
@@ -321,7 +335,7 @@ def build_app(server_key: str) -> Starlette:
         on_call_tool=handle_call_tool,
     )
     return server.streamable_http_app(
-        streamable_http_path="/mcp",
+        streamable_http_path=wire["mcp_path"],
         json_response=True,
         stateless_http=True,
         custom_starlette_routes=_build_routes(server_key),
@@ -378,41 +392,6 @@ def build_all_app(keys: tuple[str, ...] | None = None):
     return dispatch
 
 
-def selftest() -> int:
-    """Prove every fixture meets the contract and round-trips through the SDK.
-
-    Run inside the Docker build (``RUN python -m tools.mcp_mock.server --selftest``), so
-    an image that cannot construct its own tools fails at build time rather than
-    at the first golden step. This is also the only place the ``Tool(**d)``
-    wrapping is exercised, because the SDK is deliberately absent from the main
-    virtualenv (see the package docstring).
-    """
-    for key in server_keys():
-        try:
-            validate_server(key)
-        except FixtureContractError as exc:
-            print(f"FAIL {key}: {exc}", file=sys.stderr)
-            return 1
-        descriptors = tool_descriptors(key)
-        rows = seed_rows(key)
-        tools = [Tool(**d) for d in descriptors]
-        for descriptor, tool in zip(descriptors, tools, strict=True):
-            # A plain dump is snake_case (by_alias would render the camelCase
-            # wire form), so this compares like-for-like with the fixture.
-            dumped = tool.model_dump(exclude_none=True)
-            for field, expected in descriptor.items():
-                if dumped.get(field) != expected:
-                    print(
-                        f"FAIL {key}.{tool.name}: field {field!r} did not round-trip "
-                        f"through mcp.types.Tool", file=sys.stderr)
-                    return 1
-        build_app(key)
-        print(f"selftest OK: {key} — {len(tools)} tools, {len(rows)} seed rows")
-    build_all_app()
-    print(f"selftest OK: all — {len(server_keys())} servers in one process")
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="AgentOS mock MCP server")
     # CLI rather than env on purpose: an explicit `args:` in the manifest is
@@ -428,6 +407,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s | %(name)s | %(levelname)s | %(message)s")
     if args.selftest:
+        from .selftest import selftest
+
         return selftest()
     if not args.server:
         parser.error("--server is required (all, or one of: " + ", ".join(server_keys()) + ")")

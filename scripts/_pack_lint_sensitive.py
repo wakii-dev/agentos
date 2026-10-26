@@ -72,23 +72,52 @@ def _hits(text: str, attributes: dict) -> list[str]:
                          for i in range(len(have) - len(p) + 1)))
 
 
+def _feeders(steps: list, scorer_ids: set[str]) -> set[str]:
+    """Ids of every step upstream of a scorer (``depends_on`` closure) — the data a scorer
+    can see comes only through them (senior review 2026-10-25: a select alias
+    ``{"field": "gioi_tinh", "as": "c7"}`` upstream used to slip past the scorer check)."""
+    deps = {str(s.get("id")): [str(d) for d in s.get("depends_on") or []]
+            for s in steps if isinstance(s, dict)}
+    seen: set[str] = set()
+    todo = [d for sid in scorer_ids for d in deps.get(sid, [])]
+    while todo:
+        cur = todo.pop()
+        if cur not in seen:
+            seen.add(cur)
+            todo.extend(deps.get(cur, []))
+    return seen
+
+
 def check_sensitive_attributes(workflow: dict, where: str,
                                rules: Path = RULES) -> list[Finding]:
-    """A finding per parameter text of a listed usage that names a sensitive attribute."""
+    """A finding per parameter text of a listed usage — or of ANY step feeding it (its
+    ``depends_on`` ancestors: extract fields, column selects, derivations) — that names a
+    sensitive attribute. Steps AFTER the scorer (the disparity measurement) may name the
+    monitoring group: that is what the follow-up measures."""
     usages, attributes = load_rules(rules)
+    steps = workflow_steps(workflow)
+    scorers = {str(s.get("id")) for s in steps if isinstance(s, dict)
+               and str((s.get("skill_ref") or {}).get("skill_id")) in usages}
+    feeders = _feeders(steps, scorers)
     out = []
-    for i, step in enumerate(workflow_steps(workflow)):
+    for i, step in enumerate(steps):
         if not isinstance(step, dict):
             continue
         params = usages.get(str((step.get("skill_ref") or {}).get("skill_id")))
-        for name in params or ():
-            value = (step.get("params") or {}).get(name)
+        if params is not None:
+            texts = [(n, (step.get("params") or {}).get(n)) for n in params]
+        elif str(step.get("id")) in feeders:
+            texts = list((step.get("params") or {}).items())
+        else:
+            continue
+        for name, value in texts:
             for at, text in _strings(value, f"{where}.steps[{i}].params.{name}"):
                 found = _hits(text, attributes)
                 if found:
                     out.append(Finding(CHECK, at, f"{text!r} names a sensitive attribute "
                                        f"({', '.join(found)}) — a scorer may not see or "
-                                       "test it; use job-related evidence only"))
+                                       "test it, nor any step feeding it; use job-related "
+                                       "evidence only"))
     return out
 
 

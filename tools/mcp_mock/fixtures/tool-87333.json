@@ -1,6 +1,7 @@
 {
   "server_key": "tool-87333",
   "display_name": "Tool 87333 (CSKH) (mock)",
+  "human_only": true,
   "_comment": "SYNTHETIC. Contract of the tool-87333 MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/tool-87333/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
   "tools": [
     {

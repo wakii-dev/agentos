@@ -11,10 +11,11 @@ DB side lives in ``workflow_param_sets_store``.
    machine step + its skill step into ONE stored step::
 
        {"id": "map_0", "type": "noop", "kind": "map", "inputs": {…body free refs…},
-        "map": {"over": {"param_set_id": "wps_…" | null},
+        "map": {"over": {"param_set_id": "wps_…" | null}
+                        | {"input": <run input>, "column": <header>, "key": "sheet_row"},
                 "body": {"device": <edge_dispatch template>, "skill": <skill template>},
-                "concurrency": 1, "collect": "list", "on_item_error": "fail",
-                "outputs": [<body output names>]}}
+                "concurrency": 1, "collect": "list", "on_item_error": "fail" | "collect",
+                "outputs": [<body output names>]}}   (+ "login_policy" when over.input)
 
    (``dsl.StepType`` has no ``map``; every engine branches on ``kind``.) Edges of the
    body attach to the map; a consumer's ``${<output>}`` becomes ``${map_0.<output>}``,
@@ -26,7 +27,8 @@ DB side lives in ``workflow_param_sets_store``.
    person). A ``merge`` fed by the map gets ``expected_parts = N`` (fail-closed
    ``parts_missing``).
 3. **Collect** (workflow body, deterministic): done when every child is done; one
-   list per body output in row order, ``None`` for a missing part.
+   list per body output in row order, ``None`` for a missing part. Rows from a run
+   input column and ``on_item_error = collect`` live in ``map_items`` (H6).
 
 Profiles (R-20): a one-shot device step ⇒ ``{mode: default, key: null}``; a map
 child with ``login_policy = fresh`` ⇒ ``{mode: isolated, key:
@@ -52,10 +54,19 @@ MAP_COLLECT_KIND = "map_collect"
 MAP_STEP_TYPE = "noop"
 COLLECT_LIST = "list"
 ON_ITEM_ERROR_FAIL = "fail"
+#: H6: a failed child becomes one failed row (``map_items``), the run goes on.
+ON_ITEM_ERROR_COLLECT = "collect"
+#: Collect-mode child marker / the skill child's device child / a caught failure.
+ITEM_ERROR_KEY = "map_item_error"
+ITEM_SOURCE_KEY = "map_item_source"
+FAILED_KEY = "map_item_failed"
+#: H4 ``__read_status`` of a row whose page could not be read at all.
+READ_FAILED = "failed"
 #: One browser, one person (spec D-7): device children run one at a time.
 DEVICE_DEFAULT_CONCURRENCY = 1
-#: Same ceiling as ``WorkflowParamSetPut.rows.maxItems``.
-MAX_ROWS = 50
+#: Items per map when the caller passes none; the run-start seam passes
+#: ``config_tunables.get_map_max_rows()`` (same bound as the param-set PUT).
+DEFAULT_MAX_ROWS = 500
 LOGIN_FRESH = "fresh"
 LOGIN_SHARED = "shared"
 LOGIN_POLICIES = frozenset({LOGIN_FRESH, LOGIN_SHARED})
@@ -72,7 +83,12 @@ _REF = re.compile(r"\$\{([^}]+)\}")
 
 class MapStepError(ValueError):
     """A map that cannot compile or expand. ``ValueError`` so activate maps it to
-    GRAPH_INVALID and the load activity fails the run non-retryably."""
+    GRAPH_INVALID and the load activity fails the run non-retryably. ``code`` names
+    the cause a person can act on (``map_rows_empty`` / ``map_rows_over_limit``)."""
+
+    def __init__(self, msg: str, code: str | None = None) -> None:
+        super().__init__(msg)
+        self.code = code
 
 
 # ── shared helpers ───────────────────────────────────────────────────────────
@@ -135,6 +151,20 @@ def stamp_default_profiles(steps: list[dict]) -> None:
         if isinstance(inputs, dict) and inputs.get("kind") in PROFILED_JOB_KINDS \
                 and not isinstance(inputs.get("profile"), dict):
             inputs["profile"] = default_profile()
+
+
+def read_failure(result: Any) -> str | None:
+    """``__read_reason`` of a row whose machine job succeeded but whose page read FAILED
+    (an H4 one-row frame with ``__read_status == "failed"``; TD-1907), else ``None``.
+    Inline records or a frame envelope's ``records``; a spilled table is not opened."""
+    if not isinstance(result, dict):
+        return None
+    for value in result.values():
+        records = value.get("records") if isinstance(value, dict) else value
+        for record in records if isinstance(records, list) else ():
+            if isinstance(record, dict) and record.get("__read_status") == READ_FAILED:
+                return str(record.get("__read_reason") or "read_failed")
+    return None
 
 
 def _wire_value(value: Any) -> str:
@@ -218,18 +248,14 @@ def _rewrite_value(value: Any, map_id: str, body_id: str, outputs: set[str]) -> 
 
 
 def _map_config(map_id: str, data: dict, device: dict, skill: dict) -> dict:
-    over = data.get("over") or {}
-    param_set_id = over.get("param_set_id") if isinstance(over, dict) else None
-    if param_set_id is not None and not (
-            isinstance(param_set_id, str) and _PARAM_SET_ID.match(param_set_id)):
-        raise MapStepError(f"map {map_id!r}: over.param_set_id {param_set_id!r} is not wps_…")
+    from .map_items import compile_item_config
+
+    items = compile_item_config(map_id, data)  # over / on_item_error / login_policy
     concurrency = data.get("concurrency", DEVICE_DEFAULT_CONCURRENCY)
     if isinstance(concurrency, bool) or not isinstance(concurrency, int) or concurrency < 1:
         raise MapStepError(f"map {map_id!r}: concurrency must be an integer ≥ 1")
     if data.get("collect", COLLECT_LIST) != COLLECT_LIST:
         raise MapStepError(f"map {map_id!r}: collect must be 'list'")
-    if data.get("on_item_error", ON_ITEM_ERROR_FAIL) != ON_ITEM_ERROR_FAIL:
-        raise MapStepError(f"map {map_id!r}: on_item_error must be 'fail'")
     spec = (skill.get("config") or {}).get("skill_spec") or {}
     outputs = [str(o["name"]) for o in spec.get("outputs") or []
                if isinstance(o, dict) and o.get("name")]
@@ -241,11 +267,10 @@ def _map_config(map_id: str, data: dict, device: dict, skill: dict) -> dict:
     # expansion always reads the ACTIVE list of (tenant, workflow, step) so an edit
     # of the rows applies to the next run without re-activating (review MAP-14).
     return {
-        "over": {"param_set_id": param_set_id},
+        "over": items.pop("over"),
         "body": {"device": {k: v for k, v in device.items() if k not in strip},
                  "skill": {k: v for k, v in skill.items() if k not in strip}},
-        "concurrency": concurrency, "collect": COLLECT_LIST,
-        "on_item_error": ON_ITEM_ERROR_FAIL, "outputs": outputs,
+        "concurrency": concurrency, "collect": COLLECT_LIST, **items, "outputs": outputs,
     }
 
 
@@ -330,69 +355,6 @@ def compile_map_steps(steps: list[dict], nodes: list[dict],
 
 # ── 2. expand (run start) ────────────────────────────────────────────────────
 
-def _expand_one(step: dict, param_set: dict, *, tenant_id: str,
-                workflow_id: str, profile_scope: str | None = None
-                ) -> tuple[list[dict], list[dict]]:
-    from services.runtime.ai.device_step import DEVICE_OBJECT_KEY_INPUT
-
-    mid = step["id"]
-    cfg = step.get("map") or {}
-    rows = param_set.get("rows")
-    if not isinstance(rows, list) or not rows:
-        raise MapStepError(f"map {mid!r}: the parameter list is empty — add at least one row")
-    if len(rows) > MAX_ROWS:
-        raise MapStepError(f"map {mid!r}: {len(rows)} rows exceed the limit of {MAX_ROWS}")
-    login = param_set.get("login_policy") or LOGIN_FRESH
-    if login not in LOGIN_POLICIES:
-        raise MapStepError(f"map {mid!r}: unknown login_policy {login!r}")
-    device_t, skill_t = cfg["body"]["device"], cfg["body"]["skill"]
-    concurrency = int(cfg.get("concurrency") or DEVICE_DEFAULT_CONCURRENCY)
-    upstream = list(step.get("depends_on") or [])
-    total = len(rows)
-    children: list[dict] = []
-    items: list[dict] = []
-    seen_keys: set[str] = set()
-    for i, row in enumerate(rows):
-        row_key, label = row.get("row_key"), row.get("label")
-        if not isinstance(row_key, str) or not row_key or row_key in seen_keys:
-            raise MapStepError(f"map {mid!r}: row {i} has a missing or repeated row_key")
-        seen_keys.add(row_key)
-        label = label if isinstance(label, str) and label else row_key
-        dev_id = child_step_id(device_t["id"], i)
-        skill_id = child_step_id(skill_t["id"], i)
-        device = copy.deepcopy(device_t)
-        inputs = device["inputs"]
-        inputs["step_id"] = dev_id
-        inputs["dynamic_params"] = {
-            **(inputs.get("dynamic_params") or {}),
-            **{str(k): _wire_value(v) for k, v in (row.get("values") or {}).items()}}
-        inputs["profile"] = (
-            isolated_profile(profile_key(tenant_id, profile_scope or workflow_id, mid, row_key),
-                             label) if login == LOGIN_FRESH else default_profile(label))
-        inputs["map_item"] = {"step_id": mid, "index": i, "total": total,
-                              "row_label": label, "row_key": row_key}
-        device.update(id=dev_id, title=f"{device.get('title') or dev_id} — {label}",
-                      map_of=mid)
-        device_deps = upstream + (
-            [child_step_id(device_t["id"], i - concurrency)] if i >= concurrency else [])
-        if device_deps:
-            device["depends_on"] = device_deps
-        skill = copy.deepcopy(skill_t)
-        skill.update(id=skill_id, title=f"{skill.get('title') or skill_id} — {label}",
-                     map_of=mid, depends_on=[*upstream, dev_id])
-        skill.setdefault("inputs", {})[DEVICE_OBJECT_KEY_INPUT] = "${" + dev_id + ".object_key}"
-        children += [device, skill]
-        items.append({"index": i, "row_key": row_key, "row_label": label,
-                      "step_id": skill_id, "device_step_id": dev_id})
-    collect = {"id": mid, "type": MAP_STEP_TYPE, "kind": MAP_COLLECT_KIND,
-               "title": step.get("title") or mid,
-               "depends_on": [it["step_id"] for it in items],
-               "map_collect": {"param_set_id": param_set.get("param_set_id"),
-                               "total": total, "outputs": list(cfg.get("outputs") or []),
-                               "items": items}}
-    return [*children, collect], items
-
-
 def _set_expected_parts(steps: list[dict], totals: dict[str, int]) -> None:
     """A ``merge`` whose ``input_ref`` is an input fed by ``${map.…}`` must see
     exactly N parts (fail-closed): N comes from the param set, i.e. from data."""
@@ -421,7 +383,8 @@ def _set_expected_parts(steps: list[dict], totals: dict[str, int]) -> None:
 
 
 def expand_steps(steps: list[dict], param_sets: dict[str, dict], *, tenant_id: str,
-                 workflow_id: str, profile_scope: str | None = None
+                 workflow_id: str, profile_scope: str | None = None,
+                 max_rows: int = DEFAULT_MAX_ROWS, breaker: int = 0
                  ) -> tuple[list[dict], list[dict]]:
     """``(steps with every map expanded, [map item for the pending event])``.
 
@@ -429,7 +392,12 @@ def expand_steps(steps: list[dict], param_sets: dict[str, dict], *, tenant_id: s
     (``param_set_id``, ``rows``, ``login_policy``). A map without one fails loud —
     a run never silently skips a fan-out. Pure and deterministic: the same param
     set always yields the same ids, profiles and order. ``profile_scope`` is the
-    workflow lineage an isolated profile is keyed on (default ``workflow_id``)."""
+    workflow lineage an isolated profile is keyed on (default ``workflow_id``). Rows
+    beyond ``max_rows`` fail loud (``map_rows_over_limit``); one map's children and
+    collect step are built by ``map_items.expand_one`` (size budget, H6), which also
+    applies ``breaker`` (consecutive failed rows that pause a collect-mode map; 0 = off)."""
+    from .map_items import expand_one
+
     out: list[dict] = []
     events: list[dict] = []
     totals: dict[str, int] = {}
@@ -441,13 +409,14 @@ def expand_steps(steps: list[dict], param_sets: dict[str, dict], *, tenant_id: s
         if not param_set:
             raise MapStepError(
                 f"map {step['id']!r} has no active parameter list — fill it in before running")
-        expanded, items = _expand_one(step, param_set, tenant_id=tenant_id,
-                                      workflow_id=workflow_id, profile_scope=profile_scope)
+        expanded, items = expand_one(step, param_set, tenant_id=tenant_id,
+                                     workflow_id=workflow_id, profile_scope=profile_scope,
+                                     max_rows=max_rows, breaker=breaker)
         out += expanded
         totals[step["id"]] = len(items)
         events += [{"step_id": step["id"], "child_step_id": it["device_step_id"],
-                    "index": it["index"], "total": len(items),
-                    "row_label": it["row_label"]} for it in items]
+                    "index": it["index"], "total": len(items), "row_label": it["row_label"],
+                    "status": "failed" if it.get("error") else "pending"} for it in items]
     if totals:
         _set_expected_parts(out, totals)
     stamp_default_profiles(out)
@@ -468,25 +437,50 @@ def publish_map_item(*, run_id: str, item: dict, status: str,
 def collect(step: dict, vars_: dict) -> dict:
     """The map's output once every child ran: one list per body output, in row
     order, ``None`` where a child produced nothing (a skipped child) — the merge
-    downstream then fails closed with ``parts_missing``. Pure (workflow-safe)."""
+    downstream then fails closed with ``parts_missing``. In collect mode (H6) a FAILED
+    row — a caught child or a row refused at expansion (``item.error``) — is a one-row
+    table ``{__row_key, __url, __read_status: failed, __read_reason}`` instead, and its
+    part says ``ok: false`` + ``reason``. A row whose job ran but whose page read
+    failed keeps its own frame and is a failed part too (:func:`read_failure`), so the
+    run status and ``runs.error`` count what the summary counts. Pure (workflow-safe)."""
     cfg = step.get("map_collect") or {}
     outputs = list(cfg.get("outputs") or [])
     total = int(cfg.get("total") or 0)
     lists: dict[str, list] = {name: [] for name in outputs}
     parts: list[dict] = []
     for item in cfg.get("items") or []:
-        result = vars_.get(item["step_id"])
-        ok = isinstance(result, dict) and not result.get("skipped")
+        result = ({FAILED_KEY: True, "reason": item["error"]} if item.get("error")
+                  else vars_.get(item["step_id"]))
+        failed = isinstance(result, dict) and bool(result.get(FAILED_KEY))
+        ok = isinstance(result, dict) and not result.get("skipped") and not failed
+        unread = read_failure(result) if ok else None  # TD-1907: job ok, page unread
+        reason = result["reason"] if failed else unread
         parts.append({"index": item["index"], "row_key": item["row_key"],
-                      "row_label": item["row_label"], "step_id": item["step_id"], "ok": ok})
+                      "row_label": item["row_label"], "step_id": item["step_id"],
+                      "ok": ok and unread is None, **({"reason": reason} if reason else {})})
+        frame = [{"__row_key": item["row_key"], "__url": item.get("url"),
+                  "__read_status": "failed", "__read_reason": result["reason"]}] \
+            if failed else None
         for name in outputs:
-            lists[name].append(result.get(name) if ok else None)
+            lists[name].append(result.get(name) if ok else frame)
     return {"param_set_id": cfg.get("param_set_id"), "total": total,
             "expected_parts": total, "parts": parts, **lists}
+
+
+def run_map_item(execute: Any, step: dict, vars_: dict, outputs: dict, **kw: Any) -> Any:
+    """The coroutine the frontier awaits for ``step``: ``execute(...)`` itself unless
+    ``step`` is a collect-mode map child (same object ⇒ same commands, replay-safe);
+    that one is wrapped so a failure is recorded, not raised (``map_items``)."""
+    if step.get(ITEM_ERROR_KEY) != ON_ITEM_ERROR_COLLECT:
+        return execute(step, vars_, outputs, **kw)
+    from .map_items import collect_child
+
+    return collect_child(execute, step, vars_, outputs, **kw)
 
 
 __all__ = [
     "LOGIN_POLICIES", "MAP_COLLECT_KIND", "MAP_KIND", "MapStepError", "collect",
     "compile_map_steps", "default_profile", "expand_steps", "is_map_step", "profile_key",
-    "publish_map_item", "repoint_body_edges", "skill_steps", "stamp_default_profiles",
+    "publish_map_item", "read_failure", "repoint_body_edges", "run_map_item", "skill_steps",
+    "stamp_default_profiles",
 ]

@@ -45,25 +45,30 @@ Self-hosted LLM via openai_compat     ── ollama (local) / vLLM in-cluster on
                                          explicitly set to it. Topic guard: ai/guard/.
 ```
 
-## Agent-type system (core domain concept)
+## Skill-type system (core domain concept)
 
-- **Registry:** `services/runtime/agent_types/__init__.py` — `register_archetype()` defines every
-  built-in type (**14 today**: `form_upload, fetch, detect, mapping, narrative, reconcile,
-  approval, transform, report, action, notify, sentinel, evaluator, db_insert`; the count is
-  asserted in `services/tests/test_org_chart.py`). Each declares `delegation_level` (CASAN
-  L0–L5), `execution_mode` (deterministic/llm/conditional, REQUIRED), `category` (REQUIRED),
-  `config_schema`, `default_tools`.
-- **Agent types are platform CODE; agent instances are user CONFIG.** Adding a type is a code MR;
-  facets are fail-closed (missing → ValueError at import).
-- Persona **archetype taxonomy** is a *separate* module: `services/runtime/agents/__init__.py`
-  (13 archetypes → 4 families human/ai/system/governance) — see rules.md §3.
+- **Registry:** `services/runtime/skill_types/__init__.py` — `register_skill_type()` defines every
+  built-in type (**17 today**: `form_upload, fetch, detect, mapping, narrative, extractor,
+  reconcile, approval, transform, report, action, notify, sentinel, evaluator, db_insert,
+  dataset_source, dataset_sink`; `extractor` registers in `skill_types/__init__.py`,
+  `dataset_*` in `skill_types/dataset_{source,sink}_skill_type.py` via `activities/__init__.py`;
+  the count is asserted in `services/tests/test_skill_types_registry.py`). Each declares
+  `delegation_level` (CASAN L0–L5, enum `DelegationLevel` in the same module), `execution_mode`
+  (deterministic/llm/conditional, REQUIRED), `category` (REQUIRED), `config_schema`,
+  `default_tools`. *(Formerly `agent_types/` + "archetype" — renamed; glossary:
+  `docs/conventions/digital-workforce-glossary.md`.)*
+- **Skill types are platform CODE; skill/worker instances are user CONFIG.** Adding a type is a
+  code MR; facets are fail-closed (missing → ValueError at import).
+- **Family taxonomy** is a *separate* module: `services/runtime/workers/__init__.py`
+  (`SkillFamily` = 4 families human/ai/system/governance; `_SKILL_TYPE_TO_FAMILY` maps 13 skill
+  types — `extractor`, `db_insert`, `dataset_*` have no family yet) — see rules.md §3.
 
 ## Repository map (key areas — not exhaustive)
 
 | Path | Purpose |
 |------|---------|
 | `services/api/` | FastAPI app. `app.py` (entry), `auth.py`/`permissions.py`/`authz_evaluator.py` (Keycloak + RBAC), `routes_*.py` (intake, builder, agents, teams, admin, marketplace, KB…), `config*.py` incl. `config_llm.py` (LLM tiers, ADR-0057), `repos/`, `middleware/`. |
-| `services/runtime/` | Temporal worker + domain logic. `worker.py`, `workflow.py` (flow DAG), `executor.py`, `store.py`, `migrate.py` + `migrations*/`, `dag_scheduler.py`. Subpkgs: `agent_types/`, `agents/`, `ai/` (LLM agents: team_compose/_agent_factory/intake_*, eval/, **guard/** topic-safety, kb_* persona/verify), `tools/`, `activities/`, compliance packs (`governance/`, `eu_ai_act/`, `knowledge/`, `memory/`…). |
+| `services/runtime/` | Temporal worker + domain logic. `worker.py`, `workflow.py` (flow DAG), `executor.py`, `store.py`, `migrate.py` + `migrations*/`, `dag_scheduler.py`. Subpkgs: `skill_types/`, `workers/`, `ai/` (LLM agents: team_compose/_skill_factory/intake_*, eval/, **guard/** topic-safety, kb_* persona/verify), `tools/`, `activities/`, compliance packs (`governance/`, `eu_ai_act/`, `knowledge/`, `memory/`…). |
 | `services/ui-v2/` | **Portal — the ONLY frontend tree.** Independent Vite/React/TS app (own `package.json`, `e2e/`, `playwright.config.ts`); Tailwind v4 `@theme` tokens, react-router-dom, TanStack Query; KB golden E2E lane (`npm run e2e:kb`). The FE rules in rules.md §3.7 target this tree. *(The legacy v2 `services/ui` app was deleted 2026-10-15 — TD-0407; it still lives in the `frt-aix-bo` repo.)* |
 | `services/notifications/` | Email/notification send (MS Graph), recipients/guardrails/templates — drives `notify`. |
 | `services/{integrations,marketplace,sdk,domain}/` | Connectors (`fptchat/`), agent/domain-pack marketplace, SDK (`domain_pack/`), domain-pack defs. |

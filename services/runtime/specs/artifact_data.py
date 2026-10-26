@@ -131,7 +131,9 @@ def _resolve_key(
     )
 
 
-def resolve_artifact_bytes(store, key: str) -> tuple[bytes, str | None]:
+def resolve_artifact_bytes(
+    store, key: str, *, max_bytes: int | None = None
+) -> tuple[bytes, str | None]:
     """Read an object's raw bytes from the S3/MinIO bucket via the shared gateway.
 
     Returns ``(body, content_type)`` where ``content_type`` is the object's stored
@@ -140,7 +142,8 @@ def resolve_artifact_bytes(store, key: str) -> tuple[bytes, str | None]:
 
     The bucket comes from ``get_s3_bucket_if_set`` — the SAME presence-gated
     accessor the upload path requires — so a misconfigured deployment (no bucket)
-    fails closed here instead of reading from an implicit default.
+    fails closed here instead of reading from an implicit default. ``max_bytes`` bounds
+    the read: a larger object raises instead of being held in memory whole.
     """
     if not key:
         raise OperationError("empty object key", kind="fetch")
@@ -159,13 +162,16 @@ def resolve_artifact_bytes(store, key: str) -> tuple[bytes, str | None]:
     client = get_s3_client()
     try:
         obj = client.get_object(Bucket=bucket, Key=key)
-        body = obj["Body"].read()
+        body = obj["Body"].read() if max_bytes is None else obj["Body"].read(max_bytes + 1)
     except OperationError:
         raise
     except Exception as exc:  # boto/botocore ClientError, network, etc.
         raise OperationError(
             f"failed to read object {key!r} from bucket {bucket!r}: {exc}", kind="fetch"
         ) from exc
+    if max_bytes is not None and len(body) > max_bytes:
+        raise OperationError(
+            f"object {key!r} is larger than the {max_bytes}-byte limit", kind="fetch")
 
     content_type = obj.get("ContentType") if isinstance(obj, dict) else None
     return body, content_type
@@ -355,8 +361,14 @@ def load_download_frame(
     sheet: str | None = None,
     sheet_pattern: str | None = None,
     dtype: "type | str | None" = None,
+    page_reader: str | None = None,
+    map_row: dict | None = None,
 ) -> "pd.DataFrame | dict":
     """Read a downloaded object from MinIO and parse it into a DataFrame.
+
+    ``page_reader`` (the fetch op's ``params.page_reader``, a profile id) reads a
+    captured ``.html``/``.htm`` page into the 1-row table of spec cowork-sheet-row-enrich
+    H4 (``page_readers.frame``); ``map_row`` is the map item ``{row_key, values{url}}``.
 
     Exactly one logical locator is needed; precedence is
     ``minio_key`` > ``artifact_id`` > ``filename`` (see :func:`_resolve_key`).
@@ -393,6 +405,12 @@ def load_download_frame(
     dispatch_key = key
     if filename and PurePosixPath(key).suffix.lower() not in _LEAF_EXTS:
         dispatch_key = filename
+    if page_reader:  # H4: fail-loud on a non-HTML file / bad profile BEFORE the read
+        from services.runtime.page_readers import frame as page_frame
+
+        profile = page_frame.page_reader_profile(page_reader, dispatch_key)
+        body, _ = resolve_artifact_bytes(store, key, max_bytes=page_frame.MAX_PAGE_BYTES)
+        return page_frame.page_frame_from_bytes(profile, body, key, map_row)
 
     kind = _kind_for(dispatch_key, content_type)
 

@@ -64,6 +64,9 @@ _ALLOWLIST_SUBSTRINGS = (
     # HERE made this scan report the config home itself.
     "/services/api/config_flags_extra.py",
     "/services/api/config_tunables.py",
+    # Carved out of config_tunables VERBATIM (merge of origin/ci, size budget): map
+    # fan-out bounds + artifact retention seeds — config home, in ``is_config_file`` too.
+    "/services/api/config_run_limits.py",
     # TD-0114 [P3] carved the pydantic-missing ``_Fallback`` out of config.py VERBATIM
     # so that app-wide module fits the 500-LOC gate; it is the config home (it owns the
     # os.environ reads that mirror every Settings field on the fallback path).

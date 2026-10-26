@@ -7,7 +7,7 @@ import html
 from pathlib import Path
 
 import mcp_endpoint_sheet as sheet
-from _mcp_req_xlsx import (DEFER_COLS, QUESTION_COLS, SYSTEM_COLS, TOOL_COLS, deferred_rows,
+from _mcp_req_xlsx import (DEFER_COLS, EXTERNAL_COLS, EXTERNAL_TITLE, external_rows, QUESTION_COLS, SYSTEM_COLS, TOOL_COLS, deferred_rows,
                            question_rows, system_rows, tool_rows)
 
 CSS = """
@@ -69,6 +69,7 @@ def write_html(model, tot, path: Path) -> None:
         "(cột nền xám = team điền). Trang này chỉ để đọc.</p>",
         "<nav><a href=#overview>Tổng quan</a><a href=#systems>Hệ thống</a><a href=#tools>Tools"
         "</a><a href=#env>Môi trường</a><a href=#deferred>Không làm đợt này</a>"
+        "<a href=#external>Hệ thống ngoài</a>"
         "<a href=#questions>Câu hỏi mở</a></nav>",
         "<div class=kpi>"
         f"<div><b>{tot['systems']}</b>hệ thống</div><div><b>{tot['tools']}</b>tool cần làm</div>"
@@ -95,6 +96,10 @@ def write_html(model, tot, path: Path) -> None:
     out.append(_table(list(sheet.COLUMNS), env_rows, code_cols=(0, 1)))
     out.append("<h2 id=deferred>Không làm đợt này</h2>")
     out.append(_table(DEFER_COLS, deferred_rows(model), code_cols=(0,)))
+    out.append(f"<h2 id=external>{_e(EXTERNAL_TITLE)}</h2><p class=mut>Nền tảng bên ngoài công "
+               "ty gọi bằng API chính thức qua MCP gateway ngoài (tách biệt gateway nội bộ, "
+               "spec mcp-external-gateway) — KHÔNG phải yêu cầu gửi team nội bộ.</p>")
+    out.append(_table(EXTERNAL_COLS, external_rows(model), code_cols=(0, 1)))
     out.append("<h2 id=questions>Câu hỏi mở</h2><p class=mut>Dữ liệu còn thiếu — nhờ team "
                "trả lời trong file Excel.</p>")
     out.append(_table(QUESTION_COLS, question_rows(model), code_cols=(0,)))

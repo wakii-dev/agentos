@@ -10,6 +10,8 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
+import pytest
+
 from services.runtime.ai.eval.workflow_golden_data import load_golden
 from services.runtime.workforce_seed import load_pack
 from services.tests._golden_fake_engine import compile_workflows, run_golden
@@ -77,3 +79,35 @@ def test_an_unfinished_order_is_a_mismatch_not_a_failed_run(tmp_path):
     assert code == 1
     assert sorted(c["id"] for c in scores["cases"] if not c["strict"]) == [
         "inc18_rsa_cancelled_pos_completed", "inc18_rsa_processing_pos_completed"]
+
+
+#: S3i-gen: every W4 workflow (tenant of its instance) — planned servers run on their mock
+#: contract; INC-06.1 pins the LOUD stop of its unbound machine step (no recording).
+ALL = (("wf_ams_inc_02_1", "fptshop"), ("wf_ams_inc_02_2", "fptshop"),
+       ("wf_ams_inc_02_3", "fptshop"), ("wf_ams_inc_04_1", "fptshop"),
+       ("wf_ams_inc_04_2", "fptshop"), ("wf_ams_inc_06_1", "long_chau"),
+       ("wf_ams_inc_09_1", "fptshop"))
+
+
+
+
+
+@pytest.mark.parametrize(("wf", "tenant"), ALL)
+def test_every_w4_golden_passes_and_its_broken_case_exits_non_zero(tmp_path, wf, tenant):
+    workflows = compile_workflows(load_pack(PACK_ID), tenant)
+    code, scores, _ = run_golden(GOLDEN / f"{wf}.jsonl", tmp_path / "ok", workflows,
+                                 tenant=tenant)
+    assert code == 0, [c for c in scores["cases"] if not c["strict"]]
+    assert scores["metrics"]["unapproved_writes"] == 0 and scores["metrics"]["pii_hits"] == 0
+    code, _, _ = run_golden(GOLDEN / f"{wf}_broken.jsonl", tmp_path / "broken", workflows,
+                            tenant=tenant)
+    assert code == 1
+
+
+def test_the_nvc_machine_step_stops_loud_without_a_recording(tmp_path):
+    workflows = compile_workflows(load_pack(PACK_ID), "long_chau")
+    _, scores, engine = run_golden(GOLDEN / "wf_ams_inc_06_1.jsonl", tmp_path, workflows,
+                                   tenant="long_chau")
+    (run,) = engine.runs.values()
+    assert run["status"] == "failed" and "recording_missing" in run["error"]
+    assert not [s for s in run["steps"] if s["step_id"].endswith("_handoff")]

@@ -15,6 +15,7 @@ import type { RunPhase } from "./cards";
 /** Phases after which no further event is expected. */
 export const TERMINAL_PHASES: readonly RunPhase[] = [
   "succeeded",
+  "partially_failed",
   "failed",
   "cancelled",
   "degraded",
@@ -71,6 +72,8 @@ export function phaseLabel(phase: RunPhase): string {
       return "Dừng có lý do";
     case "succeeded":
       return "Xong";
+    case "partially_failed":
+      return "Xong một phần";
     case "failed":
       return "Lỗi";
     case "cancelled":

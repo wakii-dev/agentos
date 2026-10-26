@@ -87,13 +87,14 @@ def credential_out(row: dict) -> dict[str, Any]:
 def owner_secret_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
     """``{server_key: {server_key, display_name, enabled}}`` of the tenant's
     ``skill_owner_secret`` servers — the only ones a person registers a PAT for."""
-    from ..runtime.tools.mcp_credentials_resolve import STRATEGY
+    from ..runtime.tools.mcp_credentials_resolve import owner_secret_server_keys
     from ..runtime.tools.mcp_schema_ddl import TABLE_SERVERS
 
+    keys = sorted(owner_secret_server_keys(conn, tenant_id))  # AD-S5-1: per usage
     with conn.cursor() as cur:
         cur.execute(f"SELECT server_key, display_name, enabled, zone FROM {TABLE_SERVERS} "
-                    "WHERE tenant_id = %s AND token_strategy = %s ORDER BY server_key",
-                    (tenant_id, STRATEGY))
+                    "WHERE tenant_id = %s AND server_key = ANY(%s) ORDER BY server_key",
+                    (tenant_id, keys))
         rows = [dict(r) for r in cur.fetchall()]
     return {r["server_key"]: {"server_key": r["server_key"],
                               "display_name": r["display_name"] or r["server_key"],
@@ -138,17 +139,25 @@ def workflow_readiness(conn, wf: dict, *, servers: dict[str, dict],
     ``status`` is ``"ready"`` or one of ``USAGE_REASONS`` — exactly what
     ``missing_credentials`` says. ``credential_id`` is shown to the owner/admin only.
     """
-    from ..runtime.tools.mcp_credentials_resolve import definition_usages, missing_credentials
+    from ..runtime.tools.mcp_credentials_resolve import (
+        STRATEGY,
+        definition_usages,
+        missing_credentials,
+        usage_strategies,
+    )
 
     definition = wf.get("definition") or {}
     tenant_id = wf["tenant_id"]
+    # AD-S5-1: only the usages THIS workflow makes with an owner credential.
+    owned = {k for k, v in usage_strategies(conn, tenant_id=tenant_id,
+                                             workflow_id=wf["id"]).items() if v == STRATEGY}
     missing = {(m["usage_id"], m["server_key"]): m for m in missing_credentials(
         conn, tenant_id=tenant_id, workflow_id=wf["id"], definition=definition)}
     bound = _bindings(conn, tenant_id=tenant_id, workflow_id=wf["id"])
     usages: list[dict[str, Any]] = []
     for usage in definition_usages(definition):
         key = (usage["usage_id"], usage["server_key"])
-        if usage["server_key"] not in servers:
+        if usage["server_key"] not in servers or usage["server_key"] not in owned:
             continue
         gap = missing.get(key)
         binding = bound.get(key) or {}

@@ -154,6 +154,47 @@ def test_restart_mid_batch_loses_nothing_and_keeps_watermark(store, monkeypatch,
     assert batch["watermark"] == "2026-10-24T09:05:00.000+0700"
 
 
+def _full_page_search(monkeypatch, *, ordered: bool):
+    """A tool that returns at most 2 tickets per call (``top_k`` maximum 2)."""
+    from services.runtime.triggers import ticket_poll
+
+    async def fake(store, cursor, target):
+        cursor["_page_limit"], cursor["_ordered"] = 2, ordered
+        return json.loads(json.dumps(BATCH)), None
+
+    monkeypatch.setattr(ticket_poll, "_search", fake)
+
+
+def test_a_full_page_in_an_unknown_order_holds_the_watermark(store, monkeypatch, tmp_path):
+    """Senior review 2026-10-25 (R-6c): an ``updated_since`` tool returning its NEWEST
+    ``top_k`` tickets moved the watermark past the ones it did not return — lost for good.
+    A full page in an unknown order now holds the watermark (re-reads hit the ledger)."""
+    _seed(store)
+    key = _register(store)
+    _full_page_search(monkeypatch, ordered=False)
+    batch = _poll(store, key, tmp_path)
+    assert len(batch["items"]) == 2 and batch["watermark"] is None
+
+
+def test_a_full_page_ordered_oldest_first_still_advances(store, monkeypatch, tmp_path):
+    _seed(store)
+    key = _register(store)
+    _full_page_search(monkeypatch, ordered=True)
+    assert _poll(store, key, tmp_path)["watermark"] == "2026-10-24T09:05:00.000+0700"
+
+
+def test_a_tenantless_target_is_never_runnable():
+    """Senior review 2026-10-25: a NULL-tenant workflow loaded as '' passed '' == ''."""
+    from types import SimpleNamespace
+
+    from services.runtime.triggers.targets import SpawnRefused, assert_target_runnable
+
+    target = SimpleNamespace(id="wf_x", tenant_id="", status="published", row={})
+    with pytest.raises(SpawnRefused) as exc:
+        assert_target_runnable(None, target, tenant_id="", subject_sub=OWNER)
+    assert exc.value.code == "TargetForbidden"
+
+
 def test_orphan_run_from_the_crash_window_is_adopted(store, tmp_path):
     """A run row committed under the key but whose ledger write was lost is reused."""
     from services.runtime.triggers.spawn import mint_spawned_run, spawn_key

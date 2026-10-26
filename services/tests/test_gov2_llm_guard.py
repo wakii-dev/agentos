@@ -274,6 +274,31 @@ def test_every_llm_call_of_a_step_runs_inside_the_runs_scope(store, monkeypatch)
     assert seen and seen[0].classes == ("payroll",) and seen[0].run_id == run_id
 
 
+def test_a_correction_rerun_without_persistence_still_binds_the_runs_classes(store,
+                                                                            monkeypatch):
+    """Senior review 2026-10-25: ``persist=False`` (the correction re-run of a REAL run,
+    ``resolution_backend``) passed no store to ``run_scope`` ⇒ no classes ⇒ the tier check
+    skipped every LLM call of the re-run."""
+    import asyncio
+
+    from services.runtime.specs import interpreter, run_skill_spec_exec
+
+    _seed(store, ["payroll"])
+    run_id = store.create_run(WF, "", {"chain": TENANT}, "/tmp/ws")
+    seen = []
+
+    async def _run(self, spec, inputs, **kw):
+        seen.append(guard.current_scope())
+        raise RuntimeError("stop after the scope check")
+
+    monkeypatch.setattr(interpreter.Interpreter, "run_skill_spec", _run)
+    with pytest.raises(RuntimeError, match="stop after"):
+        asyncio.run(run_skill_spec_exec.execute_skill_spec_step_detailed(
+            {"skill_id": "sk", "operations": []}, {}, run_id=run_id, step_id="s1",
+            store=store, tenant_id=TENANT, persist=False))
+    assert seen and seen[0].classes == ("payroll",)
+
+
 def test_publish_sees_the_tenants_tier_override(store, monkeypatch):
     """``llm.feature_tier.<feature>`` can move an op to an external tier: publish sees it."""
     from services.runtime.tenant_config_store import set_value

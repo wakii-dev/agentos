@@ -36,7 +36,8 @@ logger = logging.getLogger("agentos.runtime.devices.jobs")
 #: Run statuses after which no step of the run will ever read a job's result.
 #: `degraded` is deliberately NOT here: a degraded run is "parked on a person"
 #: (a step fell back off the machine) and its jobs stay resolvable by `requeue`.
-RUN_ENDED_STATUSES: tuple[str, ...] = ("succeeded", "failed", "cancelled")
+#: `partially_failed` (map collect: some rows failed, the run finished) HAS ended.
+RUN_ENDED_STATUSES: tuple[str, ...] = ("succeeded", "partially_failed", "failed", "cancelled")
 
 #: Job statuses that still represent work someone might deliver or resume.
 LIVE_JOB_STATUSES: tuple[str, ...] = ("queued", "leased", "running", "degraded")

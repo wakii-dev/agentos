@@ -70,10 +70,11 @@ def _served(server_key: str) -> dict[str, dict]:
 
 
 def _internal_keys() -> tuple[str, ...]:
-    """Mock servers of the INTERNAL zone. An external-zone fixture (vendor SaaS, spec
-    mcp-external-gateway) is served by the external gateway's vendor-rest adapter: it is
-    neither in the factory catalog's internal set nor a target of the internal gateway."""
-    return tuple(k for k in mcp_mock.server_keys()
+    """Contract mock servers of the INTERNAL zone. An external-zone fixture (vendor SaaS,
+    spec mcp-external-gateway) is served by the external gateway's vendor-rest adapter: it
+    is neither in the factory catalog's internal set nor a target of the internal gateway.
+    An aegis-shaped mock (no wire annotations) is dialled direct, outside the contract."""
+    return tuple(k for k in mcp_mock.contract_server_keys()
                  if mcp_mock.load_fixture(k).get("zone", "internal") == "internal")
 
 
@@ -225,7 +226,7 @@ def _template_contract():
 TEMPLATE = _template_contract()
 
 
-@pytest.mark.parametrize("server_key", mcp_mock.server_keys())
+@pytest.mark.parametrize("server_key", mcp_mock.contract_server_keys())
 def test_every_fixture_loads_as_a_template_catalog(server_key):
     """A real type-2 server copies the fixture as ``servers/<x>/catalog.json``: the template's
     own loader must accept it, and its annotations must equal what the mock serves (one rule,
@@ -253,3 +254,11 @@ def test_the_internal_gateway_registers_no_external_zone_server():
 
     values = yaml.safe_load(GATEWAY_LOCAL.read_text(encoding="utf-8"))
     assert check_internal_gateway(values, CATALOG) == []
+
+
+def test_only_the_aegis_shaped_mock_is_outside_the_contract():
+    """``contract_server_keys`` drops exactly the fixtures whose wire publishes no
+    annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
+    outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
+    assert outside == {"lc-inside-service"}
+    assert not mcp_mock.wire_config("lc-inside-service")["annotations"]

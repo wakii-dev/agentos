@@ -42,7 +42,7 @@ from _pack_from_template_build import (  # noqa: E402
     BuildError, _level, build_all, dump, load_library,
 )
 from _pack_from_template_finish import (  # noqa: E402
-    FinishError, check_markers, finish, load_overlays, widen_contracts,
+    FinishError, check_markers, derive_dispatch, finish, load_overlays, widen_contracts,
 )
 from _pack_from_template_report import render  # noqa: E402
 from _pack_from_template_source import (  # noqa: E402
@@ -83,6 +83,7 @@ def finished(packs: dict, library: list, authoring_dir: Path = AUTHORING_DIR) ->
     done = {stem: finish(packs[stem], overlays[stem], library,
                          lambda srv, tool: _level(CATALOG.TOOL_LEVEL[(srv, tool)]), stem)
             for stem in sorted(overlays)}
+    derive_dispatch(done)
     widen_contracts(done)
     check_markers(done)
     return {PACK_DIR / f"{stem}.json": dump(pack) for stem, pack in done.items()}

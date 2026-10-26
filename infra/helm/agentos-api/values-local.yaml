@@ -254,6 +254,17 @@ networkPolicy:
       ports:
         - protocol: TCP
           port: 8000
+    # Local only (mcp-aegis-inside R-4): the catalog refresh lists a transport='aegis'
+    # server's tools DIRECTLY (not through the gateway). The kind mocks of those servers
+    # carry `mcp-transport: aegis` (infra/kind/mcp-mocks.yaml); without this rule every
+    # refresh of a tenant with an aegis server waits for the dial timeout (E2E-4c).
+    - to:
+        - podSelector:
+            matchLabels:
+              mcp-transport: aegis
+      ports:
+        - protocol: TCP
+          port: 8000
     # Public HTTPS egress (no FQDN rules in NetworkPolicy): private/cluster ranges excluded.
     - to:
         - ipBlock:

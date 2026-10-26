@@ -88,6 +88,8 @@ tags:
     description: Recorded browser steps and their typed parameters (spec teach-recorded-workflow-e2e R-5).
   - name: kb-chat
     description: Knowledge-base chatbot — turns, conversations, answer feedback.
+  - name: cowork
+    description: Cowork conversations stored server-side and the caller's own work list (spec cowork-chat-sessions).
   - name: kb-documents
     description: KB documents — upload, link, lifecycle, content, collections, scopes, ingest jobs, OCR review.
   - name: kb-faq
@@ -2464,6 +2466,91 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  /devices/site-grants:
+    get:
+      operationId: list_device_site_grants
+      summary: The websites the caller lets their own machines read.
+      description: |
+        Requires `devices.link`. The caller's OWN live grants (not revoked),
+        oldest first (spec cowork-sheet-row-enrich H9). A grant is per person,
+        never per machine: it reaches every active machine of the caller as
+        `allowlist.read_origins` of the signed policy pack, valid for read jobs
+        only.
+      tags: [devices]
+      responses:
+        '200':
+          description: The live grants.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSiteGrantList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: create_device_site_grant
+      summary: Let the caller's machines read one website.
+      description: |
+        Requires `devices.link`. `origin` is normalised to the browser origin
+        form (`scheme://host[:port]`, http/https only, host lower-cased + IDNA,
+        default port and a trailing `/` dropped); a path, query, fragment,
+        user-info or any other scheme is a `400`. Idempotent: the same site again
+        is `200` with `created: false` and re-signs nothing; a new grant is `201`,
+        re-signs the pack of every active machine of the caller
+        (`policy_versions`) and writes the audit row `device.site_grant.granted`.
+        More than 100 live grants is a `409`.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceSiteGrantCreate'
+      responses:
+        '200':
+          description: The site was already granted; nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSiteGrantCreated'
+        '201':
+          description: The site is granted and the caller's packs re-signed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSiteGrantCreated'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /devices/site-grants/{grant_id}:
+    parameters:
+      - name: grant_id
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      operationId: revoke_device_site_grant
+      summary: Take a website read grant back.
+      description: |
+        Requires `devices.link`. Soft revoke (`revoked_at` set; the row stays for
+        audit). Someone else's grant, an unknown or malformed id is a `404`.
+        Revoking twice is `200` with `changed: false` and re-signs nothing; a real
+        revoke re-signs the caller's packs (the origin leaves
+        `allowlist.read_origins`) and writes `device.site_grant.revoked`.
+      tags: [devices]
+      responses:
+        '200':
+          description: The grant, revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSiteGrantRevoked'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /devices/recordings:
     post:
       operationId: create_device_recording
@@ -3168,10 +3255,13 @@ paths:
         become a second way to start work without RBAC.
 
         The turn is not a free-form prompt: `message.kind` selects the shape
-        (`text` | `chip` | `form` | `confirm`) and every one of them goes through
-        the SAME intent gateway as `/intent/route` — guard, redact, allowed
-        labels, kNN, plan, gate. `confirm` consumes a one-shot `plan_hash`
-        (TOCTOU-safe single UPDATE) and then dispatches the run.
+        (`text` | `chip` | `form` | `confirm` | `attachment`) and every one of them
+        goes through the SAME intent gateway as `/intent/route` — guard, redact,
+        allowed labels, kNN, plan, gate. `confirm` consumes a one-shot `plan_hash`
+        (TOCTOU-safe single UPDATE) and then dispatches the run. `attachment`
+        (spec cowork-sheet-row-enrich H8) names a file the caller uploaded to THIS
+        conversation (`POST /uploads` with `conversation_id`); ownership is checked
+        BEFORE any frame is sent.
 
         The response is an **AI SDK UI message stream** (`text/event-stream`,
         header `x-vercel-ai-ui-message-stream: v1`, terminated by `[DONE]`).
@@ -3212,9 +3302,240 @@ paths:
                 description: SSE frames (`id:` + `data:` JSON), ending with `[DONE]`.
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404':
+          description: |
+            Answered before any stream frame, as a canonical problem
+            (`application/problem+json`): `CHAT_CONFIRMATION_NOT_FOUND` (a
+            `confirm` turn whose plan is unknown) or `ATTACHMENT_NOT_FOUND`
+            (`type: /problems/attachment-not-found`, `reason:
+            attachment_not_found`) — the attachment is unknown, removed, someone
+            else's or in another conversation, ONE answer for all so a client
+            never learns that a file exists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/KbProblem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /cowork/conversations:
+    get:
+      operationId: cowork_list_conversations
+      summary: One page of the caller's own active Cowork conversations, newest turn first.
+      description: |
+        Requires `intent.route` (the permission of `POST /chat`); only the caller's
+        OWN conversations with status `active` (spec cowork-chat-sessions H1 §4).
+        Cursor pagination on `(last_turn_at, conversation_id)`; `limit` is clamped
+        to 1–200. `q` (≤ 100 characters) narrows to conversations whose title or
+        any turn text contains it, diacritic-insensitively (no wildcards).
+
+        Errors: `400 OFFSET_PAGINATION_UNSUPPORTED`, `400 INVALID_CURSOR`.
+      tags: [cowork]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50 } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: q, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkConversationPage'
+        '400': { $ref: '#/components/responses/KbBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /cowork/conversations/{conversation_id}:
+    parameters:
+      - name: conversation_id
+        in: path
+        required: true
+        description: The client's thread id (`conv_` + 12 hex).
+        schema: { type: string }
+    get:
+      operationId: cowork_get_conversation
+      summary: One conversation the caller owns + its newest page of turns.
+      description: |
+        Requires `intent.route`. A missing, hidden, malformed or someone else's id is
+        `404 CONVERSATION_NOT_FOUND` (never 403). `turns` holds the NEWEST `limit`
+        turns (1–200), ascending by `seq` inside the page; pass the `seq` of the
+        oldest turn in hand as `before` to read the page before it; `has_more` says
+        older turns exist. `cards` are `chat_card` items exactly as streamed
+        (`thinking` is never stored).
+      tags: [cowork]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50 } }
+        - { name: before, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The conversation and one page of turns.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkConversationDetail'
+        '400': { $ref: '#/components/responses/KbBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+    patch:
+      operationId: cowork_rename_conversation
+      summary: Rename a conversation the caller owns.
+      description: |
+        Requires `intent.route`. `title` is 1–120 characters (whitespace collapsed;
+        blank is `422`); the conversation then keeps `title_source: user`.
+        Someone else's, hidden or unknown id is `404 CONVERSATION_NOT_FOUND`.
+      tags: [cowork]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkConversationRename'
+      responses:
+        '200':
+          description: The renamed conversation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkConversationRenamed'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /cowork/conversations/{conversation_id}/hide:
+    parameters:
+      - name: conversation_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: cowork_hide_conversation
+      summary: Hide (soft delete) a conversation the caller owns.
+      description: |
+        Requires `intent.route`. `status` becomes `hidden`; rows are kept (OQ-2).
+        Idempotent: hiding again is `200` with `changed: false`. Someone else's or
+        an unknown id is `404 CONVERSATION_NOT_FOUND`.
+      tags: [cowork]
+      responses:
+        '200':
+          description: The conversation is hidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkConversationHidden'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+
+  /cowork/my-work:
+    get:
+      operationId: cowork_my_work
+      summary: The caller's own runs and teach sessions in one list ("Việc của tôi").
+      description: |
+        Requires `intent.route`. Merges the caller's runs, scoped exactly as
+        `GET /runs` scopes a non-admin (started by the caller, plus unattended runs
+        of workflows the caller owns), with the caller's teach sessions (as
+        `GET /teach?mine=1`), newest start first. `status` is the bucket the
+        `filter` uses: run `pending|running` → `running`,
+        `awaiting_approval|awaiting_login` → `needs_me`,
+        `succeeded|partially_failed|degraded` → `done`, `failed|cancelled` →
+        `failed`; teach `draft|analyzed|proposed` → `needs_me`,
+        `activated|deactivated` → `done`, `failed` → `failed`. `title` is a human
+        name (workflow name, activated workflow or session name), never an id;
+        failing that, a label built from the start time. `conversation_id` is the
+        caller's active Cowork conversation that started the item, else null.
+
+        Errors: `400 OFFSET_PAGINATION_UNSUPPORTED`, `400 INVALID_CURSOR`,
+        `422` for an unknown `filter`.
+      tags: [cowork]
+      parameters:
+        - name: filter
+          in: query
+          required: false
+          schema: { type: string, enum: [running, needs_me, done, failed] }
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50 } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkMyWorkPage'
+        '400': { $ref: '#/components/responses/KbBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /uploads:
+    post:
+      operationId: upload_file
+      summary: Upload one file (run input, intake sample, or a chat attachment).
+      description: |
+        Requires `uploads.create`. Multipart. The file name is reduced to its
+        base name (`..`, empty and dot-prefixed names are a `400`) and the body is
+        read bounded (`413 FILE_TOO_LARGE` over the sample cap, 64 MiB).
+
+        Three branches, chosen by the form fields:
+        * **chat attachment** — `conversation_id` set (spec cowork-sheet-row-enrich
+          H8): `.xlsx` / `.xls` / `.csv` only (`400 SAMPLE_UNSUPPORTED_FORMAT`),
+          stored in the object store ONLY (`tenants/<tenant>/uploads/<upload_id>/<name>`,
+          no API-pod file; no object storage configured is the same `502` as a
+          failed write) and recorded as a chat attachment owned by the caller in
+          that conversation; the answer carries `attachment_id`, which the caller
+          then sends as `POST /chat` `{kind: "attachment", attachment_id}`.
+          `conversation_id` must be 1–64 characters (`400 invalid conversation_id`)
+          and cannot be combined with `session_id` (`400`).
+        * **intake document sample** — `session_id` + `content_kind: document` +
+          `input_name`: a source sample of the intake session.
+        * **plain upload** — anything else; with `session_id` the upload is also
+          bound to that team session under `input_name`.
+
+        Errors keep the legacy `{"detail": …}` shapes: `400` (string, or
+        `{"error": "SAMPLE_UNSUPPORTED_FORMAT"}`), `403 NO_TENANT`,
+        `413 FILE_TOO_LARGE`, `502 OBJECT_STORE_UNAVAILABLE` (nothing recorded).
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadForm'
+      responses:
+        '200':
+          description: The stored file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResult'
+        '400':
+          description: Bad file name / format / `conversation_id`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413':
+          description: The file exceeds the upload cap (`FILE_TOO_LARGE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '502':
+          description: The object store did not keep the file (`OBJECT_STORE_UNAVAILABLE`); nothing was recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
 
   /intent/route:
     post:
@@ -6839,7 +7160,7 @@ components:
     RunStatus:
       type: string
       enum: [pending, running, awaiting_approval, awaiting_login, degraded, succeeded,
-        failed, cancelled]
+        partially_failed, failed, cancelled]
       description: |
         `runs.status` verbatim — the same values the `chk_runs_status` CHECK
         admits (`services/runtime/migrations/_status_vocab.py`).
@@ -6851,7 +7172,10 @@ components:
         treats a parked status as terminal reports a shift as over while it is
         still waiting, and one that treats it as running holds a progress
         spinner against a shift nothing will move. Terminal: `degraded`,
-        `succeeded`, `failed`, `cancelled`.
+        `succeeded`, `partially_failed`, `failed`, `cancelled`. `partially_failed`
+        (spec cowork-sheet-row-enrich H6): a collected map step finished with at
+        least one row ok and at least one row failed; each failed row carries its
+        reason.
     RunStepStatus:
       type: string
       enum: [running, succeeded, failed, skipped, degraded]
@@ -7253,6 +7577,25 @@ components:
         error: { type: [string, 'null'] }
         started_at: { type: string, format: date-time }
         finished_at: { type: [string, 'null'], format: date-time }
+        outcome: { $ref: '#/components/schemas/RunOutcome' }
+        outcome_detail: { $ref: '#/components/schemas/RunOutcomeDetail' }
+      additionalProperties: false
+    RunOutcome:
+      type: [string, 'null']
+      enum: [completed, rejected, null]
+      description: |
+        The business outcome of a `succeeded` shift (AD-S5-4); null for any other
+        status. A shift a person rejected at an approval ends `succeeded` with
+        `outcome: rejected` — it stopped where it had to, it did not fail.
+    RunOutcomeDetail:
+      type: [object, 'null']
+      description: For `outcome = rejected` — which approval/step, who decided, why.
+      properties:
+        approval_id: { type: [string, 'null'] }
+        step_id: { type: [string, 'null'] }
+        decided_by: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        decided_at: { type: [string, 'null'], format: date-time }
       additionalProperties: false
     RunCreate:
       type: object
@@ -7516,6 +7859,68 @@ components:
             travels to the machine in the `hello` frame, so a machine attached
             at this moment keeps enforcing the pack it already holds until it
             reconnects.
+      additionalProperties: false
+    DeviceSiteGrant:
+      type: object
+      description: |
+        One website a person lets their own machines READ (`device_site_grants`,
+        spec cowork-sheet-row-enrich H9; `routes_device_site_grants.GRANT_FIELDS`).
+      required: [grant_id, origin, scope, granted_at, revoked_at]
+      properties:
+        grant_id: { type: string, pattern: '^dsg_[0-9a-f]{16}$' }
+        origin:
+          type: string
+          pattern: '^https?://[^/\s]+$'
+          description: Browser origin form — the same spelling the pack carries.
+        scope: { type: string, enum: [read] }
+        granted_at: { type: string, format: date-time }
+        revoked_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    DeviceSiteGrantList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DeviceSiteGrant' }
+      additionalProperties: false
+    DeviceSiteGrantCreate:
+      type: object
+      required: [origin]
+      properties:
+        origin:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: The website as typed or proposed; normalised server-side.
+      additionalProperties: false
+    DevicePolicyVersions:
+      type: object
+      description: |
+        `{device_id: policy_version}` of every machine of the caller whose pack
+        was re-signed by this call; empty when nothing changed.
+      additionalProperties: { type: integer, minimum: 1 }
+    DeviceSiteGrantCreated:
+      type: object
+      required: [grant, created, policy_versions, applies_on_reconnect]
+      properties:
+        grant: { $ref: '#/components/schemas/DeviceSiteGrant' }
+        created: { type: boolean }
+        policy_versions: { $ref: '#/components/schemas/DevicePolicyVersions' }
+        applies_on_reconnect:
+          type: boolean
+          description: Always `true` — the re-signed pack reaches a machine on its next `hello`.
+      additionalProperties: false
+    DeviceSiteGrantRevoked:
+      type: object
+      required: [grant, changed, policy_versions, applies_on_reconnect]
+      properties:
+        grant: { $ref: '#/components/schemas/DeviceSiteGrant' }
+        changed: { type: boolean }
+        policy_versions: { $ref: '#/components/schemas/DevicePolicyVersions' }
+        applies_on_reconnect:
+          type: boolean
+          description: Always `true` — the re-signed pack reaches a machine on its next `hello`.
       additionalProperties: false
     DeviceRecordingCreate:
       type: object
@@ -8560,6 +8965,7 @@ components:
             - $ref: '#/components/schemas/ChatChipMessage'
             - $ref: '#/components/schemas/ChatFormMessage'
             - $ref: '#/components/schemas/ChatConfirmMessage'
+            - $ref: '#/components/schemas/ChatAttachmentMessage'
           discriminator:
             propertyName: kind
             mapping:
@@ -8567,6 +8973,7 @@ components:
               chip: '#/components/schemas/ChatChipMessage'
               form: '#/components/schemas/ChatFormMessage'
               confirm: '#/components/schemas/ChatConfirmMessage'
+              attachment: '#/components/schemas/ChatAttachmentMessage'
     ChatTextMessage:
       type: object
       required: [kind, text]
@@ -8612,6 +9019,55 @@ components:
         of_turn: { type: string, maxLength: 64 }
         plan_hash: { type: string, maxLength: 128 }
         decision: { type: string, enum: [approve, cancel] }
+    ChatAttachmentMessage:
+      type: object
+      required: [kind, attachment_id]
+      additionalProperties: false
+      description: |
+        A file the caller attached to this conversation (`POST /uploads` with the
+        same `conversation_id`), plus the optional sentence saying what to do
+        with it (spec cowork-sheet-row-enrich H8). Not the caller's, another
+        conversation's, unknown or removed ⇒ `404 ATTACHMENT_NOT_FOUND` before
+        any frame. `routes_chat_gateway` / `ai/chat_attachment_turn.AttachmentMessage`.
+      properties:
+        kind: { type: string, enum: [attachment] }
+        attachment_id: { type: string, pattern: '^att_[0-9a-f]{16}$' }
+        text: { type: [string, 'null'], maxLength: 4000 }
+    UploadForm:
+      type: object
+      required: [file]
+      description: '`POST /uploads` form fields (`routes_uploads.upload`).'
+      properties:
+        file: { type: string, format: binary }
+        session_id: { type: string, description: 'Team / intake session to bind the upload to. Exclusive with `conversation_id`.' }
+        input_name: { type: string, description: 'Binding name in the session (defaults to the file name).' }
+        content_kind: { type: string, enum: [table, document], description: 'Session binding kind (default `table`).' }
+        conversation_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 'Chat attachment branch (H8): the `ChatTurnRequest.conversation_id` the file is attached to. Answer carries `attachment_id`.'
+      additionalProperties: false
+    UploadResult:
+      type: object
+      required: [upload_id, filename, path, size]
+      description: |
+        The stored file. `key` is the object-store key a run reads the file from
+        (null when object storage is not configured — plain branch only);
+        `path` is the API-pod file (empty for the chat-attachment and
+        document-sample branches). `attachment_id` is present ONLY on the
+        chat-attachment branch; `source_samples` / `source_sample_revision` only
+        on the intake document-sample branch.
+      properties:
+        upload_id: { type: string }
+        filename: { type: string }
+        path: { type: string }
+        key: { type: [string, 'null'] }
+        size: { type: integer, minimum: 0 }
+        attachment_id: { type: string, pattern: '^att_[0-9a-f]{16}$' }
+        source_samples: { type: array, items: { type: object } }
+        source_sample_revision: { type: integer }
+      additionalProperties: false
 
     IntentRouteRequest:
       type: object
@@ -8799,6 +9255,10 @@ components:
         tools:
           type: array
           items: { $ref: '#/components/schemas/McpTool' }
+        transport:
+          type: [string, 'null']
+          enum: [aegis, null]
+          description: Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
       additionalProperties: false
     McpServerCreateRequest:
       type: object
@@ -9134,7 +9594,7 @@ components:
       additionalProperties: false
     McpRefreshReport:
       type: object
-      required: [tenant_id, seen, upserted, disabled, skipped, label_drift]
+      required: [tenant_id, seen, upserted, disabled, skipped, label_drift, per_server_errors]
       properties:
         tenant_id: { type: string }
         seen: { type: integer, minimum: 0 }
@@ -9160,6 +9620,18 @@ components:
             overrides the label with a reason.
           type: array
           items: { type: string }
+        per_server_errors:
+          description: |
+            transport=aegis servers whose tools/list failed. Reported, never fatal: the other servers still refresh (spec mcp-aegis-inside R-4).
+          type: array
+          items:
+            type: object
+            required: [server_key, reason, error]
+            properties:
+              server_key: { type: string }
+              reason: { type: string }
+              error: { type: string }
+            additionalProperties: false
       additionalProperties: false
     McpToolLabelRequest:
       type: object
@@ -10156,7 +10628,9 @@ components:
         rows:
           type: array
           minItems: 1
-          maxItems: 50
+          # Static mirror of the DEFAULT of AGENTOS_MAP_MAX_ROWS (config_tunables.get_map_max_rows,
+          # spec cowork-sheet-row-enrich H6); the server enforces the configured value.
+          maxItems: 500
           items: { $ref: '#/components/schemas/WorkflowParamSetRow' }
         login_policy:
           type: string
@@ -10307,7 +10781,80 @@ components:
               artifact_id: { type: integer, minimum: 1 }
               name: { type: string }
             additionalProperties: false
+        diff:
+          type: array
+          description: |
+            Present only for a run that updated a COPY of the person's sheet row by row
+            (spec cowork-sheet-row-enrich H7/H10): one item per cell, `old → new`,
+            read from the report step's outputs — the same items the chat `run_result`
+            card carries. Bounded to the cells of the first 200 sheet rows (by
+            `row_key`); the downloaded copy holds every row.
+          items: { $ref: '#/components/schemas/RunSummaryDiffRow' }
+        summary: { $ref: '#/components/schemas/RunSummaryRowCounts' }
+        recovery: { $ref: '#/components/schemas/RunSummaryRecovery' }
         created_at: { type: string, format: date-time }
+      additionalProperties: false
+    RunSummaryRecovery:
+      type: object
+      description: |
+        Present only for a `partially_failed` / `failed` run that read pages with a reader
+        profile (spec cowork-sheet-row-enrich R-9): the `error_recovery` chat card the
+        chat run-end would have shown (`contracts/schemas/chat-card.schema.json`, same
+        shape, built by the same server builder), so a run that ended after the chat
+        relay still offers "Thử lại các dòng lỗi" (`retry_failed`, offered only when rows
+        failed; its `id` is the chip id the client posts back). Only runs with a summary
+        are served by `GET /runs/{id}/summary` — today that is `partially_failed`.
+      required: [card, title, reason_text, actions]
+      properties:
+        card: { type: string, enum: [error_recovery] }
+        run_id: { type: string }
+        title: { type: string }
+        reason_text: { type: string }
+        failed_rows: { type: integer, minimum: 0 }
+        actions:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/RunSummaryRecoveryAction' }
+      additionalProperties: false
+    RunSummaryRecoveryAction:
+      type: object
+      description: One way out of `RunSummaryRecovery` (`error_recovery.actions[]`).
+      required: [id, label, kind]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        kind: { type: string, enum: [retry_failed, open_login, reteach, dismiss] }
+      additionalProperties: false
+    RunSummaryDiffRow:
+      type: object
+      description: |
+        One cell of the updated copy (H7 `update_cells_by_key`): `old` is what the cell
+        held (a number, or the text that was there), `new` the verified value written —
+        a number, or the text of a `kind: "text"` field (H11 §7) — (`null` = left as it
+        was), `approx` = the page showed a rounded figure (always false for text), `note`
+        the row's explanation in Vietnamese. Same shape as `run_result.diff[]`
+        (`contracts/schemas/chat-card.schema.json`).
+      required: [row_key, label, field, old, new, approx, note]
+      properties:
+        row_key: { type: string }
+        label: { type: string }
+        field: { type: string }
+        old: { type: [number, string, 'null'] }
+        new: { type: [number, string, 'null'] }
+        approx: { type: boolean }
+        note: { type: string }
+      additionalProperties: false
+    RunSummaryRowCounts:
+      type: object
+      description: |
+        Rows of a row-by-row run by outcome (`run_result.summary`): read with every
+        number (`ok`), some numbers (`partial`), none (`failed`), out of `total`.
+      required: [ok, partial, failed, total]
+      properties:
+        ok: { type: integer, minimum: 0 }
+        partial: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
       additionalProperties: false
     RunSummaryNumbers:
       type: object
@@ -10559,7 +11106,7 @@ components:
         workflow_id: { type: string }
         phase:
           type: string
-          enum: [pending, running, awaiting_approval, awaiting_login, degraded, succeeded, failed, cancelled]
+          enum: [pending, running, awaiting_approval, awaiting_login, degraded, succeeded, partially_failed, failed, cancelled]
         step_index: { type: integer, minimum: 0 }
         steps_total: { type: integer, minimum: 0 }
         step_id: { type: [string, 'null'] }
@@ -10637,6 +11184,113 @@ components:
           type: [string, 'null']
           description: Pass as `before` to read the page just before this one.
         has_older: { type: boolean }
+    # ── Cowork conversations (spec cowork-chat-sessions H1 §4) ─────────────
+    CoworkConversationBrief:
+      type: object
+      description: One sidebar entry.
+      required: [conversation_id, title, updated_at, last_turn_at]
+      properties:
+        conversation_id: { type: string }
+        title: { type: string }
+        updated_at: { type: string, format: date-time }
+        last_turn_at: { type: string, format: date-time }
+    CoworkConversationPage:
+      type: object
+      required: [conversations, next_cursor, has_more]
+      properties:
+        conversations:
+          type: array
+          items: { $ref: '#/components/schemas/CoworkConversationBrief' }
+        next_cursor: { type: [string, 'null'] }
+        has_more: { type: boolean }
+    CoworkConversation:
+      type: object
+      required: [conversation_id, title, title_source, created_at, updated_at, last_turn_at]
+      properties:
+        conversation_id: { type: string }
+        title: { type: string }
+        title_source: { type: string, enum: [auto, user] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        last_turn_at: { type: string, format: date-time }
+    CoworkTurn:
+      type: object
+      required: [turn_id, seq, role, text, cards, answers_turn_id, created_at]
+      properties:
+        turn_id: { type: string }
+        seq: { type: integer }
+        role: { type: string, enum: [user, assistant, notice] }
+        text: { type: string }
+        answers_turn_id:
+          type: [string, 'null']
+          description: >-
+            User turns only: the `of_turn` of the `confirm` / `form` message this turn sent,
+            i.e. the card it answers (a `work_plan` `plan_id` or a card `turn_id`). `null` otherwise.
+        cards:
+          type: array
+          description: '`chat_card` items (`contracts/schemas/chat-card.schema.json`) as streamed; never `thinking`.'
+          items:
+            type: object
+            required: [card]
+            properties:
+              card: { type: string }
+        created_at: { type: string, format: date-time }
+    CoworkConversationDetail:
+      type: object
+      required: [conversation, turns, has_more]
+      properties:
+        conversation: { $ref: '#/components/schemas/CoworkConversation' }
+        turns:
+          type: array
+          description: Ascending by `seq` inside the page.
+          items: { $ref: '#/components/schemas/CoworkTurn' }
+        has_more: { type: boolean }
+    CoworkConversationRename:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+    CoworkConversationRenamed:
+      type: object
+      required: [conversation]
+      properties:
+        conversation:
+          type: object
+          required: [conversation_id, title, title_source, updated_at, last_turn_at]
+          properties:
+            conversation_id: { type: string }
+            title: { type: string }
+            title_source: { type: string, enum: [user] }
+            updated_at: { type: string, format: date-time }
+            last_turn_at: { type: string, format: date-time }
+    CoworkConversationHidden:
+      type: object
+      required: [conversation_id, status, changed]
+      properties:
+        conversation_id: { type: string }
+        status: { type: string, enum: [hidden] }
+        changed: { type: boolean }
+    CoworkMyWorkItem:
+      type: object
+      required: [kind, id, title, status, started_at, finished_at, conversation_id]
+      properties:
+        kind: { type: string, enum: [run, teach] }
+        id: { type: string }
+        title: { type: string, description: 'Human name, never an id.' }
+        status: { type: string, enum: [running, needs_me, done, failed] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        conversation_id: { type: [string, 'null'] }
+    CoworkMyWorkPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CoworkMyWorkItem' }
+        next_cursor: { type: [string, 'null'] }
+        has_more: { type: boolean }
     KbMessage:
       type: object
       description: One transcript line (`kb_conversation_page._MESSAGE_COLUMNS`). The vote's reason is NOT included.

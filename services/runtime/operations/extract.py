@@ -91,9 +91,16 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
     # bypasses nor overrides global/tenant strict/mask settings. Imports are OUTSIDE
     # the try so an import/deploy bug surfaces as itself, not mislabeled a PII failure.
     from services.runtime.ai.job_analyzer import apply_redaction
+    from services.runtime.ai.llm_data_class_guard import current_scope
     from services.runtime.ai.redactor import Redactor
+    from services.runtime.data_classes import personal_classes
+    # Factory R-15 / GOV2: a run that declares personal data (CV, giấy khai sinh…) is
+    # ALWAYS redacted strictly before the model — never the "UI disclaimer" skip.
+    bound = current_scope()
+    personal = bool(bound is not None and personal_classes(bound.classes))
     try:
-        redacted_source, redaction_report, token_map = apply_redaction(source, tenant_id)
+        redacted_source, redaction_report, token_map = apply_redaction(
+            source, tenant_id, force_strict=personal)
     except Exception as exc:
         # Fail CLOSED on ANY redaction execution failure: never send the document to the
         # LLM when the PII boundary is uncertain. The broad catch is a deliberate security

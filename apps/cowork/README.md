@@ -56,8 +56,18 @@ Spec: `docs/specs/cowork-teach-propose.html`.
 2. **`withGlobalTauri = false`** — không có `window.__TAURI__` cho script trong trang.
 3. **CSP không inline, không script từ xa**, `connect-src` chỉ `ipc:`. WebView
    không tự ra mạng; kênh WSS do host giữ (ADR-0066) nên token không phải vào WebView.
-4. **Capability theo cửa sổ** — cửa sổ `approval` không giữ bất kỳ permission
-   `allow-…` nào của app.
+4. **Capability theo cửa sổ** — cửa sổ `approval` giữ **đúng ba lệnh quyết định**
+   và không gì khác của app; cửa sổ `main` không giữ lệnh nào trong ba lệnh đó
+   (`capabilities/approval.json`, `ipc::APPROVAL_WINDOW_COMMANDS`, host kiểm lại nhãn
+   cửa sổ lúc chạy bằng `ipc::assert_decision_window`):
+   - `approvals_decide_native` — duyệt một bước phê duyệt của quy trình;
+   - `write_confirm_decide_native` — Xác nhận/Huỷ một lần gửi biểu mẫu đang dừng trên
+     máy (spec mcp-enablement R-13);
+   - `site_grant_decide_native` — cho phép Cowork **đọc** một trang (spec
+     cowork-sheet-row-enrich, mức Q1). Chỉ trả lời câu hỏi chính host đã hỏi
+     (`site_grant_review` từ cửa sổ `main` chỉ mở câu hỏi, không quyết); host tự gọi
+     `POST /devices/site-grants`. Quyền đọc chỉ áp cho job có `effect = "read"`, không
+     bao giờ mở rộng cho job ghi.
 5. **IPC surface = một allowlist, hai nửa khớp nhau** — `build.rs` (sinh permission)
    và `ipc::IPC_COMMANDS` (đăng ký handler) phải trùng.
 

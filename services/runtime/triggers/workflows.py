@@ -116,6 +116,17 @@ async def run_handoff_step(step: dict[str, Any], resolved: dict[str, Any], *,
 #: ``triggers.daily_jobs`` names (asserted equal in tests).
 CREDENTIAL_EXPIRY_ACTIVITY = "run_credential_expiry_daily"
 JOB_TIME_ZONE = "Asia/Ho_Chi_Minh"
+#: UTC offset of ``JOB_TIME_ZONE`` (fixed: no DST since 1975; pinned equal to the tz
+#: database in ``test_dwf_daily_job_sandbox``). Inside the workflow sandbox ``ZoneInfo``
+#: is a restricted proxy that ``astimezone`` refuses (TypeError: every daily tick failed
+#: its workflow task on kind, E2E-4), so the day is plain UTC arithmetic.
+JOB_UTC_OFFSET = timedelta(hours=7)
+
+
+def job_day() -> str:
+    """The calendar day of a daily job tick: ``workflow.now()`` in the job zone (ONE rule
+    for every daily job workflow; deterministic, sandbox-safe)."""
+    return (workflow.now() + JOB_UTC_OFFSET).date().isoformat()
 
 
 @workflow.defn(name="CredentialExpiryWorkflow")
@@ -127,11 +138,8 @@ class CredentialExpiryWorkflow:
 
     @workflow.run
     async def run(self) -> dict:
-        from zoneinfo import ZoneInfo
-
-        day = workflow.now().astimezone(ZoneInfo(JOB_TIME_ZONE)).date().isoformat()
         return await workflow.execute_activity(
-            CREDENTIAL_EXPIRY_ACTIVITY, day, start_to_close_timeout=timedelta(minutes=10),
+            CREDENTIAL_EXPIRY_ACTIVITY, job_day(), start_to_close_timeout=timedelta(minutes=10),
             retry_policy=RetryPolicy(maximum_attempts=1))
 
 
@@ -146,11 +154,8 @@ class WorkflowOcrExpiryWorkflow:
 
     @workflow.run
     async def run(self) -> dict:
-        from zoneinfo import ZoneInfo
-
-        day = workflow.now().astimezone(ZoneInfo(JOB_TIME_ZONE)).date().isoformat()
         return await workflow.execute_activity(
-            OCR_EXPIRY_ACTIVITY, day, start_to_close_timeout=timedelta(minutes=30),
+            OCR_EXPIRY_ACTIVITY, job_day(), start_to_close_timeout=timedelta(minutes=30),
             retry_policy=RetryPolicy(maximum_attempts=1))
 
 

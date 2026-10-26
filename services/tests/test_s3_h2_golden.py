@@ -89,11 +89,11 @@ def test_no_candidate_is_dropped_and_the_scorer_never_sees_the_group(tmp_path):
     _run(tmp_path, "wf_hr_04", "fptshop")
     pool = _case("h04_balanced_shortlist_for_hr")["mock"]["records"]["agentos-dataset"][0]
     run = _records(tmp_path)["h04_balanced_shortlist_for_hr"]["run"]
-    scores = run["outputs"]["s03a_evaluator"]["scores"]
+    scores = run["outputs"]["s03b_evaluator"]["scores"]
     assert [r["ma_ho_so"] for r in scores["records"]] == [r["ma_ho_so"] for r in pool["rows"]]
     assert GROUP not in scores["columns"] and "nam_sinh" not in scores["columns"]
     assert not {"decision", "rejected", "shortlisted"} & set(scores["columns"])
-    zero = next(r for r in scores["records"] if r["ma_ho_so"] == "HS-MOCK-13")
+    zero = next(r for r in scores["records"] if r["ma_ho_so"] == "HS-MOCK-34")
     assert zero["criteria_met_count"] == 0  # met nothing — still listed for HR
     report = run["outputs"]["s04_report"]["report"]
     assert len(report["frame"]) == len(pool["rows"])  # the shortlist lists everyone
@@ -103,7 +103,7 @@ def test_no_candidate_is_dropped_and_the_scorer_never_sees_the_group(tmp_path):
 def test_a_disparity_withholds_the_file_degrades_and_still_asks_hr(tmp_path):
     _run(tmp_path, "wf_hr_04", "long_chau")
     run = _records(tmp_path)["h04_disparity_flagged_degrades_to_hr"]["run"]
-    [flag] = run["outputs"]["s03d_disparity"]["adverse_impact"]["records"]
+    [flag] = run["outputs"]["s03e_disparity"]["adverse_impact"]["records"]
     assert flag[GROUP] == "nhom_b" and flag["impact_ratio"] < 0.8
     assert flag["check_id"] == "duoi_nguong_4_5"
     status = {s["step_id"]: s["status"] for s in run["steps"]}
@@ -120,7 +120,7 @@ def test_without_the_report_guard_the_disparity_case_goes_red(tmp_path):
     code, scores, _ = _run(tmp_path, "wf_hr_04", "fptshop", pack)
     assert code == 1
     assert {c["id"] for c in scores["cases"] if not c["strict"]} == {
-        "h04_disparity_flagged_degrades_to_hr"}
+        "h04_disparity_flagged_degrades_to_hr", "h04_small_groups_are_not_enough_sample"}
 
 
 # ── the lint case: a sensitive attribute in the criteria is refused ──────────
@@ -139,7 +139,7 @@ def test_a_sensitive_attribute_in_the_scorer_is_refused_by_lint(where, value):
 
     pack = copy.deepcopy(_pack())
     scorer = next(s for s in pack["workflows"][0]["definition"]["steps"]
-                  if s["id"] == "s03a_evaluator")
+                  if s["id"] == "s03b_evaluator")
     scorer["params"][where].append(value)
     found = [f for f in lint_pack(pack, build_context()) if f.check == "sensitive_attribute"]
     assert found, (where, value)

@@ -24,7 +24,7 @@ async function openPage(page: Page): Promise<string[]> {
   });
   await page.goto("/admin/mcp-servers");
   await expect(page.getByRole("heading", { name: "Kết nối hệ thống" })).toBeVisible();
-  await page.getByLabel("Chuỗi (tenant)").selectOption(TENANT);
+  await page.getByLabel("Chuỗi (tenant)", { exact: true }).selectOption(TENANT);
   await expect(page.getByText("Cổng MCP:")).toBeVisible();
   return failures;
 }

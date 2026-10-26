@@ -62,6 +62,19 @@ def contract_zone(server_key: str) -> str | None:
     return str(json.loads(path.read_text(encoding="utf-8")).get("zone") or "internal")
 
 
+@lru_cache(maxsize=None)
+def human_only_servers() -> frozenset[str]:
+    """Servers whose contract says ``"human_only": true`` (factory R-11): only a person
+    runs their tools; the worker prepares data. THE structured flag — the loader and
+    ``scripts/pack_lint.py`` both read it (not a phrase of the catalog text)."""
+    out = set()
+    for path in sorted(CONTRACT_DIR.glob("*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if doc.get("human_only") is True:
+            out.add(str(doc.get("server_key")))
+    return frozenset(out)
+
+
 def contract_tools(server_key: str) -> dict[str, dict]:
     """The contract declarations of ``server_key`` (``{}`` when there is no contract file)."""
     return {name: json.loads(decl) for name, decl in _contract_file(server_key)}
@@ -95,6 +108,7 @@ def _v2_server(server: dict, catalog: CatalogLookup | None) -> dict[str, dict]:
     contract = contract_tools(key)
     allowed = server.get("allow_tools")
     names = [str(t) for t in allowed] if allowed is not None else sorted(contract)
+    names += _download_tools(names, contract, key, catalog)
     out: dict[str, dict] = {}
     for name in names:
         row = catalog(key, name) if catalog is not None else None
@@ -109,11 +123,30 @@ def _v2_server(server: dict, catalog: CatalogLookup | None) -> dict[str, dict]:
     return out
 
 
+def _download_tools(names: list[str], contract: dict[str, dict], key: str,
+                    catalog: CatalogLookup | None) -> list[str]:
+    """AD-S5-2: an allowed tool whose output declares a file ref brings the download tool
+    its contract names (``x-agentos-download-tool``) — the hub fetches the file with it."""
+    from ..tools.mcp_file_ingest import declared_download_tools
+
+    extra: list[str] = []
+    for name in names:
+        row = catalog(key, name) if catalog is not None else None
+        schema = (row or contract.get(name) or {}).get("output_schema")
+        extra += [t for t in sorted(declared_download_tools(schema))
+                  if t not in names and t not in extra]
+    return extra
+
+
 def tool_index(pack: dict, catalog: CatalogLookup | None = None) -> dict[tuple[str, str], dict]:
     """``(server_key, tool)`` → declaration for every tool the pack may call."""
     index: dict[tuple[str, str], dict] = {}
     for server in pack.get("mcp_servers") or []:
         key = str(server.get("server_key"))
+        if key in human_only_servers():
+            raise PackToolsError(
+                f"server {key!r} is done by a person (contract human_only) — a pack never "
+                "installs it; the step is an approval that hands the prepared data over")
         if pack.get("schema") == SCHEMA_V2:
             tools = _v2_server(server, catalog)
         else:
@@ -137,5 +170,6 @@ def catalog_lookup(store, conn, tenant_id: str) -> CatalogLookup:
     return lookup
 
 
-__all__ = ["CONTRACT_DIR", "contract_zone", "PackToolsError", "SOURCE_CATALOG", "SOURCE_CONTRACT",
-           "SOURCE_PACK", "catalog_lookup", "contract_tools", "tool_index"]
+__all__ = ["CONTRACT_DIR", "contract_zone", "PackToolsError", "SOURCE_CATALOG",
+           "SOURCE_CONTRACT", "SOURCE_PACK", "catalog_lookup", "contract_tools",
+           "human_only_servers", "tool_index"]

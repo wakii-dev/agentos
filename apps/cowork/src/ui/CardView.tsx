@@ -10,18 +10,23 @@ import { Badge, Button, Card } from "@/components/ui";
 import { type ApprovalCard, type ChatCard, type ConfirmCard, type RunStatusCard, isPortalPath } from "../cards";
 import { isWaitingForPerson, phaseLabel } from "../runStatus";
 import type { CoworkChat } from "./useCoworkChat";
+import { ErrorRecoveryView } from "./ErrorRecoveryView";
 import { FormCardView } from "./FormCardView";
-import { RunResultView } from "./RunResultView";
+import { PermissionRequestView } from "./PermissionRequestView";
+import { DownloadableRunResult } from "./RunResultView";
+import { SheetPreviewView } from "./SheetPreviewView";
+import { WorkPlanView } from "./WorkPlanView";
 
 // Total over `RunStatusCard["phase"]` on purpose: a phase added to the contract
 // is a type error here, not a card rendered with an undefined class.
-const PHASE_TONE: Record<RunStatusCard["phase"], string> = {
+export const PHASE_TONE: Record<RunStatusCard["phase"], string> = {
   pending: "bg-status-info-bg text-status-info",
   running: "bg-status-info-bg text-status-info",
   awaiting_approval: "bg-status-warn-bg text-status-warn",
   awaiting_login: "bg-status-warn-bg text-status-warn",
   degraded: "bg-status-warn-bg text-status-warn",
   succeeded: "bg-status-ok-bg text-status-ok",
+  partially_failed: "bg-status-warn-bg text-status-warn",
   failed: "bg-status-err-bg text-status-err",
   cancelled: "bg-card-2 text-muted",
 };
@@ -45,7 +50,6 @@ export function RunStatusView({ card, onOpen }: { card: RunStatusCard; onOpen?: 
           <Badge className={PHASE_TONE[card.phase]}>
             <span className="inline-flex items-center gap-1"><PhaseIcon phase={card.phase} />{phaseLabel(card.phase)}</span>
           </Badge>
-          <span className="text-xs text-muted">Ca làm {card.run_id}</span>
           {onOpen && (
             <Button variant="ghost" className="px-2 py-0.5 text-xs" data-testid="run-status-open" onClick={() => onOpen(card.run_id)}>
               Xem trực tiếp
@@ -96,11 +100,17 @@ function ApprovalView({ card, onReview }: { card: ApprovalCard; onReview: (id: s
   );
 }
 
-/** One card inside (or under) an answer. Returns null for kinds the bubble owns. */
-export function CardView({ card, chat, onReview }: {
+/**
+ * One card inside (or under) an answer — the component registry of the chat
+ * (kind → trusted component). Returns null for kinds the bubble owns; a kind this
+ * client does not know never reaches here (`isChatCard` skips it).
+ */
+export function CardView({ card, chat, onReview, onOpenRun }: {
   card: ChatCard;
   chat: CoworkChat;
   onReview: (approvalId: string) => void;
+  /** Opens "Lượt chạy" for a run (`error_recovery` "đăng nhập", `run_result` "Xem chi tiết"); optional. */
+  onOpenRun?: (runId: string) => void;
 }) {
   switch (card.card) {
     case "clarify":
@@ -154,7 +164,17 @@ export function CardView({ card, chat, onReview }: {
         </p>
       );
     case "run_result":
-      return <RunResultView card={card} />;
+      // R-3: in the chat only the summary + download + "Xem chi tiết"; the
+      // cell-by-cell table lives in the "Lượt chạy" tab.
+      return <DownloadableRunResult card={card} variant="summary" onOpenDetail={onOpenRun} />;
+    case "work_plan":
+      return <WorkPlanView card={card} chat={chat} />;
+    case "sheet_preview":
+      return <SheetPreviewView card={card} />;
+    case "permission_request":
+      return <PermissionRequestView card={card} />;
+    case "error_recovery":
+      return <ErrorRecoveryView card={card} chat={chat} onOpenRun={onOpenRun} />;
     default:
       return null;
   }

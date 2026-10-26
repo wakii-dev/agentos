@@ -31,6 +31,7 @@ from services.runtime import map_step
 from services.runtime import workflow_param_sets_store as param_sets
 
 from .auth import Principal
+from .config_tunables import get_map_max_rows
 from .error_models import ValidationIssue
 from .errors import workflow_problem
 
@@ -155,9 +156,12 @@ def activation_timezone(body_timezone: str, form_draft: dict) -> str:
 def _validated_param_sets(store: Any, *, tenant_id: str, definition: Any,
                           drafts: dict) -> dict[str, dict]:
     """Every map step's list, validated against its body recording (D-2: a map step
-    without rows can never run, so it is refused here, not at the first run)."""
+    without rows can never run, so it is refused here, not at the first run). A map fed
+    by a run input column (``over.input``, H6) takes its rows from the run's file at run
+    start — it has no list to keep, so it needs none here."""
     steps = (definition or {}).get("steps") if isinstance(definition, dict) else None
-    map_steps = {s["id"]: s for s in steps or [] if map_step.is_map_step(s)}
+    map_steps = {s["id"]: s for s in steps or []
+                 if map_step.is_map_step(s) and not _rows_from_input(s)}
     for step_id in drafts:
         if step_id not in map_steps:
             raise ActivationExtrasInvalid(f"{PARAM_SETS_KEY}.{step_id}", [{
@@ -175,7 +179,8 @@ def _validated_param_sets(store: Any, *, tenant_id: str, definition: Any,
                 raise ActivationExtrasInvalid(part, [{
                     "loc": ["form_draft", PARAM_SETS_KEY, step_id], "type": "param_invalid",
                     "msg": f"danh sách của bước lặp {step_id!r} sai dạng (nhãn 1–120 ký tự, "
-                           "tối đa 50 dòng)", "key": step_id, "reason": "format"}]) from None
+                           f"tối đa {get_map_max_rows()} dòng)", "key": step_id,
+                    "reason": "format"}]) from None
         rows = list(draft.get("rows") or [])
         if not rows:
             raise ActivationExtrasInvalid(part, [{
@@ -189,6 +194,12 @@ def _validated_param_sets(store: Any, *, tenant_id: str, definition: Any,
             raise ActivationExtrasInvalid(part, exc.errors) from None
         ready[step_id] = {"rows": rows, "login_policy": draft.get("login_policy") or "fresh"}
     return ready
+
+
+def _rows_from_input(step: Any) -> bool:
+    """A map whose rows come from a run input column (``map.over.input``, H6)."""
+    over = (step.get("map") or {}).get("over") if isinstance(step, dict) else None
+    return isinstance(over, dict) and "input" in over
 
 
 def _refused(exc: Any) -> ActivationExtrasInvalid:

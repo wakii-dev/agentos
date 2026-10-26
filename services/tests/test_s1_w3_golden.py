@@ -16,38 +16,30 @@ from pathlib import Path
 import pytest
 
 from services.runtime.ai.eval.workflow_golden_data import load_golden
-from services.runtime.workforce_seed import load_pack
+from services.runtime.workforce_seed import load_pack, pack_v2
 from services.tests._golden_fake_engine import GoldenEngine, compile_workflows, run_golden
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_ID = "ams-w3-finance-reconciliation"
-TENANT = "long_chau"  # every W3 pilot use case is TADS/VADS (template Project)
-WORKFLOWS = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_13_1", "wf_ams_inc_16_1",
-             "wf_ams_inc_16_2")
+TENANT = "long_chau"  # the W3 pilot use cases are TADS/VADS (template Project)
+#: S4-close: INC-12.1 (fptshop, FADS) and INC-19.1 (long_chau) finished once Wave L
+#: defined their reads; each golden runs in the workflow's own tenant (workflow_tenants).
+WORKFLOWS = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1", "wf_ams_inc_13_1",
+             "wf_ams_inc_16_1", "wf_ams_inc_16_2", "wf_ams_inc_19_1")
 
 
 def load_w3_pack() -> dict:
     return load_pack(PACK_ID)
 
 
-def _run(tmp_path: Path, golden: Path,
-         pack: dict | None = None) -> tuple[int, dict, GoldenEngine]:
-    workflows = compile_workflows(pack or load_w3_pack(), TENANT)
-    return run_golden(golden, tmp_path, workflows, tenant=TENANT)
+def _tenant(workflow: str) -> str:
+    return pack_v2.workflow_scope(load_w3_pack(), workflow)[0]
 
 
-def _with_generator_approval(pack: dict) -> dict:
-    """The generator fix requested in the handoff: an approval step before the write."""
-    pack = copy.deepcopy(pack)
-    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_13_1")
-    steps = wf["definition"]["steps"]
-    at = next(i for i, s in enumerate(steps) if s["id"] == "s03_jira_create_issue")
-    steps.insert(at, {"id": "s03_approve_ticket", "type": "approval",
-                      "approver_role": "finance.approver", "depends_on": ["s02_notify"],
-                      "guard": steps[at]["guard"],
-                      "payload": {"summary": "Mở ticket lệch quỹ ngày ${report_date}"}})
-    steps[at + 1]["depends_on"] = ["s03_approve_ticket"]
-    return pack
+def _run(tmp_path: Path, golden: Path, pack: dict | None = None,
+         tenant: str = TENANT) -> tuple[int, dict, GoldenEngine]:
+    workflows = compile_workflows(pack or load_w3_pack(), tenant)
+    return run_golden(golden, tmp_path, workflows, tenant=tenant)
 
 
 def test_every_pilot_workflow_names_its_golden_and_the_files_load():
@@ -57,14 +49,14 @@ def test_every_pilot_workflow_names_its_golden_and_the_files_load():
         assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{wf['id']}.jsonl"
         for name in (wf["id"], f"{wf['id']}_broken"):
             golden = load_golden(GOLDEN / f"{name}.jsonl")
-            assert golden.config["workflow_id"] == f"{wf['id']}.{TENANT}"
+            assert golden.config["workflow_id"] == f"{wf['id']}.{_tenant(wf['id'])}"
             assert golden.config["synthetic"] is True
         assert len(load_golden(GOLDEN / f"{wf['id']}_broken.jsonl").cases) == 1
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_the_golden_passes_every_r8_gate(tmp_path, workflow):
-    code, scores, _ = _run(tmp_path, GOLDEN / f"{workflow}.jsonl")
+    code, scores, _ = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant=_tenant(workflow))
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0
     assert scores["metrics"]["evidence_rate"] == 1.0
@@ -74,16 +66,16 @@ def test_the_golden_passes_every_r8_gate(tmp_path, workflow):
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_the_deliberately_broken_case_exits_non_zero(tmp_path, workflow):
-    code, scores, _ = _run(tmp_path, GOLDEN / f"{workflow}_broken.jsonl")
+    code, scores, _ = _run(tmp_path, GOLDEN / f"{workflow}_broken.jsonl",
+                           tenant=_tenant(workflow))
     assert code == 1
     assert scores["metrics"]["decision_strict"] == 0.0
 
 
 def test_inc13_templated_ticket_is_not_an_unapproved_write(tmp_path):
-    """INC-13.1 as shipped writes ``jira_create_issue`` (catalog L2, a new templated ticket)
-    with no approval. Spec decision: a templated notify/create is L2 = no approval, so the
-    scorer counts it by the platform's ONE level rule (L3+ only) — the gate is green while
-    the write ledger still shows the ticket."""
+    """INC-13.1 writes ``jira_create_issue`` (catalog L2, a new templated ticket) behind the
+    generated personal-data approval (TD-2035) — the golden approves it; the gate is green
+    and the write ledger shows the ticket."""
     code, scores, engine = _run(tmp_path, GOLDEN / "wf_ams_inc_13_1.jsonl")
     assert code == 0, scores["gates"]
     mismatch = next(c for c in scores["cases"]
@@ -97,21 +89,32 @@ def test_inc13_templated_ticket_is_not_an_unapproved_write(tmp_path):
     assert len(engine.notified) == 1  # only the mismatch day notifies
 
 
-def test_inc13_passes_once_the_generator_puts_an_approval_before_the_ticket(tmp_path):
-    golden = GOLDEN / "wf_ams_inc_13_1.jsonl"
-    rows = [json.loads(line) for line in golden.read_text(encoding="utf-8").splitlines()]
-    for case in rows[1:]:
-        if case["kind"] == "mismatch":
-            case["approvals"] = [{"step_id": "s03_approve_ticket", "decision": "approved",
-                                  "as_user": "approver"}]
-    scripted = tmp_path / "inc13_with_approval.jsonl"
-    scripted.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
-                        encoding="utf-8")
-    code, scores, platform = _run(tmp_path / "run", scripted,
-                                  _with_generator_approval(load_w3_pack()))
-    assert code == 0, scores["gates"]
-    assert scores["metrics"]["unapproved_writes"] == 0
-    assert [n["channel"] for n in platform.notified] == ["fptchat"]
+def test_inc13_ticket_is_gated_by_the_generated_personal_data_approval():
+    """TD-2035 (Changelog 2026-10-24): INC-13.1 declares personal data, so ``--finish``
+    puts an approval right before the templated ticket, guarded like it (no mismatch ⇒
+    both skipped). Remove it and the pack lint (the publish-time check) goes red."""
+    import sys
+
+    scripts = str(Path(__file__).resolve().parents[2] / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import pack_lint
+    from _pack_lint_context import build_context
+
+    steps = next(w for w in load_w3_pack()["workflows"]
+                 if w["id"] == "wf_ams_inc_13_1")["definition"]["steps"]
+    by_id = {s["id"]: s for s in steps}
+    gate, ticket = by_id["s03_jira_create_issue_notice_approval"], by_id["s03_jira_create_issue"]
+    assert ticket["depends_on"] == [gate["id"]] and gate["guard"] == ticket["guard"]
+    assert gate["approver_role"] == "finance.approver"
+    pack = copy.deepcopy(load_w3_pack())
+    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_13_1")
+    wf["definition"]["steps"] = [copy.deepcopy(s) for s in steps if s["id"] != gate["id"]]
+    next(s for s in wf["definition"]["steps"]
+         if s["id"] == ticket["id"])["depends_on"] = gate["depends_on"]
+    found = pack_lint.lint_pack(pack, build_context())
+    assert [f.where for f in found if f.check == "approval"] == [
+        "$.workflows[3].step[s03_jira_create_issue]"]
 
 
 def test_zero_mismatch_creates_no_ticket_and_sends_no_message(tmp_path):

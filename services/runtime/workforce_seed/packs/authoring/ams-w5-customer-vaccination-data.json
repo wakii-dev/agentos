@@ -6,7 +6,7 @@
     "_comment": [
       "W5 'Hỗ trợ dữ liệu khách hàng & tiêm chủng' — FINISHED pack = draft + this overlay (scripts/pack_from_template.py --finish). Long Châu only (template Worker-Workflow-Skill: tenant long_chau for all 11 workflows).",
       "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; the only L3 write (rsa-vaccine.update_customer) runs after an AMS approval guarded on the same condition. Deletions (SR-04.x) and the TCQG push (SR-19.1) are done by a person (approval-type human step), never by the worker.",
-      "wf_ams_sr_01_1 stays 'tested': its update moves the TCQG code onto the right customer but the generator emits ONE update step — removing the code from the wrong customer has no step (generator issue, handoff IR-2).",
+      "wf_ams_sr_01_1 published (S3i-gen): the generator emits TWO update steps for its two-change row (split_writes) — s04a sets the TCQG code on the right customer, s04b removes it from the other one, both after AMS approval.",
       "Approver roles are realm stand-ins held by B (R-18): finance.approver = AMS / Trưởng bộ phận CSKH; platform.admin = người thực hiện / dự án (no ams.* role)."
     ],
     "pack_version": "1.0.0",
@@ -34,7 +34,7 @@
           "advanced": false,
           "label": "Mã KH đúng (nhận mã TCQG)",
           "max_length": 64,
-          "name": "todo_input_537963e2",
+          "name": "customer_code",
           "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
           "required": true,
           "type": "string"
@@ -52,7 +52,7 @@
           "advanced": false,
           "label": "Mã TCQG",
           "max_length": 64,
-          "name": "todo_input_0e7b0c8b",
+          "name": "tcqg_code",
           "note": "Mã tiêm chủng quốc gia cần gắn vào mã KH đúng.",
           "required": true,
           "type": "string"
@@ -60,7 +60,7 @@
         {
           "advanced": false,
           "label": "Mã tệp ảnh minh chứng trên ticket",
-          "name": "todo_input_ccdcd346",
+          "name": "attachment_id",
           "note": "Mã tệp (attachment id) của ảnh reporter đính kèm; AMS xem ảnh khi duyệt.",
           "pattern": "^[1-9][0-9]{0,19}$",
           "required": true,
@@ -85,11 +85,11 @@
           "xoá lịch sử mũi tiêm của KH"
         ]
       },
-      "status": "tested",
+      "status": "published",
       "steps": {
         "s01_get_customer": {
           "params": {
-            "customer_code": "${todo_input_537963e2}"
+            "customer_code": "${customer_code}"
           }
         },
         "s02a_get_customer": {
@@ -99,7 +99,7 @@
         },
         "s02b_jira_get_attachment": {
           "params": {
-            "attachment_id": "${todo_input_ccdcd346}",
+            "attachment_id": "${attachment_id}",
             "issue_key": "${issue_key}"
           }
         },
@@ -126,21 +126,9 @@
           "approver_role": "finance.approver",
           "guard": "s02c_compare.reconciled.0._match == 'match'"
         },
-        "s04_update_customer": {
-          "degrade_when_skipped": {
-            "reason": "Hai mã KH không khớp cùng một khách hàng trên RSA Vaccine (họ tên/SĐT đã che khác nhau) nên em chưa cập nhật; AMS kiểm lại với reporter."
-          },
-          "guard": "s02c_compare.reconciled.0._match == 'match'",
-          "params": {
-            "changes": {
-              "tcqg_code": "${todo_input_0e7b0c8b}"
-            },
-            "customer_code": "${todo_input_537963e2}"
-          }
-        },
         "s06a_jira_add_comment": {
           "params": {
-            "comment_body": "Kết quả kiểm tra 2 mã KH ${todo_input_537963e2} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã TCQG ${todo_input_0e7b0c8b} đã gắn vào mã KH ${todo_input_537963e2} sau khi AMS duyệt. Mã audit RSA: ${s04_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "Kết quả kiểm tra 2 mã KH ${customer_code} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã TCQG ${tcqg_code} đã gắn vào mã KH ${customer_code} và gỡ khỏi mã KH ${customer_code_other} sau khi AMS duyệt. Mã audit RSA: ${s04a_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'} / ${s04b_update_customer.audit_ref || 'chưa gỡ'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
@@ -150,8 +138,33 @@
               "issue_key": "${issue_key}"
             }
           }
+        },
+        "s04a_update_customer": {
+          "degrade_when_skipped": {
+            "reason": "Hai mã KH không khớp cùng một khách hàng trên RSA Vaccine (họ tên/SĐT đã che khác nhau) nên em chưa cập nhật; AMS kiểm lại với reporter."
+          },
+          "guard": "s02c_compare.reconciled.0._match == 'match'",
+          "params": {
+            "changes": {
+              "tcqg_code": "${tcqg_code}"
+            },
+            "customer_code": "${customer_code}"
+          }
+        },
+        "s04b_update_customer": {
+          "degrade_when_skipped": {
+            "reason": "Hai mã KH không khớp cùng một khách hàng trên RSA Vaccine nên em chưa gỡ mã TCQG khỏi mã KH còn lại; AMS kiểm lại với reporter."
+          },
+          "guard": "s02c_compare.reconciled.0._match == 'match'",
+          "params": {
+            "changes": {
+              "tcqg_code": null
+            },
+            "customer_code": "${customer_code_other}"
+          }
         }
-      }
+      },
+      "version": "1.2.0"
     },
     "wf_ams_sr_01_2": {
       "data_classes": [
@@ -170,7 +183,7 @@
           "advanced": false,
           "label": "Mã KH chính (giữ lại)",
           "max_length": 64,
-          "name": "todo_input_537963e2",
+          "name": "customer_code",
           "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
           "required": true,
           "type": "string"
@@ -187,7 +200,7 @@
         {
           "advanced": false,
           "label": "Mã tệp ảnh minh chứng trên ticket",
-          "name": "todo_input_ccdcd346",
+          "name": "attachment_id",
           "note": "Mã tệp (attachment id) của ảnh reporter đính kèm; AMS xem ảnh khi duyệt.",
           "pattern": "^[1-9][0-9]{0,19}$",
           "required": true,
@@ -216,7 +229,7 @@
       "steps": {
         "s01_get_customer": {
           "params": {
-            "customer_code": "${todo_input_537963e2}"
+            "customer_code": "${customer_code}"
           }
         },
         "s02a_get_customer": {
@@ -226,7 +239,7 @@
         },
         "s02b_jira_get_attachment": {
           "params": {
-            "attachment_id": "${todo_input_ccdcd346}",
+            "attachment_id": "${attachment_id}",
             "issue_key": "${issue_key}"
           }
         },
@@ -267,7 +280,7 @@
         },
         "s06a_jira_add_comment": {
           "params": {
-            "comment_body": "Kết quả kiểm tra 2 mã KH ${todo_input_537963e2} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã KH ${customer_code_other} đã được inactive (giữ mã chính ${todo_input_537963e2}) sau khi AMS duyệt. Mã audit RSA: ${s04_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "Kết quả kiểm tra 2 mã KH ${customer_code} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã KH ${customer_code_other} đã được inactive (giữ mã chính ${customer_code}) sau khi AMS duyệt. Mã audit RSA: ${s04_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
@@ -278,7 +291,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.2.0"
     },
     "wf_ams_sr_04_1": {
       "data_classes": [
@@ -297,25 +311,9 @@
           "advanced": false,
           "label": "SĐT KH",
           "max_length": 20,
-          "name": "todo_input_1e135183",
+          "name": "customer_phone",
           "note": "SĐT khách hàng — chỉ người thực hiện trên Tool 87333 dùng; worker không chép SĐT vào bình luận.",
           "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": true,
-          "label": "Xác nhận đồng ý của KH",
-          "name": "todo_input_d4ff7090",
-          "note": "Bằng chứng trên ticket — Trưởng bộ phận CSKH kiểm khi duyệt (s02_approval).",
-          "required": false,
-          "type": "string"
-        },
-        {
-          "advanced": true,
-          "label": "Confirm của Trưởng bộ phận CSKH",
-          "name": "todo_input_a0d56a70",
-          "note": "Bước duyệt trên AgentOS (s02_approval), không phải đầu vào.",
-          "required": false,
           "type": "string"
         }
       ],
@@ -368,7 +366,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.2.0"
     },
     "wf_ams_sr_04_2": {
       "data_classes": [
@@ -387,25 +386,9 @@
           "advanced": false,
           "label": "SĐT KH",
           "max_length": 20,
-          "name": "todo_input_1e135183",
+          "name": "customer_phone",
           "note": "SĐT khách hàng — chỉ người thực hiện trên Tool 87333 dùng; worker không chép SĐT vào bình luận.",
           "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": true,
-          "label": "Xác nhận đồng ý của KH",
-          "name": "todo_input_d4ff7090",
-          "note": "Bằng chứng trên ticket — Trưởng bộ phận CSKH kiểm khi duyệt (s02_approval).",
-          "required": false,
-          "type": "string"
-        },
-        {
-          "advanced": true,
-          "label": "Confirm của Trưởng bộ phận CSKH",
-          "name": "todo_input_a0d56a70",
-          "note": "Bước duyệt trên AgentOS (s02_approval), không phải đầu vào.",
-          "required": false,
           "type": "string"
         }
       ],
@@ -458,7 +441,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.2.0"
     },
     "wf_ams_sr_11_1": {
       "data_classes": [
@@ -477,7 +461,7 @@
           "advanced": false,
           "label": "Mã KH",
           "max_length": 64,
-          "name": "todo_input_db33d2b5",
+          "name": "customer_code",
           "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
           "required": true,
           "type": "string"
@@ -486,17 +470,9 @@
           "advanced": false,
           "label": "Mã TCQG trên ticket",
           "max_length": 64,
-          "name": "todo_input_0e7b0c8b",
+          "name": "tcqg_code",
           "note": "Mã TCQG user báo để đối chiếu.",
           "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": true,
-          "label": "Ảnh lỗi",
-          "name": "todo_input_e001a877",
-          "note": "Bằng chứng trên ticket — workflow không đọc tệp.",
-          "required": false,
           "type": "string"
         }
       ],
@@ -522,12 +498,12 @@
       "steps": {
         "s01_get_customer": {
           "params": {
-            "customer_code": "${todo_input_db33d2b5}"
+            "customer_code": "${customer_code}"
           }
         },
         "s02a_jira_add_comment": {
           "params": {
-            "comment_body": "Đã kiểm mã tiêm chủng của KH ${todo_input_db33d2b5} trên RSA: mã TCQG trên RSA = ${s01_get_customer.tcqg_code || 'chưa có'}; mã trên ticket = ${todo_input_0e7b0c8b}. AMS đối chiếu và xử lý lỗi đẩy tiêm. (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "Đã kiểm mã tiêm chủng của KH ${customer_code} trên RSA: mã TCQG trên RSA = ${s01_get_customer.tcqg_code || 'chưa có'}; mã trên ticket = ${tcqg_code}. AMS đối chiếu và xử lý lỗi đẩy tiêm. (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
@@ -538,7 +514,9 @@
             }
           }
         }
-      }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
     },
     "wf_ams_sr_14_1": {
       "data_classes": [
@@ -557,7 +535,7 @@
           "advanced": false,
           "label": "Mã KH",
           "max_length": 64,
-          "name": "todo_input_4cc52d79",
+          "name": "customer_code",
           "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
           "required": true,
           "type": "string"
@@ -585,12 +563,12 @@
       "steps": {
         "s01a_get_customer": {
           "params": {
-            "customer_code": "${todo_input_4cc52d79}"
+            "customer_code": "${customer_code}"
           }
         },
         "s01b_get_vaccination_history": {
           "params": {
-            "customer_code": "${todo_input_4cc52d79}"
+            "customer_code": "${customer_code}"
           }
         },
         "s02_human_task": {
@@ -602,7 +580,7 @@
         },
         "s03a_jira_add_comment": {
           "params": {
-            "comment_body": "Thông tin KH ${todo_input_4cc52d79} trên RSA Vaccine: mã LCV ${s01a_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01b_get_vaccination_history.tcqg_code || 'chưa có'}; mũi tiêm: ${s01b_get_vaccination_history.doses}; lịch hẹn: ${s01b_get_vaccination_history.appointments}. Dự án đã lấy log thao tác (${s02_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "Thông tin KH ${customer_code} trên RSA Vaccine: mã LCV ${s01a_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01b_get_vaccination_history.tcqg_code || 'chưa có'}; mũi tiêm: ${s01b_get_vaccination_history.doses}; lịch hẹn: ${s01b_get_vaccination_history.appointments}. Dự án đã lấy log thao tác (${s02_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
@@ -613,7 +591,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.1.0"
     },
     "wf_ams_sr_15_1": {
       "data_classes": [
@@ -632,7 +611,7 @@
           "advanced": false,
           "label": "SĐT KH",
           "max_length": 20,
-          "name": "todo_input_1e135183",
+          "name": "customer_phone",
           "note": "SĐT nhận tin/cuộc gọi — chỉ dùng để tra log, không chép vào bình luận.",
           "required": true,
           "type": "string"
@@ -641,7 +620,7 @@
           "advanced": false,
           "label": "Ngày nhận tin (YYYY-MM-DD)",
           "max_length": 10,
-          "name": "todo_input_5e1b814e",
+          "name": "message_date",
           "note": "Ngày khách báo đáng lẽ nhận tin.",
           "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
           "required": true,
@@ -651,7 +630,7 @@
           "advanced": false,
           "label": "Kênh nhận tin",
           "max_length": 32,
-          "name": "todo_input_3dc45a30",
+          "name": "channel",
           "note": "SMS, ZNS hoặc cuộc gọi (theo ticket).",
           "required": true,
           "type": "string"
@@ -660,7 +639,7 @@
           "advanced": false,
           "label": "Nội dung tin",
           "max_length": 256,
-          "name": "todo_input_adbf7e8a",
+          "name": "message_content",
           "note": "Nội dung tin khách báo (tóm tắt).",
           "required": true,
           "type": "string"
@@ -688,22 +667,22 @@
       "steps": {
         "s01_jira_add_comment": {
           "params": {
-            "comment_body": "AMS đã nhận thông tin: kênh ${todo_input_3dc45a30}, ngày ${todo_input_5e1b814e}, nội dung \"${todo_input_adbf7e8a}\". Em kiểm log gửi tin và cuộc gọi trên hệ thống. (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "AMS đã nhận thông tin: kênh ${channel}, ngày ${message_date}, nội dung \"${message_content}\". Em kiểm log gửi tin và cuộc gọi trên hệ thống. (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
         "s02a_list_messages": {
           "params": {
-            "date_from": "${todo_input_5e1b814e}",
-            "date_to": "${todo_input_5e1b814e}",
-            "phone": "${todo_input_1e135183}"
+            "date_from": "${message_date}",
+            "date_to": "${message_date}",
+            "phone": "${customer_phone}"
           }
         },
         "s02b_list_calls": {
           "params": {
-            "from": "${todo_input_5e1b814e}",
-            "phone": "${todo_input_1e135183}",
-            "to": "${todo_input_5e1b814e}"
+            "from": "${message_date}",
+            "phone": "${customer_phone}",
+            "to": "${message_date}"
           }
         },
         "s03_human_task": {
@@ -715,7 +694,7 @@
         },
         "s04a_jira_add_comment": {
           "params": {
-            "comment_body": "Log ngày ${todo_input_5e1b814e}: tin SMS/ZNS (PTT) = ${s02a_list_messages.messages}; cuộc gọi (RSA Vaccine) = ${s02b_list_calls.calls}. Không có tin/cuộc gọi nào thì dự án đã kiểm log hệ thống (${s03_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "Log ngày ${message_date}: tin SMS/ZNS (PTT) = ${s02a_list_messages.messages}; cuộc gọi (RSA Vaccine) = ${s02b_list_calls.calls}. Không có tin/cuộc gọi nào thì dự án đã kiểm log hệ thống (${s03_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
@@ -726,7 +705,9 @@
             }
           }
         }
-      }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
     },
     "wf_ams_sr_16_1": {
       "data_classes": [
@@ -744,7 +725,7 @@
           "advanced": false,
           "label": "Mã shop",
           "max_length": 64,
-          "name": "todo_input_0f5d51e7",
+          "name": "shop_code",
           "note": "Mã shop tiêm chủng trên RSA Vaccine.",
           "required": true,
           "type": "string"
@@ -753,7 +734,7 @@
           "advanced": false,
           "label": "Địa chỉ (theo ticket)",
           "max_length": 256,
-          "name": "todo_input_228d1c53",
+          "name": "shop_address",
           "note": "Địa chỉ shop user báo.",
           "required": true,
           "type": "string"
@@ -762,7 +743,7 @@
           "advanced": false,
           "label": "Account shop (theo ticket)",
           "max_length": 128,
-          "name": "todo_input_cc9164ac",
+          "name": "shop_account",
           "note": "Account TCQG của shop user báo.",
           "required": true,
           "type": "string"
@@ -790,12 +771,12 @@
       "steps": {
         "s01_get_shop": {
           "params": {
-            "shop_code": "${todo_input_0f5d51e7}"
+            "shop_code": "${shop_code}"
           }
         },
         "s02a_jira_add_comment": {
           "params": {
-            "comment_body": "Shop ${todo_input_0f5d51e7} trên RSA Vaccine: địa chỉ \"${s01_get_shop.address}\" (ticket: \"${todo_input_228d1c53}\"); account: ${s01_get_shop.accounts} (ticket: ${todo_input_cc9164ac}). AMS đối chiếu và cập nhật account. (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "Shop ${shop_code} trên RSA Vaccine: địa chỉ \"${s01_get_shop.address}\" (ticket: \"${shop_address}\"); account: ${s01_get_shop.accounts} (ticket: ${shop_account}). AMS đối chiếu và cập nhật account. (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
@@ -806,7 +787,9 @@
             }
           }
         }
-      }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
     },
     "wf_ams_sr_18_1": {
       "data_classes": [
@@ -825,7 +808,7 @@
           "advanced": false,
           "label": "Mã KH",
           "max_length": 64,
-          "name": "todo_input_4363d7d3",
+          "name": "customer_code",
           "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
           "required": true,
           "type": "string"
@@ -834,7 +817,7 @@
           "advanced": false,
           "label": "Thông tin mũi tiêm cần cập nhật",
           "max_length": 256,
-          "name": "todo_input_41754bb4",
+          "name": "dose_info",
           "note": "Mô tả mũi tiêm user yêu cầu (tóm tắt, không chẩn đoán).",
           "required": true,
           "type": "string"
@@ -862,12 +845,12 @@
       "steps": {
         "s01_get_customer": {
           "params": {
-            "customer_code": "${todo_input_4363d7d3}"
+            "customer_code": "${customer_code}"
           }
         },
         "s02a_jira_add_comment": {
           "params": {
-            "comment_body": "KH ${todo_input_4363d7d3} trên RSA Vaccine: mã LC Vaccine ${s01_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01_get_customer.tcqg_code || 'chưa có'}. Yêu cầu cập nhật: \"${todo_input_41754bb4}\" — AMS thực hiện sau khi đối chiếu. (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "KH ${customer_code} trên RSA Vaccine: mã LC Vaccine ${s01_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01_get_customer.tcqg_code || 'chưa có'}. Yêu cầu cập nhật: \"${dose_info}\" — AMS thực hiện sau khi đối chiếu. (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
@@ -878,7 +861,9 @@
             }
           }
         }
-      }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
     },
     "wf_ams_sr_18_2": {
       "data_classes": [
@@ -897,7 +882,7 @@
           "advanced": false,
           "label": "Mã KH",
           "max_length": 64,
-          "name": "todo_input_4363d7d3",
+          "name": "customer_code",
           "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
           "required": true,
           "type": "string"
@@ -906,7 +891,7 @@
           "advanced": false,
           "label": "Mã mũi tiêm cần xoá",
           "max_length": 64,
-          "name": "todo_input_d306018a",
+          "name": "dose_id",
           "note": "Mã mũi tiêm (dose id) user yêu cầu xoá.",
           "required": true,
           "type": "string"
@@ -934,12 +919,12 @@
       "steps": {
         "s01_get_vaccination_history": {
           "params": {
-            "customer_code": "${todo_input_4363d7d3}"
+            "customer_code": "${customer_code}"
           }
         },
         "s02a_jira_add_comment": {
           "params": {
-            "comment_body": "Mũi tiêm của KH ${todo_input_4363d7d3} trên RSA Vaccine: ${s01_get_vaccination_history.doses}. Mũi user yêu cầu xoá: ${todo_input_d306018a}. Nhân viên số không xoá dữ liệu tiêm chủng — AMS xác nhận và thực hiện. (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "Mũi tiêm của KH ${customer_code} trên RSA Vaccine: ${s01_get_vaccination_history.doses}. Mũi user yêu cầu xoá: ${dose_id}. Nhân viên số không xoá dữ liệu tiêm chủng — AMS xác nhận và thực hiện. (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
@@ -950,7 +935,9 @@
             }
           }
         }
-      }
+      },
+      "version": "1.2.0",
+      "approver_role": "finance.approver"
     },
     "wf_ams_sr_19_1": {
       "data_classes": [
@@ -969,17 +956,9 @@
           "advanced": false,
           "label": "Mã KH",
           "max_length": 64,
-          "name": "todo_input_4363d7d3",
+          "name": "customer_code",
           "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
           "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": true,
-          "label": "Ảnh lỗi",
-          "name": "todo_input_e001a877",
-          "note": "Bằng chứng trên ticket — workflow không đọc tệp.",
-          "required": false,
           "type": "string"
         }
       ],
@@ -1005,12 +984,12 @@
       "steps": {
         "s01a_get_customer": {
           "params": {
-            "customer_code": "${todo_input_4363d7d3}"
+            "customer_code": "${customer_code}"
           }
         },
         "s01b_get_vaccination_history": {
           "params": {
-            "customer_code": "${todo_input_4363d7d3}"
+            "customer_code": "${customer_code}"
           }
         },
         "s02_human_task": {
@@ -1022,7 +1001,7 @@
         },
         "s03a_jira_add_comment": {
           "params": {
-            "comment_body": "KH ${todo_input_4363d7d3}: mã LC Vaccine ${s01a_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01b_get_vaccination_history.tcqg_code || 'chưa có'}; mũi tiêm: ${s01b_get_vaccination_history.doses}. Người thực hiện đã đẩy thông tin KH qua cổng TCQG (${s02_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
+            "comment_body": "KH ${customer_code}: mã LC Vaccine ${s01a_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01b_get_vaccination_history.tcqg_code || 'chưa có'}; mũi tiêm: ${s01b_get_vaccination_history.doses}. Người thực hiện đã đẩy thông tin KH qua cổng TCQG (${s02_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
@@ -1033,7 +1012,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.1.0"
     }
   }
 }

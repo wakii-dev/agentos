@@ -7,8 +7,8 @@ Pinned (red when the property is broken):
   * analytics are deterministic aggregates: no model step, every MCP tool a READ, the report
     groups by vùng/chức danh/thâm niên and never by person, the per-person list is withheld
     and the run degrades with the reason;
-  * both workflows stay ``tested`` — no definition can suppress a group smaller than 5 yet
-    (IR-H8-1) and WF-HR-14 has no flat reason column (IR-H8-2);
+  * both workflows publish — the 1.1.0 aggregates suppress every group smaller than 5 (S3i-gen)
+    and WF-HR-14 reads its reasons through the generated column select (IR-H8-2 closed);
   * PG: installs in both tenants as ``tested``; publish refuses until bound, then publishes.
 """
 from __future__ import annotations
@@ -134,14 +134,18 @@ def test_the_transfer_report_is_aggregates_only():
     assert _definition("short_return_flag", "1.0.0")["parameters"][2]["default"] == 5
 
 
-def test_both_workflows_stay_tested_until_small_groups_can_be_suppressed():
-    """IR-H8-1: no aggregate definition can drop a group of fewer than 5 people. When a
-    ``min_group_size`` parameter lands, this goes red: bind it (5) and publish."""
+def test_both_workflows_publish_because_small_groups_are_suppressed():
+    """S3i-gen closed IR-H8-1: the aggregates are the 1.1.0 versions whose ``min_group_size``
+    (default 5, never below 5) hides every smaller group — nothing to bind, both publish."""
     assert {w["id"]: w["status"] for w in _pack()["workflows"]} == dict.fromkeys(
-        WORKFLOWS, "tested")
+        WORKFLOWS, "published")
     for skill in ("grouped_summary_report", "grouped_rate"):
-        params = {p["name"] for p in _definition(skill, "1.0.0")["parameters"]}
-        assert "min_group_size" not in params, f"{skill}: bind min_group_size={MIN_GROUP_SIZE}"
+        params = {p["name"]: p for p in _definition(skill, "1.1.0")["parameters"]}
+        assert params["min_group_size"]["default"] == MIN_GROUP_SIZE
+        used = [s for w in _pack()["workflows"] for s in w["definition"]["steps"]
+                if (s.get("skill_ref") or {}).get("skill_id") == skill]
+        assert used and {s["skill_ref"]["version"] for s in used} == {"1.1.0"}
+        assert all("min_group_size" not in (s.get("params") or {}) for s in used)
 
 
 # ── PG: install → publish refused → bind → published (both tenants) ─────────

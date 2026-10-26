@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-site-grants-list"
+description = "Enables the site_grants_list command without any pre-configured scope."
+commands.allow = ["site_grants_list"]
+
+[[permission]]
+identifier = "deny-site-grants-list"
+description = "Denies the site_grants_list command without any pre-configured scope."
+commands.deny = ["site_grants_list"]

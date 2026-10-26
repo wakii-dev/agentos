@@ -35,6 +35,8 @@ wraps, so this is testing the real thing, not a copy.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from services.runtime.tools.mcp_schema_ddl import apply_to
@@ -43,8 +45,15 @@ from services.runtime.workforce_seed import load_pack, seed_worker_pack
 TENANT = "fptshop"
 PACK_ID = "hr-leave-request"
 
-#: fixture server key → the pack server key it must match.
-SERVERS = ("inside", "ssc")
+#: fixture server key → the pack server key it must match (every server the pack
+#: installs is served by a mock of the same key).
+SERVERS = tuple(sorted(s["server_key"] for s in load_pack(PACK_ID)["mcp_servers"]))
+
+
+def _published(mock_pkg, server_key: str, field: str) -> bool:
+    """Whether the mock publishes ``field`` for ``server_key``. An aegis-shaped fixture
+    (``wire.output_schema: false``) publishes no ``outputSchema``: the pack owns it."""
+    return field != "output_schema" or bool(mock_pkg.wire_config(server_key)["output_schema"])
 
 
 @pytest.fixture
@@ -115,8 +124,9 @@ def test_schemas_are_byte_identical_between_mock_and_pack(mock_pkg, server_key):
         descriptor = served[(server_key, name)]
         assert descriptor["input_schema"] == pack_tool["input_schema"], (
             f"input_schema drifted for {server_key}.{name}")
-        assert descriptor["output_schema"] == pack_tool["output_schema"], (
-            f"output_schema drifted for {server_key}.{name}")
+        if _published(mock_pkg, server_key, "output_schema"):
+            assert descriptor["output_schema"] == pack_tool["output_schema"], (
+                f"output_schema drifted for {server_key}.{name}")
 
 
 @pytest.mark.parametrize("server_key", SERVERS)
@@ -162,7 +172,8 @@ def test_installed_registry_rows_deep_equal_the_mock_descriptors(mock_pkg, pg_st
         row = served[key]
         for field in ("input_schema", "output_schema", "description", "effects",
                       "delegation_level", "idempotency"):
-            assert db_row[field] == row[field], f"{field} drifted for {key}"
+            if _published(mock_pkg, key[0], field):
+                assert db_row[field] == row[field], f"{field} drifted for {key}"
 
 
 def test_base_urls_point_at_the_in_cluster_mock_services():
@@ -226,6 +237,9 @@ def test_fixture_server_key_cannot_escape_the_fixture_directory(mock_pkg):
         mock_pkg.load_fixture("../../../etc/passwd")
 
 
+
+
+
 # ── the onboarding tools (spec mcp-enablement T-8, lane mcp_onboarding) ─────
 
 #: (server, tool) → (effects, delegation_level, idempotency) the lane relies on.
@@ -256,6 +270,105 @@ def test_onboarding_tools_validate_their_fixtures_against_their_own_schemas(mock
                    "onboarding_update": {"employee_id": "NV-E2E-0001",
                                          "status": "account_created"}}[tool_name]
     mock_pkg.validate_arguments(server_key, tool_name, lane_inputs)
+
+
+# ── lc-inside-service (aegis) shape: no outputSchema, text results, JSON array return ────
+
+def test_lc_inside_service_mock_serves_exactly_five_tools(mock_pkg):
+    """Aegis lc-inside-service shape: 5 tools (3 spec + 2 mở OQ-6a)."""
+    descriptors = mock_pkg.tool_descriptors("lc-inside-service")
+    names = [d["name"] for d in descriptors]
+    assert sorted(names) == ["createLeaveRequest", "getEmployeeWarehouses", "getLeaveRequests", "getLeaveTypes", "getSubstituteEmployees"]
+    assert len(descriptors) == 5
+
+def test_lc_inside_service_tools_have_empty_output_schema(mock_pkg):
+    """Aegis contract: tools do NOT publish outputSchema (Higress publishes none)."""
+    for descriptor in mock_pkg.tool_descriptors("lc-inside-service"):
+        # output_schema must be ABSENT per aegis wire contract (not present at all)
+        assert "output_schema" not in descriptor, (
+            f"{descriptor['name']} should not have output_schema key (aegis contract)")
+
+def test_lc_inside_service_get_leave_types_no_args(mock_pkg):
+    """getLeaveTypes accepts no required arguments."""
+    mock_pkg.validate_arguments("lc-inside-service", "getLeaveTypes", {})
+    # Should NOT accept random arguments either
+    import jsonschema
+    with pytest.raises(jsonschema.ValidationError):
+        mock_pkg.validate_arguments("lc-inside-service", "getLeaveTypes",
+                                    {"employee_id": "NV-TEST-0001"})
+
+def test_lc_inside_service_get_leave_requests_no_args(mock_pkg):
+    """getLeaveRequests accepts no required arguments."""
+    mock_pkg.validate_arguments("lc-inside-service", "getLeaveRequests", {})
+
+def test_lc_inside_service_create_leave_request_requires_fields(mock_pkg):
+    """createLeaveRequest requires leaveTypeCode, startDate, endDate, reasonOff."""
+    import jsonschema
+
+    valid = {
+        "leaveTypeCode": "ODY",
+        "startDate": "01/11/2026",
+        "endDate": "03/11/2026",
+        "reasonOff": "Nghỉ lễ"
+    }
+    mock_pkg.validate_arguments("lc-inside-service", "createLeaveRequest", valid)
+
+    # With optional substituteEmployeeCode
+    with_substitute = {**valid, "substituteEmployeeCode": "NV-TEST-0002"}
+    mock_pkg.validate_arguments("lc-inside-service", "createLeaveRequest", with_substitute)
+
+    # Missing required field
+    for field in ["leaveTypeCode", "startDate", "endDate", "reasonOff"]:
+        invalid = {k: v for k, v in valid.items() if k != field}
+        with pytest.raises(jsonschema.ValidationError):
+            mock_pkg.validate_arguments("lc-inside-service", "createLeaveRequest", invalid)
+
+def test_lc_inside_service_create_leave_request_default_returns_json_array(mock_pkg):
+    """createLeaveRequest returns a JSON array with {result, mess}, success case."""
+    result = mock_pkg.resolve_output(
+        "lc-inside-service", "createLeaveRequest",
+        {
+            "leaveTypeCode": "ODY",
+            "startDate": "01/11/2026",
+            "endDate": "03/11/2026",
+            "reasonOff": "Nghỉ lễ"
+        }
+    )
+    assert isinstance(result, list)
+    assert len(result) == 1
+    assert result[0]["result"] is True
+    assert "mess" in result[0]
+
+def test_lc_inside_service_create_leave_request_rejected_fixture(mock_pkg):
+    """createLeaveRequest __rejected__ mode returns result: false."""
+    result = mock_pkg.resolve_output(
+        "lc-inside-service", "createLeaveRequest",
+        {"leaveTypeCode": "ODY", "startDate": "01/11/2026", "endDate": "03/11/2026", "reasonOff": "test"},
+        mode="__rejected__"
+    )
+    assert isinstance(result, list)
+    assert len(result) == 1
+    assert result[0]["result"] is False
+    assert "mess" in result[0]
+
+def test_lc_inside_service_fixture_modes_exist(mock_pkg):
+    """Verify __invalid_date__ and __rejected__ modes exist for negative branches."""
+    state = mock_pkg.MockState()
+    state.set_mode("lc-inside-service.createLeaveRequest", "__invalid_date__")
+    state.set_mode("lc-inside-service.createLeaveRequest", "__rejected__")
+    # Should not raise
+    assert state.mode_of("lc-inside-service.createLeaveRequest") == "__rejected__"
+
+def test_existing_inside_ssc_servers_still_work(mock_pkg):
+    """Regression: inside and ssc continue to work with the optional output_schema change."""
+    inside_tools = mock_pkg.tool_descriptors("inside")
+    ssc_tools = mock_pkg.tool_descriptors("ssc")
+
+    # Both should have output_schema (required for these older servers)
+    for tool in inside_tools + ssc_tools:
+        assert "output_schema" in tool
+        assert tool["output_schema"]  # non-empty
+
 
 
 def test_onboarding_update_answers_per_employee(mock_pkg):
@@ -338,8 +451,21 @@ def test_every_tool_answers_through_the_one_call_path(mock_pkg, server_key):
     tools = mock_pkg.load_fixture(server_key)["tools"]
     for tool in tools:
         args = _example(tool["input_schema"])
-        out = mock_pkg.run_call(state, server_key, tool["name"], args, idempotency_key=None)
-        jsonschema.validate(out.output, tool["output_schema"])
+        if tool.get("serves_files"):  # AD-S5-2: a ref this server really answers with
+            import re
+
+            ref = re.search(r"minio://mock/tenants/\{tenant\}/[^\"]+",
+                            json.dumps(mock_pkg.load_fixture(server_key))).group(0)
+            args = {"ref": ref.replace("{tenant}", "fptshop")}
+        out = mock_pkg.run_call(state, server_key, tool["name"], args, idempotency_key=None,
+                                tenant="fptshop")
+        # What the PLATFORM validates: the hub reads a bare JSON array (aegis/Higress)
+        # as ``{"items": [...]}`` (``mcp_wire.tool_output``, mcp-aegis-inside R-5).
+        from services.runtime.tools.mcp_wire import tool_output
+
+        seen = tool_output({"content": [{"type": "text", "text": json.dumps(out.output)}]},
+                           qualified=f"{server_key}.{tool['name']}")
+        jsonschema.validate(seen, tool["output_schema"])
         assert (out.audit_ref is not None) == (tool["effects"] == "write"), tool["name"]
     assert len(state.stats()["writes"]) == sum(t["effects"] == "write" for t in tools)
 
@@ -352,7 +478,7 @@ def test_a_write_returns_an_audit_ref_in_its_output_when_the_contract_declares_i
     assert first.replayed is False
     assert state.stats()["writes"] == [{"tool": "iam.grant_permission",
                                         "audit_ref": first.audit_ref, "idempotency_key": True,
-                                        "arguments": args}]
+                                        "run_id": "", "arguments": args}]  # D-4: no run
 
 
 def test_a_replayed_write_has_the_same_answer_and_no_second_side_effect(mock_pkg):

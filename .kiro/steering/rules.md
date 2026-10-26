@@ -57,12 +57,12 @@ inclusion: always
 | # | Component | Vai trò | Code home |
 |---|-----------|---------|-----------|
 | 1 | **Context** (Ngữ cảnh) | ground input/state cho LLM bằng dữ liệu/DSL thật | `services/runtime/workflow.py` + DSL template vars |
-| 2 | **Tool** (Công cụ) | năng lực agent qua registry, không tự do vô hạn | `services/runtime/tools/` (`registry.py`, `tool_catalog_store.py`, `builtin_tools.py`) + `agent_types/` |
+| 2 | **Tool** (Công cụ) | năng lực agent qua registry, không tự do vô hạn | `services/runtime/tools/` (`registry.py`, `tool_catalog_store.py`, `builtin_tools.py`) + `skill_types/` |
 | 3 | **Validation** (Kiểm định) | verify output deterministic, fail-loud | `services/runtime/ai/eval/` (gồm `grounding.py`) + `ai/kb_answer_verify.py` |
 | 4 | **Security** (Bảo mật) | redact PII, vault secret trước khi vào LLM | `services/runtime/ai/redactor.py` + `session_vault.py` |
-| 5 | **Governance** (Quản trị) | delegation L0–L5, policy gate, HITL | `services/runtime/agents/governance_agent.py` + `policy_dsl.py` + `agents/delegation_hint.py` |
+| 5 | **Governance** (Quản trị) | delegation L0–L5, policy gate, HITL | `services/runtime/workers/governance_worker.py` (`GovernanceWorker`) + `policy_dsl.py` + `workers/delegation_hint.py` |
 | 6 | **AgentOps** | observability, cost, audit mọi lần gọi | OTel + bảng `ai_invocations` (`migrations_ai.py`, `ai/audit.py`) |
-| 7 | **Orchestration** (Điều phối) | wire DAG, durable execution | `services/runtime/dag_scheduler.py` + `agents/router.py` + Temporal |
+| 7 | **Orchestration** (Điều phối) | wire DAG, durable execution | `services/runtime/dag_scheduler.py` + `workers/router.py` + Temporal |
 
 ### Anti-pattern (BLOCK)
 
@@ -205,7 +205,7 @@ inclusion: always
 ### 3.1 Invariant — đây là PLATFORM tổng quát, KHÔNG phải tool cho 1 use case
 
 1. User mang **use case của chính họ** (quy trình họ làm hằng ngày).
-2. Hệ thống **tự dựng team**: chọn **archetype** (registry **14 loại** trong `agent_types`, map về **4 family**), khởi tạo **persona** (mỗi agent = 1 persona kế thừa 1 archetype, làm **đúng 1 việc**), và **wire** thành workflow DAG.
+2. Hệ thống **tự dựng team**: chọn **loại kỹ năng / archetype** (registry **17 loại** trong `skill_types`, 13 loại map về **4 family**), khởi tạo **persona** (mỗi agent = 1 persona kế thừa 1 archetype, làm **đúng 1 việc**), và **wire** thành workflow DAG.
 3. User **review + sửa từng agent** qua **form Đặc tả** (per-agent edit form) cho khớp ý định — đề xuất tự động là ĐIỂM KHỞI ĐẦU, không phải đáp án cuối.
 4. **Dry-run** verify (golden-gate / R-10 bắt output sai, fail-loud) → **activate** + run.
 
@@ -229,7 +229,7 @@ inclusion: always
 4. User đạt correctness bằng **sửa team đề xuất** (per-agent edit form + golden-gate), KHÔNG bằng code hardcode đáp án?
 5. Đã **so cấu trúc** output với canonical references (§3.9) trước khi tuyên bố done?
 
-> **ONE op→agent path (hợp nhất):** mọi op → agent đi qua wrapper DUY NHẤT `_agent_factory.py::op_to_agent` cho **CẢ HAI** lane. Classic lane: `team_compose.compose_team_from_analysis` (build + consume `work_chain.CanonicalOpChain`); `team_composer.propose_team` chỉ là **thin shim** gọi `compose_team_from_analysis`. Intake lane: `intake_builder.build_from_mapped` → cùng `op_to_agent`. **KHÔNG mở rộng** đường thứ hai `spec_generator.generate_agent_specs` (LLM free-decompose, chỉ còn sót ở cached-spec heal `routes_teams_propose.py`); chạm phải → route lại qua `op_to_agent`.
+> **ONE op→skill path (hợp nhất):** mọi op → skill đi qua wrapper DUY NHẤT `_skill_factory.py::op_to_skill` cho **CẢ HAI** lane. Classic lane: `team_compose.compose_team_from_analysis` (build + consume `work_chain.CanonicalOpChain`); `team_composer.propose_team` chỉ là **thin shim** gọi `compose_team_from_analysis`. Intake lane: `intake_builder.build_from_mapped` → cùng `op_to_skill`. **KHÔNG mở rộng** đường thứ hai `spec_generator.generate_skill_specs` (LLM free-decompose, chỉ còn sót ở cached-spec heal `routes_teams_propose.py`); chạm phải → route lại qua `op_to_skill`. *(Tên cũ `_agent_factory.op_to_agent` / `generate_agent_specs` đã đổi.)*
 
 ### 3.4 Wizard "Dạy việc" — INV-1: các bước là MỘT workflow, state có MỘT SoT durable
 
@@ -296,13 +296,13 @@ Chỗ đặt generic/shared chưa rõ → **HỎI human** (rẻ hơn một lần
 
 | Vai trò | Path · Symbol | Ghi chú |
 |---|---|---|
-| Archetype registry (14) → family (4) | `services/runtime/agent_types/__init__.py` (registry) + `services/runtime/agents/__init__.py` (family map) | `agent_types` registry = **14** archetype incl. `db_insert` (assert `test_agent_types_registry` / `test_org_chart` == 14); `AgentFamily`=4 (human/ai/system/governance) suy ra qua `_ARCHETYPE_TO_FAMILY` (13 có map; `db_insert` chưa gắn family); legacy `AgentKind`(8) đã REMOVED |
+| Skill-type registry (17) → family (4) | `services/runtime/skill_types/__init__.py` (registry, `register_skill_type`) + `services/runtime/workers/__init__.py` (family map) | `skill_types` registry = **17** loại incl. `db_insert`, `extractor`, `dataset_source`, `dataset_sink` (assert `services/tests/test_skill_types_registry.py` == 17); `SkillFamily`=4 (human/ai/system/governance) suy ra qua `_SKILL_TYPE_TO_FAMILY` (13 có map; `extractor`/`db_insert`/`dataset_*` chưa gắn family); tên cũ `agent_types`/`agents`/`AgentFamily`/`_ARCHETYPE_TO_FAMILY` đã đổi, legacy `AgentKind`(8) đã REMOVED |
 | Team shape mẫu (persona=archetype=1 job) | `services/runtime/ai/builtin_usecase{1..7}_team.py` | Cấu trúc auto-build phải sinh ra; wire bằng edge `source:"agent"` |
-| Composer hợp nhất — ONE op→agent | `services/runtime/ai/_agent_factory.py::op_to_agent` | Wrapper DUY NHẤT cho cả 2 lane |
+| Composer hợp nhất — ONE op→skill | `services/runtime/ai/_skill_factory.py::op_to_skill` | Wrapper DUY NHẤT cho cả 2 lane |
 | Classic lane | `services/runtime/ai/team_compose.py::compose_team_from_analysis`; `team_composer.py::propose_team` (thin shim); `work_chain.py` (`CanonicalOpChain`) | — |
-| Intake lane | `services/runtime/ai/intake_builder.py::build_from_mapped` | → cùng `op_to_agent` |
+| Intake lane | `services/runtime/ai/intake_builder.py::build_from_mapped` | → cùng `op_to_skill` |
 | Param synthesis / DAG wiring | `services/runtime/ai/_synth_params.py::synthesize_op_params`; `spec_workflow.py::build_workflow_definition` | `synthesize_op_params` tách sang `_synth_params.py` (coherence P2b); `operation_synthesizer.py` VẪN còn (hosts `synthesize_operations` + pending-recording helpers) |
-| Đường LLM free-decompose (KHÔNG mở rộng) | `services/runtime/ai/spec_generator.py::generate_agent_specs`; `services/api/routes_teams_propose.py` | Chỉ còn sót ở cached-spec heal → route lại qua `op_to_agent` |
+| Đường LLM free-decompose (KHÔNG mở rộng) | `services/runtime/ai/spec_generator.py::generate_skill_specs`; `services/api/routes_teams_propose.py` | Chỉ còn sót ở cached-spec heal → route lại qua `op_to_skill` |
 | Wizard shell (FE, Tier-0/1) | `services/ui-v2/src/components/wizard/` — `WizardEntry.tsx`, `WizardFlow.tsx`, `WizardShell.tsx`, `wizardTypes.ts`, `wizardResume.ts`, `steps/Step2ReadData…Step5Activated.tsx`; host `pages/TeamCreate.tsx` | **Wizard "Dạy việc" đầy đủ = T-4, CHƯA CÓ.** Shell hiện tại **không** có reducer SoT — INV-1 (§3.4) là yêu cầu T-4 phải thoả. SoT cũ `draftReducer.ts::DraftState` đã xoá cùng `services/ui` (TD-0407) |
 | Op-chain edit surface (FE) | — **KHÔNG TỒN TẠI trong `ui-v2` (cố ý)** | ADR `docs/adr/adr-v2-experience-layer-no-opchain-surface.html`. `OpChainEditorCore` / `IntakeOpChainContainer` / `AgentOpChainContainer` / `agentOpAdapter` / `OpChainPickers*` đã xoá cùng `services/ui` (TD-0407). Muốn dựng lại ⇒ tuân INV-2 (§3.5) |
 | Typed API client + data-fetch (FE) | `services/ui-v2/src/lib/api.ts` + `lib/http.ts` + `lib/queryClient.ts` (TanStack Query); SSE `lib/sse.ts` | Mọi data qua đây — KHÔNG raw `fetch()` trong page/component (§3.7) |
@@ -668,7 +668,7 @@ helm rollback agentops-api <REVISION> -n ho-agentops                   # nếu �
 
 **11 bước (mỗi verdict kèm evidence — §12 verify-state-before-claim):**
 1. **Harness-first** (§0) — mỗi capability map vào ≥1/7 component; độ tin cậy từ Validation deterministic + grounding, KHÔNG từ "prompt/ví dụ cho LLM đúng hơn".
-2. **Architecture-conformance** (§3) — no per-case hardcode; đi qua pipeline tổng quát (analyze→composer→`op_to_agent`→wire DAG→form Đặc tả→dry-run); tên file/function production KHÔNG theo use case.
+2. **Architecture-conformance** (§3) — no per-case hardcode; đi qua pipeline tổng quát (analyze→composer→`op_to_skill`→wire DAG→form Đặc tả→dry-run); tên file/function production KHÔNG theo use case.
 3. **Scope completeness** — ✅/❌ từng deliverable, E2E thật (§8.3).
 4. **Boundary shape** — 2 phía, field-by-field, trace E2E (§8.5).
 5. **Security-by-default** (checklist hay miss):
@@ -793,7 +793,7 @@ Secrets/env (`.env*` trừ `*.example`, `*.pem/*.key/*.p12/*.pfx`), service-acco
 
 **Roles (xác định cho MỌI change):** **B (Builder)** = human, sở hữu WHAT/WHY (vision, constraint, architecture) · **M (Maker)** = AI, thực thi HOW (analysis, code/test/doc) · **A (Approver)** = human, gate quality qua RAI checklist · **D (Driver)** = AgentOps engineer, ship/monitor/rollback.
 
-**Delegation level (enforced):** `services/runtime/agents/delegation_hint.py::requires_human_approval` trả `True` khi `get_delegation_level(type_id) >= L3`; type lạ → mặc định cần approval (fail-safe). Enum `DelegationLevel` (`services/runtime/agent_types/__init__.py`): **L0=0 … L5=5**.
+**Delegation level (enforced):** `services/runtime/workers/delegation_hint.py::requires_human_approval` trả `True` khi `get_delegation_level(type_id) >= L3`; type lạ → mặc định cần approval (fail-safe). Enum `DelegationLevel` (`services/runtime/skill_types/__init__.py`): **L0=0 … L5=5**.
 - **L0–L2:** PR review chuẩn, A async OK.
 - **L3+:** **human approval BẮT BUỘC trước merge** — A hoàn tất **Responsible AI Checklist** (`docs/governance/responsible-ai-checklist.md`, AIMS-RAI-001, 10 mục, validate bằng `services/runtime/ai/responsible_ai_check.py::validate_checklist`). Skip A cho L3+ = compliance violation (BLOCK).
 - **Miễn RAI:** **B có thể miễn (waive) RAI checklist tường minh**, nhưng quyết định miễn PHẢI được **ghi lại trong một ADR** (`docs/adr/`) — nêu rõ workflow, lý do, residual risk. Không có ADR = không được miễn.
@@ -836,7 +836,7 @@ Trước khi sửa, sub-agent phải viết ngắn vào handoff hoặc §Design 
 3. **Canonical path.** Kiểm xem đã có đường chuẩn cho việc này chưa, rồi dùng lại; **cấm mở đường thứ hai**. Ví dụ:
    - LLM chỉ đi qua `LLMService`/`ai/gateway.py` (§4).
    - HTTP ra ngoài qua `tools/http_gateway.py`; secret qua `session_vault.py`.
-   - Đọc CSV/Excel qua `csv_io` (§6.4); op→agent qua `op_to_agent` (§3); chỉnh op-chain qua `OpChainEditorCore` (§3.5).
+   - Đọc CSV/Excel qua `csv_io` (§6.4); op→skill qua `op_to_skill` (§3); chỉnh op-chain qua `OpChainEditorCore` (§3.5).
    - FE: dữ liệu qua typed client trong `services/ui-v2/src/lib/*` (`http.ts`, `sse.ts`), điều hướng qua `lib/nav.ts`.
 4. **Hợp đồng ở biên.** Liệt kê mọi hợp đồng bị chạm (API ↔ UI, SSE frame ↔ FE, DB ↔ query, tool ↔ client, YAML ↔ executor). Đọc **cả hai phía** trước khi đổi bất kỳ phía nào. Đổi shape thì sửa cả hai phía và test ở cả hai phía trong cùng task.
 5. **Không bịa.** Mọi symbol, hàm, field, endpoint, cờ CLI, tên env, tên bảng/cột mà code mới dùng phải **đã được grep/đọc xác nhận là tồn tại**. Thư viện ngoài thì kiểm phiên bản và API qua Context7 (§2). Thứ chưa có thì ghi rõ "tạo mới" trong §Design, không được giả định là có sẵn.

@@ -14,6 +14,7 @@ publish / activate  pre-publish hook ``mcp_credential`` on ``workflow_versions.
                     ``PublishRefused('mcp_credential')`` — the row stays ``tested``,
                     routes map it to 409.
 chat run            ``intent.dispatch.start_run`` → :func:`assert_run_ready`
+manual run          ``POST /runs`` (``_run_start_service.assert_credentials_ready``) → 409
 schedule firing     ``schedule_identity.apply_schedule_identity`` → non-retryable
                     ``CredentialNotReady`` activity error
 handoff             ``start_handoff_run`` (C-run) → :func:`assert_run_ready`
@@ -193,14 +194,13 @@ def acting_identity(conn: Any, *, tenant_id: str, server_key: str, run_id: str |
     was resolved. ``skill_owner_secret`` ⇒ the workflow's current owner (runs act as the
     owner); ``user`` ⇒ the requester; ``client_credentials`` ⇒ the service (``None``).
     Never reads a secret; an unreadable row degrades to ``acting_as=None``."""
-    from .mcp_schema_ddl import TABLE_SERVERS
+    from .mcp_credentials_resolve import usage_strategy
 
     out: dict[str, Any] = {"token_strategy": None, "acting_as": None}
+    strategy = usage_strategy(conn, tenant_id=tenant_id, server_key=server_key,
+                              run_id=run_id)  # AD-S5-1: the usage's, not the server's
+    out["token_strategy"] = strategy
     with conn.cursor() as cur:
-        cur.execute(f"SELECT token_strategy FROM {TABLE_SERVERS} WHERE tenant_id = %s "
-                    "AND server_key = %s", (tenant_id, server_key))
-        strategy = _first(cur.fetchone())
-        out["token_strategy"] = strategy
         if strategy == "user":
             out["acting_as"] = requester
         elif strategy == "skill_owner_secret" and run_id:

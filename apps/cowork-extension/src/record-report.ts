@@ -35,7 +35,9 @@ export function readReportedStep(payload: string): Omit<Step, "seq"> | null {
     return null;
   }
   const source = parsed as Record<string, unknown>;
-  if (!isRecordedAction(source.action)) {
+  // `capture_page` is never the page's to report (H1): the platform writes it.
+  // Accepting it would let a page make the replay save and upload its HTML.
+  if (!isRecordedAction(source.action) || source.action === "capture_page") {
     return null;
   }
   const step: Omit<Step, "seq"> = { action: source.action as RecordedAction };
@@ -96,23 +98,32 @@ export function markNavigated(steps: Step[]): void {
 export type RecordingEffect = "read" | "write";
 
 /**
- * Classifies a recording (TD-0674, contract C-3) — the ONE implementation —
- * over the steps the replay runs (`replayStartIndex`; no marker ⇒ all of them).
+ * The actions that make a recording produce something to read (spec
+ * cowork-sheet-row-enrich H2, corrected): a file, a read-back, a saved page.
+ */
+export const ARTIFACT_ACTIONS: readonly RecordedAction[] = ["download", "read_text", "capture_page"];
+
+/**
+ * Classifies a recording (TD-0674, contract C-3; rule H2 of spec
+ * cowork-sheet-row-enrich, R-5) — the ONE implementation — over the steps the
+ * replay runs (`replayStartIndex`; no marker ⇒ all of them).
  *
- * `"read"` only when it downloads, reads nothing back, and fills NOTHING in
- * (no `input`/`select`) and marks no step `submits`. Anything else is
- * ambiguous and so `"write"` (B 2026-10-21: fail-closed): a filter or search
- * box followed by "Xem"/"Tìm", or fields + a SPA "Lưu" `type=button` + a
- * receipt download, cannot be told apart from a submit here — the teacher
- * flips a real lookup to read in the Portal ("Loại thao tác").
+ * `"read"` only when it produces something ([`ARTIFACT_ACTIONS`]: a download,
+ * a read-back or a saved page), fills NOTHING in (no `input`/`select`) and
+ * marks no step `submits`. Clicks, navigation, waits and hovers are allowed —
+ * "Tải về" is a click. Anything else is ambiguous and so `"write"` (B
+ * 2026-10-21: fail-closed): a filter or search box followed by "Xem"/"Tìm", or
+ * fields + a SPA "Lưu" `type=button` + a receipt download, cannot be told apart
+ * from a submit here — the teacher flips a real lookup to read in the Portal
+ * ("Loại thao tác"). A recording that produces nothing is `"write"`.
+ * A `read_text`-only recording is `"read"` (R-5: reading back is not a change).
  */
 export function classifyRecording(recorded: readonly Step[]): RecordingEffect {
   // Only what the replay runs counts (after the first login marker): the
   // sign-in's own fields and submit never make a recording a write.
   const steps = recorded.slice(replayStartIndex(recorded));
-  const downloads = steps.some((step) => step.action === "download");
-  const readsBack = steps.some((step) => step.action === "read_text");
+  const produces = steps.some((step) => ARTIFACT_ACTIONS.includes(step.action));
   const fills = steps.some((step) => step.action === "input" || step.action === "select");
   const marked = steps.some((step) => step.submits === true);
-  return downloads && !readsBack && !fills && !marked ? "read" : "write";
+  return produces && !fills && !marked ? "read" : "write";
 }

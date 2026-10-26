@@ -54,6 +54,8 @@ EARLIER = {"library-rsa": {"mcp_rsa_get_order", "mcp_rsa_get_order_lines",
                            "mcp_rsa_get_return_order", "mcp_rsa_get_customer",
                            "mcp_rsa_get_vaccination_history"},
            "library-promotion": {"mcp_promotion_get_voucher_status"}}
+#: skills added after Wave L (S3i-gen): a changed input contract is a NEW skill_id (R-20).
+LATER = {"library-promotion": {"mcp_promotion_find_vouchers_by_phone"}}
 DRY_RUNS = ("mcp_rsa_check_order_payment", "mcp_rsa_check_return")
 WRITES = {"mcp_rsa_update_customer": "L3"}
 FAMILY_SERVERS = {"rsa-pharmacy", "rsa-vaccine", "rsa-ict", "rsa-ecom", "rsa-by-project",
@@ -68,9 +70,10 @@ PILOT_ROWS = {
     "INC-15.2#3": "mcp_outbound_fsell_list_points_history",
     "SR-02.1#1.2": "mcp_rsa_list_user_actions",                                    # W2
     "INC-02.1#6": "mcp_promotion_get_promotion", "INC-04.1#1": "mcp_omni_search_comments",
-    "INC-04.2#1": "mcp_omni_search_comments", "INC-09.1#5": "mcp_rsa_check_return",
+    "INC-04.2#1": "mcp_omni_search_comments", "INC-09.1#5.2": "mcp_rsa_check_return",
     "INC-18.1#2.1": "mcp_pos_get_order",                                           # W4
-    "SR-01.1#4": "mcp_rsa_update_customer", "SR-01.2#4": "mcp_rsa_update_customer",
+    "SR-01.1#4.1": "mcp_rsa_update_customer", "SR-01.1#4.2": "mcp_rsa_update_customer",
+    "SR-01.2#4": "mcp_rsa_update_customer",
     "SR-15.1#2.2": "mcp_rsa_list_calls", "SR-16.1#1": "mcp_rsa_get_shop",          # W5
     "INC-12.1#1": "mcp_rsa_list_bill_payments", "INC-12.1#2": "mcp_pim_get_transaction",
     "INC-19.1#2": "mcp_ar_get_deposit_refund",                                     # W3
@@ -132,8 +135,10 @@ def test_new_packs_are_ho_shared_and_extended_packs_keep_their_entries():
         assert pack["pack_version"] == "1.0.0"
     for pack_id, earlier in EARLIER.items():
         pack = load_pack(pack_id)
-        assert pack["pack_version"] == "1.1.0"
-        assert {e["skill_id"] for e in pack["skills"]} == earlier | set(WL_DEFS[pack_id])
+        # S3i-gen bumped both again (1.2.0): new versions / a new skill only, see LATER
+        assert pack["pack_version"] == "1.2.0"
+        assert {e["skill_id"] for e in pack["skills"]} == (earlier | set(WL_DEFS[pack_id])
+                                                           | LATER.get(pack_id, set()))
 
 
 @pytest.mark.parametrize("skill_id", WL_IDS)
@@ -234,8 +239,13 @@ def test_the_profile_update_always_follows_an_approval():
     for stem in WORKERS:
         pack = json.loads((DRAFT_DIR / f"{stem}.json").read_text(encoding="utf-8"))
         for ref, step, steps in _rows(pack):
-            if PILOT_ROWS.get(ref) in WRITES:
-                assert [steps[d]["type"] for d in step["depends_on"]] == ["approval"], ref
+            if PILOT_ROWS.get(ref) in WRITES:  # an approval ancestor (S3i: a 2nd write follows the 1st)
+                seen, todo = set(), list(step["depends_on"])
+                while todo:
+                    d = todo.pop()
+                    seen.add(steps[d]["type"])
+                    todo += [] if steps[d]["type"] == "approval" else steps[d]["depends_on"]
+                assert "approval" in seen, ref
 
 
 @pytest.mark.skipif(not (AMS_XLSX.is_file() and HR_XLSX.is_file()),
@@ -290,10 +300,15 @@ def test_definitions_are_trialled_and_published_in_both_tenants(db):
     assert {r["status"] for r in _db_rows(db)} == {"tested"}
     for pack_id in WL_DEFS:
         seed_worker_pack(db, pack_id, maintainer_sub=MAINTAINER)
-    rows = _db_rows(db)
+    every = _db_rows(db)
+    # S3i-gen: a later patch version (check_return@1.0.1, declared projection) is current
+    newest = {"mcp_rsa_check_return": "1.0.1"}
+    assert {(r["id"].rsplit(".", 1)[0], r["current"]) for r in every} == {
+        (i, newest.get(i, "1.0.0")) for i in WL_IDS}
+    rows = [r for r in every if r["version"] == "1.0.0"]
     assert len(rows) == len(WL_IDS) * len(TENANTS)
-    assert {(r["status"], r["visibility"], r["owner_sub"], r["version"], r["current"])
-            for r in rows} == {("published", "ho", MAINTAINER, "1.0.0", "1.0.0")}
+    assert {(r["status"], r["visibility"], r["owner_sub"], r["version"])
+            for r in rows} == {("published", "ho", MAINTAINER, "1.0.0")}
     by_id: dict[str, set] = {}
     for r in rows:
         by_id.setdefault(r["id"].rsplit(".", 1)[0], set()).add(r["definition_hash"])

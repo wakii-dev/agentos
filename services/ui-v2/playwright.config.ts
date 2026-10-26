@@ -153,5 +153,7 @@ export default defineConfig({
     { name: "intent-settings", testMatch: /intent-settings\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
     // Admin "Bảng tra cứu" (factory S1e TD-1976): edit a pack table → new version + audit + flagged workflows. Lane `reference_tables`.
     { name: "reference-tables", testMatch: /reference-tables\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    { name: "factory-admin", testMatch: /factory-admin\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    { name: "team-guide-sample", testMatch: /team-guide-sample\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
   ],
 });

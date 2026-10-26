@@ -46,6 +46,37 @@ describe("isFormField", () => {
     expect(isFormField({ type: "text", label: "x", required: true })).toBe(false);
     expect(isFormField(null)).toBe(false);
   });
+
+  it("accepts a file upload field (spec cowork-run-form-file-upload)", () => {
+    expect(
+      isFormField({ name: "ct_upload", type: "file", label: "Tệp", required: true }),
+    ).toBe(true);
+  });
+});
+
+describe("validateValues — file upload", () => {
+  const fileField = [
+    { name: "ct_upload", type: "file" as const, label: "Tệp chứng từ", required: true },
+  ];
+
+  it("asks for the file when none is chosen", () => {
+    expect(validateValues(fileField, { ct_upload: "" })).toEqual([
+      "Thiếu tệp chứng từ.",
+    ]);
+  });
+
+  it("passes once the uploaded object key is present", () => {
+    expect(
+      validateValues(fileField, { ct_upload: "tenants/fptshop/uploads/up_1/ct.xlsx" }),
+    ).toEqual([]);
+  });
+
+  it("treats a file as optional when the server did not require it", () => {
+    const optional = [
+      { name: "extra", type: "file" as const, label: "Tệp thêm", required: false },
+    ];
+    expect(validateValues(optional, { extra: "" })).toEqual([]);
+  });
 });
 
 describe("validateValues", () => {

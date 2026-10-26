@@ -1,7 +1,7 @@
 /**
  * "Bảng tra cứu" trên `/admin/reference-tables` (factory S1e TD-1976) qua ingress thật, user
  * admin của realm. Lane `reference_tables` (`scripts/e2e-local.sh`). Cần một chuỗi đã cài gói có
- * bảng (vd W3 `ams_conclusions` trên long_chau — `scripts/seed_worker_pack.py`).
+ * bảng (vd W3 `ams_w3_conclusions` trên long_chau — `scripts/seed_worker_pack.py`).
  *
  * Sửa một ô qua giao diện ⇒ "Đã lưu … thành phiên bản x.y.(z+1)", bảng mở lại ở phiên bản mới,
  * đúng MỘT dòng kiểm toán `pack_table.version_created` (from → to), quy trình đang dùng bản cũ

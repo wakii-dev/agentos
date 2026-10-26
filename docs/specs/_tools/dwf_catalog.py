@@ -64,8 +64,11 @@ SYSTEM_MAP: dict[str, list[tuple[str, str]]] = {
     "Danh sách blacklist (nơi lưu chưa nêu)": [("candidate-blacklist", TBD)],
     "Kho lưu trữ chung (chưa xác định)": [("candidate-pool", PLATFORM)],
     "Pool ứng viên (HR-01); JD": [("candidate-pool", PLATFORM)],
-    "Facebook": [("facebook", EXT)], "Portal của từng NVC": [("carrier-portals", EXT)],
-    "Web/App FPTShop": [("fptshop-web", EXT)],
+    # S3i-gen (B 2026-10-25): social platforms through their official API behind the
+    # EXTERNAL MCP gateway (spec mcp-external-gateway, ZONE below); FPTShop Web/App is FRT's
+    # own system (planned MCP for the FPTShop team); no-API portals stay device replay (EXT)
+    "Facebook": [("facebook", MCP)], "Portal của từng NVC": [("carrier-portals", EXT)],
+    "Web/App FPTShop": [("fptshop-web", MCP)],
     "Phần mềm BHXH": [("bhxh-software", EXT)],
     "Excel": [("excel-file", UPLOAD)],
     "AgentOS Portal": [("agentos", PLATFORM)], "Portal": [("agentos", PLATFORM)],
@@ -192,6 +195,7 @@ SERVERS += [
     ("mail", "Outlook / Mail công ty", "cả hai", "user; client_credentials chỉ đọc cho lịch", [
         ("search_messages", R, "L0", "mailbox, query, since", "messages[{id, subject, received_at, body_ref}]"),
         ("send_mail", W, "L2", "to[], subject, body_ref, attachments[] (file PII ⇒ gửi link có kiểm quyền, workflow có bước duyệt)", "message_id"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("inside", "Inside (HR) + insidepharmacy", "cả hai (HR = HO dùng chung)", "user (mock đã có)", [
         ("get_employee_relations", R, "L0 (PII)", "employee_id", "manager, peers[], reports[]"),
@@ -205,18 +209,21 @@ SERVERS += [
         # L1 (not L0): the level the shipped pack hr-leave-request.json declares (wf_leave_request).
         ("leave_balance", R, "L1", "employee_id", "balance_days"),
         ("manager_of", R, "L1", "employee_id", "manager_username"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("ssc", "SSC (ticket HR)", "cả hai (HR = HO dùng chung)", "user; client_credentials chỉ đọc cho trigger", [
         ("search_tickets", R, "L0", "category: bhxh|resignation|recruitment, company_code? (lọc phạm vi tenant — pack HO dùng chung BẮT BUỘC gắn ${tenant.*}), status?, updated_since", "tickets[{id, category, company_code?, status, requester, employee_id?, created_at, sla_due}]"),
         ("get_ticket", R, "L0 (PII)", "ticket_id", "fields{}, attachments[{ref, mime}]"),
         ("add_ticket_comment", W, "L3", "ticket_id, body", "comment_id"),
         ("ticket_create", W, "L3", "type, start_date, days, requester, reason", "ticket_id, status, url"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("econtract", "eContract", "cả hai (HR = HO dùng chung)", "user", [
         ("get_signed_file", R, "L0 (PII)", "contract_id", "file_ref (MinIO)"),
         ("create_contract", W, "L3 (PII)", "template: hdtv|hdld|plhd, employee_id, fields{}", "contract_id"),
         ("submit_contract_signing", W, "L3", "contract_id, signers[]", "envelope_id"),
         ("list_signing_status", R, "L0", "contract_id | period", "items[{contract_id, status, signed_at?}]"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("eho", "EHO", "fptshop", "user", [
         ("upload_content", W, "L3", "audience_ref, content_ref  — chỉ nạp nội dung, EHO tự gửi ở bước sau", "batch_id"),
@@ -224,18 +231,23 @@ SERVERS += [
     ("long-chill", "Long Chill (app CBNV Long Châu)", "long_chau", "user", [
         ("list_uploads", R, "L0 (PII trẻ em)", "campaign, since", "uploads[{employee_id, file_ref}]"),
         ("send_employee_message", W, "L2", "employee_id, text (theo mẫu)", "message_id"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("sharepoint", "SharePoint (M365 công ty)", "cả hai", "user", [
         ("list_rows", R, "L0 (PII ứng viên)", "site, list | file_path, since", "rows_ref (MinIO), count, cv_file_refs[]"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("bapp", "Bapp (nguồn ứng viên nội bộ)", "cả hai", "user", [
         ("export_candidates", R, "L0 (PII ứng viên)", "since", "rows_ref (MinIO), count, cv_file_refs[]"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("payroll", "Hệ thống tiền lương / C&B (tên chưa nêu)", "cả hai (HR = HO dùng chung)", "user", [
         ("list_payroll_rows", R, "L0 (PII lương)", "period, employee_ids[]", "rows_ref (MinIO)"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("data-warehouse", "Nguồn dữ liệu chuỗi (xuất data ICT/Vaccine/Nhà thuốc; tên chưa nêu)", "cả hai", "client_credentials chỉ đọc, sau duyệt", [
         ("export_by_template", R, "L3 (PII)", "chain, template_ref, period, approval_ref", "file_ref (MinIO), signed_link (hết hạn), row_count"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     # PLANNED (factory Wave L). B 2026-10-25 (OQ-WLhr-1): FRT has NO survey system — the
     # survey becomes a future AgentOS sub-system of our own, which will serve this generic
@@ -243,14 +255,35 @@ SERVERS += [
     # endpoint (the MCP requirements for external teams leave it out, future list).
     ("survey-tool", "Khảo sát AgentOS (sub-system dự kiến của AgentOS — hợp đồng chung, planned)", "cả hai (HR = HO dùng chung)", "user", [
         ("list_responses", R, "L0 (PII)", "campaign_id, since?", "rows_ref (MinIO; người đánh giá × người được đánh giá × câu hỏi × điểm), count, pending[{respondent_id, ratee_id}]"),
+        ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
 ]
-#: Servers whose contract is designed ahead of a named system (not bound in the template yet).
-PLANNED_SERVERS = frozenset({"survey-tool"})
+SERVERS += [
+    # planned (PLANNED below): the FPTShop team provides it; reads only, like a customer
+    ("fptshop-web", "Web/App FPTShop (kênh bán của FRT — MCP do đội FPTShop cung cấp, đang lên kế hoạch)", "fptshop", "user", [
+        ("get_product_page", R, "L0", "product_ref (link hoặc mã sản phẩm)", "product{sku, name, price}, promotions_displayed[{promotion_code, name}], payment_methods[], ui_messages[]"),
+        ("reproduce_purchase_flow", R, "L0", "product_ref, steps (luồng thao tác)  — chạy thử như khách, KHÔNG tạo đơn thật", "steps[{step, result, message}], error_message, payment_methods[]"),
+    ]),
+    # zone external (ZONE): official platform API behind the EXTERNAL MCP gateway, never the
+    # internal one, never an ask to an internal team
+    ("facebook", "Facebook (bài viết, comment — API chính thức qua MCP gateway ngoài, đang lên kế hoạch)", "cả hai", "client_credentials (ứng dụng của FRT trên MCP gateway ngoài)", [
+        ("get_post_comments", R, "L0", "post_link, since?, until?", "comments[{comment_id, text, created_at}]"),
+    ]),
+]
+
 #: Network zone of a server (default "internal" = the internal MCP gateway). "external" =
 #: the separate external MCP gateway (spec mcp-external-gateway R-8): vendor SaaS reached
 #: only through ``agentos-mcp-external-gateway``. Vocabulary = ``mcp_schema_ddl.ZONES``.
-ZONE: dict[str, str] = {}
+ZONE: dict[str, str] = {"facebook": "external"}
+#: Servers whose MCP does not exist yet → reason a workflow calling one stays ``tested``
+#: (pack_lint ``planned_tool`` refuses ``published``; mapping report + MCP requirements).
+PLANNED = {
+    "fptshop-web": "chờ đội FPTShop cung cấp MCP Web/App FPTShop (planned)",
+    "facebook": "chờ MCP gateway ngoài (spec mcp-external-gateway)",
+    "survey-tool": "chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1)",
+}
+#: Servers whose contract is designed ahead of a real endpoint (Wave L: survey-tool).
+PLANNED_SERVERS = frozenset(PLANNED)
 #: Owner/provider of a server when it is NOT an external team (default: the system's team).
 #: An AgentOS-provided server is never asked of an external team (MCP requirements list).
 PROVIDERS = {"survey-tool": "AgentOS (planned sub-system)"}
@@ -258,9 +291,7 @@ SERVER_INDEX = {s[0]: s for s in SERVERS}
 
 # External systems -> Cowork browser extension (record/replay on the user's machine).
 EXTERNAL = {
-    "facebook": ("Facebook (bài viết, comment)", "Đọc", "Tra comment + thời điểm comment (INC-04)"),
     "carrier-portals": ("Portal từng nhà vận chuyển (NVC)", "Đọc", "Trạng thái vận đơn (INC-06)"),
-    "fptshop-web": ("Web/App FPTShop (kênh bán công khai — tái hiện giao diện như khách)", "Đọc + thao tác thử", "Tái hiện lỗi UI/giỏ hàng (INC-02)"),
     "google-sheets": ("Google Sheet (nguồn ứng viên ngoài)", "Đọc", "Gom nguồn ứng viên (HR-01)"),
     "job-sites": ("iViec và các job site", "Đọc", "Gom nguồn ứng viên, báo cáo nguồn (HR-01, HR-03)"),
     "bhxh-software": ("Phần mềm BHXH", "HR tự nộp", "Agent chỉ chuẩn bị file; HR nộp (HR-08, HR-12)"),
@@ -341,14 +372,22 @@ def gate_level(server: str, tool: str) -> str:
     return level
 
 
-def gated_writes(tools: dict[str, list[str]]) -> list[str]:
+#: Level of a templated notice (comment, mail, message, attachment, new ticket): gated
+#: only when the workflow carries personal data (Changelog 2026-10-24, TD-2035).
+NOTICE_LEVEL = "L2"
+
+
+def gated_writes(tools: dict[str, list[str]], *, personal: bool = False) -> list[str]:
     """``server.tool`` of every catalog WRITE gated at L3/L4 (:func:`gate_level`) among
-    ``tools`` ({server: [tool]}) — the calls that need an approval of the same workflow
-    before them. Shared by :func:`check_approvals` (template rows) and
-    ``scripts/pack_lint.py`` (pack steps), so the two can never disagree. A tool unknown to
-    the catalog is not gated here (callers report unknown tools on their own)."""
+    ``tools`` ({server: [tool]}) — the calls that need an approval of the same workflow before them; with ``personal``
+    (the workflow declares personal / sensitive data) also every L2 notice write
+    ("thông báo theo mẫu — có PII thì workflow phải có duyệt"). Shared by
+    :func:`check_approvals` (template rows), ``scripts/pack_lint.py`` (pack steps) and
+    the pack generator's ``--finish``, so they can never disagree. A tool unknown to the
+    catalog is not gated here (callers report unknown tools on their own)."""
+    levels = ("L3", "L4", NOTICE_LEVEL) if personal else ("L3", "L4")
     return [f"{k}.{t}" for k, ts in tools.items() for t in ts
-            if TOOL_EFFECT.get((k, t)) == W and gate_level(k, t) in ("L3", "L4")]
+            if TOOL_EFFECT.get((k, t)) == W and gate_level(k, t) in levels]
 
 
 def check_approvals(skills: list[dict]) -> None:

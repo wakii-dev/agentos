@@ -27,6 +27,8 @@ from services.tests._golden_fake_engine import (
     PACKS, _interpret, compile_workflows, realm_roles, run_golden,
 )
 from services.tests.test_s2b_support import object_store, put  # noqa: F401 — fixture
+from tools.mcp_mock.file_refs import FILES_DIR
+from tools.mcp_mock.make_scan_samples import SCAN_SAMPLES
 
 pymupdf = pytest.importorskip("pymupdf", reason="pymupdf is a pinned dependency")
 
@@ -62,9 +64,8 @@ DOCS = {
 }
 #: what the (doubled) vision tier reads off the SCANNED maternity certificate (SSC-MOCK-0104)
 SCAN_REF_FILE = ("SSC-MOCK-0104", "giay-thai-san.png")
-SCAN_OCR_TEXT = ("GIAY CHUNG NHAN NGHI VIEC HUONG BHXH (mau tong hop, khong phai chung tu that)\n"
-                 "Ho ten: Nhan Vien Mau Mot Le Bon\nLy do nghi: Thai san\n"
-                 "Nghi tu ngay 01/09/2026 den ngay 28/02/2027")
+#: — the very lines printed on the mock's served image (``tools/mcp_mock/make_scan_samples``)
+SCAN_OCR_TEXT = "\n".join(SCAN_SAMPLES["ssc/" + "/".join(SCAN_REF_FILE)])
 
 
 def _pdf(lines: list[str]) -> bytes:
@@ -76,9 +77,8 @@ def _pdf(lines: list[str]) -> bytes:
 
 
 def _png() -> bytes:
-    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 400, 300))
-    pix.set_rect(pix.irect, (215, 215, 215))
-    return bytes(pix.tobytes("png"))
+    """The mock's own served scan (one file, so the golden and CI read the same page)."""
+    return (FILES_DIR / "ssc" / SCAN_REF_FILE[0] / SCAN_REF_FILE[1]).read_bytes()
 
 
 def _template() -> bytes:

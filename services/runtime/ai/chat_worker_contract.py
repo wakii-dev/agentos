@@ -126,6 +126,10 @@ class TurnState:
     # append a deterministic caveat, so a draft the gate will refuse can never be presented
     # as ready — the same server-authored authority as ``mutation_outcomes`` above.
     contract_verdict: dict[str, Any] | None = None
+    # R-3 (teach-unpivot-honest-build): the reply of a build_team round, written by the
+    # server from the PERSISTED team (``chat_build_summary.record_build``) — never the
+    # model's ``reply`` input, which it composes before the tool runs.
+    build_summary: str = ""
 
 
 def mutation_target(name: str, tool_input: dict[str, Any]) -> str:

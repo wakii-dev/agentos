@@ -72,7 +72,10 @@ def test_the_finished_pack_and_draft_are_reproducible_from_the_generator():
     widen_contracts(done)
     check_markers(done)
     assert DRAFT.read_text(encoding="utf-8") == dump(packs[STEM])
-    assert (PACKS / PACK_FILE).read_text(encoding="utf-8") == dump(done[STEM])
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+    from services.tests._dwf_finish_support import finished_text
+
+    assert finished_text(STEM) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 def test_the_pack_lints_clean_with_its_signed_rai_record():
@@ -120,14 +123,16 @@ def test_hr_05_is_not_a_workflow_of_this_pack():
     assert "wf_hr_05" not in {w["id"] for w in draft["workflows"]}
 
 
-def test_both_workflows_stay_tested_and_say_why():
-    """WF-HR-10 has no certificate OCR part; WF-HR-11 has no EHO-format content file."""
+def test_hr_10_publishes_and_hr_11_stays_tested_on_the_eho_format():
+    """S3i-gen: WF-HR-10 reads the certificate itself (generated document parts) ⇒
+    published; WF-HR-11 gets the generated content FILE but EHO's import format is unknown."""
     pack = _pack()
-    assert {w["id"]: w["status"] for w in pack["workflows"]} == dict.fromkeys(
-        WORKFLOWS, "tested")
+    assert {w["id"]: w["status"] for w in pack["workflows"]} == {
+        "wf_hr_10": "published", "wf_hr_11": "tested"}
     note = " ".join(pack["_comment"])
-    assert "OCR" in note and "EHO" in note
-    s04 = _steps("wf_hr_11")["s04_upload_content"]
+    assert "document_ocr_fields" in note and "EHO" in note
+    assert _steps("wf_hr_11")["s04a_dataset_sink"]["skill_ref"]["skill_id"] == "table_report_file"
+    s04 = _steps("wf_hr_11")["s04b_upload_content"]
     assert s04["guard"] == "eho_content_ref and eho_audience_ref"
     assert "định dạng nạp EHO" in s04["degrade_when_skipped"]["reason"]
 
@@ -147,14 +152,18 @@ def test_children_data_is_minimised():
     assert set(record) == CHILD_FIELDS  # no parent names, no relation, nothing else
     text = steps["s04_send_employee_message"]["params"]["text"]
     assert "${" not in text.replace("${campaign}", "")  # the message carries no child data
-    cert = next(i for i in wf["definition"]["inputs"] if i["name"] == "certificate")
-    assert cert["required"] is True
+    # S3i-gen: the certificate is read, not typed — the OCR asks for exactly two fields
+    assert not [i for i in wf["definition"]["inputs"] if i["name"] == "certificate"]
+    ocr = steps["s01c_extractor"]["params"]
+    assert {f["name"] for f in ocr["fields"]} == set(ocr["required_fields"]) == CHILD_FIELDS
 
 
 def test_the_import_waits_for_hr_and_a_matched_certificate():
     steps = _steps("wf_hr_10")
     imp = steps["s06_import_dependents"]
-    assert imp["depends_on"] == ["s05_approval"]
+    # S3i-gen: approval → message to the CBNV (after the decision) → import
+    assert imp["depends_on"] == ["s04_send_employee_message"]
+    assert steps["s04_send_employee_message"]["depends_on"] == ["s05_approval"]
     assert imp["guard"] == "s02b_compare.reconciled.0._match == 'match'"
     assert imp["degrade_when_skipped"]["reason"]
 
@@ -176,16 +185,18 @@ def test_every_l3_write_sits_behind_an_hr_approval():
                 assert seen_approval, (wf_id, step["id"])
 
 
-def test_no_workflow_calls_a_model():
-    """Neither workflow sends personal data to any LLM tier (GOV2 guard has nothing to
-    refuse); the merge is a deterministic expression."""
+def test_only_the_certificate_reading_calls_a_model():
+    """S3i-gen: WF-HR-10's certificate reading (read_ref + extract) is the ONLY model use —
+    on self-hosted tiers only (GOV2 guard at publish); WF-HR-11's merge stays deterministic."""
     from services.runtime.ai.llm_data_class_guard import LLM_OPS
 
     for wf_id in WORKFLOWS:
+        users = []
         for step in compiled_definition(_pack(), wf_id)["steps"]:
             spec = (step.get("config") or {}).get("skill_spec") or {}
-            kinds = {op.get("kind") for op in spec.get("operations") or []}
-            assert not kinds & set(LLM_OPS), (wf_id, step["id"])
+            if {op.get("kind") for op in spec.get("operations") or []} & set(LLM_OPS):
+                users.append(step["id"])
+        assert users == (["s01b_extractor", "s01c_extractor"] if wf_id == "wf_hr_10" else [])
 
 
 # ── PG: install → publish refused → bind → published (both tenants) ─────────
@@ -216,7 +227,7 @@ def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vau
     from services.runtime.workflow_versions import PublishRefused
 
     install_libraries(("library-long-chill", "library-inside", "library-reconcile",
-                       "library-report", "library-table", "library-eho"))
+                       "library-report", "library-table", "library-eho", "library-text"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     expected = {"wf_hr_10": 4, "wf_hr_11": 1}  # list_uploads, get/import dependents, message

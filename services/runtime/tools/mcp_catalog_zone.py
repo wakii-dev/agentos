@@ -80,19 +80,29 @@ def _token_header(cur, server_key: str) -> str:
     return str(value or DEFAULT_TOKEN_HEADER)
 
 
-def disable_missing(cur, tenant_id: str, keep: list[str], actor: str, zone: str) -> list:
+def disable_missing(cur, tenant_id: str, keep: list[str], actor: str, zone: str,
+                    server_key: str | None = None) -> list:
     """Disable the gateway-sourced tools of ``zone``'s servers that ``keep`` (``server\\x1f
-    tool``) no longer lists; returns the ``(server_key, tool_name)`` rows disabled."""
+    tool``) no longer lists; returns the ``(server_key, tool_name)`` rows disabled.
+
+    ``server_key`` None = a gateway's prefixed list: the sweep skips ``transport='aegis'``
+    servers (the gateway does not list them, spec mcp-aegis-inside R-4); set = that aegis
+    server's own list, so the sweep is scoped to it."""
+    scope = ("server_key = %s" if server_key is not None else
+             f"server_key NOT IN (SELECT s.server_key FROM {TABLE_SERVERS} s "
+             " WHERE s.tenant_id = %s AND s.transport = 'aegis')")
     cur.execute(
         f"UPDATE {TABLE_SERVER_TOOLS} SET enabled = FALSE, updated_at = NOW(), "
         " updated_by = %s WHERE tenant_id = %s AND source = 'gateway' AND enabled "
         " AND (server_key || chr(31) || tool_name) <> ALL(%s) "
+        f" AND {scope} "
         f" AND server_key IN (SELECT server_key FROM {TABLE_SERVERS} "
         "                     WHERE tenant_id = %s AND zone = %s) "
         "RETURNING server_key, tool_name",
-        (actor, tenant_id, keep, tenant_id, zone))
+        (actor, tenant_id, keep, server_key if server_key is not None else tenant_id,
+         tenant_id, zone))
     return cur.fetchall()
 
 
-__all__ = ["DEFAULT_TOKEN_HEADER", "EXTERNAL_ZONE", "HIDDEN_TARGET", "INTERNAL_ZONE", "ZONE_MISMATCH", "check_zone",
-           "disable_missing", "ensure_server"]
+__all__ = ["DEFAULT_TOKEN_HEADER", "EXTERNAL_ZONE", "HIDDEN_TARGET", "INTERNAL_ZONE",
+           "ZONE_MISMATCH", "check_zone", "disable_missing", "ensure_server"]

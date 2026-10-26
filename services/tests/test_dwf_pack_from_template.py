@@ -96,7 +96,8 @@ def test_fifteen_drafts_cover_every_template_row():
         if line.startswith("| ") and "#" in cells[0]:
             wf, tt = cells[0].split("#")
             per_team[cells[1].strip("`").split("-", 1)[0]].add((wf, tt))
-    assert {k: len(v) for k, v in per_team.items()} == {"ams": 220, "hr": 85}
+    # hr + 2: the generated HITL approvals of HR-13 / HR-15 (source_ref "#HITL", S3i-gen)
+    assert {k: len(v) for k, v in per_team.items()} == {"ams": 220, "hr": 87}
 
 
 @pytest.mark.parametrize("path", DRAFTS, ids=lambda p: p.stem)
@@ -344,7 +345,8 @@ def test_generator_code_names_no_use_case():
     hits = [f"{f.name}:{n}" for f in files
             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
             if pattern.search(line)]
-    assert len(files) == 10 and hits == []  # + _conclusions (S1e TD-1977), _library (S3 H2)
+    # + _conclusions (S1e TD-1977), _library (S3 H2), _rows (S3i-gen), _notice (TD-2035)
+    assert len(files) == 12 and hits == []
 
 
 def test_an_unmapped_who_value_fails_loud_instead_of_being_copied():

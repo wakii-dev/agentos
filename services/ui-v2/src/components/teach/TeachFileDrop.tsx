@@ -9,7 +9,7 @@
  * PRESENTATIONAL: nhận danh sách đã nạp + callback, không tự gọi API.
  */
 import { useRef, useState } from "react";
-import { FileSpreadsheet, Upload } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Upload } from "lucide-react";
 import { Spinner } from "@/components/ui";
 import type { TeachSamplePreview } from "@/lib/teachApi";
 
@@ -44,95 +44,109 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
           setDragging(false);
           take(event.dataTransfer?.files ?? null);
         }}
-        className={`rounded-2xl border border-dashed px-4 py-4 transition ${
+        className={`rounded-2xl border border-dashed px-4 py-2.5 transition ${
           dragging ? "border-accent bg-card-2" : "border-line bg-card"
         }`}
       >
-        <div className="flex items-start gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent">
+        {/* Một dải mỏng: khung chat phía trên cần chiều cao cho hội thoại hơn là ô thả file. */}
+        <div className="flex items-center gap-3">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent">
             <Upload className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-ink">Kéo file mẫu vào đây</p>
-            <p className="mt-0.5 text-xs leading-5 text-muted">
-              File bạn vẫn làm hằng ngày (.xlsx, .csv). Hệ thống đọc tên cột để hiểu đúng dữ liệu của bạn.
+            <p className="truncate text-xs text-muted">
+              File .xlsx, .csv bạn vẫn làm hằng ngày.
             </p>
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              className="mt-2 rounded-xl border border-line bg-card-2 px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              Chọn file từ máy
-            </button>
-            <label htmlFor="teach-sample-files" className="sr-only">Chọn file mẫu</label>
-            <input
-              id="teach-sample-files"
-              ref={inputRef}
-              type="file"
-              multiple
-              accept={ACCEPT}
-              className="sr-only"
-              onChange={(event) => {
-                take(event.target.files);
-                event.target.value = "";
-              }}
-            />
           </div>
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="shrink-0 rounded-xl border border-line bg-card-2 px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            Chọn file từ máy
+          </button>
+          <label htmlFor="teach-sample-files" className="sr-only">Chọn file mẫu</label>
+          <input
+            id="teach-sample-files"
+            ref={inputRef}
+            type="file"
+            multiple
+            accept={ACCEPT}
+            className="sr-only"
+            onChange={(event) => {
+              take(event.target.files);
+              event.target.value = "";
+            }}
+          />
         </div>
         {busy && <div className="mt-3"><Spinner label="Đang đọc file mẫu…" /></div>}
       </div>
 
-      {samples.map((sample) => (
-        <article key={sample.slot} className="rounded-2xl border border-line bg-card-2 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-            <h3 className="truncate text-sm font-semibold text-ink">{sample.filename}</h3>
-            <span className="ml-auto shrink-0 text-xs text-muted">{sample.columns.length} cột</span>
-          </div>
-          {sample.columns.length > 0 && (
-            <div className="mt-2 overflow-x-auto">
-              <table className="w-full min-w-max text-left text-xs">
-                <caption className="sr-only">
-                  {sample.rows.length > 0
-                    ? `Xem trước dữ liệu của ${sample.filename}`
-                    : `Các cột đã đọc được từ ${sample.filename}`}
-                </caption>
-                <thead>
-                  <tr>
-                    {sample.columns.slice(0, 6).map((column) => (
-                      <th key={column} scope="col" className="whitespace-nowrap px-2 py-1 font-semibold text-ink">
-                        {column}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {sample.rows.map((row, index) => (
-                    <tr key={index} className="border-t border-line">
-                      {sample.columns.slice(0, 6).map((column) => (
-                        <td key={column} className="max-w-40 truncate px-2 py-1 text-muted">
-                          {formatCell(row[column])}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {/* Mở lại phiên (O-5) thì thẻ dựng từ bản nháp: bản nháp giữ slot · tên · cột,
-              KHÔNG giữ vài dòng xem trước. Nói thẳng ra, nếu không người dùng thấy bảng
-              chỉ có tiêu đề và tưởng file của mình rỗng. */}
-          {sample.columns.length > 0 && sample.rows.length === 0 && (
-            <p className="mt-1 text-xs text-muted">
-              Các cột trên đọc từ file bạn đã nạp. Nạp lại file này nếu muốn xem vài dòng đầu.
-            </p>
-          )}
-          {sample.columns.length > 6 && (
-            <p className="mt-1 text-xs text-muted">… và {sample.columns.length - 6} cột nữa.</p>
-          )}
-        </article>
-      ))}
+      {/* Mỗi file một dòng (tên · số cột · vài tên cột đầu), bấm mới mở bảng xem trước:
+          để mở sẵn thì 2 file đã đẩy khung chat phía trên còn 1–2 tin nhắn. Vùng vẫn
+          giới hạn chiều cao, phòng khi người dùng mở nhiều thẻ cùng lúc. */}
+      {samples.length > 0 && (
+        <div className="flex flex-col gap-2 lg:max-h-56 lg:overflow-y-auto lg:pr-1">
+          {samples.map((sample) => (
+            <article key={sample.slot} className="rounded-2xl border border-line bg-card-2">
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-2xl px-4 py-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+                  <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                  <h3 className="max-w-[45%] shrink-0 truncate text-sm font-semibold text-ink">{sample.filename}</h3>
+                  <span className="shrink-0 text-xs text-muted">{sample.columns.length} cột</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted">{sample.columns.join(", ")}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted transition group-open:rotate-90" aria-hidden="true" />
+                </summary>
+                <div className="px-4 pb-3">
+                  {sample.columns.length > 0 && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-max text-left text-xs">
+                        <caption className="sr-only">
+                          {sample.rows.length > 0
+                            ? `Xem trước dữ liệu của ${sample.filename}`
+                            : `Các cột đã đọc được từ ${sample.filename}`}
+                        </caption>
+                        <thead>
+                          <tr>
+                            {sample.columns.slice(0, 6).map((column) => (
+                              <th key={column} scope="col" className="whitespace-nowrap px-2 py-1 font-semibold text-ink">
+                                {column}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sample.rows.map((row, index) => (
+                            <tr key={index} className="border-t border-line">
+                              {sample.columns.slice(0, 6).map((column) => (
+                                <td key={column} className="max-w-40 truncate px-2 py-1 text-muted">
+                                  {formatCell(row[column])}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {/* Mở lại phiên (O-5) thì thẻ dựng từ bản nháp: bản nháp giữ slot · tên · cột,
+                      KHÔNG giữ vài dòng xem trước. Nói thẳng ra, nếu không người dùng thấy bảng
+                      chỉ có tiêu đề và tưởng file của mình rỗng. */}
+                  {sample.columns.length > 0 && sample.rows.length === 0 && (
+                    <p className="mt-1 text-xs text-muted">
+                      Các cột trên đọc từ file bạn đã nạp. Nạp lại file này nếu muốn xem vài dòng đầu.
+                    </p>
+                  )}
+                  {sample.columns.length > 6 && (
+                    <p className="mt-1 text-xs text-muted">… và {sample.columns.length - 6} cột nữa.</p>
+                  )}
+                </div>
+              </details>
+            </article>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

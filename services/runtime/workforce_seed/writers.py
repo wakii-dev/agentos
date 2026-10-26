@@ -97,7 +97,7 @@ def _server_base_url(store, conn, pack: dict, server: dict, tenant_id: str) -> s
     elif "base_url" not in server:
         raise _pack_error(f"pack {pack.get('pack_id')!r}: server {key!r} has no base_url")
     else:
-        url = str(server["base_url"])
+        url = _aegis_base_url(server) or str(server["base_url"])
     try:
         return assert_safe_mcp_base_url(url)
     except UnsafeMcpUrl as exc:
@@ -120,6 +120,16 @@ def _check_zone(store, conn, server_key: str, tenant_id: str) -> None:
     if row is not None and row["zone"] != want:
         raise _pack_error(f"server {server_key!r} is registered in zone {row['zone']!r} but its "
                           f"tool contract says {want!r} — zones are set by deploy, not packs")
+
+
+def _aegis_base_url(server: dict) -> str | None:
+    """``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<server_key>`` for a ``transport='aegis'``
+    server when that base is set (spec mcp-aegis-inside R-6 — kind keeps the pack's mock
+    URL, CI/prod point at aegis); else ``None`` (the pack's own value)."""
+    from services.api.config_integrations import get_mcp_aegis_base_url
+
+    aegis = get_mcp_aegis_base_url() if server.get("transport") == "aegis" else None
+    return f"{aegis}/mcp/{server['server_key']}" if aegis else None
 
 
 def _check_credential_headers(store, conn, server_key: str, tenant_id: str) -> None:
@@ -154,11 +164,15 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
     """Server rows, then the tool rows of ``tools`` (``loader._tool_index``) that do not
     come from the tenant's catalog — a catalog row is the runtime authority, kept as is."""
     from .pack_tools import SOURCE_CATALOG
+    from .pack_v2 import SCHEMA_V2
 
     servers = pack.get("mcp_servers") or []
     tool_count = 0
     for server in servers:
         server_key = str(server["server_key"])
+        if server.get("allow_tools") is not None:  # + the declared download tools (AD-S5-2)
+            server = {**server, "allow_tools": sorted(
+                set(server["allow_tools"]) | {n for (k, n) in tools if k == server_key})}
         base_url = _server_base_url(store, conn, pack, server, tenant_id)
         # ``credential_headers``: the pack declares header NAMES (schema: an array); the row
         # stores ``{name: "secret"}`` (never a value — the PAT lives in the vault).
@@ -169,13 +183,16 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             conn,
             "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, "
             " base_url, token_strategy, delegation_level, allow_tools, timeout_s, "
-            " credential_headers, enabled, updated_by, zone) "
-            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),TRUE,'seed',?) "
+            " credential_headers, transport, enabled, updated_by, zone) "
+            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),?,TRUE,'seed',?) "
             "ON CONFLICT (tenant_id, server_key) DO UPDATE SET "
             " display_name = EXCLUDED.display_name, "
             " base_url = CASE WHEN ?::text IS NULL THEN mcp_servers.base_url "
             "                 ELSE EXCLUDED.base_url END, "
-            " token_strategy = EXCLUDED.token_strategy, "
+            # AD-S5-1 (OQ-E4-1): the server column is only the DEFAULT of a usage with
+            # no declaration; the pack's own strategy goes to ITS workflows' usages
+            # (``_seed_usage_strategies``). Re-writing it here let the last-installed
+            # pack flip every other pack's usages (HR packs vs hr-leave-request).
             " delegation_level = EXCLUDED.delegation_level, "
             # A server row is SHARED by every worker of the tenant that calls it: a pack
             # only ADDS its tools (union) — replacing the list let the last-installed pack
@@ -191,15 +208,23 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             " credential_headers = CASE WHEN ?::jsonb IS NULL "
             "                 THEN mcp_servers.credential_headers "
             "                 ELSE EXCLUDED.credential_headers END, "
-            " enabled = TRUE, updated_by = 'seed', updated_at = NOW()",
+            # Per-server transport (mcp-aegis-inside R-1): the pack's value when it states
+            # one (a v1 pack always does — absent = NULL = the global switch); a v2 pack
+            # that is silent keeps the operator's.
+            " transport = CASE WHEN ?::boolean THEN EXCLUDED.transport "
+            "                 ELSE mcp_servers.transport END, "
+            # An admin's disable is a decision, not drift: a re-seed (every api boot with
+            # demo packs) never re-enables a server or a tool (senior review 2026-10-25).
+            " updated_by = 'seed', updated_at = NOW()",
             (f"mcps_{uuid4().hex[:12]}", tenant_id, server_key,
              server.get("display_name") or "", base_url or "",
              server.get("token_strategy") or "user",
              server.get("delegation_level") or "L3",
              store._json(server.get("allow_tools")) if server.get("allow_tools")
              is not None else None,
-             int(server.get("timeout_s") or 30), headers_json, _zone(server_key), base_url,
-             headers_json),
+             int(server.get("timeout_s") or 30), headers_json, server.get("transport"),
+             _zone(server_key), base_url, headers_json,
+             "transport" in server or pack.get("schema") != SCHEMA_V2),
         )
         _check_zone(store, conn, server_key, tenant_id)
         if headers:
@@ -211,6 +236,31 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             if tool.get("_source") != SOURCE_CATALOG:
                 _seed_tool(store, conn, tenant_id, server_key, tool)
     return len(servers), tool_count
+
+
+def _seed_usage_strategies(store, conn, pack: dict, tenant_id: str, workflow_id: str,
+                           definition: dict) -> int:
+    """AD-S5-1: the token strategy THIS pack declares for each server its workflow calls
+    (``mcp_servers[].token_strategy``, default ``user`` — the same default the server
+    row takes) is written for the workflow's usages, so two packs that disagree on one
+    server of one tenant coexist. Returns the rows written."""
+    from ..tools.mcp_credentials_ddl import TABLE_USAGE_STRATEGIES
+    from ..tools.mcp_credentials_resolve import definition_usages
+
+    declared = {str(s["server_key"]): str(s.get("token_strategy") or "user")
+                for s in pack.get("mcp_servers") or []}
+    used = {u["server_key"] for u in definition_usages(definition)} & set(declared)
+    for server_key in sorted(used):
+        store._exec(
+            conn,
+            f"INSERT INTO {TABLE_USAGE_STRATEGIES} (tenant_id, workflow_id, server_key, "
+            " token_strategy, source, updated_by) VALUES (?,?,?,?,?,'seed') "
+            "ON CONFLICT (tenant_id, workflow_id, server_key) DO UPDATE SET "
+            " token_strategy = EXCLUDED.token_strategy, source = EXCLUDED.source, "
+            " updated_by = 'seed', updated_at = NOW()",
+            (tenant_id, workflow_id, server_key, declared[server_key],
+             f"pack:{pack.get('pack_id') or ''}"))
+    return len(used)
 
 
 def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None:
@@ -238,12 +288,11 @@ def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None
         " output_schema = EXCLUDED.output_schema, effects = EXCLUDED.effects, "
         " delegation_level = EXCLUDED.delegation_level, "
         " idempotency = EXCLUDED.idempotency, annotations = EXCLUDED.annotations, "
-        " enabled = TRUE, "
         " schema_hash = EXCLUDED.schema_hash, updated_by = 'seed', "
         " updated_at = NOW()",
         (f"mcpt_{uuid4().hex[:12]}", tenant_id, server_key, str(tool["name"]),
          tool.get("description") or "", store._json(input_schema),
-         store._json(output_schema), tool.get("effects") or "read",
+         store._json(output_schema), tool.get("effects") or "write",  # gate default
          tool.get("delegation_level") or "L3",
          tool.get("idempotency") or "run_step",
          store._json(tool["annotations"]) if isinstance(tool.get("annotations"), dict)

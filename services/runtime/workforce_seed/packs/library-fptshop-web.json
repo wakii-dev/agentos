@@ -1,0 +1,169 @@
+{
+  "pack_id": "library-fptshop-web",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory S3i-gen, Web/App FPTShop — PLANNED MCP of the FPTShop team, dwf_catalog.PLANNED).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures/fptshop-web.json. Reads only, as a customer: no order is placed.",
+    "Contract test: services/tests/test_s3i_gen_planned.py. A workflow using them stays tested (pack_lint planned_tool)."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_fptshop_web_get_product_page",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "fptshop-web",
+      "tools": [
+        "get_product_page"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "product_ref",
+          "description": "Link hoặc mã sản phẩm",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_fptshop_web_get_product_page",
+        "name": "Đọc trang sản phẩm trên Web/App FPTShop",
+        "skill_type": "fetch",
+        "mission": "Đọc trang sản phẩm trên Web/App FPTShop như khách thấy (khuyến mãi hiển thị, phương thức thanh toán, thông báo giao diện) qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "product_ref",
+            "type": "string",
+            "required": true,
+            "description": "Link hoặc mã sản phẩm"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "product",
+            "type": "object"
+          },
+          {
+            "name": "promotions_displayed",
+            "type": "array"
+          },
+          {
+            "name": "payment_methods",
+            "type": "array"
+          },
+          {
+            "name": "ui_messages",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_product_page",
+            "kind": "fetch",
+            "description": "Đọc trang sản phẩm trên Web/App FPTShop như khách thấy (khuyến mãi hiển thị, phương thức thanh toán, thông báo giao diện) qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "fptshop-web",
+              "tool": "get_product_page",
+              "idempotency": "none",
+              "arguments": {
+                "product_ref": "${product_ref}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:fptshop-web.get_product_page"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_fptshop_web_reproduce_purchase_flow",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "fptshop-web",
+      "tools": [
+        "reproduce_purchase_flow"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "product_ref",
+          "description": "Link hoặc mã sản phẩm",
+          "required": true
+        },
+        {
+          "name": "steps",
+          "description": "Luồng thao tác tái hiện",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_fptshop_web_reproduce_purchase_flow",
+        "name": "Chạy thử luồng mua trên Web/App FPTShop",
+        "skill_type": "fetch",
+        "mission": "Chạy thử luồng mua như khách trên Web/App FPTShop tới bước thanh toán (không tạo đơn thật) qua MCP — kết quả từng bước và thông báo lỗi.",
+        "inputs": [
+          {
+            "name": "product_ref",
+            "type": "string",
+            "required": true,
+            "description": "Link hoặc mã sản phẩm"
+          },
+          {
+            "name": "steps",
+            "type": "string",
+            "required": true,
+            "description": "Luồng thao tác tái hiện"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "steps",
+            "type": "array"
+          },
+          {
+            "name": "error_message",
+            "type": "string"
+          },
+          {
+            "name": "payment_methods",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_reproduce_purchase_flow",
+            "kind": "fetch",
+            "description": "Chạy thử luồng mua như khách trên Web/App FPTShop tới bước thanh toán (không tạo đơn thật) qua MCP — kết quả từng bước và thông báo lỗi.",
+            "params": {
+              "source": "mcp",
+              "server": "fptshop-web",
+              "tool": "reproduce_purchase_flow",
+              "idempotency": "none",
+              "arguments": {
+                "product_ref": "${product_ref}",
+                "steps": "${steps}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:fptshop-web.reproduce_purchase_flow"
+        }
+      }
+    }
+  ]
+}

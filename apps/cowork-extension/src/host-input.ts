@@ -90,6 +90,44 @@ export function readChecks(raw: unknown): AccountCheck[] | null {
 }
 
 /**
+ * The one `tab` value a `replay.start` may carry (spec cowork-sheet-row-enrich
+ * R-6): run in a window the extension opens for the job. Pinned against the
+ * host's `jobs::pace::DEDICATED_TAB` by `src-tauri/tests/native_bridge.rs`.
+ */
+export const DEDICATED_TAB = "dedicated";
+
+/**
+ * `tab`: `undefined` when absent (the person's active tab, as before),
+ * `"dedicated"` for its own window, `null` for anything else — refused rather
+ * than run in the person's tab, which is exactly what the host asked to avoid.
+ */
+export function readTab(raw: unknown): typeof DEDICATED_TAB | undefined | null {
+  if (raw === undefined) {
+    return undefined;
+  }
+  return raw === DEDICATED_TAB ? DEDICATED_TAB : null;
+}
+
+/**
+ * The one `capture` value a `replay.start` may carry (H12 §1): the host reads
+ * the page from `replay.chunk` frames.
+ */
+export const NATIVE_CAPTURE = "native";
+
+/**
+ * `capture` (spec cowork-sheet-row-enrich R-18/R-19, H12 §1): `undefined` when
+ * absent (an older host: `capture_page` keeps the download path), `"native"`
+ * when the host reads the page from `replay.chunk` frames, `null` for anything
+ * else — refused like every other unreadable member, never guessed.
+ */
+export function readCapture(raw: unknown): typeof NATIVE_CAPTURE | undefined | null {
+  if (raw === undefined) {
+    return undefined;
+  }
+  return raw === NATIVE_CAPTURE ? NATIVE_CAPTURE : null;
+}
+
+/**
  * `test_mode` (R-6): `false` when absent, the boolean when one, `null` for
  * anything else — a test run that cannot be told apart from a real one is
  * refused, never run as the real one (which may submit).

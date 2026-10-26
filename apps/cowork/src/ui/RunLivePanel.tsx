@@ -11,10 +11,12 @@ import { KeyRound } from "lucide-react";
 
 import { Badge, Button, Card, ErrorNote } from "@/components/ui";
 
-import { type MapView, itemLabel, mapItemStatusLabel } from "../runLive";
+import { type MapView, itemLabel, mapItemStatusLabel, mapProgress, remainingLabel } from "../runLive";
 import { phaseLabel } from "../runStatus";
 import { ProfileReset } from "./ProfileReset";
-import { RunResultView } from "./RunResultView";
+import { ErrorRecoveryView } from "./ErrorRecoveryView";
+import { DownloadableRunResult } from "./RunResultView";
+import type { CoworkChat } from "./useCoworkChat";
 import { useRunLive } from "./useRunLive";
 
 const ITEM_TONE: Record<string, string> = {
@@ -26,11 +28,37 @@ const ITEM_TONE: Record<string, string> = {
   pending: "text-muted",
 };
 
-function MapSteps({ stepId, map }: { stepId: string; map: MapView }) {
+/**
+ * TaskProgress (cowork-sheet-row-enrich, 10 trạng thái UI "Executing"): one
+ * plain sentence above the per-row list — which row, how many, roughly how long.
+ */
+export function MapProgressLine({ map }: { map: MapView }) {
+  const p = mapProgress(map);
+  let text: string;
+  if (p.current === null) {
+    text = `Đã xong ${p.done}/${p.total} dòng` + (p.failed > 0 ? ` · ${p.failed} dòng chưa làm được` : "");
+  } else {
+    text = `Đang xử lý dòng ${p.current}/${p.total}`;
+    if (p.remainingSeconds !== null) text += ` · ${remainingLabel(p.remainingSeconds)}`;
+    if (p.failed > 0) text += ` · ${p.failed} dòng chưa làm được`;
+  }
+  return (
+    <div className="flex flex-col gap-1" data-testid="run-map-progress" data-done={p.done} data-total={p.total}>
+      <p className="text-sm text-ink" role="status" aria-live="polite">{text}</p>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-card-2" role="progressbar"
+        aria-label="Tiến độ các dòng" aria-valuemin={0} aria-valuemax={p.total} aria-valuenow={p.done}>
+        <div className="h-full rounded-full bg-accent" style={{ width: `${p.total ? (100 * p.done) / p.total : 0}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function MapSteps({ stepId, ordinal, map }: { stepId: string; ordinal: number; map: MapView }) {
   const indexes = Array.from({ length: map.total }, (_, i) => i);
   return (
     <div data-testid={`run-map-${stepId}`}>
-      <p className="text-xs font-semibold text-ink">{stepId} · {map.total} lượt</p>
+      <MapProgressLine map={map} />
+      <p className="mt-2 text-xs font-semibold text-ink">Bước {ordinal} · {map.total} lượt</p>
       <ul className="mt-1 flex flex-col gap-0.5 text-xs">
         {indexes.map((i) => {
           const item = map.items[i];
@@ -45,14 +73,19 @@ function MapSteps({ stepId, map }: { stepId: string; map: MapView }) {
   );
 }
 
-export function RunLivePanel({ runId, onClose }: { runId: string; onClose: () => void }) {
-  const { state, card, error, resume } = useRunLive(runId);
+export function RunLivePanel({ runId, onClose, chat }: {
+  runId: string;
+  onClose: () => void;
+  /** The chat the recovery chips go back through (same as the in-chat card); absent ⇒ no recovery card. */
+  chat?: CoworkChat;
+}) {
+  const { state, card, recovery, error, resume } = useRunLive(runId);
   const maps = Object.entries(state.maps);
   return (
     <div className="flex flex-col gap-3" data-testid="run-live" data-run-id={runId} data-phase={state.phase ?? ""}>
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-ink">Lượt chạy {runId}</h3>
+          <h3 className="text-sm font-semibold text-ink">Lượt chạy</h3>
           <Button variant="ghost" className="px-3 py-1 text-xs" data-testid="run-live-close" onClick={onClose}>Đóng</Button>
         </div>
         <p className="mt-1 text-xs text-muted" role="status" data-testid="run-live-phase">
@@ -60,9 +93,17 @@ export function RunLivePanel({ runId, onClose }: { runId: string; onClose: () =>
         </p>
         {maps.length > 0 && (
           <div className="mt-2 flex flex-col gap-2">
-            {maps.map(([stepId, map]) => <MapSteps key={stepId} stepId={stepId} map={map} />)}
+            {maps.map(([stepId, map], i) => <MapSteps key={stepId} stepId={stepId} ordinal={i + 1} map={map} />)}
           </div>
         )}
+        {/* R-4: ids only here, never on the main surface. */}
+        <details className="mt-2 text-xs text-muted" data-testid="run-live-details">
+          <summary className="cursor-pointer select-none rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">Chi tiết</summary>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            <li>Mã lượt chạy: {runId}</li>
+            {maps.map(([stepId], i) => <li key={stepId}>Bước {i + 1}: {stepId}</li>)}
+          </ul>
+        </details>
       </Card>
 
       {state.logins.map((wait) => (
@@ -91,7 +132,9 @@ export function RunLivePanel({ runId, onClose }: { runId: string; onClose: () =>
         </div>
       ))}
 
-      {card && <RunResultView card={card} />}
+      {/* R-3: the one place the full cell-by-cell result is drawn (the chat shows the summary). */}
+      {card && <DownloadableRunResult card={card} />}
+      {recovery && chat && <ErrorRecoveryView card={recovery} chat={chat} />}
       {error && <ErrorNote message={error} />}
     </div>
   );

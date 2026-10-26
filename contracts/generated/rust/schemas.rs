@@ -12,6 +12,8 @@
 #![allow(clippy::needless_lifetimes)]
 #![allow(clippy::match_single_binding)]
 #![allow(clippy::clone_on_copy)]
+#![allow(clippy::derivable_impls)]
+#![allow(clippy::large_enum_variant)]
 
 #[doc = "Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
@@ -255,13 +257,124 @@ pub enum ChatCard {
     #[serde(rename = "run_result")]
     RunResult {
         artifacts: ::std::vec::Vec<ChatCardArtifactsItem>,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        diff: ::std::vec::Vec<ChatCardDiffItem>,
         #[doc = "Non-null ONLY when narrative_status is 'verified' (held/none text is never shipped; enforced server-side by validate_card)."]
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         narrative: ::std::option::Option<::std::string::String>,
         narrative_status: ChatCardNarrativeStatus,
         numbers: ChatCardNumbers,
         run_id: ::std::string::String,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        summary: ::std::option::Option<ChatCardSummary>,
     },
+    #[serde(rename = "work_plan")]
+    WorkPlan {
+        file: ChatCardFile,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        plan_hash: ::std::option::Option<::std::string::String>,
+        plan_id: ::std::string::String,
+        readiness: ChatCardReadiness,
+        steps: ::std::vec::Vec<ChatCardStepsItem>,
+    },
+    #[serde(rename = "sheet_preview")]
+    SheetPreview {
+        attachment_id: ::std::string::String,
+        columns: ::std::vec::Vec<ChatCardColumnsItem>,
+        filename: ::std::string::String,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        link_column: ::std::option::Option<::std::string::String>,
+        row_count: u64,
+        sample_rows: ::std::vec::Vec<::std::vec::Vec<::std::string::String>>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        sheet: ::std::option::Option<::std::string::String>,
+        sheets: ::std::vec::Vec<::std::string::String>,
+    },
+    #[serde(rename = "permission_request")]
+    PermissionRequest {
+        level: ChatCardLevel,
+        origin: ChatCardOrigin,
+        reason: ::std::string::String,
+        request_id: ::std::string::String,
+        scope: ChatCardScope,
+    },
+    #[serde(rename = "error_recovery")]
+    ErrorRecovery {
+        actions: ::std::vec::Vec<ChatCardActionsItem>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        failed_rows: ::std::option::Option<u64>,
+        reason_text: ::std::string::String,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        run_id: ::std::option::Option<::std::string::String>,
+        title: ::std::string::String,
+    },
+}
+#[doc = "`ChatCardActionsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardActionsItem {
+    pub id: ::std::string::String,
+    pub kind: ChatCardActionsItemKind,
+    pub label: ::std::string::String,
+}
+#[doc = "`ChatCardActionsItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardActionsItemKind {
+    #[serde(rename = "retry_failed")]
+    RetryFailed,
+    #[serde(rename = "open_login")]
+    OpenLogin,
+    #[serde(rename = "reteach")]
+    Reteach,
+    #[serde(rename = "dismiss")]
+    Dismiss,
+}
+impl ::std::fmt::Display for ChatCardActionsItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::RetryFailed => f.write_str("retry_failed"),
+            Self::OpenLogin => f.write_str("open_login"),
+            Self::Reteach => f.write_str("reteach"),
+            Self::Dismiss => f.write_str("dismiss"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardActionsItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "retry_failed" => Ok(Self::RetryFailed),
+            "open_login" => Ok(Self::OpenLogin),
+            "reteach" => Ok(Self::Reteach),
+            "dismiss" => Ok(Self::Dismiss),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardActionsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardActionsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "`ChatCardAdvancedItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -438,6 +551,77 @@ pub struct ChatCardArtifactsItem {
     pub artifact_id: ::std::num::NonZeroU64,
     pub name: ::std::string::String,
 }
+#[doc = "`ChatCardColumnsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardColumnsItem {
+    pub filled: u64,
+    pub kind: ChatCardColumnsItemKind,
+    pub name: ::std::string::String,
+}
+#[doc = "`ChatCardColumnsItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardColumnsItemKind {
+    #[serde(rename = "url")]
+    Url,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "empty")]
+    Empty,
+}
+impl ::std::fmt::Display for ChatCardColumnsItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Url => f.write_str("url"),
+            Self::Number => f.write_str("number"),
+            Self::Date => f.write_str("date"),
+            Self::Text => f.write_str("text"),
+            Self::Empty => f.write_str("empty"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardColumnsItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "url" => Ok(Self::Url),
+            "number" => Ok(Self::Number),
+            "date" => Ok(Self::Date),
+            "text" => Ok(Self::Text),
+            "empty" => Ok(Self::Empty),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardColumnsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardColumnsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "`ChatCardDelegationLevel`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
@@ -488,6 +672,44 @@ impl<'de> ::serde::Deserialize<'de> for ChatCardDelegationLevel {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "`ChatCardDiffItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardDiffItem {
+    pub approx: bool,
+    pub field: ::std::string::String,
+    pub label: ::std::string::String,
+    pub new: ChatCardDiffItemNew,
+    pub note: ::std::string::String,
+    pub old: ChatCardDiffItemOld,
+    pub row_key: ::std::string::String,
+}
+#[doc = "`ChatCardDiffItemNew`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ChatCardDiffItemNew {
+    Null,
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<f64> for ChatCardDiffItemNew {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+#[doc = "`ChatCardDiffItemOld`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ChatCardDiffItemOld {
+    Null,
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<f64> for ChatCardDiffItemOld {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
     }
 }
 #[doc = "`ChatCardEffects`"]
@@ -713,6 +935,75 @@ impl ::std::convert::From<f64> for ChatCardFieldsItemValue {
         Self::Number(value)
     }
 }
+#[doc = "`ChatCardFile`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardFile {
+    pub attachment_id: ::std::string::String,
+    pub filename: ::std::string::String,
+    pub hosts: ::std::vec::Vec<ChatCardFileHostsItem>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub link_column: ::std::option::Option<::std::string::String>,
+    pub rows: u64,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub sheet: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`ChatCardFileHostsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardFileHostsItem {
+    pub count: u64,
+    pub host: ::std::string::String,
+}
+#[doc = "`ChatCardLevel`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardLevel {
+    Q1,
+    Q2,
+}
+impl ::std::fmt::Display for ChatCardLevel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Q1 => f.write_str("Q1"),
+            Self::Q2 => f.write_str("Q2"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "Q1" => Ok(Self::Q1),
+            "Q2" => Ok(Self::Q2),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "`ChatCardManagerSource`"]
 #[derive(
     :: serde :: Deserialize,
@@ -899,6 +1190,58 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardOptionsItemKind 
         value.parse()
     }
 }
+#[doc = "`ChatCardOrigin`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChatCardOrigin(::std::string::String);
+impl ::std::ops::Deref for ChatCardOrigin {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChatCardOrigin> for ::std::string::String {
+    fn from(value: ChatCardOrigin) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChatCardOrigin {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^https?://[^/\\s]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^/\\s]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardOrigin {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardOrigin {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChatCardOrigin {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 #[doc = "`ChatCardPhase`"]
 #[derive(
     :: serde :: Deserialize,
@@ -925,6 +1268,8 @@ pub enum ChatCardPhase {
     Degraded,
     #[serde(rename = "succeeded")]
     Succeeded,
+    #[serde(rename = "partially_failed")]
+    PartiallyFailed,
     #[serde(rename = "failed")]
     Failed,
     #[serde(rename = "cancelled")]
@@ -939,6 +1284,7 @@ impl ::std::fmt::Display for ChatCardPhase {
             Self::AwaitingLogin => f.write_str("awaiting_login"),
             Self::Degraded => f.write_str("degraded"),
             Self::Succeeded => f.write_str("succeeded"),
+            Self::PartiallyFailed => f.write_str("partially_failed"),
             Self::Failed => f.write_str("failed"),
             Self::Cancelled => f.write_str("cancelled"),
         }
@@ -954,6 +1300,7 @@ impl ::std::str::FromStr for ChatCardPhase {
             "awaiting_login" => Ok(Self::AwaitingLogin),
             "degraded" => Ok(Self::Degraded),
             "succeeded" => Ok(Self::Succeeded),
+            "partially_failed" => Ok(Self::PartiallyFailed),
             "failed" => Ok(Self::Failed),
             "cancelled" => Ok(Self::Cancelled),
             _ => Err("invalid value".into()),
@@ -973,6 +1320,20 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardPhase {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "`ChatCardReadiness`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardReadiness {
+    pub missing: ::std::vec::Vec<ChatCardReadinessMissingItem>,
+    pub ok: bool,
+}
+#[doc = "`ChatCardReadinessMissingItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardReadinessMissingItem {
+    pub step_key: ::std::string::String,
+    pub text: ::std::string::String,
 }
 #[doc = "`ChatCardReason`"]
 #[derive(
@@ -1040,6 +1401,57 @@ pub struct ChatCardRowsItem {
     pub label: ::std::string::String,
     pub value: ::std::string::String,
 }
+#[doc = "`ChatCardScope`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardScope {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "write")]
+    Write,
+}
+impl ::std::fmt::Display for ChatCardScope {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Write => f.write_str("write"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardScope {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "write" => Ok(Self::Write),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardScope {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardScope {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "`ChatCardState`"]
 #[derive(
     :: serde :: Deserialize,
@@ -1094,6 +1506,138 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardState {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "`ChatCardStepsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardStepsItem {
+    pub badge: ChatCardStepsItemBadge,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub origin: ::std::option::Option<::std::string::String>,
+    pub permission_level: ChatCardStepsItemPermissionLevel,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reader: ::std::option::Option<::std::string::String>,
+    pub step_key: ::std::string::String,
+    pub text: ::std::string::String,
+}
+#[doc = "`ChatCardStepsItemBadge`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardStepsItemBadge {
+    #[serde(rename = "self")]
+    Self_,
+    #[serde(rename = "teach")]
+    Teach,
+    #[serde(rename = "permission")]
+    Permission,
+}
+impl ::std::fmt::Display for ChatCardStepsItemBadge {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Self_ => f.write_str("self"),
+            Self::Teach => f.write_str("teach"),
+            Self::Permission => f.write_str("permission"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardStepsItemBadge {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "self" => Ok(Self::Self_),
+            "teach" => Ok(Self::Teach),
+            "permission" => Ok(Self::Permission),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardStepsItemBadge {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardStepsItemBadge {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardStepsItemPermissionLevel`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardStepsItemPermissionLevel {
+    Q0,
+    Q1,
+    Q2,
+    Q3,
+}
+impl ::std::fmt::Display for ChatCardStepsItemPermissionLevel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Q0 => f.write_str("Q0"),
+            Self::Q1 => f.write_str("Q1"),
+            Self::Q2 => f.write_str("Q2"),
+            Self::Q3 => f.write_str("Q3"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardStepsItemPermissionLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "Q0" => Ok(Self::Q0),
+            "Q1" => Ok(Self::Q1),
+            "Q2" => Ok(Self::Q2),
+            "Q3" => Ok(Self::Q3),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardStepsItemPermissionLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardStepsItemPermissionLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardSummary`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardSummary {
+    pub failed: u64,
+    pub ok: u64,
+    pub partial: u64,
+    pub total: u64,
 }
 #[doc = "Every message on the device channel — the outbound WebSocket and its long-poll fallback — between the Edge Gateway (Rust) and the Cowork host (Rust). One schema for all ten frame types (B-P1-03), and the job and policy-pack bodies are referenced from their own files rather than copied, so there is exactly one shape per concept. Unknown members are rejected on purpose: a frame the other side does not understand fails loudly instead of being silently half-applied. The machine always dials out; the server never opens a port into a user's machine."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -4145,6 +4689,9 @@ pub struct PolicyPackAllowlist {
     pub apps: ::std::vec::Vec<PolicyPackAllowlistAppsItem>,
     #[doc = "Exact web origins, scheme included, e.g. `https://example.gov.vn`. No wildcard host."]
     pub origins: ::std::vec::Vec<PolicyPackAllowlistOriginsItem>,
+    #[doc = "Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged)."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub read_origins: ::std::vec::Vec<PolicyPackAllowlistReadOriginsItem>,
 }
 #[doc = "`PolicyPackAllowlistAppsItem`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -4237,6 +4784,58 @@ impl ::std::convert::TryFrom<::std::string::String> for PolicyPackAllowlistOrigi
     }
 }
 impl<'de> ::serde::Deserialize<'de> for PolicyPackAllowlistOriginsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PolicyPackAllowlistReadOriginsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackAllowlistReadOriginsItem(::std::string::String);
+impl ::std::ops::Deref for PolicyPackAllowlistReadOriginsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackAllowlistReadOriginsItem> for ::std::string::String {
+    fn from(value: PolicyPackAllowlistReadOriginsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackAllowlistReadOriginsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^https?://[^/\\s]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^/\\s]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackAllowlistReadOriginsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackAllowlistReadOriginsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackAllowlistReadOriginsItem {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -5509,14 +6108,74 @@ impl<'de> ::serde::Deserialize<'de> for ProcessIrLabel {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ProcessIrMapSpec {
+    #[doc = "Header of the `from_input` file whose cells (hyperlink target first) are the items. Required with `from_input`. Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub column: ::std::option::Option<ProcessIrColumnName>,
     #[doc = "Number of parts the fan-in merge must receive; defaults to len(values) at compile time."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub expected_parts: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "Id of an earlier `upload` source: the items are the rows of that RUN file's `column` (H6 `over = {input, column, key: sheet_row}`) instead of `values`. Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub from_input: ::std::option::Option<ProcessIrElementRef>,
+    #[doc = "Absent = `fail` (the compiler's default). `fail` = one failed item fails the step; `collect` = a failed item becomes a failure part and the run ends `partially_failed` (OQ-2). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub on_item_error: ::std::option::Option<ProcessIrMapSpecOnItemError>,
     #[doc = "`key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`)."]
     pub over_param: ProcessIrMapSpecOverParam,
     #[doc = "Values named by the teacher, when given."]
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub values: ::std::vec::Vec<ProcessIrLabel>,
+}
+#[doc = "Absent = `fail` (the compiler's default). `fail` = one failed item fails the step; `collect` = a failed item becomes a failure part and the run ends `partially_failed` (OQ-2). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrMapSpecOnItemError {
+    #[serde(rename = "fail")]
+    Fail,
+    #[serde(rename = "collect")]
+    Collect,
+}
+impl ::std::fmt::Display for ProcessIrMapSpecOnItemError {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Fail => f.write_str("fail"),
+            Self::Collect => f.write_str("collect"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrMapSpecOnItemError {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "fail" => Ok(Self::Fail),
+            "collect" => Ok(Self::Collect),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrMapSpecOnItemError {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrMapSpecOnItemError {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "`key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`)."]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -5708,6 +6367,8 @@ pub struct ProcessIrOutput {
     pub name: ProcessIrLabel,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub review: ::std::option::Option<ProcessIrSkillReview>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub template: ::std::option::Option<ProcessIrOutputTemplate>,
 }
 #[doc = "Formats the report executor writes (operations/report.py)."]
 #[derive(
@@ -5801,6 +6462,179 @@ impl ::std::convert::TryFrom<::std::string::String> for ProcessIrOutputId {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for ProcessIrOutputId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "The workbook an xlsx Output writes into: a COPY of the run file of the upload source `source` (compiled to the report deliverable `template`, `input` = that source's run-input name — `operation_kinds.schema.json` `params_report.deliverables[].template` validates the rest). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrOutputTemplate {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key: ::std::option::Option<ProcessIrTemplateKey>,
+    #[doc = "Absent = `fill` (the deliverable's default)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mode: ::std::option::Option<ProcessIrOutputTemplateMode>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<ProcessIrTemplateNote>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub set: ::std::vec::Vec<ProcessIrTemplateSet>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sheet: ::std::option::Option<ProcessIrOutputTemplateSheet>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sheet_pattern: ::std::option::Option<ProcessIrOutputTemplateSheetPattern>,
+    #[doc = "Id of an earlier `upload` source."]
+    pub source: ProcessIrElementRef,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub stamp: ::std::option::Option<ProcessIrTemplateStamp>,
+}
+#[doc = "Absent = `fill` (the deliverable's default)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrOutputTemplateMode {
+    #[serde(rename = "fill")]
+    Fill,
+    #[serde(rename = "update_by_key")]
+    UpdateByKey,
+}
+impl ::std::fmt::Display for ProcessIrOutputTemplateMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Fill => f.write_str("fill"),
+            Self::UpdateByKey => f.write_str("update_by_key"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrOutputTemplateMode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "fill" => Ok(Self::Fill),
+            "update_by_key" => Ok(Self::UpdateByKey),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrOutputTemplateMode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrOutputTemplateMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrOutputTemplateSheet`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrOutputTemplateSheet(::std::string::String);
+impl ::std::ops::Deref for ProcessIrOutputTemplateSheet {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrOutputTemplateSheet> for ::std::string::String {
+    fn from(value: ProcessIrOutputTemplateSheet) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrOutputTemplateSheet {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrOutputTemplateSheet {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrOutputTemplateSheet {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrOutputTemplateSheet {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrOutputTemplateSheetPattern`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrOutputTemplateSheetPattern(::std::string::String);
+impl ::std::ops::Deref for ProcessIrOutputTemplateSheetPattern {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrOutputTemplateSheetPattern> for ::std::string::String {
+    fn from(value: ProcessIrOutputTemplateSheetPattern) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrOutputTemplateSheetPattern {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrOutputTemplateSheetPattern {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrOutputTemplateSheetPattern {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrOutputTemplateSheetPattern {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -6328,6 +7162,9 @@ pub struct ProcessIrSource {
     pub map_over: ::std::option::Option<ProcessIrMapSpec>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<ProcessIrLabel>,
+    #[doc = "Page-reader profile id (H3, `services/runtime/page_readers/profiles/<id>.json`) of a `device_recording` source that captures a page: the compiler sets it on the device fetch op, so the captured page becomes its one-row read table (H4). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub page_reader: ::std::option::Option<ProcessIrSourcePageReader>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub review: ::std::option::Option<ProcessIrSkillReview>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -6374,6 +7211,58 @@ impl ::std::convert::TryFrom<::std::string::String> for ProcessIrSourceId {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for ProcessIrSourceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Page-reader profile id (H3, `services/runtime/page_readers/profiles/<id>.json`) of a `device_recording` source that captures a page: the compiler sets it on the device fetch op, so the captured page becomes its one-row read table (H4). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrSourcePageReader(::std::string::String);
+impl ::std::ops::Deref for ProcessIrSourcePageReader {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrSourcePageReader> for ::std::string::String {
+    fn from(value: ProcessIrSourcePageReader) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrSourcePageReader {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z0-9-]{2,64}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9-]{2,64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrSourcePageReader {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrSourcePageReader {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrSourcePageReader {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -6520,6 +7409,497 @@ impl ::std::convert::TryFrom<::std::string::String> for ProcessIrStepKind {
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
+    }
+}
+#[doc = "Which row a record updates (`update_by_key`): `from` = the frame column holding `r<excel_row>`."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrTemplateKey {
+    pub from: ProcessIrTemplateKeyFrom,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub header: ::std::option::Option<::std::string::String>,
+    pub kind: ::std::string::String,
+}
+#[doc = "`ProcessIrTemplateKeyFrom`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTemplateKeyFrom(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTemplateKeyFrom {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTemplateKeyFrom> for ::std::string::String {
+    fn from(value: ProcessIrTemplateKeyFrom) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateKeyFrom {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateKeyFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateKeyFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTemplateKeyFrom {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Note column (✅/⚠/❌ per row); `create` adds it after the last header when absent."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrTemplateNote {
+    #[doc = "Absent = false."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub create: ::std::option::Option<bool>,
+    pub header: ProcessIrTemplateNoteHeader,
+}
+#[doc = "`ProcessIrTemplateNoteHeader`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTemplateNoteHeader(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTemplateNoteHeader {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTemplateNoteHeader> for ::std::string::String {
+    fn from(value: ProcessIrTemplateNoteHeader) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateNoteHeader {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateNoteHeader {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateNoteHeader {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTemplateNoteHeader {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "One cell per row: column `header` ← frame field `from` (+ its `__approx`/`__reason` columns); `label` = the diff label."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrTemplateSet {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub approx_from: ::std::option::Option<ProcessIrTemplateSetApproxFrom>,
+    pub from: ProcessIrTemplateSetFrom,
+    pub header: ProcessIrTemplateSetHeader,
+    #[doc = "`text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<ProcessIrTemplateSetKind>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<ProcessIrTemplateSetLabel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason_from: ::std::option::Option<ProcessIrTemplateSetReasonFrom>,
+}
+#[doc = "`ProcessIrTemplateSetApproxFrom`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTemplateSetApproxFrom(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTemplateSetApproxFrom {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTemplateSetApproxFrom> for ::std::string::String {
+    fn from(value: ProcessIrTemplateSetApproxFrom) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateSetApproxFrom {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateSetApproxFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateSetApproxFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTemplateSetApproxFrom {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrTemplateSetFrom`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTemplateSetFrom(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTemplateSetFrom {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTemplateSetFrom> for ::std::string::String {
+    fn from(value: ProcessIrTemplateSetFrom) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateSetFrom {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateSetFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateSetFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTemplateSetFrom {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrTemplateSetHeader`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTemplateSetHeader(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTemplateSetHeader {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTemplateSetHeader> for ::std::string::String {
+    fn from(value: ProcessIrTemplateSetHeader) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateSetHeader {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateSetHeader {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateSetHeader {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTemplateSetHeader {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrTemplateSetKind {
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "text")]
+    Text,
+}
+impl ::std::fmt::Display for ProcessIrTemplateSetKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Number => f.write_str("number"),
+            Self::Text => f.write_str("text"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateSetKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "number" => Ok(Self::Number),
+            "text" => Ok(Self::Text),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateSetKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateSetKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrTemplateSetLabel`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTemplateSetLabel(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTemplateSetLabel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTemplateSetLabel> for ::std::string::String {
+    fn from(value: ProcessIrTemplateSetLabel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateSetLabel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateSetLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateSetLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTemplateSetLabel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrTemplateSetReasonFrom`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTemplateSetReasonFrom(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTemplateSetReasonFrom {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTemplateSetReasonFrom> for ::std::string::String {
+    fn from(value: ProcessIrTemplateSetReasonFrom) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateSetReasonFrom {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateSetReasonFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateSetReasonFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTemplateSetReasonFrom {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Time column stamped when at least one number of the row was written."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrTemplateStamp {
+    pub header: ProcessIrTemplateStampHeader,
+}
+#[doc = "`ProcessIrTemplateStampHeader`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTemplateStampHeader(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTemplateStampHeader {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTemplateStampHeader> for ::std::string::String {
+    fn from(value: ProcessIrTemplateStampHeader) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTemplateStampHeader {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTemplateStampHeader {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTemplateStampHeader {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTemplateStampHeader {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 #[doc = "`ProcessIrTurnEvidence`"]
@@ -17729,6 +19109,9 @@ pub struct WorkerPackMcpServer {
     pub token_strategy: ::std::option::Option<WorkerPackTokenStrategy>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub tools: ::std::vec::Vec<WorkerPackMcpTool>,
+    #[doc = "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub transport: ::std::option::Option<WorkerPackMcpServerTransport>,
 }
 #[doc = "`WorkerPackMcpServerAllowToolsItem`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -17778,6 +19161,53 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackMcpServerAllowToolsItem {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackMcpServerTransport {
+    #[serde(rename = "aegis")]
+    Aegis,
+}
+impl ::std::fmt::Display for WorkerPackMcpServerTransport {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Aegis => f.write_str("aegis"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackMcpServerTransport {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "aegis" => Ok(Self::Aegis),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackMcpServerTransport {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackMcpServerTransport {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 #[doc = "`WorkerPackMcpTool`"]

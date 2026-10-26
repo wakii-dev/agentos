@@ -6,7 +6,7 @@ from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
-from typing import Callable
+from typing import Any, Callable
 from xml.sax.saxutils import escape
 
 from .capabilities import CAPABILITIES, DeliveryRequest
@@ -125,19 +125,36 @@ def _pdf_bytes(report: CanonicalReport, language: str) -> bytes:
 
 
 def _template_bytes(
-    report: CanonicalReport, template: dict[str, str], language: str,
-    loader: "Callable[[dict[str, str]], bytes] | None", warnings: "list[str] | None",
+    report: CanonicalReport, template: dict[str, Any], language: str,
+    loader: "Callable[[dict[str, Any]], bytes] | None", warnings: "list[str] | None",
+    diff: "list[dict[str, Any]] | None" = None,
 ) -> bytes:
-    """R-9/R-13: fill the template's target sheet on a COPY of the input workbook."""
+    """Write the report into a COPY of the input workbook.
+
+    ``mode = "fill"`` (default, R-9/R-13) replaces the target sheet's data block;
+    ``mode = "update_by_key"`` (cowork-sheet-row-enrich H7) updates the cells of the rows the
+    frame names and reports every row × field it considered into ``diff``."""
     if loader is None:
         raise ValueError("report template needs the input workbook, which this path does not provide")
-    from .template_writer import fill_template_sheet
-
     frame = _neutralize_csv_injection(_presentation_frame(report, language))
-    filled = fill_template_sheet(
-        frame, loader(template), sheet=template.get("sheet"),
-        sheet_pattern=template.get("sheet_pattern"), label=str(template.get("input") or "workbook mẫu"),
-    )
+    label = str(template.get("input") or "workbook mẫu")
+    if template.get("mode") == "update_by_key":
+        from .template_update import update_cells_by_key
+
+        filled = update_cells_by_key(
+            frame, loader(template), sheet=template.get("sheet"), key=template["key"],
+            set=template["set"], stamp=template.get("stamp"), note=template.get("note"),
+            label=label,
+        )
+        if diff is not None:
+            diff.extend(filled.diff)
+    else:
+        from .template_writer import fill_template_sheet
+
+        filled = fill_template_sheet(
+            frame, loader(template), sheet=template.get("sheet"),
+            sheet_pattern=template.get("sheet_pattern"), label=label,
+        )
     if warnings is not None:
         warnings.extend(filled.warnings)
     return filled.content
@@ -145,8 +162,9 @@ def _template_bytes(
 
 def render_delivery(
     report: CanonicalReport, request: DeliveryRequest, language: str, *,
-    template_loader: "Callable[[dict[str, str]], bytes] | None" = None,
+    template_loader: "Callable[[dict[str, Any]], bytes] | None" = None,
     warnings: "list[str] | None" = None,
+    diff: "list[dict[str, Any]] | None" = None,
 ) -> RenderedDelivery:
     from .metrics import REPORT_RENDER_ERRORS, REPORT_RENDER_SECONDS
 
@@ -164,7 +182,8 @@ def render_delivery(
         elif request.format == "txt":
             content = _plain_text(report, language).encode("utf-8")
         elif request.format == "xlsx" and request.template:
-            content = _template_bytes(report, request.template, language, template_loader, warnings)
+            content = _template_bytes(
+                report, request.template, language, template_loader, warnings, diff)
         elif request.format in {"csv", "xlsx"}:
             content = _tabular_bytes(report, request.format, language)
         elif request.format == "docx":

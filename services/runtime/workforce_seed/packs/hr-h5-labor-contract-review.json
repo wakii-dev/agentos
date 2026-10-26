@@ -3,7 +3,8 @@
     "H5 'QHLĐ – Hợp đồng & đánh giá' — FINISHED pack = drafts/hr-h5-labor-contract-review.json + authoring/hr-h5-labor-contract-review.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
     "HO shared service ⇒ fptshop + long_chau. Only WF-HR-07 (HĐTV / HĐLĐ / PLHĐ trên eContract) is deployed. WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'.",
     "WF-HR-07: one run = one CBNV (run input employee_id) and one contract kind (contract_template): HĐTV ↔ biến động new_hire, HĐLĐ tái kí ↔ contract_renewal, PLHĐ ↔ transfer (template HR-07 TT2 / E9). One CBNV per run because a contract created on eContract returns only its id: a batch could not pair the signed file with the right CBNV's Inside record (L3 write), so pairing is the run's own input, never a guess.",
-    "Every L3 write follows an approval of the same run: create_contract after HR confirms the data (s03, hr.approver), submit_contract_signing after QHLĐ confirms the contract (s05, hr.lead = stand-in for QHLĐ), attach_contract to Inside after HR confirms the signing result (s10, hr.approver). Signing / sealing is done by the authorised person (run input signer) and the CBNV on eContract — the worker only routes the contract. No LLM step: every value comes from Inside or the run inputs (self-hosted tiers only if one is ever added, GOV2 guard)."
+    "Every L3 write follows an approval of the same run: create_contract after HR confirms the data (s03, hr.approver), submit_contract_signing after QHLĐ confirms the contract (s05, hr.lead = stand-in for QHLĐ), attach_contract to Inside after HR confirms the signing result (s10, hr.approver). Signing / sealing is done by the authorised person (run input signer) and the CBNV on eContract — the worker only routes the contract. No LLM step: every value comes from Inside or the run inputs (self-hosted tiers only if one is ever added, GOV2 guard).",
+    "S3i-gen: TT8 'theo dõi trạng thái kí' keeps its read and gains a rule check listing unsigned contracts; TT9 'báo cáo kết quả kí' a report file (generator logic_rows) — both after the contract exists."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -304,7 +305,7 @@
               "s07b_send_employee_message"
             ],
             "guard": "s04_create_contract.succeeded == 1",
-            "id": "s08_list_signing_status",
+            "id": "s08a_list_signing_status",
             "params": {
               "period": "${period}"
             },
@@ -312,16 +313,49 @@
               "skill_id": "mcp_econtract_list_signing_status",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#8",
-            "title": "Theo dõi trạng thái kí + nhắc lại",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#8.1",
+            "title": "Theo dõi trạng thái kí + nhắc lại (8.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s08_list_signing_status"
+              "s08a_list_signing_status"
             ],
             "guard": "s04_create_contract.succeeded == 1",
-            "id": "s09_list_signing_status",
+            "id": "s08b_sentinel",
+            "inputs": {
+              "rows": "${s08a_list_signing_status.items}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "status",
+                      "op": "!=",
+                      "value": "signed"
+                    }
+                  ],
+                  "id": "chua_ki",
+                  "reason": "Hợp đồng chưa kí (đã trình kí, chưa có thời điểm kí) — HR nhắc CBNV/người kí; nhắc lại sau 2–3 ngày chưa tự động (chưa có bước hẹn giờ)",
+                  "severity": "warn"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.1.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#8.2",
+            "title": "Theo dõi trạng thái kí + nhắc lại (8.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08b_sentinel"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s09a_list_signing_status",
             "params": {
               "period": "${period}"
             },
@@ -329,14 +363,34 @@
               "skill_id": "mcp_econtract_list_signing_status",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#9",
-            "title": "Báo cáo kết quả kí",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#9.1",
+            "title": "Báo cáo kết quả kí (9.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s09a_list_signing_status"
+            ],
+            "guard": "s04_create_contract.succeeded == 1",
+            "id": "s09b_report",
+            "inputs": {
+              "rows": "${s09a_list_signing_status.items}"
+            },
+            "params": {
+              "filename": "contract-signing-status.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#9.2",
+            "title": "Báo cáo kết quả kí (9.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "hr.approver",
             "depends_on": [
-              "s09_list_signing_status"
+              "s09b_report"
             ],
             "guard": "s04_create_contract.succeeded == 1",
             "id": "s10_approval",
@@ -461,7 +515,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ]
 }

@@ -11,6 +11,7 @@ import type { StreamChunk, StreamEnd } from "../ipc";
 import { RunLivePanel } from "./RunLivePanel";
 import { TeachDeviceStep } from "./TeachDeviceStep";
 import { TeachPanel } from "./TeachPanel";
+import type { CoworkChat } from "./useCoworkChat";
 
 const bus: { chunk: ((c: StreamChunk) => void)[]; end: ((e: StreamEnd) => void)[] } = { chunk: [], end: [] };
 
@@ -36,6 +37,8 @@ const ipc = vi.hoisted(() => ({
 
 vi.mock("../ipc", () => ({
   ...ipc,
+  // The result card offers the host download only on the desktop host.
+  isDesktopHost: () => false,
   onFilesDropped: () => Promise.resolve(() => {}),
   onStreamChunk: (handler: (c: StreamChunk) => void) => {
     bus.chunk.push(handler);
@@ -184,6 +187,8 @@ describe("a shift watched live (R-16, R-8)", () => {
     expect(box.textContent).toContain("Đăng nhập cho: Đà Nẵng");
     expect(box.querySelector("input")).toBeNull(); // never a password field here (R-8)
     expect(screen.getByTestId("run-map-fetch_0").textContent).toContain("[1/3] Hà Nội — Xong");
+    // TaskProgress (cowork-sheet-row-enrich): the plain x/N line above the rows.
+    expect(screen.getByTestId("run-map-progress").textContent).toContain("Đang xử lý dòng 2/3");
 
     fireEvent.click(screen.getByTestId("run-login-resume"));
     await waitFor(() => expect(ipc.deviceJobRetry).toHaveBeenCalledWith("ej_7"));
@@ -237,5 +242,68 @@ describe("a shift watched live (R-16, R-8)", () => {
     expect(card.textContent).toContain("1.204");
     expect(screen.getByTestId("run-result-held")).toBeTruthy();
     expect(screen.queryByTestId("run-result-narrative")).toBeNull();
+  });
+
+  it("shows a long row-by-row run's diff and row summary from the summary (after the chat relay)", async () => {
+    ipc.runSummaryGet.mockResolvedValue({
+      run_id: "run_1", created_at: "x", narrative: null, narrative_status: "none",
+      numbers: { counts: { result_rows: 3 } }, artifacts: [{ artifact_id: 9, name: "ban-sao.xlsx" }],
+      summary: { ok: 2, partial: 0, failed: 1, total: 3 },
+      diff: [{ row_key: "r2", label: "Dòng 2", field: "Lượt thích", old: 10, new: 19, approx: false, note: "✅ Đã cập nhật" },
+        { row_key: "r4", label: "Dòng 4", field: "Lượt thích", old: 5, new: null, approx: false, note: "❌ Trang cần đăng nhập" }],
+    });
+    render(<RunLivePanel runId="run_1" onClose={() => {}} />);
+    await waitFor(() => expect(ipc.runsSubscribe).toHaveBeenCalled());
+    push("run_s1", envelope(9, "run_result", { run_id: "run_1", narrative_status: "none" }));
+    await screen.findByTestId("card-run_result");
+    expect(screen.getByTestId("run-result-summary").textContent).toBe(
+      "2/3 dòng đã cập nhật · 1 dòng không đọc được (xem lý do bên dưới)");
+    const diff = screen.getByTestId("run-result-diff");
+    expect(diff.querySelector('[data-row-key="r2"]')?.textContent).toContain("10 → 19");
+    expect(diff.querySelector('[data-row-key="r4"]')?.textContent).toContain("(giữ nguyên)");
+  });
+
+  const PARTIAL = {
+    run_id: "run_1", created_at: "x", narrative: null, narrative_status: "none",
+    numbers: { counts: { result_rows: 3 } }, artifacts: [{ artifact_id: 9, name: "ban-sao.xlsx" }],
+    summary: { ok: 2, partial: 0, failed: 1, total: 3 },
+  };
+  const RECOVERY = {
+    card: "error_recovery", run_id: "run_1", title: "Một số dòng chưa đọc được",
+    reason_text: "1/3 dòng chưa có số mới.", failed_rows: 1,
+    actions: [{ id: "sheet_read:retry:run_1", label: "Thử lại các dòng lỗi", kind: "retry_failed" },
+      { id: "dismiss", label: "Để sau", kind: "dismiss" }],
+  };
+  const fakeChat = (): CoworkChat => ({
+    turns: [], runs: {}, runOrigin: {}, late: {}, settleRun: vi.fn(), busy: false, conversationId: () => "conv_test",
+    ask: vi.fn(), attach: vi.fn(), pickChip: vi.fn(), submitForm: vi.fn(), confirm: vi.fn(),
+    resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
+    activeConversation: "conv_000000000000", hasOlder: false, oldestSeq: null, restore: vi.fn(), prependOlder: vi.fn(),
+  });
+  const endShift = async (summary: unknown, chat: CoworkChat) => {
+    ipc.runSummaryGet.mockResolvedValue(summary);
+    render(<RunLivePanel runId="run_1" onClose={() => {}} chat={chat} />);
+    await waitFor(() => expect(ipc.runsSubscribe).toHaveBeenCalled());
+    push("run_s1", envelope(9, "run_result", { run_id: "run_1", narrative_status: "none" }));
+    await screen.findByTestId("card-run_result");
+  };
+
+  it("offers 'Thử lại các dòng lỗi' from the summary of a long run, through the chat chip (R-9)", async () => {
+    const chat = fakeChat();
+    await endShift({ ...PARTIAL, recovery: RECOVERY }, chat);
+    const card = screen.getByTestId("card-error_recovery");
+    expect(card.textContent).toContain("Một số dòng chưa đọc được");
+    fireEvent.click(screen.getByTestId("recovery-retry_failed"));
+    expect(chat.pickChip).toHaveBeenCalledWith("sheet_read:retry:run_1", "Thử lại các dòng lỗi");
+  });
+
+  it("draws no recovery card when the summary has none", async () => {
+    await endShift(PARTIAL, fakeChat());
+    expect(screen.queryByTestId("card-error_recovery")).toBeNull();
+  });
+
+  it("draws no recovery card the contract does not admit", async () => {
+    await endShift({ ...PARTIAL, recovery: { ...RECOVERY, actions: [] } }, fakeChat());
+    expect(screen.queryByTestId("card-error_recovery")).toBeNull();
   });
 });

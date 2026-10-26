@@ -44,7 +44,9 @@ def _worker(version: str = "1.0.0") -> dict:
             "inputs": {"rows": [{"pl": "${pl}"}], "reference": f"${{table.{_TABLE}}}"},
             "params": {"left_on": ["pl"], "right_on": ["pl"]}}
     wf = {k: v for k, v in w3["workflows"][1].items() if k not in ("golden", "source_ref")}
+    # status pinned: the W3 workflows declare 'published' since S4; this fixture is 'tested'
     wf.update(id="wf_s1e_tables", name="S1e tra bảng", version=version, triggers=[{"kind": "chat"}],
+              status="tested",
               definition={
         "workflow_id": "wf_s1e_tables", "name": "S1e tra bảng", "domain": "ams",
         "steps": [step], "inputs": [{"name": "pl", "type": "string", "label": "PL",

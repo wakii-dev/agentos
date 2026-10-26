@@ -124,6 +124,9 @@ class McpToolPolicy:
     #: Which gateway reaches the server (``mcp_servers.zone``, spec mcp-external-gateway
     #: R-8): ``external`` = vendor SaaS through ``agentos-mcp-external-gateway``.
     zone: str = "internal"
+    #: Per-server wire path (``mcp_servers.transport``): ``None`` = the global
+    #: ``AGENTOS_MCP_TRANSPORT``; ``'aegis'`` = ``tools/call`` at ``base_url``.
+    transport: str | None = None
 
     @property
     def needs_approval(self) -> bool:
@@ -144,7 +147,7 @@ def _fetch_rows(conn, tenant_id: str, server_key: str, tool_name: str) -> tuple[
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT server_key, base_url, token_strategy, timeout_s, allow_tools, "
-            f"enabled, delegation_level, updated_at, zone FROM {TABLE_SERVERS} "
+            f"enabled, delegation_level, transport, updated_at, zone FROM {TABLE_SERVERS} "
             "WHERE tenant_id = %(tenant)s AND server_key = %(server)s",
             {"tenant": tenant_id, "server": server_key},
         )
@@ -222,6 +225,7 @@ def _resolve(conn, tenant_id: str, server_key: str, tool_name: str) -> McpToolPo
         idempotency=str(tool["idempotency"]),
         policy_revision=max(_as_iso(server["updated_at"]), _as_iso(tool["updated_at"])),
         zone=str(server.get("zone") or "internal"),
+        transport=server["transport"],
     )
 
 

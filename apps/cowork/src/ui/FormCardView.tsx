@@ -5,6 +5,7 @@ import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 
 import type { FormCard } from "../cards";
 import { type FormField, type FormValues, allFields, validateValues } from "../form";
+import { runPickUpload } from "../ipc";
 
 const CONTROL =
   "w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
@@ -17,12 +18,82 @@ function initial(fields: readonly FormField[]): FormValues {
   return values;
 }
 
+/** The uploaded file's display name, from its object key (the last path segment). */
+function fileNameOf(key: string): string {
+  const trimmed = key.replace(/[\\/]+$/, "");
+  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  return cut >= 0 ? trimmed.slice(cut + 1) : trimmed;
+}
+
+/**
+ * A run-form upload field (spec cowork-run-form-file-upload). The host opens the
+ * picker and uploads the file; we store the returned object key as the field
+ * value and show the file name as a chip. The webview never sees a path.
+ */
+function FileControl({ field, value, onChange }: {
+  field: FormField;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState<string>(value ? fileNameOf(value) : "");
+
+  async function pick() {
+    setBusy(true);
+    setError(null);
+    try {
+      const upload = await runPickUpload();
+      setName(upload.filename);
+      onChange(upload.key);
+    } catch (err) {
+      const code = String((err as { message?: unknown })?.message ?? err ?? "");
+      if (code.includes("cancel")) {
+        // The person closed the picker — not an error, say nothing.
+      } else if (code.includes("too_large")) {
+        setError("Tệp quá lớn. Anh chị chọn tệp nhỏ hơn giúp em.");
+      } else if (code.includes("not_durable") || code.includes("OBJECT_STORE")) {
+        setError("Kho lưu trữ chưa sẵn sàng nên chưa tải được tệp. Anh chị thử lại sau giúp em.");
+      } else {
+        setError("Chưa tải được tệp. Anh chị thử chọn lại giúp em.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <input type="hidden" name={field.name} value={value} data-testid={`field-${field.name}`} />
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => void pick()}
+        disabled={busy}
+        aria-label={`Chọn tệp cho ${field.label}`}
+        data-testid={`field-${field.name}-pick`}
+      >
+        {busy ? "Đang tải lên…" : name ? "Chọn tệp khác" : "Chọn tệp"}
+      </Button>
+      {name && (
+        <span className="text-xs text-muted" data-testid={`field-${field.name}-name`}>
+          Đã chọn: {name}
+        </span>
+      )}
+      {error && <ErrorNote message={error} />}
+    </div>
+  );
+}
+
 function Control({ field, value, onChange }: {
   field: FormField;
   value: string;
   onChange: (value: string) => void;
 }) {
   const common = { id: `field-${field.name}`, name: field.name, "data-testid": `field-${field.name}`, required: field.required };
+  if (field.type === "file") {
+    return <FileControl field={field} value={value} onChange={onChange} />;
+  }
   if (field.type === "enum") {
     return (
       <select {...common} className={CONTROL} value={value} onChange={(e) => onChange(e.target.value)}>

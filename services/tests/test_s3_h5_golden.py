@@ -6,12 +6,8 @@ long-chill), the real ``template_columns_select`` transform, the real ``for_each
 expansion, the real guard evaluator and terminal status. No LLM is involved (WF-HR-07 has
 no model step). The real run on kind is the stage gate, not this file.
 
-ENGINE PARITY SHIM (integration request to the fake-engine owner): both real engines
-dispatch a ``for_each`` step BEFORE its guard — the guard is evaluated per item, with the
-item bound (``workflow.RunWorkflow._execute_step`` → ``step_for_each.run_on_temporal``;
-``Executor._run_step`` → ``run_in_process``). The fake engine evaluates the guard once at
-step level first, where the item is unbound, and would skip the whole step. ``_ItemGuard``
-moves a ``for_each`` step's guard to the per-item check only — the real engines' order.
+ENGINE PARITY: the shared fake engine evaluates a ``for_each`` step's guard per item, as
+both real engines do (S3i-gen closed H5 IR-2; the local shim is gone).
 """
 from __future__ import annotations
 
@@ -22,7 +18,6 @@ from pathlib import Path
 import pytest
 
 from services.runtime.ai.eval.workflow_golden_data import PII_PATTERNS, load_golden
-from services.tests import _golden_fake_engine as fake
 from services.tests._golden_fake_engine import PACKS, compile_workflows, realm_roles, run_golden
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
@@ -33,28 +28,6 @@ WORKFLOW = "wf_hr_07"
 L3_WRITES = {"s04_create_contract": "s03_approval",
              "s06_submit_contract_signing": "s05_approval",
              "s11b_attach_contract": "s10_approval"}
-
-
-class _ItemGuard(fake.GoldenEngine):
-    """Module doc: a ``for_each`` step's guard runs per item only (real-engine order)."""
-
-    def __init__(self, workflows, *args, **kwargs):
-        workflows = copy.deepcopy(workflows)
-        for compiled in workflows.values():
-            for step in compiled.definition["steps"]:
-                if step.get("for_each") and step.get("guard"):
-                    step["_item_guard"] = step.pop("guard")
-        super().__init__(workflows, *args, **kwargs)
-
-    def _for_each(self, run, state, step):
-        if "_item_guard" in step:
-            step = {**step, "guard": step["_item_guard"]}
-        return super()._for_each(run, state, step)
-
-
-@pytest.fixture(autouse=True)
-def _real_engine_order(monkeypatch):
-    monkeypatch.setattr(fake, "GoldenEngine", _ItemGuard)
 
 
 def _pack() -> dict:

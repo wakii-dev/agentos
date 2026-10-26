@@ -236,6 +236,11 @@ _DEFINITIONS = (
     ErrorDefinition("CHAT_PLAN_HASH_MISMATCH", "chat-plan-hash-mismatch",
                     ErrorCategory.CONFLICT, 409, False,
                     "Nội dung việc đã thay đổi", "The plan changed since the preview"),
+    # Chat attachment (spec cowork-sheet-row-enrich H8): unknown id, another owner and
+    # another conversation are ONE answer, so the code never confirms a file exists.
+    ErrorDefinition("ATTACHMENT_NOT_FOUND", "attachment-not-found",
+                    ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy tệp đính kèm", "Attachment not found"),
     # Separation of duties (TD-0465): whoever started a run may not decide its own
     # approval barrier — not even platform.admin, which holds both permissions.
     ErrorDefinition("APPROVAL_SELF_DECISION", "approval-self-decision",

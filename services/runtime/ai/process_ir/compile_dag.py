@@ -30,7 +30,7 @@ from typing import Any, Mapping
 
 from ...operations._report_projection import apply_column_map
 from .._analysis_grounding import emails_in
-from .._device_map import build_map_group, iterate_of, param_proposals, param_set_proposal
+from .._device_map import iterate_of, param_proposals
 from .._intake_build_parts import build_report_skill_for
 from .._mcp_compose import compose_tail
 from .._op_columns import RECONCILE_STATUS_COLUMN
@@ -39,6 +39,7 @@ from ...tools.mcp_policy import ACTION_FLOOR_LEVEL, assert_approval_ancestor
 from .._source_adapter import build_source_skill, source_descriptor
 from . import metrics as ir_metrics
 from .explain_copy import OUTCOME_WORDS
+from .compile_input import compile_map_source, output_template, stamp_page_reader
 from .compile_rules import Schema, schema_from_sample
 from .compile_steps import Pending as _Pending, Stream as _Stream, step_ops
 from .enums import PENDING, IrElement, PendingReason
@@ -271,31 +272,11 @@ class _Compiler:
                              "values": [str(v) for v in mapping.get("values") or []]}
         descriptor = source_descriptor(ds)
         iterate = iterate_of(ds)
-        if iterate is not None:
-            group = build_map_group(index, descriptor, iterate)
-            parts = mapping.get("expected_parts") or len(iterate["rows"]) or None
-            if parts:
-                group.specs[1]["operations"][0]["params"]["expected_parts"] = int(parts)
-            self.out.skill_specs.extend(group.specs)
-            self.out.nodes.extend(self._tag(n, sid) for n in group.nodes)
-            fan_in = next(n for n in group.nodes if n["id"] == group.output_node)
-            fan_in["data"][MAP_FAN_IN] = True  # a server data node: dry-run on the sample
-            self.map_sources.add(sid)
-            for e in group.edges:
-                self._edge(e["source"], e["target"])
-            self.out.card_extra[group.body_id] = {
-                "map_step_id": group.map_id,
-                "param_set_proposal": param_set_proposal(group.map_id, iterate),
-                "param_proposals": self._proposals(ds, iterate)}
-            if not iterate["rows"]:
-                self.out.rule_questions.append({
-                    "op_index": None, "kind": "map_items", "reason": "items_missing",
-                    "rule": _label(src)[:300], "map_step_id": group.map_id, "element_id": sid,
-                    "question": (f"'{_label(src)}' cần chạy cho những {iterate['label']} nào? "
-                                 "Anh/chị nhập danh sách (mỗi dòng một mục).")[:300]})
-            self.streams[sid] = _Stream(group.output_ref, group.output_node, schema)
+        if iterate is not None:  # repeated per item: the map group (rows: list or run file)
+            compile_map_source(self, index, src, ds, descriptor, iterate, schema)
             return
         spec, node = build_source_skill(index, descriptor)
+        stamp_page_reader(spec, src)
         self.out.skill_specs.append(spec)
         self.out.nodes.append(self._tag(node, sid))
         if acquire == "device_recording":
@@ -372,6 +353,10 @@ class _Compiler:
         report_nodes: list[str] = []
         for i, out in enumerate(outs):
             stream = self.streams.get(str(out.get("input")))
+            try:  # the workbook a template output writes into (an earlier upload, H7)
+                template = output_template(out, self.streams, self.out.skill_specs)
+            except ValueError:
+                stream = None
             if stream is None or self._asked_reason(str(out["id"])) is not None:
                 reason = self._asked_reason(str(out["id"])) or PendingReason.SCHEMA_INVALID
                 report_nodes.append(self._pending(
@@ -386,6 +371,8 @@ class _Compiler:
                 {"name": _label(out), "format": out.get("format"),
                  **({"columns": columns} if columns else {})},
                 stream.ref, index=None if len(outs) == 1 else i, input_type=stream.out_type)
+            if template:
+                spec["operations"][0]["params"]["deliverables"][0]["template"] = template
             self.out.skill_specs.append(spec)
             self.out.nodes.append(self._tag(node, str(out["id"])))
             self._edge(stream.node, node["id"])

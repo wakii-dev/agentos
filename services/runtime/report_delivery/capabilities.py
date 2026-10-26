@@ -26,8 +26,10 @@ class DeliveryRequest:
     format: str
     filename: str | None = None
     #: xlsx download written INTO a sheet of an input workbook copy (spec
-    #: excel-multi-sheet-selection R-9): ``{input, sheet, sheet_pattern?}``.
-    template: dict[str, str] | None = None
+    #: excel-multi-sheet-selection R-9): ``{input, sheet, sheet_pattern?}``. With
+    #: ``mode = "update_by_key"`` (spec cowork-sheet-row-enrich H7) it also carries
+    #: ``key, set, stamp?, note?`` and ``sheet`` may be omitted (first visible sheet).
+    template: dict[str, Any] | None = None
 
 
 _CAPABILITIES: tuple[Capability, ...] = (
@@ -176,20 +178,54 @@ def _safe_filename(value: Any, capability: Capability) -> str:
     return f"{stem}{extension}"
 
 
-def _template(item: dict[str, Any], fmt: str, channel: str) -> dict[str, str] | None:
+#: Template write modes: ``fill`` replaces the sheet's data block (R-9, the default);
+#: ``update_by_key`` updates cells of the existing rows (cowork-sheet-row-enrich H7).
+TEMPLATE_MODES = ("fill", "update_by_key")
+
+
+def _template(item: dict[str, Any], fmt: str, channel: str) -> dict[str, Any] | None:
     raw = item.get("template")
     if raw is None:
         return None
     if fmt != "xlsx" or channel != "download":
         raise ValueError("report template requires an xlsx download deliverable")
-    if not isinstance(raw, dict) or not all(
-        isinstance(raw.get(key), str) and raw[key].strip() for key in ("input", "sheet")
-    ):
+    if not isinstance(raw, dict):
         raise ValueError("report template requires non-empty 'input' and 'sheet'")
-    return {
+    mode = raw.get("mode", "fill")
+    if mode not in TEMPLATE_MODES:
+        raise ValueError(f"report template mode must be one of {', '.join(TEMPLATE_MODES)}")
+    required = ("input", "sheet") if mode == "fill" else ("input",)
+    if not all(isinstance(raw.get(key), str) and raw[key].strip() for key in required):
+        raise ValueError(f"report template requires non-empty {' and '.join(map(repr, required))}")
+    # ``fill`` stays byte-identical to the historic shape (no ``mode`` key added).
+    out: dict[str, Any] = {
         key: raw[key].strip() for key in ("input", "sheet", "sheet_pattern")
         if isinstance(raw.get(key), str) and raw[key].strip()
     }
+    if mode == "update_by_key":
+        out.update(_update_by_key_members(raw))
+    return out
+
+
+def _update_by_key_members(raw: dict[str, Any]) -> dict[str, Any]:
+    """Shape check of the H7 members; the writer re-checks them against the workbook."""
+    key, sets = raw.get("key"), raw.get("set")
+    if not isinstance(key, dict) or key.get("kind") != "sheet_row" or not key.get("from"):
+        raise ValueError("update_by_key template requires key {from, kind: 'sheet_row'}")
+    if not isinstance(sets, list) or not sets or not all(
+        isinstance(entry, dict) and entry.get("header") and entry.get("from") for entry in sets
+    ):
+        raise ValueError("update_by_key template requires a non-empty 'set' of {header, from}")
+    out: dict[str, Any] = {"mode": "update_by_key", "key": dict(key),
+                           "set": [dict(entry) for entry in sets]}
+    for name in ("stamp", "note"):
+        value = raw.get(name)
+        if value is None:
+            continue
+        if not isinstance(value, dict) or not value.get("header"):
+            raise ValueError(f"update_by_key template '{name}' requires a 'header'")
+        out[name] = dict(value)
+    return out
 
 
 def normalize_output_filename(fmt: str, value: Any) -> str:

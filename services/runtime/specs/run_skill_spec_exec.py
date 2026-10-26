@@ -273,7 +273,7 @@ async def execute_skill_spec_step_detailed(
     # (personal data ⇒ self-hosted tier only, ``ai.llm_data_class_guard``).
     from ..ai.llm_data_class_guard import run_scope
     try:
-        with run_scope(store if persist else None, run_id, tenant_id):
+        with run_scope(store, run_id, tenant_id):  # also a correction re-run (persist=False)
             result = await Interpreter().run_skill_spec(
                 skill_spec, inputs, workspace=ws, extra=extra,
             )

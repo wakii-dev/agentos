@@ -2,7 +2,7 @@
   "_comment": [
     "H1 'Dữ liệu tuyển dụng (TA)' — FINISHED pack = drafts/hr-h1-recruitment-data.json + authoring/hr-h1-recruitment-data.json, merged by scripts/pack_from_template.py --finish (never hand-edited). HR is an HO shared service ⇒ fptshop + long_chau.",
     "HELD (Stage 3): WF-HR-01 and WF-HR-03 are deploy:false — (1) HR has not decided the candidate pool ('nơi lưu trữ chung — HR/IT chọn') nor the blacklist's source, criteria and legal basis (template 'Nên họp để làm rõ', risk #23), so the dataset_store / dataset_read config (dataset id, natural key, business date) and the blacklist reference would have to be invented; Iviec has no MCP tool; (2) WF-HR-01's structure has no reader between the SharePoint/Bapp row refs and the table steps, no union of the two sources and no text extraction before the CV OCR (generator materialise gap); (3) no DPIA covers candidate CV/contact data yet. See docs/_handoff/digital-worker-factory-stage-3-h1.md.",
-    "WF-HR-15 is deployed but requested `tested`, NOT published: the generator emitted only the SSC/Inside READS of rows TT2 (classify replacement/new + duplicate warning), TT3 (SLA) and TT4 (headcount report) — no classification, SLA check, report or TA confirmation step exists, and the SLA is undefined in the template. It gathers the data read-only; publishing waits for the generator rule + HR's SLA definition.",
+    "WF-HR-15 is deployed but requested `tested`, NOT published (S3i-gen): the generator now keeps each logic row's read AND its logic part — TT2 classification (thay thế/tuyển mới) has no library definition, so it is a TA PERSON step carrying that reason; TT3 SLA is a rule check that can only flag open tickets and missing SLA (the SLA itself is a data gap — 'SLA chưa định nghĩa – HR điền'); TT4 headcount is a report file of Inside's per-position counts (already aggregate); the HITL point 'TA xác nhận ticket bị đánh dấu trùng/quá SLA' is a generated approval at the end. Publishing waits for HR's SLA definition and a classification definition.",
     "Minimal fields (DPIA OQ-7, Nghị định 13/2023): SSC ticket metadata (id, category, status, created_at, sla_due, employee_id) and aggregate headcount only — no CV, no candidate contact data is read by the deployed workflow. Tenant scope: search_tickets company_code = ${tenant.ssc_company} (synthetic stand-ins FPTSHOP / LONGCHAU as H6, OQ-H6-2)."
   ],
   "built_by": "scripts/pack_from_template.py",
@@ -123,7 +123,7 @@
               "max_items": 50,
               "over": "${s01_search_tickets.tickets}"
             },
-            "id": "s02_get_ticket",
+            "id": "s02a_get_ticket",
             "params": {
               "ticket_id": "${ticket.id}"
             },
@@ -131,15 +131,33 @@
               "skill_id": "mcp_ssc_get_ticket",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#2",
-            "title": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#2.1",
+            "title": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng (2.1)",
             "type": "ai_generated"
           },
           {
+            "approver_role": "hr.approver",
+            "degrade_when_skipped": {
+              "reason": "Bước 'Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng' chưa có năng lực hệ thống (cần skill mới (detect:phân loại ticket tuyển) — người thực hiện tới khi thư viện có định nghĩa) và người thực hiện chưa xác nhận nên em dừng ở đây."
+            },
             "depends_on": [
-              "s02_get_ticket"
+              "s02a_get_ticket"
             ],
-            "id": "s03_search_tickets",
+            "guard": "True",
+            "id": "s02b_human_task",
+            "payload": {
+              "approver_hint": "Người thực hiện thay cho bước hệ thống chưa có năng lực",
+              "summary": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng — cần skill mới (detect:phân loại ticket tuyển) — người thực hiện tới khi thư viện có định nghĩa"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#2.2",
+            "title": "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng (2.2)",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02b_human_task"
+            ],
+            "id": "s03a_search_tickets",
             "params": {
               "category": "recruitment",
               "company_code": "${tenant.ssc_company}",
@@ -149,15 +167,64 @@
               "skill_id": "mcp_ssc_search_tickets",
               "version": "1.1.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#3",
-            "title": "Theo dõi SLA ticket tuyển dụng",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#3.1",
+            "title": "Theo dõi SLA ticket tuyển dụng (3.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03_search_tickets"
+              "s03a_search_tickets"
             ],
-            "id": "s04_get_headcount",
+            "id": "s03b_sentinel",
+            "inputs": {
+              "rows": "${s03a_search_tickets.tickets}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "status",
+                      "op": "==",
+                      "value": "open"
+                    },
+                    {
+                      "column": "sla_due",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "sla_missing",
+                  "reason": "Ticket tuyển dụng đang mở chưa có hạn SLA — HR chưa định nghĩa SLA tuyển dụng (template: 'SLA chưa định nghĩa – HR điền')",
+                  "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "status",
+                      "op": "==",
+                      "value": "open"
+                    }
+                  ],
+                  "id": "open_recruitment",
+                  "reason": "Ticket tuyển dụng đang mở — TA đối chiếu hạn SLA (quy tắc quá hạn chờ HR định nghĩa SLA)",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.1.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#3.2",
+            "title": "Theo dõi SLA ticket tuyển dụng (3.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_sentinel"
+            ],
+            "id": "s04a_get_headcount",
             "params": {
               "as_of": "${as_of}",
               "org_unit": "${org_unit}"
@@ -166,9 +233,43 @@
               "skill_id": "mcp_inside_get_headcount",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#4",
-            "title": "Báo cáo headcount",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#4.1",
+            "title": "Báo cáo headcount (4.1)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_get_headcount"
+            ],
+            "id": "s04b_report",
+            "inputs": {
+              "rows": "${s04a_get_headcount.by_position}"
+            },
+            "params": {
+              "filename": "headcount-report.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#4.2",
+            "title": "Báo cáo headcount (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "hr.approver",
+            "depends_on": [
+              "s04b_report"
+            ],
+            "guard": "True",
+            "id": "s05_approval",
+            "payload": {
+              "approver_hint": "Điểm người xác nhận (HITL) của use case",
+              "summary": "Đề xuất TA xác nhận ticket bị đánh dấu trùng/quá SLA"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-15#HITL",
+            "title": "Đề xuất TA xác nhận ticket bị đánh dấu trùng/quá SLA",
+            "type": "approval"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -204,7 +305,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ]
 }

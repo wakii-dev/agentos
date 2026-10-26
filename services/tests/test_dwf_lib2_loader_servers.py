@@ -159,6 +159,21 @@ def test_v2_server_without_any_contract_fails_loud(store):
         seed_worker_pack(store, pack)
 
 
+def test_a_person_only_server_is_never_installed_even_with_an_approval(store):
+    """Senior review 2026-10-25 (R-11): only the lint knew person-only servers, by a phrase
+    of the catalog text — a pack seeded without lint installed tool-87333's L4 writes.
+    The contract's structured ``human_only`` flag now refuses it at the loader."""
+    from services.runtime.workforce_seed.pack_tools import human_only_servers
+
+    assert "tool-87333" in human_only_servers()
+    pack = v2_pack()
+    pack["mcp_servers"].append({"server_key": "tool-87333", "display_name": "CSKH",
+                                "allow_tools": ["cancel_family_account"]})
+    with pytest.raises(PackValidationError, match="done by a person"):
+        seed_worker_pack(store, pack)
+    assert _server(store, "tool-87333") is None
+
+
 def test_v2_inline_tool_declarations_are_refused(store):
     pack = v2_pack()
     pack["mcp_servers"][0]["tools"] = v1_pack()["mcp_servers"][0]["tools"]
@@ -176,6 +191,33 @@ def test_v2_keeps_the_tenant_catalog_row_including_an_admin_disable(store):
     seed_worker_pack(store, v2_pack())
     row = _tool(store, "inside", "manager_of")
     assert (row["enabled"], row["description"]) == (False, "admin")
+
+
+def test_v1_reseed_keeps_an_admin_disable_of_a_tool_and_of_a_server(store):
+    """Senior review 2026-10-25: the v1 tool upsert and every server upsert set
+    ``enabled = TRUE`` on conflict, so each api boot (demo packs) undid an admin's
+    kill switch."""
+    seed_worker_pack(store, v1_pack())
+    with store._conn() as conn:
+        conn.execute("UPDATE mcp_server_tools SET enabled = FALSE WHERE tenant_id = %s "
+                     "AND server_key = 'inside' AND tool_name = 'manager_of'", (TENANT,))
+        conn.execute("UPDATE mcp_servers SET enabled = FALSE WHERE tenant_id = %s "
+                     "AND server_key = 'ssc'", (TENANT,))
+        conn.commit()
+    seed_worker_pack(store, v1_pack())
+    assert _tool(store, "inside", "manager_of")["enabled"] is False
+    rows = fetch(store, "SELECT enabled FROM mcp_servers WHERE tenant_id = %s "
+                        "AND server_key = 'ssc'", (TENANT,))
+    assert rows[0]["enabled"] is False
+
+
+def test_a_v1_tool_without_effects_is_stored_as_the_write_the_gate_proved(store):
+    pack = v1_pack()
+    tool = next(t for s in pack["mcp_servers"] for t in s["tools"]
+                if t["name"] == "ticket_create")
+    tool.pop("effects", None)
+    seed_worker_pack(store, pack)
+    assert _tool(store, "ssc", "ticket_create")["effects"] == "write"
 
 
 def test_a_second_pack_never_revokes_a_tool_the_first_pack_uses(store):

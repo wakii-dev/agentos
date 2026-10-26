@@ -115,7 +115,9 @@ def test_a_write_recording_stops_before_its_submit_point(client, pg_store):
     payload = _job(pg_store, body["test_replay_id"])["payload"]
     assert payload["stop_before_seq"] == 3  # the `submits` click — never run
     assert "result_fields" not in payload
-    assert "effect" not in payload and "confirm" not in payload  # stops, never asks
+    # the class rides on the job (H9: the host reads it for read-only origins); a test
+    # replay still stops before the commit point and never asks
+    assert payload["effect"] == "write" and "confirm" not in payload
 
 
 def test_an_unclassified_recording_is_a_write_and_stops_at_its_commit_point(client, pg_store):
@@ -130,7 +132,7 @@ def test_an_unclassified_recording_is_a_write_and_stops_at_its_commit_point(clie
 
     payload = _job(pg_store, body["test_replay_id"])["payload"]
     assert payload["stop_before_seq"] == 4  # the "Tải về" click — the earliest write
-    assert "effect" not in payload and "confirm" not in payload
+    assert payload["effect"] == "write" and "confirm" not in payload  # unclassified ⇒ write
 
 
 def test_someone_elses_session_is_404_and_someone_elses_machine_is_409(ready, pg_store):

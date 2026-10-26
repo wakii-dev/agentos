@@ -194,32 +194,26 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "TODO_AUTHOR",
+            "degrade_when_skipped": {
+              "reason": "Bước 'Thu kết quả survey' chưa có năng lực hệ thống (chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1)) và người thực hiện chưa xác nhận nên em dừng ở đây."
+            },
             "depends_on": [
               "s07_send_mail"
             ],
-            "id": "s08_fetch",
-            "params": {
-              "TODO_NEW_SKILL": {
-                "credential": "none",
-                "definition_keys": [
-                  "fetch:thu kết quả survey"
-                ],
-                "mcp": {},
-                "proposed_skill_id": "sk_fetch_cac847dd",
-                "skill_type": "fetch"
-              }
-            },
-            "skill_ref": {
-              "skill_id": "todo_new_skill",
-              "version": "0.0.0"
+            "guard": "TODO_AUTHOR",
+            "id": "s08_human_task",
+            "payload": {
+              "approver_hint": "Người thực hiện thay cho bước hệ thống chưa có năng lực",
+              "summary": "Thu kết quả survey — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1)"
             },
             "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-06#8",
             "title": "Thu kết quả survey",
-            "type": "ai_generated"
+            "type": "approval"
           },
           {
             "depends_on": [
-              "s08_fetch"
+              "s08_human_task"
             ],
             "id": "s09_transform",
             "params": {
@@ -423,7 +417,7 @@
             "depends_on": [
               "s07b_send_employee_message"
             ],
-            "id": "s08_list_signing_status",
+            "id": "s08a_list_signing_status",
             "params": {
               "period": "TODO_AUTHOR"
             },
@@ -431,15 +425,31 @@
               "skill_id": "mcp_econtract_list_signing_status",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#8",
-            "title": "Theo dõi trạng thái kí + nhắc lại",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#8.1",
+            "title": "Theo dõi trạng thái kí + nhắc lại (8.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s08_list_signing_status"
+              "s08a_list_signing_status"
             ],
-            "id": "s09_list_signing_status",
+            "id": "s08b_sentinel",
+            "params": {
+              "checks": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.1.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#8.2",
+            "title": "Theo dõi trạng thái kí + nhắc lại (8.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08b_sentinel"
+            ],
+            "id": "s09a_list_signing_status",
             "params": {
               "period": "TODO_AUTHOR"
             },
@@ -447,14 +457,30 @@
               "skill_id": "mcp_econtract_list_signing_status",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#9",
-            "title": "Báo cáo kết quả kí",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#9.1",
+            "title": "Báo cáo kết quả kí (9.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s09a_list_signing_status"
+            ],
+            "id": "s09b_report",
+            "params": {
+              "filename": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-07#9.2",
+            "title": "Báo cáo kết quả kí (9.2)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s09_list_signing_status"
+              "s09b_report"
             ],
             "guard": "True",
             "id": "s10_approval",

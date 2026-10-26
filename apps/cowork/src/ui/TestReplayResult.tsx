@@ -31,7 +31,7 @@ export function TestReplayResult({ replay }: { replay: TestReplay }) {
         </ul>
       )}
       {preview && preview.columns.length > 0 && (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="min-w-full text-xs" data-testid="test-replay-preview">
             <caption className="sr-only">Xem trước dữ liệu tải về</caption>
             <thead>

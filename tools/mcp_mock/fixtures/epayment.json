@@ -9,7 +9,12 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
-      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -63,6 +68,11 @@
           "department": "Phòng Kế toán Mẫu",
           "manager_username": "ql.ketoan01",
           "department_manager": "tp.ketoan01"
+        },
+        "__no_manager__": {
+          "department": "Phòng Kế toán Mẫu",
+          "manager_username": "",
+          "department_manager": "tp.ketoan01"
         }
       },
       "fixture_by_argument": null,
@@ -74,7 +84,12 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
-      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "input_schema": {
         "type": "object",
         "required": [

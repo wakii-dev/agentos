@@ -516,6 +516,130 @@ k6 run --out experimental-prometheus-rw \
 
 ---
 
+## 12. AgentOS v3 xưởng — số đo 2026-10-25 + sizing 25.000 người
+
+> Nguồn: E2E-4b trên kind `kind-agentos` (1 node 15 vCPU / 24 GiB), nhánh `feat/digital-worker-factory-lib` @ `f1507907` + bản vá E2E-4b, mock MCP thật qua gateway nội bộ, LLM thật trên H100 công ty (vLLM: 2 engine `gemma-4-26B-A4B-it` mỗi engine 0,5 GPU + 2 engine `gemma-4-E4B-it` mỗi engine 0,25 GPU). Chi tiết bảng + bằng chứng: `docs/_handoff/digital-worker-factory-e2e-4b.md`. Mục §1–§11 ở trên là baseline AgentOps v2 (2026-05) — **không** dùng cho v3 xưởng.
+
+### 12.1 Cách đo
+
+- Lượt chạy thật qua ingress → BFF (Bearer) → api → Temporal → worker → gateway MCP → mock, lấy đầu vào + kịch bản duyệt từ các bộ golden (8 workflow: đọc, ghi có duyệt, LLM trích xuất, OCR + nạp tệp HR, tải tệp HR, duyệt HR, hand-off, nạp tệp hệ thống). Không đặt fixture cho mock (đo tải, không đo đúng/sai).
+- Chat: `POST /bff/api/kb/chat` (SSE) với 522 câu khác nhau của bộ intent golden/factory, 5 người dùng.
+- Mẫu mỗi 30 s: CPU/RAM container (`crictl stats` trên node), VmRSS PID 1 của worker, kết nối + số dòng/bytes PG; histogram Prometheus của BFF/gateway/worker trước–sau mỗi bước; độ trễ lịch→bắt đầu (schedule-to-start) đọc từ lịch sử Temporal của 20 lượt/bước; token từ bảng `ai_invocations`; `/metrics` của vLLM (không xác thực) trước–sau bước.
+- Giới hạn kind lúc đo: api 1 core / 3 GiB, worker 1 core / 2 GiB, 4 slot activity (`AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES=4`), pool PG 10/tiến trình, `GRANIAN_WORKERS=1`.
+
+### 12.2 Bộ nhớ worker (soak)
+
+| Chỉ số | Kết quả |
+|---|---|
+| Lượt chạy | soak 440 lượt (10 phút, đồng thời 4, ticket-poll BẬT) + 1 550 lượt các bước tải ⇒ 2 443 lượt trong DB |
+| VmRSS | 959 MB lúc bắt đầu → 1 078 MB sau soak → 1 316 MB sau toàn phiên; không tăng khi rảnh |
+| Độ dốc sau khởi động | **0,166 MB/lượt** (soak, sau 100 lượt) · **0,129 MB/lượt** (toàn phiên, sau 150 lượt) — ĐẠT ngưỡng < 0,5 |
+| So với trước bản vá AD-S5-5 | ≈ 6 MB/lượt (S5-oom biến thể A) ⇒ giảm ~40 lần |
+| Còn lại | vẫn tăng tuyến tính chậm: với limit 2 GiB còn ~700 MB ≈ 4 000–5 000 lượt/pod; với 3 GiB ≈ 10 000 lượt/pod. Chưa tách được phần do lượt chạy và phần do poll start |
+
+### 12.3 Tải theo bậc (4 phút/bậc, chat = C/2 luồng)
+
+| Bậc | Lượt/phút | Worker cores (TB / đỉnh) | api cores | PG cores | Kết nối PG đỉnh | Activity schedule-to-start p95 | `POST /runs` p95 (qua BFF) | Chat ttff p50/p95 | Ghi chú |
+|---|---|---|---|---|---|---|---|---|---|
+| C=1 | 10,7 | 0,08 / 0,10 | 0,10 | 0,04 | 37 | 0,003 s | 0,063 s | 0,30 / 0,42 s | |
+| C=5 | 52,8 | 0,29 / 0,38 | 0,19 | 0,12 | 41 | 0,027 s | 0,115 s | 0,27 / 0,48 s | |
+| C=10 | 102,4 | 0,58 / 0,73 | 0,39 | 0,25 | 43 | 0,069 s | 0,149 s | 0,32 / 0,68 s | 83/488 lượt chat bị 429 (hạn mức theo người) |
+| C=20, pool 10 | 77,8 | 0,54 / 0,97 | — (pod bị giết) | 0,21 | 43 | — | 10,5 s | 502 cả 10 lượt | **api chết**: pool cạn → `/health` > 5 s → liveness kill (exit 137) → BFF 502 `core_unavailable` |
+| Chỉ chat C=10, pool 10 | — | — | — (pod bị giết) | 0,03 | 45 | — | — | 13/25 lượt 502 | tái hiện: bão hoà do chat, không do lượt chạy |
+| Chỉ chat C=10, pool 30 | — | — | 0,53 | 0,08 | 60 | — | — | 1,05 / 2,35 s | 0 lần cạn pool, không restart |
+| C=20, pool 30 | 131,5 | 0,78 / **0,97** | 0,45 | 0,32 | 61 | **0,92 s** (max 2,4 s) | 0,553 s | 0,43 / 1,59 s | worker chạm trần 1 core |
+
+Chi phí đơn vị (ổn định từ C=5 đến C=20):
+
+| Thành phần | Đo được |
+|---|---|
+| Worker | 0,41–0,48 cpu-s/lượt; RSS đỉnh 1,3 GB |
+| api | 0,25 cpu-s/lượt (≈ 5 lời gọi/lượt, phần lớn `GET /runs/{id}`); ~0,3 cpu-s/lượt chat thành công; working set 1,0–1,7 GB |
+| BFF | 0,03 cpu-s/lượt; p50 0,02 s / p95 0,35–0,49 s (gần như toàn bộ là thời gian api: core p95 0,28–0,43 s); RAM ≤ 110 MB |
+| Gateway MCP | ≈ 0,002 cpu-s/lượt; p50 0,003–0,004 s / p95 0,007–0,013 s; RAM 28 MB. Lời gọi MCP đầy đủ từ worker: p50 0,03–0,10 s / p95 0,09–0,25 s |
+| PG | 0,14–0,18 cpu-s/lượt; **≈ 53 KB/lượt**; dòng/lượt: `runs` 1,2 · `run_steps` 8–11 · `audit_events` 28 · `run_stream_events` 24 · `tool_invocations` 2,8 · `approvals` 1,2 · `ai_invocations` 0,4–1,1 |
+| Temporal | history 0,12 cpu-s/lượt; workflow-task schedule-to-start p95 ≤ 0,044 s ở mọi bậc |
+| LLM | `extract_fields` (26B): 1 820 token vào / 370 ra, p50 0,46 s / p95 1,5 s · `guard.input` (E4B): 809/10, p50 0,12 s · `kb_answer` (26B): 2 650–3 100/150–220, p50 0,33–0,56 s. Trung bình lượt chạy ≈ 2 200 token; lượt chat ≈ 1 100 token (định tuyến ý định tầng decision đang TẮT) |
+| H100 | ở C=20: 2 engine 26B nhận ≈ 2 830 token prompt/s + 356 token sinh/s, bận ≈ 35 % thời gian (tổng thời gian suy luận/giây). Năng lực ước lượng ≈ 8 000 token/s ≈ 29 triệu token/giờ cho cặp 26B — **unverified** (chưa đẩy tới bão hoà; GPU dùng chung với CI) |
+
+### 12.4 Thành phần bão hoà (theo thứ tự)
+
+1. **api — pool PG theo tiến trình** (đo được): 10 lượt chat đồng thời trên 1 pod pool 10 ⇒ pool cạn ⇒ `/health` quá hạn ⇒ liveness giết pod ⇒ toàn bộ Portal 502. Pool 30 chịu 10 lượt. Một lượt chat vẫn giữ ≥ 1 kết nối pool trong lúc chạy (dù có "parking connection") — nợ cần sửa ở tầng api (§12.7).
+2. **worker — CPU 1 core + 4 slot** (đo được): ~130 lượt nhẹ/phút/pod; schedule-to-start p95 0,92 s ở C=20.
+3. Chưa bão hoà: BFF (≤ 0,06 core), gateway (≤ 0,006 core), PG (≤ 0,32 core, 61 kết nối), Temporal history (≤ 0,22 core), H100 (≈ 35 % bận).
+
+### 12.5 Mô hình sizing (tham số sửa được)
+
+Giả định (sửa trực tiếp; mọi số ở đây là GIẢ ĐỊNH, không phải số đo):
+
+| Tham số | ci | uat | prod |
+|---|---|---|---|
+| Người dùng | 30 tester | 300 | 25 000 nhân viên |
+| Tỷ lệ hoạt động/ngày | 100 % | 50 % | 10 % (DAU 2 500) |
+| Chat/người/ngày | 40 | 15 | 10 |
+| Lượt chạy do người/người/ngày | 20 | 6 | 3 |
+| Tỷ lệ của giờ cao điểm | 30 % | 20 % | 20 % |
+| Ticket-poll (1 lần/phút mỗi poll) | 4 | 30 | 200 |
+| Lượt chạy do poll sinh/giờ | 4 | 20 | 300 |
+| Lịch chạy/ngày | 20 | 100 | 2 000 |
+| Hệ số phút đỉnh so với TB giờ đỉnh | 5 | 5 | 5 |
+| Thời gian lượt giữ slot (hệ thống thật) | 15 s | 15 s | 15 s (kind/mock: 4 s) |
+| Lượt chat đồng thời an toàn/pod api | 8 | 8 | 8 |
+| Mục tiêu CPU (HPA) | 60 % limit | 60 % | 60 % |
+| Lưu trữ online | 90 ngày | 90 ngày | 90 ngày |
+
+Công thức:
+
+```
+lượt_giờ_đỉnh   = DAU × lượt/người/ngày × tỷ_lệ_giờ_đỉnh + lượt_poll/giờ + lịch/ngày ÷ 24
+poll_start/giờ  = số_poll × 60
+chat_giờ_đỉnh   = DAU × chat/người/ngày × tỷ_lệ_giờ_đỉnh
+lượt_đồng_thời  = lượt_giờ_đỉnh ÷ 3600 × giây_giữ_slot × hệ_số_phút_đỉnh
+chat_đồng_thời  = chat_giờ_đỉnh ÷ 3600 × 3 s × hệ_số_phút_đỉnh
+pod_worker      = max(2, ⌈cores_worker × hệ_số ÷ (limit × 0,6)⌉, ⌈lượt_đồng_thời ÷ slot⌉)
+pod_api         = max(2, ⌈cores_api × hệ_số ÷ (limit × 0,6)⌉, ⌈chat_đồng_thời ÷ 8⌉)
+PG_GB           = (lượt/ngày × 53 KB + chat/ngày × 10 KB*) × 90 ngày      (* 10 KB/chat: giả định)
+kết_nối_trần    = (pod_api + pod_worker) × pool + 30
+token_giờ       = lượt_giờ_đỉnh × 2 200 + chat_giờ_đỉnh × 1 100
+```
+
+Kết quả (worker limit 2 core, api limit 1 core, pool 20 cho công thức trần):
+
+| | ci | uat | prod |
+|---|---|---|---|
+| Lượt chạy giờ đỉnh / poll start giờ / chat giờ đỉnh | 185 / 240 / 360 | 204 / 1 800 / 450 | 1 883 / 12 000 / 5 000 |
+| Lượt đồng thời (phút đỉnh) / chat đồng thời | 3,9 / 1,5 | 4,3 / 1,9 | 39 / 21 |
+| **worker**: bản × (req/limit) | 3 × (250m–2 core, 1–3 GiB) | 2 × (250m–2, 1–3 GiB) | **10** × (500m–2, 1–3 GiB), HPA 10–14 |
+| **api**: bản × (req/limit), pool | 2 × (500m–2, 1–3 GiB), pool 30 | 2 × (500m–2, 1–3 GiB), pool 30 | **5** × (500m–2, 1–3 GiB), pool 30, HPA 5–8 |
+| **BFF** | 2 × (25m–500m, 80–320 MiB) | 2 | 2 (HPA tới 4) |
+| **gateway MCP** | 2 × (50m–500m, 64–256 MiB) | 2 | 2 (tải ≤ 0,05 core) |
+| **PG** | 1 primary 2 core/4 GiB, ~5 GB | 1 primary + 1 replica, ~10 GB | **HA** primary + 2 replica, 4–8 core/16 GiB, **~100 GB/90 ngày**, phân vùng theo tháng cho `audit_events` + `run_stream_events` |
+| Kết nối PG (trần pool) | ~110 ⇒ kiểm `max_connections` | ~110 | ~330 ⇒ **cần pgbouncer** (transaction mode) |
+| **Redis** | 1 × 100m/256 MiB (đo: 13 MB, ≤ 0,01 core) | 1 | HA (sentinel) 2 × 500m/1 GiB — luồng SSE + cache |
+| **Temporal** | 1 bản mỗi dịch vụ | 1 | ≥ 2 bản mỗi dịch vụ; history ~0,12 cpu-s/lượt ⇒ 2 bản × 1 core đủ cho ~15 000 start/giờ; persistence PG riêng |
+| **GPU** token/giờ đỉnh | 0,8 triệu (≈ 3 % ước lượng năng lực) | 0,9 triệu (≈ 3 %) | **9,6 triệu (≈ 33 % ước lượng; unverified)** — bật tầng decision cho chat sẽ cộng thêm ~1 lời gọi 26B/lượt chat |
+
+### 12.6 Điểm phải đổi kiến trúc (ngưỡng)
+
+| Điểm nghẽn | Ngưỡng đo được / suy ra | Đổi kiến trúc |
+|---|---|---|
+| **Pool PG theo tiến trình api** | Đo: 10 lượt chat đồng thời/pod ở pool 10 ⇒ pod chết | Chat không giữ kết nối trong lúc chờ LLM/định tuyến (sửa `kb_turn_connection`/intent gateway); trước khi có: pool 30 + ≤ 8 lượt/pod |
+| **Tổng kết nối PG** | Suy ra: > ~3 pod api × pool 30 vượt `max_connections` 100 | pgbouncer (transaction mode) trước PG cho prod |
+| **Ticket-poll thay vì sự kiện** | Suy ra: 200 poll ⇒ 12 000 workflow start/giờ (gấp 6 lần lượt chạy thật) + 200 request/phút vào Jira/SSC; RSS worker còn tăng ~0,13–0,17 MB/start ⇒ với 10 pod 3 GiB ≈ restart mỗi ~10 giờ | Event bus (webhook → hàng đợi → start workflow) khi poll > ~50/tenant hoặc hệ thống nguồn có rate limit; tối thiểu gộp poll theo (tenant, hệ thống) |
+| **Hàng đợi Temporal chung** | Đo: 4 slot/1 core ⇒ schedule-to-start p95 0,92 s ở ~130 lượt/phút/pod; activity LLM/OCR giữ slot hàng giây (`extract_fields` p95 1,5 s, OCR nhiều trang lâu hơn) | Tách task-queue LLM/OCR khỏi activity ngắn (MCP, rule) khi p95 schedule-to-start > 1 s |
+| **Bảng audit/stream** | Suy ra: 28 + 24 dòng/lượt ⇒ prod ~0,9 triệu dòng/ngày ⇒ > 50 triệu dòng sau ~55 ngày | Phân vùng theo tháng + chuyển lạnh sau 90 ngày; PG HA |
+| **Cache đọc trạng thái lượt chạy** | Đo: `GET /runs/{id}` = 60 % lời gọi api; api ≈ 36 rps/core | Portal dùng SSE (`/runs/stream`) thay poll; cache Redis cho trạng thái lượt khi api > ~4 pod |
+| **H100** | Đo: ≈ 35 % bận ở C=20 trên kind; prod ước 33 % năng lực (unverified) | Hàng đợi/ưu tiên theo tầng (chat > lượt nền) + đo bão hoà riêng trước UAT |
+
+### 12.7 Nợ mở từ số đo (đưa vào ledger)
+
+- P1 — lượt chat giữ kết nối pool trong lúc chạy; 10 lượt/pod (pool 10) giết api. Sửa tầng api, thêm test tải.
+- P2 — `ai_invocations.model_tier` ghi `auto` thay vì tầng đã chọn ⇒ không tách độ trễ theo tầng từ bảng audit (phải ghép theo `model`).
+- P2 — RSS worker còn tăng ~0,13–0,17 MB/lượt; cần A/B tách poll start và lượt chạy, và giới hạn `max_cached_workflows` qua cấu hình.
+- P3 — đo lại sau khi đổi: worker 2 core + 6–8 slot; pool 20 (mặc định chart) ở 10–20 lượt chat; H100 tới bão hoà.
+
+---
+
 ## Appendix A: Quick Reference Card
 
 ```

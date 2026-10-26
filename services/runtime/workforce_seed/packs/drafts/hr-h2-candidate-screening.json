@@ -73,7 +73,29 @@
             "depends_on": [
               "s02_extractor"
             ],
-            "id": "s03a_evaluator",
+            "id": "s03a_select",
+            "inputs": {
+              "rows": "TODO_AUTHOR"
+            },
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.1",
+            "title": "Chấm điểm CV theo tiêu chí JD (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_select"
+            ],
+            "id": "s03b_evaluator",
+            "inputs": {
+              "candidates": "${s03a_select.rows_templated}"
+            },
             "params": {
               "candidate_key": "TODO_AUTHOR",
               "criteria": "TODO_AUTHOR",
@@ -83,17 +105,17 @@
               "skill_id": "criteria_evidence_score",
               "version": "1.0.1"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.1",
-            "title": "Chấm điểm CV theo tiêu chí JD (3.1)",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.2",
+            "title": "Chấm điểm CV theo tiêu chí JD (3.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03a_evaluator"
+              "s03b_evaluator"
             ],
-            "id": "s03b_outcome",
+            "id": "s03c_outcome",
             "inputs": {
-              "rows": "${s03a_evaluator.scores}"
+              "rows": "${s03b_evaluator.scores}"
             },
             "params": {
               "column_formats": "TODO_AUTHOR",
@@ -103,18 +125,18 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.2",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.3",
             "title": "Đánh dấu hồ sơ đạt mọi tiêu chí (chỉ để đo chênh lệch)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03b_outcome"
+              "s03c_outcome"
             ],
-            "id": "s03c_group",
+            "id": "s03d_group",
             "inputs": {
               "reference": "TODO_AUTHOR",
-              "rows": "${s03b_outcome.rows_derived}"
+              "rows": "${s03c_outcome.rows_derived}"
             },
             "params": {
               "left_on": "TODO_AUTHOR",
@@ -124,17 +146,17 @@
               "skill_id": "table_lookup",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.3",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.4",
             "title": "Gắn cột nhóm đo (không đưa vào bước chấm)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03c_group"
+              "s03d_group"
             ],
-            "id": "s03d_disparity",
+            "id": "s03e_disparity",
             "inputs": {
-              "results": "${s03c_group.rows_mapped}"
+              "results": "${s03d_group.rows_mapped}"
             },
             "params": {
               "group_column": "TODO_AUTHOR",
@@ -142,15 +164,15 @@
             },
             "skill_ref": {
               "skill_id": "group_pass_rate",
-              "version": "1.0.0"
+              "version": "1.2.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.4",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.5",
             "title": "Đo chênh lệch tỷ lệ đạt theo nhóm (quy tắc 4/5)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03d_disparity"
+              "s03e_disparity"
             ],
             "id": "s04_report",
             "params": {

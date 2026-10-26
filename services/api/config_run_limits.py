@@ -1,0 +1,67 @@
+"""Run bounds + artifact retention seeds (split from ``config_tunables`` for size).
+
+Env accessors read at CALL time; ``config_tunables`` re-exports every name, so callers
+keep ``from services.api.config_tunables import get_map_max_rows``.
+"""
+from __future__ import annotations
+
+import os
+
+
+# ── Workflow artifact retention seeds (factory GOV2, DPIA HR pilot C-3) ───────
+# Days an upload / run output is kept, per retention category of the workflow's declared
+# data classes (``runtime.data_classes``). Per-tenant admin DATA
+# (``runtime.artifact_retention``, ``/admin/settings``); these env vars only SEED it.
+ARTIFACT_RETENTION_DAYS_DEFAULT = {"sensitive": 30, "personal": 90, "business": 365,
+                                   "unclassified": 365}
+
+
+def get_artifact_retention_days(category: str) -> int:
+    """Seed of the retention of ``category`` (``AGENTOS_ARTIFACT_RETENTION_DAYS_<CAT>``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one(f"AGENTOS_ARTIFACT_RETENTION_DAYS_{category.upper()}",
+                         ARTIFACT_RETENTION_DAYS_DEFAULT[category])
+
+
+# ── Map (fan-out) row ceiling (spec cowork-sheet-row-enrich H6 / OQ-6, ADR-0090) ─
+# Bounds how many items ONE map expands into per run — rows of a param set (the
+# ``PUT /workflows/{wf}/param-sets`` ``max_length``) and link rows read from a run's
+# input workbook. One browser, one person (concurrency 1): the bound is the run's
+# length, not memory. Over it, expansion fails loud ``map_rows_over_limit``.
+MAP_MAX_ROWS_DEFAULT = 500
+
+
+def get_map_max_rows() -> int:
+    """Items one map may expand into (``AGENTOS_MAP_MAX_ROWS``, default
+    :data:`MAP_MAX_ROWS_DEFAULT`, clamped ``>= 1``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_MAP_MAX_ROWS", MAP_MAX_ROWS_DEFAULT)
+
+
+# ── Map breaker (spec cowork-sheet-row-enrich R-6) ────────────────────────────
+# A collect-mode map stops dispatching once this many CONSECUTIVE rows ended
+# ``failed`` (the machine job failed or the page read failed) — a site that blocks
+# or wants a sign-in fails every row the same way, so reading on wastes the run and
+# keeps knocking on the site. The rest become failed rows ``paused_after_failures``;
+# "Thử lại các dòng lỗi" picks them up. ``0`` turns the breaker off.
+MAP_BREAKER_CONSECUTIVE_DEFAULT = 3
+
+
+def get_map_breaker_consecutive() -> int:
+    """Consecutive failed rows that pause a collect-mode map
+    (``AGENTOS_MAP_BREAKER_CONSECUTIVE``, default :data:`MAP_BREAKER_CONSECUTIVE_DEFAULT`,
+    ``0`` = off; junk or a negative value ⇒ the default)."""
+    raw = os.environ.get("AGENTOS_MAP_BREAKER_CONSECUTIVE")
+    try:
+        value = int(raw) if raw is not None else MAP_BREAKER_CONSECUTIVE_DEFAULT
+    except ValueError:
+        return MAP_BREAKER_CONSECUTIVE_DEFAULT
+    return value if value >= 0 else MAP_BREAKER_CONSECUTIVE_DEFAULT
+
+
+__all__ = [
+    "ARTIFACT_RETENTION_DAYS_DEFAULT", "MAP_BREAKER_CONSECUTIVE_DEFAULT", "MAP_MAX_ROWS_DEFAULT",
+    "get_artifact_retention_days", "get_map_breaker_consecutive", "get_map_max_rows",
+]

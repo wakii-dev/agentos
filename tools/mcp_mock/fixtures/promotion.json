@@ -9,7 +9,12 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
-      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -93,7 +98,12 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
-      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -205,6 +215,9 @@
               "used_order": "ORD-MOCK-0001"
             }
           ]
+        },
+        "__none__": {
+          "vouchers": []
         }
       },
       "fixture_by_argument": null,

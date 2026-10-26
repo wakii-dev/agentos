@@ -1,12 +1,13 @@
 {
   "pack_id": "library-promotion",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory T-0c).",
     "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
     "Contract test: services/tests/test_dwf_library_defs.py.",
-    "Wave L (orders): + definitions tested in services/tests/test_wl_orders_library_defs.py."
+    "Wave L (orders): + definitions tested in services/tests/test_wl_orders_library_defs.py.",
+    "S3i-gen 1.2.0: NEW skill mcp_promotion_find_vouchers_by_phone@1.0.0 (same tool get_voucher_status, phone required — the contract's other anyOf branch). A changed input contract is a new skill_id (R-20), so get_voucher_status@1.0.0 is unchanged; a template row reaches the new skill only through its reviewed binding (`definitions`, W2 INC-10.1/15.x) — its library_key is not a plain tool key."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -72,6 +73,101 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:promotion.get_voucher_status"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_promotion_find_vouchers_by_phone",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "promotion",
+      "tools": [
+        "get_voucher_status"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phone",
+          "description": "SĐT khách hàng",
+          "required": true
+        },
+        {
+          "name": "promotion_code",
+          "description": "Mã chương trình khuyến mãi",
+          "required": false
+        },
+        {
+          "name": "from",
+          "description": "Từ ngày (YYYY-MM-DD)",
+          "required": false
+        },
+        {
+          "name": "to",
+          "description": "Đến ngày (YYYY-MM-DD)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_promotion_find_vouchers_by_phone",
+        "name": "Tra voucher của khách theo SĐT",
+        "skill_type": "fetch",
+        "mission": "Tra các voucher đã phát cho khách theo SĐT (lọc theo chương trình / khoảng ngày) trên Promotion qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "phone",
+            "type": "string",
+            "required": true,
+            "description": "SĐT khách hàng"
+          },
+          {
+            "name": "promotion_code",
+            "type": "string",
+            "required": false,
+            "description": "Mã chương trình khuyến mãi"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": false,
+            "description": "Từ ngày (YYYY-MM-DD)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": false,
+            "description": "Đến ngày (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "vouchers",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_voucher_status",
+            "kind": "fetch",
+            "description": "Tra các voucher đã phát cho khách theo SĐT (lọc theo chương trình / khoảng ngày) trên Promotion qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "promotion",
+              "tool": "get_voucher_status",
+              "idempotency": "none",
+              "arguments": {
+                "phone": "${phone}",
+                "promotion_code": "${promotion_code}",
+                "from": "${from}",
+                "to": "${to}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:promotion.get_voucher_status#by_phone"
         }
       }
     },

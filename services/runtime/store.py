@@ -81,9 +81,9 @@ _TERMINAL_STATUSES = ("approved", "rejected")
 
 # Run lifecycle terminal states — once a run reaches one of these its DB row must
 # NOT be clobbered to a DIFFERENT terminal state (MR-F / Hazard-2: a cancelled run
-# must stay cancelled even if a later except writes failed). ``degraded`` (F-2:
-# finished but skipped the asked-for step) is terminal too — else the reaper rewrites it.
-_RUN_TERMINAL_STATUSES = ("succeeded", "failed", "cancelled", "degraded")
+# must stay cancelled even if a later except writes failed). ``degraded`` (F-2: skipped the
+# asked-for step) and ``partially_failed`` (map collect) are terminal — else the reaper rewrites.
+_RUN_TERMINAL_STATUSES = ("succeeded", "partially_failed", "failed", "cancelled", "degraded")
 
 
 def compute_decision(signatures: list[dict], required: int, status: str,
@@ -317,30 +317,29 @@ class PgStore:
         """Update run lifecycle status — guarded so a TERMINAL status is never
         clobbered to a DIFFERENT terminal status (MR-F / Hazard-2).
 
-        Root cause: a cancelled run's ``RunWorkflow`` body propagates the
-        Temporal ``CancelledError`` up to the run-level ``except``, which calls
-        ``set_run_status(run_id, "failed", ...)``. The old UNCONDITIONAL UPDATE
-        then OVERWROTE the DB row the cancel route had already set to
-        ``cancelled`` → the operator's cancel was silently downgraded to a
-        ``failed``. The guard below makes the write a NO-OP when the row is
-        already terminal (``succeeded``/``failed``/``cancelled``) and the new
+        Root cause: a cancelled run's body propagates ``CancelledError`` to the
+        run-level ``except`` → ``set_run_status(run_id, "failed")``; the old
+        UNCONDITIONAL UPDATE downgraded the cancel route's ``cancelled`` row.
+        The guard below makes the write a NO-OP when the row is already terminal (``succeeded``/``failed``/``cancelled``) and the new
         status differs — so ``cancelled`` survives a late ``failed`` write, and
         any terminal→terminal downgrade is rejected at the data layer (single
-        write path, both engines). An identical-status rewrite (idempotent retry)
-        and any transition OUT of a non-terminal status still pass. The audit
-        event is emitted only when the row actually changed."""
+        write path, both engines). Same-status rewrites and non-terminal→X pass;
+        audited only when the row changed. ``succeeded`` also writes ``outcome``."""
         finished = self._now() if status in _RUN_TERMINAL_STATUSES else None
         with self._conn() as c:
             cur = self._exec(
                 c,
                 "UPDATE runs SET status=%s, finished_at=%s, outputs_json=%s, error=%s "
-                "WHERE run_id=%s AND (status NOT IN ('succeeded','failed','cancelled','degraded') "
+                "WHERE run_id=%s AND (status NOT IN ('succeeded','partially_failed','failed','cancelled','degraded') "
                 "OR status=%s)",
                 (status, finished,
                  self._json(outputs) if outputs is not None else None,
                  error, run_id, status),
             )
             changed = (cur.rowcount or 0) > 0
+            if changed and status == "succeeded":  # AD-S5-4: completed | rejected
+                from .run_outcome import record_outcome
+                record_outcome(self, c, run_id, outputs)
         if changed:
             self.audit(run_id=run_id, event_type=f"run.{status}",
                        payload={"error": error} if error else {})
@@ -360,7 +359,7 @@ class PgStore:
             rows = self._fetchall(
                 c,
                 "SELECT run_id FROM runs "
-                "WHERE status NOT IN ('succeeded','failed','cancelled','degraded') "
+                "WHERE status NOT IN ('succeeded','partially_failed','failed','cancelled','degraded') "
                 "AND started_at IS NOT NULL AND started_at < %s",
                 (cutoff,),
             )

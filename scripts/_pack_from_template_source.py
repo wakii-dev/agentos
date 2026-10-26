@@ -211,7 +211,12 @@ def read_template(path: Path, tcfg: dict, known: frozenset) -> dict:
         "value": tcfg["inputs"]["column"],
         "workflow_prefix": tcfg["inputs"].get("workflow_prefix", "")})
     conclusions, pl_codes = _conclusion_rows(path, tcfg.get("conclusions"))
-    return {"workers": workers, "skills": skills, "wf_tenants": wf_tenants,
+    hitl = _cell_rows(path, tcfg.get("hitl") and {  # S3i-gen: the use case's HITL point
+        "sheet": tcfg["hitl"]["sheet"], "key": tcfg["hitl"]["key"],
+        "value": tcfg["hitl"]["column"],
+        "workflow_prefix": tcfg["hitl"].get("workflow_prefix", "")})
+    return {"wf_hitl": {wf: c for wf, c in hitl.items() if wf in wf_tenants},
+            "workers": workers, "skills": skills, "wf_tenants": wf_tenants,
             "wf_trigger": wf_trigger, "wf_text": wf_text,
             "wf_inputs": {wf: c for wf, c in cells.items() if wf in wf_tenants},
             "wf_conditions": _condition_rows(path, tcfg.get("conditions")),
@@ -228,7 +233,8 @@ def read_templates(paths: dict[str, Path], cfg: dict) -> dict:
     if missing or extra:
         raise TemplateError(f"templates: missing {missing}, unknown {extra}")
     out = {"workers": [], "skills": [], "wf_tenants": {}, "wf_trigger": {}, "wf_text": {},
-           "wf_inputs": {}, "wf_conditions": {}, "wf_conclusions": {}, "pl_codes": {}}
+           "wf_inputs": {}, "wf_conditions": {}, "wf_conclusions": {}, "pl_codes": {},
+           "wf_hitl": {}}
     for tcfg in cfg["templates"]:
         one = read_template(paths[tcfg["team"]], tcfg, known)
         out["workers"] += one["workers"]
@@ -240,6 +246,7 @@ def read_templates(paths: dict[str, Path], cfg: dict) -> dict:
         out["wf_conditions"].update(one["wf_conditions"])
         out["wf_conclusions"].update(one["wf_conclusions"])
         out["pl_codes"].update(one["pl_codes"])
+        out["wf_hitl"].update(one["wf_hitl"])
     CATALOG.check_coverage(out["skills"])
     CATALOG.check_approvals(out["skills"])
     return out

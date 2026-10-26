@@ -126,9 +126,15 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # for has no live login session, so the shift PARKS — non-terminal on purpose,
         # so it keeps awaiting_login → running → succeeded (unlike 'degraded', which
         # Store.set_run_status treats as terminal and would wedge the row).
-        # Widened on existing databases by migrations/run_awaiting_login.
+        # 'partially_failed' = a map step whose items were collected
+        # (``on_item_error="collect"``) ended with ≥1 item ok AND ≥1 failed (spec
+        # cowork-sheet-row-enrich H6/H10): TERMINAL, like 'succeeded', but the person
+        # is told which rows failed and why.
+        # Widened on existing databases by migrations/run_awaiting_login, whose
+        # DROP/ADD re-renders this tuple — so a value added here converges every DB.
         "status": Enum(("pending", "running", "awaiting_approval", "awaiting_login",
-                        "degraded", "succeeded", "failed", "cancelled")),
+                        "degraded", "succeeded", "partially_failed", "failed",
+                        "cancelled")),
     },
     "run_steps": {
         "status": Enum(("running", "succeeded", "failed", "skipped", "degraded")),
@@ -201,6 +207,29 @@ VOCAB: dict[str, dict[str, Enum]] = {
     "run_summaries": {
         "narrative_status": Enum(("verified", "held", "none"),
                                  name="chk_run_summaries_narrative"),
+    },
+    # spec cowork-sheet-row-enrich H8/H9 — one module per table under migrations/.
+    "chat_attachments": {
+        # Soft-delete: a removed attachment keeps its row (audit) and its object key.
+        "status": Enum(("active", "removed"), name="chk_chat_attachments_status"),
+    },
+    # spec cowork-chat-sessions H1 §1 — Cowork conversations stored server-side.
+    "cowork_conversations": {
+        "title_source": Enum(("auto", "user"), name="chk_cowork_conversations_title_source"),
+        # Soft-delete: a hidden thread keeps its rows (OQ-2).
+        "status": Enum(("active", "hidden"), name="chk_cowork_conversations_status"),
+    },
+    "cowork_turns": {
+        "role": Enum(("user", "assistant", "notice"), name="chk_cowork_turns_role"),
+    },
+    "cowork_conversation_links": {
+        "kind": Enum(("run", "teach", "confirm"), name="chk_cowork_conversation_links_kind"),
+    },
+    "device_site_grants": {
+        # What the grant lets a machine job do on the origin. Only 'read' today
+        # (OQ-11: reading a page needs the person's consent per person × origin).
+        # Revocation is ``revoked_at`` (soft-delete), not a scope value.
+        "scope": Enum(("read",), name="chk_device_site_grants_scope"),
     },
     "approvals": {
         "status": Enum(("pending", "approved", "rejected")),

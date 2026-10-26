@@ -4,7 +4,7 @@ A use case's template cell "Kết quả cuối có thể có" lists its conclusi
 (``Bước 5: PL=Data, Label=Data_Bravo, Data_Platform; Bước 5: 'PL1 : Payment'``). A
 hand-back to the coordinating workflow must carry the PL as a MASTERDATA code of the
 ticket's project and the labels as a LIST — not a rule id. This module turns the cell into
-rows of the team pack table ``<team>_conclusions`` (config ``conclusions``):
+rows of the worker pack table ``<team>_<worker>_conclusions`` (config ``conclusions``):
 
 ``{use_case, project, conclusion, pl, in_masterdata, labels}`` — ``conclusion`` is a
 deterministic id of the PL/label text (``pl_<slug>`` / ``label_<slug>``, the id a rule

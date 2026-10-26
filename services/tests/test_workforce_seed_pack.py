@@ -107,11 +107,12 @@ def test_install_writes_worker_servers_tools_manager_and_workflow(store):
 
     assert summary["worker_id"] == "wk_hr_leave_v1"
     assert summary["workflow_id"] == "wf_leave_request"
-    assert (summary["mcp_servers"], summary["mcp_server_tools"]) == (2, 3)
+    # inside + ssc + lc-inside-service (spec mcp-aegis-inside R-6, OQ-6a: 5 tools)
+    assert (summary["mcp_servers"], summary["mcp_server_tools"]) == (3, 8)
     assert summary["manager_overrides"] == 1
 
-    assert _count(store, "mcp_servers", "WHERE tenant_id = ?", (TENANT,)) == 2
-    assert _count(store, "mcp_server_tools", "WHERE tenant_id = ?", (TENANT,)) == 3
+    assert _count(store, "mcp_servers", "WHERE tenant_id = ?", (TENANT,)) == 3
+    assert _count(store, "mcp_server_tools", "WHERE tenant_id = ?", (TENANT,)) == 8
     assert _count(store, "workflow_versions",
                   "WHERE workflow_id = ?", ("wf_leave_request",)) == 1
 
@@ -120,8 +121,8 @@ def test_install_is_idempotent(store):
     first = seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
     second = seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
     assert first == second
-    assert _count(store, "mcp_servers", "WHERE tenant_id = ?", (TENANT,)) == 2
-    assert _count(store, "mcp_server_tools", "WHERE tenant_id = ?", (TENANT,)) == 3
+    assert _count(store, "mcp_servers", "WHERE tenant_id = ?", (TENANT,)) == 3
+    assert _count(store, "mcp_server_tools", "WHERE tenant_id = ?", (TENANT,)) == 8
     assert _count(store, "workflow_versions",
                   "WHERE workflow_id = ?", ("wf_leave_request",)) == 1
     assert _count(store, "workflows", "WHERE id = ?", ("wf_leave_request",)) == 1
@@ -184,8 +185,8 @@ def test_a_bumped_version_installs_alongside_the_old_one(store):
 def test_two_tenants_get_independent_registries(store):
     seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
     seed_worker_pack(store, PACK_ID, tenant_id="long_chau")
-    assert _count(store, "mcp_servers", "WHERE tenant_id = ?", (TENANT,)) == 2
-    assert _count(store, "mcp_servers", "WHERE tenant_id = ?", ("long_chau",)) == 2
+    assert _count(store, "mcp_servers", "WHERE tenant_id = ?", (TENANT,)) == 3
+    assert _count(store, "mcp_servers", "WHERE tenant_id = ?", ("long_chau",)) == 3
 
 
 # ── the loader is generic ────────────────────────────────────────────────────

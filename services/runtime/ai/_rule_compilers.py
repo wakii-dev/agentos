@@ -25,6 +25,8 @@ Every compiler builds through the vocabulary the executors already own, never a 
   (``_intake_build_transforms._normalize_derivations`` ``{as, kind, left, right}``): two
   operands that are columns (or one column and a number), an arithmetic / concat function,
   and the new column's name. An expression written only as text is NOT parsed;
+* ``unpivot`` → the ``unpivot`` op (wide → long): the identifier columns, the columns it
+  unfolds (none listed = the op's default, every non-id column) and the two created names;
 * ``sort`` (no executor) and ``flag`` (a ``detect`` check, not a transform rule) ⇒ ``None``.
 
 Pure + deterministic, no I/O; nothing here names a business process.
@@ -40,6 +42,7 @@ from services.runtime.operations.aggregate import _AGG_FUNCS  # the executor's o
 from ._intake_agg_rules import aggregations_from_list
 from ._intake_build_transforms import _DERIVE_KINDS, _normalize_derivations
 from ._intake_column_refs import numeric_literal
+from ._intake_column_wildcard import is_wildcard_column
 from ._intake_normalize_rules import _NORMALIZE_OP_ALIASES, normalize_rules_or_issue
 from ._op_grounding import RUN_DATE, fold
 from ._rule_evidence import AS_KEYS, FUNCTION_KEYS, GROUP_KEYS, NORMALIZER_KEYS
@@ -47,6 +50,7 @@ from ._rule_evidence import AS_KEYS, FUNCTION_KEYS, GROUP_KEYS, NORMALIZER_KEYS
 TRANSFORM = "transform"
 AGGREGATE = "aggregate"
 DERIVE = "derive_column"
+UNPIVOT = "unpivot"
 
 #: Rule operators → the executor's structured-condition comparators
 #: (``operations/_conditions.MULTI_COND_OPS``).
@@ -257,12 +261,38 @@ def _derive(raw: Mapping[str, Any], ev: Mapping[str, Any], header: list[str]):
     return (DERIVE, {"derivations": derivations}) if derivations else None
 
 
+def _unpivot(raw: Mapping[str, Any], ev: Mapping[str, Any], header: list[str]):
+    """``unpivot`` op (wide → long, ``operations/unpivot``): the identifier columns kept as
+    they are (``columns``), the columns unfolded (``value_columns`` — a "every other column"
+    placeholder or none listed = the op's own default, every non-id column) and the two
+    created column names (``var_name`` / ``value_name``; absent = the op's defaults). No
+    identifier column, or an unfolded column the known header lacks ⇒ asked."""
+    id_vars = resolve(list(ev["columns"]), header)
+    if not id_vars or len({fold(c) for c in id_vars}) != len(id_vars):
+        return None
+    listed = [c for c in ev["value_columns"] if not is_wildcard_column(c)]
+    if listed and header and not all(_is_column(c, header) for c in listed):
+        return None
+    params: dict[str, Any] = {"id_vars": id_vars}
+    if listed:
+        params["value_vars"] = resolve(listed, header)
+    params.update({k: ev[k][0] for k in ("var_name", "value_name") if ev[k]})
+    ids = {fold(c) for c in id_vars}
+    created = [fold(params.get("var_name", "variable")), fold(params.get("value_name", "value"))]
+    if ids & {fold(c) for c in params.get("value_vars", [])} or ids & set(created) \
+            or created[0] == created[1]:
+        return None                                   # a column in two roles (the op refuses)
+    params["dropna"] = True
+    return UNPIVOT, params
+
+
 Compiler = Callable[[Mapping[str, Any], Mapping[str, Any], list[str]],
                     "tuple[str, Any] | None"]
 #: Rule type → compiler. ``sort`` / ``flag`` have none (module docstring).
 COMPILERS: dict[str, Compiler] = {
     "filter": _filter, "dedupe": _dedupe, "rename": _rename, "normalize": _normalize,
     "drop_empty": _drop_empty, "aggregate": _aggregate, "derive": _derive,
+    "unpivot": _unpivot,
 }
 
 
@@ -274,4 +304,4 @@ def compile_item(raw: Mapping[str, Any], ev: Mapping[str, Any],
 
 
 __all__ = ["AGGREGATE", "COMPILERS", "DERIVE", "DERIVE_FUNCTIONS", "NORMALIZERS", "RULE_FUNCTIONS",
-           "TRANSFORM", "compile_item", "resolve"]
+           "TRANSFORM", "UNPIVOT", "compile_item", "resolve"]

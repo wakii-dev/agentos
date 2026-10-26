@@ -12,7 +12,7 @@ import { RunSummaryCard } from "@/components/runs/RunSummaryCard";
 import { useRunLive } from "@/components/runs/useRunLive";
 
 /** Trạng thái đã kết thúc (`RunStatus`): `awaiting_*` là ĐANG ĐỖ chờ người, không phải xong. */
-const TERMINAL = new Set(["succeeded", "failed", "degraded", "cancelled"]);
+const TERMINAL = new Set(["succeeded", "partially_failed", "failed", "degraded", "cancelled"]);
 
 export function RunResultPage() {
   const { id = "" } = useParams();
@@ -41,8 +41,17 @@ export function RunResultPage() {
       <PageHeader
         title={data.workflow_name || "Kết quả chạy"}
         desc={`Bắt đầu ${fmtDateTime(data.started_at)}`}
-        actions={<Badge className={st.cls}>{st.text}</Badge>}
+        actions={<Badge className={st.cls}>{data.outcome === "rejected" ? "Bị từ chối duyệt" : st.text}</Badge>}
       />
+
+      {data.outcome === "rejected" && (
+        <div className="mb-4 rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn" role="status">
+          Ca làm dừng lại vì bị từ chối duyệt
+          {data.outcome_detail?.decided_by ? ` bởi ${data.outcome_detail.decided_by}` : ""}
+          {data.outcome_detail?.step_id ? ` ở bước «${data.outcome_detail.step_id}»` : ""}
+          {data.outcome_detail?.reason ? `: ${data.outcome_detail.reason}` : "."} Các bước sau đó không chạy.
+        </div>
+      )}
 
       {failed && (
         <div className="mb-4 rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err" role="alert">

@@ -107,7 +107,12 @@ function ConfirmView({ card, disabled }: { card: KbConfirmCard; disabled?: boole
  * `Link to="//host"` của react-router là link NGOÀI, nên `startsWith("/")` không đủ.
  */
 export function isPortalPath(path: string): boolean {
-  return path.length <= 512 && /^(\/[A-Za-z0-9_-]{1,128}){1,8}$/.test(path);
+  // A segment may carry a DOT between word runs: an HO-shared workflow instance id is
+  // `<id>.<tenant>` (`pack_v2.instance_id`). Without it the "Mở «…» để nhập thông tin" link
+  // to such a workflow was silently dropped (E2E-4). `.`/`..` and leading/trailing dots
+  // stay refused.
+  return path.length <= 512
+    && /^(\/[A-Za-z0-9_-]{1,128}(\.[A-Za-z0-9_-]{1,128})*){1,8}$/.test(path);
 }
 
 function NextStepsView({ card }: { card: KbNextStepsCard }) {

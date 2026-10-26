@@ -8,8 +8,8 @@ The DDL TEXT lives here and ``migrations/mcp_credentials.py`` executes it, the s
 split as ``mcp_schema_ddl`` ↔ ``migrations/mcp_hub`` (one schema path for the
 migration and the tests).
 
-THE TWO TABLES
-==============
+THE TABLES
+==========
 
 ``mcp_credentials``
     One owner-registered credential (a PAT) for one server. The VALUE is never here:
@@ -28,6 +28,12 @@ THE TWO TABLES
     use the same shared skill definition. ``owner_sub`` is the worker owner AT BIND
     TIME; ``worker_id`` is the worker the vault key is bound to.
 
+``mcp_usage_strategies``
+    AD-S5-1: the ``token_strategy`` the usages of one server inside one workflow
+    present (``(tenant_id, workflow_id, server_key)``), declared by the pack that ships
+    the workflow. Two packs may declare different strategies for the same server of one
+    tenant; each workflow keeps its own. No row ⇒ the server's default.
+
 Owner change: an ``AFTER UPDATE OF owner_sub`` trigger on ``workers`` revokes every
 active binding of that worker, whatever code path changed the owner (the run-time
 resolver also re-checks the owner, defence in depth).
@@ -41,6 +47,9 @@ from __future__ import annotations
 
 TABLE_CREDENTIALS = "mcp_credentials"
 TABLE_BINDINGS = "skill_credential_bindings"
+#: AD-S5-1 (OQ-E4-1): the token strategy a workflow's usages of one server use. The
+#: ``mcp_servers.token_strategy`` column is only the DEFAULT for a usage with no row.
+TABLE_USAGE_STRATEGIES = "mcp_usage_strategies"
 
 CREDENTIAL_STATUSES: tuple[str, ...] = ("active", "expired", "revoked")
 BINDING_STATUSES: tuple[str, ...] = ("active", "revoked")
@@ -73,6 +82,7 @@ def statements() -> tuple[str, ...]:
     # Lazy: importing the migrations package at module load would cycle back here
     # through ``migrations/__init__`` → ``migrations.mcp_credentials``.
     from ..migrations._tenant_rls import tenant_rls_statements
+    from .mcp_schema_ddl import TOKEN_STRATEGIES
 
     return (
         f"""
@@ -203,6 +213,28 @@ def statements() -> tuple[str, ...]:
         f"CREATE INDEX IF NOT EXISTS idx_mcp_credentials_refresh ON "
         f"{TABLE_CREDENTIALS} (expires_at) "
         "WHERE status = 'active' AND credential_kind = 'vendor_oauth'",
+        # ── AD-S5-1: token strategy per skill usage (OQ-E4-1) ────────────────────
+        # One row = "every usage of ``server_key`` inside ``workflow_id`` presents this
+        # strategy". Written by the pack that ships the workflow; a usage without a row
+        # reads the server default (``mcp_servers.token_strategy``), so every row that
+        # existed before this table keeps its behaviour (no backfill needed).
+        f"""
+        CREATE TABLE IF NOT EXISTS {TABLE_USAGE_STRATEGIES} (
+            tenant_id      TEXT NOT NULL,
+            workflow_id    TEXT NOT NULL REFERENCES workflows(id),
+            server_key     TEXT NOT NULL,
+            token_strategy TEXT NOT NULL
+                CONSTRAINT chk_mcp_usage_strategies_token_strategy
+                CHECK (token_strategy IN ({_in_list(TOKEN_STRATEGIES)})),
+            source         TEXT NOT NULL DEFAULT '',
+            updated_by     TEXT NOT NULL,
+            updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (tenant_id, workflow_id, server_key)
+        )
+        """,
+        f"CREATE INDEX IF NOT EXISTS idx_mcp_usage_strategies_server ON "
+        f"{TABLE_USAGE_STRATEGIES} (tenant_id, server_key, token_strategy)",
+        *tenant_rls_statements(TABLE_USAGE_STRATEGIES),
     )
 
 
@@ -224,6 +256,7 @@ __all__ = [
     "OWNER_CHANGE_ACTOR",
     "TABLE_BINDINGS",
     "TABLE_CREDENTIALS",
+    "TABLE_USAGE_STRATEGIES",
     "apply_to",
     "statements",
 ]

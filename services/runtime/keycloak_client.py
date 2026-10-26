@@ -19,6 +19,8 @@ import logging
 import random
 import threading
 import time
+from contextlib import contextmanager
+from typing import Iterator
 
 import httpx
 
@@ -391,6 +393,27 @@ class KeycloakConflictError(RuntimeError):
     """Raised by ``create_user`` when Keycloak returns 409 (duplicate user)."""
 
 
+class DirectoryUnavailableError(RuntimeError):
+    """The user directory (Keycloak admin API) cannot answer a lookup.
+
+    A deployment fault — the admin client is not configured (``config_key`` names the
+    missing setting; ``permanent`` = no retry can fix it) or Keycloak is not reachable
+    / refuses the service account. Never the same thing as "this user has no entry":
+    callers must not turn it into "unknown user" (rules §0 fail-loud)."""
+
+    code = "DIRECTORY_UNAVAILABLE"
+
+    def __init__(self, reason: str, *, config_key: str | None = None,
+                 permanent: bool = False) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.config_key = config_key
+        self.permanent = permanent
+
+
+#: The setting the realm-admin client needs (``config_infra.get_keycloak_admin_client_secret``).
+ADMIN_SECRET_KEY = "AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET"
+
 _admin_client: KeycloakAdminClient | None = None
 _admin_lock = threading.Lock()
 
@@ -406,12 +429,34 @@ def get_keycloak_admin_client() -> KeycloakAdminClient:
             from services.api.config import get_keycloak_admin_client_secret
             secret = get_keycloak_admin_client_secret()
             if not secret:
-                raise RuntimeError(
-                    "keycloak admin client unavailable: "
-                    "AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET is not set"
-                )
+                raise DirectoryUnavailableError(
+                    f"keycloak admin client unavailable: {ADMIN_SECRET_KEY} is not set",
+                    config_key=ADMIN_SECRET_KEY, permanent=True)
             _admin_client = KeycloakAdminClient(client_secret=secret)
         return _admin_client
+
+
+@contextmanager
+def directory_errors() -> Iterator[None]:
+    """Turn a failed admin-API call into ``DirectoryUnavailableError`` (the client's
+    own bounded retry has already run). A configuration error passes through as is."""
+    try:
+        yield
+    except DirectoryUnavailableError:
+        raise
+    except (httpx.HTTPError, RuntimeError) as exc:
+        raise DirectoryUnavailableError(
+            f"keycloak directory not reachable ({type(exc).__name__}: {exc})") from exc
+
+
+def find_enabled_user(username: str) -> dict | None:
+    """The ONE enabled Keycloak user whose username is exactly ``username``; ``None``
+    when there is no such user (or the search is ambiguous). Raises
+    ``DirectoryUnavailableError`` when the directory cannot answer."""
+    with directory_errors():
+        users = [u for u in get_keycloak_admin_client().list_users(search=username)
+                 if u.get("username") == username and u.get("enabled", False)]
+    return users[0] if len(users) == 1 else None
 
 
 _by_chain: dict[tuple[str, str | None], KeycloakServiceClient] = {}

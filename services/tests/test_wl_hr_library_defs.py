@@ -61,9 +61,15 @@ NEW_PACKS = ("library-sharepoint", "library-bapp", "library-econtract", "library
              "library-survey-tool", "library-hr")
 #: library-hr 1.1.0 = WL-gen (OQ-WLhr-3: short_return_flag); 1.2.0 = Stage 3 H2
 #: (criteria_evidence_score@1.0.1 declares the disparity follow-up); 1.0.0 entries unchanged.
-EXTENDED = {"library-inside": "1.1.0", "library-long-chill": "1.1.0", "library-hr": "1.2.0"}
-#: Stage 3 H2: the follow-up declaration is a NEW patch version (test_s3_h2_follow_up).
-PATCHED = {("criteria_evidence_score", "1.0.1")}
+#: 1.3.0 = S3i-gen (min_group_size: grouped_summary_report / grouped_rate / group_pass_rate
+#: @1.1.0, test_s3i_gen_platform).
+#: 1.4.0 = senior review 2026-10-25 (group_pass_rate@1.2.0: khong_du_nhom / chua_gan_nhom).
+EXTENDED = {"library-inside": "1.1.0", "library-long-chill": "1.1.0", "library-hr": "1.4.0"}
+#: Stage 3 H2: the follow-up declaration is a NEW patch version (test_s3_h2_follow_up);
+#: S3i-gen: the small-group suppression versions.
+PATCHED = {("criteria_evidence_score", "1.0.1"), ("grouped_summary_report", "1.1.0"),
+           ("grouped_rate", "1.1.0"), ("group_pass_rate", "1.1.0"),
+           ("group_pass_rate", "1.2.0")}
 WRITES = {"mcp_inside_attach_contract", "mcp_inside_import_dependents",
           "mcp_econtract_create_contract", "mcp_econtract_submit_contract_signing",
           "mcp_eho_upload_content"}
@@ -330,6 +336,44 @@ def test_the_pass_rate_returns_aggregates_only():
     assert out["adverse_impact"]["nhom"].tolist() == ["B"]
 
 
+def _run_v(skill_id: str, version: str, params: dict, rows: list[dict]) -> dict:
+    from services.runtime.specs.interpreter import Interpreter
+
+    e = next(x for x in load_pack("library-hr")["skills"]
+             if x["skill_id"] == skill_id and x["version"] == version)
+    result = asyncio.run(Interpreter().run_skill_spec(
+        bind_usage(e, params), {"results": pd.DataFrame(rows)},
+        extra={"run_id": "t", "step_id": "t", "trial": True, "_llm_simulated": []}))
+    return result.outputs
+
+
+def _pool(groups: dict[str | None, int]) -> list[dict]:
+    return [{"ma": f"HS-{g}-{i}", "nhom": g, "dat": "có"}
+            for g, n in groups.items() for i in range(n)]
+
+
+def _flags(groups: dict[str | None, int]) -> set[str]:
+    out = _run_v("group_pass_rate", "1.2.0",
+                 {"group_column": "nhom", "outcome_column": "dat"}, _pool(groups))
+    return {c.strip() for v in out["adverse_impact"]["check_id"].dropna().tolist()
+            for c in str(v).split(";")}
+
+
+def test_a_single_measured_group_is_no_disparity_evidence():
+    """Senior review 2026-10-25 (R-16): one group (or one group of enough sample) read as
+    impact_ratio 1.0 ⇒ no adverse impact ⇒ the shortlist was produced unmeasured."""
+    assert "khong_du_nhom" in _flags({"A": 8})
+    assert "khong_du_nhom" in _flags({"A": 8, "B": 3})
+
+
+def test_a_candidate_without_a_monitoring_group_is_flagged():
+    assert "chua_gan_nhom" in _flags({"A": 6, "B": 6, None: 1})
+
+
+def test_two_comparable_groups_with_equal_rates_raise_nothing():
+    assert _flags({"A": 6, "B": 7}) == set()
+
+
 # ── pilot mapping (generated in memory from the local templates) ─────────────
 
 TEMPLATES = next((d for d in (ROOT / "tmp", ROOT.parent) if (d / "hr").is_dir()), ROOT / "tmp")
@@ -340,8 +384,10 @@ HR_STEMS = ("hr-h1-recruitment-data", "hr-h2-candidate-screening", "hr-h5-labor-
 #: keys still 'cần skill mới' after Wave L, each with its declared reason. WL-gen closed the
 #: rest: aliases of existing generic definitions (IR-1, new patch versions), platform
 #: dataset steps (IR-2), HR-05 answered on the kb_chat surface (OQ-WLhr-2).
-DECLARED_NEW = {
-    "fetch:thu kết quả survey": "planned survey-tool (system not named, OQ-WLhr-1)",
+DECLARED_NEW = {  # step title of the person step → its reason (S3i-gen placeholder rows)
+    "Thu kết quả survey": "planned survey-tool (system not named, OQ-WLhr-1)",
+    "Phân loại ticket tuyển dụng (thay thế/tuyển mới) + cảnh báo trùng (2.2)":
+        "classification has no library definition (H1 HR-15, logic row)",
 }
 
 
@@ -360,9 +406,9 @@ def test_the_hr_drafts_need_only_the_declared_new_definitions():
         for wf in doc["workflows"]:
             for step in wf["definition"]["steps"]:
                 todo = (step.get("params") or {}).get("TODO_NEW_SKILL")
-                if todo:
-                    for key in todo["definition_keys"]:
-                        new.setdefault(key, []).append(f"{wf['id']}.{step['id']}")
+                assert not todo, step["id"]  # S3i-gen: a missing capability is a person step
+                if step["id"].endswith("_human_task") and " — " in step["payload"]["summary"]:
+                    new.setdefault(step["title"], []).append(f"{wf['id']}.{step['id']}")
                 elif step.get("type") == "ai_generated":
                     used.add(step["skill_ref"]["skill_id"])
     assert set(new) == set(DECLARED_NEW), new
@@ -407,13 +453,16 @@ def test_wave_l_definitions_are_trialled_and_published_in_both_tenants(db):
     for pack_id in WL_DEFS:
         seed_worker_pack(db, pack_id, maintainer_sub=MAINTAINER)
     rows = _rows(db)
+    current: dict[str, str] = {}
+    for i, v in PATCHED:  # the newest published version is the current one
+        if tuple(map(int, v.split("."))) > tuple(map(int, current.get(i, "0.0.0").split("."))):
+            current[i] = v
     patched = [r for r in rows if r["version"] != "1.0.0"]
     assert {(r["id"].rsplit(".", 1)[0], r["version"], r["status"], r["current"])
-            for r in patched} == {(i, v, "published", v) for i, v in PATCHED}
+            for r in patched} == {(i, v, "published", current[i]) for i, v in PATCHED}
     assert len(patched) == len(PATCHED) * len(TENANTS)
     rows = [r for r in rows if r["version"] == "1.0.0"]
     assert len(rows) == len(WL_IDS) * len(TENANTS)
-    current = {i: v for i, v in PATCHED}
     assert {(r["status"], r["visibility"], r["owner_sub"], r["version"], r["current"])
             for r in rows} == {("published", "ho", MAINTAINER, "1.0.0",
                                 current.get(r["id"].rsplit(".", 1)[0], "1.0.0"))

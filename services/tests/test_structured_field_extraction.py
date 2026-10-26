@@ -112,6 +112,32 @@ def test_raw_model_contract_rejects_offsets():
         validate_result(result, _fields())
 
 
+@pytest.mark.parametrize("value,iso", [("05/10/2026", "2026-10-05"), ("5-10-2026", "2026-10-05"),
+                                       ("ngày 5 tháng 10 năm 2026", "2026-10-05"),
+                                       ("2026-10-05", "2026-10-05")])
+def test_a_document_written_date_is_normalised_and_still_grounded(value, iso):
+    """E2E-4b (kind, gemma-4): the model copies the document's ``05/10/2026`` into a
+    ``date`` field, which failed every HR-08 run. The same date becomes ISO, and Phase C
+    still grounds it against the verbatim quote."""
+    from services.runtime.ai.eval.extraction_validation import validate_extraction_result
+
+    source = "Nghi tu ngay 05/10/2026 den ngay 09/10/2026"
+    fields = [{"name": "tu_ngay", "type": "date", "instruction": ""}]
+    result = {"data": {"tu_ngay": value},
+              "evidence": {"tu_ngay": {"source_span": {"quote": "Nghi tu ngay 05/10/2026"}}}}
+    out = validate_extraction_result(source, result, fields)
+    assert out["data"] == {"tu_ngay": iso}
+    assert out["evidence"]["tu_ngay"]["status"] == "verified"
+
+
+@pytest.mark.parametrize("value", ["05/10/2026 den 09/10/2026", "31/02/2026", "tuần sau"])
+def test_a_date_that_is_not_one_calendar_date_still_fails_loud(value):
+    fields = [{"name": "tu_ngay", "type": "date", "instruction": ""}]
+    result = {"data": {"tu_ngay": value}, "evidence": {"tu_ngay": {"source_span": {"quote": "x"}}}}
+    with pytest.raises(OperationError, match="sai kiểu"):
+        validate_result(result, fields)
+
+
 @pytest.mark.parametrize("value", [True, float("nan"), float("inf")])
 def test_number_rejects_boolean_and_non_finite(value):
     source = "42"
@@ -256,7 +282,7 @@ async def test_trial_handles_inline_document_without_calling_provider(monkeypatc
 
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (text, {"skipped": True, "reason": "test"}, None),
+        lambda text, tenant, **_: (text, {"skipped": True, "reason": "test"}, None),
     )
     ctx = OpContext(expr=ExprEngine(), extra={"trial": True, "tenant_id": "tenant-test"})
     output = await execute(
@@ -301,7 +327,7 @@ async def test_trial_resolves_spilled_document_envelope(monkeypatch):
     )
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (text, {"skipped": True, "reason": "test"}, None),
+        lambda text, tenant, **_: (text, {"skipped": True, "reason": "test"}, None),
     )
     ctx = OpContext(expr=ExprEngine(), extra={"trial": True, "document_store": store})
     output = await execute({"fields": _fields()}, envelope, ctx)
@@ -314,10 +340,34 @@ async def test_preflight_rejects_before_provider(monkeypatch):
 
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (text, {"skipped": True}, None),
+        lambda text, tenant, **_: (text, {"skipped": True}, None),
     )
     monkeypatch.setattr(extract.settings, "extract_max_input_tokens", 1)
     ctx = OpContext(expr=ExprEngine(), extra={})
     with pytest.raises(OperationError, match="Dữ liệu quá lớn"):
         await extract.execute({"fields": _fields()}, "nội dung", ctx)
     assert ctx.extra["_extract_preflight_rejections"][0]["actual"] > 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("classes,strict", [(["candidate_cv"], True), ([], False)])
+async def test_a_run_declaring_personal_data_is_always_redacted_strictly(
+        monkeypatch, classes, strict):
+    """Senior review 2026-10-25 (factory R-15): the default policy SKIPPED redaction of an
+    uploaded document ("UI disclaimer"), so a CV or a birth certificate reached the model
+    raw. A run that declares personal data forces the strict branch."""
+    from services.runtime.ai.llm_data_class_guard import scope
+    from services.runtime.operations.extract import execute
+
+    seen: list[bool] = []
+
+    def _redact(text, tenant, *, force_strict=False):
+        seen.append(force_strict)
+        return text, {"skipped": not force_strict, "reason": "test"}, None
+
+    monkeypatch.setattr("services.runtime.ai.job_analyzer.apply_redaction", _redact)
+    ctx = OpContext(expr=ExprEngine(), extra={"trial": True, "tenant_id": "tenant-test"})
+    with scope("run_x", "tenant-test", "wf_x", classes):
+        await execute({"fields": _fields()},
+                      {"content_kind": "document", "metadata": {}, "text": "Số 123/QĐ"}, ctx)
+    assert seen == [strict]

@@ -68,13 +68,14 @@ def _entries(doc):
 
 
 def test_the_declaration_is_new_patch_data_and_every_old_entry_is_unchanged():
+    # S3i-gen: no longer compared with git HEAD (HEAD moves with every commit — red by design
+    # once committed); the pins are the patch's own: a NEW version beside an unchanged 1.0.0
     now = json.loads((ROOT / LIB_HR).read_text(encoding="utf-8"))
-    head = json.loads(subprocess.run(["git", "show", f"HEAD:{LIB_HR}"], cwd=ROOT,
-                                     capture_output=True, text=True, check=True).stdout)
-    old, new = _entries(head), _entries(now)
-    assert set(new) - set(old) == {("criteria_evidence_score", "1.0.1")}
-    assert all(new[k] == v for k, v in old.items())  # 1.0.0 and the rest byte-equal
-    assert now["pack_version"] == "1.2.0"
+    new = _entries(now)
+    assert {("criteria_evidence_score", "1.0.0"), ("criteria_evidence_score", "1.0.1")} <= set(new)
+    assert "follow_up" not in (new[("criteria_evidence_score", "1.0.0")]["spec"]
+                               .get("provenance") or {})
+    assert tuple(int(x) for x in now["pack_version"].split(".")) >= (1, 2, 0)
     decl = new[("criteria_evidence_score", "1.0.1")]["spec"]["provenance"]["follow_up"]
     assert lib_mod.follow_up_problem(decl) is None
     assert [s["definition"] for s in decl["steps"]] == FOLLOW
@@ -136,7 +137,9 @@ def test_the_rule_reads_the_library_data_not_a_skill_id(library):
 def test_the_shipped_h2_draft_carries_the_disparity_steps():
     draft = json.loads((PACK_DIR / "drafts" / H2.name).read_text("utf-8"))
     ids = [s["id"] for s in draft["workflows"][0]["definition"]["steps"]]
-    assert ids[2:6] == ["s03a_evaluator", "s03b_outcome", "s03c_group", "s03d_disparity"]
+    # s03a = the generated column select (S3i-gen list → table) before the scorer
+    assert ids[2:7] == ["s03a_select", "s03b_evaluator", "s03c_outcome", "s03d_group",
+                        "s03e_disparity"]
 
 
 # ── lint ─────────────────────────────────────────────────────────────────────
@@ -164,8 +167,8 @@ def test_the_finished_pack_has_its_follow_ups():
 def test_a_missing_disparity_step_is_refused():
     pack = _pack()
     steps = pack["workflows"][0]["definition"]["steps"]
-    steps[:] = [s for s in steps if s["id"] != "s03d_disparity"]
-    _step(pack, "s04_report")["depends_on"] = ["s03c_group"]
+    steps[:] = [s for s in steps if s["id"] != "s03e_disparity"]
+    _step(pack, "s04_report")["depends_on"] = ["s03d_group"]
     _step(pack, "s04_report")["guard"] = "True"
     [finding] = _lint(pack)
     assert "group_pass_rate" in finding.message and "missing or not wired" in finding.message
@@ -173,20 +176,20 @@ def test_a_missing_disparity_step_is_refused():
 
 def test_a_guarded_or_rewired_follow_up_is_refused():
     pack = _pack()
-    _step(pack, "s03d_disparity")["guard"] = "False"
+    _step(pack, "s03e_disparity")["guard"] = "False"
     assert "guarded" in _lint(pack)[0].message
     pack = _pack()
-    _step(pack, "s03c_group")["inputs"]["rows"] = "${s03a_evaluator.scores}"  # skips outcome
+    _step(pack, "s03d_group")["inputs"]["rows"] = "${s03b_evaluator.scores}"  # skips outcome
     assert "table_lookup" in _lint(pack)[0].message
 
 
 def test_an_older_non_declaring_version_cannot_slip_past_the_check():
     pack = _pack()
-    _step(pack, "s03a_evaluator")["skill_ref"]["version"] = "1.0.0"
+    _step(pack, "s03b_evaluator")["skill_ref"]["version"] = "1.0.0"
     steps = pack["workflows"][0]["definition"]["steps"]
-    steps[:] = [s for s in steps if s["id"] not in ("s03b_outcome", "s03c_group",
-                                                     "s03d_disparity")]
-    _step(pack, "s04_report")["depends_on"] = ["s03a_evaluator"]
+    steps[:] = [s for s in steps if s["id"] not in ("s03c_outcome", "s03d_group",
+                                                     "s03e_disparity")]
+    _step(pack, "s04_report")["depends_on"] = ["s03b_evaluator"]
     _step(pack, "s04_report")["guard"] = "True"
     assert _lint(pack) and "column_derive" in _lint(pack)[0].message
 

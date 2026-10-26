@@ -152,6 +152,10 @@ async def _search(store: Any, cursor: dict[str, Any], target: Any) -> tuple[dict
                                code="TicketPollForbidden")
         arguments = build_poll_arguments(policy.input_schema, query=cursor["query"],
                                          since=_since(cursor))
+        # What :func:`poll_once` needs to tell a FULL page (more tickets than one call
+        # returns) from a complete one, and whether the server was told the order.
+        cursor["_page_limit"] = arguments.get("top_k")
+        cursor["_ordered"] = "jql" in arguments  # build_poll_arguments adds ORDER BY ASC
         key = poll_invocation_key(cursor["trigger_key"])
         _claim_or_reuse(store, conn, key=key, tenant_id=tenant, run_id=None,
                         step_id=cursor["trigger_key"], server_key=server, tool_name=tool,
@@ -218,12 +222,19 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
                        outcome="started")
         if not spawned.dispatched and spawned.spawn_key not in {b["spawn_key"] for b in batch}:
             batch.append(spawned.as_dispatch())
-    watermark = next_watermark(cursor.get("watermark"), items)
+    # A FULL page may hide tickets the call did not return. Ordered oldest-first (JQL),
+    # the newest seen is still a safe watermark; in an unknown order (``updated_since``
+    # tools) advancing could skip the unreturned middle, so the watermark HOLDS and the
+    # audit flags it (the ledger absorbs re-reads) — degrade-to-resolvable, never a loss.
+    limit = cursor.get("_page_limit")
+    saturated = isinstance(limit, int) and limit > 0 and len(items) >= limit
+    watermark = (cursor.get("watermark") if saturated and not cursor.get("_ordered")
+                 else next_watermark(cursor.get("watermark"), items))
     _advance(store, cursor, watermark)  # only after EVERY ticket has its ledger row
     store.audit(
         event_type="trigger.ticket.polled", actor=target.owner_sub, tenant_id=tenant_id,
         payload={"trigger_key": key, "workflow_id": target.id, "seen": len(items),
-                 "to_dispatch": len(batch), "watermark": watermark,
+                 "to_dispatch": len(batch), "watermark": watermark, "saturated": saturated,
                  "server": cursor["server_key"], "tool": cursor["tool_name"],
                  "requester": target.owner_sub,
                  "acting_as": getattr(identity, "sub", None),

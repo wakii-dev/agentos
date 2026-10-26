@@ -185,6 +185,10 @@ def target_schema(conn: Any, label: str, *, tenant_id: str) -> TargetSchema:
         return _tool_schema(ref_of(label))
     if kind == "run_skill":
         return _skill_type_schema(ref_of(label))
+    if kind == "sheet_page_read":
+        from .sheet_page_read import TARGET_SCHEMA
+
+        return TARGET_SCHEMA
     return TargetSchema(source="none")
 
 

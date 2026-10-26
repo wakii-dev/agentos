@@ -55,6 +55,11 @@
           "ar_order_no": "AR-MOCK-0001",
           "refund_status": "pending",
           "amount": 500000
+        },
+        "__refunded__": {
+          "ar_order_no": "AR-MOCK-0002",
+          "refund_status": "refunded",
+          "amount": 500000
         }
       },
       "fixture_by_argument": null,

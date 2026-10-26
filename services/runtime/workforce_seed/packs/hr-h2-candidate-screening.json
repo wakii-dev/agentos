@@ -4,7 +4,8 @@
     "HIGH RISK (EU AI Act Annex III §4(a) — AI to screen / evaluate job applicants). Decision SUPPORT only: the scorer (criteria_evidence_score@1.0.1) returns EVERY candidate with the criteria met + one reason per criterion, no reject / cut-off / decision column; HR approves every shortlist (s05, hr.approver). The worker never rejects, never contacts a candidate, writes nothing outside AgentOS.",
     "Bias: the library DECLARES a disparity check after every usage of the scorer (spec.provenance.follow_up, inserted by the generator, refused by pack_lint when missing): s03b marks the candidates meeting every criterion, s03c adds the DECLARED monitoring group column nhom_do_luong (never an evidence column — the scorer does not see it), s03d group_pass_rate with the four-fifths threshold 0.8 fixed in the definition. A group below 0.8 ⇒ the shortlist file s04 is NOT produced and the run ends degraded with the reason; HR still decides at s05.",
     "Minimal fields (Nghị định 13/2023, data class candidate_cv = sensitive, 30-day retention): candidate code + years of experience + degree + skills (evidence) and the monitoring group (measurement only); no name, contact, photo, birth date or address. Sensitive attributes are refused by lint in the scorer's evidence / criteria (_pack_lint_sensitive.json).",
-    "SYNTHETIC STAND-INS until HR provides them (OQ-H2-1..4): the criteria (from the library contract case: ≥ 2 years experience, a pharmacy degree, sales skills), the candidate pool dataset id hr_candidate_pool (H1 wf_hr_01, held), the monitoring group column and its values, the candidate notice text. Requested status `tested`, NOT published, until the pool exists, the DPIA covers CV data and HR gives the notice text (RAI record docs/governance/rai/hr-h2-candidate-screening.json)."
+    "SYNTHETIC STAND-INS until HR provides them (OQ-H2-1..4): the criteria (from the library contract case: ≥ 2 years experience, a pharmacy degree, sales skills), the candidate pool dataset id hr_candidate_pool (H1 wf_hr_01, held), the monitoring group column and its values, the candidate notice text. Requested status `tested`, NOT published, until the pool exists, the DPIA covers CV data and HR gives the notice text (RAI record docs/governance/rai/hr-h2-candidate-screening.json).",
+    "S3i-gen: the generated column select (s03a, list → table) projects the pool to the key + evidence columns BEFORE the scorer — the scorer never receives the monitoring group or any other pool column (minimisation); the disparity check is group_pass_rate@1.1.0: a group under 5 candidates is 'không đủ mẫu', flagged like an adverse impact (never counted as passing). Senior review 2026-10-25: group_pass_rate@1.2.0 also flags fewer than 2 groups of enough sample (khong_du_nhom) and a candidate with no monitoring group (chua_gan_nhom) — a single or missing group never reads as no disparity."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -114,9 +115,45 @@
             "depends_on": [
               "s02_extractor"
             ],
-            "id": "s03a_evaluator",
+            "id": "s03a_select",
             "inputs": {
-              "candidates": "${s01_dataset_source.frame}"
+              "rows": "${s01_dataset_source.frame}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ma_ho_so",
+                  "field": "ma_ho_so"
+                },
+                {
+                  "as": "so_nam_kinh_nghiem",
+                  "field": "so_nam_kinh_nghiem"
+                },
+                {
+                  "as": "bang_cap",
+                  "field": "bang_cap"
+                },
+                {
+                  "as": "ky_nang",
+                  "field": "ky_nang"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.1",
+            "title": "Chấm điểm CV theo tiêu chí JD (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_select"
+            ],
+            "id": "s03b_evaluator",
+            "inputs": {
+              "candidates": "${s03a_select.rows_templated}"
             },
             "params": {
               "candidate_key": "ma_ho_so",
@@ -166,17 +203,17 @@
               "skill_id": "criteria_evidence_score",
               "version": "1.0.1"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.1",
-            "title": "Chấm điểm CV theo tiêu chí JD (3.1)",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.2",
+            "title": "Chấm điểm CV theo tiêu chí JD (3.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03a_evaluator"
+              "s03b_evaluator"
             ],
-            "id": "s03b_outcome",
+            "id": "s03c_outcome",
             "inputs": {
-              "rows": "${s03a_evaluator.scores}"
+              "rows": "${s03b_evaluator.scores}"
             },
             "params": {
               "column_formats": {},
@@ -191,18 +228,18 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.2",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.3",
             "title": "Đánh dấu hồ sơ đạt mọi tiêu chí (chỉ để đo chênh lệch)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03b_outcome"
+              "s03c_outcome"
             ],
-            "id": "s03c_group",
+            "id": "s03d_group",
             "inputs": {
               "reference": "${s01_dataset_source.frame}",
-              "rows": "${s03b_outcome.rows_derived}"
+              "rows": "${s03c_outcome.rows_derived}"
             },
             "params": {
               "left_on": [
@@ -216,17 +253,17 @@
               "skill_id": "table_lookup",
               "version": "1.0.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.3",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.4",
             "title": "Gắn cột nhóm đo (không đưa vào bước chấm)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03c_group"
+              "s03d_group"
             ],
-            "id": "s03d_disparity",
+            "id": "s03e_disparity",
             "inputs": {
-              "results": "${s03c_group.rows_mapped}"
+              "results": "${s03d_group.rows_mapped}"
             },
             "params": {
               "group_column": "nhom_do_luong",
@@ -234,23 +271,23 @@
             },
             "skill_ref": {
               "skill_id": "group_pass_rate",
-              "version": "1.0.0"
+              "version": "1.2.0"
             },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.4",
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-04#3.5",
             "title": "Đo chênh lệch tỷ lệ đạt theo nhóm (quy tắc 4/5)",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
-              "reason": "Tỷ lệ đạt mọi tiêu chí của một nhóm dưới 4/5 nhóm cao nhất (quy tắc 4/5) — chưa lập file shortlist. HR rà soát bộ tiêu chí và kết quả chấm (bước đo chênh lệch) rồi quyết định."
+              "reason": "Một nhóm có tỷ lệ đạt mọi tiêu chí dưới 4/5 nhóm cao nhất (quy tắc 4/5), hoặc có nhóm dưới 5 hồ sơ (không đủ mẫu để kết luận), hoặc chưa có 2 nhóm đủ mẫu để so sánh, hoặc có hồ sơ chưa gắn nhóm đo — chưa lập file shortlist. HR rà soát bộ tiêu chí và kết quả đo chênh lệch rồi quyết định."
             },
             "depends_on": [
-              "s03d_disparity"
+              "s03e_disparity"
             ],
-            "guard": "not s03d_disparity.adverse_impact.0.check_id",
+            "guard": "not s03e_disparity.adverse_impact.0.check_id",
             "id": "s04_report",
             "inputs": {
-              "rows": "${s03a_evaluator.scores}"
+              "rows": "${s03b_evaluator.scores}"
             },
             "params": {
               "filename": "candidate-shortlist-proposal.xlsx"
@@ -312,7 +349,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ]
 }

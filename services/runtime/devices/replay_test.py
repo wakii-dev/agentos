@@ -48,6 +48,10 @@ _COLUMNS = (
     "failed_step_seq, file_meta, preview, reason_code")
 
 
+#: ``ReplayPayloadError`` reasons a test replay reports under their own code (422).
+OWN_CODE_REASONS = frozenset({"origin_mismatch"})
+
+
 class TestReplayError(ValueError):
     """A test replay that cannot be queued. ``reason`` is a bounded code; ``status``
     the HTTP answer the route maps it to (404 / 409 / 422)."""
@@ -198,7 +202,8 @@ def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
             fixed_params=values, expect_result=any(  # a read-back is validated, never run
                 isinstance(s, dict) and s.get("action") == replay_payload.READ_TEXT_ACTION
                 for s in facts["steps"]))
-        is_write = material.pop("effect") == recording_effect.EFFECT_WRITE
+        effect = material.pop("effect")
+        is_write = effect == recording_effect.EFFECT_WRITE
         # A download is pinned to the machine whose write grant `download_dir` is.
         pinned = material.pop("device_id", pinned)
         stop_before = (write_approvals.commit_point(
@@ -207,7 +212,10 @@ def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
     except replay_payload.ReplayPayloadError as exc:
         if exc.reason in replay_payload.MACHINE_STATE_REASONS:  # the machine, not the recording
             raise TestReplayError(exc.reason, str(exc), status=409) from exc
-        reason = exc.reason if exc.reason.startswith("param_") else "recording_invalid"
+        # A parameter value or a link on another site than the job's (H9) is the TEST's
+        # input, not a broken recording: each keeps its own code.
+        reason = exc.reason if exc.reason.startswith("param_") \
+            or exc.reason in OWN_CODE_REASONS else "recording_invalid"
         raise TestReplayError(reason, str(exc), key=exc.key, detail=exc.detail) from exc
     # Review CW-4 (server half; the host refuses too): an account check at or after the
     # commit point would never run in a test that stops there — refused, never skipped.
@@ -232,7 +240,9 @@ def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
          user_sub))
     from ..activities.edge_dispatch import job_level
 
-    payload = {**material, "kind": KIND, "level": job_level({}, KIND),
+    # ``effect`` rides on the job (as ``edge_dispatch`` sets it): the host honours the
+    # owner's read-only origins (``allowlist.read_origins``, H9) only for a ``read`` job.
+    payload = {**material, "kind": KIND, "level": job_level({}, KIND), "effect": effect,
                "recording_id": recording_id, "stop_before_seq": stop_before,
                **_grants(tenant_id, test_replay_id, step_key)}
     job = jobs_module.create_runless(

@@ -113,7 +113,7 @@ class RerunWorkerBody(BaseModel):
 @router.post("/runs")
 @canonical_errors(
     "RUN_NOT_RUNNABLE", "INVALID_DATE_RANGE", "SESSION_EXPIRED", "SESSION_NOT_READY",
-    "SESSION_REQUIRED", "DEPENDENCY_UNAVAILABLE", "PERMISSION_DENIED",
+    "SESSION_REQUIRED", "DEPENDENCY_UNAVAILABLE", "PERMISSION_DENIED", "RESOURCE_CONFLICT",
 )
 async def start_run(
     req: RunRequest,
@@ -137,6 +137,7 @@ async def start_run(
 
     # R-2 fail-loud gate: refuse to run a workflow that has NO executable steps.
     start_service.assert_workflow_runnable(_defn, req.workflow_id)
+    start_service.assert_credentials_ready(store, wf_data, _defn, _tid, req.workflow_id)
 
     start_service.assert_input_date_ranges(req.inputs or {}, req.workflow_id)
     _clock = start_service.assert_recording_params(store, _defn, req.inputs, _tid,

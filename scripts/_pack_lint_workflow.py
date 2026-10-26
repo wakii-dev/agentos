@@ -16,7 +16,8 @@ from _pack_lint_checks import TODO_MARKERS, Finding, is_v2
 from _pack_lint_rai import record_problems
 
 from services.runtime.ai.responsible_ai_check import validate_checklist
-from services.runtime.tools.mcp_gate import MCP_ACTIVITY
+from services.runtime.data_classes import PERSONAL_CATEGORIES, category_of, personal_classes
+from services.runtime.tools.mcp_gate import MCP_ACTIVITY, enforced_approval_upstream
 from services.runtime.tools.mcp_policy import assert_approval_ancestor
 from services.runtime.workforce_seed.pack_checks import tenant_scope_problem
 from services.runtime.workforce_seed.pack_v2 import is_shared
@@ -179,7 +180,31 @@ def check_tables(pack: dict, ctx) -> list[Finding]:
     (``workforce_seed.pack_tables``, the loader's own rule)."""
     from services.runtime.workforce_seed.pack_tables import table_problems
 
-    return [Finding("tables", "$.tables", p) for p in table_problems(pack)]
+    found = [Finding("tables", "$.tables", p) for p in table_problems(pack)]
+    return found + _table_name_clashes(pack, ctx)
+
+
+def _table_name_clashes(pack: dict, ctx) -> list[Finding]:
+    """A table name another pack on disk also ships into a shared tenant: the loader keeps
+    a name for ONE pack per tenant, so the second install is refused."""
+    from services.runtime.workforce_seed import pack_v2
+
+    try:
+        mine = frozenset(pack_v2.deployment_tenants(pack, None))
+    except pack_v2.PackShapeError:
+        mine = frozenset({"*"})
+    out = []
+    for i, table in enumerate(pack.get("tables") or []):
+        name = str((table or {}).get("name") or "") if isinstance(table, dict) else ""
+        for other, tenants in sorted((getattr(ctx, "table_owners", {}) or {}).get(name, {})
+                                     .items()):
+            shared = mine & tenants if "*" not in mine | tenants else mine | tenants
+            if other != str(pack.get("pack_id")) and shared:
+                out.append(Finding("tables", f"$.tables[{i}]",
+                                   f"table {name!r} is also shipped by pack {other!r} into "
+                                   f"{sorted(shared)} — a table name belongs to one pack "
+                                   "per tenant (the second install is refused)"))
+    return out
 
 
 def check_data_flow(pack: dict, workflow: dict, steps: list, where: str) -> list[Finding]:
@@ -270,12 +295,18 @@ def _ticket_triggers(workflow: dict, where: str) -> list[Finding]:
     return out
 
 
-def check_approvals(definition: dict, ctx, where: str) -> list[Finding]:
+def check_approvals(definition: dict, ctx, where: str,
+                    data_classes: list | None = None) -> list[Finding]:
     """(3, R-9) every call the CATALOG marks as an L3/L4 write (``dwf_catalog.gated_writes``,
     the rule of ``check_approvals``; an external-zone write is floored at L3 by
     ``dwf_catalog.gate_level``) has an ``approval`` step as an ancestor
-    (``mcp_policy.assert_approval_ancestor``, the seed gate's own check)."""
+    (``mcp_policy.assert_approval_ancestor``, the seed gate's own check). In a workflow
+    whose ``data_classes`` are personal / sensitive (``runtime.data_classes``), every L2
+    notice write also needs an ENFORCED approval ancestor (``mcp_gate``'s own rule) —
+    Changelog 2026-10-24 "có PII thì workflow phải có duyệt" (TD-2035)."""
+    personal = category_of(data_classes) in PERSONAL_CATEGORIES
     levels: dict[str, str] = {}
+    notices: list[dict] = []
     unknown: list[Finding] = []
     for step in mcp_calls(definition):
         inputs = step.get("inputs") or {}
@@ -286,12 +317,24 @@ def check_approvals(definition: dict, ctx, where: str) -> list[Finding]:
                                    "approval level is unknown (add it to dwf_catalog)"))
         elif ctx.catalog.gated_writes({server: [tool]}):
             levels[str(step.get("id"))] = ctx.catalog.gate_level(server, tool)
+        elif ctx.catalog.gated_writes({server: [tool]}, personal=personal):
+            notices.append(step)
     out = unknown
     for step_id, level in levels.items():
         try:
             assert_approval_ancestor(definition, levels={step_id: level})
         except ValueError as exc:
             out.append(Finding("approval", f"{where}.step[{step_id}]", str(exc)))
+    steps = list(definition.get("steps") or [])
+    for step in notices:
+        if not enforced_approval_upstream(steps, step):
+            inputs = step.get("inputs") or {}
+            out.append(Finding(
+                "approval", f"{where}.step[{step.get('id')}]",
+                f"{inputs.get('server')}.{inputs.get('tool')} sends a templated notice in a "
+                f"workflow declaring personal data {personal_classes(data_classes)} but no "
+                "enforced approval is upstream of it (Changelog 2026-10-24: có PII thì "
+                "workflow phải có duyệt)"))
     return out
 
 

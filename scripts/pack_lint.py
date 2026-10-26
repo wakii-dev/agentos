@@ -17,7 +17,9 @@ Checks (code → spec Design item):
   input (S2c, ``x-agentos-tenant-scope``) · sensitive_attribute (Wave L: a scoring usage
   names no sensitive attribute — data in ``_pack_lint_sensitive.json``) · follow_up
   (Stage 3: a usage of a definition declaring ``spec.provenance.follow_up`` is followed by
-  the declared, wired, unguarded steps — ``_pack_lint_follow_up``) · zone (mcp-external-gateway
+  the declared, wired, unguarded steps — ``_pack_lint_follow_up``) · planned_tool / recording
+  (S3i-gen: a ``published`` workflow may not call a catalog-PLANNED server nor run a replay
+  machine step with no recording — ``_pack_lint_readiness``) · zone (mcp-external-gateway
   T-9: a workflow calling an external-zone tool declares data_purpose + data_classes; the
   internal gateway values (``--gateway-values``) register no external-zone server —
   ``_pack_lint_zone``)
@@ -54,6 +56,7 @@ from _pack_lint_checks import (  # noqa: E402
 )
 from _pack_lint_context import LintContext, build_context, load_json  # noqa: E402
 from _pack_lint_follow_up import check_follow_ups  # noqa: E402
+from _pack_lint_readiness import check_readiness  # noqa: E402
 from _pack_lint_sensitive import check_sensitive_attributes  # noqa: E402
 from _pack_lint_workflow import (  # noqa: E402
     check_approvals, check_data_flow, check_golden, check_guards, check_handoffs,
@@ -103,8 +106,10 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
             except loader.PackValidationError:
                 continue  # nothing compiles; the loader finding says why
         definitions.append(definition)
+        findings += check_readiness(workflow, definition, ctx, where)
         findings += check_tools(pack, workflow, definition, tools, ctx, where)
-        findings += check_approvals(definition, ctx, where)
+        findings += check_approvals(definition, ctx, where,
+                                    workflow.get("data_classes"))
         findings += check_zone(workflow, definition, ctx, where)
         findings += check_guards(definition, ctx, where)
         findings += check_intent(pack, workflow, ctx, where)

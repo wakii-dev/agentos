@@ -95,6 +95,11 @@ ROW_SOURCES: tuple[str, ...] = ("seed", "gateway")
 #: generated tool carries none, S0); ``admin`` = an override with a reason.
 LABEL_SOURCES: tuple[str, ...] = ("seed", "annotation", "default", "admin")
 
+#: Per-server wire path override (spec mcp-aegis-inside R-1). ``NULL`` = follow
+#: ``AGENTOS_MCP_TRANSPORT`` as before; ``aegis`` = MCP ``tools/call`` straight to the
+#: server's own ``base_url`` (the FRT AI gateway), unprefixed tool name.
+SERVER_TRANSPORTS: tuple[str, ...] = ("aegis",)
+
 #: Where a ``ManagerRef`` came from — recorded so an approval can always answer
 #: "why was THIS person asked?" (§2.7).
 MANAGER_SOURCES: tuple[str, ...] = ("keycloak", "hrm", "user_override")
@@ -298,6 +303,15 @@ def statements() -> tuple[str, ...]:
             ADD COLUMN IF NOT EXISTS zone TEXT NOT NULL DEFAULT 'internal'
                 {_chk(TABLE_SERVERS, 'zone', ZONES)}
         """,
+        # ── per-server transport (spec mcp-aegis-inside R-1) ─────────────────
+        # NULL keeps every existing row on the global switch. Same idempotency as
+        # above: on a second pass the column exists, so its named CHECK is skipped.
+        f"""
+        ALTER TABLE {TABLE_SERVERS}
+            ADD COLUMN IF NOT EXISTS transport TEXT
+                CONSTRAINT chk_mcp_servers_transport
+                CHECK (transport IS NULL OR transport IN ({_in_list(SERVER_TRANSPORTS)}))
+        """,
     )
 
 
@@ -318,6 +332,7 @@ __all__ = [
     "LABEL_SOURCES",
     "MANAGER_SOURCES",
     "ROW_SOURCES",
+    "SERVER_TRANSPORTS",
     "TABLE_INVOCATIONS",
     "TABLE_MANAGER_OVERRIDE",
     "TABLE_SERVERS",

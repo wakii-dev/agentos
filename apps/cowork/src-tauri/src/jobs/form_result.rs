@@ -17,7 +17,7 @@
 //!
 //! The values are never logged — only a field count and a byte size.
 
-use super::{ExtensionOutcome, JobError, Outcome, read_download_report};
+use super::{ExtensionOutcome, JobError, Outcome, native_capture, read_download_report};
 use crate::contracts::EdgeJob;
 use crate::http::CoreClient;
 
@@ -71,7 +71,8 @@ pub fn read_result(value: &serde_json::Value) -> Result<Fields, &'static str> {
 ///
 /// `result` absent or null ⇒ no `read_text` ran. One artifact per job — the
 /// server signed ONE PUT — so a result next to a download is
-/// [`RESULT_AND_DOWNLOAD`], never one of the two silently dropped.
+/// [`RESULT_AND_DOWNLOAD`], and a `capture` (R-18) next to either is
+/// [`native_capture::CAPTURE_AND_OTHER`], never one of them silently dropped.
 pub fn read_done(body: &Fields) -> ExtensionOutcome {
     let failed = |reason: &str| ExtensionOutcome::Failed {
         reason: reason.to_string(),
@@ -83,6 +84,16 @@ pub fn read_done(body: &Fields) -> ExtensionOutcome {
             Err(reason) => return failed(reason),
         },
     };
+    let present = |key: &str| !matches!(body.get(key), None | Some(serde_json::Value::Null));
+    if present(native_capture::CAPTURE_KEY) {
+        if result.is_some() || present("download") {
+            return failed(native_capture::CAPTURE_AND_OTHER);
+        }
+        return match native_capture::read_report(&body[native_capture::CAPTURE_KEY]) {
+            Ok(report) => ExtensionOutcome::Captured { report },
+            Err(reason) => failed(reason),
+        };
+    }
     match body.get("download") {
         // Absent (or explicitly null) ⇒ the replay downloaded nothing, which is
         // a legitimate success for a read-only portal step.
