@@ -30,7 +30,7 @@ REAL_READY={'jira-confluence':'điều kiện ngày 1: Jira đăng ký lên aegi
 LAST={'wf_hr_10'}  # chặn dữ liệu thật tới khi có LG-03 (căn cứ dữ liệu trẻ em)
 BLOCK={ # not deployable yet: reason
  'wf_ams_inc_02_1':'chờ MCP Web/App FPTShop (team FPTShop)','wf_ams_inc_02_2':'chờ MCP Web/App FPTShop','wf_ams_inc_02_3':'chờ MCP Web/App FPTShop',
- 'wf_ams_inc_04_1':'chờ gateway MCP ngoài (Facebook) — MR riêng','wf_ams_inc_04_2':'chờ gateway MCP ngoài (Facebook)',
+ 'wf_ams_inc_04_1':'chờ Ban công nghệ cấp app Meta + chuyển pack sang meta-pages (TD-2067)','wf_ams_inc_04_2':'chờ Ban công nghệ cấp app Meta + chuyển pack sang meta-pages (TD-2067)',
  'wf_ams_inc_06_1':'chờ bản ghi thao tác portal NVC (Cowork) hoặc API NVC',
  'wf_hr_15':'chờ TA-08 SLA + TA-09 headcount (bước logic chưa có)','wf_hr_11':'chờ định dạng import EHO (QH)',
  'wf_hr_04':'chờ TA-01/02/04/05/06 (pool ứng viên, tiêu chí JD, nhóm đo, thông báo ứng viên) — rủi ro cao'}
