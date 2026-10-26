@@ -68,7 +68,9 @@ describe("draftUnderstanding — bỏ mục rỗng, ghép câu quy tắc", () =>
     expect(view.summary).toBe("Mỗi sáng đối soát sổ phụ MB với sổ nội bộ.");
     // Nguồn rỗng bị loại — không hiện dòng trắng.
     expect(view.dataSources).toEqual([{ name: "Sổ phụ MB", description: "Tải từ cổng ngân hàng" }]);
-    expect(view.openQuestions).toEqual(["Ngưỡng lệch bao nhiêu?"]);
+    // R-2: câu hỏi thêm của bước phân tích là ghi chú, không phải câu hỏi chặn.
+    expect(view.openQuestions).toEqual([]);
+    expect(view.notes).toEqual(["Ngưỡng lệch bao nhiêu?"]);
     expect(view.rules).toEqual(["lệch > 1.000đ → báo người phụ trách"]);
     expect(view.approvals).toEqual(["Trưởng phòng: duyệt báo cáo"]);
   });
@@ -91,8 +93,32 @@ describe("draftUnderstanding — bỏ mục rỗng, ghép câu quy tắc", () =>
         ],
       },
     });
-    expect(view.openQuestions).toEqual(["Ngưỡng lệch bao nhiêu?", "Bước “lọc” chưa dựng được — cột nào?"]);
+    // "Ngưỡng lệch bao nhiêu?" có ở cả hai nguồn → MỘT lần, dưới dạng câu hỏi chặn.
+    expect(view.openQuestions).toEqual(["Bước “lọc” chưa dựng được — cột nào?", "Ngưỡng lệch bao nhiêu?"]);
     expect(view.notes).toEqual(["Có cần bỏ dòng tổng không?"]);
+  });
+});
+
+describe("trialOutputView — so đầu ra + xem trước (teach-unpivot-honest-build R-4)", () => {
+  const wide = ["STT", "Mã nhân viên", "Thứ 2 06/07/2026"];
+
+  it("mismatch: câu nêu cột thiếu, giữ cột mong muốn/thật + bảng", () => {
+    const view = trialView({
+      overall_status: "fail",
+      output_check: { status: "mismatch", expected_columns: ["Mã nhân viên", "Mã ca"],
+        actual_columns: wide, missing: ["Mã ca"], extra: ["STT"], source: "output_sample" },
+      output_preview: { columns: wide, rows: [["1", "NV01", "C1"]] },
+    });
+    expect(view?.status).toBe("error");
+    expect(view?.output?.label).toBe("Đầu ra thiếu cột: Mã ca.");
+    expect(view?.output?.expected).toEqual(["Mã nhân viên", "Mã ca"]);
+    expect(view?.output?.preview).toEqual({ columns: wide, rows: [["1", "NV01", "C1"]] });
+  });
+
+  it("unknown có câu riêng; không có output_check lẫn preview → null", () => {
+    expect(trialView({ overall_status: "pass", output_check: { status: "unknown" } })?.output?.label)
+      .toContain("Chưa có mẫu đầu ra");
+    expect(trialView({ overall_status: "pass" })?.output).toBeNull();
   });
 });
 

@@ -24,7 +24,7 @@ import { api } from "@/lib/api";
 import { ApiError, call } from "@/lib/http";
 import { streamSse } from "@/lib/sse";
 import type {
-  DescribeColumn, DeriveResponse, OutputConfig, SampleColumnsData, WorkflowPresentation,
+  DescribeColumn, DeriveResponse, OutputConfig, SampleColumnsData, TrialOutputWire, WorkflowPresentation,
 } from "@/lib/types";
 
 // ── Kiểu dữ liệu của phiên dạy (đọc từ GET /v2/setup/teach/{id}) ─────────────
@@ -171,8 +171,8 @@ export interface TeachTrialRow {
   upstream_pending?: boolean;
 }
 
-/** Phán quyết chạy thử (`POST /teach/{id}/trial` → data). */
-export interface TeachTrialVerdict {
+/** Phán quyết chạy thử (`POST /teach/{id}/trial` → data; + so đầu ra R-4). */
+export interface TeachTrialVerdict extends TrialOutputWire {
   overall_status?: string;
   mode?: string;
   real_pass?: boolean;

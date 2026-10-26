@@ -48,7 +48,10 @@ const DEVICE_ACCESS_METHOD = "device_recording";
 export type TeachUnderstandingView = {
   readonly summary: string;
   readonly dataSources: readonly { name: string; description: string }[];
+  /** Câu hỏi CHẶN (một bước chưa dựng được) — tô màu cảnh báo, cổng kích hoạt. */
   readonly openQuestions: readonly string[];
+  /** Câu hỏi thêm của bước phân tích (`clarification_needed`) — ghi chú, KHÔNG chặn. */
+  readonly notes: readonly string[];
   readonly rules: readonly string[];
 };
 
@@ -68,8 +71,10 @@ export type TeachDraftView = {
   readonly ruleQuestionCount: number;
 };
 
-/** Nhãn tiếng Việt cho loại kỹ năng (không dùng từ kỹ thuật ở bề mặt người dùng). */
+/** Nhãn tiếng Việt cho loại kỹ năng (không dùng từ kỹ thuật ở bề mặt người dùng).
+ * Cùng bảng với BE `chat_build_summary.KIND_LABELS_VI` (câu chat sau khi dựng đội). */
 const KIND_LABELS: Record<string, string> = {
+  form_upload: "Nhận file",
   fetch: "Lấy dữ liệu",
   upload: "Nhận file",
   api: "Gọi hệ thống",
@@ -128,19 +133,25 @@ export function draftUnderstanding(envelope: unknown): TeachUnderstandingView {
         .join(" → ");
     })
     .filter((text) => text !== "");
-  const openQuestions = [
-    ...asArray(analysis.clarification_needed)
-      .map((raw) => asString(raw).trim())
-      .filter((text) => text !== ""),
-    ...proposalRuleQuestions(envelope),
+  // R-2 (teach-unpivot-honest-build): chỉ câu hỏi quy tắc CHẶN là câu hỏi; câu hỏi tự do
+  // của bước phân tích (`clarification_needed`) là ghi chú — nó không gắn với bước nào
+  // chưa dựng, nên không được trông như một cổng chặn. Một câu có ở cả hai nguồn hiện
+  // MỘT lần, dưới dạng câu hỏi.
+  const openQuestions = [...new Set(proposalRuleQuestions(envelope))];
+  const asked = new Set(openQuestions);
+  const notes = [
+    ...new Set(
+      asArray(analysis.clarification_needed)
+        .map((raw) => asString(raw).trim())
+        .filter((text) => text !== "" && !asked.has(text)),
+    ),
   ];
-  // Khử trùng theo nội dung (một câu có thể đến từ cả hai nguồn).
-  const dedupQuestions = [...new Set(openQuestions)];
   return {
     summary: asString(analysis.summary).trim(),
     dataSources,
     rules,
-    openQuestions: dedupQuestions,
+    openQuestions,
+    notes,
   };
 }
 
@@ -148,8 +159,8 @@ export function draftUnderstanding(envelope: unknown): TeachUnderstandingView {
  * Câu hỏi quy tắc CÒN CHỜ người dạy (A3): đọc `team_proposal.rule_questions`,
  * chỉ lấy câu CHẶN (`blocking !== false`) và KHÔNG phải câu danh sách của bước lặp
  * (`map_step_id` rỗng). Cùng luật cổng BE `_teams_contract.open_rule_questions` và
- * Portal `openRuleQuestions` — đây là tập quyết định 422 khi kích hoạt, mà bản
- * nháp Cowork trước đây KHÔNG đọc (chỉ đọc `analysis.clarification_needed`).
+ * Portal `openRuleQuestions` — đây là tập quyết định 422 khi kích hoạt, và là
+ * nguồn DUY NHẤT của `openQuestions` (`clarification_needed` là ghi chú — R-2).
  */
 export function proposalRuleQuestions(envelope: unknown): string[] {
   const proposal = asRecord(unwrap(envelope).team_proposal);
@@ -269,7 +280,9 @@ export function hasUnderstanding(view: TeachDraftView): boolean {
     u.summary !== "" ||
     u.dataSources.length > 0 ||
     u.rules.length > 0 ||
-    u.openQuestions.length > 0
+    u.openQuestions.length > 0 ||
+    // R-2: câu hỏi thêm của bước phân tích giờ ở `notes` — vẫn là "đã hiểu việc".
+    u.notes.length > 0
   );
 }
 
@@ -280,6 +293,7 @@ export function draftIsEmpty(view: TeachDraftView): boolean {
     view.understanding.dataSources.length === 0 &&
     view.understanding.rules.length === 0 &&
     view.understanding.openQuestions.length === 0 &&
+    view.understanding.notes.length === 0 &&
     view.steps.length === 0 &&
     view.samples.length === 0
   );

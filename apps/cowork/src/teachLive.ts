@@ -218,17 +218,25 @@ export function teachLiveReducer(state: TeachLiveState, action: TeachLiveAction)
   }
 }
 
-/** What the conversation shows: stored turns, the questions still waiting for the
- * person (DERIVED bubbles — not stored turns), then this door's not-yet-stored ones. */
+/** What the conversation shows: stored turns, the analysis notes and the questions
+ * still waiting for the person (DERIVED bubbles — not stored turns), then this door's
+ * not-yet-stored ones. */
 export function visibleLines(state: TeachLiveState): TeachLine[] {
   // A (cowork-teach-ux-3): the hỏi–đáp lives in the chat, not a side panel. Each
-  // open question (analysis clarification + blocking rule-question) shows as a
-  // highlighted assistant bubble IN the flow, so the person reads it and answers
-  // right here. DERIVED from the draft (not a chat_turn): keyed by its text so a
-  // reload does not duplicate it, and an answered question disappears when the
-  // draft no longer carries it. Never written to `lines`/`chat_history`, never
-  // sent to the server. The old "Em hiểu việc…" summary bubble is gone (it lived
-  // in two places and drifted downward on every new turn — #1).
+  // blocking rule-question shows as a highlighted (warn) assistant bubble IN the
+  // flow, so the person reads it and answers right here; an analysis clarification
+  // is a note (teach-unpivot-honest-build R-2) — a plain Tím bubble, since no step
+  // waits on it. Both are DERIVED from the draft (not a chat_turn): keyed by their
+  // text so a reload does not duplicate them, and gone when the draft no longer
+  // carries them. Never written to `lines`/`chat_history`, never sent to the server.
+  // Questions come last, closest to the composer. The old "Em hiểu việc…" summary
+  // bubble is gone (it lived in two places and drifted downward on every new turn — #1).
+  const notes: TeachLine[] = state.draft.understanding.notes.map((n) => ({
+    key: `note:${n}`,
+    who: "tim" as const,
+    text: n,
+    card: null,
+  }));
   const questions: TeachLine[] = state.draft.understanding.openQuestions.map((q) => ({
     key: `question:${q}`,
     who: "tim" as const,
@@ -238,5 +246,5 @@ export function visibleLines(state: TeachLiveState): TeachLine[] {
   }));
   const pending = state.pendingMine.map((text, i) => ({ key: `pending:${i}`, who: "me" as const, text, card: null }));
   const tim = state.streaming?.text ? [{ key: "pending:tim", who: "tim" as const, text: state.streaming.text, card: null }] : [];
-  return [...state.lines, ...questions, ...pending, ...tim];
+  return [...state.lines, ...notes, ...questions, ...pending, ...tim];
 }

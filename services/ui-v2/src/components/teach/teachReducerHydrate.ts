@@ -171,7 +171,16 @@ export function trialVerdictFromStatus(status: unknown): TeachTrialVerdict | nul
   for (const key of ["real_pass", "any_simulated", "not_ready"] as const) {
     if (typeof raw[key] === "boolean") verdict[key] = raw[key] as boolean;
   }
-  return Object.keys(verdict).length > 0 ? verdict : null;
+  if (Object.keys(verdict).length === 0) return null;
+  // R-4 (teach-unpivot-honest-build, OQ-4): kết quả so + xem trước lưu cùng phán quyết.
+  // Chỉ chép khi là object; `trialView` đọc phòng thủ từng field bên trong.
+  for (const key of ["output_check", "output_preview"] as const) {
+    const value = raw[key];
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      (verdict as Record<string, unknown>)[key] = value;
+    }
+  }
+  return verdict;
 }
 
 /**

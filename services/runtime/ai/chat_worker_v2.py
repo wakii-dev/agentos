@@ -109,9 +109,18 @@ def exec_build_team_v2(tool_input: dict[str, Any], sess: dict[str, Any], *, stor
                     state.phase or "propose", before_state={"version": before},
                     after_state={"version": receipt["after_version"], "via": "chat",
                                  "outcome": (clarify or {}).get("outcome")})
-    state.tool_reply = str(tool_input.get("reply") or "")
+    # R-3 (teach-unpivot-honest-build): the reply is written from the team the composer
+    # just PERSISTED (re-read — the result is the response shape, not the stored row).
+    from .chat_build_summary import record_build
+
+    fresh = store.get(session_id) or {}
     out: dict[str, Any] = {"ok": True, "applied": "answer" if answering else "team",
                            "skill_count": len(result.get("skills") or []),
+                           # no skills in the result (a clarify answer that only patched
+                           # the process) ⇒ no team was (re)built ⇒ nothing to summarise.
+                           **record_build(state, fresh.get("team_proposal")
+                                          if result.get("skills") else None,
+                                          fresh.get("current_graph")),
                            "version": receipt["after_version"],
                            "mutation_receipt": _queue_receipt(state, _Receipt(receipt))}
     if clarify:

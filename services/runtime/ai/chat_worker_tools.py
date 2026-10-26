@@ -425,11 +425,11 @@ def _exec_build_team(
         after_state={"skill_count": len(team_proposal.get("skills") or []), "via": "chat",
                      "action_id": receipt.action_id},
     )
-    state.tool_reply = str(tool_input.get("reply") or "")
-    receipt_data = _queue_receipt(state, receipt)
-    return ({"ok": True, "applied": "team",
-             "skill_count": len(team_proposal.get("skills") or []),
-             "version": receipt.after_version, "mutation_receipt": receipt_data}, False)
+    from .chat_build_summary import record_build  # R-3: the reply comes from the stored team
+
+    return ({"ok": True, "applied": "team", "skill_count": len(team_proposal.get("skills") or []),
+             **record_build(state, team_proposal, graph), "version": receipt.after_version,
+             "mutation_receipt": _queue_receipt(state, receipt)}, False)
 
 
 _MUTATING_EXECUTORS = {

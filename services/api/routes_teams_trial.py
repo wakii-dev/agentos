@@ -120,6 +120,8 @@ def _summarize_trial(data: dict) -> dict:
         "mode": data.get("mode"),
         "real_pass": bool(data.get("real_pass")),
         "any_simulated": bool(data.get("any_simulated")),
+        # R-4 / OQ-4: the output comparison + ≤5-row preview persist with the verdict.
+        **{k: data[k] for k in ("output_check", "output_preview") if k in data},
         "skills": [
             {"skill_id": r.get("skill_id"), "status": r.get("status"), "mode": r.get("mode")}
             for r in results
@@ -305,11 +307,13 @@ async def trial_run(session_id: str, body: TrialBody, p: Principal = Depends(cur
 
     # Claim the latest-start-wins token only after every refusal gate.
     trial_token = store.begin_trial(session_id, tenant_id)
+    # R-4 (teach-unpivot-honest-build): an ``output`` sample's header is the expected shape.
+    from services.runtime.ai.sample_source_binding import read_uploaded_samples
 
     trial_result = await asyncio.to_thread(
         run_trial_with_optional_sandbox, run_real_trial, team, current_graph,
         mode=runner_mode, sample_fixtures=sample_fixtures, template_files=template_files,
-        progress_callback=_progress, **run_kwargs,
+        progress_callback=_progress, uploaded_samples=read_uploaded_samples(sess), **run_kwargs,
     )
     if not trial_result.get("ok"):
         raise workflow_problem(
