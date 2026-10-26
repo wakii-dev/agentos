@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Build the MCP endpoint requirements that B sends to the external system teams.
+"""Build the MCP requirements that B sends to the internal system teams.
+
+ADR-0095 (B, 2026-10-26): at FRT every MCP call to an internal system goes through aegis
+(the platform team's AI gateway). The ask to each system owner is therefore "register the
+system on aegis (kong-routes MR or MCP server on Nacos), then give AgentOS the aegis URL
+for ci / uat / prod"; the tool tables are the tools AgentOS needs exposed there. The sheet
+"Môi trường" keeps its importer contract: ``base_url`` = the aegis URL of that system.
 
     .venv/bin/python docs/integrations/_tools/build_mcp_requirements.py [--out-dir DIR]
 

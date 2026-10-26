@@ -1,12 +1,23 @@
 # docs/integrations
 
-The MCP endpoint requirements that go to the external system teams. The teams fill them in,
-and AgentOS imports the filled file.
+The MCP requirements that go to the internal system teams. The teams fill them in, and
+AgentOS imports the filled file.
+
+**ADR-0095 (B, 2026-10-26):** at FRT every MCP call to an internal system goes through
+**aegis**, the platform team's AI gateway. The ask to each system owner is: register the
+system on aegis (aegis process: a `kong-routes` MR, or an MCP server on Nacos) exposing the
+tools in sheet **Tools**, then give AgentOS the aegis URL for `ci` / `uat` / `prod` (sheet
+**Môi trường**, `base_url` = the aegis URL). AgentOS never calls the system directly; until a
+system is on aegis, its workflows run on mock. `agentos-mcp-gateway` stays AgentOS's own
+execution gateway (per-tool authz, L0–L5, approvals, audit); its upstream is this registry.
+What AgentOS needs from the platform team: [`aegis-platform-checklist.md`](aegis-platform-checklist.md).
+Decision: [`docs/roadmap/decisions/0095-frt-internal-mcp-via-aegis.md`](../roadmap/decisions/0095-frt-internal-mcp-via-aegis.md).
 
 | File | What it is |
 |---|---|
 | `mcp-requirements.xlsx` | The workbook to fill (VN). Sheets: Tổng quan · Hệ thống · Tools · Môi trường · Không làm đợt này · Câu hỏi mở. Grey cells = the team fills. |
 | `mcp-requirements.html` | The same content, read-only, self-contained (light/dark). |
+| `aegis-platform-checklist.md` | What AgentOS needs from the aegis platform team (ADR-0095), each item with an acceptance check. |
 | `_tools/build_mcp_requirements.py` | The generator (+ `_mcp_req_xlsx.py`, `_mcp_req_html.py`). |
 | `_tools/mcp_requirements_content.json` | The wording, open questions and deferral reasons (data). |
 | `_tools/mcp_endpoint_sheet.py` | Contract of the sheet "Môi trường", shared with the importer. |
