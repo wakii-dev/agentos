@@ -30,6 +30,8 @@ PREVIEW_CELL_CHARS = 200
 OUTPUT_COLUMNS_MISSING = "OUTPUT_COLUMNS_MISSING"
 _SOURCE_REPORT = "report"
 _SOURCE_OUTPUT_SAMPLE = "output_sample"
+#: Result statuses of a step that did not finish — nothing after it is the final output.
+_UNFINISHED = frozenset({"skipped", "error", "fail"})
 
 
 def _names(values: Any) -> list[str]:
@@ -135,13 +137,19 @@ def terminal_frame(
             return None
         return next((f for f in map(_as_frame, outputs.values()) if f is not None), None)
 
-    ran = [r.get("skill_id") for r in results if isinstance(r, dict)]
+    rows = [r for r in results if isinstance(r, dict)]
+    # A step after the candidate that never finished (skipped / error / fail) means the real
+    # final output never materialised: an upstream frame is NOT the output, so say nothing
+    # rather than compare the wrong table (and turn a skipped/simulated run into a "fail").
     for want_report in (True, False):
-        for skill_id in reversed(ran):
-            skill = skill_map.get(skill_id) or {}
+        for idx in range(len(rows) - 1, -1, -1):
+            row = rows[idx]
+            if row.get("status") in _UNFINISHED:
+                return None
+            skill = skill_map.get(row.get("skill_id")) or {}
             if want_report and not _is_report(skill):
                 continue
-            frame = frame_of(skill_id)
+            frame = frame_of(row.get("skill_id"))
             if frame is not None:
                 return frame
     return None

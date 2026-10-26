@@ -114,6 +114,20 @@ def test_attach_without_a_terminal_frame_leaves_the_verdict_alone():
     assert data == {"overall_status": "error", "results": []}
 
 
+@pytest.mark.parametrize("last_status", ["skipped", "error", "fail"])
+def test_attach_never_compares_an_upstream_frame_when_the_last_step_did_not_finish(last_status):
+    """The report never produced its output (blocked by a simulated fetch, or it errored):
+    the upload step's frame is NOT the final output — no check, the status stays honest."""
+    data = {"overall_status": "simulated", "results": []}
+    skill_map = {"upload": {"id": "upload", "skill_type": "form_upload"},
+                 "report_output": _report_skill()}
+    results = [{"skill_id": "upload", "status": "pass"},
+               {"skill_id": "report_output", "status": last_status}]
+    attach_output_check(data, skill_map, results, {"upload": {"rows": _WIDE}},
+                        [{"slot": "output", "columns": _WANT}])
+    assert data == {"overall_status": "simulated", "results": []}
+
+
 # ── through the trial runner (Mode A, the Cowork / Portal "Chạy thử" lane) ────
 
 
