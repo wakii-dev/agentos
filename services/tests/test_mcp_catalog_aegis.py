@@ -253,7 +253,8 @@ class TestAdminCheckUrlLock:
 
 
 class TestSeedAegisServer:
-    """The real pack seeds lc-inside-service with transport='aegis' (R-6, AD-5)."""
+    """The real pack seeds the aegis leave servers (lc-leave + lc-leave-request, as aegis
+    kong-routes f59d436 offers them) with transport='aegis' (R-6, AD-5)."""
 
     @pytest.fixture
     def store(self, pg_store):
@@ -266,21 +267,22 @@ class TestSeedAegisServer:
         return pg_store
 
     @staticmethod
-    def _server(store, tenant: str) -> dict:
+    def _server(store, tenant: str, key: str = "lc-leave-request") -> dict:
         with store._conn() as conn:
             return store._fetchall(
                 conn, f"SELECT transport, base_url FROM {TABLE_SERVERS} "
-                "WHERE tenant_id = ? AND server_key = ?", (tenant, "lc-inside-service"))[0]
+                "WHERE tenant_id = ? AND server_key = ?", (tenant, key))[0]
 
     def test_pack_seeds_aegis_server_with_the_kind_mock_url(self, store, monkeypatch):
         from services.runtime.workforce_seed import seed_worker_pack
 
         monkeypatch.delenv("AGENTOS_MCP_AEGIS_BASE_URL", raising=False)
         seed_worker_pack(store, "hr-leave-request", tenant_id="t_aegis1")
-        row = self._server(store, "t_aegis1")
-        assert row["transport"] == "aegis"
-        assert row["base_url"] == ("http://mcp-mock-lc-inside-service.agentos.svc.cluster"
-                                   ".local:8000/mcp/lc-inside-service")
+        for key in ("lc-leave", "lc-leave-request"):
+            row = self._server(store, "t_aegis1", key)
+            assert row["transport"] == "aegis"
+            assert row["base_url"] == (f"http://mcp-mock-{key}.agentos.svc.cluster"
+                                       f".local:8000/mcp/{key}")
 
     def test_aegis_base_url_env_points_the_seed_at_aegis(self, store, monkeypatch):
         from services.runtime.workforce_seed import load_pack, seed_worker_pack
@@ -292,8 +294,9 @@ class TestSeedAegisServer:
         direct.pop("transport")
         pack["mcp_servers"].append(direct)
         seed_worker_pack(store, pack, tenant_id="t_aegis2")
-        assert self._server(store, "t_aegis2")["base_url"] == (
-            "https://ci-aegis.frt.local/mcp/lc-inside-service")
+        for key in ("lc-leave", "lc-leave-request"):
+            assert self._server(store, "t_aegis2", key)["base_url"] == (
+                f"https://ci-aegis.frt.local/mcp/{key}")
         with store._conn() as conn:  # a non-aegis server keeps its pack URL
             inside = store._fetchall(conn, f"SELECT base_url FROM {TABLE_SERVERS} "
                                      "WHERE tenant_id = ? AND server_key = ?",
@@ -307,12 +310,15 @@ class TestSeedAegisServer:
 
         seed_worker_pack(store, "hr-leave-request", tenant_id="t_aegis4")
         with store._conn() as conn:
-            row = store._fetchall(conn, f"SELECT allow_tools FROM {TABLE_SERVERS} "
-                                  "WHERE tenant_id = ? AND server_key = ?",
-                                  ("t_aegis4", "lc-inside-service"))[0]
-        allow = row["allow_tools"]
-        allow = json.loads(allow) if isinstance(allow, str) else allow
-        assert sorted(allow) == ["createLeaveRequest", "getEmployeeWarehouses", "getLeaveRequests", "getLeaveTypes", "getSubstituteEmployees"]
+            rows = store._fetchall(conn, f"SELECT server_key, allow_tools FROM {TABLE_SERVERS} "
+                                   "WHERE tenant_id = ? AND server_key LIKE 'lc-leave%%'",
+                                   ("t_aegis4",))
+        allow = {r["server_key"]: sorted(json.loads(r["allow_tools"])
+                                         if isinstance(r["allow_tools"], str)
+                                         else r["allow_tools"]) for r in rows}
+        assert allow == {"lc-leave": ["getLeaveRequests", "getLeaveTypes"],
+                         "lc-leave-request": ["createLeaveRequest", "getEmployeeWarehouses",
+                                              "getSubstituteEmployees"]}
 
     def test_pack_seeds_the_five_tools_with_their_labels(self, store):
         from services.runtime.workforce_seed import seed_worker_pack
@@ -321,7 +327,7 @@ class TestSeedAegisServer:
         with store._conn() as conn:
             rows = store._fetchall(
                 conn, f"SELECT tool_name, effects, delegation_level FROM {TABLE_SERVER_TOOLS} "
-                "WHERE tenant_id = ? AND server_key = ?", ("t_aegis3", "lc-inside-service"))
+                "WHERE tenant_id = ? AND server_key LIKE 'lc-leave%%'", ("t_aegis3",))
         assert {r["tool_name"]: (r["effects"], r["delegation_level"]) for r in rows} == {
             "getLeaveTypes": ("read", "L0"), "getLeaveRequests": ("read", "L0"),
             "getEmployeeWarehouses": ("read", "L0"), "getSubstituteEmployees": ("read", "L0"),
@@ -337,8 +343,8 @@ class TestCreateLeaveRequestOutputSchema:
         from services.runtime.workforce_seed.loader import pack_path
 
         pack = json.loads(pack_path("hr-leave-request").read_text(encoding="utf-8"))
-        server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-inside-service")
-        return next(t for t in server["tools"] if t["name"] == tool)["output_schema"]
+        return next(t for s in pack["mcp_servers"] for t in s["tools"]
+                    if t["name"] == tool)["output_schema"]
 
     def test_rejected_request_is_an_error_carrying_insides_message(self):
         from services.runtime.tools.mcp_client_hub import McpCallError, _validate
@@ -507,10 +513,10 @@ def _seeded_create_leave_view(**overrides):
     from services.runtime.workforce_seed.loader import pack_path
 
     pack = json.loads(pack_path("hr-leave-request").read_text(encoding="utf-8"))
-    server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-inside-service")
+    server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-leave-request")
     tool = {**next(t for t in server["tools"] if t["name"] == "createLeaveRequest"),
             **overrides}
-    view = McpToolView("mcp:lc-inside-service.createLeaveRequest", "lc-inside-service",
+    view = McpToolView("mcp:lc-leave-request.createLeaveRequest", "lc-leave-request",
                        tool["name"], tool["description"], tool["effects"],
                        tool["delegation_level"], tool["input_schema"],
                        destructive=is_destructive(tool.get("annotations")))

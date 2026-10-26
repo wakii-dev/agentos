@@ -273,11 +273,14 @@ SERVERS += [
         ("get_post_comments", R, "L0", "post_link, since?, until?", "comments[{comment_id, text, created_at}]"),
     ]),
     # Inside leave v2 behind aegis (ADR-0095, spec mcp-aegis-inside): upstream tool names are
-    # aegis's, not ours. createLeaveRequest is L2 non-destructive (ADR-0096 — the requester's
-    # own confirmation; Inside runs its own approval).
-    ("lc-inside-service", "Inside — nghỉ phép (qua aegis)", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [
+    # aegis's, not ours. aegis offers them as two servers by capability (kong-routes f59d436).
+    # createLeaveRequest is L2 non-destructive (ADR-0096 — the requester's own confirmation;
+    # Inside runs its own approval).
+    ("lc-leave", "Inside — xem nghỉ phép (qua aegis, chỉ đọc)", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [
         ("getLeaveTypes", R, "L0", "(không có)", "employeeCode, leaves[{leaveTypeCode, leaveTypeName, leaveBenefitName, description, maxLeaveDays}]"),
         ("getLeaveRequests", R, "L0 (PII)", "(không có)", "employeeCode, leaves[{leaveTypeName, status, leaveDays, startDate, endDate, ReasonOff, substituteEmployeeCode, substituteEmployeeName}]"),
+    ]),
+    ("lc-leave-request", "Inside — gửi đơn nghỉ phép (qua aegis)", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [
         ("createLeaveRequest", W, "L2", "leaveTypeCode, startDate, endDate (dd/MM/yyyy), reasonOff, substituteEmployeeCode?", "[{result, mess}]"),
         ("getEmployeeWarehouses", R, "L0", "(không có)", "kho nhân viên quản lý (aegis chưa công bố schema, OQ-6)"),
         ("getSubstituteEmployees", R, "L0 (PII)", "(không có)", "nhân viên có thể làm thay (aegis chưa công bố schema, OQ-6)"),
@@ -316,8 +319,8 @@ SERVER_INDEX = {s[0]: s for s in SERVERS}
 TOOL_EFFECT = {(s[0], t[0]): t[1] for s in SERVERS for t in s[4]}
 TOOL_LEVEL = {(s[0], t[0]): t[2] for s in SERVERS for t in s[4]}
 # Tools used by workflows that already ship as seed packs (not in the xlsx templates).
-PACK_TOOL_USE = {("lc-inside-service", "createLeaveRequest"): "wf_leave_request (pack có sẵn)",
-                 ("lc-inside-service", "getLeaveRequests"): "wf_leave_request (pack có sẵn)"}
+PACK_TOOL_USE = {("lc-leave-request", "createLeaveRequest"): "wf_leave_request (pack có sẵn)",
+                 ("lc-leave", "getLeaveRequests"): "wf_leave_request (pack có sẵn)"}
 
 _BINDINGS: dict | None = None
 

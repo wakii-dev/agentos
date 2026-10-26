@@ -1,0 +1,246 @@
+{
+  "server_key": "lc-leave",
+  "display_name": "Inside — xem nghỉ phép (aegis lc-leave)",
+  "_comment": [
+    "aegis kong-routes f59d436 (2026-10-26): lc-inside-service is offered as two MCP servers by capability; this is lc-leave.",
+    "SYNTHETIC. Mocks the aegis-wrapped Inside leave API: getLeaveTypes, getLeaveRequests, createLeaveRequest. The wire publishes NO outputSchema and NO annotations (Higress publishes none: wire block); output_schema here is the platform contract the hub validates against (same as hr-leave-request). Results are text JSON. createLeaveRequest returns JSON ARRAY [{result, mess}]. Refusals are fixture modes set through /__fixture: __rejected__ and __invalid_date__ answer result=false with a mess."
+  ],
+  "tools": [
+    {
+      "name": "getLeaveTypes",
+      "description": "Danh sách loại nghỉ phép.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "employeeCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "Mã nhân viên"
+          },
+          "leaves": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "leaveTypeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Mã loại phép"
+                },
+                "leaveTypeName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Loại phép"
+                },
+                "leaveBenefitName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Chế độ"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Mô tả"
+                },
+                "maxLeaveDays": {
+                  "type": "integer",
+                  "title": "Tối đa (ngày)"
+                }
+              }
+            },
+            "title": "Các loại phép"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "employeeCode": "NV-TEST-0001",
+          "leaves": [
+            {
+              "leaveTypeCode": "ODY",
+              "leaveTypeName": "Nghỉ hàng năm",
+              "leaveBenefitName": "Chế độ lương",
+              "description": "Nghỉ phép hàng năm theo quy định",
+              "maxLeaveDays": 12
+            },
+            {
+              "leaveTypeCode": "SICK",
+              "leaveTypeName": "Nghỉ bệnh",
+              "leaveBenefitName": "Không lương",
+              "description": "Nghỉ phép do bệnh tật",
+              "maxLeaveDays": 30
+            },
+            {
+              "leaveTypeCode": "UNPAID",
+              "leaveTypeName": "Nghỉ không lương",
+              "leaveBenefitName": "Không lương",
+              "description": "Nghỉ không lương với sự đồng ý của người quản lý",
+              "maxLeaveDays": 365
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getLeaveRequests",
+      "description": "Danh sách đơn nghỉ phép của nhân viên.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "employeeCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "Mã nhân viên"
+          },
+          "leaves": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "leaveTypeName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Loại phép"
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Trạng thái"
+                },
+                "leaveDays": {
+                  "type": "number",
+                  "title": "Số ngày"
+                },
+                "startDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Từ ngày"
+                },
+                "endDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Đến ngày"
+                },
+                "ReasonOff": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Lý do"
+                },
+                "substituteEmployeeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Mã người làm thay"
+                },
+                "substituteEmployeeName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Người làm thay"
+                }
+              }
+            },
+            "title": "Đơn nghỉ phép"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "employeeCode": "NV-TEST-0001",
+          "leaves": [
+            {
+              "leaveTypeName": "Nghỉ hàng năm",
+              "status": "approved",
+              "leaveDays": 3,
+              "startDate": "01/11/2026",
+              "endDate": "03/11/2026",
+              "ReasonOff": "Nghỉ lễ",
+              "substituteEmployeeCode": "NV-TEST-0002",
+              "substituteEmployeeName": "Nguyễn Văn B"
+            },
+            {
+              "leaveTypeName": "Nghỉ bệnh",
+              "status": "pending",
+              "leaveDays": 1,
+              "startDate": "25/10/2026",
+              "endDate": "25/10/2026",
+              "ReasonOff": "Khám bệnh định kỳ",
+              "substituteEmployeeCode": null,
+              "substituteEmployeeName": null
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-leave",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  }
+}

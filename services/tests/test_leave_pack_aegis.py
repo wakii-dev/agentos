@@ -17,7 +17,7 @@ from services.runtime.workforce_seed.loader import published_definition
 
 TENANT = "fptshop"
 PACK_ID = "hr-leave-request"
-SERVER = "lc-inside-service"
+READS, WRITES = "lc-leave", "lc-leave-request"  # aegis kong-routes f59d436
 
 
 @pytest.fixture
@@ -31,25 +31,28 @@ def store(pg_store):
 
 
 def _tools(pack: dict) -> dict[str, dict]:
-    server = next(s for s in pack["mcp_servers"] if s["server_key"] == SERVER)
-    return {t["name"]: t for t in server["tools"]}
+    return {t["name"]: t for s in pack["mcp_servers"] for t in s["tools"]}
 
 
 def _rows(store) -> dict[str, dict]:
     with store._conn() as conn:
         rows = store._fetchall(
             conn, "SELECT tool_name, effects, delegation_level, annotations, input_schema "
-                  "FROM mcp_server_tools WHERE tenant_id = ? AND server_key = ?",
-            (TENANT, SERVER))
+                  "FROM mcp_server_tools WHERE tenant_id = ? AND server_key IN (?, ?)",
+            (TENANT, READS, WRITES))
     return {r["tool_name"]: r for r in rows}
 
 
-def test_the_pack_only_installs_the_aegis_server():
+def test_the_pack_only_installs_the_two_aegis_leave_servers():
+    """Read and write live on separate aegis servers (granted separately on the Console)."""
     pack = load_pack(PACK_ID)
     assert pack["pack_version"] == "1.3.0"
-    assert [s["server_key"] for s in pack["mcp_servers"]] == [SERVER]
-    assert pack["mcp_servers"][0]["transport"] == "aegis"
-    assert pack["mcp_servers"][0]["token_strategy"] == "user"
+    servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    assert set(servers) == {READS, WRITES}
+    assert all(s["transport"] == "aegis" and s["token_strategy"] == "user"
+               for s in servers.values())
+    assert set(servers[READS]["allow_tools"]) == {"getLeaveTypes", "getLeaveRequests"}
+    assert "createLeaveRequest" in servers[WRITES]["allow_tools"]
 
 
 def test_install_twice_is_idempotent_and_labels_the_write_l2_non_destructive(store):
@@ -64,7 +67,9 @@ def test_install_twice_is_idempotent_and_labels_the_write_l2_non_destructive(sto
     props = write["input_schema"]["properties"]
     assert props["startDate"]["x-agentos-date-format"] == "dd/MM/yyyy"
     assert props["endDate"]["x-agentos-date-format"] == "dd/MM/yyyy"
-    assert props["leaveTypeCode"]["x-agentos-options-from"]["tool"] == "getLeaveTypes"
+    assert props["leaveTypeCode"]["x-agentos-options-from"] == {
+        "server": READS, "tool": "getLeaveTypes", "items": "/leaves",
+        "value": "leaveTypeCode", "label": "leaveTypeName"}
     assert {n: (r["effects"], r["delegation_level"]) for n, r in rows.items()
             if n != "createLeaveRequest"} == {
         n: ("read", "L0") for n in ("getLeaveTypes", "getLeaveRequests",
@@ -77,11 +82,13 @@ def test_the_published_process_submits_then_reads_back_with_no_approval_step():
     assert set(steps) == {"create_leave", "list_leaves"}
     assert all(s["type"] == "activity" and s["activity"] == "mcp_call" for s in steps.values())
     create, read = steps["create_leave"]["inputs"], steps["list_leaves"]["inputs"]
-    assert (create["tool"], create["compiled_effects"]) == ("createLeaveRequest", "write")
+    assert (create["server"], create["tool"], create["compiled_effects"]) == (
+        WRITES, "createLeaveRequest", "write")
     assert create["arguments"] == {"leaveTypeCode": "${leave_type}",
                                    "startDate": "${start_date}", "endDate": "${end_date}",
                                    "reasonOff": "${reason}"}
-    assert (read["tool"], read["compiled_effects"]) == ("getLeaveRequests", "read")
+    assert (read["server"], read["tool"], read["compiled_effects"]) == (
+        READS, "getLeaveRequests", "read")
     assert steps["list_leaves"]["depends_on"] == ["create_leave"]
     inputs = {i["name"]: i for i in definition["inputs"]}
     assert inputs["leave_type"]["x-agentos-options-from"]["tool"] == "getLeaveTypes"
@@ -93,8 +100,8 @@ def test_the_chips_check_requests_and_types_through_the_tools():
              load_pack(PACK_ID)["workflow"]["definition"]["next_steps"]}
     assert chips == {
         "leave_request": "workflow:wf_leave_request",
-        "leave_requests_view": f"action:mcp:{SERVER}.getLeaveRequests",
-        "leave_types_view": f"action:mcp:{SERVER}.getLeaveTypes"}
+        "leave_requests_view": f"action:mcp:{READS}.getLeaveRequests",
+        "leave_types_view": f"action:mcp:{READS}.getLeaveTypes"}
 
 
 def test_a_destructive_create_leave_request_without_approval_is_refused(store):
@@ -104,3 +111,18 @@ def test_a_destructive_create_leave_request_without_approval_is_refused(store):
     _tools(pack)["createLeaveRequest"].pop("annotations")
     with pytest.raises(PackValidationError, match="ERR_MCP_APPROVAL_REQUIRED"):
         seed_worker_pack(store, pack, tenant_id=TENANT)
+
+
+def test_the_hub_sends_the_pack_dates_in_insides_format_and_they_pass_the_schema():
+    """The boundary the run crosses: run inputs are ISO (the date slot), Inside wants
+    dd/MM/yyyy. The hub renders BEFORE it validates, and the pack's ``format: date`` (kept
+    for the chat date slot) is an annotation there — a FormatChecker turned on later would
+    refuse every request, so this pins it."""
+    from services.runtime.tools.mcp_arg_format import render_arguments
+    from services.runtime.tools.mcp_client_hub import _validate
+
+    schema = _tools(load_pack(PACK_ID))["createLeaveRequest"]["input_schema"]
+    sent = render_arguments({"leaveTypeCode": "ODY", "startDate": "2026-11-03",
+                             "endDate": "2026-11-04", "reasonOff": "việc gia đình"}, schema)
+    assert (sent["startDate"], sent["endDate"]) == ("03/11/2026", "04/11/2026")
+    _validate(sent, schema, what="Tham số đầu vào")  # no raise

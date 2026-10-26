@@ -17,3 +17,7 @@ T-6 done by the orchestrator (the sub-agent produced no file after ~65 min and w
 - `test_leave_pack_aegis.py`: **5 passed**.
 - Full `pytest services`: still running at push time, interim **671 F** — NOT yet compared with a clean-`ci` baseline on the same environment (no kind/LLM here). Comparison pending.
 - `scripts/contracts/verify-python.py`: ok. ruff: clean.
+
+## Follow-up 2026-10-27 — aegis split servers
+aegis `kong-routes f59d436` serves the leave tools as `lc-leave` (reads) + `lc-leave-request` (write + substitute lookups). Pack servers, mock fixtures (`tools/mcp_mock/fixtures/lc-leave{,-request}.json`, old `lc-inside-service.json` removed), `infra/kind/mcp-mocks.yaml` (2 Deployments/Services), `dwf_catalog`, option source `server: lc-leave`, chips `action:mcp:lc-leave.*`, runbook. v2-conversion test helpers now drop `transport='aegis'` servers (same rule as `_dwf_lib_support`); contracts-doc test skips aegis-delivered servers (aegis-shaped mocks).
+Gate: 95 related files — remaining failures all reproduce on clean `origin/ci` (`test_mcp_external_chart` 34, `test_ext_t10_infra_wiring` 2, `test_mcp_tool_contracts_doc::test_build_is_deterministic_and_committed_file_is_current` 1).
