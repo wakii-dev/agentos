@@ -38,6 +38,9 @@ from .mcp_client_hub import CallIdentity, McpCallError
 OUTCOME_UNKNOWN = "outcome_unknown"
 #: The contract code a vendor-rest adapter answers for "the write may have happened".
 _CONFLICT = "conflict"
+#: The contract code of a vendor rate limit: the adapter already waited ``Retry-After`` and
+#: spent the profile's ``rate_limit.max_retries`` — the hub must not multiply it (R-9).
+_VENDOR_RATE_LIMITED = "upstream_rate_limited"
 #: ``McpCallError.code`` of a write the egress guard refused.
 EGRESS_BLOCKED = "egress_blocked"
 #: The vault caller kind that may read a ``vendor_access`` key (``session_vault``).
@@ -254,7 +257,8 @@ async def dial_external(policy: Any, arguments: dict[str, Any], *, token: str,
                     "chưa (kết nối gián đoạn giữa chừng). Nền tảng KHÔNG gửi lại để tránh "
                     "đăng/nhắn hai lần — hãy kiểm tra trên trang của hãng rồi xử lý tay.",
                     reason="http", code=OUTCOME_UNKNOWN) from None
-            if not (exc.retryable and repeatable) or attempt == attempts - 1:
+            if not (exc.retryable and repeatable) or exc.code == _VENDOR_RATE_LIMITED \
+                    or attempt == attempts - 1:
                 raise
             await asyncio.sleep(mcp_wire._backoff(attempt))
     raise McpCallError("Cổng vùng ngoài không trả lời.", reason="http")  # pragma: no cover

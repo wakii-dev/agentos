@@ -44,6 +44,8 @@ import logging
 import uuid
 from typing import Any
 
+from temporalio.exceptions import ApplicationError
+
 from . import register
 from ._db_uow import activity_audit, activity_connection
 
@@ -58,14 +60,19 @@ IDEMPOTENCY_RUN_STEP = "run_step"
 IDEMPOTENCY_NONE = "none"
 
 
-class McpCallActivityError(Exception):
+class McpCallActivityError(ApplicationError):
     """A resolvable failure of the step. ``reason`` is the hub's bounded category
     (``policy``/``schema``/``http``/``ssrf``/``timeout``/``auth``/``not_permitted``)
-    so a retry policy and the UI can classify without parsing a message."""
+    so a retry policy and the UI can classify without parsing a message.
 
-    def __init__(self, message: str, *, reason: str = "http") -> None:
+    ``non_retryable`` (mcp-external-gateway T-12): Temporal must not run the activity
+    again — an external-zone call already had every retry it may get (reads: the adapter
+    per the vendor profile + the hub; writes: none, AD-T5-1 d)."""
+
+    def __init__(self, message: str, *, reason: str = "http",
+                 non_retryable: bool = False) -> None:
         self.reason = reason
-        super().__init__(message)
+        super().__init__(message, type="McpCallActivityError", non_retryable=non_retryable)
 
 
 def idempotency_key(run_id: str | None, step_id: str | None) -> str:
@@ -365,7 +372,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             # response (review Pass 2), fail-closed to a fixed text.
             shown = _redact({"m": str(exc)}, tenant_id).get("m") or (
                 f"Công cụ {server_key}.{tool_name} báo lỗi ({exc.reason}).")
-            raise McpCallActivityError(str(shown), reason=exc.reason) from exc
+            # External zone: the retries are owned below (adapter + hub), so a Temporal
+            # re-run would only repeat a vendor call — a write a second time (T-12).
+            from ..tools.mcp_external_call import zone_lookup
+            external = zone_lookup(connection, tenant_id)(server_key) == "external"
+            raise McpCallActivityError(str(shown), reason=exc.reason,
+                                       non_retryable=external) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",
