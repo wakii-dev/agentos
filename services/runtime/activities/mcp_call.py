@@ -115,7 +115,7 @@ def _redact(payload: Any, tenant_id: str) -> Any:
 def _claim_or_reuse(
     store: Any, connection: Any, *, key: str, tenant_id: str, run_id: str | None,
     step_id: str | None, server_key: str, tool_name: str, principal_sub: str | None,
-    request_redacted: Any,
+    request_redacted: Any, external_write: bool = False,
 ) -> dict[str, Any] | None:
     """Claim the key exclusively, or return the prior successful outcome.
 
@@ -135,6 +135,10 @@ def _claim_or_reuse(
        lock, which BLOCKS behind any in-flight attempt until it commits. We then
        read a settled status: ``succeeded`` ⇒ reuse (zero outbound calls);
        anything else (a crashed ``running``, a ``failed``) ⇒ re-claim it.
+    3. ``external_write`` (a WRITE to a ``zone=external`` server, T-13 A1): its claim is
+       committed BEFORE the dial, so a ``running`` row found here means an earlier attempt
+       may have reached the vendor (crash, activity timeout, a non-``McpCallError`` fault
+       after the send). It is burnt as :data:`OUTCOME_UNKNOWN` and refused, never resent.
 
     Tradeoff, stated: the row lock is held across the HTTP call, so a concurrent
     second attempt waits rather than racing. That is the desired semantics here
@@ -163,12 +167,21 @@ def _claim_or_reuse(
     )
     if existing is not None and existing["status"] == "succeeded":
         return dict(existing)
-    if existing is not None and existing.get("error_reason") == OUTCOME_UNKNOWN:
+    in_flight = (external_write and existing is not None
+                 and existing["status"] == "running")
+    if in_flight:
+        store._exec(connection, "UPDATE tool_invocations SET status = 'failed', "
+                                "error_reason = ?, finished_at = NOW() "
+                                "WHERE idempotency_key = ?", (OUTCOME_UNKNOWN, key))
+        connection.commit()
+    if in_flight or (existing is not None and existing.get("error_reason") == OUTCOME_UNKNOWN):
         # mcp-external-gateway T-10: the vendor MAY have acted on the earlier attempt —
-        # a retry (Temporal, double click) must never send it again.
+        # a retry (Temporal, double click) must never send it again: NON-retryable, so
+        # Temporal stops asking (T-13 A1).
         raise McpCallActivityError(
             f"Lần gửi trước của {server_key}.{tool_name} không rõ kết quả — nền tảng không "
-            "gửi lại; kiểm tra trên trang của hãng rồi xử lý tay.", reason="http")
+            "gửi lại; kiểm tra trên trang của hãng rồi xử lý tay.", reason="http",
+            non_retryable=True)
     store._exec(
         connection,
         "UPDATE tool_invocations SET status = 'running', "
@@ -294,20 +307,29 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             worker_id=worker_id)
 
     requested = str(inputs.get("idempotency") or IDEMPOTENCY_RUN_STEP)
-    if requested == IDEMPOTENCY_NONE:
-        # Still ledgered (the audit row is not optional) — just under a key that
-        # cannot collapse two calls into one.
-        key = f"once:{uuid.uuid4().hex}"
-    else:
-        key = idempotency_key(run_id, step_id)
-
     request_redacted = _redact(dict(arguments), tenant_id)
 
     with activity_connection(ctx, store) as connection:
+        from ..tools.mcp_external_call import zone_lookup
+
+        # T-13 A1: a WRITE (anything not compiled as a read) to the external zone is sent at
+        # most once ACROSS attempts: it always takes the run/step key (never ``once:``) and
+        # its claim is DURABLE (committed before the dial). A shared trial transaction
+        # (``activity_uow``) is never committed piecemeal, so it keeps the legacy claim.
+        external_write = (inputs.get("compiled_effects") != "read"
+                          and zone_lookup(connection, tenant_id)(server_key) == "external")
+        durable_claim = external_write and ctx.get("activity_uow") is None
+        if requested == IDEMPOTENCY_NONE and not external_write:
+            # Still ledgered (the audit row is not optional) — just under a key that
+            # cannot collapse two calls into one.
+            key = f"once:{uuid.uuid4().hex}"
+        else:
+            key = idempotency_key(run_id, step_id)
         prior = _claim_or_reuse(
             store, connection, key=key, tenant_id=tenant_id, run_id=run_id,
             step_id=step_id, server_key=server_key, tool_name=tool_name,
             principal_sub=principal_sub, request_redacted=request_redacted,
+            external_write=durable_claim,
         )
         if prior is not None:
             # Already done under this key ⇒ ZERO outbound calls. This is the
@@ -336,6 +358,11 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             egress = egress_context_for(
                 connection, tenant_id=tenant_id, run_id=run_id,
                 step_id=inputs.get("usage_id") or step_id, audit=_egress_audit)
+        if durable_claim:
+            # T-13 A1: the claim outlives this attempt. Whatever happens after the dial (a
+            # non-McpCallError fault, an activity timeout, a worker crash ⇒ rollback), the
+            # next attempt finds ``running`` and refuses with outcome_unknown (0 sends).
+            connection.commit()
         try:
             outcome = await call_tool(
                 connection, tenant_id=tenant_id, server_key=server_key,
