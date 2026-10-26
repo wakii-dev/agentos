@@ -22,9 +22,11 @@ def oqs(w):
         if hit or (not specific and re.search(rf'\b{wk}\b',l)) or (re.search(r'mọi workflow AMS',l) and w['pack'].startswith('ams')):
             out.append(m.group(1)+(' ⛔' if 'chặn dữ liệu thật' in l else ''))
     return out
-# systems with a real MCP already in hand (no team endpoint needed first)
-REAL_READY={'jira-confluence':'code server thật đã có trong repo — cần deploy trên CI + PAT của người dùng',
-            'inside':'transport aegis thật đã có trong code cho tool nghỉ phép (chưa kiểm trên CI); tool khác cần endpoint Inside'}
+# ADR-0095: every internal system is reached through aegis. Jira is the day-1 condition
+# (registered on aegis by its owner / the platform team before W1), so it is not counted as a
+# NEW system of any workflow. Inside is NOT here: the tools WF-HR-* need (server `inside`) are
+# not on aegis yet (aegis CI only has the LC leave tools lc-leave / lc-leave-request).
+REAL_READY={'jira-confluence':'điều kiện ngày 1: Jira đăng ký lên aegis (chủ Jira / team nền tảng) + PAT của người dùng'}
 LAST={'wf_hr_10'}  # chặn dữ liệu thật tới khi có LG-03 (căn cứ dữ liệu trẻ em)
 BLOCK={ # not deployable yet: reason
  'wf_ams_inc_02_1':'chờ MCP Web/App FPTShop (team FPTShop)','wf_ams_inc_02_2':'chờ MCP Web/App FPTShop','wf_ams_inc_02_3':'chờ MCP Web/App FPTShop',

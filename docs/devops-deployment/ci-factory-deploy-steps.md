@@ -38,7 +38,8 @@ kubectl -n agentos get secret agentos-worker-secret -o json \
 
 ### Việc 2. Service mới: mock MCP
 
-Mock đóng vai các hệ thống nội bộ (RSA, POS, Bravo, Jira, IAM, Inside, SSC…) tới khi các team cung cấp endpoint thật.
+Mock đóng vai các hệ thống nội bộ (RSA, POS, Bravo, Jira, IAM, Inside, SSC…) tới khi hệ thống đó có trên **aegis**.
+- Theo ADR-0095 (`docs/roadmap/decisions/0095-frt-internal-mcp-via-aegis.md`), AgentOS gọi mọi hệ thống nội bộ qua aegis, không gọi thẳng. **DevOps KHÔNG deploy server Jira/Confluence trên CI**: Jira do chủ Jira hoặc team nền tảng đăng ký lên aegis; AgentOS chỉ nạp URL aegis vào registry `mcp_endpoints`.
 - Gồm 1 image và 3 Deployment. Mỗi Deployment kèm 1 Service ClusterIP cổng 8000, không có Ingress.
 - Manifest: `infra/ci/mcp-mocks.yaml` trong repo app.
 

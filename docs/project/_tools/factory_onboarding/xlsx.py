@@ -7,16 +7,16 @@ T = Path(__file__).resolve().parent
 P = json.load(open(T / 'plan.json'))
 ns = {'__file__': str(T / 'render.py')}
 exec((T / 'render.py').read_text(encoding='utf-8').split("A,Hh=P['ams'],P['hr']")[0], ns)
-HDR = ['Ngày onboarding', '#', 'DW', 'Mã', 'Workflow id', 'Tên', 'Hệ thống (MCP)', 'Hệ thống MỚI',
-       'Hạn endpoint CI', 'Mức ghi', 'Số bước duyệt', 'Dữ liệu nghiệp vụ cần (⛔ = chặn dữ liệu thật)',
-       'Lên UAT (dự kiến)', 'Lên PROD (dự kiến)', 'D−2 endpoint OK', 'D−1 dữ liệu + case thật OK',
+HDR = ['Ngày onboarding', '#', 'DW', 'Mã', 'Workflow id', 'Tên', 'Hệ thống (MCP)', 'Đã có trên aegis?',
+       'Hệ thống MỚI', 'Hạn đăng ký lên aegis (CI)', 'Mức ghi', 'Số bước duyệt', 'Dữ liệu nghiệp vụ cần (⛔ = chặn dữ liệu thật)',
+       'Lên UAT (dự kiến)', 'Lên PROD (dự kiến)', 'D−2 đã lên aegis + URL OK', 'D−1 dữ liệu + case thật OK',
        'D walk-through + publish CI', 'D+3 song song ≥95%', 'Ký xác nhận', 'UAT xong', 'PROD xong', 'Ghi chú']
 wb = Workbook(); wb.remove(wb.active)
 for team, label in (('ams', 'AMS'), ('hr', 'HR')):
     ws = wb.create_sheet(f'Team {label}'); ws.append(HDR)
     for r in P[team]['rows']:
         ws.append([r['day'], r['n'], ns['nm'](r['pack']), r['code'], r['wf'], r['title'], ', '.join(r['servers']),
-                   ', '.join(r['new_systems']), ns['wd_back'](r['day'], 2) if r['new_systems'] else '',
+                   ns['aegis_cell'](r['servers']), ', '.join(r['new_systems']), ns['wd_back'](r['day'], 2) if r['new_systems'] else '',
                    r['max_level'], r['approvals'], ', '.join(r['oq']), ns['fri_after'](r['day']),
                    ns['fri_after'](r['day'], 1)] + [''] * 8)
     ws2 = wb.create_sheet(f'{label} chờ mở khoá')
