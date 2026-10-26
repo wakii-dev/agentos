@@ -1,0 +1,195 @@
+"""R-4 (spec leave-request-aegis) — choices of an input taken from a READ tool.
+
+Red when reverted:
+  * ``pick`` returns ``(value, label)`` from the tool output at the declared pointer;
+    a pointer / field the output lacks, a duplicate label, or too many rows ⇒ error
+    (never a guessed or truncated list);
+  * ``load_options`` refuses a write tool or an approval-level read BEFORE any call,
+    and calls the hub as the requester (token + ``compiled_effects="read"``);
+  * the pack loader refuses a source that is a write / not declared by the pack;
+  * a loaded slot maps a label (accent/case-insensitive) to its VALUE and names no
+    value for a phrase outside the list.
+Synthetic data only (fixture output, no real system).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from services.runtime.intent.slots import KIND_ENUM, KIND_NONE, spec_from_input, spec_from_property
+from services.runtime.tools import mcp_options
+from services.runtime.tools.mcp_options import (
+    MAX_OPTIONS, OPTIONS_FROM_KEY, OptionsSource, OptionsSourceError, load_options,
+    parse_source, pick,
+)
+
+SOURCE = {"server": "hr-svc", "tool": "listTypes", "items": "/types",
+          "value": "code", "label": "name"}
+OUTPUT = {"owner": "x", "types": [{"code": "ODY", "name": "Phép năm"},
+                                  {"code": "SCK", "name": "Nghỉ ốm"}]}
+
+
+def _src(**over):
+    return parse_source({**SOURCE, **over}, default_server=None)
+
+
+# ── pick: the output is checked against the declaration ─────────────────────
+
+def test_choices_are_read_at_the_pointer_in_the_system_order():
+    assert pick(OUTPUT, _src()) == [("ODY", "Phép năm"), ("SCK", "Nghỉ ốm")]
+
+
+@pytest.mark.parametrize("output,expected", [
+    ({"other": []}, "không có"),
+    ({"types": {"code": "ODY"}}, "không phải danh sách"),
+    ({"types": [{"code": "ODY"}]}, "thiếu trường 'name'"),
+    ({"types": [{"code": None, "name": "Phép năm"}]}, "thiếu trường 'code'"),
+    ({"types": ["ODY"]}, "không phải đối tượng"),
+    ({"types": [{"code": "A", "name": "Phép"}, {"code": "B", "name": "phep"}]}, "trùng"),
+    ({"types": []}, "không trả về"),
+    ({"types": None}, "không trả về"),
+])
+def test_an_output_that_does_not_match_fails_loud(output, expected):
+    with pytest.raises(OptionsSourceError) as err:
+        pick(output, _src())
+    assert expected in str(err.value)
+
+
+def test_too_many_choices_is_an_error_not_a_truncation():
+    rows = [{"code": f"C{i}", "name": f"Loại {i}"} for i in range(MAX_OPTIONS + 1)]
+    with pytest.raises(OptionsSourceError, match="vượt giới hạn"):
+        pick({"types": rows}, _src())
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("x", "đối tượng"),
+    ({**SOURCE, "label": ""}, "thiếu label"),
+    ({**SOURCE, "items": "types"}, "JSON pointer"),
+    ({k: v for k, v in SOURCE.items() if k != "server"}, "thiếu server"),
+])
+def test_a_malformed_declaration_is_refused(raw, expected):
+    with pytest.raises(OptionsSourceError, match=expected):
+        parse_source(raw, default_server=None)
+
+
+def test_a_tool_property_defaults_to_its_own_server():
+    raw = {k: v for k, v in SOURCE.items() if k != "server"}
+    assert parse_source(raw, default_server="own").server == "own"
+
+
+# ── load_options: policy first, then ONE call as the requester ──────────────
+
+def _policy(effects="read", level="L0"):
+    return SimpleNamespace(effects=effects, delegation_level=level)
+
+
+def _load(policy, output=OUTPUT):
+    calls: list[dict] = []
+
+    async def call(conn, **kw):
+        calls.append(kw)
+        return SimpleNamespace(output=output)
+
+    result = asyncio.run(load_options(
+        None, tenant_id="t1", source=_src(), principal_token="tok-user",
+        principal_sub="u1", resolve=lambda conn, **kw: policy, call=call))
+    return result, calls
+
+
+def test_a_read_source_is_called_as_the_requester():
+    result, calls = _load(_policy())
+    assert result == [("ODY", "Phép năm"), ("SCK", "Nghỉ ốm")]
+    assert calls == [{"tenant_id": "t1", "server_key": "hr-svc", "tool_name": "listTypes",
+                      "arguments": {}, "principal_token": "tok-user", "principal_sub": "u1",
+                      "compiled_effects": "read"}]
+
+
+@pytest.mark.parametrize("policy,expected", [
+    (_policy("write", "L1"), "không phải công cụ đọc"),
+    (_policy("read", "L3"), "cần duyệt"),
+])
+def test_a_write_or_approval_level_source_is_refused_before_any_call(policy, expected):
+    with pytest.raises(OptionsSourceError, match=expected):
+        _load(policy)
+
+
+def test_a_policy_denial_is_a_source_error():
+    from services.runtime.tools.mcp_policy import McpPolicyDenied
+
+    def deny(conn, **kw):
+        raise McpPolicyDenied("tắt", reason="tool_disabled")
+
+    with pytest.raises(OptionsSourceError, match="tắt"):
+        asyncio.run(load_options(None, tenant_id="t1", source=_src(), principal_token="t",
+                                 resolve=deny))
+
+
+# ── slots: the keyword is read from both contracts; labels map to values ────
+
+def test_the_keyword_is_read_from_an_input_item_and_a_schema_property():
+    item = spec_from_input({"name": "kind", "type": "string", OPTIONS_FROM_KEY: SOURCE})
+    prop = spec_from_property("kind", {"type": "string", OPTIONS_FROM_KEY: SOURCE},
+                              required=True)
+    assert item.options_from == SOURCE and prop.options_from == SOURCE
+    assert item.kind == KIND_NONE  # not loaded ⇒ never read from the text
+
+
+def test_a_loaded_slot_maps_a_label_to_its_value_and_rejects_the_rest():
+    spec = spec_from_input({"name": "kind", OPTIONS_FROM_KEY: SOURCE}).with_options(
+        pick(OUTPUT, _src()))
+    assert spec.kind == KIND_ENUM
+    assert spec.choice_for("phep NAM") == "ODY"
+    assert spec.choice_for("SCK") == "SCK"
+    assert spec.choice_for("Phép bay") is None
+
+
+# ── pack check: a source is a read/L0 tool the pack declares ────────────────
+
+def _pack_with_source(tmp_path, source):
+    from services.runtime.workforce_seed.loader import PACK_DIR
+
+    raw = json.loads((PACK_DIR / "hr-leave-request.json").read_text())
+    for item in raw["workflow"]["definition"]["inputs"]:
+        if item["name"] == "leave_type":
+            item[OPTIONS_FROM_KEY] = source
+    target = tmp_path / "options.json"
+    target.write_text(json.dumps(raw, ensure_ascii=False))
+    return str(target)
+
+
+READ_SOURCE = {"server": "lc-inside-service", "tool": "getLeaveTypes", "items": "/leaves",
+               "value": "leaveTypeCode", "label": "leaveTypeName"}
+
+
+def test_the_pack_loader_accepts_a_read_l0_source(tmp_path):
+    from services.runtime.workforce_seed.loader import load_pack
+
+    load_pack(_pack_with_source(tmp_path, READ_SOURCE))  # no raise
+
+
+@pytest.mark.parametrize("over,expected", [
+    ({"tool": "createLeaveRequest"}, "không phải công cụ đọc"),
+    ({"tool": "notDeclared"}, "does not declare"),
+    ({"server": "inside", "tool": "leave_balance"}, None),  # L1 read: allowed
+    ({"value": ""}, "thiếu value"),
+])
+def test_the_pack_loader_refuses_a_source_that_is_not_a_declared_read(tmp_path, over,
+                                                                      expected):
+    from services.runtime.workforce_seed.loader import PackValidationError, load_pack
+
+    path = _pack_with_source(tmp_path, {**READ_SOURCE, **over})
+    if expected is None:
+        load_pack(path)
+        return
+    with pytest.raises(PackValidationError, match=expected):
+        load_pack(path)
+
+
+def test_the_same_rule_decides_seed_and_call_time():
+    assert mcp_options.source_tool_problem("read", "L2") is None
+    assert mcp_options.source_tool_problem("read", "L3")
+    assert mcp_options.source_tool_problem("write", "L0")
+    assert isinstance(OptionsSource("s", "t", "/x", "v", "l"), OptionsSource)

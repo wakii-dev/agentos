@@ -236,7 +236,7 @@ def _prepare_confirm(
 
 async def _turn_stream(
     principal: Principal, tenant_id: str, body: ChatBody, label: str | None,
-) -> AsyncIterator[str]:
+    token: str | None = None) -> AsyncIterator[str]:
     """text / chip / form: one gateway turn rendered as frames."""
     from services.runtime.ai import chat_cards as cards
     from services.runtime.ai.chat_stream import UiMessageStream
@@ -257,7 +257,7 @@ async def _turn_stream(
                     conn, principal=principal, tenant_id=tenant_id,
                     kind=message.kind, text=text, label=label, values=values,
                     today=today, turn_id=body.turn_id, conversation_id=body.conversation_id,
-                    open_teach=teach_opener(principal, tenant_id))
+                    open_teach=teach_opener(principal, tenant_id), principal_token=token)
 
         result = await asyncio.to_thread(_work)
         for frame in out.text(result.text):
@@ -389,7 +389,7 @@ async def chat(
                 raise _problem("VALIDATION_ERROR",
                                "Biểu mẫu có quá nhiều trường.",
                                reason="too_many_values")
-        stream = await chip_turn_stream(p, tenant_id, body, label, _turn_stream)
+        stream = await chip_turn_stream(p, tenant_id, body, label, _turn_stream, creds)
 
     # Starlette cancels on disconnect; H1 §2 stores the exchange after it (best effort).
     return StreamingResponse(record_turn(stream, p, tenant_id, body, connection=_connection()),
