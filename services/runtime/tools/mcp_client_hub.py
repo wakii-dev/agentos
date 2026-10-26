@@ -396,7 +396,7 @@ async def call_tool(
         if policy.zone == "external":  # R-6: data class + redactor + guard + approval hash
             from .mcp_external_call import guard_write
             guarded = guard_write(conn, policy, arguments, egress=egress,
-                                  requester=principal_sub)
+                                  requester=principal_sub, identity=identity)
         try:
             output, status = await _dial(
                 policy, arguments, token=identity.token, idempotency_key=idempotency_key,

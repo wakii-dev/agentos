@@ -73,13 +73,18 @@ def new_run():
 
 
 def approve():
+    from services.runtime.tools.mcp_egress_bindings import bound_account
     from services.runtime.tools.mcp_egress_guard import BINDINGS_KEY, approval_binding
 
-    binding = approval_binding(step_id=REQ["step_id"], server_key=REQ["server"],
-                               tool_name=REQ["tool"], arguments=REQ["arguments"],
-                               untrusted_sources=tuple(REQ.get("untrusted") or ()))
     store = _store()
     with store._conn() as c:
+        # T-13 A7: the hash binds the vendor connection the write is sent as.
+        account = bound_account(c, tenant_id=REQ["tenant"], server_key=REQ["server"],
+                                usage_id=REQ["step_id"], run_id=REQ["run_id"])
+        binding = approval_binding(step_id=REQ["step_id"], server_key=REQ["server"],
+                                   tool_name=REQ["tool"], arguments=REQ["arguments"],
+                                   untrusted_sources=tuple(REQ.get("untrusted") or ()),
+                                   account=account)
         c.cursor().execute(
             "INSERT INTO approvals (approval_id, run_id, step_id, approver_role, status, "
             "payload_json, decided_by, decided_at, created_at, tenant_id) VALUES "

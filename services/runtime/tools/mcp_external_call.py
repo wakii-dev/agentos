@@ -124,7 +124,31 @@ def egress_context_for(conn, *, tenant_id: str, run_id: str | None, step_id: str
     classes = tuple(str(c) for c in own) if isinstance(own, list) and own else wf_classes
     lineage = untrusted_lineage(definition, base, zone_lookup(conn, tenant_id)) if step else ()
     return EgressContext(run_id=run_id, step_id=base or None, data_classes=classes,
-                         untrusted_sources=tuple(lineage), audit=audit)
+                         untrusted_sources=tuple(lineage),
+                         delegation_level=_step_level(conn, tenant_id, definition, base)
+                         if step else "", audit=audit)
+
+
+def _step_level(conn, tenant_id: str, definition: dict, step_id: str) -> str:
+    """The step's EFFECTIVE level through THE resolver (``mcp_gate.mcp_step_levels`` over
+    the tenant catalog). A gate refusal ⇒ ``""``, which the guard reads as L3 (strict)."""
+    from .mcp_gate import McpGateError, db_tool_lookup, mcp_step_levels
+
+    try:
+        with conn.cursor() as cur:
+            levels = mcp_step_levels(definition, tool_lookup=db_tool_lookup(cur, tenant_id))
+    except McpGateError:
+        return ""
+    return str(levels.get(step_id) or "")
+
+
+def _guard_level(step_level: str, tool_level: str) -> str:
+    """The stricter of the step's and the tool's level; no step level ⇒ ``""`` (= L3)."""
+    from .mcp_policy import _level_int
+
+    if not step_level:
+        return ""
+    return max((step_level, tool_level or step_level), key=_level_int)
 
 
 def _profile(conn, server_key: str) -> dict[str, Any]:
@@ -151,8 +175,8 @@ async def vendor_identity(policy: Any, *, vault: Any, worker_id: str | None, con
                           usage: dict[str, Any]) -> CallIdentity:
     """The vendor identity of THIS skill usage, or a refusal before any network call."""
     from .mcp_credentials_resolve import (
-        CredentialUnavailable, build_credential_headers, credential_headers,
-        resolve_owner_credential,
+        CredentialUnavailable, credential_headers, resolve_owner_credential,
+        vendor_token_header,
     )
     from .mcp_external_identity import external_bearer
     from .mcp_gateway_identity import ACTING_AS_HEADER
@@ -178,6 +202,10 @@ async def vendor_identity(policy: Any, *, vault: Any, worker_id: str | None, con
                            "sở hữu cần bấm \"Kết nối\" với hãng.", reason="auth")
     auth = _profile(conn, policy.server_key).get("auth") or {}
     try:
+        token_header = vendor_token_header(spec, auth, server_key=policy.server_key)
+    except CredentialUnavailable as exc:
+        raise McpCallError(str(exc), reason="policy") from None
+    try:
         blob = vault.get(row["vault_ref"], tenant_id=policy.tenant_id, caller_kind=VAULT_CALLER,
                          caller_worker_id=bound.worker_id)
     except PermissionError as exc:
@@ -187,7 +215,7 @@ async def vendor_identity(policy: Any, *, vault: Any, worker_id: str | None, con
     if not secret:
         raise McpCallError(f"Kết nối hãng {policy.server_key} không còn trong vault — chủ sở "
                            "hữu cần kết nối lại.", reason="auth")
-    headers = build_credential_headers(spec, secret)
+    headers = {token_header: secret}  # the token, on the profile's token header ONLY (A8)
     if auth.get("account_header") and row.get("account_ref"):
         headers[str(auth["account_header"])] = str(row["account_ref"])
     headers[ACTING_AS_HEADER] = bound.owner_sub or ""
@@ -198,9 +226,16 @@ async def vendor_identity(policy: Any, *, vault: Any, worker_id: str | None, con
 
 
 def guard_write(conn: Any, policy: Any, arguments: dict[str, Any], *,
-                egress: EgressContext | None, requester: str | None) -> dict[str, Any]:
+                egress: EgressContext | None, requester: str | None,
+                identity: CallIdentity | None = None) -> dict[str, Any]:
     """Run the egress guard for a WRITE (reads pass through: ``{}``). Returns the audit
-    fields of the decision; a block raises ``not_permitted`` (already metered + audited)."""
+    fields of the decision; a block raises ``not_permitted`` (already metered + audited).
+
+    ``identity`` — the resolved vendor identity (its ``credential_id`` is the connection the
+    write is sent as, hashed with the content, A7); absent ⇒ re-resolved through the same
+    owner-credential resolver. ``recipient_arg`` of the profile tool names the argument
+    holding a direct message's recipient (A4); none ⇒ any identifier blocks (fail-closed)."""
+    from .mcp_egress_bindings import bound_account
     from .mcp_egress_guard import EgressBlocked, EgressRequest, ToolEgressPolicy, enforce_egress
 
     if not policy.is_write:
@@ -210,13 +245,19 @@ def guard_write(conn: Any, policy: Any, arguments: dict[str, Any], *,
                            "thiếu ngữ cảnh kiểm dữ liệu ra — không gửi.", reason="not_permitted",
                            code=EGRESS_BLOCKED)
     tool = (_profile(conn, policy.server_key).get("tools") or {}).get(policy.tool_name) or {}
+    recipient = tool.get("recipient_arg")
+    account = bound_account(conn, tenant_id=policy.tenant_id, server_key=policy.server_key,
+                            usage_id=egress.step_id, run_id=egress.run_id,
+                            credential_id=getattr(identity, "credential_id", None))
     request = EgressRequest(
         tenant_id=policy.tenant_id, server_key=policy.server_key, tool_name=policy.tool_name,
         arguments=arguments, policy=ToolEgressPolicy.from_profile_tool(tool),
         data_classes=tuple(egress.data_classes),
-        delegation_level=egress.delegation_level or policy.delegation_level,
+        delegation_level=_guard_level(egress.delegation_level, policy.delegation_level),
         run_id=egress.run_id, step_id=egress.step_id,
-        untrusted_sources=tuple(egress.untrusted_sources), requester=requester)
+        recipient_args=(recipient,) if isinstance(recipient, str) and recipient else (),
+        untrusted_sources=tuple(egress.untrusted_sources), requester=requester,
+        account=account)
     try:
         return dict(enforce_egress(conn, request, audit=egress.audit).audit_fields)
     except EgressBlocked as exc:

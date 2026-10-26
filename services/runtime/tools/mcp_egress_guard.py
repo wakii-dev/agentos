@@ -57,8 +57,9 @@ STAGE_INTERNAL = "internal"
 STAGES = (STAGE_DATA_CLASS, STAGE_CONSENT, STAGE_REDACTOR, STAGE_GUARD, STAGE_APPROVAL,
           STAGE_INTERNAL)
 
-#: Key of the approval payload list that binds an approval to outbound content.
-BINDINGS_KEY = "egress_bindings"
+#: Key of the approval payload list that binds an approval to outbound content (defined
+#: in the sandbox-safe ``mcp_egress_bindings``, which the workflow body imports).
+from .mcp_egress_bindings import BINDINGS_KEY  # noqa: E402
 #: Argument a ``requires_consent`` tool must carry (vendor-rest ``vr_profile``).
 CONSENT_ARG = "consent_ref"
 #: ``decided_by`` of an approval no person decided (guard-false skip, policy auto-approve).
@@ -130,6 +131,9 @@ class EgressRequest:
     #: External-zone steps in this write's lineage (``mcp_provenance.untrusted_lineage``).
     untrusted_sources: tuple[str, ...] = ()
     requester: str | None = None
+    #: The vendor connection the write is sent as (``mcp_egress_bindings.bound_account``:
+    #: ``{credential_id, account_ref}``) — part of the hashed content (T-13 A7).
+    account: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -147,23 +151,78 @@ Audit = Callable[[str, dict], None]
 
 
 # ── content hash + approval binding ──────────────────────────────────────────
-def egress_content_hash(server_key: str, tool_name: str, arguments: Mapping[str, Any]) -> str:
-    """``sha256:`` of the canonical JSON of the target + every argument. Any change to
-    any argument (text, recipient, consent) after approval changes the hash."""
-    canonical = json.dumps({"server": server_key, "tool": tool_name, "arguments": arguments},
-                           sort_keys=True, ensure_ascii=False, separators=(",", ":"),
-                           default=str)
+#: Card display bounds of a binding's ``arguments`` (the hash always covers the full ones).
+ARG_STRING_CAP = 2000
+_ARG_ITEMS_CAP = 50
+_ARG_TOTAL_CAP = 32_000
+
+
+def egress_content_hash(server_key: str, tool_name: str, arguments: Mapping[str, Any],
+                        account: Mapping[str, Any] | None = None) -> str:
+    """``sha256:`` of the canonical JSON of the target + every argument + the vendor
+    connection it is sent as. Any change to any argument (text, recipient, consent) or a
+    rebind of the connection after approval changes the hash. ``account`` absent ⇒ the
+    material is exactly the pre-T-13 one (server, tool, arguments)."""
+    material: dict[str, Any] = {"server": server_key, "tool": tool_name, "arguments": arguments}
+    if account:
+        material["account"] = {"credential_id": account.get("credential_id"),
+                               "account_ref": account.get("account_ref")}
+    canonical = json.dumps(material, sort_keys=True, ensure_ascii=False,
+                           separators=(",", ":"), default=str)
     return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _capped(value: Any, flag: list[bool], depth: int = 0) -> Any:
+    """A display copy of ``value``: strings ≤ :data:`ARG_STRING_CAP`, containers ≤ 50 items,
+    depth ≤ 16; ``flag[0]`` turns True when anything was cut."""
+    if depth > _MAX_DEPTH:
+        flag[0] = True
+        return "…"
+    if isinstance(value, str):
+        if len(value) > ARG_STRING_CAP:
+            flag[0] = True
+            return value[:ARG_STRING_CAP] + "…"
+        return value
+    if isinstance(value, Mapping):
+        items = list(value.items())
+        if len(items) > _ARG_ITEMS_CAP:
+            flag[0] = True
+        return {str(k): _capped(v, flag, depth + 1) for k, v in items[:_ARG_ITEMS_CAP]}
+    if isinstance(value, (list, tuple)):
+        if len(value) > _ARG_ITEMS_CAP:
+            flag[0] = True
+        return [_capped(v, flag, depth + 1) for v in list(value)[:_ARG_ITEMS_CAP]]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return _capped(str(value), flag, depth)
 
 
 def approval_binding(*, step_id: str, server_key: str, tool_name: str,
                      arguments: Mapping[str, Any],
-                     untrusted_sources: tuple[str, ...] = ()) -> dict[str, Any]:
+                     untrusted_sources: tuple[str, ...] = (),
+                     audience: str | None = None,
+                     account: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """One entry of ``approvals.payload_json[BINDINGS_KEY]``: the content the approver
-    is shown, by hash, plus the "nội dung từ bên ngoài" flag the card must display."""
-    return {"step_id": str(step_id), "server": server_key, "tool": tool_name,
-            "content_hash": egress_content_hash(server_key, tool_name, arguments),
-            "external_content": bool(untrusted_sources)}
+    is shown (``arguments``, display-capped) and its hash over the FULL arguments + the
+    vendor connection, plus the "nội dung từ bên ngoài" flag the card must display.
+
+    Shape (the Portal card's contract): ``{step_id, server, tool, content_hash,
+    external_content, audience?, arguments?, arguments_truncated?}``. No credential
+    value is ever part of it (tokens travel in headers, never in arguments)."""
+    binding: dict[str, Any] = {
+        "step_id": str(step_id), "server": server_key, "tool": tool_name,
+        "content_hash": egress_content_hash(server_key, tool_name, arguments, account),
+        "external_content": bool(untrusted_sources)}
+    if audience in AUDIENCES:
+        binding["audience"] = audience
+    flag = [False]
+    shown = _capped(dict(arguments), flag)
+    if len(json.dumps(shown, ensure_ascii=False, default=str)) > _ARG_TOTAL_CAP:
+        binding["arguments_truncated"] = True  # too big to show: the card says so
+        return binding
+    binding["arguments"] = shown
+    binding["arguments_truncated"] = flag[0]
+    return binding
 
 
 def load_approval_evidence(conn, *, run_id: str, step_id: str) -> list[dict[str, Any]]:
@@ -234,6 +293,8 @@ def _strings(value: Any, out: list[str], depth: int = 0) -> None:
     if isinstance(value, str):
         if value.strip():
             out.append(value)
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        out.append(str(value))  # a phone/ID passed as a JSON number is scanned too (A5)
     elif isinstance(value, Mapping):
         for v in value.values():
             _strings(v, out, depth + 1)
@@ -350,7 +411,7 @@ def enforce_egress(conn, request: EgressRequest, *, audit: Audit) -> EgressDecis
     (already metered and audited). ``audit(event_type, payload)`` is REQUIRED — the hub
     passes its ``activity_audit`` so the block lands in the run's audit trail."""
     content_hash = egress_content_hash(request.server_key, request.tool_name,
-                                       request.arguments)
+                                       request.arguments, request.account)
     classes: list[str] = []
     try:
         classes = _check_data_classes(request)
@@ -397,7 +458,7 @@ def _record_block(blocked: EgressBlocked, req: EgressRequest, content_hash: str,
 
 
 __all__ = [
-    "AUDIENCES", "AUDIT_EVENT_BLOCKED", "BINDINGS_KEY", "CONSENT_ARG", "EgressBlocked",
+    "ARG_STRING_CAP", "AUDIENCES", "AUDIT_EVENT_BLOCKED", "BINDINGS_KEY", "CONSENT_ARG", "EgressBlocked",
     "EgressDecision", "EgressRequest", "GUARD_BLOCKS", "STAGES", "SURFACE",
     "ToolEgressPolicy", "approval_binding", "egress_content_hash", "enforce_egress",
     "load_approval_evidence", "needs_approval",

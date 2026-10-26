@@ -71,7 +71,9 @@ from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E
 from .approval_decision import (  # noqa: E402
     APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
 from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
-from .tools.mcp_egress_bindings import CANDIDATES_KEY, egress_candidates  # noqa: E402
+from .tools.mcp_egress_bindings import (  # noqa: E402
+    CANDIDATES_KEY, egress_candidates, strip_authored,
+)
 from .step_for_each import run_on_temporal as run_for_each_on_temporal  # noqa: E402
 from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY  # noqa: E402
 # Failure text + fetch routing + retry policy (pure; extracted for §6.2, re-exported).
@@ -224,6 +226,9 @@ async def record_governed_approval_step(
     sid = store.step_started(run_id, step_id, "approval")
     payload = dict(payload or {})
     candidates = payload.pop(CANDIDATES_KEY, None)
+    # T-13 A2: ``egress_bindings`` is written ONLY from ``bindings_for`` — an authored one
+    # (the step's own payload) is dropped, even when this approval binds nothing.
+    payload = strip_authored(payload)
     base_payload = await approval_payload(store, run_id, payload, summary=summary)
     if candidates:  # R-6: the approval names, by hash, exactly the external content it lets out
         from .tools.mcp_egress_bindings import bindings_for
@@ -1284,6 +1289,9 @@ class RunWorkflow(FrontierSchedulerMixin):
             # shared policy + create with required_approvers/escalated.
             if workflow.patched("governance-policy-quorum-v1"):
                 amount = _resolve_amount(step.get("amount_expr"), vars_)
+                # T-13 A2: the authored payload never carries platform-only keys (pure dict
+                # op — the command sequence is unchanged, so no new patch id is needed).
+                payload = strip_authored(payload)
                 if workflow.patched("external-egress-bindings-v1"):  # mcp-external-gateway R-6
                     payload = {**payload, CANDIDATES_KEY: egress_candidates(
                         getattr(self, "_def_steps", []), step_id, vars_, _resolve)}

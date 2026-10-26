@@ -24,6 +24,9 @@ from typing import Any, Callable
 #: The approval payload key the workflow body fills and the activity consumes (never
 #: persisted: the activity replaces it with ``egress_bindings``).
 CANDIDATES_KEY = "_egress_candidates"
+#: The approval payload key of the bindings (defined HERE, the sandbox-safe module the
+#: workflow body imports; ``mcp_egress_guard.BINDINGS_KEY`` re-exports it).
+BINDINGS_KEY = "egress_bindings"
 _MCP_ACTIVITY = "mcp_call"
 
 
@@ -62,9 +65,52 @@ def egress_candidates(steps: list[dict], approval_step_id: str, vars_: dict[str,
     return out
 
 
+def strip_authored(payload: dict[str, Any]) -> dict[str, Any]:
+    """The authored approval payload without the keys only the platform may write
+    (``egress_bindings`` and the candidates): an author cannot pre-approve content (A2).
+    Pure — called in the workflow body and again in the activity."""
+    return {k: v for k, v in (payload or {}).items() if k not in (BINDINGS_KEY, CANDIDATES_KEY)}
+
+
+def bound_account(conn, *, tenant_id: str, server_key: str, usage_id: str | None,
+                  run_id: str | None, credential_id: str | None = None) -> dict[str, Any] | None:
+    """``{credential_id, account_ref}`` of the vendor connection THIS usage sends as — the
+    same resolver as the send (``resolve_owner_credential``). Part of the hashed content on
+    both sides, so a rebind between approval and send is ``content_changed`` (A7).
+    Not resolvable (no binding yet) ⇒ ``None``: the hash then differs from the send-time one
+    and the write is blocked (fail-closed)."""
+    from .mcp_credentials_resolve import CredentialUnavailable, resolve_owner_credential
+    from .mcp_external_call import _credential_row
+
+    if not credential_id:
+        try:
+            credential_id = resolve_owner_credential(
+                conn, tenant_id=tenant_id, server_key=server_key, usage_id=usage_id,
+                run_id=run_id).credential_id
+        except CredentialUnavailable:
+            return None
+    row = _credential_row(conn, tenant_id=tenant_id, credential_id=credential_id)
+    return {"credential_id": str(credential_id), "account_ref": row.get("account_ref")}
+
+
+def _audience(conn, server_key: str, tool_name: str) -> str | None:
+    """The tool's audience from its ACTIVE vendor profile (unknown ⇒ ``public``, the
+    egress guard's own reading); no profile/tool entry ⇒ ``None`` (omitted on the card)."""
+    from .mcp_egress_guard import ToolEgressPolicy
+    from .vendor_profiles import get_profile
+
+    row = get_profile(conn, server_key)
+    if not row or row.get("status") != "active":
+        return None
+    tool = ((row.get("profile") or {}).get("tools") or {}).get(tool_name)
+    return ToolEgressPolicy.from_profile_tool(tool).audience if isinstance(tool, dict) else None
+
+
 def bindings_for(conn, *, tenant_id: str, run_id: str,
                  candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The ``egress_bindings`` of an approval: one per EXTERNAL-zone candidate."""
+    """The ``egress_bindings`` of an approval: one per EXTERNAL-zone candidate, carrying
+    the resolved arguments (display-capped), the tool audience and the hash over the full
+    arguments + the bound vendor connection (``approval_binding``)."""
     from .mcp_egress_guard import approval_binding
     from .mcp_external_call import run_definition, zone_lookup
     from .mcp_provenance import EXTERNAL_ZONE, untrusted_lineage
@@ -80,8 +126,12 @@ def bindings_for(conn, *, tenant_id: str, run_id: str,
         out.append(approval_binding(
             step_id=cand["step_id"], server_key=cand["server"], tool_name=cand["tool"],
             arguments=cand["arguments"],
-            untrusted_sources=untrusted_lineage(definition, cand["step_id"], zone_of)))
+            untrusted_sources=untrusted_lineage(definition, cand["step_id"], zone_of),
+            audience=_audience(conn, cand["server"], cand["tool"]),
+            account=bound_account(conn, tenant_id=tenant_id, server_key=cand["server"],
+                                  usage_id=cand["step_id"], run_id=run_id)))
     return out
 
 
-__all__ = ["CANDIDATES_KEY", "bindings_for", "egress_candidates"]
+__all__ = ["BINDINGS_KEY", "CANDIDATES_KEY", "bindings_for", "bound_account", "egress_candidates",
+           "strip_authored"]

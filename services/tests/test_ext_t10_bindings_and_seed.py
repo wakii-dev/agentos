@@ -79,7 +79,11 @@ def test_seed_refuses_an_untrusted_write_without_a_person():
     from services.runtime.workforce_seed.pack_tools import contract_zone
 
     no_gate = {"steps": [STEPS[0], {**STEPS[2], "depends_on": ["read"]}]}
-    [finding] = untrusted_write_findings(no_gate, contract_zone)
+    findings = untrusted_write_findings(no_gate, contract_zone)
+    # T-13 A9: the flat ``${draft}`` beside the external read is refused as well
+    assert {f.code for f in findings} == {"ERR_MCP_UNTRUSTED_WRITE_UNAPPROVED",
+                                          "ERR_MCP_UNTRUSTED_FLAT_REF"}
+    finding = next(f for f in findings if f.code == "ERR_MCP_UNTRUSTED_WRITE_UNAPPROVED")
     assert finding.step_id == "reply" and "ERR_MCP_UNTRUSTED_WRITE_UNAPPROVED" in finding.message
     assert untrusted_write_findings(DEFINITION, contract_zone) == []
 

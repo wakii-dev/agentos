@@ -120,11 +120,16 @@ def connect(conn, vault, usages=("read", "reply")) -> str:
 
 def approve(conn, *, arguments: dict, decided_by: str = "cskh.lead",
             step_id: str = "reply", external: bool = True) -> None:
+    from services.runtime.tools.mcp_egress_bindings import bound_account
     from services.runtime.tools.mcp_egress_guard import BINDINGS_KEY, approval_binding
 
+    # T-13 A7: the hash binds the vendor connection the write is sent as (as bindings_for).
+    account = bound_account(conn, tenant_id=TENANT, server_key=SERVER, usage_id=step_id,
+                            run_id=RUN)
     binding = approval_binding(step_id=step_id, server_key=SERVER, tool_name="reply_comment",
                                arguments=arguments,
-                               untrusted_sources=("read",) if external else ())
+                               untrusted_sources=("read",) if external else (),
+                               account=account)
     with conn.cursor() as cur:
         cur.execute(
             "INSERT INTO approvals (approval_id, run_id, step_id, approver_role, status, "
