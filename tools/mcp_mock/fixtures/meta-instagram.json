@@ -358,5 +358,34 @@
         }
       }
     }
-  ]
+  ],
+  "vendor_oauth_http": {
+    "_comment": "Canned OAuth answers of the fake vendor (FakeVendor serves the profile's token endpoint (exchange + upgrade) and the accounts request from here — ci OAuth URLs point at the in-zone mock). SAMPLE values only.",
+    "token": {
+      "default": {
+        "status": 200,
+        "json": {
+          "access_token": "SAMPLE-META-IG-USER-TOKEN-1",
+          "token_type": "bearer",
+          "expires_in": 5183944
+        }
+      }
+    },
+    "accounts": {
+      "default": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "instagram_business_account": {
+                "id": "SAMPLE-IG-1",
+                "username": "sample.ig"
+              },
+              "access_token": "SAMPLE-META-IG-PAGE-TOKEN-1"
+            }
+          ]
+        }
+      }
+    }
+  }
 }

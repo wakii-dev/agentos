@@ -9,7 +9,7 @@
     "list_templates path"
   ],
   "base_url_by_env": {
-    "ci": "https://graph.facebook.com",
+    "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-whatsapp",
     "uat": "https://graph.facebook.com",
     "prod": "https://graph.facebook.com"
   },
@@ -108,6 +108,7 @@
         "message_id": "$.messages[0].id"
       },
       "audience": "direct",
+      "recipient_arg": "to",
       "egress_classes": [
         "marketing_public"
       ],
@@ -130,6 +131,7 @@
         "message_id": "$.messages[0].id"
       },
       "audience": "direct",
+      "recipient_arg": "to",
       "egress_classes": [
         "marketing_public"
       ],

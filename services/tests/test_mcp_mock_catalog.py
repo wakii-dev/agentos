@@ -171,11 +171,18 @@ _PII_SHAPES = {
 }
 
 
+_EXPIRY_EPOCH = re.compile(r'"[a-z_]*expire[a-z_]*":\s*[0-9]{9,11}(?![0-9])')
+
+
 @pytest.mark.parametrize("server_key", mcp_mock.server_keys())
 def test_fixture_data_has_no_pii_shapes(server_key):
     """Same shapes ``scripts/secret-scan.sh`` blocks/warns on: phones are masked
     (``090****123``), codes are ``*-MOCK-*``, mail domains are ``mock.example``."""
     text = (mcp_mock.FIXTURE_DIR / f"{server_key}.json").read_text(encoding="utf-8")
+    # A vendor's absolute token expiry (epoch seconds, e.g. tiktok-shop
+    # ``access_token_expire_in``) is a timestamp, not an identifier: only that key's
+    # numeric value is exempt from the long-digit shape.
+    text = _EXPIRY_EPOCH.sub('"expiry": 0', text)
     for label, pattern in _PII_SHAPES.items():
         assert not pattern.search(text), f"{server_key}.json: {label} {pattern.search(text)[0]!r}"
 

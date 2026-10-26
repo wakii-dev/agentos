@@ -186,6 +186,7 @@
         "message_id": "$.data.message_id"
       },
       "audience": "direct",
+      "recipient_arg": "user_id",
       "egress_classes": [
         "marketing_public"
       ],

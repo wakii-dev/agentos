@@ -8,7 +8,7 @@
     "OAuth (T-8): authorize 'service_id' = the app's Service ID (adapter Secret file client_id; falls back to app_key)"
   ],
   "base_url_by_env": {
-    "ci": "https://open-api.tiktokglobalshop.com",
+    "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-shop",
     "uat": "https://open-api.tiktokglobalshop.com",
     "prod": "https://open-api.tiktokglobalshop.com"
   },
@@ -41,12 +41,12 @@
     },
     "oauth": {
       "authorize_url_by_env": {
-        "ci": "https://services.tiktokshop.com/open/authorize",
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-shop/open/authorize",
         "uat": "https://services.tiktokshop.com/open/authorize",
         "prod": "https://services.tiktokshop.com/open/authorize"
       },
       "token_url_by_env": {
-        "ci": "https://auth.tiktok-shops.com/api/v2/token/get",
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-shop/api/v2/token/get",
         "uat": "https://auth.tiktok-shops.com/api/v2/token/get",
         "prod": "https://auth.tiktok-shops.com/api/v2/token/get"
       },
@@ -235,6 +235,7 @@
         "message_id": "$.data.message_id"
       },
       "audience": "direct",
+      "recipient_arg": "conversation_id",
       "egress_classes": [
         "marketing_public"
       ],

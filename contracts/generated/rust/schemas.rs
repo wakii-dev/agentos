@@ -16970,6 +16970,9 @@ pub struct VendorProfileTool {
         skip_serializing_if = ":: std :: collections :: HashMap::is_empty"
     )]
     pub query: ::std::collections::HashMap<VendorProfileToolQueryKey, VendorProfileToolQueryValue>,
+    #[doc = "Name of the input argument that identifies who receives the message. Required when audience is direct (validated: it must be an argument the tool's path/query/body reads); the egress guard binds the recipient's own personal data to it."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub recipient_arg: ::std::option::Option<VendorProfileToolRecipientArg>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub requires_consent: ::std::option::Option<bool>,
     #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
@@ -17246,6 +17249,60 @@ impl ::std::convert::TryFrom<::std::string::String> for VendorProfileToolQueryVa
     }
 }
 impl<'de> ::serde::Deserialize<'de> for VendorProfileToolQueryValueString {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Name of the input argument that identifies who receives the message. Required when audience is direct (validated: it must be an argument the tool's path/query/body reads); the egress guard binds the recipient's own personal data to it."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct VendorProfileToolRecipientArg(::std::string::String);
+impl ::std::ops::Deref for VendorProfileToolRecipientArg {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<VendorProfileToolRecipientArg> for ::std::string::String {
+    fn from(value: VendorProfileToolRecipientArg) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for VendorProfileToolRecipientArg {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[a-z_][a-z0-9_]{0,63}$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z_][a-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for VendorProfileToolRecipientArg {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for VendorProfileToolRecipientArg {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for VendorProfileToolRecipientArg {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

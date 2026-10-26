@@ -114,7 +114,8 @@ def test_refusals(mutate, code):
 def test_direct_audience_may_carry_the_recipients_reviewed_personal_data():
     doc = _profile()
     doc["tools"]["reply_comment"].update(audience="direct",
-                                         egress_classes=["customer_reference"])
+                                         egress_classes=["customer_reference"],
+                                         recipient_arg="comment_id")   # T-13 C8
     vp.validate_profile(doc)
 
 

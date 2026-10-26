@@ -3262,6 +3262,10 @@ export interface VendorProfileTool {
   returns?: {};
   audience: VendorProfileAudience;
   /**
+   * Name of the input argument that identifies who receives the message. Required when audience is direct (validated: it must be an argument the tool's path/query/body reads); the egress guard binds the recipient's own personal data to it.
+   */
+  recipient_arg?: string;
+  /**
    * Data classes allowed out; default []. A write with audience public/direct must declare ≥1.
    */
   egress_classes?: string[];

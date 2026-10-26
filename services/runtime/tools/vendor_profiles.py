@@ -49,6 +49,8 @@ VAULT_CALLER_KIND = "mcp_external"
 
 SCHEMA_PATH = (Path(__file__).resolve().parents[3] / "contracts" / "schemas"
                / "vendor-profile.schema.json")
+#: The platform seed (shipped profiles; ``synthetic/`` below it is test-only).
+SHIPPED_DIR = Path(__file__).resolve().parents[1] / "workforce_seed" / "vendor_profiles"
 _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 _PLACEHOLDER_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,63}$")
 _OAUTH_SCHEMES = frozenset({"oauth2_bearer", "oauth2_query_token"})
@@ -121,7 +123,33 @@ def _urls(profile: dict) -> list[tuple[str, str, str]]:
     return out
 
 
-def _check_tool(name: str, tool: dict) -> None:
+def _dialed_urls(profile: dict) -> list[tuple[str, str, str]]:
+    """The URLs the platform/adapter itself DIALS (token/refresh/revoke/exchange via the
+    token URL host, tools/accounts via the base URL, MCP). The authorize URL is opened by
+    the person's browser only, so it is validated but never an egress host (C4)."""
+    return [u for u in _urls(profile) if "/authorize_url_by_env/" not in u[0]]
+
+
+def _tool_args(tool: dict, variables: dict) -> set[str]:
+    """Input argument names a tool's request templates read: path ``{name}`` placeholders
+    that are not profile ``vars`` + top-level ``$.name`` references in query/body."""
+    names = {p for p in _PLACEHOLDER.findall(tool["path"]) if p not in variables}
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+        elif isinstance(node, str) and node.startswith("$."):
+            names.add(re.split(r"[.\[]", node[2:], maxsplit=1)[0])
+
+    walk([tool.get("query") or {}, tool.get("body") or {}])
+    return names - {"account_ref"}
+
+
+def _check_tool(name: str, tool: dict, variables: dict) -> None:
     from ..data_classes import (
         CLASS_CATEGORY, EXTERNAL_PUBLIC, PERSONAL, SENSITIVE, category_of_class,
         egress_tier_of_class,
@@ -160,6 +188,13 @@ def _check_tool(name: str, tool: dict) -> None:
         raise VendorProfileRefused("egress_classes_required",
                                    "Tool ghi ra công khai/tới khách phải khai egress_classes.",
                                    path=f"{base}/egress_classes")
+    # direct ⇒ the guard must know WHO receives it (the recipient's own personal data only)
+    recipient = tool.get("recipient_arg")
+    if audience == "direct" and recipient not in _tool_args(tool, variables):
+        raise VendorProfileRefused(
+            "recipient_arg_required",
+            "Tool gửi trực tiếp phải khai recipient_arg là một tham số đầu vào của tool.",
+            path=f"{base}/recipient_arg")
 
 
 def _no_secret(profile: dict) -> None:
@@ -206,7 +241,7 @@ def validate_profile(profile: Any) -> dict:
                 "kind_shape", "vendor_rest cần 'tools' + 'base_url_by_env', không có "
                 "'mcp_url_by_env'.", path="tools")
         for name, tool in doc["tools"].items():
-            _check_tool(name, tool)
+            _check_tool(name, tool, doc.get("vars") or {})
     elif "mcp_url_by_env" not in doc or "tools" in doc or "base_url_by_env" in doc:
         raise VendorProfileRefused("kind_shape",
                                    "vendor_mcp cần 'mcp_url_by_env', không có 'tools'/"
@@ -362,8 +397,17 @@ def restore_profile(conn, server_key: str, *, actor: str, reason: str = "") -> d
 
 
 def seed_profiles(conn, directory: Path, *, actor: str = "seed") -> list[dict]:
-    """Load every ``<server_key>.json`` in ``directory`` (the shipped seed). All files are
-    validated BEFORE any write — one bad file ⇒ raise, nothing written."""
+    """Load every ``<server_key>.json`` directly in ``directory`` (non-recursive: the
+    ``synthetic/`` fake vendor is never seeded). All files are validated BEFORE any write —
+    one bad file ⇒ raise, nothing written. Ownership (one rule, generic):
+
+    * row absent ⇒ insert (``source='seed'``); ``source='seed'`` + other hash ⇒ update
+      (a shipped upgrade: version + 1);
+    * ``source='admin'`` (edited on the Portal) ⇒ never overwritten — reported as
+      ``outcome='admin_drift'`` when the shipped document differs;
+    * retired ⇒ never revived (``outcome='retired'``).
+
+    Each item: ``{"row", "before", "changed", "outcome"}``; a second run changes nothing."""
     docs = []
     for path in sorted(Path(directory).glob("*.json")):
         try:
@@ -375,22 +419,37 @@ def seed_profiles(conn, directory: Path, *, actor: str = "seed") -> list[dict]:
             raise VendorProfileRefused("seed_name_mismatch",
                                        f"{path.name}: server_key {doc['server_key']!r}.")
         docs.append(doc)
-    out = [upsert_profile(conn, d, actor=actor, source="seed", commit=False) for d in docs]
+    with conn.cursor() as cur:  # one seeder at a time (several api replicas boot together)
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext('vendor_profiles.seed'))")
+    out = []
+    for doc in docs:
+        before = get_profile(conn, doc["server_key"])
+        held = None if before is None else (
+            "retired" if before["status"] == "retired" else
+            "admin_drift" if before["source"] != "seed" else None)
+        if held is not None:
+            same = before["profile_hash"] == profile_hash(doc)
+            out.append({"row": before, "before": before, "changed": False,
+                        "outcome": "unchanged" if same and held != "retired" else held})
+            continue
+        res = upsert_profile(conn, doc, actor=actor, source="seed", commit=False)
+        out.append({**res, "outcome": ("inserted" if before is None else "updated")
+                    if res["changed"] else "unchanged"})
     conn.commit()
     return out
 
 
 def profile_host_gaps(conn, environment: str) -> list[dict]:
-    """Active-profile URLs of ``environment`` whose host is NOT in that environment's
-    ``mcp_endpoints.allowed_hosts`` row (or has no external row) — the render step
-    reports these instead of deploying a proxy that would refuse the OAuth/MCP call."""
+    """Active-profile URLs of ``environment`` the adapter DIALS whose host is NOT in that
+    environment's ``mcp_endpoints.allowed_hosts`` row (or has no external row) — the render
+    step reports these instead of deploying a proxy that would refuse the OAuth/MCP call."""
     from .mcp_endpoints import EXTERNAL_ZONE_SERVICE_SUFFIX, get_endpoint
 
     gaps = []
     for row in active_profiles(conn):
         ep = get_endpoint(conn, row["server_key"], environment)
         hosts = set(ep["allowed_hosts"]) if ep and ep["zone"] == "external" else set()
-        for path, env, url in _urls(row["profile"]):
+        for path, env, url in _dialed_urls(row["profile"]):
             host = (urlsplit(url).hostname or "").lower()
             if env == environment and host not in hosts and not host.endswith(
                     EXTERNAL_ZONE_SERVICE_SUFFIX):
@@ -398,8 +457,33 @@ def profile_host_gaps(conn, environment: str) -> list[dict]:
     return gaps
 
 
-__all__ = ["SCHEMA_PATH", "VAULT_CALLER_KIND", "VAULT_KINDS", "VAULT_SCOPE",
-           "VendorProfileRefused", "active_profiles", "app_vault_ref", "get_profile",
+#: RFC 2606 reserved TLD: never resolves, so a row that dials nothing outside the cluster
+#: (ci on the mock) names one such placeholder to satisfy "≥1 allowed host" (R-11).
+RESERVED_PLACEHOLDER_SUFFIX = ".test"
+
+
+def allowed_host_surplus(conn, environment: str) -> list[dict]:
+    """The reverse of :func:`profile_host_gaps` (R-11: allow-list = what is dialed): an
+    external ``allowed_hosts`` entry of ``environment`` that no URL the active profile of
+    that server dials in that environment uses (no active profile ⇒ every host). Reserved
+    ``.test`` placeholders are exempt. The render refuses on any."""
+    from .mcp_endpoints import list_endpoints
+
+    profiles = {r["server_key"]: r["profile"] for r in active_profiles(conn)}
+    out = []
+    for ep in list_endpoints(conn):
+        if ep["environment"] != environment or ep["zone"] != "external":
+            continue
+        dialed = {(urlsplit(url).hostname or "").lower() for _p, env, url in
+                  _dialed_urls(profiles.get(ep["server_key"]) or {}) if env == environment}
+        out += [{"server_key": ep["server_key"], "host": h} for h in ep["allowed_hosts"]
+                if h not in dialed and not h.endswith(RESERVED_PLACEHOLDER_SUFFIX)]
+    return out
+
+
+__all__ = ["RESERVED_PLACEHOLDER_SUFFIX", "SCHEMA_PATH", "SHIPPED_DIR", "VAULT_CALLER_KIND",
+           "VAULT_KINDS", "VAULT_SCOPE", "VendorProfileRefused", "active_profiles",
+           "allowed_host_surplus", "app_vault_ref", "get_profile",
            "list_profiles", "list_versions", "profile_hash", "profile_host_gaps",
            "restore_profile", "retire_profile", "seed_profiles", "upsert_profile",
            "validate_profile"]

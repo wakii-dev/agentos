@@ -358,5 +358,44 @@
         }
       }
     }
-  ]
+  ],
+  "vendor_oauth_http": {
+    "_comment": "Canned OAuth answers of the fake vendor (FakeVendor serves the profile's token endpoint (exchange + upgrade) and the accounts request from here — ci OAuth URLs point at the in-zone mock). SAMPLE values only.",
+    "token": {
+      "default": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "data": {
+            "access_token": "SAMPLE-TTS-ACCESS-1",
+            "access_token_expire_in": 1893456000,
+            "refresh_token": "SAMPLE-TTS-REFRESH-1",
+            "refresh_token_expire_in": 1893456000,
+            "granted_scopes": [
+              "seller.order.info"
+            ],
+            "seller_name": "Sample Shop"
+          }
+        }
+      }
+    },
+    "accounts": {
+      "default": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "data": {
+            "shops": [
+              {
+                "cipher": "SAMPLE-SHOP-CIPHER-1",
+                "name": "Sample Shop"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
 }

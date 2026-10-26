@@ -335,5 +335,29 @@
         }
       }
     }
-  ]
+  ],
+  "vendor_oauth_http": {
+    "_comment": "Canned OAuth answers of the fake vendor (FakeVendor serves the profile's token endpoint from here — ci OAuth URLs point at the in-zone mock). SAMPLE values only.",
+    "token": {
+      "default": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "OK",
+          "data": {
+            "access_token": "SAMPLE-TTADS-ACCESS-1",
+            "refresh_token": "SAMPLE-TTADS-REFRESH-1",
+            "access_token_expire_in": 86400,
+            "refresh_token_expire_in": 31536000,
+            "scope": [
+              4
+            ],
+            "advertiser_ids": [
+              "SAMPLE-ADV-1"
+            ]
+          }
+        }
+      }
+    }
+  }
 }

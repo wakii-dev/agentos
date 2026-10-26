@@ -397,6 +397,11 @@
         "audience": {
           "$ref": "#/$defs/VendorProfileAudience"
         },
+        "recipient_arg": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_]{0,63}$",
+          "description": "Name of the input argument that identifies who receives the message. Required when audience is direct (validated: it must be an argument the tool's path/query/body reads); the egress guard binds the recipient's own personal data to it."
+        },
         "egress_classes": {
           "type": "array",
           "uniqueItems": true,

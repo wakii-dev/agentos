@@ -362,7 +362,10 @@ def test_refresh_rotating_pair_from_the_token_header():
 
 def test_refresh_custom_path_on_the_token_host():
     svc, t, _ = _service(("tiktok-shop",))
-    t.on("GET", "https://auth.tiktok-shops.com/api/v2/token/refresh", 200, {"code": 0, "data": {
+    # the profile's refresh path is ABSOLUTE on the token host (no vendor prefix)
+    token = urlsplit(_token_url("tiktok-shop"))
+    refresh_url = f"{token.scheme}://{token.netloc}/api/v2/token/refresh"
+    t.on("GET", refresh_url, 200, {"code": 0, "data": {
         "access_token": "SAMPLE-ACCESS-2", "refresh_token": "SAMPLE-REFRESH-2"}})
     _run(svc.refresh({"server_key": "tiktok-shop"}, _call({"x-vendor-token": REFRESH})))
     assert _query(t.requests[0])["refresh_token"] == REFRESH
@@ -412,7 +415,7 @@ def test_an_internet_token_host_needs_the_egress_proxy():
     api, _ = fv.fake_all(("tiktok-shop",))
     engines = _engines(("tiktok-shop",), api)
     with pytest.raises(EgressConfigError):
-        OAuthService(engines, environment="ci",
+        OAuthService(engines, environment="uat",
                      base_urls={"tiktok-shop": f"https://{fv.host_of('tiktok-shop')}"},
                      allowed_hosts=frozenset({"auth.tiktok-shops.com"}), egress_proxy=None,
                      apps={"tiktok-shop": APP})

@@ -18,8 +18,10 @@ Source of truth: ``mcp_endpoints`` rows with ``zone='external'``, through the ON
   platform target :data:`OAUTH_TARGET` — the adapter's hidden OAuth tools (T-8), which the
   adapter ALWAYS serves; the overlay's RBAC admits only the runtime clients to it (T-10).
 
-Fail loud (exit 2) when an active vendor profile names a host missing from that
-environment's allow-list (``vendor_profiles.profile_host_gaps``) or when a target's
+Fail loud (exit 2) when an active vendor profile dials a host missing from that
+environment's allow-list (``vendor_profiles.profile_host_gaps``), when the allow-list holds a
+host no active profile dials there (``allowed_host_surplus``; reserved ``.test`` placeholders
+exempt), or when a target's
 ``gateway_target`` differs from its server_key (the adapter serves ``/<server_key>/mcp``).
 The environment half (issuer, JWKS, audience, RBAC rules, images) is the overlay's job;
 on kind it is ``values-local.yaml``, which ``services/tests/test_mcp_external_chart.py``
@@ -56,7 +58,7 @@ def gateway_target(server_key: str) -> dict:
 def render_overlay(conn, environment: str) -> dict:
     """The data overlay of ONE environment (a plain dict, YAML-ready)."""
     from services.runtime.tools.mcp_endpoints import render_gateway_values
-    from services.runtime.tools.vendor_profiles import profile_host_gaps
+    from services.runtime.tools.vendor_profiles import allowed_host_surplus, profile_host_gaps
 
     doc = render_gateway_values(conn, environment)
     external = [t for t in doc["targets"] if t["zone"] == "external"]
@@ -68,6 +70,11 @@ def render_overlay(conn, environment: str) -> dict:
     if gaps:
         raise RenderRefused("profile hosts missing from allowed_hosts: " + ", ".join(
             f"{g['server_key']}:{g['path']}={g['host']}" for g in gaps))
+    surplus = allowed_host_surplus(conn, environment)
+    if surplus:
+        raise RenderRefused("allowed_hosts no active profile dials in this environment "
+                            "(R-11): " + ", ".join(f"{s['server_key']}={s['host']}"
+                                                   for s in surplus))
     if not doc["egress_allow_list"] or not external:
         raise RenderRefused(f"no resolved external target in {environment!r}")
     keys = sorted(t["server_key"] for t in external)

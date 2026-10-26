@@ -2526,6 +2526,10 @@ class VendorProfileTool(BaseModel):
     body: dict[str, Any] | None = None
     returns: dict[str, Any] | None = None
     audience: VendorProfileAudience
+    recipient_arg: Annotated[str | None, Field(pattern='^[a-z_][a-z0-9_]{0,63}$')] = None
+    """
+    Name of the input argument that identifies who receives the message. Required when audience is direct (validated: it must be an argument the tool's path/query/body reads); the egress guard binds the recipient's own personal data to it.
+    """
     egress_classes: list[EgressClass] | None = None
     """
     Data classes allowed out; default []. A write with audience public/direct must declare ≥1.

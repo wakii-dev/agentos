@@ -5,10 +5,12 @@ Generic — no vendor knowledge: a request is routed to the tool whose profile `
 ``path`` template (vars rendered, every other ``{placeholder}`` = one segment) matches,
 and answered with ``vendor_http[<mode>]`` of that tool. The profile's OAuth endpoints
 (``auth.oauth`` token URL + the ``exchange``/``upgrade``/``refresh_request``/``revoke``
-paths) answer from the fixture's top-level ``vendor_oauth_http`` (``token`` | ``revoke`` →
-``{mode: answer}``; mode key ``oauth_token`` / ``oauth_revoke``). Several vendors can share one
-transport, told apart by host (``FakeVendors``). Every request is recorded, so a test can
-assert "the vendor received N requests" (the platform's ``/__stats`` = 0 check).
+paths, each with its declared method, + the ``accounts.request`` path) answer from the
+fixture's top-level ``vendor_oauth_http`` (``token`` | ``revoke`` | ``accounts`` →
+``{mode: answer}``; mode key ``oauth_token`` / ``oauth_revoke`` / ``oauth_accounts``).
+Several vendors can share one transport, told apart by host (``FakeVendors``). Every
+request is recorded, so a test can assert "the vendor received N requests" (the
+platform's ``/__stats`` = 0 check).
 
 Used by ``services/tests/test_ext_t5_*.py`` (engine level) and by this directory's live
 SDK tests; T-12 can serve the same data over HTTP for the kind lane (integration request).
@@ -62,30 +64,39 @@ def _route(path_tpl: str, variables: dict[str, Any]) -> re.Pattern[str]:
     return re.compile("^" + out + re.escape(path_tpl[pos:]) + "$")
 
 
-def _oauth_routes(profile: dict[str, Any]) -> list[tuple[str, str]]:
-    """``(path, op)`` of the profile's OAuth endpoints, each also without the base URL's
-    path prefix (an in-zone mock serves a vendor under ``/<server_key>``). Data only."""
+def _oauth_routes(profile: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """``(path, op, method)`` of the profile's OAuth endpoints — each with the HTTP method
+    the profile declares for it (the RFC 6749 default POST for the bare token URL) — and
+    each also without the base URL's path prefix (an in-zone mock serves a vendor under
+    ``/<server_key>``). Data only."""
     oauth = (profile.get("auth") or {}).get("oauth") or {}
     bases = {urlsplit(u).path.rstrip("/") for u in (profile.get("base_url_by_env") or {})
              .values()} - {""}
     token_paths = {urlsplit(u).path for u in (oauth.get("token_url_by_env") or {}).values()}
-    routes: set[tuple[str, str]] = {(p, "token") for p in token_paths}
+    routes: set[tuple[str, str, str]] = {(p, "token", "POST") for p in token_paths}
     for name, op in (("exchange", "token"), ("upgrade", "token"),
                      ("refresh_request", "token"), ("revoke", "revoke")):
         req = oauth.get(name)
         if not isinstance(req, dict):
             continue
+        method = str(req.get("method") or "POST")
         if req.get("url_from") == "base_url":
-            routes |= {(b + str(req.get("path") or ""), op) for b in bases or {""}}
+            routes |= {(b + str(req.get("path") or ""), op, method) for b in bases or {""}}
         elif req.get("path"):
-            routes.add((str(req["path"]), op))
+            routes.add((str(req["path"]), op, method))
         else:
-            routes |= {(p, op) for p in token_paths}
+            routes |= {(p, op, method) for p in token_paths}
+    accounts = oauth.get("accounts") or {}
+    if accounts.get("from") == "request" and (accounts.get("request") or {}).get("path"):
+        variables = profile.get("vars") or {}
+        path = re.sub(r"\{([a-z][a-z0-9_]*)\}", lambda m: str(variables.get(m.group(1),
+                      m.group(0))), str(accounts["request"]["path"]))
+        routes |= {(b + path, "accounts", "GET") for b in bases or {""}}
     out = set(routes)
-    for path, op in routes:
+    for path, op, method in routes:
         for base in bases:
             if path.startswith(base + "/"):
-                out.add((path[len(base):], op))
+                out.add((path[len(base):], op, method))
     return sorted(out)
 
 
@@ -101,8 +112,20 @@ class FakeVendor:
         self._routes = [(t["method"], _route(t["path"], variables), name)
                         for name, t in self.profile["tools"].items() if "path" in t]
         self._http = {t["name"]: t.get("vendor_http") or {} for t in self.fixture["tools"]}
-        self._oauth = dict(_oauth_routes(self.profile))
+        routes = _oauth_routes(self.profile)
+        self._oauth = {path: op for path, op, _m in routes}
+        self._oauth_methods: dict[str, set[str]] = {}
+        for path, _op, method in routes:
+            self._oauth_methods.setdefault(path, set()).add(method)
         self._oauth_http = self.fixture.get("vendor_oauth_http") or {}
+
+    def oauth_op(self, request: httpx2.Request) -> str | None:
+        """The OAuth operation a request is (path + declared method), if canned."""
+        path = request.url.path
+        op = self._oauth.get(path)
+        if op in self._oauth_http and request.method in self._oauth_methods.get(path, ()):
+            return op
+        return None
 
     def tool_of(self, request: httpx2.Request) -> str | None:
         for method, pattern, name in self._routes:
@@ -112,8 +135,8 @@ class FakeVendor:
 
     def answer(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
-        op = self._oauth.get(request.url.path)
-        if op is not None and request.method == "POST" and op in self._oauth_http:
+        op = self.oauth_op(request)
+        if op is not None:
             spec = self._oauth_http[op][self.modes.get(f"oauth_{op}", "default")]
             return httpx2.Response(spec["status"], headers=spec.get("headers") or {},
                                    json=spec.get("json"), request=request)

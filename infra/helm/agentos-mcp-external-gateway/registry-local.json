@@ -1,45 +1,41 @@
 {
-  "_comment": "kind (environment ci) rows of mcp_endpoints for the external zone — DATA, the input of scripts/render_external_gateway_values.py. Every base_url is the in-zone vendor mock (no real vendor is called from kind); allowed_hosts are the vendor hosts each profile names for ci (profile_host_gaps must be empty). values-local.yaml is pinned to the render of these rows by services/tests/test_mcp_external_chart.py. acme-social is the SYNTHETIC vendor (R-13): every URL of its profile is the in-zone mock (its OAuth too — the T-10 'Kết nối' E2E); its one allowed host api.acme-social.test is the reserved .test name the registry requires (≥1 per external row) and never resolves, so the proxy can reach nothing through it.",
+  "_comment": "kind (environment ci) rows of mcp_endpoints for the external zone — DATA, the input of scripts/render_external_gateway_values.py. Every URL a ci profile dials (base, token/refresh/revoke, accounts) is the in-zone vendor mock, so no real vendor host is reachable from kind (R-11: the allow-list holds only what is dialed — the render refuses a surplus host, vendor_profiles.allowed_host_surplus). Each row's one allowed host api.<server_key>.test is the reserved .test placeholder the registry requires (≥1 per external row); it never resolves, so the proxy can reach nothing through it. values-local.yaml is pinned to the render of these rows by services/tests/test_mcp_external_chart.py. acme-social is the SYNTHETIC vendor (R-13).",
   "environment": "ci",
   "rows": {
     "meta-pages": {
       "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-pages",
       "allowed_hosts": [
-        "graph.facebook.com",
-        "www.facebook.com"
+        "api.meta-pages.test"
       ]
     },
     "meta-instagram": {
       "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-instagram",
       "allowed_hosts": [
-        "graph.facebook.com",
-        "www.facebook.com"
+        "api.meta-instagram.test"
       ]
     },
     "meta-whatsapp": {
       "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-whatsapp",
       "allowed_hosts": [
-        "graph.facebook.com"
+        "api.meta-whatsapp.test"
       ]
     },
     "tiktok-shop": {
       "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-shop",
       "allowed_hosts": [
-        "open-api.tiktokglobalshop.com",
-        "auth.tiktok-shops.com",
-        "services.tiktokshop.com"
+        "api.tiktok-shop.test"
       ]
     },
     "tiktok-ads": {
       "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-ads",
       "allowed_hosts": [
-        "business-api.tiktok.com"
+        "api.tiktok-ads.test"
       ]
     },
     "zalo-oa": {
       "base_url": "http://vendor-mock.agentos-external.svc.cluster.local:8000/zalo-oa",
       "allowed_hosts": [
-        "openapi.zalo.me"
+        "api.zalo-oa.test"
       ]
     },
     "acme-social": {

@@ -9,7 +9,7 @@
     "OAuth (T-8): Page/IG token from /me/accounts after fb_exchange_token is treated as non-expiring (T-1: Page token no expiry); vendor-side revoke not configured (local revoke only)"
   ],
   "base_url_by_env": {
-    "ci": "https://graph.facebook.com",
+    "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-instagram",
     "uat": "https://graph.facebook.com",
     "prod": "https://graph.facebook.com"
   },
@@ -28,12 +28,12 @@
     },
     "oauth": {
       "authorize_url_by_env": {
-        "ci": "https://www.facebook.com/v26.0/dialog/oauth",
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-instagram/v26.0/dialog/oauth",
         "uat": "https://www.facebook.com/v26.0/dialog/oauth",
         "prod": "https://www.facebook.com/v26.0/dialog/oauth"
       },
       "token_url_by_env": {
-        "ci": "https://graph.facebook.com/v26.0/oauth/access_token",
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-instagram/v26.0/oauth/access_token",
         "uat": "https://graph.facebook.com/v26.0/oauth/access_token",
         "prod": "https://graph.facebook.com/v26.0/oauth/access_token"
       },

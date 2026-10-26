@@ -9,7 +9,8 @@ lane and the unit tests can never disagree on what a vendor says. No vendor know
 
 Extra routes for the security lanes (T-12): ``GET /__stats`` (requests received per vendor —
 the "0 requests reached the vendor" check), ``GET /__requests`` (per vendor, the count per
-operation — tool name, ``oauth_token`` / ``oauth_revoke``, or ``unrouted`` — so a lane proves
+operation — tool name, ``oauth_token`` / ``oauth_revoke`` / ``oauth_accounts``, or
+``unrouted`` — so a lane proves
 "exactly one WRITE" rather than "one more request"; method + operation only, never a header
 or a body) and ``PUT /__modes`` (``{key: {tool: mode}}``, selects a ``vendor_http`` mode such
 as a 429 answer). Never deployed outside environment=ci
@@ -52,7 +53,14 @@ def create_app(vendors: dict[str, Any]) -> Starlette:
         key, rest = request.path_params["key"], request.path_params["rest"]
         fake = vendors.get(key)
         if fake is None:
-            return JSONResponse({"error": {"code": "unknown_vendor"}}, status_code=404)
+            # an OAuth request whose profile path is absolute on the token host (e.g. a
+            # refresh path) arrives without the /<server_key> prefix: serve it only when
+            # exactly ONE vendor owns that path (data only, never a guess)
+            owners = [k for k, v in vendors.items()
+                      if f"/{key}/{rest}" in v._oauth]  # noqa: SLF001 - the fake's own routing
+            if len(owners) != 1:
+                return JSONResponse({"error": {"code": "unknown_vendor"}}, status_code=404)
+            key, rest, fake = owners[0], f"{key}/{rest}", vendors[owners[0]]
         inner = httpx2.Request(request.method, f"http://{key}.vendor.test/{rest}",
                                params=list(request.query_params.multi_items()),
                                headers=[(k, v) for k, v in request.headers.items()
@@ -70,9 +78,8 @@ def create_app(vendors: dict[str, Any]) -> Starlette:
         for key, fake in sorted(vendors.items()):
             counts: dict[str, int] = {}
             for req in fake.requests:
-                oauth = fake._oauth.get(req.url.path)  # noqa: SLF001 - the fake's own routing
-                op = f"oauth_{oauth}" if oauth and req.method == "POST" else (
-                    fake.tool_of(req) or "unrouted")
+                oauth = fake.oauth_op(req)
+                op = f"oauth_{oauth}" if oauth else (fake.tool_of(req) or "unrouted")
                 counts[op] = counts.get(op, 0) + 1
             out[key] = counts
         return JSONResponse(out)
