@@ -122,6 +122,30 @@ def _check_zone(store, conn, server_key: str, tenant_id: str) -> None:
                           f"tool contract says {want!r} — zones are set by deploy, not packs")
 
 
+def _check_transport_zone(pack: dict, server: dict) -> None:
+    """A transport override (``aegis``) dials ``base_url`` with the INTERNAL admin bearer —
+    an external-zone server may not carry one (T-13 B4; the schema refuses it too)."""
+    key = str(server["server_key"])
+    if server.get("transport") is not None and _zone(key) != "internal":
+        raise _pack_error(
+            f"pack {pack.get('pack_id')!r}: server {key!r} is in zone {_zone(key)!r} and "
+            f"declares transport {server.get('transport')!r} — a transport override is for "
+            "internal-zone servers only")
+
+
+def _default_headers(conn, server_key: str) -> dict[str, str] | None:
+    """The ``credential_headers`` a server row gets when the pack declares none: an
+    external-zone server is always called with the owner's vendor connection in the
+    profile's token header (the shape the external catalog refresh writes, T-13 B5);
+    an internal one has no default."""
+    if _zone(server_key) != "external":
+        return None
+    from ..tools.mcp_catalog_zone import external_credential_headers
+
+    with conn.cursor() as cur:
+        return external_credential_headers(cur, server_key)
+
+
 def _aegis_base_url(server: dict) -> str | None:
     """``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<server_key>`` for a ``transport='aegis'``
     server when that base is set (spec mcp-aegis-inside R-6 — kind keeps the pack's mock
@@ -173,12 +197,16 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
         if server.get("allow_tools") is not None:  # + the declared download tools (AD-S5-2)
             server = {**server, "allow_tools": sorted(
                 set(server["allow_tools"]) | {n for (k, n) in tools if k == server_key})}
+        _check_transport_zone(pack, server)
         base_url = _server_base_url(store, conn, pack, server, tenant_id)
         # ``credential_headers``: the pack declares header NAMES (schema: an array); the row
         # stores ``{name: "secret"}`` (never a value — the PAT lives in the vault).
-        # Undeclared ⇒ the row's value is kept.
+        # Undeclared ⇒ the row's value is kept, except an external row still without any:
+        # it gets the vendor profile's token header (B5 — never left at ``{}``).
         headers = _stored_headers(server_key, server.get("credential_headers"))
         headers_json = store._json(headers) if headers is not None else None
+        written = headers if headers is not None else _default_headers(conn, server_key)
+        written_json = store._json(written) if written is not None else None
         store._exec(
             conn,
             "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, "
@@ -205,9 +233,11 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             "                       jsonb_array_elements_text(mcp_servers.allow_tools "
             "                       || EXCLUDED.allow_tools) AS t) END, "
             " timeout_s = EXCLUDED.timeout_s, "
-            " credential_headers = CASE WHEN ?::jsonb IS NULL "
-            "                 THEN mcp_servers.credential_headers "
-            "                 ELSE EXCLUDED.credential_headers END, "
+            " credential_headers = CASE WHEN ?::jsonb IS NOT NULL "
+            "                 THEN EXCLUDED.credential_headers "
+            "                 WHEN mcp_servers.credential_headers = '{}'::jsonb "
+            "                 THEN EXCLUDED.credential_headers "
+            "                 ELSE mcp_servers.credential_headers END, "
             # Per-server transport (mcp-aegis-inside R-1): the pack's value when it states
             # one (a v1 pack always does — absent = NULL = the global switch); a v2 pack
             # that is silent keeps the operator's.
@@ -222,12 +252,12 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
              server.get("delegation_level") or "L3",
              store._json(server.get("allow_tools")) if server.get("allow_tools")
              is not None else None,
-             int(server.get("timeout_s") or 30), headers_json, server.get("transport"),
+             int(server.get("timeout_s") or 30), written_json, server.get("transport"),
              _zone(server_key), base_url, headers_json,
              "transport" in server or pack.get("schema") != SCHEMA_V2),
         )
         _check_zone(store, conn, server_key, tenant_id)
-        if headers:
+        if written:
             _check_credential_headers(store, conn, server_key, tenant_id)
         for (key, _name), tool in tools.items():
             if key != server_key:

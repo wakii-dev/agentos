@@ -51,7 +51,7 @@ def ensure_server(cur, tenant_id: str, server_key: str, endpoint: str, actor: st
         return f"{HIDDEN_SKIP}: {server_key!r} holds the adapter's admin tools, not a catalog"
     strategy, headers = "user", {}
     if zone == EXTERNAL_ZONE:
-        strategy, headers = "skill_owner_secret", {_token_header(cur, server_key): "secret"}
+        strategy, headers = "skill_owner_secret", external_credential_headers(cur, server_key)
     cur.execute(
         f"INSERT INTO {TABLE_SERVERS} (id, tenant_id, server_key, display_name, base_url, "
         " token_strategy, delegation_level, source, updated_by, zone, credential_headers) "
@@ -69,8 +69,10 @@ def ensure_server(cur, tenant_id: str, server_key: str, endpoint: str, actor: st
             f"the {zone} gateway may not serve it")
 
 
-def _token_header(cur, server_key: str) -> str:
-    """The vendor profile's ``auth.token_header`` (the adapter's default when unset)."""
+def token_header(cur, server_key: str) -> str:
+    """The vendor profile's ``auth.token_header`` (the adapter's default when unset) — the
+    ONE reading of it platform-side: the catalog/seed ``credential_headers`` of an external
+    row and the hidden OAuth tools' token header (``vendor_oauth_ops``) both use it."""
     from .vendor_profiles_ddl import TABLE_PROFILES
 
     cur.execute(f"SELECT profile -> 'auth' ->> 'token_header' AS h FROM {TABLE_PROFILES} "
@@ -78,6 +80,15 @@ def _token_header(cur, server_key: str) -> str:
     row = cur.fetchone()
     value = (row["h"] if isinstance(row, dict) else row[0]) if row else None
     return str(value or DEFAULT_TOKEN_HEADER)
+
+
+def external_credential_headers(cur, server_key: str) -> dict[str, str]:
+    """``credential_headers`` of an external-zone server row: ``{<token header>: "secret"}``
+    (spec mcp-external-gateway T-8 IR-5) — the catalog refresh and the pack seed write the
+    same shape (T-13 B5)."""
+    from .mcp_credentials_resolve import HEADER_VALUE_SECRET
+
+    return {token_header(cur, server_key): HEADER_VALUE_SECRET}
 
 
 def disable_missing(cur, tenant_id: str, keep: list[str], actor: str, zone: str,
@@ -105,4 +116,5 @@ def disable_missing(cur, tenant_id: str, keep: list[str], actor: str, zone: str,
 
 
 __all__ = ["DEFAULT_TOKEN_HEADER", "EXTERNAL_ZONE", "HIDDEN_TARGET", "INTERNAL_ZONE",
-           "ZONE_MISMATCH", "check_zone", "disable_missing", "ensure_server"]
+           "ZONE_MISMATCH", "check_zone", "disable_missing", "ensure_server",
+           "external_credential_headers", "token_header"]

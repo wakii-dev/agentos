@@ -312,6 +312,35 @@ def statements() -> tuple[str, ...]:
                 CONSTRAINT chk_mcp_servers_transport
                 CHECK (transport IS NULL OR transport IN ({_in_list(SERVER_TRANSPORTS)}))
         """,
+        # ── mcp-external-gateway T-13 B4: a transport override is internal-only ──
+        # ``transport='aegis'`` dials ``base_url`` with the INTERNAL admin bearer; on an
+        # external-zone row that would hand it to a vendor-zone URL. Added NOT VALID (new
+        # and updated rows are refused at once), then VALIDATEd; a legacy violating row
+        # leaves it NOT VALID with a WARNING naming it (degrade-to-resolvable, same guard
+        # shape as ``migrations/_fk.Fk.ensure``). Idempotent: the second pass is a no-op.
+        f"""
+        DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                           WHERE conname = 'chk_{TABLE_SERVERS}_zone_transport'
+                             AND conrelid = '{TABLE_SERVERS}'::regclass) THEN
+                ALTER TABLE {TABLE_SERVERS} ADD CONSTRAINT chk_{TABLE_SERVERS}_zone_transport
+                    CHECK (zone = 'internal' OR transport IS NULL) NOT VALID;
+            END IF;
+            IF EXISTS (SELECT 1 FROM pg_constraint
+                       WHERE conname = 'chk_{TABLE_SERVERS}_zone_transport'
+                         AND conrelid = '{TABLE_SERVERS}'::regclass
+                         AND NOT convalidated) THEN
+                BEGIN
+                    ALTER TABLE {TABLE_SERVERS} VALIDATE CONSTRAINT
+                        chk_{TABLE_SERVERS}_zone_transport;
+                EXCEPTION WHEN check_violation THEN
+                    RAISE WARNING 'chk_{TABLE_SERVERS}_zone_transport stays NOT VALID: an '
+                        'external-zone server row carries a transport — clear it; the next '
+                        'migrate validates it';
+                END;
+            END IF;
+        END $$
+        """,
     )
 
 
