@@ -116,7 +116,9 @@ spec:
               - 240.0.0.0/4
         - ipBlock:
             cidr: "::/0"
-            except: ["::1/128", "fc00::/7", "fe80::/10", "::ffff:0:0/96", "64:ff9b::/96"]
+            # no ::ffff:0:0/96: k8s parses IPv4-mapped as IPv4 (not a subset of ::/0);
+            # mapped addresses are refused by the adapter (private-IP check) instead.
+            except: ["::1/128", "fc00::/7", "fe80::/10", "64:ff9b::/96"]
       ports:
         - { protocol: TCP, port: 443 }
 {{- if .Values.vendorMock.enabled }}

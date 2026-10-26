@@ -158,7 +158,17 @@ def test_network_policies_are_exactly_the_spec_chain(tmp_path):
         "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8",
         "100.64.0.0/10", "0.0.0.0/8", "198.18.0.0/15", "240.0.0.0/4"}       # T-13 C7
     assert v6["cidr"] == "::/0" and set(v6["except"]) == {
-        "::1/128", "fc00::/7", "fe80::/10", "::ffff:0:0/96", "64:ff9b::/96"}
+        "::1/128", "fc00::/7", "fe80::/10", "64:ff9b::/96"}
+    # the API server rejects an except entry that is not a strict subset of its cidr in
+    # the SAME family; Kubernetes parses IPv4-mapped (::ffff:0:0/96) as IPv4 (kind, T-13)
+    import ipaddress
+    for block in (v4, v6):
+        cidr = ipaddress.ip_network(block["cidr"])
+        for entry in block["except"]:
+            net = ipaddress.ip_network(entry)
+            assert net.version == cidr.version and net != cidr and net.subnet_of(cidr), entry
+            if net.version == 6:
+                assert net.network_address.ipv4_mapped is None, entry
     assert "egress" not in pol["vendor-mock"]["spec"]          # the mock dials nothing
 
 
