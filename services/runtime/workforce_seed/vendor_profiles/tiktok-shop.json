@@ -1,0 +1,245 @@
+{
+  "server_key": "tiktok-shop",
+  "display_name": "TikTok Shop",
+  "kind": "vendor_rest",
+  "_comment": "Vendor profile (spec mcp-external-gateway R-13): HOW the generic vendor-rest adapter reaches this vendor. Data only — no code path names a vendor. Tool contract (schemas/effects) = tools/mcp_mock/fixtures/<server_key>.json. Hosts, scopes, limits and codes reconciled with T-1 (docs/integrations/external-vendors/<server_key>.md, official sources). _unverified lists what T-1 could not confirm, with its reason.",
+  "_unverified": [
+    "refresh rotation (T-1: not documented; stored as a pair)",
+    "OAuth (T-8): authorize 'service_id' = the app's Service ID (adapter Secret file client_id; falls back to app_key)"
+  ],
+  "base_url_by_env": {
+    "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-shop",
+    "uat": "https://open-api.tiktokglobalshop.com",
+    "prod": "https://open-api.tiktokglobalshop.com"
+  },
+  "vars": {},
+  "auth": {
+    "scheme": "hmac_sha256_signed",
+    "token_header": "X-Vendor-Token",
+    "account_header": "X-Vendor-Account",
+    "header_name": "x-tts-access-token",
+    "token_placement": {
+      "in": "header",
+      "name": "x-tts-access-token",
+      "prefix": ""
+    },
+    "signing": {
+      "algorithm": "hmac_sha256_hex",
+      "sign_param": "sign",
+      "app_key_param": "app_key",
+      "timestamp_param": "timestamp",
+      "exclude_params": [
+        "sign",
+        "access_token"
+      ],
+      "string_to_sign": [
+        "path",
+        "sorted_params",
+        "body"
+      ],
+      "wrap_with_secret": true
+    },
+    "oauth": {
+      "authorize_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-shop/open/authorize",
+        "uat": "https://services.tiktokshop.com/open/authorize",
+        "prod": "https://services.tiktokshop.com/open/authorize"
+      },
+      "token_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-shop/api/v2/token/get",
+        "uat": "https://auth.tiktok-shops.com/api/v2/token/get",
+        "prod": "https://auth.tiktok-shops.com/api/v2/token/get"
+      },
+      "pkce": false,
+      "scopes": [
+        "seller.authorization.info",
+        "seller.order.info",
+        "seller.product.basic",
+        "seller.product.write",
+        "seller.customer_service"
+      ],
+      "refresh": "rotating",
+      "token_ttl_hint_s": 604800,
+      "authorize_params": {
+        "service_id": "$.client_id",
+        "state": "$.state"
+      },
+      "exchange": {
+        "method": "GET",
+        "params": {
+          "app_key": "$.app_key",
+          "app_secret": "$.client_secret",
+          "auth_code": "$.code",
+          "grant_type": {
+            "$const": "authorized_code"
+          }
+        },
+        "error_code_path": "$.code",
+        "success_codes": [
+          0
+        ],
+        "returns": {
+          "access_token": "$.data.access_token",
+          "expires_at": "$.data.access_token_expire_in",
+          "refresh_token": "$.data.refresh_token",
+          "refresh_expires_at": "$.data.refresh_token_expire_in",
+          "scope": "$.data.granted_scopes",
+          "display_name": "$.data.seller_name"
+        }
+      },
+      "refresh_request": {
+        "method": "GET",
+        "path": "/api/v2/token/refresh",
+        "params": {
+          "app_key": "$.app_key",
+          "app_secret": "$.client_secret",
+          "refresh_token": "$.refresh_token",
+          "grant_type": {
+            "$const": "refresh_token"
+          }
+        },
+        "error_code_path": "$.code",
+        "success_codes": [
+          0
+        ],
+        "returns": {
+          "access_token": "$.data.access_token",
+          "expires_at": "$.data.access_token_expire_in",
+          "refresh_token": "$.data.refresh_token",
+          "refresh_expires_at": "$.data.refresh_token_expire_in",
+          "scope": "$.data.granted_scopes",
+          "display_name": "$.data.seller_name"
+        }
+      },
+      "accounts": {
+        "from": "request",
+        "request": {
+          "path": "/authorization/202309/shops"
+        },
+        "list": "$.data.shops",
+        "map": {
+          "account_ref": "$.cipher",
+          "display_name": "$.name"
+        }
+      }
+    },
+    "app_ref_by_env": {
+      "ci": "vault:mcp-ext/tiktok-shop/app/ci",
+      "uat": "vault:mcp-ext/tiktok-shop/app/uat",
+      "prod": "vault:mcp-ext/tiktok-shop/app/prod"
+    }
+  },
+  "account_kinds": [
+    "shop"
+  ],
+  "rate_limit": {
+    "requests_per_s": 5,
+    "burst": 5,
+    "retry_after_header": "Retry-After",
+    "max_retries": 2,
+    "max_wait_s": 10,
+    "quota_error_codes": [
+      "36009002"
+    ],
+    "classes": {
+      "read": {
+        "requests_per_s": 5,
+        "burst": 5,
+        "scope": "account"
+      },
+      "write": {
+        "requests_per_s": 1,
+        "burst": 3,
+        "scope": "account"
+      }
+    }
+  },
+  "errors": {
+    "code_path": "$.code",
+    "success_codes": [
+      0
+    ],
+    "map": {
+      "105002": "upstream_unauthorized",
+      "36009004": "upstream_unauthorized",
+      "105005": "upstream_forbidden",
+      "36009007": "upstream_timeout"
+    }
+  },
+  "timeout_s": 15,
+  "tools": {
+    "list_orders": {
+      "method": "POST",
+      "path": "/order/202309/orders/search",
+      "query": {
+        "shop_cipher": "$.account_ref",
+        "page_size": "$.page_size",
+        "page_token": "$.page_token"
+      },
+      "body": {
+        "order_status": "$.order_status"
+      },
+      "returns": {
+        "orders": {
+          "$each": "$.data.orders",
+          "map": {
+            "order_id": "$.id",
+            "status": "$.status",
+            "total_amount": "$.payment.total_amount",
+            "currency": "$.payment.currency",
+            "created_at": "$.create_time"
+          }
+        },
+        "next_cursor": "$.data.next_page_token"
+      },
+      "audience": "none"
+    },
+    "get_order_detail": {
+      "method": "GET",
+      "path": "/order/202309/orders",
+      "query": {
+        "ids": "$.order_id",
+        "shop_cipher": "$.account_ref"
+      },
+      "returns": {
+        "order_id": "$.data.orders[0].id",
+        "status": "$.data.orders[0].status",
+        "buyer_message": "$.data.orders[0].buyer_message",
+        "line_items": {
+          "$each": "$.data.orders[0].line_items",
+          "map": {
+            "sku_id": "$.sku_id",
+            "product_name": "$.product_name",
+            "sale_price": "$.sale_price"
+          }
+        }
+      },
+      "audience": "none",
+      "untrusted_content": true
+    },
+    "send_cs_message": {
+      "method": "POST",
+      "path": "/customer_service/202309/conversations/{conversation_id}/messages",
+      "query": {
+        "shop_cipher": "$.account_ref"
+      },
+      "body": {
+        "type": "TEXT",
+        "content": {
+          "$json": {
+            "content": "$.text"
+          }
+        }
+      },
+      "returns": {
+        "message_id": "$.data.message_id"
+      },
+      "audience": "direct",
+      "recipient_arg": "conversation_id",
+      "egress_classes": [
+        "marketing_public"
+      ],
+      "idempotency": "required"
+    }
+  }
+}

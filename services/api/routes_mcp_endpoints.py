@@ -49,6 +49,10 @@ class EndpointBody(BaseModel):
     #: ``""`` clears the borrow; ``null`` = unchanged.
     cross_env_of: str | None = Field(default=None, max_length=10)
     status: Literal["planned", "ready"] | None = None
+    #: spec mcp-external-gateway (T-4 store, T-8 route): one zone per server across
+    #: environments; an external row lists its egress hosts (exact FQDNs).
+    zone: Literal["internal", "external"] | None = None
+    allowed_hosts: list[str] | None = Field(default=None, max_length=20)
     reason: str = Field(min_length=5, max_length=500)
 
 
@@ -86,6 +90,7 @@ async def list_mcp_endpoints(_p: Principal = Depends(require_permission("mcp.adm
                             "environments": {e: mine.get(e) for e in reg.ENVIRONMENTS},
                             "active": active, "unresolved": unresolved})
     return {"environments": list(reg.ENVIRONMENTS), "auth_methods": list(reg.AUTH_METHODS),
+            "zones": list(reg.ZONES),
             "statuses": list(reg.STATUSES), "active_environment": env,
             "active_environment_error": env_error, "servers": servers}
 
@@ -104,6 +109,9 @@ async def put_mcp_endpoint(server_key: str, environment: str, body: EndpointBody
                                      fields=fields, actor=p.username, source="admin")
     except EndpointRefused as exc:
         raise _refused(exc) from exc
+    from ..runtime.tools.external_zone_hosts import reset_cache
+
+    reset_cache()  # allowed_hosts feed http_gateway's external-zone refusal (T-9 IR-1)
     store.audit(event_type="admin.mcp.endpoint_upsert", actor=p.username,
                 payload={"server_key": server_key, "environment": environment,
                          "created": result["before"] is None, "changes": result["changes"],

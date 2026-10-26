@@ -113,6 +113,31 @@ def service_read_denied(
     return None
 
 
+#: Vault kinds of a vendor token (``vendor_profiles.VAULT_KINDS``, spec mcp-external-gateway
+#: R-5) and the ONLY readers: the ``mcp_call`` activity of a ``zone=external`` server
+#: (``mcp_external_call.VAULT_CALLER``, access token only) and the platform OAuth service
+#: identity (``vendor_oauth_store.SERVICE_ID``: refresh + vendor-side revoke).
+_VENDOR_KEY_SUFFIXES = (":vendor_access", ":vendor_refresh")
+_VENDOR_SERVICE_ID = "system-vendor-oauth"
+
+
+def vendor_token_caller(key: str, caller_kind: str, caller_worker_id: str | None) -> str:
+    """The caller kind the generic gate applies to ``key`` — or :class:`PermissionError`.
+
+    A vendor token is never readable back by a person (not even an admin) or by any other
+    service path. ``mcp_external`` is then checked as a ``service`` read (binding + tenant).
+    Any other key: an ``mcp_external`` caller is refused (it may read vendor tokens only)."""
+    vendor = str(key or "").endswith(_VENDOR_KEY_SUFFIXES)
+    if caller_kind == "mcp_external":
+        if not (vendor and key.endswith(":vendor_access")):
+            raise PermissionError("vendor token: mcp_external reads the access token only")
+        return "service"
+    if vendor and not (caller_kind == "service" and caller_worker_id == _VENDOR_SERVICE_ID):
+        raise PermissionError("vendor token: readable only by the external tool call or the "
+                              "platform OAuth service")
+    return caller_kind
+
+
 def decode_session_blob(blob) -> dict:
     """Parse a vault session blob (bytes or str JSON) into its storage-state dict.
 
@@ -254,6 +279,7 @@ class SessionVault(
         run legitimately reaches a session with no human present (MR-O / board F-1).
         It defaults FALSE, so the gate is closed until an owner opens it.
         """
+        caller_kind = vendor_token_caller(key, caller_kind, caller_worker_id)  # R-5
         # Role/action gate applies to HUMAN callers. The worker runtime (service
         # principal) holds no finance role; its authority is the worker↔session
         # binding enforced below, so the human role policy is skipped for it.

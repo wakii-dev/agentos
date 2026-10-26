@@ -1,0 +1,291 @@
+{
+  "server_key": "meta-whatsapp",
+  "display_name": "Meta — WhatsApp Business",
+  "zone": "external",
+  "_comment": "SYNTHETIC. Mock of the external-zone server meta-whatsapp (spec mcp-external-gateway T-5); 'vendor_http' = canned vendor answers for the adapter tests.",
+  "credential_headers": [
+    "X-Vendor-Token"
+  ],
+  "tools": [
+    {
+      "name": "list_templates",
+      "description": "Liệt kê mẫu tin WhatsApp đã duyệt của tài khoản doanh nghiệp (WABA).",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "waba_id"
+        ],
+        "properties": {
+          "waba_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 25,
+            "description": "Số bản ghi tối đa"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templates"
+        ],
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "language": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "category": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "templates": [
+            {
+              "name": "xac_nhan_don_mau",
+              "language": "vi",
+              "status": "APPROVED",
+              "category": "UTILITY"
+            }
+          ],
+          "next_cursor": null
+        }
+      },
+      "vendor_http": {
+        "default": {
+          "status": 200,
+          "json": {
+            "data": [
+              {
+                "name": "xac_nhan_don_mau",
+                "language": "vi",
+                "status": "APPROVED",
+                "category": "UTILITY"
+              }
+            ],
+            "paging": {
+              "cursors": {}
+            }
+          }
+        },
+        "__rate_limited__": {
+          "status": 429,
+          "headers": {
+            "Retry-After": "1"
+          },
+          "json": {
+            "error": {
+              "message": "slow"
+            }
+          }
+        },
+        "__redirect_internal__": {
+          "status": 302,
+          "headers": {
+            "Location": "http://10.96.0.1/"
+          },
+          "json": {}
+        },
+        "__expired_token__": {
+          "status": 400,
+          "json": {
+            "error": {
+              "code": 190,
+              "message": "expired"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "send_template",
+      "description": "Gửi tin mẫu đã duyệt tới một khách qua WhatsApp (cần đồng ý nhận tin + duyệt nội dung).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "key",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to",
+          "template_name",
+          "language_code",
+          "consent_ref"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Mã người nhận (số WhatsApp đã đồng ý nhận tin)"
+          },
+          "template_name": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,512}$"
+          },
+          "language_code": {
+            "type": "string",
+            "enum": [
+              "vi",
+              "en",
+              "en_US"
+            ],
+            "description": "Ngôn ngữ của mẫu tin đã duyệt"
+          },
+          "consent_ref": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+            "description": "Tham chiếu bản ghi đồng ý nhận tin của người nhận"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "message_id"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "message_id": "WAMID-MOCK-1"
+        }
+      },
+      "vendor_http": {
+        "default": {
+          "status": 200,
+          "json": {
+            "messaging_product": "whatsapp",
+            "messages": [
+              {
+                "id": "WAMID-MOCK-1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "send_text",
+      "description": "Trả lời tin nhắn của khách bằng văn bản trong cửa sổ 24 giờ của WhatsApp (cần duyệt nội dung).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "key",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to",
+          "text"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Mã người nhận (số WhatsApp đã đồng ý nhận tin)"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "message_id"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "message_id": "WAMID-MOCK-1"
+        }
+      },
+      "vendor_http": {
+        "default": {
+          "status": 200,
+          "json": {
+            "messaging_product": "whatsapp",
+            "messages": [
+              {
+                "id": "WAMID-MOCK-1"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -212,6 +212,10 @@ def db(pg_store, monkeypatch):
     monkeypatch.setattr(config, "get_db_url", lambda: "postgresql://test/agentos")
     monkeypatch.setattr(store_mod, "Store", lambda: pg_store)
     monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gw.svc.cluster.local:8080/mcp")
+    # facebook is an external-zone server (dwf_catalog.ZONE + its contract): a new row
+    # gets the EXTERNAL gateway endpoint, never the internal one (mcp-external-gateway R-8).
+    monkeypatch.setenv("AGENTOS_MCP_EXTERNAL_GATEWAY_URL",
+                       "http://ext-gw.agentos-external.svc.cluster.local/mcp")
     return pg_store
 
 

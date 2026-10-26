@@ -21,6 +21,8 @@ Idempotent (rules §5.3): ``IF NOT EXISTS`` everywhere; named CHECKs inline.
 """
 from __future__ import annotations
 
+from .mcp_schema_ddl import ZONES
+
 TABLE_ENDPOINTS = "mcp_endpoints"
 
 ENVIRONMENTS: tuple[str, ...] = ("ci", "uat", "prod")
@@ -78,7 +80,39 @@ def statements() -> tuple[str, ...]:
                 CHECK (jsonb_typeof(credential_headers) = 'array')
         )
         """,
+        # ── mcp-external-gateway T-4 (R-2/R-11): zone + egress allow-list ────────
+        # ``allowed_hosts`` = the exact FQDNs the egress proxy may CONNECT to for this
+        # (server, environment); the render step unions them per environment. An
+        # external row never borrows another environment (ci must not use the prod
+        # app) and always names ≥1 host. DROP IF EXISTS + ADD keeps every pass a no-op.
+        f"""
+        ALTER TABLE {TABLE_ENDPOINTS}
+            ADD COLUMN IF NOT EXISTS zone TEXT NOT NULL DEFAULT 'internal'
+                CONSTRAINT chk_mcp_endpoints_zone CHECK (zone IN ({_in(ZONES)})),
+            ADD COLUMN IF NOT EXISTS allowed_hosts JSONB NOT NULL DEFAULT '[]'::jsonb
+        """,
+        f"ALTER TABLE {TABLE_ENDPOINTS} DROP CONSTRAINT IF EXISTS "
+        "chk_mcp_endpoints_hosts_array",
+        f"""
+        ALTER TABLE {TABLE_ENDPOINTS} ADD CONSTRAINT chk_mcp_endpoints_hosts_array
+            CHECK (jsonb_typeof(allowed_hosts) = 'array')
+        """,
+        f"ALTER TABLE {TABLE_ENDPOINTS} DROP CONSTRAINT IF EXISTS "
+        "chk_mcp_endpoints_external_no_cross_env",
+        f"""
+        ALTER TABLE {TABLE_ENDPOINTS} ADD CONSTRAINT chk_mcp_endpoints_external_no_cross_env
+            CHECK (zone <> 'external' OR cross_env_of IS NULL)
+        """,
+        f"ALTER TABLE {TABLE_ENDPOINTS} DROP CONSTRAINT IF EXISTS "
+        "chk_mcp_endpoints_external_hosts",
+        f"""
+        ALTER TABLE {TABLE_ENDPOINTS} ADD CONSTRAINT chk_mcp_endpoints_external_hosts
+            CHECK (CASE WHEN zone = 'external'
+                        THEN jsonb_typeof(allowed_hosts) = 'array'
+                             AND jsonb_array_length(allowed_hosts) >= 1
+                        ELSE allowed_hosts = '[]'::jsonb END)
+        """,
     )
 
 
-__all__ = ["AUTH_METHODS", "ENVIRONMENTS", "STATUSES", "TABLE_ENDPOINTS", "statements"]
+__all__ = ["AUTH_METHODS", "ENVIRONMENTS", "STATUSES", "TABLE_ENDPOINTS", "ZONES", "statements"]

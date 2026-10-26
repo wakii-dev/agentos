@@ -1,0 +1,101 @@
+# promtool unit tests for files/prometheus-rules.yaml (spec mcp-external-gateway R-10
+# verification: "promtool test rules with a byte series over the threshold ⇒ alert firing").
+# Run: promtool test rules files/prometheus-rules.test.yaml  (from this directory), or
+# services/tests/test_ext_t11_alert_rules.py. Every alert has a firing case and a quiet
+# neighbour that must NOT fire.
+rule_files:
+  - prometheus-rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # ── egress bytes: 100 B/s for ~7.6 days, then 10 KB/s for one tenant ──────────
+  - interval: 10m
+    input_series:
+      - series: 'agentos_mcp_external_egress_bytes_total{vendor="meta-pages",tool="reply_comment",tenant="fptshop"}'
+        values: '0+60000x1100 66060000+6000000x30'
+      - series: 'agentos_mcp_external_egress_bytes_total{vendor="meta-pages",tool="reply_comment",tenant="long_chau"}'
+        values: '0+60000x1130'
+      # a vendor first seen in the last hour, already sending 25 KB/s
+      - series: 'agentos_mcp_external_egress_bytes_total{vendor="acme-social",tool="reply_mention",tenant="fptshop"}'
+        values: '_x1100 0+15000000x30'
+    alert_rule_test:
+      - eval_time: 11100m
+        alertname: ExternalEgressBytesUnusual
+        exp_alerts:
+          - exp_labels: {vendor: meta-pages, tenant: fptshop, severity: warning, zone: external, requirement: R-10}
+            exp_annotations:
+              summary: "Unusual outbound volume to meta-pages (fptshop)"
+              description: "Bytes sent to the vendor over the last hour are more than 3x the average of the 7 days before yesterday and above 2 KiB/s. Check recent external writes and the egress guard audit (tool.egress.*)."
+      - eval_time: 10990m
+        alertname: ExternalEgressBytesUnusual
+        exp_alerts: []
+      - eval_time: 11100m
+        alertname: ExternalEgressBytesNoBaseline
+        exp_alerts:
+          - exp_labels: {vendor: acme-social, tenant: fptshop, severity: warning, zone: external, requirement: R-10}
+            exp_annotations:
+              summary: "High outbound volume to acme-social (fptshop) with no baseline"
+              description: "A vendor/tenant with no egress history sends more than 20 KiB/s for 15 minutes."
+
+  # ── egress guard blocks: 1 per 10 min for a day, then 2 per minute ───────────
+  - interval: 1m
+    input_series:
+      - series: 'agentos_mcp_external_guard_blocks_total{stage="data_class",reason="internal_only"}'
+        values: '0+0.1x1500 152+2x30'
+      - series: 'agentos_mcp_external_guard_blocks_total{stage="output_guard",reason="blocked"}'
+        values: '0+0.1x1530'
+    alert_rule_test:
+      - eval_time: 1525m
+        alertname: ExternalGuardBlockSpike
+        exp_alerts:
+          - exp_labels: {stage: data_class, severity: warning, zone: external, requirement: R-10}
+            exp_annotations:
+              summary: "Egress guard blocks spiking at stage data_class"
+              description: "Outbound calls blocked before leaving (stage data_class) are more than 3x the 1-day average and at least 10 in 10 minutes. A workflow may be pushing internal data to a vendor."
+      - eval_time: 1495m
+        alertname: ExternalGuardBlockSpike
+        exp_alerts: []
+
+  # ── a failed scheduled token refresh; a successful one is quiet ───────────────
+  - interval: 1m
+    input_series:
+      - series: 'agentos_vendor_oauth_events_total{vendor="zalo-oa",event="refresh",outcome="failed"}'
+        values: '0 0 0 1 1 1 1'
+      - series: 'agentos_vendor_oauth_events_total{vendor="tiktok-shop",event="refresh",outcome="refreshed"}'
+        values: '0 1 2 3 4 5 6'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ExternalVendorTokenRefreshFailed
+        exp_alerts:
+          - exp_labels: {vendor: zalo-oa, severity: warning, zone: external, requirement: R-9}
+            exp_annotations:
+              summary: "Vendor token refresh failed for zalo-oa"
+              description: "A scheduled token refresh failed in the last hour. The connection expires unless the owner reconnects it on Portal (Kết nối)."
+      - eval_time: 2m
+        alertname: ExternalVendorTokenRefreshFailed
+        exp_alerts: []
+
+  # ── 429 storm: a third of tiktok-shop answers are rate limits; meta-pages a few ─
+  - interval: 1m
+    input_series:
+      - series: 'agentos_mcp_external_adapter_vendor_rate_limited_total{vendor="tiktok-shop",tool="list_orders"}'
+        values: '0+30x30'
+      - series: 'agentos_mcp_upstream_requests_total{system="tiktok-shop",operation="list_orders",outcome="ok"}'
+        values: '0+60x30'
+      - series: 'agentos_mcp_upstream_requests_total{system="tiktok-shop",operation="list_orders",outcome="upstream_rate_limited"}'
+        values: '0+30x30'
+      - series: 'agentos_mcp_external_adapter_vendor_rate_limited_total{vendor="meta-pages",tool="list_posts"}'
+        values: '0+3x30'
+      - series: 'agentos_mcp_upstream_requests_total{system="meta-pages",operation="list_posts",outcome="ok"}'
+        values: '0+600x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ExternalVendor429Storm
+        exp_alerts:
+          - exp_labels: {vendor: tiktok-shop, severity: warning, zone: external, requirement: R-9}
+            exp_annotations:
+              summary: "429 storm from tiktok-shop"
+              description: "At least a quarter of the requests to the vendor are answered with a rate limit or quota code for 10 minutes. Review the profile rate_limit (buckets, quotas) and the workflows calling it."
+      - eval_time: 8m
+        alertname: ExternalVendor429Storm
+        exp_alerts: []

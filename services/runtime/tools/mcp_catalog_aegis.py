@@ -15,11 +15,15 @@ logger = logging.getLogger("agentos.runtime.tools.mcp_catalog_aegis")
 
 
 def aegis_servers(conn, *, tenant_id: str) -> list[dict[str, Any]]:
-    """The tenant's enabled ``transport='aegis'`` servers (``server_key``, ``base_url``)."""
+    """The tenant's enabled ``transport='aegis'`` servers (``server_key``, ``base_url``) of
+    the INTERNAL zone only: the internal refresh dials each with the internal admin bearer,
+    which must never reach an external-zone URL (spec mcp-external-gateway R-8; the schema
+    also refuses ``zone='external'`` with a transport — ``chk_mcp_servers_zone_transport``)."""
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT server_key, base_url FROM {TABLE_SERVERS} WHERE tenant_id = %s "
-            "AND enabled AND transport = 'aegis' ORDER BY server_key", (tenant_id,))
+            "AND enabled AND transport = 'aegis' AND zone = 'internal' "
+            "ORDER BY server_key", (tenant_id,))
         return [{"server_key": r["server_key"], "base_url": r["base_url"]}
                 for r in cur.fetchall()]
 

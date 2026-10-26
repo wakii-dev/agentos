@@ -70,6 +70,8 @@ def _gateway_problem(exc) -> Exception:
 
 class RefreshBody(BaseModel):
     tenant_id: str
+    #: Which gateway's catalog: ``external`` runs in the worker (AD-ORCH-1, R-4).
+    zone: Literal["internal", "external"] = "internal"
 
 
 class LabelBody(BaseModel):
@@ -195,16 +197,33 @@ async def refresh_mcp_catalog(
     norm = normalize_tenant_slug_or_problem(body.tenant_id)
     store = _get_store()
     try:
-        report = await admin_write(store._conn, tenant_id=norm, write=lambda conn: refresh_catalog(
-            conn, tenant_id=norm, token=creds.credentials if creds else "", actor=p.username))
+        if body.zone == "external":
+            result = await admin_write(store._conn, tenant_id=norm, write=lambda _conn: _ext_refresh(
+                norm, p.username))
+        else:
+            report = await admin_write(store._conn, tenant_id=norm, write=lambda conn: (
+                refresh_catalog(conn, tenant_id=norm, token=creds.credentials if creds else "",
+                                actor=p.username)))
+            result = report.as_dict()
     except McpCallError as exc:
         raise _gateway_problem(exc) from exc
-    result = report.as_dict()
     store.audit(event_type="admin.mcp.refresh", actor=p.username,
                 payload={"tenant_id": norm, "seen": result["seen"],
                          "upserted": len(result["upserted"]), "disabled": result["disabled"],
                          "skipped": result["skipped"]})
     return result
+
+
+async def _ext_refresh(tenant_id: str, actor: str) -> dict:
+    """The external catalog refresh runs in the worker (only it reaches that gateway)."""
+    from ..runtime.tools.mcp_client_hub import McpCallError
+    from ..runtime.tools.vendor_oauth import VendorOAuthRefused
+    from ._vendor_oauth_dispatch import run_op
+
+    try:
+        return await run_op("catalog_refresh", {"tenant_id": tenant_id, "actor": actor})
+    except VendorOAuthRefused as exc:  # Temporal down / timed out ⇒ dependency unavailable
+        raise McpCallError(str(exc).split(": ", 1)[-1], reason="http") from exc
 
 
 @router.put("/admin/mcp/servers/{server_key}/tools/{tool_name}/label")

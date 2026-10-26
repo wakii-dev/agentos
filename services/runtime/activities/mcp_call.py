@@ -44,24 +44,35 @@ import logging
 import uuid
 from typing import Any
 
+from temporalio.exceptions import ApplicationError
+
 from . import register
 from ._db_uow import activity_audit, activity_connection
 
 logger = logging.getLogger("agentos.runtime.activities.mcp_call")
+
+#: ``tool_invocations.error_reason`` of a write whose vendor-side outcome is unknown
+#: (= ``mcp_external_call.OUTCOME_UNKNOWN``): the key is burnt, never re-claimed.
+OUTCOME_UNKNOWN = "outcome_unknown"
 
 #: Idempotency classes a step may ask for (mirrors ``mcp_server_tools.idempotency``).
 IDEMPOTENCY_RUN_STEP = "run_step"
 IDEMPOTENCY_NONE = "none"
 
 
-class McpCallActivityError(Exception):
+class McpCallActivityError(ApplicationError):
     """A resolvable failure of the step. ``reason`` is the hub's bounded category
     (``policy``/``schema``/``http``/``ssrf``/``timeout``/``auth``/``not_permitted``)
-    so a retry policy and the UI can classify without parsing a message."""
+    so a retry policy and the UI can classify without parsing a message.
 
-    def __init__(self, message: str, *, reason: str = "http") -> None:
+    ``non_retryable`` (mcp-external-gateway T-12): Temporal must not run the activity
+    again — an external-zone call already had every retry it may get (reads: the adapter
+    per the vendor profile + the hub; writes: none, AD-T5-1 d)."""
+
+    def __init__(self, message: str, *, reason: str = "http",
+                 non_retryable: bool = False) -> None:
         self.reason = reason
-        super().__init__(message)
+        super().__init__(message, type="McpCallActivityError", non_retryable=non_retryable)
 
 
 def idempotency_key(run_id: str | None, step_id: str | None) -> str:
@@ -104,7 +115,7 @@ def _redact(payload: Any, tenant_id: str) -> Any:
 def _claim_or_reuse(
     store: Any, connection: Any, *, key: str, tenant_id: str, run_id: str | None,
     step_id: str | None, server_key: str, tool_name: str, principal_sub: str | None,
-    request_redacted: Any,
+    request_redacted: Any, external_write: bool = False,
 ) -> dict[str, Any] | None:
     """Claim the key exclusively, or return the prior successful outcome.
 
@@ -124,6 +135,10 @@ def _claim_or_reuse(
        lock, which BLOCKS behind any in-flight attempt until it commits. We then
        read a settled status: ``succeeded`` ⇒ reuse (zero outbound calls);
        anything else (a crashed ``running``, a ``failed``) ⇒ re-claim it.
+    3. ``external_write`` (a WRITE to a ``zone=external`` server, T-13 A1): its claim is
+       committed BEFORE the dial, so a ``running`` row found here means an earlier attempt
+       may have reached the vendor (crash, activity timeout, a non-``McpCallError`` fault
+       after the send). It is burnt as :data:`OUTCOME_UNKNOWN` and refused, never resent.
 
     Tradeoff, stated: the row lock is held across the HTTP call, so a concurrent
     second attempt waits rather than racing. That is the desired semantics here
@@ -146,12 +161,27 @@ def _claim_or_reuse(
 
     existing = store._fetchone(
         connection,
-        "SELECT status, response_redacted, latency_ms, attempts "
+        "SELECT status, response_redacted, latency_ms, attempts, error_reason "
         "FROM tool_invocations WHERE idempotency_key = ? FOR UPDATE",
         (key,),
     )
     if existing is not None and existing["status"] == "succeeded":
         return dict(existing)
+    in_flight = (external_write and existing is not None
+                 and existing["status"] == "running")
+    if in_flight:
+        store._exec(connection, "UPDATE tool_invocations SET status = 'failed', "
+                                "error_reason = ?, finished_at = NOW() "
+                                "WHERE idempotency_key = ?", (OUTCOME_UNKNOWN, key))
+        connection.commit()
+    if in_flight or (existing is not None and existing.get("error_reason") == OUTCOME_UNKNOWN):
+        # mcp-external-gateway T-10: the vendor MAY have acted on the earlier attempt —
+        # a retry (Temporal, double click) must never send it again: NON-retryable, so
+        # Temporal stops asking (T-13 A1).
+        raise McpCallActivityError(
+            f"Lần gửi trước của {server_key}.{tool_name} không rõ kết quả — nền tảng không "
+            "gửi lại; kiểm tra trên trang của hãng rồi xử lý tay.", reason="http",
+            non_retryable=True)
     store._exec(
         connection,
         "UPDATE tool_invocations SET status = 'running', "
@@ -277,20 +307,29 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             worker_id=worker_id)
 
     requested = str(inputs.get("idempotency") or IDEMPOTENCY_RUN_STEP)
-    if requested == IDEMPOTENCY_NONE:
-        # Still ledgered (the audit row is not optional) — just under a key that
-        # cannot collapse two calls into one.
-        key = f"once:{uuid.uuid4().hex}"
-    else:
-        key = idempotency_key(run_id, step_id)
-
     request_redacted = _redact(dict(arguments), tenant_id)
 
     with activity_connection(ctx, store) as connection:
+        from ..tools.mcp_external_call import zone_lookup
+
+        # T-13 A1: a WRITE (anything not compiled as a read) to the external zone is sent at
+        # most once ACROSS attempts: it always takes the run/step key (never ``once:``) and
+        # its claim is DURABLE (committed before the dial). A shared trial transaction
+        # (``activity_uow``) is never committed piecemeal, so it keeps the legacy claim.
+        external_write = (inputs.get("compiled_effects") != "read"
+                          and zone_lookup(connection, tenant_id)(server_key) == "external")
+        durable_claim = external_write and ctx.get("activity_uow") is None
+        if requested == IDEMPOTENCY_NONE and not external_write:
+            # Still ledgered (the audit row is not optional) — just under a key that
+            # cannot collapse two calls into one.
+            key = f"once:{uuid.uuid4().hex}"
+        else:
+            key = idempotency_key(run_id, step_id)
         prior = _claim_or_reuse(
             store, connection, key=key, tenant_id=tenant_id, run_id=run_id,
             step_id=step_id, server_key=server_key, tool_name=tool_name,
             principal_sub=principal_sub, request_redacted=request_redacted,
+            external_write=durable_claim,
         )
         if prior is not None:
             # Already done under this key ⇒ ZERO outbound calls. This is the
@@ -307,6 +346,23 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 reused=True,
             )
 
+        egress = None
+        if inputs.get("compiled_effects") != "read":  # an external WRITE needs the guard ctx
+            from ..tools.mcp_external_call import egress_context_for
+
+            def _egress_audit(event_type: str, payload: dict) -> None:
+                activity_audit(ctx, store, connection=connection, run_id=run_id,
+                               actor=principal_sub, event_type=event_type,
+                               tenant_id=tenant_id, payload=payload)
+
+            egress = egress_context_for(
+                connection, tenant_id=tenant_id, run_id=run_id,
+                step_id=inputs.get("usage_id") or step_id, audit=_egress_audit)
+        if durable_claim:
+            # T-13 A1: the claim outlives this attempt. Whatever happens after the dial (a
+            # non-McpCallError fault, an activity timeout, a worker crash ⇒ rollback), the
+            # next attempt finds ``running`` and refuses with outcome_unknown (0 sends).
+            connection.commit()
         try:
             outcome = await call_tool(
                 connection, tenant_id=tenant_id, server_key=server_key,
@@ -316,11 +372,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 compiled_effects=inputs.get("compiled_effects"),
                 # skill_owner_secret: the SKILL USAGE whose owner credential is used
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
-                run_id=run_id, usage_id=inputs.get("usage_id") or step_id,
+                run_id=run_id, usage_id=inputs.get("usage_id") or step_id, egress=egress,
             )
         except McpCallError as exc:
+            unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
             _finish(store, connection, key=key, status="failed",
-                    error_reason=exc.reason)
+                    error_reason=OUTCOME_UNKNOWN if unknown else exc.reason)
             # mcp-enabler T-5/T-7: a refusal answers "who asked, as whom" too — no
             # identity was resolved, so record whom the call WOULD act as (no secret).
             from ..tools.mcp_credential_gate import acting_identity
@@ -342,7 +399,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             # response (review Pass 2), fail-closed to a fixed text.
             shown = _redact({"m": str(exc)}, tenant_id).get("m") or (
                 f"Công cụ {server_key}.{tool_name} báo lỗi ({exc.reason}).")
-            raise McpCallActivityError(str(shown), reason=exc.reason) from exc
+            # External zone: the retries are owned below (adapter + hub), so a Temporal
+            # re-run would only repeat a vendor call — a write a second time (T-12).
+            from ..tools.mcp_external_call import zone_lookup
+            external = zone_lookup(connection, tenant_id)(server_key) == "external"
+            raise McpCallActivityError(str(shown), reason=exc.reason,
+                                       non_retryable=external) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",
@@ -369,6 +431,9 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                      "skill_id": getattr(outcome.identity, "skill_id", None),
                      "token_strategy": outcome.policy.token_strategy,
                      "worker_id": worker_id,
+                     # mcp-external-gateway R-10: hash, approver, data classes, audience
+                     **outcome.egress,
+                     "zone": outcome.policy.zone,
                      "response": response_redacted},
         )
         connection.commit()
@@ -392,7 +457,15 @@ def _result(
     publish e.g. ``ok``, the envelope wins (it is applied last), which keeps the
     control fields trustworthy.
     """
-    flat = {k: v for k, v in output.items() if isinstance(k, str)}
+    from ..tools.mcp_provenance import DATA_KEY, PROVENANCE_KEY, VENDOR_KEY, is_envelope
+
+    if is_envelope(output):  # R-7: bind ${field} to the vendor data, keep the label beside it
+        data = output.get(DATA_KEY)
+        flat = {k: v for k, v in (data if isinstance(data, dict) else {}).items()
+                if isinstance(k, str)}
+        flat.update({PROVENANCE_KEY: output[PROVENANCE_KEY], VENDOR_KEY: output[VENDOR_KEY]})
+    else:
+        flat = {k: v for k, v in output.items() if isinstance(k, str)}
     return {
         **flat,
         "ok": True,

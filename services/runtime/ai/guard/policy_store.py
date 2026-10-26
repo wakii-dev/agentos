@@ -9,7 +9,9 @@ RESOLUTION (``get_guard_policy``) — most specific wins:
   1. ``(tenant_id = <t>, surface = <s>)``       — a tenant+surface override
   2. ``(tenant_id IS NULL, surface = <s>)``     — a per-surface platform default
   3. ``(tenant_id IS NULL, surface = '*')``     — the platform default (the seed)
-  4. the tracked fixture ``default_policy.json`` — DB unavailable / not seeded yet
+  4. the tracked fixture ``default_policy.json`` — DB unavailable / not seeded yet —
+     with that surface's layer from ``surface_policies.json`` applied (a surface that
+     declares stricter categories never falls back to a laxer policy)
 
 Reads go through the unified :mod:`services.runtime.sot_cache` under the
 ``guard_policy`` namespace keyed by ``(tenant_id, surface)`` with a short TTL, and
@@ -43,6 +45,9 @@ _CACHE_TTL_SECONDS = 30
 _DEFAULT_SURFACE = "*"
 
 _FIXTURE_PATH = Path(__file__).with_name("default_policy.json")
+#: Per-surface platform defaults layered on the default fixture (mcp-external-gateway
+#: R-6: ``external_publish`` adds egress categories). Seeded as ``(NULL, surface)`` rows.
+_SURFACE_FIXTURE_PATH = Path(__file__).with_name("surface_policies.json")
 
 
 @lru_cache(maxsize=1)
@@ -60,13 +65,50 @@ def load_default_policy_fixture() -> dict[str, Any]:
     return json.loads(_fixture_text())
 
 
-def default_policy() -> dict[str, Any]:
-    """The fixture default, shaped like a resolved policy (adds scope/version so a
-    caller sees the same keys as a DB-sourced policy). ``version = 0`` marks it as
-    the fixture fallback (a seeded DB default is version ≥ 1)."""
-    pol = load_default_policy_fixture()
+@lru_cache(maxsize=1)
+def _surface_fixture_text() -> str:
+    return _SURFACE_FIXTURE_PATH.read_text(encoding="utf-8")
+
+
+def surface_policy_layers() -> dict[str, dict[str, Any]]:
+    """``surface → layer`` from ``surface_policies.json`` (a FRESH dict; keys starting
+    with ``_`` are comments)."""
+    raw = json.loads(_surface_fixture_text())
+    return {k: v for k, v in raw.items() if not k.startswith("_") and isinstance(v, dict)}
+
+
+def apply_surface_layer(policy: dict[str, Any], surface: str) -> dict[str, Any]:
+    """``policy`` with ``surface``'s layer applied: categories merged (the layer wins on
+    a clash), allow examples appended, any other key replaced. A surface with no layer
+    returns ``policy`` unchanged — the ONE merge rule, shared by the seed, the fixture
+    fallback and a wildcard row resolved for a layered surface."""
+    layer = surface_policy_layers().get(surface)
+    if not layer:
+        return policy
+    pol = dict(policy)
+    for key, value in layer.items():
+        if key == "categories":
+            pol["categories"] = {**(pol.get("categories") or {}), **value}
+        elif key == "allow_examples":
+            base = list(pol.get("allow_examples") or [])
+            pol["allow_examples"] = base + [v for v in value if v not in base]
+        else:
+            pol[key] = value
+    return pol
+
+
+def layered_policy_fixture(surface: str) -> dict[str, Any]:
+    """The default fixture with ``surface``'s layer applied (what the seed writes)."""
+    return apply_surface_layer(load_default_policy_fixture(), surface)
+
+
+def default_policy(surface: str = _DEFAULT_SURFACE) -> dict[str, Any]:
+    """The fixture default for ``surface``, shaped like a resolved policy (adds
+    scope/version so a caller sees the same keys as a DB-sourced policy). ``version =
+    0`` marks it as the fixture fallback (a seeded DB default is version ≥ 1)."""
+    pol = layered_policy_fixture(surface)
     pol.setdefault("tenant_id", None)
-    pol.setdefault("surface", _DEFAULT_SURFACE)
+    pol["surface"] = surface if surface in surface_policy_layers() else _DEFAULT_SURFACE
     pol.setdefault("version", 0)
     pol.setdefault("fail_closed", True)
     pol.setdefault("support_contact", "AIX")
@@ -120,7 +162,14 @@ def _resolve_policy(conn, tenant_id: str | None, surface: str) -> dict[str, Any]
     genuine DB error PROPAGATES so :func:`get_guard_policy` can degrade without
     caching a value born of a transient fault."""
     row = _query_policy_row(conn, tenant_id, surface)
-    return _row_to_policy(row) if row is not None else default_policy()
+    if row is None:
+        return default_policy(surface)
+    policy = _row_to_policy(row)
+    if policy["surface"] == _DEFAULT_SURFACE:
+        # A wildcard row won (a tenant's '*' override, or the surface row is not seeded
+        # yet): layer the surface's stricter categories on top so they never drop out.
+        policy = apply_surface_layer(policy, surface)
+    return policy
 
 
 def get_guard_policy(conn, tenant_id: str | None, surface: str) -> dict[str, Any]:
@@ -140,7 +189,7 @@ def get_guard_policy(conn, tenant_id: str | None, surface: str) -> dict[str, Any
         logger.warning(
             "guard_policy: resolve failed for (tenant=%s, surface=%s) — using fixture "
             "default: %s", tenant_id, surface, exc)
-        return default_policy()
+        return default_policy(surface)
 
 
 def update_guard_policy(
@@ -213,8 +262,11 @@ def _invalidate() -> None:
 
 
 __all__ = [
+    "apply_surface_layer",
     "default_policy",
     "get_guard_policy",
+    "layered_policy_fixture",
     "load_default_policy_fixture",
+    "surface_policy_layers",
     "update_guard_policy",
 ]

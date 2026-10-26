@@ -177,7 +177,12 @@ def test_new_entities_vectors_and_windows_land(env):
                            (_dst_id(env, table, src_id),))
                 assert got == (vector,) and vector, table
         assert _one(conn, "SELECT count(*) FROM kb_message WHERE conversation_id = 'conv-old'")[0] == 0
-        assert _one(conn, "SELECT count(*) FROM guard_policy WHERE tenant_id IS NULL")[0] == 1
+        # the v2 platform default is not adopted: v3 keeps its seeded '*' row (plus its
+        # own per-surface seed rows, e.g. external_publish — none comes from v2)
+        assert _one(conn, "SELECT count(*) FROM guard_policy "
+                          "WHERE tenant_id IS NULL AND surface = '*'")[0] == 1
+        assert _one(conn, "SELECT count(*) FROM guard_policy "
+                          "WHERE tenant_id IS NULL AND updated_by <> 'seed'")[0] == 0
         assert _one(conn, "SELECT tenant_id FROM kb_shorthand WHERE term = 'np-etl'")[0] == "frt"
     adopted = {e["entity"]: e["adopted_v3_rows"] for e in body["entities"]}
     assert adopted["kb_category"] == 1 and adopted["kb_approval_stage"] == 1

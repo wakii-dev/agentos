@@ -1,0 +1,10 @@
+# T-2 spike (spec mcp-external-gateway): throwaway namespace for the egress proof.
+# Kind only (`--context kind-agentos`). T-3 turns these shapes into the
+# agentos-mcp-external-gateway chart (ns agentos-external). Delete with run-spike.sh --cleanup.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ext-spike-egress
+  labels:
+    kubernetes.io/metadata.name: ext-spike-egress
+    agentos.io/spike: mcp-external-gateway-t2

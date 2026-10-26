@@ -154,6 +154,8 @@ export default defineConfig({
     // Admin "Bảng tra cứu" (factory S1e TD-1976): edit a pack table → new version + audit + flagged workflows. Lane `reference_tables`.
     { name: "reference-tables", testMatch: /reference-tables\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
     { name: "factory-admin", testMatch: /factory-admin\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    // lane `external` (spec mcp-external-gateway T-12): "Kết nối" hãng ngoài trên Portal, do scripts/e2e/external_e2e.py gọi
+    { name: "external", testMatch: /vendor-connect\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
     { name: "team-guide-sample", testMatch: /team-guide-sample\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
   ],
 });

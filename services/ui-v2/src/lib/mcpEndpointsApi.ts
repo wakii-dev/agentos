@@ -9,6 +9,8 @@ import { call } from "@/lib/http";
 
 export type McpEnvironment = "ci" | "uat" | "prod";
 export type McpEndpointStatus = "planned" | "ready" | "verified";
+/** Vùng của hệ thống (spec mcp-external-gateway): nội bộ, hoặc hãng ngoài qua cổng ngoài. */
+export type McpZone = "internal" | "external";
 
 export interface McpEndpointRow {
   server_key: string;
@@ -22,6 +24,9 @@ export interface McpEndpointRow {
   notes: string;
   /** Môi trường được mượn URL (hệ thống không có môi trường này); `null` = có URL riêng. */
   cross_env_of: McpEnvironment | null;
+  zone: McpZone;
+  /** Host hãng được phép gọi ra Internet (chỉ vùng ngoài; FQDN chính xác). */
+  allowed_hosts: string[];
   status: McpEndpointStatus;
   source: "admin" | "import";
   verified_at: string | null;
@@ -54,6 +59,7 @@ export interface McpEndpointServer {
 export interface McpEndpointList {
   environments: McpEnvironment[];
   auth_methods: string[];
+  zones: McpZone[];
   statuses: McpEndpointStatus[];
   /** Môi trường của chính bản triển khai này; `null` khi thiếu cấu hình (kèm lỗi). */
   active_environment: McpEnvironment | null;
@@ -72,6 +78,8 @@ export interface McpEndpointUpdate {
   /** `""` = bỏ mượn URL. */
   cross_env_of?: string;
   status?: "planned" | "ready";
+  zone?: McpZone;
+  allowed_hosts?: string[];
   reason: string;
 }
 
@@ -94,6 +102,16 @@ export const mcpEndpointsApi = {
 export const MCP_ENDPOINTS_KEY = ["admin", "mcp", "endpoints"] as const;
 
 export const ENV_LABEL: Record<McpEnvironment, string> = { ci: "CI", uat: "UAT", prod: "Production" };
+
+export const ZONE_LABEL: Record<McpZone, string> = {
+  internal: "Nội bộ (hệ thống công ty)",
+  external: "Hãng ngoài (qua cổng ngoài)",
+};
+
+/** "a.com, b.com" → ["a.com", "b.com"] (chữ thường, bỏ trùng, bỏ rỗng). */
+export function parseHosts(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).map((h) => h.trim().toLowerCase()).filter(Boolean))];
+}
 
 export const ENDPOINT_STATUS_LABEL: Record<McpEndpointStatus, { text: string; cls: string }> = {
   planned: { text: "Chưa đủ thông tin", cls: "bg-line-soft text-muted" },
