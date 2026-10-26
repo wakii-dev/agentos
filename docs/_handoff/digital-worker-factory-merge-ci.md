@@ -51,3 +51,54 @@ Other non-conflict edits needed by the merge: `contracts/schemas/worker-pack.sch
 ## Open questions / debt
 - OQ-merge-1 (B): restart Docker Desktop so the kind proof can run (affects the live v2 cluster too).
 - No new TD row: the 2 red SoT guards are TD-1857 (pre-existing on `origin/ci`).
+
+## E2E-4c (post-merge) — kind `kind-agentos`, 2026-10-26
+
+Branch `feat/digital-worker-factory-lib` @ `8b2c3435` (merge `cdec22bd`) + fix commit `0319905e`. Docker Desktop restarted by B before this slice; the kind lock was held for the whole run and released at the end. `agentos-external` and every `*agentops*` target untouched. Driver scripts: `tmp/e2e4/*`, `tmp/e2e4b/*` (gitignored), plus `tmp/e2e4c/golden_all.py` (= `tmp/e2e4/golden_all.py` with `wf_leave_%` added so ci's `hr-leave-request` workflow is scored too). Raw logs: `tmp/e2e4c/`, `tmp/e2e-local/<ts>/`.
+
+### Steps
+| Step | Result | Evidence |
+|---|---|---|
+| pods healthy after the Docker restart | all Ready, `/api/healthz` 200 | `kubectl get pods -n agentos` |
+| `deploy-fast api worker ui-v2 bff` | rc 0 | `tmp/e2e4c/deploy.log` |
+| mcp-mock image (selftest) + kind load + `mcp-mocks.yaml` + 4 mock restarts | **39 × selftest OK**, `MOCK EXIT 0`; NEW pod `mcp-mock-lc-inside-service` 1/1 | `tmp/e2e4c/mock.log` |
+| internal mcp-gateway `helm upgrade` (branch values) | rev **11** deployed + restart (values unchanged since rev 10) | `tmp/e2e4c/gw-helm.log` |
+| catalog refresh | fptshop **123** (118 gateway + 5 aegis `lc-inside-service`), long_chau 118, disabled [] | after F18 |
+| 39 library packs install → trial → publish | **39/39/39 rc 0** (first pass: trial **0/39** → F19) | `tmp/e2e4c/seed_library2.log` |
+| 16 worker packs | 0 REFUSED; published per worker W1 4 · W2 13 · W3 7 · W4 2 · W5 11 · W6 7 · W7 3 · H4 1 · H5 1 · H6 2 · H7 1 · H8 2 (= E2E-4b) + `wk_hr_leave_v1` 1 (`lc-inside-service` `transport=aegis`, base_url = the kind mock) | SQL |
+| credentials | instances 27 · pairs 50 · 81 bindings `worker_ready=True` (fake PATs, none printed); RBAC A-1 already present | `tmp/e2e4c/creds.log` |
+
+### Lanes
+| Run | Result | Evidence |
+|---|---|---|
+| `make e2e-local-quick` #1 (before F18) | 11/13: **mcp_admin 5/6** (`Cổng trả N công cụ` not visible), **mcp_onboarding 1/2** (`/admin/mcp/refresh` ReadTimeout, BFF `502 core_unavailable`) | `tmp/e2e-local/20261026-080640-20767` |
+| `make e2e-local-quick` #2 (after F18) | **ALL 13 PASS**: golden2 49/49 · teach_byot 25/25 · device1 48/48 · device2 84/84 · device_recon 26/26 · parity 20/20 · sso 18/18 · mcp_admin 6/6 · mcp_onboarding 50/50 · factory 14/14 · mcp_credentials 6/6 · capability_review 6/6 · intent_settings 4/4 | `tmp/e2e-local/20261026-083610-31445` |
+| mcp_onboarding after the boot seed (`demo pack seeding done (0 failed)` 08:42:47) | **50/50** | `tmp/e2e-local/20261026-084507-35671` |
+| device1/device2/device_recon on the rebuilt edge-gateway | 48/48 · 84/84 · 26/26 | `tmp/e2e-local/20261026-093817-53910` |
+
+### Workflow golden through the ingress (every published workflow, ticket polls paused)
+| | Pass | Broken exit 1 |
+|---|---|---|
+| factory workflows (E2E-4b set) | **53/54** — only `wf_hr_08` 0.875 (case `h08_maternity_scan_ocr_match`, `OCR không chạy được (image_undelivered)`, kind-bound, OQ-E4b-1) | **54/54** |
+| + ci's `wf_leave_request` (aegis Inside) | 1/1 | 1/1 |
+| **Total** | **54/55** | **55/55** |
+Same as E2E-4b: no regression. Evidence `tmp/e2e4c/golden_{ams,hr}.log`, per-workflow `*.score.log`.
+
+### Cowork path (ci's merged lane `sheet_row_enrich`, synthetic parts only — SR-1/SR-5 open real public pages)
+- First run SR-2/SR-3: 15/19 — `SR-2.2/SR-3.3` the re-signed pack never reached the machine; edge-gateway log `core API call device returned a body this build cannot parse: unknown field read_origins`. Root: **stale kind image** — `agentos-edge-gateway:dev` was built 2026-10-22, `policy-pack.schema.json` gained `allowlist.read_origins` on 2026-10-25 (ci, `5d0c73ef`); the code in the tree already parses it. Environment, not code: `deploy-fast edge-gateway` (rc 0).
+- Rerun SR-2 + SR-3 + SR-4: **37/37** (SR-2 200 rows `partially_failed` {ok 197, partial 1, failed 2}; SR-3 grant/revoke ⇒ `allowlist_miss` ×3; SR-4 breaker + retry chip ⇒ one run, `succeeded`). `tmp/e2e4c/cowork_sr2.log`.
+
+### Fixes (commit `0319905e`; §13.3)
+| # | Failure on kind (count) | Root (layer, file) | Why not caught before | Fix | Red-on-revert |
+|---|---|---|---|---|---|
+| F19 | `maintainer_cli trial` **39/39** library packs: `ModuleNotFoundError: tools.mcp_mock.file_refs` in the api pod | Tool/image: the merge split `file_refs.py` out of `tools/mcp_mock/__init__.py` (size budget) but `infra/docker/api.Dockerfile` copies an explicit file list | the existing guard `test_image_ships_tool_contracts` WAS red after the merge, but it was not in the merge gate set | `file_refs.py` added to the COPY; the guard now walks the package's relative imports **transitively** and joins `\`-continued COPY lines | HEAD Dockerfile → **1 failed**; fixed → 3 passed. Trial 0/39 → 39/39 |
+| F18 | refresh of a tenant with an aegis server ≈ **90 s** (`mcp aegis refresh failed server=lc-inside-service reason=timeout`) ⇒ BFF 502 ⇒ `mcp_admin` + `mcp_onboarding` red; api → mock dial times out | Security/network: `refresh_catalog` lists an aegis server's tools DIRECTLY from the api pod; the api NetworkPolicy allows only the gateway (the worker policy allows the whole namespace, so runs were fine) | ci's aegis slice had no kind check of the api egress; nothing tested pack ↔ mock ↔ policy | kind overlay `agentos-api/values-local.yaml` egress to pods labelled `mcp-transport: aegis` port 8000; the label on the `mcp-mock-lc-inside-service` pod template. NEW `test_kind_aegis_egress.py`: every pack server with `transport=aegis` → its kind mock Service → pod labels/port → a rule of the rendered api NetworkPolicy | revert values → **1 failed**; revert label → **1 failed**; fixed → 1 passed. Refresh 90 s → **0.3 s**; lanes 11/13 → 13/13 |
+Gates: `test_image_ships_tool_contracts.py` + `test_kind_aegis_egress.py` + every suite naming `Dockerfile`/`mcp_mock` (39 files) on :5434 `-n 0`: **1232 passed** (before F18's test was added) and 3 + 1 passed after; ruff clean; pre-commit hook passed (A secret scan CLEAN … H status board).
+
+Kind-only actions: api `deploy-fast --helm api` (picks up F18), `mcp-mocks.yaml` re-applied, edge-gateway rebuilt, 4 ticket polls **paused** (left paused, as after E2E-4b).
+
+### Open questions / new debt (orchestrator to ledger)
+- **OQ-E4c-1 (B/DevOps, P1):** on CI the api must reach the aegis host (`AGENTOS_MCP_AEGIS_BASE_URL`) — add it to the api egress (`networkPolicy.extraEgress`) in the CI overlay; not in `docs/devops-deployment/ci-factory-config-diffs/` yet (`unverified` whether ci's own config already has it).
+- **D-E4c-1 P2:** an unreachable aegis server stalls `POST /admin/mcp/refresh` for ~90 s (dial timeout, apparently twice) and the BFF answers 502 — bound the aegis listing (short connect timeout, report it in `skipped`) so one dead upstream does not fail the whole refresh.
+- **D-E4c-2 P3:** `deploy-fast` default targets omit `edge-gateway`; a contract change (`read_origins`) left the kind gateway stale for 4 days — e2e preflight could compare the image's build time with the newest `contracts/schemas` change.
+- **D-E4c-3 P3:** the merge gate set missed an image test; add `test_image_*` / `test_kind_*` to the factory gate list.
