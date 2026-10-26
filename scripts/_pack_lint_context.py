@@ -177,11 +177,9 @@ class LintContext:
     table_owners: dict[str, dict] = field(default_factory=dict)
 
     def catalog_tool(self, server: str, tool: str) -> tuple[str, str] | None:
-        """``(effects, level "Lx")`` from the catalog, or ``None`` when unknown."""
-        effect = self.catalog.TOOL_EFFECT.get((server, tool))
-        if effect is None:
-            return None
-        return effect, str(self.catalog.TOOL_LEVEL[(server, tool)])[:2]
+        """``(effects, level "Lx")`` from the catalog row, else the external-zone tool
+        contract (``dwf_catalog.tool_row`` — one source), or ``None`` when unknown."""
+        return self.catalog.tool_row(server, tool)
 
 
 def build_context(*, library_paths: list[Path] | None = None,
