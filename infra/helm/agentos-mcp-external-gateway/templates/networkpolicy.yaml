@@ -3,7 +3,7 @@ Layer 2 of the spec's three egress layers (§Design "Ba lớp chặn egress"), p
 the T-2 spike. Plain networking.k8s.io/v1 — the same objects on kind (kindnet), CI and prod
 (Calico/Cilium). Default-deny everything; then exactly:
   worker (ns agentos) → gateway :4000 → adapter :8000 → proxy :3128 → public IPs :443
-plus DNS to kube-dns, and (ci only) adapter → in-zone vendor mock :8000.
+plus DNS (kube-dns pods, + the node-local cache addresses where the cluster has one), and (ci only) adapter → in-zone vendor mock :8000.
 Known kind-only gap (AD-T2-2): node-local hostNetwork targets (k8s API) are not policed —
 compensated by automountServiceAccountToken: false and no RBAC.
 */ -}}
@@ -24,12 +24,25 @@ spec:
   egress:
     - to:
         - namespaceSelector:
-            matchLabels: { kubernetes.io/metadata.name: kube-system }
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.dns.kubeDns.namespace }} }
           podSelector:
-            matchLabels: { k8s-app: kube-dns }
+            matchLabels:
+              {{- toYaml .Values.dns.kubeDns.podLabels | nindent 14 }}
+      ports:
+        {{- range .Values.dns.kubeDns.ports }}
+        - { protocol: UDP, port: {{ . }} }
+        - { protocol: TCP, port: {{ . }} }
+        {{- end }}
+    {{- with .Values.dns.nodeLocal.addresses }}
+    # node-local DNS cache (hostNetwork, binds these addresses; no DNAT): port 53 only
+    - to:
+        {{- range . }}
+        - ipBlock: { cidr: {{ printf "%s/32" . }} }
+        {{- end }}
       ports:
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
+    {{- end }}
 ---
 # gateway: ingress ONLY from the AgentOS worker; egress ONLY to the adapter.
 apiVersion: networking.k8s.io/v1

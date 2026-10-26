@@ -17,7 +17,7 @@ data:
   vendor_mock.py: |
     {{- .Files.Get "files/vendor_mock.py" | nindent 4 }}
   fake_vendor.py: |
-    {{- required "data/fake_vendor.py is missing (symlink to the adapter tests' fake vendor)" (.Files.Get "data/fake_vendor.py") | nindent 4 }}
+    {{- required "data/fake_vendor.py is missing (run scripts/sync_external_gateway_chart_data.py)" (.Files.Get "data/fake_vendor.py") | nindent 4 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -42,6 +42,7 @@ spec:
     spec:
       serviceAccountName: {{ include "ext.mock" . }}
       automountServiceAccountToken: false
+      {{- include "ext.imagePullSecrets" . | nindent 6 }}
       securityContext:
         {{- include "ext.podSecurity" .Values.podSecurity.runAsUserPython | nindent 8 }}
       containers:

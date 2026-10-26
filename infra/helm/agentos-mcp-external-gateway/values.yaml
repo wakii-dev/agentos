@@ -65,6 +65,27 @@ egressProxy:
 vendorMock:
   enabled: false
 
+# Pull secrets of the adapter, egress proxy and vendor-mock pods (TD-2081), same shape as
+# the gateway subchart's `agentgateway-standalone.imagePullSecrets` — set BOTH when the
+# registry needs auth (CI harbor `frt`: [{name: harbor-frt}], a dockerconfigjson Secret that
+# must already exist in agentos-external). Empty = anonymous pulls (kind).
+imagePullSecrets: []
+
+# Cluster DNS the zone's default-deny may reach (TD-2082). Pods resolve names through the
+# kube-dns Service; how that traffic lands depends on the cluster:
+#  * kube-dns pods directly (kind) — kubeDns.ports = the pods' container port(s): policy is
+#    evaluated after the Service DNAT, so a CoreDNS listening on 8053 needs 8053 here;
+#  * a hostNetwork node-local DNS cache that binds the Service IP itself (NOTRACK, no DNAT) —
+#    list its listen addresses in nodeLocal.addresses (single IPv4 addresses, port 53 only).
+# CI (Gardener, measured 2026-10-26): ports [53, 8053]; addresses [169.254.20.10, 100.64.0.10].
+dns:
+  kubeDns:
+    namespace: kube-system
+    podLabels: { k8s-app: kube-dns }
+    ports: [53]
+  nodeLocal:
+    addresses: []
+
 # Shared by the proxy + adapter + mock pods (gateway: agentgateway-standalone.*).
 image:
   agentgateway:

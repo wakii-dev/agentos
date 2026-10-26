@@ -1,6 +1,6 @@
 # Đưa vùng MCP ngoài `agentos-mcp-external-gateway` lên CI: việc cần DevOps làm
 
-> **Cluster:** CI (FKE/Gardener), namespace mới **`agentos-external`** + chỉnh `agentos`. **Repo app:** nhánh `ci` @ `6ed80382` (merge MR !60) trở lên.
+> **Cluster:** CI (FKE/Gardener), namespace mới **`agentos-external`** + chỉnh `agentos`. **Repo app:** nhánh `ci` có MR !60 (`6ed80382`) **và** MR sửa B-1..B-3 (nhánh `fix/mcp-external-ci-deploy`) trở lên.
 > **Spec:** [`docs/specs/mcp-external-gateway.html`](../specs/mcp-external-gateway.html) · **Chart:** [`infra/helm/agentos-mcp-external-gateway`](../../infra/helm/agentos-mcp-external-gateway/README.md) · bằng chứng kind: [`docs/_handoff/mcp-external-gateway-T-12-done.md`](../_handoff/mcp-external-gateway-T-12-done.md).
 > **Không có secret trong tài liệu này.** Giá trị `SAMPLE-…` là placeholder, không phải secret. Secret thật đi qua Vault, không vào repo hay chat.
 > **Mỗi việc:** **Làm** (lệnh) → **Kiểm** (lệnh) → **Kết quả đúng**. Làm theo thứ tự.
@@ -22,30 +22,29 @@ Trên **ci** mọi URL hãng là **vendor-mock trong vùng** — CI không gọi
 | Hạng mục | Hiện trạng | Lệnh đã dùng |
 |---|---|---|
 | CNI | **Calico** (`calico-node` DaemonSet, `calico-typha`, `calico-kube-controllers`) ⇒ NetworkPolicy được thực thi. ✅ | `kubectl get pods -n kube-system -o name \| grep -Ei 'calico\|cilium'` |
-| DNS cluster | **node-local-dns** (`node-local-dns-baseline-group`, hostNetwork, nghe `169.254.20.10` và IP Service `kube-dns` `100.64.0.10`); CoreDNS (`k8s-app=kube-dns`) nghe cổng **8053**. ⚠️ xem **B-3** | `kubectl get ds -n kube-system node-local-dns-baseline-group -o jsonpath='{.spec.template.spec.hostNetwork} {.spec.template.spec.containers[0].args}'` |
+| DNS cluster | **node-local-dns** (`node-local-dns-baseline-group`, hostNetwork, `-localip 169.254.20.10,100.64.0.10`, upstream `kube-dns-upstream`); pod dùng `nameserver 100.64.0.10` (Service `kube-dns`, `53→8053`); CoreDNS (`k8s-app=kube-dns`) nghe **8053**. Đo lại 2026-10-26 (chỉ đọc). Chart đã có giá trị DNS cho CI (B-3 ✅) | `kubectl get pods,svc -n kube-system -o wide \| grep -i dns`; `kubectl get svc -n kube-system kube-dns -o jsonpath='{.spec.ports}'`; `kubectl -n agentos exec deploy/agentos-worker -c python -- cat /etc/resolv.conf` |
 | Namespace `agentos-external` | **Chưa có** ❌ | `kubectl get ns` |
 | NetworkPolicy ns `agentos` | Chỉ có `cowork-updates`. Worker **không** có NetworkPolicy ⇒ egress của worker không bị chặn. | `kubectl get networkpolicy -n agentos` |
 | Nhãn worker | Pod `agentos-worker` có `app=agentos-worker`; ns `agentos` có `kubernetes.io/metadata.name=agentos` ⇒ khớp `callers` mặc định của chart. ✅ | `kubectl get deploy -n agentos -o jsonpath=…labels` |
 | Image api / worker | `agentos-api:ci-38047`, `agentos-worker:ci-38048` **chưa có MR !60**: trong pod không có `scripts/render_external_gateway_values.py` và `services/runtime/workforce_seed/vendor_profiles/`. ❌ | `kubectl exec … ls /app/scripts/render_external_gateway_values.py` |
 | Env api / worker | `AGENTOS_MCP_EXTERNAL_GATEWAY_URL` **chưa đặt** (api, worker); `AGENTOS_PORTAL_PUBLIC_URL` **chưa đặt** (worker); `AGENTOS_PLATFORM_ENVIRONMENT` đã đặt (`ci`); issuer worker = `https://ci-keycloak.frt.vn/realms/ain-dev`. | `kubectl exec … sh -c '[ -n "$KEY" ] && echo set'` (chỉ in set/UNSET) |
-| Keycloak `ain-dev` | `provision_ain_realm.py --plan`: **64 ok, 0 create, 0 update**. Client scope **`agentos-mcp-external-gateway` CHƯA CÓ**; 2 client `agentos-runtime-fptshop` / `agentos-runtime-long_chau` chưa có scope này (optional lẫn default). ❌ `provision_ain_realm.py` **không** quản lý scope này; `provision-mcp-external-scope.py` chỉ chạy được trên kind. ⚠️ xem **B-4** | plan + GET `/client-scopes`, `/clients/{id}/optional-client-scopes` (chỉ đọc) |
+| Keycloak `ain-dev` | Client scope **`agentos-mcp-external-gateway`** + audience mapper **đã tạo**, gắn **Optional** cho `agentos-runtime-fptshop` / `agentos-runtime-long_chau` — bên AgentOS chạy 2026-10-26 (Việc 2). `provision_ain_realm.py --plan` sau đó: vẫn 64 ok, 0 create, 0 update. ✅ | `provision-mcp-external-scope.py --plan` (0 create, 0 update, 4 ok + kiểm token mẫu) |
 | JWKS realm | `https://ci-keycloak.frt.vn/realms/ain-dev/protocol/openid-connect/certs` lấy được từ ngoài cluster; 2 khoá (`sig`, `enc`), không có phần private. ✅ | `curl -s …/certs` |
 | Harbor | `harbor.frt.vn/frt/agentgateway:v1.6.0` **đã có** (đang chạy cho `agentos-mcp-gateway`). `agentos-mcp-vendor-rest` **chưa kiểm** (cần login harbor; job ở Việc 4 tạo lần đầu). Pull ẩn danh project `frt` bị **401** ⇒ mọi pod cần pull secret. ⚠️ xem **B-2** | `curl` token ẩn danh + manifest |
 | Pull secret | Secret `harbor-frt` (`kubernetes.io/dockerconfigjson`) có trong ns `agentos`, tạo bằng `kubectl apply` (không qua ExternalSecret). Chưa có ở `agentos-external`. | `kubectl get secret -n agentos harbor-frt` |
 | Monitoring CRD | Không có `PodMonitor` / `PrometheusRule` ⇒ chart **không** render scrape + alert (đúng thiết kế, không lỗi). | `kubectl api-resources \| grep -i podmonitor` |
 | k8s API | Service `kubernetes` = `100.64.0.1` (nằm trong dải `100.64.0.0/10` mà egress proxy loại trừ). | `kubectl get svc -n default kubernetes` |
 
-## Việc chặn — bên AgentOS sửa trước khi DevOps chạy Việc 7
+## Việc chặn — đã sửa (bên AgentOS, 2026-10-26)
 
-Ba lỗi sau làm deploy CI hỏng nếu làm nguyên trạng. Mỗi cái đã ghi sổ nợ. **Bên AgentOS (KhoiPD) báo khi đã sửa trên `ci`**; tới lúc đó DevOps làm được Việc 1–6.
+Bốn việc chặn deploy CI đã sửa trong chart/công cụ (MR nhánh `fix/mcp-external-ci-deploy`). Mỗi bản sửa có test đỏ khi gỡ (`services/tests/test_ext_chart_data.py`, `test_ext_scope_provision.py`).
 
-| # | Vấn đề (đã kiểm) | Hậu quả | Sổ nợ |
+| # | Vấn đề cũ | Đã sửa thế nào | Sổ nợ |
 |---|---|---|---|
-| B-1 | Chart đọc hồ sơ hãng / catalog / mock qua symlink `data/` (T-3), nhưng `.gitignore` dòng `data/` chặn ⇒ **symlink không có trong git**. `helm template` trên bản checkout sạch của `ci` báo: `data/fake_vendor.py is missing`. | Không render được trên Jenkins. | TD-2080 |
-| B-2 | Deployment adapter / proxy / vendor-mock của chart **không có `imagePullSecrets`** (chỉ gateway nhận được qua `agentgateway-standalone.imagePullSecrets`); harbor `frt` không cho pull ẩn danh. | `ImagePullBackOff`, `--atomic` rollback. | TD-2081 |
-| B-3 | NetworkPolicy `allow-dns-kube-dns-only` chỉ mở UDP/TCP 53 tới pod `k8s-app=kube-dns`. Trên CI, DNS đi qua node-local-dns (hostNetwork `169.254.20.10` / `100.64.0.10`) và CoreDNS nghe 8053. **Chưa đo**, nhưng nhiều khả năng mọi pod trong `agentos-external` không phân giải được tên. | Adapter không tới proxy/mock, gateway không tới adapter. | TD-2082 |
-
-**Tạm cho B-1** (nếu cần chạy trước khi sửa): job tạo symlink trước khi render, đúng như T-3 — xem stage *Chart data* ở Việc 10. Không có cách tạm an toàn cho B-2/B-3 ngoài sửa chart.
+| B-1 | Chart đọc dữ liệu qua symlink `data/` bị `.gitignore` chặn ⇒ checkout sạch không render được. | `data/` giờ là **bản sao commit trong git** (không symlink, không bị ignore), do `scripts/sync_external_gateway_chart_data.py` sinh từ nguồn trong repo; test chặn lệch. `helm template` chạy thẳng trên bản clone sạch — **bỏ** stage *Chart data* của Jenkins. | TD-2080 ✅ |
+| B-2 | Pod adapter / proxy / vendor-mock không có `imagePullSecrets` ⇒ `ImagePullBackOff`. | Value mới `imagePullSecrets` (cùng dạng `[{name: …}]` với subchart gateway). CI: `[{name: harbor-frt}]` ở **cả** `imagePullSecrets` lẫn `agentgateway-standalone.imagePullSecrets` (Việc 6). | TD-2081 ✅ |
+| B-3 | NetworkPolicy DNS chỉ mở 53 tới pod `k8s-app=kube-dns` ⇒ trên CI bị chặn cả hai đường: node-local-dns (đích `100.64.0.10` không DNAT, không phải pod) và dự phòng qua Service (DNAT sang CoreDNS cổng **8053**). | DNS theo value `dns.*`: `dns.kubeDns.ports` (CI `[53, 8053]`) + `dns.nodeLocal.addresses` (CI `169.254.20.10`, `100.64.0.10`, mỗi địa chỉ một `/32`, chỉ cổng 53; guard từ chối CIDR). | TD-2082 ✅ |
+| B-4 | Chưa có công cụ tạo client scope cho `ain-dev`. | `provision-mcp-external-scope.py` chạy được mọi realm (`--plan`/`--apply`, `--allow-realm`, creds qua env/stdin). Bên AgentOS **đã chạy trên `ain-dev`** (Việc 2). | TD-2083 ✅ |
 
 ---
 
@@ -56,7 +55,7 @@ Ba lỗi sau làm deploy CI hỏng nếu làm nguyên trạng. Mỗi cái đã g
    - `harbor.frt.vn/frt/agentgateway:v1.6.0` — đã có (dùng cho cả gateway lẫn egress proxy).
    - `harbor.frt.vn/frt/agentos-mcp-vendor-rest:<tag>` — build ở Việc 4. Vendor-mock dùng chung image này.
 3. **Repo GitOps mới** `devops-common/ci-configuration/bo/mcp-external-gateway` (cùng kiểu `ci-configuration/bo/mcp-gateway`), chứa `values.ci.yaml` (Việc 6). Không chứa secret.
-4. **Keycloak** `ain-dev`: client scope `agentos-mcp-external-gateway` (Việc 2).
+4. **Keycloak** `ain-dev`: client scope `agentos-mcp-external-gateway` — **đã có** (Việc 2, bên AgentOS làm 2026-10-26).
 5. **App credential hãng cho ci:** không cần Secret thật. Trên ci mọi URL hãng là vendor-mock; chart tự tạo Secret `agentos-mcp-ext-app-credentials` từ `adapter.appCredentials.sampleValues`. Guard chỉ cho phép khi `environment: ci` **và** mọi giá trị bắt đầu bằng `SAMPLE-`; không được đặt `existingSecret` cùng lúc.
 6. **Registry** (`mcp_endpoints`, zone `external`, môi trường `ci`) có dữ liệu — **bên AgentOS** nạp (Việc 5).
 
@@ -87,22 +86,23 @@ kubectl -n agentos logs deploy/agentos-api -c python --since=30m | grep -E 'vend
 ```
 **Kết quả đúng:** ConfigMap có 2 key; không có `env:` literal nào ghi đè chúng; mỗi pod in `…=set` 2 dòng và thấy file `render_external_gateway_values.py` + các file hồ sơ hãng (`meta-pages.json`, …); log api có `vendor profiles seeded: {…}`, **không** có `REFUSED`.
 
-## Việc 2. Keycloak: client scope `agentos-mcp-external-gateway` trên `ain-dev`
+## Việc 2. Keycloak: client scope `agentos-mcp-external-gateway` trên `ain-dev` — ✅ ĐÃ LÀM (bên AgentOS, 2026-10-26)
 
-Worker xin token của client runtime (`agentos-runtime-<chain>`) kèm `scope=agentos-mcp-external-gateway`; gateway chỉ nhận token có `aud=agentos-mcp-external-gateway` (không bao giờ `agentos-api`). Scope phải là **OPTIONAL** để token mặc định (gateway nội bộ, api) không mang audience này.
+**DevOps không cần làm gì ở bước này.** Worker xin token của client runtime (`agentos-runtime-<chain>`) kèm `scope=agentos-mcp-external-gateway`; gateway chỉ nhận token có `aud=agentos-mcp-external-gateway` (không bao giờ `agentos-api`). Scope là **OPTIONAL** để token mặc định (gateway nội bộ, api) không mang audience này.
 
-**Làm** — một trong hai cách:
-- **(a) bên AgentOS làm** (khuyến nghị nếu DevOps muốn): hiện chưa có công cụ cho `ain-dev` — `provision-mcp-external-scope.py` chỉ chạy trên kind, `provision_ain_realm.py` chưa có scope này (TD-2083). Khi TD-2083 xong, bên AgentOS chạy `provision_ain_realm.py --plan` rồi `--apply`.
-- **(b) Keycloak admin console** (realm `ain-dev`), đúng cấu hình của `infra/keycloak/provision-mcp-external-scope.py`:
-  1. *Client scopes → Create*: Name `agentos-mcp-external-gateway`, Protocol OpenID Connect, *Include in token scope* ON, *Display on consent screen* OFF.
-  2. Scope vừa tạo → *Mappers → By configuration → Audience*: Name `agentos-mcp-external-gateway-audience`, audience `agentos-mcp-external-gateway` (ô *Included Custom Audience*, vì không có client trùng tên), *Add to access token* ON, *Add to ID token* OFF, *Add to token introspection* ON.
-  3. *Clients →* `agentos-runtime-fptshop` *→ Client scopes → Add client scope →* `agentos-mcp-external-gateway` *→ Optional*. Lặp lại cho `agentos-runtime-long_chau`. **Không** chọn Default.
+Bên AgentOS đã chạy `infra/keycloak/provision-mcp-external-scope.py` (credential master-admin qua stdin, không in ra) — `--plan` → `--apply` → `--plan`:
 
-**Kiểm** (console): *Clients →* `agentos-runtime-fptshop` *→ Client scopes → Evaluate*, user = service account của client:
-- ô scope có `agentos-mcp-external-gateway` ⇒ *Generated access token* có `aud` chứa `agentos-mcp-external-gateway`;
-- bỏ scope đó ⇒ `aud` **không** chứa nó.
+| Lần chạy | Kết quả |
+|---|---|
+| `--plan` | `+ create` client scope `agentos-mcp-external-gateway`; mapper `agentos-mcp-external-gateway-audience`; optional scope trên `agentos-runtime-fptshop`, `agentos-runtime-long_chau` — 4 create |
+| `--apply` | 4 create, 0 failed; re-plan 4 ok; token mẫu của Keycloak: có scope ⇒ `aud` = `account, agentos-api, agentos-mcp-external-gateway`; mặc định ⇒ `account, agentos-api` |
+| `--plan` (lại) | **0 create, 0 update, 4 ok, 0 failed** + kiểm token mẫu như trên |
 
-Lặp lại cho `agentos-runtime-long_chau`. **Kết quả đúng:** cả 2 client đúng cả hai chiều. (Bên AgentOS kiểm lại được bằng GET chỉ đọc như ở bảng Hiện trạng.)
+Kiểm lại bất cứ lúc nào (chỉ GET; cần credential master-admin qua env `KC_ADMIN_USER`/`KC_ADMIN_PASS` hoặc stdin `user\npass`):
+```bash
+KC_URL=https://ci-keycloak.frt.vn python3 infra/keycloak/provision-mcp-external-scope.py --realm ain-dev --plan
+```
+**Kết quả đúng:** `summary: 0 create, 0 update, 4 ok, 0 failed` và 2 dòng `verified agentos-runtime-…`. `ain-prod` (prod): cùng lệnh, thêm `--realm ain-prod --allow-realm ain-prod`.
 
 ## Việc 3. Namespace + pull secret
 
@@ -165,54 +165,33 @@ Exit `2` = registry sẽ render một vùng không an toàn (`REFUSED: …` nêu
 
 ## Việc 6. Nửa MÔI TRƯỜNG: `values.ci.yaml` trong repo GitOps
 
-Tạo `values.ci.yaml` ở `devops-common/ci-configuration/bo/mcp-external-gateway` (nhánh `main`). Không chứa secret. Khối `mcpAuthorization.rules` **chép nguyên văn** từ `infra/helm/agentos-mcp-external-gateway/values-local.yaml` (mỗi rule = 1 target + danh sách tool + `jwt.azp` của 2 client runtime; test `services/tests/test_mcp_external_chart.py` ghim danh sách tool).
+Tạo `values.ci.yaml` ở `devops-common/ci-configuration/bo/mcp-external-gateway` (nhánh `main`) bằng cách **chép nguyên file** [`infra/helm/agentos-mcp-external-gateway/values-ci.example.yaml`](../../infra/helm/agentos-mcp-external-gateway/values-ci.example.yaml) (không chứa secret; test `services/tests/test_ext_chart_data.py` render chính file này và ghim khối `mcpAuthorization.rules` = `values-local.yaml`). Phần đặc thù CI trong file:
 
 ```yaml
-# values.ci.yaml — agentos-mcp-external-gateway, cluster CI (nửa môi trường)
-image:
-  agentgateway:                       # egress proxy
-    repository: harbor.frt.vn/frt/agentgateway
-    tag: v1.6.0
+imagePullSecrets:                     # pod adapter / proxy / vendor-mock (B-2)
+  - name: harbor-frt
+dns:                                  # DNS của CI (B-3, đo 2026-10-26)
+  kubeDns:
+    ports: [53, 8053]                 # 8053 = cổng CoreDNS sau DNAT của Service kube-dns
+  nodeLocal:
+    addresses: [169.254.20.10, 100.64.0.10]   # node-local-dns (hostNetwork)
 adapter:
   image:
     repository: harbor.frt.vn/frt/agentos-mcp-vendor-rest
-    tag: <TAG Việc 4>                 # Jenkins truyền bằng --set adapter.image.tag=$TAG
-    pullPolicy: IfNotPresent
-  appCredentials:                     # ci: placeholder, chart tự tạo Secret (guard: chỉ ci + SAMPLE-)
-    servers: [tiktok-shop, zalo-oa]   # ⊆ adapter.servers của rendered-data.yaml; mỗi server đủ 2 key
-    sampleValues:
-      tiktok-shop.app_key: SAMPLE-APP-KEY
-      tiktok-shop.app_secret: SAMPLE-APP-SECRET-NOT-REAL
-      zalo-oa.app_key: SAMPLE-APP-KEY
-      zalo-oa.app_secret: SAMPLE-APP-SECRET-NOT-REAL
-vendorMock:
-  enabled: true                       # CHỈ ci (guard từ chối ở uat/prod)
+    tag: ""                           # Jenkins truyền --set adapter.image.tag=$TAG
 agentgateway-standalone:
-  image:
-    registry: harbor.frt.vn
-    repository: frt/agentgateway
-    tag: v1.6.0
-  imagePullSecrets:
+  imagePullSecrets:                   # pod gateway (subchart) — cùng giá trị
     - name: harbor-frt
   config:
-    frontendPolicies:
-      accessLog:
-        add:
-          user: 'jwt.preferred_username'
-          client: 'jwt.azp'
     mcp:
       policies:
         jwtAuth:
-          mode: strict
-          issuer: https://ci-keycloak.frt.vn/realms/ain-dev   # = AGENTOS_KEYCLOAK_ISSUER của worker, từng ký tự
-          audiences: [agentos-mcp-external-gateway]           # KHÔNG thêm agentos-api (guard từ chối)
-          jwks:
-            file: /var/run/ext-gateway/jwks/jwks.json         # cố định; nội dung qua --set-file gatewayJwks
-        mcpAuthorization:
-          rules:
-            # chép nguyên văn từ values-local.yaml (8 rule: 7 hãng + vendor-oauth)
+          issuer: https://ci-keycloak.frt.vn/realms/ain-dev   # = AGENTOS_KEYCLOAK_ISSUER của worker
+          audiences: [agentos-mcp-external-gateway]           # KHÔNG thêm agentos-api (guard)
 ```
 
+- Secret `harbor-frt` phải có sẵn trong `agentos-external` (Việc 3) **trước** helm.
+- Cluster khác (uat/prod) có DNS khác: đo như hàng *DNS cluster* ở bảng Hiện trạng rồi đặt `dns.*` theo đó; guard chỉ nhận địa chỉ IPv4 đơn (không CIDR).
 - **Không** đặt `targets`, `environment`, `egressProxy.allowList`, `adapter.servers/baseUrls` ở đây: đó là nửa dữ liệu (Việc 5).
 - `callers` để mặc định (`agentos` / `app: agentos-worker`) — đã khớp CI.
 - **JWKS:** gateway không có đường tới Keycloak (vùng không ra `agentos-infra`/Internet trừ proxy), nên Jenkins tải khoá công khai và truyền bằng `--set-file gatewayJwks=jwks.json` (Việc 7). Keycloak đổi khoá ⇒ chạy lại job.
@@ -227,10 +206,10 @@ helm template agentos-mcp-external-gateway $CHART -n agentos-external \
 grep -c '^kind: NetworkPolicy' rendered.yaml
 grep -n 'image:' rendered.yaml
 ```
-**Kết quả đúng:** `render OK`; `6` NetworkPolicy (`default-deny-all`, `allow-dns-kube-dns-only`, `gateway`, `adapter`, `egress-proxy`, `vendor-mock`); mọi image là `harbor.frt.vn/frt/…`.
+**Kết quả đúng:** `render OK`; `6` NetworkPolicy (`default-deny-all`, `allow-dns-kube-dns-only`, `gateway`, `adapter`, `egress-proxy`, `vendor-mock`); mọi image là `harbor.frt.vn/frt/…`; `grep -c 'name: harbor-frt' rendered.yaml` = `4` (4 Deployment); `allow-dns-kube-dns-only` có `169.254.20.10/32`, `100.64.0.10/32` và cổng `8053`.
 Guard từ chối (fail loud, có lý do) khi: sai namespace; `environment` không phải ci/uat/prod; `jwtAuth.mode` khác `strict`; thiếu issuer/JWKS/audience; audience có `agentos-api`; JWKS rỗng hoặc có khoá private; thiếu `localRateLimit` hoặc `mcpAuthorization.rules`; rule dùng `!=`/`||` hoặc không gắn target; target `passthrough` hoặc không trỏ adapter; `adapter.servers` hay allow-list rỗng; host allow-list không phải FQDN chữ thường hoặc là IP/tên nội bộ; `vendorMock` ngoài ci; `sampleValues` ngoài ci hoặc không bắt đầu `SAMPLE-`; vừa `existingSecret` vừa `sampleValues`; thiếu image adapter.
 
-## Việc 7. `helm upgrade --install` (sau khi B-1..B-3 xong)
+## Việc 7. `helm upgrade --install`
 
 **Làm:**
 ```bash
@@ -292,7 +271,7 @@ helm -n agentos-external get manifest agentos-mcp-external-gateway | grep -c '^k
 kubectl -n agentos-external exec deploy/agentos-mcp-ext-adapter -c adapter -- python -c \
   "import socket; print(socket.gethostbyname('agentos-mcp-ext-proxy.agentos-external.svc.cluster.local'))"
 ```
-Đúng: in ra một IP. Báo lỗi `gaierror` / treo ⇒ B-3 chưa sửa.
+Đúng: in ra một IP. Báo lỗi `gaierror` / treo ⇒ `dns.*` trong `values.ci.yaml` thiếu (so lại Việc 6) hoặc DNS của cluster đã đổi — gửi bên AgentOS output của lệnh ở hàng *DNS cluster*.
 
 **(c) Worker tới gateway; gọi không token ⇒ 401; api KHÔNG tới được**
 ```bash
@@ -375,6 +354,7 @@ pipeline {
   agent any
   parameters {
     string(name: 'AGENTOS_REF', defaultValue: 'ci', description: 'Commit/nhánh repo AgentOS (trùng commit api/worker đang chạy)')
+    // Không cần stage tạo dữ liệu chart: data/ của chart đã nằm trong git (TD-2080).
     booleanParam(name: 'DRY_RUN', defaultValue: false, description: 'Chỉ build + render, không deploy')
   }
   environment {
@@ -389,18 +369,6 @@ pipeline {
       steps {
         dir('agentos') { git url: '<repo AgentOS>', branch: "${params.AGENTOS_REF}", credentialsId: '<git-cred>' }
         dir('cfg')     { git url: '<devops-common/ci-configuration/bo/mcp-external-gateway.git>', branch: 'main', credentialsId: '<git-cred>' }
-      }
-    }
-    stage('Chart data') {
-      // Tạm cho B-1 / TD-2080: bỏ stage này khi symlink data/ đã nằm trong git.
-      steps {
-        sh '''
-          cd $CHART && mkdir -p data
-          [ -e data/profiles ]       || ln -s ../../../../services/runtime/workforce_seed/vendor_profiles data/profiles
-          [ -e data/catalogs ]       || ln -s ../../../../tools/mcp_mock/fixtures data/catalogs
-          [ -e data/fake_vendor.py ] || ln -s ../../../../connectors/agentos-mcps-template/servers/vendor-rest/tests/fake_vendor.py data/fake_vendor.py
-          test -f data/profiles/zalo-oa.json && test -f data/catalogs/zalo-oa.json && test -f data/fake_vendor.py
-        '''
       }
     }
     stage('Build + push adapter') {
@@ -460,8 +428,8 @@ pipeline {
 | App hãng | không cần (mock) | Ban công nghệ cấp app test (uat) / app production đã duyệt (prod) theo checklist **"Yêu cầu chuẩn bị cho Ban công nghệ"** — [`docs/specs/mcp-external-gateway.html`](../specs/mcp-external-gateway.html) §Design |
 | Allow-list proxy | host `.test` placeholder | Render từ hồ sơ + registry thật của môi trường đó (`render_external_gateway_values.py --env uat|prod`); script từ chối host thiếu/thừa. Bỏ host chỉ dùng cho trang ủy quyền trước lần render (TD-2076). Nếu FRT có firewall chu vi, nạp **cùng danh sách render** vào đó — không gõ tay. |
 | Registry | dòng `ci` trỏ mock | dòng `uat`/`prod` riêng; zone external cấm mượn môi trường khác (`cross_env_of`) |
-| Keycloak | `ain-dev` | `ain-prod`: cùng client scope OPTIONAL trên client runtime (Việc 2) |
-| CNI | Calico ✅ | Phải có Calico/Cilium thực thi policy; chạy lại (f) — A10/P3/P4 phải BLOCKED. Kiểm DNS (b) theo kiểu DNS của cluster đó (B-3). |
+| Keycloak | `ain-dev` (đã có) | `ain-prod`: cùng scope — `provision-mcp-external-scope.py --realm ain-prod --allow-realm ain-prod --plan/--apply` (Việc 2) |
+| CNI | Calico ✅ | Phải có Calico/Cilium thực thi policy; chạy lại (f) — A10/P3/P4 phải BLOCKED. Đo DNS của cluster đó, đặt `dns.*`, rồi kiểm (b). |
 | GitOps | `ci-configuration/bo/mcp-external-gateway` | `uat-configuration/bo/…`, `config/bo/…` theo quy ước hiện có |
 
 ## Xong thì báo KhoiPD
@@ -485,9 +453,10 @@ Gửi: log job, `rendered-data.yaml`, output Việc 9 (a)–(f). Bên AgentOS ch
 
 Chart `infra/helm/agentos-mcp-external-gateway/` (`README.md`, `values.yaml`, `values-local.yaml`, `templates/guard.yaml`, `identity.yaml`, `adapter.yaml`, `egress-proxy.yaml`, `networkpolicy.yaml`, `vendor-mock.yaml`, `monitoring.yaml`, `prometheusrule.yaml`, `_helpers.tpl`); `scripts/render_external_gateway_values.py`; `scripts/import_mcp_endpoints.py::_open_store`; `scripts/deploy-fast.sh` (target `mcp-external-gateway`); `infra/helm/bootstrap/install-all.sh` bước 10e/10f; `infra/keycloak/provision-mcp-external-scope.py`, `provision_ain_realm.py`; `infra/helm/agentos-worker/values-local.yaml` (env + egress rule), `infra/helm/agentos-api/values-local.yaml`; `services/api/config_integrations.py` (`get_mcp_external_gateway_url`, `get_portal_public_url`); `services/runtime/tools/mcp_external_identity.py`; `services/api/_app_bootstrap.py::seed_vendor_profiles`; `services/api/routes_mcp_endpoints.py`; `connectors/agentos-mcps-template/servers/vendor-rest/Dockerfile`; `infra/docker/api.Dockerfile`; handoff `mcp-external-gateway-{spike,T-3,T-10,T-12,T-13-review,merge-ci}`. Render thử chart với overlay kiểu ci + JWKS thật của `ain-dev` (sau khi tạo symlink tạm): rc 0, 6 NetworkPolicy; guard từ chối đúng 4 ca thử (uat+mock, thiếu JWKS, sai ns, thiếu environment).
 
+**Cập nhật 2026-10-26 (MR `fix/mcp-external-ci-deploy`):** `helm lint` + `helm template` trên bản clone sạch của nhánh, với `values-local.yaml` và với `values-ci.example.yaml` + nửa dữ liệu: rc 0, 6 NetworkPolicy, mọi pod có `harbor-frt`; DNS CI đo lại bằng `kubectl` chỉ đọc (pods/svc `kube-system`, `resolv.conf` của worker); scope Keycloak `ain-dev` tạo bằng `provision-mcp-external-scope.py` (plan → apply → plan = 0 thay đổi).
+
 **Chưa kiểm (giả định, cần xác nhận khi làm):**
-- B-3: DNS trong `agentos-external` có bị chặn trên CI không — suy ra từ cấu hình node-local-dns + NetworkPolicy, chưa đo bằng pod thật.
+- DNS trong `agentos-external` sau khi deploy: cấu hình DNS của CI đã đo (chỉ đọc) và chart đã mở đúng hai đường; chưa chạy bằng pod thật trong `agentos-external` (namespace chưa có) — Việc 9 (b) là phép kiểm đó.
 - Tag `agentos-mcp-vendor-rest` trên harbor (cần login harbor).
-- Tên field trong Keycloak console ở Việc 2 (b) (*Included Custom Audience*, *Add to token introspection*) theo phiên bản Keycloak của `ci-keycloak` — chưa mở console.
 - Vai egress proxy dò bằng pod mượn nhãn: image `agentos-mcp-vendor-rest` có `python` (đã thấy trong Dockerfile) nhưng lệnh `kubectl run --overrides` chưa chạy trên CI.
 - Danh sách dòng registry zone external mà bên AgentOS sẽ nạp cho `ci` (có hay không `acme-social`) — quyết định của bên AgentOS; `appCredentials.servers` ở Việc 6 phải theo đó.

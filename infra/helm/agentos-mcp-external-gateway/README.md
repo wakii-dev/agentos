@@ -19,7 +19,7 @@ separate release from `agentos-mcp-gateway`: separate namespace, ConfigMaps, Ser
 | Object | Template | Notes |
 |---|---|---|
 | Gateway (agentgateway-standalone subchart) | `values.yaml` `agentgateway-standalone.*` | ClusterIP only, no Ingress; JWT strict against `gatewayJwks`; `localRateLimit` |
-| vendor-rest adapter | `templates/adapter.yaml` | Image built from `connectors/agentos-mcps-template/servers/vendor-rest/`; profiles + catalogs from `data/` |
+| vendor-rest adapter | `templates/adapter.yaml` | Image built from `connectors/agentos-mcps-template/servers/vendor-rest/`; profiles + catalogs from `data/` (committed copy, below) |
 | Egress proxy | `templates/egress-proxy.yaml` | agentgateway CONNECT route mode (spike AD-T2-1); routes = `egressProxy.allowList`, anything else ⇒ 404 |
 | In-zone vendor mock | `templates/vendor-mock.yaml` | kind/ci only (`vendorMock.enabled`); `files/vendor_mock.py`; no egress |
 | NetworkPolicies | `templates/networkpolicy.yaml` | see below |
@@ -42,12 +42,31 @@ no target, no credential. An environment needs two overlays:
 
 Key values: `environment`, `gatewayJwks` (`--set-file`; the zone has no route to Keycloak),
 `callers` (namespace + pod labels allowed to call the gateway), `adapter.*`,
-`egressProxy.allowList`, `vendorMock.enabled`, `monitoring.*`, `agentgateway-standalone.*`.
+`egressProxy.allowList`, `vendorMock.enabled`, `imagePullSecrets` (adapter/proxy/mock pods;
+the gateway takes `agentgateway-standalone.imagePullSecrets`), `dns.*` (cluster DNS the
+default-deny admits), `monitoring.*`, `agentgateway-standalone.*`.
+
+The CI environment half is [`values-ci.example.yaml`](values-ci.example.yaml) (DevOps copies
+it to GitOps as `values.ci.yaml`; `services/tests/test_ext_chart_data.py` renders it).
+
+## Chart data (`data/`)
+
+Helm reads only files inside the chart, so `data/` is a **committed copy** (TD-2080) of
+`services/runtime/workforce_seed/vendor_profiles/` → `data/profiles/`,
+`tools/mcp_mock/fixtures/<key>.json` (every profile key) → `data/catalogs/`, and
+`connectors/agentos-mcps-template/servers/vendor-rest/tests/fake_vendor.py` →
+`data/fake_vendor.py`. Edit the sources, then run
+`python3 scripts/sync_external_gateway_chart_data.py`; `--check` (in
+`test_ext_chart_data.py`) fails on drift, a missing or extra file, or a symlink. A plain
+`helm template` works from a fresh clone; no pre-render step.
 
 ## NetworkPolicies (plain `networking.k8s.io/v1`)
 
 - `default-deny-all` for every pod in the namespace (ingress + egress).
-- `allow-dns-kube-dns-only`: UDP/TCP 53 to kube-dns.
+- `allow-dns-kube-dns-only`: UDP/TCP to the kube-dns pods on `dns.kubeDns.ports` (53; CI
+  also 8053, CoreDNS's container port after the Service DNAT), plus UDP/TCP 53 to each
+  `dns.nodeLocal.addresses` /32 (a hostNetwork node-local DNS cache; CI `169.254.20.10`,
+  `100.64.0.10`). The guard refuses a CIDR there (TD-2082).
 - `gateway`: ingress only from the worker (`callers`), egress only to the adapter.
 - `adapter`: ingress only from the gateway, egress only to the proxy (+ the mock on ci).
 - `egress-proxy`: ingress only from the adapter, egress only TCP 443 to public IPs (private,
@@ -103,8 +122,9 @@ On kind every URL a ci profile dials is the in-zone mock; no real vendor is call
    and the worker egress rule in `env.ci`; the api gets the same URL (it only writes it into
    the zone=external server row). See TD-2076.
 5. Keycloak: client scope `agentos-mcp-external-gateway`, OPTIONAL on the runtime clients.
-   `infra/keycloak/provision-mcp-external-scope.py` runs on kind only; for `ain-*` see the
-   runbook above (TD-2083).
+   `infra/keycloak/provision-mcp-external-scope.py` runs on any realm (`--plan`/`--apply`;
+   `KC_URL` + master-admin creds on env/stdin, `--allow-realm` beyond ain-dev; no URL = kind).
+   Applied on CI `ain-dev` 2026-10-26 (TD-2083).
 
 What Ban công nghệ must provide per vendor (app, scopes, redirect URIs, sandbox): the
 checklist "Yêu cầu chuẩn bị cho Ban công nghệ" in the spec §Design.

@@ -267,6 +267,12 @@ class KC:
         if not self.dry:
             self._write("PUT", path, body, what)
 
+    def attach(self, path: str, what: str) -> None:
+        """A body-less PUT that links a sub-resource (e.g. a client's optional scope)."""
+        self.report("+", what)
+        if not self.dry:
+            self._write("PUT", path, None, what)
+
 
 @functools.lru_cache(maxsize=1)
 def _credentials() -> tuple[str, str]:

@@ -65,3 +65,11 @@ capabilities: { drop: ["ALL"] }
 {{- end -}}
 {{- join "|" $data | sha256sum -}}
 {{- end -}}
+
+{{/* imagePullSecrets of the chart's own pods (TD-2081); renders nothing when empty. */}}
+{{- define "ext.imagePullSecrets" -}}
+{{- with .Values.imagePullSecrets -}}
+imagePullSecrets:
+{{ toYaml . }}
+{{- end -}}
+{{- end -}}
