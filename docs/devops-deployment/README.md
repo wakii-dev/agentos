@@ -62,6 +62,7 @@ Folder này tự đủ để đọc & follow — không phụ thuộc vào doc n
 | [`load-test-runbook.md`](./load-test-runbook.md) | k6 profile A/B/C validate HPA defaults (CPU 70 % / mem 80 % / min 2 / max 5) + PDB; PM ký D2 từ artifact này. Scripts tại [`scripts/load-test/`](../../scripts/load-test/). |
 | [`kb-chat-ci-deploy-runbook.md`](./kb-chat-ci-deploy-runbook.md) | **Đưa KB chatbot lên cluster CI để test chat** (`fke-ci-finops-agent`, ns `ho-agentops`): chọn đường cấp LLM khi không có GPU, khối `env.ci` copy-paste cho api + worker, NetworkPolicy egress 443, Keycloak, nạp kho văn bản, 4 lệnh smoke, rollback. |
 | [`kb-selfhost-deploy-runbook.md`](./kb-selfhost-deploy-runbook.md) | KB chatbot lên **cluster thật** (self-host LLM): vLLM composer + guard trên GPU, ExternalSecrets/Vault, migration, backfill, Keycloak mapper, cổng nghiệm thu (golden + bake-off R-7), go-live/soak, rollback — Phase 0–12. |
+| [`ci-mcp-external-deploy-steps.md`](./ci-mcp-external-deploy-steps.md) | **Đưa vùng MCP ngoài `agentos-mcp-external-gateway` lên CI** (ns `agentos-external`): hiện trạng CI, việc chặn, Keycloak scope, build adapter, render values, helm `--atomic`, env worker, 9 bước kiểm (gồm nghiệm thu CNI A10/P3/P4), Jenkins job, ghi chú uat/prod, rollback. |
 
 ### Architecture (đọc 1 lần để hiểu, refer khi review)
 

@@ -92,6 +92,9 @@ On kind every URL a ci profile dials is the in-zone mock; no real vendor is call
 
 ## Install on CI / UAT / prod (DevOps)
 
+**Deploy CI:** step-by-step runbook (Vietnamese, commands + checks + rollback):
+[`docs/devops-deployment/ci-mcp-external-deploy-steps.md`](../../../docs/devops-deployment/ci-mcp-external-deploy-steps.md).
+
 1. Confirm the CNI (above).
 2. Render the data half from that environment's registry and install the release in ns
    `agentos-external` with the environment overlay + `--set-file gatewayJwks=<realm certs>`.
@@ -99,7 +102,9 @@ On kind every URL a ci profile dials is the in-zone mock; no real vendor is call
 4. Worker: set `AGENTOS_MCP_EXTERNAL_GATEWAY_URL=http://agentos-mcp-external-gateway.agentos-external.svc.cluster.local/mcp`
    and the worker egress rule in `env.ci`; the api gets the same URL (it only writes it into
    the zone=external server row). See TD-2076.
-5. Keycloak: run `infra/keycloak/provision-mcp-external-scope.py --apply` against the realm.
+5. Keycloak: client scope `agentos-mcp-external-gateway`, OPTIONAL on the runtime clients.
+   `infra/keycloak/provision-mcp-external-scope.py` runs on kind only; for `ain-*` see the
+   runbook above (TD-2083).
 
 What Ban công nghệ must provide per vendor (app, scopes, redirect URIs, sandbox): the
 checklist "Yêu cầu chuẩn bị cho Ban công nghệ" in the spec §Design.
