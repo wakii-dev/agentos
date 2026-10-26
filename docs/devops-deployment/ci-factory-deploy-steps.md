@@ -121,23 +121,23 @@ kubectl -n agentos get deploy agentos-worker -o jsonpath='{.spec.template.spec.c
 
 Smoke test trên CI (26/10) tìm ra 2 lỗi. Code đã sửa ở MR `fix/factory-ci-notify-ocr`; DevOps làm 2 phần sau **khi MR đó đã merge vào `ci`**.
 
-**5a. Thêm 1 secret vào Vault cho worker.** Bước "gửi thông báo" cần đọc e-mail người nhận từ Keycloak. Thiếu secret này thì từ nay bước đó báo lỗi `NOTIFY_DIRECTORY_UNAVAILABLE` (trước đây báo nhầm là "không có người nhận").
-- **Vault path:** `bo-ci/data/agentos-worker` (cùng path Việc 1).
+**5a. Thêm 1 secret vào Vault cho worker VÀ api.** Bước "gửi thông báo" cần đọc e-mail người nhận từ Keycloak. Thiếu secret này thì từ nay bước đó báo lỗi `NOTIFY_DIRECTORY_UNAVAILABLE` (trước đây báo nhầm là "không có người nhận").
+- **Vault path:** `bo-ci/data/agentos-worker` (cùng path Việc 1) **và** `bo-ci/data/agentos-api` — kiểm ngày 26/10: cả hai Secret `agentos-worker-secret` / `agentos-api-secret` đều chưa có key này (api cần nó cho màn quản trị người dùng `/admin/users`).
 - **Thêm 1 key:** `AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET`.
-- **Giá trị** là client secret của client `agentos-admin` trên realm `ain-dev`, cùng giá trị api đang dùng. Lấy trong Keycloak admin console → Clients → `agentos-admin` → tab *Credentials*, hoặc KhoiPD gửi qua kênh secret.
+- **Giá trị** là client secret của client `agentos-admin` trên realm `ain-dev`, cùng một giá trị cho cả hai path. Lấy trong Keycloak admin console → Clients → `agentos-admin` → tab *Credentials*, hoặc KhoiPD gửi qua kênh secret.
 
 **Kiểm** (chỉ in tên key, không in giá trị):
 ```bash
-kubectl -n agentos get secret agentos-worker-secret -o json \
-  | python3 -c "import json,sys; print([k for k in json.load(sys.stdin)['data'] if 'ADMIN_CLIENT_SECRET' in k])"
-# đúng: ['AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET']
+for s in agentos-worker-secret agentos-api-secret; do kubectl -n agentos get secret $s -o json \
+  | python3 -c "import json,sys; print('$s', [k for k in json.load(sys.stdin)['data'] if 'ADMIN_CLIENT_SECRET' in k])"; done
+# đúng: mỗi dòng có ['AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET']
 ```
 
 **5b. Build lại mock MCP (image mới) và deploy.** Ảnh scan mẫu `giay-thai-san.png` trong mock trước đây là ảnh trống, nên model vision không đọc được chữ. Image mới có ảnh có chữ (mẫu tổng hợp, không phải dữ liệu thật). Làm đúng các lệnh ở Việc 2 trên nhánh `ci` mới nhất (`git pull` trước), để `TAG` ra tag mới. Lúc build, `--selftest` giờ kiểm cả ảnh: ảnh trống thì build fail.
 
 **Sau 5a + 5b**, restart worker để nhận secret:
 ```bash
-kubectl -n agentos rollout restart deploy/agentos-worker
+kubectl -n agentos rollout restart deploy/agentos-worker deploy/agentos-api
 kubectl -n agentos rollout status deploy/agentos-worker --timeout=180s
 ```
 
