@@ -24,8 +24,8 @@
 
 | Hạng mục | Số liệu |
 |---|---|
-| Task v3 (spec §Tasks) | **53** · ✅ 5 · 🟡 22 · ⬜ 25 · ⛔ 1 |
-| Nợ / bug (TECHDEBT) | **471** dòng · Open **~250** (P1 **25**) · In-progress 8 · Deferred 18 · Done ~160 |
+| Task v3 (spec §Tasks) | spec gốc `v3-digital-workforce`: **53** · ✅ 5 · 🟡 22 · ⬜ 25 · ⛔ 1 (chưa đếm lại) · xưởng/MCP/registry/gateway ngoài: xem dòng 0a, 0a.1, 0b |
+| Nợ / bug (TECHDEBT) | **1223** dòng · Open **634** (P1 **30**) · In-progress 7 · Deferred 24 · Done 551 · 7 dòng sai định dạng (đếm 2026-10-26; TD-2063 tự động hoá) |
 | Open Questions chờ B | **8** đang mở (OQ-39 … OQ-46) |
 | Golden 2 (nghỉ phép E2E) | ✅ `golden2-leave.sh` 51/51 · host E2E Cowork ALL PASS · Playwright 6/6 |
 | App RAI Cowork | bản **0.1.8** trên feed + cài `/Applications` (ký bằng chứng chỉ local cố định) |
@@ -177,6 +177,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-26 | **Dọn sau smoke CI**: handoff seed CI vào repo (danh sách đổi chủ sở hữu CI để hoàn trước UAT/PROD); nợ TD-2059…2063 (log lỗi FPT Chat, token bot CI 401, hoàn chủ sở hữu, transport aegis qua gateway, tự sinh §1 tracker); đếm lại số nợ §1 | `docs/_handoff/digital-worker-factory-ci-seed.md` |
 | 2026-10-26 | **ADR-0095 (B): nội bộ FRT gọi MCP qua aegis; `agentos-mcp-gateway` là cổng thực thi của sản phẩm** (upstream = URL aegis theo env trong `mcp_endpoints`, không đổi code). Đồng bộ: yêu cầu gửi chủ hệ thống thành "đăng ký lên aegis rồi đưa URL aegis ci/uat/prod" (`mcp-requirements` v03), kế hoạch onboarding thêm cột "Đã có trên aegis?" + hạn đăng ký lên aegis, sửa ghi chú sai Inside-aegis, Jira lên aegis thay "Việc 6" deploy Jira; checklist team nền tảng; mục 0a.1 + backlog 0a.2 | `docs/roadmap/decisions/0095-frt-internal-mcp-via-aegis.md`; `test_mcp_requirements_doc.py` 6 passed; build kế hoạch onboarding chạy OK |
 | 2026-10-26 | **Xưởng — 2 lỗi từ smoke CI**: (1) bước notify nuốt lỗi danh bạ Keycloak (worker thiếu `AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET`) thành `NOTIFY_NO_RECIPIENT` — nay `NOTIFY_DIRECTORY_UNAVAILABLE` nêu key thiếu, có metric + audit; cùng lookup chung `keycloak_client.find_enabled_user` cho cổng `datasets.raw_read` theo lịch (không còn từ chối nhầm "thiếu quyền") và job nhắc hạn credential; (2) ảnh scan mẫu HR-08 `giay-thai-san.png` trống → sinh lại có chữ bằng `tools/mcp_mock/make_scan_samples.py`, `--selftest` của mock chặn ảnh trống; DevOps: Việc 5 trong `ci-factory-deploy-steps.md` | MR `fix/factory-ci-notify-ocr`; `docs/_handoff/digital-worker-factory-ci-seed.md` pass 4 |
 | 2026-10-26 | **Xưởng — E2E-4c sau gộp `ci` (kind)**: 2 lỗi do gộp, sửa ở tầng chung: (1) ảnh api thiếu `tools/mcp_mock/file_refs.py` (tách ra khi gộp) ⇒ `maintainer_cli trial` 0/39 — thêm vào `api.Dockerfile`, test ảnh nay dò import bắc cầu; (2) NetworkPolicy api chặn api gọi thẳng server `transport='aegis'` ⇒ làm mới danh mục tenant có aegis chờ timeout ~90 s, lane `mcp_admin`/`mcp_onboarding` đỏ — luật egress kind theo nhãn `mcp-transport: aegis` + test biên pack ↔ mock ↔ policy. Kết quả: 13/13 lane quick, golden 54/55 (53/54 + `wf_leave_request` của `ci`; chỉ HR-08 OCR ảnh quét đỏ trên kind), 55/55 bộ hỏng exit 1, Cowork SR-2/3/4 37/37 | `docs/_handoff/digital-worker-factory-merge-ci.md` §E2E-4c |
