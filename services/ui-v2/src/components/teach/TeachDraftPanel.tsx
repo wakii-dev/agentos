@@ -15,6 +15,7 @@ import {
   activationReadiness, draftSteps, draftUnderstanding, trialView,
 } from "@/components/teach/teachDraftModel";
 import { TeachStepItem } from "@/components/teach/TeachStepItem";
+import { TeachTrialOutput } from "@/components/teach/TeachTrialOutput";
 import type { TeachDraft, TeachTrialVerdict } from "@/lib/teachApi";
 
 export interface TeachDraftPanelProps {
@@ -190,6 +191,7 @@ export function TeachDraftPanel({
             ))}
           </ul>
         )}
+        {verdict?.output && <TeachTrialOutput output={verdict.output} />}
         {verdict && verdict.blocking.length > 0 && (
           <ul className="mt-3 flex flex-col gap-1">
             {verdict.blocking.map((issue) => (

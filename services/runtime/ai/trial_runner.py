@@ -284,6 +284,7 @@ def run_real_trial(
     progress_callback: Any | None = None,
     template_files: dict[str, bytes] | None = None,
     teach_session_id: str | None = None,
+    uploaded_samples: Any | None = None,
 ) -> dict:
     """REAL trial entry for the two-mode publish flow (R-11 + R-13). Routes call this.
 
@@ -313,6 +314,9 @@ def run_real_trial(
     teach_session_id
         Mode B: a skill whose data a MACHINE downloads takes its real frame from the step's
         last fresh PASSING test replay (``trial_device_evidence``, teach-recorded R-10).
+    uploaded_samples
+        The session's samples; an ``output`` slot's header is the expected final shape when
+        the report declares none (``trial_output_check``, R-4 teach-unpivot-honest-build).
 
     Returns the trial result envelope. ``real_pass`` is True ONLY when Mode B AND every skill
     ran for real (no simulated) AND none failed — the single boolean the publish gate
@@ -471,17 +475,13 @@ def run_real_trial(
     overall = _gate_status(results)
     # The publish gate's clean boolean: a REAL green from Mode B with nothing simulated.
     real_pass = (mode == "B" and overall == "pass" and not any_simulated)
-    return {
-        "ok": True,
-        "data": {
-            "overall_status": overall,
-            "duration_ms": total_ms,
-            "results": results,
+    data = {"overall_status": overall, "duration_ms": total_ms, "results": results,
             "mode": "real_end_to_end" if mode == "B" else "sample",
-            "real_pass": real_pass,
-            "any_simulated": any_simulated,
-        },
-    }
+            "real_pass": real_pass, "any_simulated": any_simulated}
+    # R-4: "every step ran" is not "the output is what was asked" — compare + preview.
+    from .trial_output_check import attach_output_check
+    attach_output_check(data, skill_map, results, produced_outputs, uploaded_samples)
+    return {"ok": True, "data": data}
 
 
 from .trial_recording import (  # noqa: E402,F401

@@ -301,7 +301,8 @@ HUMAN_GATE_ITEM_SCHEMA: dict[str, Any] = {
 OPERATION_KIND_DESCRIPTION = (
     "merge = put several tables together (append rows, or add columns from one table to "
     "another by a key); reconcile = compare TWO lists to find what matches, differs or "
-    "exists on one side only; transform = filter / clean / derive columns of ONE table; "
+    "exists on one side only; transform = filter / clean / derive / reshape (wide → long) "
+    "columns of ONE table; "
     "detect = flag rows of ONE table that break a check; fetch = read a source; report = "
     "the deliverable."
 )
@@ -330,7 +331,8 @@ RULE_EVIDENCE_SCHEMA: dict[str, Any] = {
         "columns": {
             "type": "array", "items": {"type": "string"},
             "description": "The columns the rule reads, exactly as written in the data or by "
-                           "the user. Empty only for a whole-row dedupe / drop_empty.",
+                           "the user. Empty only for a whole-row dedupe / drop_empty. unpivot: "
+                           "the identifier columns kept as they are on every output row.",
         },
         "operator": {"type": "string", "enum": list(OPERATORS)},
         "values": {
@@ -359,6 +361,23 @@ RULE_EVIDENCE_SCHEMA: dict[str, Any] = {
         "normalizers": {
             "type": "array", "items": {"type": "string", "enum": sorted(NORMALIZERS)},
             "description": "normalize only: what is done to the values of the columns.",
+        },
+        "value_columns": {
+            "type": "array", "items": {"type": "string"},
+            "description": "unpivot only: the columns turned into rows (a table whose columns "
+                           "each hold one value of the same thing — a date, a month, a "
+                           "measure — becomes one row per such column). Omit = every column "
+                           "that is not in columns.",
+        },
+        "var_name": {
+            "type": "string",
+            "description": "unpivot only: the name of the created column holding the original "
+                           "column header, as the user names it.",
+        },
+        "value_name": {
+            "type": "string",
+            "description": "unpivot only: the name of the created column holding the cell "
+                           "value, as the user names it.",
         },
     },
 }

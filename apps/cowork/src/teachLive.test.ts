@@ -177,22 +177,39 @@ describe("câu hỏi còn chờ trong luồng chat (cowork-teach-ux-3 A)", () =>
     expect(lines.filter((l) => l.kind === "question")).toHaveLength(0);
   });
 
-  it("mỗi câu hỏi còn chờ (clarification + rule_questions chặn) là MỘT bóng câu hỏi tô màu", () => {
+  it("chỉ rule_question CHẶN là bóng câu hỏi tô màu; clarification là bóng thường (ghi chú)", () => {
     const lines = visibleLines(withDraft({
       analysis: { summary: "X", clarification_needed: ["Ngân hàng nào?"] },
       team_proposal: { rule_questions: [{ question: "Áp lên cột nào?", blocking: true }] },
     }));
     const questions = lines.filter((l) => l.kind === "question");
-    expect(questions.map((q) => q.text)).toEqual(["Ngân hàng nào?", "Áp lên cột nào?"]);
+    expect(questions.map((q) => q.text)).toEqual(["Áp lên cột nào?"]);
     expect(questions.every((q) => q.who === "tim")).toBe(true);
+    const note = lines.find((l) => l.text === "Ngân hàng nào?");
+    expect(note?.who).toBe("tim");
+    expect(note?.kind).toBeUndefined();
+    expect(note?.key).toBe("note:Ngân hàng nào?");
+    // Câu hỏi chặn nằm SAU ghi chú (gần ô soạn tin nhất).
+    expect(lines.indexOf(note!)).toBeLessThan(lines.indexOf(questions[0]));
   });
 
-  it("re-hydrate cùng câu hỏi không nhân đôi (key theo nội dung)", () => {
-    const d = { analysis: { summary: "", clarification_needed: ["Q?"] } };
-    const once = visibleLines(withDraft(d)).filter((l) => l.kind === "question");
-    const twice = visibleLines(withDraft(d)).filter((l) => l.kind === "question");
-    expect(once).toHaveLength(1);
-    expect(twice[0].key).toBe(once[0].key);
+  it("chỉ có clarification → KHÔNG có bóng cảnh báo nào", () => {
+    const lines = visibleLines(withDraft({
+      analysis: { summary: "", clarification_needed: ["Định dạng ngày DD/MM/YYYY?"] },
+    }));
+    expect(lines.filter((l) => l.kind === "question")).toHaveLength(0);
+    expect(lines.map((l) => l.text)).toEqual(["Định dạng ngày DD/MM/YYYY?"]);
+  });
+
+  it("re-hydrate cùng câu hỏi/ghi chú không nhân đôi (key theo nội dung)", () => {
+    const d = {
+      analysis: { summary: "", clarification_needed: ["N?"] },
+      team_proposal: { rule_questions: [{ question: "Q?", blocking: true }] },
+    };
+    const once = visibleLines(withDraft(d));
+    const twice = visibleLines(withDraft(d));
+    expect(once).toHaveLength(2);
+    expect(twice.map((l) => l.key)).toEqual(once.map((l) => l.key));
   });
 
   it("rule_question ghi chú (blocking:false) hoặc câu danh sách (map_step_id) KHÔNG thành bóng chặn", () => {
