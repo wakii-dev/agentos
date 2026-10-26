@@ -94,9 +94,20 @@ def _transport_fault(req):
     raise ApiFetchError("connect failed") from httpx.ConnectError("boom")
 
 
+def _jwt(**claims) -> str:
+    """A bearer as Keycloak mints it (signature irrelevant: the hub only reads a claim)."""
+    import jwt
+
+    return jwt.encode({"sub": "u1", **claims}, "test-only-hmac-key-not-a-secret-000000", algorithm="HS256")
+
+
+#: The requester signed in through a company IdP (spec v3-sso-login R-5).
+SSO_TOKEN = _jwt(identity_provider="frt-identity-lc")
+
+
 async def _call(conn, **kw):
     args = {"tenant_id": TENANT, "server_key": "lcinside", "tool_name": "getLeaveTypes",
-            "arguments": {}, "principal_token": "usertok"}
+            "arguments": {}, "principal_token": SSO_TOKEN}
     return await mcp_client_hub.call_tool(conn, **{**args, **kw})
 
 
@@ -178,9 +189,33 @@ async def test_aegis_write_is_sent_exactly_once(hub_db, wire):
 @pytest.mark.asyncio
 async def test_aegis_sends_the_requesters_bearer(hub_db, wire):
     calls, _ = wire
-    outcome = await _call(hub_db, principal_token="lc-user-jwt")
-    assert calls[0]["headers"]["Authorization"] == "Bearer lc-user-jwt"
+    outcome = await _call(hub_db)
+    assert calls[0]["headers"]["Authorization"] == f"Bearer {SSO_TOKEN}"
     assert outcome.identity.kind == "user"
+
+
+@pytest.mark.parametrize("token", [_jwt(), _jwt(identity_provider=""), "opaque-usertok"],
+                         ids=["password-jwt", "empty-idp", "not-a-jwt"])
+@pytest.mark.asyncio
+async def test_aegis_password_sign_in_is_sso_required_and_never_dials(hub_db, wire, token):
+    """A password sign-in has no company identity: refused up front, naming the SSO
+    buttons (the enabled provider labels), never a doomed call to Inside."""
+    calls, _ = wire
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        await _call(hub_db, principal_token=token)
+    assert err.value.reason == "sso_required"
+    assert "tên đăng nhập và mật khẩu" in str(err.value)
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_non_aegis_user_server_still_takes_a_password_bearer(hub_db, wire):
+    """The rule is the company transport's, not every ``user`` server's (the mock is not)."""
+    calls, script = wire
+    script.append(_ok_text('{"balance_days": 7}'))
+    await _call(hub_db, server_key="inside", tool_name="leave_balance",
+                principal_token="opaque-usertok")
+    assert calls[0]["headers"]["Authorization"] == "Bearer opaque-usertok"
 
 
 @pytest.mark.asyncio
