@@ -120,6 +120,28 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Ô chọn (native <select>) — một rule chung cho MỌI dropdown của app.
+   Tắt mũi tên mặc định của trình duyệt (vị trí/kích thước khác nhau theo OS,
+   dính sát mép phải lệch với lề chữ px-3) và vẽ chevron riêng bằng 2 dải
+   gradient màu token --color-muted (tự đổi theo dark mode), canh giữa dọc,
+   cách mép phải đúng 0.75rem = lề trái px-3. Unlayered nên thắng utility px-*
+   ở padding-right → chữ dài không đè lên chevron. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-muted) 50%),
+    linear-gradient(135deg, var(--color-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.05rem) 50%,
+    calc(100% - 0.75rem) 50%;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+}
+select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed; }
+
 /* Fade-in nhẹ khi trang/section xuất hiện — tôn trọng prefers-reduced-motion. */
 @keyframes ao-rise {
   from { opacity: 0; transform: translateY(8px); }
