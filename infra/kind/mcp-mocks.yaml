@@ -236,7 +236,8 @@ spec:
     matchLabels: { app: mcp-mock, server: lc-inside-service }
   template:
     metadata:
-      labels: { app: mcp-mock, server: lc-inside-service, role: mock-only }
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: lc-inside-service, role: mock-only, mcp-transport: aegis }
     spec:
       securityContext:
         runAsNonRoot: true

@@ -31,16 +31,22 @@ def test_the_api_image_ships_the_mock_contract_code_the_maintainer_trial_imports
     fixtures were copied, so ``tools.mcp_mock`` was an empty namespace package."""
     import ast
 
-    lines = (ROOT / "infra" / "docker" / "api.Dockerfile").read_text().splitlines()
+    text = (ROOT / "infra" / "docker" / "api.Dockerfile").read_text().replace("\\\n", " ")
     copied = set()
-    for line in lines:
+    for line in text.splitlines():
         parts = line.split()
         if parts[:1] == ["COPY"] and not parts[1].startswith("--"):
             copied.update(parts[1:-1])
-    package = ROOT / "tools" / "mcp_mock"
-    tree = ast.parse((package / "__init__.py").read_text())
-    relative = {f"tools/mcp_mock/{node.module}.py" for node in ast.walk(tree)
-                if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module}
-    needed = {"tools/__init__.py", "tools/mcp_mock/__init__.py", *relative}
+    # Every module the package imports, transitively (E2E-4c: the merge split
+    # ``file_refs.py`` out of ``__init__`` and the image did not ship it).
+    needed, todo = {"tools/__init__.py"}, ["tools/mcp_mock/__init__.py"]
+    while todo:
+        rel = todo.pop()
+        if rel in needed:
+            continue
+        needed.add(rel)
+        tree = ast.parse((ROOT / rel).read_text())
+        todo += [f"tools/mcp_mock/{node.module}.py" for node in ast.walk(tree)
+                 if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module]
     assert needed <= copied, sorted(needed - copied)
     assert "tools/mcp_mock/server.py" not in copied  # the MCP SDK never enters the image
