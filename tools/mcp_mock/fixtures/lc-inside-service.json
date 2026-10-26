@@ -22,7 +22,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "title": "Mã nhân viên"
           },
           "leaves": {
             "type": [
@@ -36,31 +37,37 @@
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Mã loại phép"
                 },
                 "leaveTypeName": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Loại phép"
                 },
                 "leaveBenefitName": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Chế độ"
                 },
                 "description": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Mô tả"
                 },
                 "maxLeaveDays": {
-                  "type": "integer"
+                  "type": "integer",
+                  "title": "Tối đa (ngày)"
                 }
               }
-            }
+            },
+            "title": "Các loại phép"
           }
         }
       },
@@ -93,7 +100,13 @@
         }
       },
       "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     },
     {
       "name": "getLeaveRequests",
@@ -114,7 +127,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "title": "Mã nhân viên"
           },
           "leaves": {
             "type": [
@@ -128,49 +142,58 @@
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Loại phép"
                 },
                 "status": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Trạng thái"
                 },
                 "leaveDays": {
-                  "type": "number"
+                  "type": "number",
+                  "title": "Số ngày"
                 },
                 "startDate": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Từ ngày"
                 },
                 "endDate": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Đến ngày"
                 },
                 "ReasonOff": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Lý do"
                 },
                 "substituteEmployeeCode": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Mã người làm thay"
                 },
                 "substituteEmployeeName": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Người làm thay"
                 }
               }
-            }
+            },
+            "title": "Đơn nghỉ phép"
           }
         }
       },
@@ -202,13 +225,19 @@
         }
       },
       "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     },
     {
       "name": "createLeaveRequest",
       "description": "Nộp đơn xin nghỉ phép.",
       "effects": "write",
-      "delegation_level": "L3",
+      "delegation_level": "L2",
       "idempotency": "run_step",
       "input_schema": {
         "type": "object",
@@ -224,26 +253,41 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 50,
-            "description": "Mã loại nghỉ, lấy từ getLeaveTypes (ví dụ ODY)"
+            "description": "Mã loại nghỉ, lấy từ getLeaveTypes (ví dụ ODY)",
+            "title": "Loại phép",
+            "x-agentos-options-from": {
+              "tool": "getLeaveTypes",
+              "items": "/leaves",
+              "value": "leaveTypeCode",
+              "label": "leaveTypeName"
+            }
           },
           "startDate": {
             "type": "string",
-            "description": "Ngày bắt đầu nghỉ, định dạng dd/MM/yyyy"
+            "description": "Ngày bắt đầu nghỉ, định dạng dd/MM/yyyy",
+            "title": "Từ ngày",
+            "format": "date",
+            "x-agentos-date-format": "dd/MM/yyyy"
           },
           "endDate": {
             "type": "string",
-            "description": "Ngày kết thúc nghỉ, định dạng dd/MM/yyyy"
+            "description": "Ngày kết thúc nghỉ, định dạng dd/MM/yyyy",
+            "title": "Đến ngày",
+            "format": "date",
+            "x-agentos-date-format": "dd/MM/yyyy"
           },
           "reasonOff": {
             "type": "string",
             "minLength": 1,
             "maxLength": 500,
-            "description": "Lý do nghỉ"
+            "description": "Lý do nghỉ",
+            "title": "Lý do"
           },
           "substituteEmployeeCode": {
             "type": "string",
             "maxLength": 50,
-            "description": "Mã nhân viên làm thay (nếu có)"
+            "description": "Mã nhân viên làm thay (nếu có)",
+            "title": "Mã người làm thay"
           }
         }
       },
@@ -266,13 +310,15 @@
               "properties": {
                 "result": {
                   "const": true,
-                  "description": "false = Inside từ chối đơn (đọc mess)"
+                  "description": "false = Inside từ chối đơn (đọc mess)",
+                  "title": "Kết quả"
                 },
                 "mess": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "title": "Thông báo"
                 }
               }
             }
@@ -300,7 +346,13 @@
         ]
       },
       "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     },
     {
       "name": "getEmployeeWarehouses",
@@ -339,7 +391,13 @@
         }
       },
       "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     },
     {
       "name": "getSubstituteEmployees",
@@ -375,7 +433,13 @@
         ]
       },
       "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     }
   ],
   "wire": {

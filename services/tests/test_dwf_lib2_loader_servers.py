@@ -18,12 +18,13 @@ from services.runtime.workforce_seed import PackValidationError, load_pack, seed
 from services.tests._dwf_lib_support import (  # noqa: F401 — store is a fixture
     GATEWAY_URL, TENANT, fetch, store,
 )
+from services.tests._legacy_leave_pack import legacy_leave_pack
 
 OPERATOR_URL = "https://inside-real.example.com/mcp"
 
 
 def v1_pack() -> dict:
-    return copy.deepcopy(load_pack("hr-leave-request"))
+    return copy.deepcopy(legacy_leave_pack())
 
 
 def v2_pack() -> dict:

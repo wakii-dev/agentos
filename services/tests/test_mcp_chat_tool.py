@@ -163,6 +163,63 @@ def test_the_reply_quotes_the_systems_number_after_the_guard():
     assert held == "giữ lại"
 
 
+@pytest.mark.parametrize("count", [0, 3, 15])
+@pytest.mark.parametrize("titles", [False, True])
+def test_reply_formats_object_lists_with_optional_schema_titles(count, titles):
+    schema = {"properties": {"records": {"title": "Danh sách", "items": {
+        "properties": {"name": {"title": "Tên"}, "days": {"title": "Ngày"}}}}}}
+    output = {"records": [{"name": f"item-{i}", "days": i, "missing": None,
+                            "nested": {"hidden": "secret"}, "children": ["secret"]}
+                           for i in range(count)], "absent": None}
+    text = mcp_chat_plan.reply_text(output, tool="generic.records",
+                                    output_schema=schema if titles else None)
+    label, name, days = ("Danh sách", "Tên", "Ngày") if titles else ("records", "name", "days")
+    assert f"• {label}:" in text
+    if count == 0:
+        assert f"• {label}: (không có)" in text
+    for i in range(min(count, mcp_chat_plan.MAX_REPLY_ROWS)):
+        assert f"  {name}: item-{i} · {days}: {i}" in text
+    if count > mcp_chat_plan.MAX_REPLY_ROWS:
+        assert "… và 5 mục nữa" in text
+        assert f"item-{mcp_chat_plan.MAX_REPLY_ROWS}" not in text
+    assert all(key not in text for key in ("missing", "nested", "children", "secret", "absent"))
+    assert "[{" not in text
+
+
+def test_reply_formats_scalar_lists_and_preserves_false_and_zero():
+    text = mcp_chat_plan.reply_text(
+        {"values": ["one", None, 0, False, 2.5], "nothing": None}, tool="generic.values")
+    assert "• values: one, 0, False, 2.5" in text
+    assert "nothing" not in text
+    long = mcp_chat_plan.reply_text({"values": ["x" * 300, "last"]}, tool="generic.values")
+    assert long.split("• values: ")[1] == "x" * mcp_chat_plan.MAX_VALUE_CHARS
+
+
+def test_reply_has_a_total_length_cap_including_tool_and_schema_labels():
+    huge = "x" * 20000
+    text = mcp_chat_plan.reply_text(
+        {"rows": [{"name": huge}] * 20}, tool="generic.rows",
+        output_schema={"properties": {"rows": {"title": huge}}})
+    assert len(text) <= mcp_chat_plan.MAX_REPLY_CHARS
+    assert text.endswith("…")
+    assert len(mcp_chat_plan.reply_text({}, tool=huge)) <= mcp_chat_plan.MAX_REPLY_CHARS
+
+
+@pytest.mark.parametrize("encoded", [False, True])
+def test_tool_reply_passes_available_input_schema_and_guards_the_formatted_list(encoded):
+    inputs = {"server": "generic", "tool": "rows", "output_schema": {
+        "properties": {"rows": {"title": "Danh sách", "items": {
+            "properties": {"name": {"title": "Tên"}}}}}}}
+    step = {"step_id": mcp_chat_plan.STEP_READ, "status": "succeeded",
+            "inputs_json" if encoded else "inputs": json.dumps(inputs) if encoded else inputs,
+            "outputs": {"output": {"rows": [{"name": "example"}]}}}
+    seen = []
+    text = mcp_chat_plan.tool_reply([step], run={}, guard=lambda t: seen.append(t))
+    assert "• Danh sách:\n  Tên: example" in text
+    assert seen == [text]
+    assert mcp_chat_plan.tool_reply([step], run={}, guard=lambda t: "giữ lại") == "giữ lại"
+
+
 def test_no_reply_is_invented_for_a_run_that_did_not_succeed():
     failed = [{**_STEPS[0], "status": "failed"}]
     assert mcp_chat_plan.tool_reply(failed, run={}, guard=lambda t: None) is None

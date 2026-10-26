@@ -13,6 +13,7 @@ import pytest
 from services.runtime.skills.versioning import gate_signature
 from services.runtime.tools.mcp_schema_ddl import apply_to
 from services.runtime.workforce_seed import load_pack, seed_worker_pack
+from services.tests._legacy_leave_pack import legacy_leave_pack
 
 TENANT = "fptshop"
 OTHER_TENANT = "long_chau"
@@ -49,7 +50,7 @@ NEGATIVES = ["số ngày phép của em còn bao nhiêu", "quy định nghỉ ph
 
 def write_spec() -> dict:
     """The write side (``tool_call`` on ssc.ticket_create), copied from the shipped pack."""
-    step = load_pack("hr-leave-request")["workflow"]["definition"]["steps"][2]
+    step = legacy_leave_pack()["workflow"]["definition"]["steps"][2]
     return {**copy.deepcopy(step["config"]["skill_spec"]), "skill_id": WRITE_SKILL}
 
 
@@ -104,7 +105,7 @@ def install_library(store, *, tested: bool = True, publish: bool = True, **kw) -
 def worker_pack_v2(*, version: str = "2.0.0", params: dict | None = None,
                    second: bool = True, wf_suffix: str = "") -> dict:
     """``hr-leave-request`` reshaped as v2: ``check_balance`` USES the library skill."""
-    base = copy.deepcopy(load_pack("hr-leave-request"))
+    base = copy.deepcopy(legacy_leave_pack())
     workflow = base.pop("workflow")
     workflow["id"] = f"wf_dwf_lib_main{wf_suffix}"
     workflow["version"] = version

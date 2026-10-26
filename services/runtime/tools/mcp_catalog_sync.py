@@ -54,6 +54,7 @@ from .mcp_catalog_levels import (  # noqa: F401 - re-exported (public names of t
 )
 from .mcp_catalog_zone import (EXTERNAL_ZONE, INTERNAL_ZONE, check_zone, disable_missing,
                                ensure_server)
+from .mcp_contract_keys import refreshed_contract_schema
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS, TABLE_SERVERS
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_catalog_sync")
@@ -160,13 +161,15 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
     a seed pack declared, nor does an absent outputSchema erase the seeded one. A seeded
     row keeps ``source='seed'`` (a refresh never disables it). A write always carries
     ``run_step`` idempotency."""
-    cur.execute(f"SELECT effects, source, delegation_level, override_effects, label_source "
+    cur.execute(f"SELECT effects, source, delegation_level, override_effects, label_source, input_schema "
                 f"FROM {TABLE_SERVER_TOOLS} WHERE tenant_id = %s AND server_key = %s AND "
                 "tool_name = %s", (tenant_id, row["server_key"], row["tool_name"]))
     old = cur.fetchone()
     old = dict(old) if isinstance(old, dict) else (
         dict(zip(("effects", "source", "delegation_level", "override_effects",
-                  "label_source"), old)) if old else {})
+                  "label_source", "input_schema"), old)) if old else {})
+    row["input_schema"] = refreshed_contract_schema(old.get("input_schema") or {}, row)
+    row["schema_hash"] = _schema_hash(row["input_schema"], row["output_schema"])
     keep_seed = old.get("label_source") == "seed" and row["label_source"] == "default"
     if keep_seed:
         eff = old.get("override_effects") or old["effects"]
@@ -200,7 +203,8 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
             input_schema = EXCLUDED.input_schema,
             output_schema = CASE WHEN EXCLUDED.output_schema = '{{}}'::jsonb
                                  THEN t.output_schema ELSE EXCLUDED.output_schema END,
-            annotations = EXCLUDED.annotations,
+            annotations = CASE WHEN {seeded} AND COALESCE(EXCLUDED.annotations, '{{}}'::jsonb)
+                               = '{{}}'::jsonb THEN t.annotations ELSE EXCLUDED.annotations END,
             upstream_effects = EXCLUDED.upstream_effects,
             schema_hash = EXCLUDED.schema_hash,
             source = CASE WHEN t.source = 'seed' THEN 'seed' ELSE 'gateway' END,

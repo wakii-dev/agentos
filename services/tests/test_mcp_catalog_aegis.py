@@ -1,4 +1,5 @@
 """Tests for aegis server catalog refresh (spec mcp-aegis-inside R-4, R-8, R-6)."""
+import copy
 import json
 import pytest
 from unittest.mock import AsyncMock, patch
@@ -282,17 +283,22 @@ class TestSeedAegisServer:
                                    ".local:8000/mcp/lc-inside-service")
 
     def test_aegis_base_url_env_points_the_seed_at_aegis(self, store, monkeypatch):
-        from services.runtime.workforce_seed import seed_worker_pack
+        from services.runtime.workforce_seed import load_pack, seed_worker_pack
 
         monkeypatch.setenv("AGENTOS_MCP_AEGIS_BASE_URL", "https://ci-aegis.frt.local/")
-        seed_worker_pack(store, "hr-leave-request", tenant_id="t_aegis2")
+        pack = load_pack("hr-leave-request")  # + a non-aegis server (1.3.0 has none)
+        direct = {**copy.deepcopy(pack["mcp_servers"][0]), "server_key": "lc-direct",
+                  "base_url": "http://mcp-mock.agentos.svc.cluster.local:8000/mcp"}
+        direct.pop("transport")
+        pack["mcp_servers"].append(direct)
+        seed_worker_pack(store, pack, tenant_id="t_aegis2")
         assert self._server(store, "t_aegis2")["base_url"] == (
             "https://ci-aegis.frt.local/mcp/lc-inside-service")
         with store._conn() as conn:  # a non-aegis server keeps its pack URL
             inside = store._fetchall(conn, f"SELECT base_url FROM {TABLE_SERVERS} "
                                      "WHERE tenant_id = ? AND server_key = ?",
-                                     ("t_aegis2", "inside"))[0]
-        assert "ci-aegis" not in inside["base_url"]
+                                     ("t_aegis2", "lc-direct"))[0]
+        assert inside["base_url"] == "http://mcp-mock.agentos.svc.cluster.local:8000/mcp"
 
     def test_pack_allows_only_the_three_spec_tools(self, store):
         """A tool aegis adds later (e.g. getSubstituteEmployees) is catalogued by a refresh
@@ -319,7 +325,7 @@ class TestSeedAegisServer:
         assert {r["tool_name"]: (r["effects"], r["delegation_level"]) for r in rows} == {
             "getLeaveTypes": ("read", "L0"), "getLeaveRequests": ("read", "L0"),
             "getEmployeeWarehouses": ("read", "L0"), "getSubstituteEmployees": ("read", "L0"),
-            "createLeaveRequest": ("write", "L3")}
+            "createLeaveRequest": ("write", "L2")}  # ADR-0096
 
 
 class TestCreateLeaveRequestOutputSchema:
@@ -495,25 +501,87 @@ def test_unannotated_refresh_keeps_the_seeded_label_and_output_schema(pg_conn):
         "write", "L3", "default")
 
 
-def test_seeded_create_leave_request_cannot_build_without_an_approval():
-    """R-6: the SEEDED createLeaveRequest label routes chat through the HITL gate — its
-    workflow puts an approval in front of the one write step, and refuses to build
-    without it, so no confirmation means zero calls out."""
-    from services.runtime.ai import mcp_chat_plan
+def _seeded_create_leave_view(**overrides):
     from services.runtime.ai.mcp_tool_choice import McpToolView
-    from services.runtime.ai.spec_workflow import build_workflow_definition
+    from services.runtime.tools.mcp_catalog_levels import is_destructive
     from services.runtime.workforce_seed.loader import pack_path
 
     pack = json.loads(pack_path("hr-leave-request").read_text(encoding="utf-8"))
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-inside-service")
-    tool = next(t for t in server["tools"] if t["name"] == "createLeaveRequest")
+    tool = {**next(t for t in server["tools"] if t["name"] == "createLeaveRequest"),
+            **overrides}
     view = McpToolView("mcp:lc-inside-service.createLeaveRequest", "lc-inside-service",
                        tool["name"], tool["description"], tool["effects"],
-                       tool["delegation_level"], tool["input_schema"])
-    graph, specs = mcp_chat_plan.tool_graph(view, tuple(tool["input_schema"]["required"]))
+                       tool["delegation_level"], tool["input_schema"],
+                       destructive=is_destructive(tool.get("annotations")))
+    return view, tuple(tool["input_schema"]["required"])
+
+
+def test_seeded_create_leave_request_runs_on_the_requesters_confirmation_alone():
+    """ADR-0096 (spec leave-request-aegis OQ-1=B): the SEEDED createLeaveRequest is an
+    L2 non-destructive write, so the chat plan has no approval step — the requester's
+    plan_hash confirmation is the HITL — and the definition builds under the gate."""
+    from services.runtime.ai import mcp_chat_plan
+    from services.runtime.ai.mcp_tool_choice import views_tool_lookup
+    from services.runtime.ai.spec_workflow import build_workflow_definition
+
+    view, required = _seeded_create_leave_view()
+    assert (view.delegation_level, view.destructive, view.needs_approval) == (
+        "L2", False, False)
+    graph, specs = mcp_chat_plan.tool_graph(view, required)
+    assert [n["type"] for n in graph["nodes"]].count("approval") == 0
     steps = {s["id"]: s for s in build_workflow_definition(
-        graph, specs, workflow_id="wf_lc", name="lc")["steps"]}
+        graph, specs, workflow_id="wf_lc", name="lc",
+        tool_lookup=views_tool_lookup({view.name: view}))["steps"]}
+    assert not steps[mcp_chat_plan.STEP_WRITE].get("depends_on")
+
+
+def test_a_destructive_create_leave_request_still_needs_an_approval():
+    """The same tool WITHOUT destructiveHint=false is L3 again: approval in front, and no
+    definition without it (the label, not the tool name, decides)."""
+    from services.runtime.ai import mcp_chat_plan
+    from services.runtime.ai.mcp_tool_choice import views_tool_lookup
+    from services.runtime.ai.spec_workflow import build_workflow_definition
+
+    view, required = _seeded_create_leave_view(annotations=None)
+    assert view.needs_approval is True
+    graph, specs = mcp_chat_plan.tool_graph(view, required)
+    lookup = views_tool_lookup({view.name: view})
+    steps = {s["id"]: s for s in build_workflow_definition(
+        graph, specs, workflow_id="wf_lc", name="lc", tool_lookup=lookup)["steps"]}
     assert steps[mcp_chat_plan.STEP_WRITE]["depends_on"] == [mcp_chat_plan.STEP_APPROVAL]
     no_gate = {"nodes": [n for n in graph["nodes"] if n["type"] != "approval"], "edges": []}
     with pytest.raises(ValueError, match="ERR_MCP_APPROVAL_REQUIRED"):
-        build_workflow_definition(no_gate, specs, workflow_id="wf_lc2", name="lc")
+        build_workflow_definition(no_gate, specs, workflow_id="wf_lc2", name="lc",
+                                  tool_lookup=lookup)
+
+
+def test_unannotated_refresh_keeps_the_seeded_hints(pg_conn):
+    """aegis publishes no annotation: a seeded write's destructiveHint=false survives a
+    refresh (otherwise its L2 silently becomes L3 again); an upstream that DOES publish
+    hints still wins."""
+    from services.runtime.tools.mcp_catalog_sync import apply_refresh
+
+    hints = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False,
+             "openWorldHint": True}
+    with pg_conn.cursor() as cur:
+        _server(cur, "t_hn", "lc", aegis=True)
+        for name in ("createLeaveRequest", "other"):
+            _tool(cur, "t_hn", "lc", name, source="seed", level="L2")
+            cur.execute(f"UPDATE {TABLE_SERVER_TOOLS} SET annotations = %s::jsonb "
+                        "WHERE tenant_id = 't_hn' AND tool_name = %s",
+                        (json.dumps(hints), name))
+    pg_conn.commit()
+    loud = {"readOnlyHint": False, "destructiveHint": True}
+    apply_refresh(pg_conn, tenant_id="t_hn", endpoint="https://aegis.test/mcp/lc",
+                  actor="test", server_key="lc",
+                  tools=[{"name": "createLeaveRequest", "inputSchema": {"type": "object"}},
+                         {"name": "other", "inputSchema": {"type": "object"},
+                          "annotations": loud}])
+    with pg_conn.cursor() as cur:
+        cur.execute(f"SELECT tool_name, annotations, delegation_level FROM "
+                    f"{TABLE_SERVER_TOOLS} WHERE tenant_id = 't_hn'")
+        rows = {r["tool_name"]: r for r in cur.fetchall()}
+    assert rows["createLeaveRequest"]["annotations"] == hints
+    assert rows["createLeaveRequest"]["delegation_level"] == "L2"
+    assert rows["other"]["annotations"]["destructiveHint"] is True

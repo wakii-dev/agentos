@@ -7,6 +7,8 @@ unchanged, and the source is projected into the ONE registry as ``mcp:<server>.<
 """
 from __future__ import annotations
 
+from copy import deepcopy
+
 import pytest
 
 from services.runtime.tools import mcp_catalog_sync as sync
@@ -246,3 +248,86 @@ def test_refresh_keeps_a_seeded_row_seeded(db):
     _refresh(db, [_tool("inside_t", WRITE)])
     assert _row(db, "inside", "t")["source"] == "seed"
     assert _refresh(db, [_tool("inside_other", WRITE)]).disabled == []
+
+
+@pytest.mark.parametrize("source", ["seed", "admin", "gateway"])
+@pytest.mark.parametrize("direct", [False, True], ids=["gateway", "aegis"])
+def test_refresh_preserves_agentos_contract_keys(db, source, direct):
+    """Every refresh retains local contracts but uses upstream non-vendor fields."""
+    old = {"type": "object", "x-agentos-tenant-scope": "principal",
+           "required": ["date"], "description": "old",
+           "properties": {
+               "date": {"type": "string", "format": "date",
+                        "x-agentos-date-format": "dd/MM/yyyy",
+                        "x-agentos-options-from": {"tool": "getOptions"},
+                        "x-agentos-bind": "principal", "description": "old"},
+               "plain": {"type": "string", "format": "email"}}}
+    _refresh(db, [_tool("inside_t", inputSchema=old)])
+    with db.cursor() as cur:
+        cur.execute("UPDATE mcp_server_tools SET source=%s, label_source=%s "
+                    "WHERE tenant_id=%s AND server_key='inside' AND tool_name='t'",
+                    ("seed" if source == "seed" else "gateway",
+                     "default" if source == "gateway" else source, TENANT))
+    db.commit()
+    new = {"type": "object", "description": "new", "required": ["plain"],
+           "x-agentos-tenant-scope": "upstream",
+           "properties": {"date": {"type": "string", "description": "new",
+                                   "x-agentos-bind": "upstream", "maxLength": 10},
+                          "plain": {"type": "number"}}}
+    untouched = deepcopy(new)
+    tool = _tool("t" if direct else "inside_t", inputSchema=new)
+    kwargs = {"server_key": "inside"} if direct else {}
+    sync.apply_refresh(db, tenant_id=TENANT, tools=[tool], endpoint=GW,
+                       actor="admin", **kwargs)
+    stored = _row(db, "inside", "t")
+    expected = deepcopy(new)
+    expected["x-agentos-tenant-scope"] = "principal"
+    expected["properties"]["date"].update({
+        "format": "date", "x-agentos-date-format": "dd/MM/yyyy",
+        "x-agentos-options-from": {"tool": "getOptions"}, "x-agentos-bind": "principal"})
+    assert stored["input_schema"] == expected
+    assert stored["schema_hash"] == sync._schema_hash(expected, stored["output_schema"])
+    assert new == untouched
+    # Repeated refresh is stable, not a one-shot preservation.
+    sync.apply_refresh(db, tenant_id=TENANT, tools=[tool], endpoint=GW,
+                       actor="admin", **kwargs)
+    assert _row(db, "inside", "t")["input_schema"] == expected
+
+
+@pytest.mark.parametrize("properties", [{}, {"kept": {"type": "string"}}])
+def test_refresh_removed_property_drops_contract_keys_and_meters(db, caplog, properties):
+    from services.runtime.tools.mcp_contract_keys import CONTRACT_KEYS_DROPPED
+
+    old = {"type": "object", "properties": {
+        "removed": {"type": "string", "format": "date",
+                    "x-agentos-date-format": "dd/MM/yyyy", "x-agentos-bind": "principal"}}}
+    _refresh(db, [_tool("inside_t", inputSchema=old)])
+    metric = CONTRACT_KEYS_DROPPED.labels(server="inside")
+    before = metric._value.get()
+    new = {"type": "object", "properties": properties}
+    with caplog.at_level("WARNING"):
+        _refresh(db, [_tool("inside_t", inputSchema=new)])
+    assert _row(db, "inside", "t")["input_schema"] == new
+    assert metric._value.get() == before + 2
+    assert "server=inside tool=t" in caplog.text
+    assert "properties.removed.x-agentos-date-format" in caplog.text
+    assert "properties.removed.x-agentos-bind" in caplog.text
+    _refresh(db, [_tool("inside_t", inputSchema=new)])
+    assert metric._value.get() == before + 2
+
+
+def test_merge_contract_keys_keeps_explicit_upstream_format_and_copies_values():
+    from services.runtime.tools.mcp_contract_keys import merge_contract_keys
+
+    old = {"x-agentos-policy": {"enabled": True}, "properties": {
+        "date": {"format": "date", "x-agentos-options-from": {"tool": "getOptions"}},
+        "plain": {"format": "email"}}}
+    new = {"properties": {"date": {"format": "date-time"}, "plain": {}}}
+    old_copy, new_copy = deepcopy(old), deepcopy(new)
+    merged, dropped = merge_contract_keys(old, new)
+    assert dropped == []
+    assert merged["properties"]["date"]["format"] == "date-time"
+    assert merged["properties"]["plain"] == {}
+    merged["x-agentos-policy"]["enabled"] = False
+    merged["properties"]["date"]["x-agentos-options-from"]["tool"] = "changed"
+    assert old == old_copy and new == new_copy

@@ -2742,6 +2742,20 @@ class Idempotency(StrEnum):
     none = 'none'
 
 
+class Annotations(BaseModel):
+    """
+    MCP tool hints, as the server publishes them. destructiveHint=false is what lets a declared L0-L2 write keep its level (mcp_catalog_levels.derived_level); absent means destructive.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    readOnlyHint: bool | None = None
+    destructiveHint: bool | None = None
+    idempotentHint: bool | None = None
+    openWorldHint: bool | None = None
+
+
 class WorkerPackMcpTool(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2753,6 +2767,10 @@ class WorkerPackMcpTool(BaseModel):
     idempotency: Idempotency | None = None
     input_schema: dict[str, Any] | None = None
     output_schema: dict[str, Any] | None = None
+    annotations: Annotations | None = None
+    """
+    MCP tool hints, as the server publishes them. destructiveHint=false is what lets a declared L0-L2 write keep its level (mcp_catalog_levels.derived_level); absent means destructive.
+    """
 
 
 class Type2(StrEnum):

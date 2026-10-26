@@ -322,6 +322,8 @@ def confirm_from_plan(
     the preview cannot show one thing and run another: the hash the user sends
     back is computed over these very parameters (``intent/plan.py::plan_hash``).
     """
+    from services.runtime.intent.slot_options import shown_params
+
     labels = _labels_of(definition)
     # ``rows`` given: a plan whose params are ids/hashes (a sheet plan) shows what
     # they STAND FOR (file, row count …); the hash still binds those very params.
@@ -331,7 +333,7 @@ def confirm_from_plan(
     pairs = ([(str(r["label"]), r["value"]) for r in rows] if rows is not None
              else [(labels.get(name, name) + (AUTO_FILLED_SUFFIX if sources.get(name)
                                               in AUTO_FILLED_SOURCES else ""), value)
-                   for name, value in dict(getattr(plan, "params", {}) or {}).items()])
+                   for name, value in shown_params(plan).items()])  # R-4: label of a code
     shown = [{"label": label, "value": str(value)[:ROW_VALUE_CHARS]}
              for label, value in pairs[:MAX_ROWS]]
     if manager:

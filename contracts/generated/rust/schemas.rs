@@ -19272,6 +19272,8 @@ impl ::std::convert::TryFrom<::std::string::String> for WorkerPackMcpServerTrans
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackMcpTool {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub annotations: ::std::option::Option<WorkerPackMcpToolAnnotations>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub delegation_level: ::std::option::Option<WorkerPackDelegationLevel>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
@@ -19284,6 +19286,31 @@ pub struct WorkerPackMcpTool {
     pub name: WorkerPackMcpToolName,
     #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
     pub output_schema: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
+#[doc = "MCP tool hints, as the server publishes them. destructiveHint=false is what lets a declared L0-L2 write keep its level (mcp_catalog_levels.derived_level); absent means destructive."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackMcpToolAnnotations {
+    #[serde(
+        rename = "destructiveHint",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub destructive_hint: ::std::option::Option<bool>,
+    #[serde(
+        rename = "idempotentHint",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub idempotent_hint: ::std::option::Option<bool>,
+    #[serde(
+        rename = "openWorldHint",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub open_world_hint: ::std::option::Option<bool>,
+    #[serde(
+        rename = "readOnlyHint",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub read_only_hint: ::std::option::Option<bool>,
 }
 #[doc = "`WorkerPackMcpToolEffects`"]
 #[derive(

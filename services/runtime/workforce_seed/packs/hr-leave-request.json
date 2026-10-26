@@ -1,11 +1,21 @@
 {
   "pack_id": "hr-leave-request",
-  "pack_version": "1.2.0",
+  "pack_version": "1.3.0",
   "tenant_id": "fptshop",
   "_comment": [
     "DATA, not code. rules.md §3.2 forbids a production file or function named after a use case,",
     "so 'Xin nghỉ phép' exists ONLY here (a pack) and in test fixtures. The loader that installs it",
     "(services/runtime/workforce_seed/loader.py::seed_worker_pack) knows nothing about leave.",
+    "",
+    "1.3.0 (spec leave-request-aegis, ADR-0096): the process runs on the REAL Inside leave tools",
+    "  behind aegis (server lc-inside-service). The mock servers inside/ssc, the balance check and",
+    "  the manager approval are gone (Inside has its own approval; it refuses a request with too",
+    "  few days and the reply shows its `mess`). createLeaveRequest is L2 non-destructive: the",
+    "  requester's own plan_hash confirmation is the human-in-the-loop (ADR-0096).",
+    "  Contract keys on the tool schema (data, read by generic code):",
+    "  * x-agentos-date-format: ISO run inputs are sent as dd/MM/yyyy (tools/mcp_arg_format.py);",
+    "  * x-agentos-options-from: leave types come from getLeaveTypes, not a static list",
+    "    (tools/mcp_options.py, intent/slot_options.py).",
     "",
     "1.2.0 (digital-worker-factory): no data change — the ONE MCP compiler now stamps",
     "  `compiled_effects` on each mcp_call step (B-gate), so the published definition differs and",
@@ -29,7 +39,7 @@
   "worker": {
     "worker_id": "wk_hr_leave_v1",
     "display_name": "An Phép",
-    "description": "Nhân viên số phụ trách quy trình xin nghỉ phép: tra số dư phép, trình quản lý duyệt, mở phiếu SSC.",
+    "description": "Nhân viên số phụ trách nghỉ phép: xem loại phép, xem đơn đã gửi và nộp đơn nghỉ phép vào Inside.",
     "owner_role": "finance.lead",
     "visibility": "tenant",
     "workplace": "cluster",
@@ -40,188 +50,12 @@
   },
   "mcp_servers": [
     {
-      "server_key": "inside",
-      "display_name": "Inside (mock)",
-      "base_url": "http://mcp-mock-inside.agentos.svc.cluster.local:8000",
-      "token_strategy": "user",
-      "delegation_level": "L1",
-      "timeout_s": 30,
-      "allow_tools": [
-        "leave_balance",
-        "manager_of"
-      ],
-      "tools": [
-        {
-          "name": "leave_balance",
-          "description": "Số ngày phép còn lại của một nhân viên.",
-          "effects": "read",
-          "delegation_level": "L1",
-          "idempotency": "none",
-          "input_schema": {
-            "type": "object",
-            "required": [
-              "employee_id"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "employee_id": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128,
-                "x-agentos-bind": "initiator"
-              }
-            }
-          },
-          "output_schema": {
-            "type": "object",
-            "required": [
-              "balance_days"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "balance_days": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "as_of": {
-                "type": "string",
-                "format": "date"
-              }
-            }
-          }
-        },
-        {
-          "name": "manager_of",
-          "description": "Người quản lý trực tiếp của một nhân viên.",
-          "effects": "read",
-          "delegation_level": "L1",
-          "idempotency": "none",
-          "input_schema": {
-            "type": "object",
-            "required": [
-              "employee_id"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "employee_id": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128,
-                "x-agentos-bind": "initiator"
-              }
-            }
-          },
-          "output_schema": {
-            "type": "object",
-            "required": [
-              "manager_username"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "manager_username": {
-                "type": "string"
-              },
-              "manager_email": {
-                "type": "string"
-              },
-              "manager_display_name": {
-                "type": "string"
-              }
-            }
-          }
-        }
-      ]
-    },
-    {
-      "server_key": "ssc",
-      "display_name": "SSC Ticket (mock)",
-      "base_url": "http://mcp-mock-ssc.agentos.svc.cluster.local:8000",
-      "token_strategy": "user",
-      "delegation_level": "L3",
-      "timeout_s": 30,
-      "allow_tools": [
-        "ticket_create"
-      ],
-      "tools": [
-        {
-          "name": "ticket_create",
-          "description": "Tạo phiếu yêu cầu (đơn nghỉ phép) trong hệ thống SSC.",
-          "effects": "write",
-          "delegation_level": "L3",
-          "idempotency": "run_step",
-          "input_schema": {
-            "type": "object",
-            "required": [
-              "type",
-              "start_date",
-              "days",
-              "requester"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "type": {
-                "enum": [
-                  "annual",
-                  "sick",
-                  "unpaid"
-                ]
-              },
-              "start_date": {
-                "type": "string",
-                "format": "date"
-              },
-              "days": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 30
-              },
-              "requester": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128,
-                "x-agentos-bind": "initiator"
-              },
-              "reason": {
-                "type": "string",
-                "maxLength": 500
-              }
-            }
-          },
-          "output_schema": {
-            "type": "object",
-            "required": [
-              "ticket_id",
-              "status",
-              "url"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "ticket_id": {
-                "type": "string"
-              },
-              "status": {
-                "enum": [
-                  "pending_approval",
-                  "approved",
-                  "rejected"
-                ]
-              },
-              "url": {
-                "type": "string",
-                "format": "uri"
-              }
-            }
-          }
-        }
-      ]
-    },
-    {
       "server_key": "lc-inside-service",
       "display_name": "Inside — nghỉ phép (aegis)",
       "base_url": "http://mcp-mock-lc-inside-service.agentos.svc.cluster.local:8000/mcp/lc-inside-service",
       "transport": "aegis",
       "token_strategy": "user",
-      "delegation_level": "L3",
+      "delegation_level": "L2",
       "timeout_s": 30,
       "allow_tools": [
         "getLeaveTypes",
@@ -250,7 +84,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "title": "Mã nhân viên"
               },
               "leaves": {
                 "type": [
@@ -264,33 +99,45 @@
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Mã loại phép"
                     },
                     "leaveTypeName": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Loại phép"
                     },
                     "leaveBenefitName": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Chế độ"
                     },
                     "description": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Mô tả"
                     },
                     "maxLeaveDays": {
-                      "type": "integer"
+                      "type": "integer",
+                      "title": "Tối đa (ngày)"
                     }
                   }
-                }
+                },
+                "title": "Các loại phép"
               }
             }
+          },
+          "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true
           }
         },
         {
@@ -312,7 +159,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "title": "Mã nhân viên"
               },
               "leaves": {
                 "type": [
@@ -326,58 +174,73 @@
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Loại phép"
                     },
                     "status": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Trạng thái"
                     },
                     "leaveDays": {
-                      "type": "number"
+                      "type": "number",
+                      "title": "Số ngày"
                     },
                     "startDate": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Từ ngày"
                     },
                     "endDate": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Đến ngày"
                     },
                     "ReasonOff": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Lý do"
                     },
                     "substituteEmployeeCode": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Mã người làm thay"
                     },
                     "substituteEmployeeName": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Người làm thay"
                     }
                   }
-                }
+                },
+                "title": "Đơn nghỉ phép"
               }
             }
+          },
+          "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true
           }
         },
         {
           "name": "createLeaveRequest",
           "description": "Nộp đơn xin nghỉ phép.",
           "effects": "write",
-          "delegation_level": "L3",
+          "delegation_level": "L2",
           "idempotency": "run_step",
           "input_schema": {
             "type": "object",
@@ -393,26 +256,41 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 50,
-                "description": "Mã loại nghỉ, lấy từ getLeaveTypes (ví dụ ODY)"
+                "description": "Mã loại nghỉ, lấy từ getLeaveTypes (ví dụ ODY)",
+                "title": "Loại phép",
+                "x-agentos-options-from": {
+                  "tool": "getLeaveTypes",
+                  "items": "/leaves",
+                  "value": "leaveTypeCode",
+                  "label": "leaveTypeName"
+                }
               },
               "startDate": {
                 "type": "string",
-                "description": "Ngày bắt đầu nghỉ, định dạng dd/MM/yyyy"
+                "description": "Ngày bắt đầu nghỉ, định dạng dd/MM/yyyy",
+                "title": "Từ ngày",
+                "format": "date",
+                "x-agentos-date-format": "dd/MM/yyyy"
               },
               "endDate": {
                 "type": "string",
-                "description": "Ngày kết thúc nghỉ, định dạng dd/MM/yyyy"
+                "description": "Ngày kết thúc nghỉ, định dạng dd/MM/yyyy",
+                "title": "Đến ngày",
+                "format": "date",
+                "x-agentos-date-format": "dd/MM/yyyy"
               },
               "reasonOff": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 500,
-                "description": "Lý do nghỉ"
+                "description": "Lý do nghỉ",
+                "title": "Lý do"
               },
               "substituteEmployeeCode": {
                 "type": "string",
                 "maxLength": 50,
-                "description": "Mã nhân viên làm thay (nếu có)"
+                "description": "Mã nhân viên làm thay (nếu có)",
+                "title": "Mã người làm thay"
               }
             }
           },
@@ -435,18 +313,26 @@
                   "properties": {
                     "result": {
                       "const": true,
-                      "description": "false = Inside từ chối đơn (đọc mess)"
+                      "description": "false = Inside từ chối đơn (đọc mess)",
+                      "title": "Kết quả"
                     },
                     "mess": {
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "title": "Thông báo"
                     }
                   }
                 }
               }
             }
+          },
+          "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
           }
         },
         {
@@ -465,6 +351,12 @@
             "additionalProperties": true,
             "properties": {},
             "x-agentos-note": "TODO OQ-6 verify shape ở R-7b smoke CI; aegis chưa công bố schema"
+          },
+          "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true
           }
         },
         {
@@ -483,25 +375,23 @@
             "additionalProperties": true,
             "properties": {},
             "x-agentos-note": "TODO OQ-6 verify shape ở R-7b smoke CI; aegis chưa công bố schema"
+          },
+          "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true
           }
         }
       ]
     }
   ],
-  "manager_overrides": [
-    {
-      "user_username": "finance.lead",
-      "manager_username": "finance.approver",
-      "manager_email": "finance.approver@example.com",
-      "manager_display_name": "Trưởng phòng Tài chính"
-    }
-  ],
   "workflow": {
     "id": "wf_leave_request",
     "name": "Xin nghỉ phép",
-    "description": "Tra số dư phép, trình quản lý duyệt, rồi mở phiếu nghỉ phép trong SSC.",
+    "description": "Nộp đơn nghỉ phép vào Inside rồi hiện lại danh sách đơn.",
     "domain": "hr",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "visibility": "tenant",
     "status": "published",
     "owner_role": "finance.lead",
@@ -512,77 +402,76 @@
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "inputs": [
         {
+          "name": "leave_type",
+          "type": "string",
+          "label": "Loại phép",
+          "required": true,
+          "advanced": false,
+          "x-agentos-options-from": {
+            "server": "lc-inside-service",
+            "tool": "getLeaveTypes",
+            "items": "/leaves",
+            "value": "leaveTypeCode",
+            "label": "leaveTypeName"
+          }
+        },
+        {
           "name": "start_date",
           "type": "date",
-          "label": "Ngày bắt đầu",
+          "label": "Từ ngày",
           "required": true,
           "advanced": false,
           "note": "Ngày tương đối (\"thứ 3 tuần sau\") được tính BẰNG CODE theo tenant_timezone, không do mô hình đoán."
         },
         {
-          "name": "days",
-          "type": "integer",
-          "label": "Số ngày",
+          "name": "end_date",
+          "type": "date",
+          "label": "Đến ngày",
           "required": true,
-          "advanced": false,
-          "min": 1,
-          "max": 30,
-          "default": 1
+          "advanced": false
         },
         {
           "name": "reason",
           "type": "text",
           "label": "Lý do",
-          "required": false,
-          "advanced": false,
-          "max_length": 500,
-          "default": ""
-        },
-        {
-          "name": "leave_type",
-          "type": "enum",
-          "label": "Loại phép",
           "required": true,
-          "advanced": true,
-          "values": [
-            "annual",
-            "sick",
-            "unpaid"
-          ],
-          "default": "annual"
+          "advanced": false,
+          "max_length": 500
         }
       ],
       "steps": [
         {
-          "id": "check_balance",
+          "id": "create_leave",
           "type": "ai_generated",
-          "title": "Kiểm số dư phép",
+          "title": "Nộp đơn nghỉ phép vào Inside",
           "depends_on": [],
           "config": {
             "skill_spec": {
-              "skill_id": "check_balance",
-              "name": "An Tải Xuất",
-              "skill_type": "fetch",
-              "mission": "Đọc số ngày phép còn lại của người gửi yêu cầu từ hệ thống nhân sự.",
+              "skill_id": "create_leave",
+              "name": "An Thao Tác",
+              "skill_type": "action",
+              "mission": "Nộp đơn nghỉ phép của người gửi yêu cầu vào Inside.",
               "inputs": [],
               "outputs": [
                 {
-                  "name": "balance_days",
-                  "type": "integer"
+                  "name": "items",
+                  "type": "array"
                 }
               ],
               "operations": [
                 {
-                  "id": "read_balance",
-                  "kind": "fetch",
-                  "description": "Đọc số dư phép qua công cụ MCP (chỉ đọc).",
+                  "id": "submit_leave",
+                  "kind": "tool_call",
+                  "description": "Nộp đơn qua công cụ MCP (ghi; người gửi tự xác nhận — ADR-0096).",
                   "params": {
-                    "source": "mcp",
-                    "server": "inside",
-                    "tool": "leave_balance",
-                    "idempotency": "none",
+                    "server": "lc-inside-service",
+                    "tool": "createLeaveRequest",
+                    "idempotency": "run_step",
                     "arguments": {
-                      "employee_id": "${initiator}"
+                      "leaveTypeCode": "${leave_type}",
+                      "startDate": "${start_date}",
+                      "endDate": "${end_date}",
+                      "reasonOff": "${reason}"
                     }
                   }
                 }
@@ -593,66 +482,36 @@
           }
         },
         {
-          "id": "manager_approval",
-          "type": "approval",
-          "title": "Nhờ quản lý duyệt",
-          "depends_on": [
-            "check_balance"
-          ],
-          "approver_role": "finance.approver",
-          "guard": "check_balance.balance_days >= days",
-          "payload": {
-            "summary": "Đơn xin nghỉ phép ${days} ngày từ ${start_date}",
-            "requester": "${initiator}",
-            "start_date": "${start_date}",
-            "days": "${days}",
-            "balance_days": "${check_balance.balance_days}"
-          }
-        },
-        {
-          "id": "create_ticket",
+          "id": "list_leaves",
           "type": "ai_generated",
-          "title": "Mở phiếu nghỉ phép ở SSC",
+          "title": "Xem lại các đơn nghỉ phép",
           "depends_on": [
-            "manager_approval"
+            "create_leave"
           ],
-          "guard": "check_balance.balance_days >= days",
-          "degrade_when_skipped": {
-            "reason": "Số dư phép không đủ cho số ngày đã xin — em chưa mở phiếu nghỉ phép ở SSC."
-          },
           "config": {
             "skill_spec": {
-              "skill_id": "create_ticket",
-              "name": "An Thao Tác",
-              "skill_type": "action",
-              "mission": "Mở phiếu yêu cầu trong hệ thống phiếu sau khi quản lý đã duyệt.",
+              "skill_id": "list_leaves",
+              "name": "An Tải Xuất",
+              "skill_type": "fetch",
+              "mission": "Đọc danh sách đơn nghỉ phép của người gửi yêu cầu để xác nhận đơn vừa nộp.",
               "inputs": [],
               "outputs": [
                 {
-                  "name": "ticket_id",
-                  "type": "string"
-                },
-                {
-                  "name": "url",
-                  "type": "string"
+                  "name": "leaves",
+                  "type": "array"
                 }
               ],
               "operations": [
                 {
-                  "id": "open_ticket",
-                  "kind": "tool_call",
-                  "description": "Tạo phiếu qua công cụ MCP (ghi, cần duyệt).",
+                  "id": "read_leaves",
+                  "kind": "fetch",
+                  "description": "Đọc danh sách đơn qua công cụ MCP (chỉ đọc).",
                   "params": {
-                    "server": "ssc",
-                    "tool": "ticket_create",
-                    "idempotency": "run_step",
-                    "arguments": {
-                      "type": "${leave_type}",
-                      "start_date": "${start_date}",
-                      "days": "${days}",
-                      "requester": "${initiator}",
-                      "reason": "${reason}"
-                    }
+                    "source": "mcp",
+                    "server": "lc-inside-service",
+                    "tool": "getLeaveRequests",
+                    "idempotency": "none",
+                    "arguments": {}
                   }
                 }
               ],
@@ -671,10 +530,17 @@
           "kind": "chip"
         },
         {
-          "id": "leave_balance_check",
-          "target": "kb:default",
-          "label": "Xem số ngày phép còn lại",
-          "title": "Xem số ngày phép còn lại",
+          "id": "leave_requests_view",
+          "target": "action:mcp:lc-inside-service.getLeaveRequests",
+          "label": "Xem đơn nghỉ phép",
+          "title": "Xem đơn nghỉ phép",
+          "kind": "chip"
+        },
+        {
+          "id": "leave_types_view",
+          "target": "action:mcp:lc-inside-service.getLeaveTypes",
+          "label": "Xem các loại phép",
+          "title": "Xem các loại phép",
           "kind": "chip"
         }
       ]

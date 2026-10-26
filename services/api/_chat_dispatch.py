@@ -145,16 +145,17 @@ async def _start_sheet_plan(principal: Principal, tenant_id: str,
 
 
 async def chip_turn_stream(principal: Principal, tenant_id: str, body: Any,
-                           label: str | None, turn_stream: Any) -> Any:
+                           label: str | None, turn_stream: Any, creds: Any = None) -> Any:
     """The stream of a text / chip / form turn. A ``retry_failed`` chip
     (``sheet_read:retry:<run_id>``, spec cowork-sheet-row-enrich R-9) starts the retry of
     that run's failed rows and relays it like a confirmed sheet run (``runs.trigger``, the
-    run must be the caller's own); any other turn is ``turn_stream(...)`` unchanged.
-    Refusals are problem+json BEFORE the stream, like every other effect door here."""
+    run must be the caller's own); any other turn is ``turn_stream(...)`` with the caller's
+    bearer (``creds``: read-tool choices of a slot load as the requester, R-4). Refusals are problem+json BEFORE the stream, like every other effect door here."""
     from services.runtime.intent import sheet_page_read as sheet
 
     if getattr(body.message, "kind", "") != "chip" or sheet.retry_run_of(label) is None:
-        return turn_stream(principal, tenant_id, body, label)
+        return turn_stream(principal, tenant_id, body, label,
+                           getattr(creds, "credentials", None))
     from services.runtime.ai.surface_cowork import workflow_context
 
     from ._kb_db import kb_connection
