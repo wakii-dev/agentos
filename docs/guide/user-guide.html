@@ -740,6 +740,17 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Dùng tab <b>Đã duyệt</b>, <b>Bị từ chối</b>, hoặc <b>Tất cả</b> để theo dõi các yêu cầu đã xử lý.</li>
 </ol>
 
+<h3 id="approvals-vendor-egress">Phiếu cho phép gửi ra hãng ngoài (đăng bài, trả lời, nhắn tin)</h3>
+<p>Khi quy trình sắp <b>ghi ra một hãng ngoài</b> — đăng bài Fanpage, trả lời bình luận, nhắn tin Zalo OA… (xem <a href="#my-connections-vendor">Kết nối hãng ngoài</a>) — phiếu duyệt gắn với <b>đúng nội dung sẽ gửi</b>. Mở phiếu, khối <b>Nội dung sẽ gửi ra hãng ngoài</b> hiện cho từng lần gửi:</p>
+<ul>
+  <li><b>Gửi tới</b>: hệ thống và thao tác (dạng <code>hệ-thống.thao-tác</code>).</li>
+  <li><b>Người nhận</b>: <b>Công khai</b> (ai cũng đọc được, vd bài đăng, trả lời bình luận) hoặc <b>Tin nhắn tới một người</b>. Thao tác không có người đọc bên ngoài thì không hiện dòng này.</li>
+  <li><b>Nội dung</b>: từng tham số và giá trị sẽ gửi, hiện nguyên văn dưới dạng chữ (kể cả ký tự lạ như <code>&lt;script&gt;</code> — không bao giờ được chạy). Nội dung quá dài được cắt và ghi <b>(đã rút gọn)</b>. Phiếu tạo trước khi có tính năng này chỉ ghi “không kèm bản xem nội dung”.</li>
+  <li><b>Mã nội dung</b>: 12 ký tự đầu của mã băm nội dung, để đối chiếu với nhật ký.</li>
+</ul>
+<p>Nhãn đỏ <b>Nội dung từ bên ngoài</b> (hiện cả ở dòng danh sách lẫn trong phiếu) nghĩa là bài/trả lời này dựa trên dữ liệu đọc từ hãng ngoài (bình luận, tin nhắn của khách) — dữ liệu <b>không tin cậy</b>, có thể chứa câu cố tình điều khiển nhân viên số. Đọc kỹ trước khi duyệt.</p>
+<div class="callout warn"><b>Duyệt là duyệt đúng nội dung này.</b> Nếu nội dung đổi sau khi duyệt (dù một ký tự), lần gửi bị chặn và phải xin duyệt lại.</div>
+
 <h3>Hoàn thành tác vụ chờ xử lý (Human Tasks)</h3>
 <ol class="steps">
   <li>Mở danh sách tác vụ (thường từ thông báo hoặc trong quy trình công việc).</li>

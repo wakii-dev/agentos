@@ -348,6 +348,16 @@
 <h3 id="s5-approvals">Luồng phê duyệt (<code>/approvals</code>)</h3>
 <div class="who"><b>Ai dùng được</b> · Stream phê duyệt (<code>sse.approvals</code>): <span class="role">finance.approver</span> <span class="role">finance.tax_lead</span> <span class="role admin">platform.admin</span>.</div>
 <p>Khi một run chạm điểm cần con người quyết định, nó tạo một <em>yêu cầu phê duyệt</em>. Trang Phê duyệt liệt kê các yêu cầu đang chờ; số chờ duyệt hiện ở badge cạnh menu và ở chuông thông báo (làm mới mỗi 30s). Mở một mục → xem ngữ cảnh → <strong>Duyệt</strong> hoặc <strong>Từ chối</strong>. Run tiếp tục theo quyết định của bạn.</p>
+<h4 id="s5-approvals-vendor-egress">Approvals that allow a write to an external vendor</h4>
+<p>When a workflow is about to <b>write to an external vendor</b> — post on a Page, reply to a comment, send a Zalo OA message… (see <a href="#s6b-connections-vendor">External vendor accounts</a>) — the approval is bound to <b>the exact content that will be sent</b>. Open the approval: the block <b>Nội dung sẽ gửi ra hãng ngoài</b> (content to be sent to the vendor) shows, for each write:</p>
+<ul>
+  <li><b>Gửi tới</b> (target): system and action, as <code>server.tool</code>.</li>
+  <li><b>Người nhận</b> (audience): <b>Công khai</b> (public — a post or comment reply anyone can read) or <b>Tin nhắn tới một người</b> (a direct message to one person). Hidden for actions with no outside reader.</li>
+  <li><b>Content</b>: every argument and its value, shown verbatim as plain text (even markup such as <code>&lt;script&gt;</code> — never executed). Long content is cut and marked <b>(đã rút gọn)</b> (truncated). Approvals created before this feature only say there is no content preview.</li>
+  <li><b>Mã nội dung</b> (content code): first 12 characters of the content hash, to match against the audit log.</li>
+</ul>
+<p>The red badge <b>Nội dung từ bên ngoài</b> (content from outside — on the list row and in the approval) means the post/reply is based on data read from the vendor (customer comments, messages): <b>untrusted</b> data that may contain text meant to steer the digital worker. Read it carefully before approving.</p>
+<p class="tag">Approving approves this exact content: if it changes after approval (even by one character), the write is blocked and needs a new approval.</p>
 
 <h3 id="s5-inbox">Hộp thư công việc — Tasks (<code>/tasks</code>)</h3>
 <div class="who"><b>Ai dùng được (đọc)</b> · nhóm finance read. <b>Ghi/claim/hoàn tất</b> (<code>inbox.write</code>): <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role">finance.approver</span> <span class="role admin">platform.admin</span> — <em>không</em> gồm auditor.</div>
