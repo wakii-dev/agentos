@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cowork-conversation-rename"
+description = "Enables the cowork_conversation_rename command without any pre-configured scope."
+commands.allow = ["cowork_conversation_rename"]
+
+[[permission]]
+identifier = "deny-cowork-conversation-rename"
+description = "Denies the cowork_conversation_rename command without any pre-configured scope."
+commands.deny = ["cowork_conversation_rename"]

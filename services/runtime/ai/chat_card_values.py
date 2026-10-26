@@ -108,6 +108,10 @@ def _coerce(value: Any, field_type: str) -> Any:
             return None
     if field_type == "boolean":
         return bool(value)
+    if field_type == "file":
+        # The value is the uploaded file's object key (a string) once the client
+        # has uploaded it, or empty before. Never a derived/default value.
+        return str(value) if value else ""
     return value.isoformat() if isinstance(value, date) else str(value)  # date/datetime
 
 

@@ -34,124 +34,17 @@ use crate::keychain::KeychainError;
 use crate::updater::{self, UpdateError, UpdateStatus};
 use crate::{APPROVAL_WINDOW, HostState, MAIN_WINDOW};
 
-/// Commands registered with `tauri::generate_handler!`, in the same order.
-///
-/// Mirrors the build-time allowlist in `build.rs` (`AppManifest::commands`),
-/// which is what generates the `allow-…` permission each capability names.
-/// `tests/ipc_surface.rs` fails when the two drift.
-pub const IPC_COMMANDS: &[&str] = &[
-    "device_status",
-    "device_link",
-    "device_unlink",
-    "device_jobs_waiting",
-    "device_job_retry",
-    "record_start",
-    "record_stop",
-    "record_save",
-    "record_request_take",
-    "portal_open",
-    "teach_pick_files",
-    "teach_start",
-    "teach_attach",
-    "teach_attach_sample",
-    "teach_delete_sample",
-    "teach_send",
-    "teach_undo",
-    "teach_workers",
-    "teach_activate",
-    "teach_propose",
-    "teach_trial",
-    "artifact_download_url",
-    "teach_sessions_mine",
-    "teach_session_get",
-    "teach_events_subscribe",
-    "teach_open_take",
-    "teach_step_recordings",
-    "recording_steps_get",
-    "test_replay_start",
-    "test_replay_get",
-    "run_summary_get",
-    "profile_delete",
-    "auth_providers",
-    "auth_login",
-    "auth_status",
-    "auth_sign_out",
-    "chat_send",
-    "runs_subscribe",
-    "approvals_list",
-    "approvals_review",
-    "approvals_decide_native",
-    "write_confirms_list",
-    "write_confirm_review",
-    "write_confirm_decide_native",
-    "update_status",
-    "update_install",
-    "update_relaunch",
-];
-
-/// Commands the **main** window may call: read and send, never decide.
-pub const MAIN_WINDOW_COMMANDS: &[&str] = &[
-    "device_status",
-    "device_link",
-    "device_unlink",
-    "device_jobs_waiting",
-    "device_job_retry",
-    "record_start",
-    "record_stop",
-    "record_save",
-    "record_request_take",
-    "portal_open",
-    "teach_pick_files",
-    "teach_start",
-    "teach_attach",
-    "teach_attach_sample",
-    "teach_delete_sample",
-    "teach_send",
-    "teach_undo",
-    "teach_workers",
-    "teach_activate",
-    "teach_propose",
-    "teach_trial",
-    "artifact_download_url",
-    "teach_sessions_mine",
-    "teach_session_get",
-    "teach_events_subscribe",
-    "teach_open_take",
-    "teach_step_recordings",
-    "recording_steps_get",
-    "test_replay_start",
-    "test_replay_get",
-    "run_summary_get",
-    "profile_delete",
-    "auth_providers",
-    "auth_login",
-    "auth_status",
-    "auth_sign_out",
-    "chat_send",
-    "runs_subscribe",
-    "approvals_list",
-    "approvals_review",
-    "write_confirms_list",
-    "write_confirm_review",
-    "update_status",
-    "update_install",
-    "update_relaunch",
-];
-
-/// Commands the host-owned **approval** window may call: the decisions, only —
-/// a workflow approval, and an R-13 form-submit confirmation (`ipc_write_confirm`).
-pub const APPROVAL_WINDOW_COMMANDS: &[&str] =
-    &["approvals_decide_native", "write_confirm_decide_native"];
-
-/// Commands that must never exist on the IPC surface (B-P0-5).
-pub const FORBIDDEN_IPC_COMMANDS: &[&str] = &["approve_task", "run_taught_action"];
+/// The command allowlists by window (`ipc_commands`), re-exported where they are enforced.
+pub use crate::ipc_commands::{
+    APPROVAL_WINDOW_COMMANDS, FORBIDDEN_IPC_COMMANDS, IPC_COMMANDS, MAIN_WINDOW_COMMANDS,
+};
 
 /// The only surface this host speaks as. A webview that could claim another one
 /// would be choosing which guard policy applies to it (plan §2.1).
 pub const SURFACE: &str = "cowork";
 
 /// `message.kind` values of the `POST /chat` union (plan §2.1).
-const CHAT_MESSAGE_KINDS: &[&str] = &["text", "chip", "form", "confirm"];
+const CHAT_MESSAGE_KINDS: &[&str] = &["text", "chip", "form", "confirm", "attachment"];
 
 /// `status` values `GET /approvals` accepts.
 const APPROVAL_STATES: &[&str] = &["pending", "approved", "rejected"];
@@ -285,6 +178,14 @@ pub fn validate_chat_body(
         .ok_or_else(|| IpcError::InvalidRequest("message_kind_missing".into()))?;
     if !CHAT_MESSAGE_KINDS.contains(&kind) {
         return Err(IpcError::InvalidRequest(format!("message_kind:{kind}")));
+    }
+    if kind == "attachment" {
+        // The id becomes a row lookup on the server; refuse a shape it can never be.
+        let attachment_id = message
+            .get("attachment_id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| IpcError::InvalidRequest("attachment_id_missing".into()))?;
+        safe_id("attachment_id", attachment_id)?;
     }
     if kind == "confirm" {
         let plan_hash = message
@@ -616,9 +517,14 @@ mod tests {
     fn main_window_command_set_excludes_the_decision() {
         assert!(!MAIN_WINDOW_COMMANDS.contains(&"approvals_decide_native"));
         assert!(!MAIN_WINDOW_COMMANDS.contains(&"write_confirm_decide_native"));
+        assert!(!MAIN_WINDOW_COMMANDS.contains(&"site_grant_decide_native"));
         assert_eq!(
             APPROVAL_WINDOW_COMMANDS,
-            &["approvals_decide_native", "write_confirm_decide_native"]
+            &[
+                "approvals_decide_native",
+                "write_confirm_decide_native",
+                "site_grant_decide_native"
+            ]
         );
         // Together the two sets are exactly the registered surface: a command
         // nobody can call is dead code, one in both sets breaks the split.
@@ -672,6 +578,23 @@ mod tests {
     fn an_unknown_message_kind_is_refused_before_the_request_is_built() {
         let err = validate_chat_body(&chat_body("shell", serde_json::json!({})), None).unwrap_err();
         assert_eq!(err.to_string(), "invalid_request:message_kind:shell");
+    }
+
+    #[test]
+    fn an_attachment_turn_needs_a_safe_attachment_id() {
+        let ok = chat_body(
+            "attachment",
+            serde_json::json!({ "attachment_id": "att_0123456789abcdef", "text": "điền số giúp" }),
+        );
+        assert_eq!(validate_chat_body(&ok, None).unwrap().kind, "attachment");
+        assert_eq!(
+            validate_chat_body(&chat_body("attachment", serde_json::json!({})), None)
+                .unwrap_err()
+                .to_string(),
+            "invalid_request:attachment_id_missing"
+        );
+        let hostile = chat_body("attachment", serde_json::json!({ "attachment_id": "../x" }));
+        assert!(validate_chat_body(&hostile, None).is_err());
     }
 
     #[test]

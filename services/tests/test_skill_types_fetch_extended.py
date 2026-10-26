@@ -60,6 +60,43 @@ class TestRecordedStepSchema:
         validate(steps, RECORDED_STEPS_ARRAY_SCHEMA)
 
 
+class TestCapturePageStep:
+    """Spec cowork-sheet-row-enrich H1: ``capture_page`` saves the page's HTML through
+    the download watcher. RED when the action is dropped from the enum."""
+
+    def test_a_read_page_recording_validates(self):
+        from services.runtime.skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
+        steps = [
+            {"seq": 0, "action": "navigate", "url": "${url}"},
+            {"seq": 1, "action": "wait", "timeout_seconds": 5},
+            {"seq": 2, "action": "capture_page"},
+        ]
+        validate(steps, RECORDED_STEPS_ARRAY_SCHEMA)
+
+    def test_capture_page_needs_no_selector_and_takes_a_filename(self):
+        from services.runtime.skill_types._schemas import RECORDED_STEP_SCHEMA
+        validate({"seq": 2, "action": "capture_page"}, RECORDED_STEP_SCHEMA)
+        validate({"seq": 2, "action": "capture_page", "filename": "page.html"},
+                 RECORDED_STEP_SCHEMA)
+
+    @pytest.mark.parametrize("filename", ["", "../page.html", "a/b.html", "a\\b.html",
+                                          ".page.html", "x" * 201, 7])
+    def test_a_filename_that_is_not_a_bare_name_is_refused(self, filename):
+        from services.runtime.skill_types._schemas import RECORDED_STEP_SCHEMA
+        with pytest.raises(ValidationError):
+            validate({"seq": 2, "action": "capture_page", "filename": filename},
+                     RECORDED_STEP_SCHEMA)
+
+    def test_unknown_fields_ride_along_because_the_step_schema_is_open(self):
+        """The step schema is OPEN (no ``additionalProperties: false``): recorders add
+        fields (``tags``, ``effect``…) the server does not own. A ``capture_page`` with an
+        extra field validates exactly like every other action does."""
+        from services.runtime.skill_types._schemas import RECORDED_STEP_SCHEMA
+        assert "additionalProperties" not in RECORDED_STEP_SCHEMA
+        validate({"seq": 2, "action": "capture_page", "effect": "read", "tags": ["x"]},
+                 RECORDED_STEP_SCHEMA)
+
+
 class TestFetchConfigSchemaExtended:
     def test_old_config_still_validates(self):
         from services.runtime.skill_types import get_config_schema

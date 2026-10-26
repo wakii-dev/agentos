@@ -154,6 +154,8 @@ def _workflow_use(lib: dict) -> dict[tuple[str, str], set[str]]:
                     use[key].add(wf["id"])
                     covered.add(key)
         for srv in pack.get("mcp_servers", []):     # inline pack skills (no library ref)
+            if srv.get("transport"):  # dialled direct (aegis, mcp-aegis-inside): no gateway ask
+                continue
             for tool in srv.get("allow_tools", []):
                 key = (srv["server_key"], tool)
                 if key not in covered:

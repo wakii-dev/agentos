@@ -133,9 +133,9 @@ def test_every_catalog_tool_is_served_with_the_catalog_governance(server_key):
 
 def test_every_fixture_tool_is_in_the_catalog():
     catalog = {(s[0], t[0]) for s in CATALOG.SERVERS for t in s[4]}
-    served = {(k, n) for k in mcp_mock.server_keys() for n in _served(k)}
+    served = {(k, n) for k in mcp_mock.contract_server_keys() for n in _served(k)}
     assert served - catalog == NOT_IN_CATALOG
-    assert {s[0] for s in CATALOG.SERVERS} == set(mcp_mock.server_keys())
+    assert {s[0] for s in CATALOG.SERVERS} == set(mcp_mock.contract_server_keys())
 
 
 def test_rsa_servers_share_the_rsa_common_contract():
@@ -194,7 +194,7 @@ def test_the_manifest_serves_every_fixture_from_one_deployment():
 def test_the_gateway_registers_every_mock_server():
     values = yaml.safe_load(GATEWAY_LOCAL.read_text(encoding="utf-8"))
     targets = {t["name"]: t for t in values["agentgateway-standalone"]["config"]["mcp"]["targets"]}
-    for key in mcp_mock.server_keys():
+    for key in mcp_mock.contract_server_keys():  # an aegis-shaped mock is dialled direct
         if CATALOG.ZONE.get(key) == "external":
             # S3i-gen: an external-zone server (spec mcp-external-gateway) is served by the
             # SEPARATE external gateway — the internal one must never register it
@@ -221,7 +221,7 @@ def _template_contract():
 TEMPLATE = _template_contract()
 
 
-@pytest.mark.parametrize("server_key", mcp_mock.server_keys())
+@pytest.mark.parametrize("server_key", mcp_mock.contract_server_keys())
 def test_every_fixture_loads_as_a_template_catalog(server_key):
     """A real type-2 server copies the fixture as ``servers/<x>/catalog.json``: the template's
     own loader must accept it, and its annotations must equal what the mock serves (one rule,
@@ -239,3 +239,11 @@ def test_the_mock_contract_alphabets_equal_the_templates():
     assert contract.SERVER_KEY_RE.pattern == TEMPLATE.SERVER_KEY_RE.pattern
     assert contract.EFFECTS == TEMPLATE.EFFECTS
     assert contract.IDEMPOTENCY == TEMPLATE.IDEMPOTENCY
+
+
+def test_only_the_aegis_shaped_mock_is_outside_the_contract():
+    """``contract_server_keys`` drops exactly the fixtures whose wire publishes no
+    annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
+    outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
+    assert outside == {"lc-inside-service"}
+    assert not mcp_mock.wire_config("lc-inside-service")["annotations"]

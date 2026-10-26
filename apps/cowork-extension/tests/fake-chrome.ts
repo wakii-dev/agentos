@@ -17,6 +17,8 @@ export type FakeChrome = {
   attachedTabs: number[];
   /** `debugger.detach` tab ids, in order. */
   detachedTabs: number[];
+  /** Answers any command first when set; `undefined` falls through to the defaults below. */
+  command?: (method: string, params?: Record<string, unknown>) => Record<string, unknown> | undefined;
   /** Answers `Runtime.evaluate` when set; otherwise the recorder's "installed". */
   evaluate?: (expression: string) => unknown;
   /** `debugger.sendCommand` calls. */
@@ -45,6 +47,14 @@ export type FakeChrome = {
   removed: number[];
   /** What `Page.captureScreenshot` answers as `data` (absent ⇒ `{}`). */
   screenshot?: string;
+  /** `windows.create` calls, with the window and tab ids they answered. */
+  windowsCreated: Array<{ props: Record<string, unknown>; windowId: number; tabId: number }>;
+  /** `windows.remove` window ids, in order. */
+  windowsRemoved: number[];
+  /** `windows.update` calls, in order. */
+  windowsUpdated: Array<{ id: number; props: Record<string, unknown> }>;
+  /** `windows.create` rejects props carrying `state` (an older Chrome), when set. */
+  rejectWindowState?: boolean;
 };
 
 let nextTab = 100;
@@ -78,6 +88,9 @@ export function installFakeChrome(): FakeChrome {
     connects: 0,
     activeTab: 99,
     removed: [],
+    windowsCreated: [],
+    windowsRemoved: [],
+    windowsUpdated: [],
     emit(tabId, method, params) {
       for (const listener of [...onEvent]) {
         listener({ tabId }, method, params);
@@ -119,7 +132,26 @@ export function installFakeChrome(): FakeChrome {
       },
     },
     windows: {
-      async update(id: number, props: { focused?: boolean }) {
+      async create(props: Record<string, unknown>) {
+        if (fake.rejectWindowState && "state" in props) {
+          throw new Error("Invalid value for state");
+        }
+        const windowId = nextTab++;
+        const tabId = nextTab++;
+        fake.tabs.add(tabId);
+        fake.windowsCreated.push({ props, windowId, tabId });
+        return { id: windowId, tabs: [{ id: tabId, windowId }] };
+      },
+      async remove(id: number) {
+        fake.windowsRemoved.push(id);
+        for (const created of fake.windowsCreated) {
+          if (created.windowId === id) {
+            fake.tabs.delete(created.tabId);
+          }
+        }
+      },
+      async update(id: number, props: { focused?: boolean; state?: string }) {
+        fake.windowsUpdated.push({ id, props });
         if (props.focused) {
           fake.focused.push(id);
         }
@@ -141,6 +173,10 @@ export function installFakeChrome(): FakeChrome {
       },
       async sendCommand(target: { tabId?: number }, method: string, params?: object) {
         fake.commands.push({ tabId: target.tabId, method, params });
+        const answered = fake.command?.(method, params as Record<string, unknown> | undefined);
+        if (answered !== undefined) {
+          return answered;
+        }
         if (method === "Runtime.evaluate") {
           const expression = String((params as { expression?: string } | undefined)?.expression ?? "");
           return { result: { value: fake.evaluate ? fake.evaluate(expression) : "installed" } };

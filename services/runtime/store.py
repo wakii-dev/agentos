@@ -81,9 +81,9 @@ _TERMINAL_STATUSES = ("approved", "rejected")
 
 # Run lifecycle terminal states — once a run reaches one of these its DB row must
 # NOT be clobbered to a DIFFERENT terminal state (MR-F / Hazard-2: a cancelled run
-# must stay cancelled even if a later except writes failed). ``degraded`` (F-2:
-# finished but skipped the asked-for step) is terminal too — else the reaper rewrites it.
-_RUN_TERMINAL_STATUSES = ("succeeded", "failed", "cancelled", "degraded")
+# must stay cancelled even if a later except writes failed). ``degraded`` (F-2: skipped the
+# asked-for step) and ``partially_failed`` (map collect) are terminal — else the reaper rewrites.
+_RUN_TERMINAL_STATUSES = ("succeeded", "partially_failed", "failed", "cancelled", "degraded")
 
 
 def compute_decision(signatures: list[dict], required: int, status: str,
@@ -330,7 +330,7 @@ class PgStore:
             cur = self._exec(
                 c,
                 "UPDATE runs SET status=%s, finished_at=%s, outputs_json=%s, error=%s "
-                "WHERE run_id=%s AND (status NOT IN ('succeeded','failed','cancelled','degraded') "
+                "WHERE run_id=%s AND (status NOT IN ('succeeded','partially_failed','failed','cancelled','degraded') "
                 "OR status=%s)",
                 (status, finished,
                  self._json(outputs) if outputs is not None else None,
@@ -359,7 +359,7 @@ class PgStore:
             rows = self._fetchall(
                 c,
                 "SELECT run_id FROM runs "
-                "WHERE status NOT IN ('succeeded','failed','cancelled','degraded') "
+                "WHERE status NOT IN ('succeeded','partially_failed','failed','cancelled','degraded') "
                 "AND started_at IS NOT NULL AND started_at < %s",
                 (cutoff,),
             )

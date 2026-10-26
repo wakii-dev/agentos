@@ -125,6 +125,7 @@ export type ChatCard =
         | "awaiting_login"
         | "degraded"
         | "succeeded"
+        | "partially_failed"
         | "failed"
         | "cancelled";
       step_index: number;
@@ -175,6 +176,119 @@ export type ChatCard =
         artifact_id: number;
         name: string;
       }[];
+      diff?: {
+        row_key: string;
+        label: string;
+        field: string;
+        old: number | string | null;
+        new: number | string | null;
+        approx: boolean;
+        note: string;
+      }[];
+      summary?: {
+        ok: number;
+        partial: number;
+        failed: number;
+        total: number;
+      };
+    }
+  | {
+      card: "work_plan";
+      plan_id: string;
+      file: {
+        attachment_id: string;
+        filename: string;
+        sheet: string | null;
+        rows: number;
+        link_column: string | null;
+        hosts: {
+          host: string;
+          count: number;
+        }[];
+      };
+      /**
+       * @minItems 1
+       */
+      steps: [
+        {
+          step_key: string;
+          text: string;
+          badge: "self" | "teach" | "permission";
+          permission_level: "Q0" | "Q1" | "Q2" | "Q3";
+          origin?: string;
+          reader?: string;
+        },
+        ...{
+          step_key: string;
+          text: string;
+          badge: "self" | "teach" | "permission";
+          permission_level: "Q0" | "Q1" | "Q2" | "Q3";
+          origin?: string;
+          reader?: string;
+        }[]
+      ];
+      readiness: {
+        ok: boolean;
+        missing: {
+          step_key: string;
+          text: string;
+        }[];
+      };
+      plan_hash?: string;
+    }
+  | {
+      card: "sheet_preview";
+      attachment_id: string;
+      filename: string;
+      sheet: string | null;
+      sheets: string[];
+      row_count: number;
+      columns: {
+        name: string;
+        kind: "url" | "number" | "date" | "text" | "empty";
+        filled: number;
+      }[];
+      link_column: string | null;
+      /**
+       * @maxItems 5
+       */
+      sample_rows:
+        | []
+        | [string[]]
+        | [string[], string[]]
+        | [string[], string[], string[]]
+        | [string[], string[], string[], string[]]
+        | [string[], string[], string[], string[], string[]];
+    }
+  | {
+      card: "permission_request";
+      request_id: string;
+      level: "Q1" | "Q2";
+      origin: string;
+      scope: "read" | "write";
+      reason: string;
+    }
+  | {
+      card: "error_recovery";
+      run_id?: string;
+      title: string;
+      reason_text: string;
+      failed_rows?: number;
+      /**
+       * @minItems 1
+       */
+      actions: [
+        {
+          id: string;
+          label: string;
+          kind: "retry_failed" | "open_login" | "reteach" | "dismiss";
+        },
+        ...{
+          id: string;
+          label: string;
+          kind: "retry_failed" | "open_login" | "reteach" | "dismiss";
+        }[]
+      ];
     };
 /**
  * Every message on the device channel — the outbound WebSocket and its long-poll fallback — between the Edge Gateway (Rust) and the Cowork host (Rust). One schema for all ten frame types (B-P1-03), and the job and policy-pack bodies are referenced from their own files rather than copied, so there is exactly one shape per concept. Unknown members are rejected on purpose: a frame the other side does not understand fails loudly instead of being silently half-applied. The machine always dials out; the server never opens a port into a user's machine.
@@ -283,12 +397,20 @@ export type ProcessIrLabel = string;
  */
 export type ProcessIrAcquire = "device_recording" | "upload" | "mcp" | "api";
 /**
+ * Id of an earlier `upload` source: the items are the rows of that RUN file's `column` (H6 `over = {input, column, key: sheet_row}`) instead of `values`. Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+ */
+export type ProcessIrElementRef = string;
+/**
+ * Header of the `from_input` file whose cells (hyperlink target first) are the items. Required with `from_input`. Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+ */
+export type ProcessIrColumnName = string;
+/**
  * A column header of a stream (enum injected in the request-time schema).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "ProcessIrColumnName".
  */
-export type ProcessIrColumnName = string;
+export type ProcessIrColumnName1 = string;
 /**
  * Stable display letter of a skill (A…Z, AA…), assigned once in proposal (topological) order and never reused after a removal (D-21). The teacher wires skills by letter (D-26).
  *
@@ -342,7 +464,7 @@ export type ProcessIrStepKind = "clean" | "merge_concat" | "join" | "aggregate" 
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "ProcessIrElementRef".
  */
-export type ProcessIrElementRef = string;
+export type ProcessIrElementRef1 = string;
 /**
  * One row step. Exactly one step kind per object.
  *
@@ -446,6 +568,10 @@ export type ProcessIrKeyNormalizer = string;
  * via the `definition` "ProcessIrOutputFormat".
  */
 export type ProcessIrOutputFormat = "xlsx" | "csv";
+/**
+ * Id of another element of the same IR (source, step or output).
+ */
+export type ProcessIrElementRef2 = string;
 /**
  * Server checks (one place): text ≤ 512 chars, no control characters · number/integer with optional min/max · date/datetime ISO 8601 in, `format` out · enum ∈ enum_values · boolean true/false. `number` and `datetime` are also added to the chat card FIELD_TYPES (T-2).
  *
@@ -737,7 +863,7 @@ export type TeachSkillLoopRouteKind =
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "TeachSkillLoopWiringInputs".
  */
-export type TeachSkillLoopWiringInputs = ProcessIrElementRef[];
+export type TeachSkillLoopWiringInputs = ProcessIrElementRef1[];
 /**
  * The element an approval of a wiring proposal gates.
  */
@@ -748,7 +874,7 @@ export type TeachSkillLoopWiringApprovalTarget = string;
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "TeachSkillLoopWiringApprovalTarget".
  */
-export type ProcessIrElementRef1 = string;
+export type ProcessIrElementRef3 = string;
 /**
  * `outcome` label of agentos_teach_wiring_parse_total (D-28).
  *
@@ -938,6 +1064,10 @@ export interface PolicyPackAllowlist {
    * Desktop application identifiers allowed for `desktop_action` — bundle id on macOS, executable or AUMID on Windows.
    */
   apps: string[];
+  /**
+   * Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged).
+   */
+  read_origins?: string[];
 }
 /**
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -1294,11 +1424,15 @@ export interface ProcessIrSource {
   name?: ProcessIrLabel;
   acquire: ProcessIrAcquire;
   map_over?: ProcessIrMapSpec;
+  /**
+   * Page-reader profile id (H3, `services/runtime/page_readers/profiles/<id>.json`) of a `device_recording` source that captures a page: the compiler sets it on the device fetch op, so the captured page becomes its one-row read table (H4). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+   */
+  page_reader?: string;
   sample_file?: ProcessIrLabel;
   /**
    * Stream headers; they become the injected `RuleIrCol.col` enum for steps reading this source.
    */
-  columns?: ProcessIrColumnName[];
+  columns?: ProcessIrColumnName1[];
   letter?: ProcessIrSkillLetter;
   review?: ProcessIrSkillReview;
   evidence: ProcessIrEvidenceList;
@@ -1322,6 +1456,12 @@ export interface ProcessIrMapSpec {
    * Number of parts the fan-in merge must receive; defaults to len(values) at compile time.
    */
   expected_parts?: number;
+  from_input?: ProcessIrElementRef;
+  column?: ProcessIrColumnName;
+  /**
+   * Absent = `fail` (the compiler's default). `fail` = one failed item fails the step; `collect` = a failed item becomes a failure part and the run ends `partially_failed` (OQ-2). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+   */
+  on_item_error?: "fail" | "collect";
 }
 /**
  * Teaching-loop review of one skill element (IR 2.1, D-22). Platform-owned: set only through a typed IrEdit (lock / unlock / invalidate, D-25), never by the model. Invariant enforced by the skill loop (not expressible for every generator): state `locked` ⇒ test_digest, locked_at and locked_by present.
@@ -1397,7 +1537,7 @@ export interface ProcessIrStep {
    *
    * @minItems 1
    */
-  inputs: [ProcessIrElementRef, ...ProcessIrElementRef[]];
+  inputs: [ProcessIrElementRef1, ...ProcessIrElementRef1[]];
   rule?: RuleIr;
   join?: ProcessIrJoinSpec;
   reconcile?: ProcessIrReconcileSpec;
@@ -1678,11 +1818,11 @@ export interface ProcessIrJoinSpec {
   /**
    * @minItems 1
    */
-  left_on: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  left_on: [ProcessIrColumnName1, ...ProcessIrColumnName1[]];
   /**
    * @minItems 1
    */
-  right_on: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  right_on: [ProcessIrColumnName1, ...ProcessIrColumnName1[]];
   how: ProcessIrJoinHow;
   key_normalize?: ProcessIrKeyNormalizer[];
 }
@@ -1696,11 +1836,11 @@ export interface ProcessIrReconcileSpec {
    *
    * @minItems 1
    */
-  keys: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  keys: [ProcessIrColumnName1, ...ProcessIrColumnName1[]];
   /**
    * @minItems 1
    */
-  compare_fields: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  compare_fields: [ProcessIrColumnName1, ...ProcessIrColumnName1[]];
   key_normalize?: ProcessIrKeyNormalizer[];
   /**
    * Absolute tolerance; must equal the quoted amount (R-7b).
@@ -1715,14 +1855,87 @@ export interface ProcessIrOutput {
   id: string;
   name: ProcessIrLabel;
   format: ProcessIrOutputFormat;
-  input: ProcessIrElementRef;
+  input: ProcessIrElementRef1;
   /**
    * Report projection; omitted = every column of the input.
    */
-  columns?: ProcessIrColumnName[];
+  columns?: ProcessIrColumnName1[];
+  template?: ProcessIrOutputTemplate;
   letter?: ProcessIrSkillLetter;
   review?: ProcessIrSkillReview;
   evidence: ProcessIrEvidenceList;
+}
+/**
+ * The workbook an xlsx Output writes into: a COPY of the run file of the upload source `source` (compiled to the report deliverable `template`, `input` = that source's run-input name — `operation_kinds.schema.json` `params_report.deliverables[].template` validates the rest). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrOutputTemplate".
+ */
+export interface ProcessIrOutputTemplate {
+  source: ProcessIrElementRef2;
+  /**
+   * Absent = `fill` (the deliverable's default).
+   */
+  mode?: "fill" | "update_by_key";
+  sheet?: string;
+  sheet_pattern?: string;
+  key?: ProcessIrTemplateKey;
+  /**
+   * @minItems 1
+   */
+  set?: [ProcessIrTemplateSet, ...ProcessIrTemplateSet[]];
+  stamp?: ProcessIrTemplateStamp;
+  note?: ProcessIrTemplateNote;
+}
+/**
+ * Which row a record updates (`update_by_key`): `from` = the frame column holding `r<excel_row>`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrTemplateKey".
+ */
+export interface ProcessIrTemplateKey {
+  header?: string | null;
+  from: string;
+  kind: "sheet_row";
+}
+/**
+ * One cell per row: column `header` ← frame field `from` (+ its `__approx`/`__reason` columns); `label` = the diff label.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrTemplateSet".
+ */
+export interface ProcessIrTemplateSet {
+  header: string;
+  from: string;
+  approx_from?: string;
+  reason_from?: string;
+  label?: string;
+  /**
+   * `text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number.
+   */
+  kind?: "number" | "text";
+}
+/**
+ * Time column stamped when at least one number of the row was written.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrTemplateStamp".
+ */
+export interface ProcessIrTemplateStamp {
+  header: string;
+}
+/**
+ * Note column (✅/⚠/❌ per row); `create` adds it after the last header when absent.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrTemplateNote".
+ */
+export interface ProcessIrTemplateNote {
+  header: string;
+  /**
+   * Absent = false.
+   */
+  create?: boolean;
 }
 /**
  * A notification. `after` omitted = end of the flow. Recipients are resolved through notify_recipient_policy, never taken from sample cells (R-13).
@@ -1740,7 +1953,7 @@ export interface ProcessIrNotification {
    * Recipients as named in the instruction; resolved through notify_recipient_policy, never taken from sample cells (R-13).
    */
   recipients?: ProcessIrLabel[];
-  after?: ProcessIrElementRef;
+  after?: ProcessIrElementRef1;
   letter?: ProcessIrSkillLetter;
   review?: ProcessIrSkillReview;
   evidence: ProcessIrEvidenceList;
@@ -1755,7 +1968,7 @@ export interface ProcessIrApproval {
    * Only `approve` is kept; notify/output/none sentences are not approvals (D-9).
    */
   intent: "approve";
-  before_step: ProcessIrElementRef;
+  before_step: ProcessIrElementRef1;
   approver?: ProcessIrLabel;
   evidence: ProcessIrEvidenceList;
 }
@@ -1861,7 +2074,7 @@ export interface RecordingParamCheck {
  */
 export interface ProcessIrQuestion {
   id: string;
-  element_id: ProcessIrElementRef;
+  element_id: ProcessIrElementRef1;
   reason: ProcessIrPendingReason;
   /**
    * Question shown to the teacher, product language.
@@ -2118,7 +2331,7 @@ export interface TeachSkillLoop {
  * via the `definition` "TeachSkillLoopSkillView".
  */
 export interface TeachSkillLoopSkillView {
-  element_id: ProcessIrElementRef;
+  element_id: ProcessIrElementRef1;
   letter: ProcessIrSkillLetter;
   /**
    * IR `name`, or the platform default name of the kind when the element has none.
@@ -2379,11 +2592,11 @@ export interface TeachSkillLoopPendingRoute {
    * The routed turn (index into process_ir.turns).
    */
   turn: number;
-  proposed: ProcessIrElementRef;
+  proposed: ProcessIrElementRef1;
   /**
    * Skills offered as buttons (the proposal first).
    */
-  candidates: ProcessIrElementRef[];
+  candidates: ProcessIrElementRef1[];
 }
 /**
  * A correction aimed at a locked skill: Tím asks to unlock it (D-35). Only the teacher's confirmation (or a Portal click) produces the unlock edit — never model output.
@@ -2392,7 +2605,7 @@ export interface TeachSkillLoopPendingRoute {
  * via the `definition` "TeachSkillLoopPendingUnlock".
  */
 export interface TeachSkillLoopPendingUnlock {
-  element_id: ProcessIrElementRef;
+  element_id: ProcessIrElementRef1;
   /**
    * The correction turn to apply after the unlock.
    */
@@ -2449,6 +2662,10 @@ export interface WorkerPackMcpServer {
   token_strategy?: WorkerPackTokenStrategy;
   delegation_level?: WorkerPackDelegationLevel;
   timeout_s?: number;
+  /**
+   * Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
+   */
+  transport?: "aegis";
   allow_tools?: string[];
   tools?: WorkerPackMcpTool[];
 }
@@ -2996,7 +3213,7 @@ export interface TeachSkillLoopIrEdit {
    */
   seq: number;
   op: TeachSkillLoopIrEditOp;
-  element_id: ProcessIrElementRef;
+  element_id: ProcessIrElementRef1;
   patch: TeachSkillLoopJsonPatchOp[];
   before_digest: ProcessIrDigest;
   after_digest: ProcessIrDigest;
@@ -3101,7 +3318,7 @@ export interface TeachSkillLoopLessonState {
   /**
    * Cursors pushed by a temporary topic switch (D-36); popped when the switched-to skill is locked or the teacher goes back.
    */
-  focus_stack: ProcessIrElementRef[];
+  focus_stack: ProcessIrElementRef1[];
   /**
    * One entry per teacher turn, in turn order (idempotent by message_id).
    */
@@ -3137,7 +3354,7 @@ export interface TeachSkillLoopTurnIndexEntry {
   /**
    * Skills this turn is context for (D-33); one for cursor/explicit/classifier_confirmed, the wired skills for wiring, empty for general/ambiguous.
    */
-  skill_ids: ProcessIrElementRef[];
+  skill_ids: ProcessIrElementRef1[];
 }
 /**
  * Wiring bookkeeping (D-32). `pending` holds the last unconfirmed proposal's plan (the LLM reading is not reproducible, so the plan — not the text — is what wiring.confirm applies).

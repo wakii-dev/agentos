@@ -24,6 +24,10 @@ from typing import Any
 
 #: Same alphabets as the template contract + the conformance checker.
 TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+#: The name alphabet of a server NOT built on the agentos-mcps contract (its wire publishes
+#: no annotations — aegis/Higress wraps an upstream API whose names, e.g. ``getLeaveTypes``,
+#: are not ours to change): the platform catalog's own (``mcp_catalog_sync._TOOL_RE``).
+UPSTREAM_TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 SERVER_KEY_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 EFFECTS = ("read", "write")
 IDEMPOTENCY = ("none", "key", "run_step")
@@ -110,8 +114,29 @@ def missing_credential(declared: tuple[str, ...], headers: Any) -> str | None:
             + ", ".join(declared) + ").")
 
 
+#: What a server publishes on the wire unless its fixture's ``wire`` block says otherwise
+#: (spec mcp-aegis-inside): the agentos-mcps contract (annotations + ``_meta`` level,
+#: ``outputSchema``, ``structuredContent``) at ``/mcp``. An aegis/Higress-wrapped server
+#: publishes NO annotations and NO outputSchema — its fixture sets those to ``false``.
+WIRE_DEFAULTS: dict[str, Any] = {"mcp_path": "/mcp", "annotations": True,
+                                 "output_schema": True, "structured_content": True}
+
+
+def wire_of(data: dict[str, Any]) -> dict[str, Any]:
+    """The fixture's wire configuration over :data:`WIRE_DEFAULTS` (unknown keys refused)."""
+    wire = data.get("wire") or {}
+    if not isinstance(wire, dict) or not set(wire) <= set(WIRE_DEFAULTS):
+        raise FixtureContractError(
+            f"{data.get('server_key')}: wire must be an object with keys from "
+            f"{sorted(WIRE_DEFAULTS)}")
+    return {**WIRE_DEFAULTS, **wire}
+
+
 def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -> None:
-    """Raise :class:`FixtureContractError` on the first contract break in one fixture."""
+    """Raise :class:`FixtureContractError` on the first contract break in one fixture.
+
+    The annotation / output-schema rules apply only to what the fixture's ``wire``
+    publishes: a server that publishes none (aegis) has nothing there to check."""
     import jsonschema
 
     key = data.get("server_key")
@@ -120,6 +145,7 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
     if expected_key is not None and key != expected_key:
         raise FixtureContractError(f"file {expected_key}.json declares server_key {key!r}")
     credential_headers(data)
+    wire = wire_of(data)
     tools = data.get("tools")
     if not isinstance(tools, list) or not tools:
         raise FixtureContractError(f"{key}: fixture has no tools")
@@ -127,8 +153,9 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
     for tool in tools:
         name = tool.get("name")
         where = f"{key}.{name}"
-        if not isinstance(name, str) or not TOOL_NAME_RE.match(name):
-            raise FixtureContractError(f"{where}: name must match {TOOL_NAME_RE.pattern}")
+        name_re = TOOL_NAME_RE if wire["annotations"] else UPSTREAM_TOOL_NAME_RE
+        if not isinstance(name, str) or not name_re.match(name):
+            raise FixtureContractError(f"{where}: name must match {name_re.pattern}")
         if name in seen:
             raise FixtureContractError(f"{where}: duplicate tool")
         seen.add(name)
@@ -144,14 +171,15 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
         if name.startswith(DRY_RUN_PREFIX) and tool["effects"] != "read":
             raise FixtureContractError(f"{where}: a {DRY_RUN_PREFIX}* dry-run tool must be "
                                        "effects=read (it never mutates)")
-        if tool.get("annotations") != expected_annotations(tool):
+        if wire["annotations"] and tool.get("annotations") != expected_annotations(tool):
             raise FixtureContractError(
                 f"{where}: annotations must be {expected_annotations(tool)} (from effects + "
                 f"delegation_level + idempotency), got {tool.get('annotations')!r}")
         _check_schema(tool.get("input_schema"), f"{where}.input_schema")
         if tool["input_schema"].get("additionalProperties") is not False:
             raise FixtureContractError(f'{where}.input_schema: set "additionalProperties": false')
-        _check_schema(tool.get("output_schema"), f"{where}.output_schema")
+        if wire["output_schema"]:
+            _check_schema(tool.get("output_schema"), f"{where}.output_schema")
         by = tool.get("fixture_by_argument")
         if by is not None and by not in (tool["input_schema"].get("properties") or {}):
             raise FixtureContractError(f"{where}: fixture_by_argument {by!r} is not an input")
@@ -167,7 +195,7 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
         if "default" in off or not set(off) <= set(tool["fixtures"]):
             raise FixtureContractError(
                 f"{where}: {OFF_CONTRACT_KEY} must name existing non-default modes")
-        for label, output in _canned_outputs(tool):
+        for label, output in (_canned_outputs(tool) if wire["output_schema"] else ()):
             try:
                 jsonschema.validate(output, tool["output_schema"])
             except jsonschema.ValidationError as exc:
@@ -223,11 +251,19 @@ def tool_meta(tool: dict[str, Any]) -> dict[str, str]:
     return {DELEGATION_META_KEY: str(tool["delegation_level"])}
 
 
-def wire_tool(tool: dict[str, Any]) -> dict[str, Any]:
-    """One fixture tool as ``tools/list`` serves it on the MCP wire."""
-    return {"name": tool["name"], "description": tool["description"],
-            "inputSchema": tool["input_schema"], "outputSchema": tool["output_schema"],
-            "annotations": tool_annotations(tool), "_meta": tool_meta(tool)}
+def wire_tool(tool: dict[str, Any], wire: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One fixture tool as ``tools/list`` serves it on the MCP wire. ``wire`` (the
+    fixture's :func:`wire_of`) drops what the server does not publish: no
+    ``outputSchema``; no ``annotations`` / ``_meta`` level (the AgentOS hints)."""
+    wire = wire or WIRE_DEFAULTS
+    out: dict[str, Any] = {"name": tool["name"], "description": tool["description"],
+                           "inputSchema": tool["input_schema"]}
+    if wire["output_schema"]:
+        out["outputSchema"] = tool.get("output_schema") or {}
+    if wire["annotations"]:
+        out["annotations"] = tool_annotations(tool)
+        out["_meta"] = tool_meta(tool)
+    return out
 
 
 def declares_audit_ref(tool: dict[str, Any]) -> bool:
@@ -240,5 +276,5 @@ __all__ = [
     "missing_credential",
     "DELEGATION_META_KEY", "DRY_RUN_PREFIX", "FixtureContractError", "declares_audit_ref",
     "expected_annotations", "tool_annotations", "tool_meta",
-    "validate_fixture", "wire_tool",
+    "WIRE_DEFAULTS", "validate_fixture", "wire_of", "wire_tool",
 ]

@@ -36,7 +36,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import random
+import ssl
 import time
 from typing import Any
 from urllib.parse import urlparse
@@ -180,6 +182,36 @@ def _backoff(attempt: int) -> float:
     return random.uniform(0, min(_BACKOFF_CAP_S, _BACKOFF_BASE_S * (2 ** attempt)))  # noqa: S311
 
 
+def tls_verify() -> ssl.SSLContext | bool:
+    """httpx ``verify`` for the MCP wire (spec mcp-aegis-inside R-10).
+
+    ``AGENTOS_MCP_CA_BUNDLE`` set ⇒ an ``SSLContext`` trusting httpx's default roots
+    (certifi) PLUS that PEM bundle — the internal CA is ADDED, it does not replace the
+    public roots another MCP endpoint may rely on (an ``SSLContext`` rather than a path
+    string: httpx is deprecating ``verify=<str>``); unset ⇒ ``True`` (httpx default).
+    Never ``False``. A configured path that does not exist is a deploy error and fails
+    loud before any network call."""
+    import certifi
+
+    from services.api.config_integrations import get_mcp_ca_bundle
+
+    path = get_mcp_ca_bundle()
+    if not path:
+        return True
+    if not os.path.isfile(path):
+        raise McpCallError(
+            f"Không tìm thấy tệp CA cho kết nối MCP (AGENTOS_MCP_CA_BUNDLE={path!r}).",
+            reason="policy")
+    try:
+        ctx = ssl.create_default_context(cafile=certifi.where())
+        ctx.load_verify_locations(cafile=path)
+        return ctx
+    except (OSError, ssl.SSLError) as exc:
+        raise McpCallError(
+            f"Tệp CA cho kết nối MCP không đọc được ({path!r}): {exc}",
+            reason="policy") from exc
+
+
 async def _post_once(endpoint: str, body: dict, headers: dict, *, timeout_s: float):
     import httpx
 
@@ -191,8 +223,10 @@ async def _post_once(endpoint: str, body: dict, headers: dict, *, timeout_s: flo
         raise McpCallError(f"Địa chỉ cổng MCP không hợp lệ: {endpoint!r}", reason="policy")
     policy = HttpFetchPolicy(redirect="reject", allowed_hosts=frozenset({host}),
                              trusted_hosts=frozenset({host}))
+    verify = tls_verify()
     try:
-        async with httpx.AsyncClient(timeout=timeout_s, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=timeout_s, follow_redirects=False,
+                                     verify=verify) as client:
             return await fetch(client, "POST", endpoint, cap=MCP_RESPONSE_MAX_BYTES,
                                policy=policy, headers=headers, json_body=body)
     except ApiFetchError as exc:
@@ -301,7 +335,9 @@ def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
     raises with the tool's own text, the reason mapped from the contract's
     ``_meta["io.agentos/error"].code`` and its ``retryable`` verdict carried on the
     error (:func:`_tool_error_meta`). Otherwise prefer ``structuredContent``; fall back
-    to the first text block parsed as a JSON object."""
+    to the first text block that parses as JSON: an object as-is, an ARRAY normalised to
+    ``{"items": [...]}`` (spec mcp-aegis-inside R-5 — Higress returns list endpoints as
+    a bare array in ``content[0].text``) so ``output_schema`` always sees an object."""
     texts = [c.get("text", "") for c in (result.get("content") or [])
              if isinstance(c, dict) and c.get("type") == "text"]
     if result.get("isError"):
@@ -319,6 +355,8 @@ def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
             continue
         if isinstance(parsed, dict):
             return parsed
+        if isinstance(parsed, list):
+            return {"items": parsed}
     raise McpCallError(f"{qualified} không trả về một đối tượng JSON.", reason="schema")
 
 
@@ -350,6 +388,21 @@ def split_gateway_name(name: str) -> tuple[str, str] | None:
     return server, tool
 
 
+def error_text(payload: Any, pointer: Any) -> str:
+    """The system's own refusal text a schema names with ``x-agentos-error-text`` (a
+    JSON pointer, e.g. ``/items/0/mess``), so a rejected write says WHY. Data, not code."""
+    if not isinstance(pointer, str) or not pointer.startswith("/"):
+        return ""
+    node = payload
+    for raw in pointer.split("/")[1:]:
+        part = raw.replace("~1", "/").replace("~0", "~")  # RFC 6901 escapes
+        if isinstance(node, list) and part.isdigit() and int(part) < len(node):
+            node = node[int(part)]
+        else:
+            node = node.get(part) if isinstance(node, dict) else None
+    return f" — {node.strip()[:300]}" if isinstance(node, str) and node.strip() else ""
+
+
 __all__ = [
     "GATEWAY_REQUESTS",
     "GATEWAY_SECONDS",
@@ -358,6 +411,7 @@ __all__ = [
     "MAX_RETRIES",
     "PROTOCOL_VERSION",
     "build_request",
+    "error_text",
     "call_tool",
     "gateway_tool_name",
     "list_tools",
@@ -365,5 +419,7 @@ __all__ = [
     "rpc",
     "split_gateway_name",
     "TOOL_ERROR_REASONS",
+    "tls_verify",
     "tool_output",
 ]
+

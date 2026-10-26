@@ -150,12 +150,14 @@ pub async fn run(
     if job.payload.contains_key(SCREENSHOT_UPLOAD) {
         body.insert("screenshot_on_failure".into(), serde_json::json!(true));
     }
-    let answer = match runtime
+    // A page-reading recording asked for its page as chunks (R-18); they come
+    // back with the answer and go to the same outcome path as a real run.
+    let (answer, capture) = match runtime
         .bridge()
-        .request_in(slot, "replay.start", body)
+        .request_capture_in(slot, "replay.start", body)
         .await
     {
-        Ok(answer) => answer,
+        Ok(answered) => answered,
         Err(err) => {
             upload_report(core, job, &refused_report(job, None)).await;
             return browser_job::unreachable_report(job, &err, policy_version, hash);
@@ -186,7 +188,7 @@ pub async fn run(
                 Outcome::failed("test_replay:commit_point_not_reached"),
             )
         }
-        _ => browser_job::finish(runtime, core, job, body, policy_version, hash).await,
+        _ => browser_job::finish(runtime, core, job, body, capture, policy_version, hash).await,
     }
 }
 

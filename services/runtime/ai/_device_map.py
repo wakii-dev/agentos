@@ -40,12 +40,23 @@ from ._device_source import build_device_skill, fixed_params_of, is_device_sourc
 from ._period_grammar import read_period
 from ._skill_factory import op_to_skill
 
-#: Same ceiling as ``map_step.MAX_ROWS`` / ``WorkflowParamSetPut.rows.maxItems``.
-MAX_ITEMS = 50
+#: Static default of the item ceiling (= ``map_step.DEFAULT_MAX_ROWS``); the ceiling in
+#: force is :func:`max_items` — ``config_tunables.get_map_max_rows()``, the SAME bound as
+#: the run-start expansion and ``WorkflowParamSetPut.rows`` (OQ-6, ADR-0090 amendment).
+MAX_ITEMS = 500
 #: One browser, one person (spec D-7) — the map's default concurrency.
 MAP_CONCURRENCY = 1
 #: A fresh, isolated browser profile per row (R-20): each item logs in on its own.
 LOGIN_POLICY = "fresh"
+
+
+def max_items() -> int:
+    """The map item ceiling in force (``AGENTOS_MAP_MAX_ROWS``, default :data:`MAX_ITEMS`)."""
+    from services.api.config_tunables import get_map_max_rows
+
+    return get_map_max_rows()
+
+
 @dataclass
 class MapGroup:
     """The nodes one ``iterate`` source becomes: body + map + merge."""
@@ -63,7 +74,7 @@ def iterate_of(ds: Any) -> dict[str, Any] | None:
     """The repaired ``iterate`` of a device source, or ``None`` when it has none.
 
     ``key`` becomes an ASCII snake id (the parameter key); ``values`` keep their order,
-    drop empty / duplicate values and stop at :data:`MAX_ITEMS`. An iterate whose key is
+    drop empty / duplicate values and stop at :func:`max_items`. An iterate whose key is
     unusable is ``None`` (the source stays a one-shot device step — never a guessed key).
     An empty value list is kept: the map is still the structure, the person fills the
     list in the form."""
@@ -76,6 +87,7 @@ def iterate_of(ds: Any) -> dict[str, Any] | None:
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     extra_keys: list[str] = []
+    ceiling = max_items()
     for item in raw.get("values") or []:
         value = _text(item.get("value") if isinstance(item, dict) else item)
         if not value or value in seen:
@@ -91,7 +103,7 @@ def iterate_of(ds: Any) -> dict[str, Any] | None:
             row["extra"] = extra
             extra_keys += [k for k in extra if k not in extra_keys]
         rows.append(row)
-        if len(rows) == MAX_ITEMS:
+        if len(rows) == ceiling:
             break
     out = {"key": key, "label": _text(raw.get("label"), 120) or key, "rows": rows}
     if extra_keys:
@@ -335,11 +347,17 @@ def param_set_proposal(map_id: str, iterate: dict[str, Any]) -> dict[str, Any]:
                      for r in iterate["rows"]]}
 
 
-def build_map_group(index: int, descriptor: dict[str, Any], iterate: dict[str, Any]) -> MapGroup:
+def build_map_group(index: int, descriptor: dict[str, Any], iterate: dict[str, Any], *,
+                    over: dict[str, Any] | None = None,
+                    on_item_error: str = "fail") -> MapGroup:
     """One device download replayed per item: the body skill (the ordinary device fetch),
     the ``map`` node (S1-C DSL), and the ``merge`` (concat) that collects one table per
     item — its input named like the body output so the compiler rewires it to
-    ``${<map>.<output>}`` and sets ``expected_parts = N`` at run start (fail-closed)."""
+    ``${<map>.<output>}`` and sets ``expected_parts = N`` at run start (fail-closed).
+
+    ``over`` = ``{"input", "column", "key": "sheet_row"}`` makes the rows come from a run
+    input column instead of a param set (H6, ``map_items.compile_item_config`` validates
+    it); ``on_item_error`` ``"collect"`` keeps a failed row as a failure part (OQ-2)."""
     body_spec, body_node = build_device_skill(index, descriptor)
     body_id = body_spec["skill_id"]
     body_out = body_spec["outputs"][0]["name"]
@@ -356,7 +374,7 @@ def build_map_group(index: int, descriptor: dict[str, Any], iterate: dict[str, A
         "label": f"Lặp cho từng {iterate['label']}"[:120],
         "desc": f"Chạy '{name}' một lần cho mỗi dòng của danh sách"[:120],
         "body": body_id, "concurrency": MAP_CONCURRENCY, "collect": "list",
-        "on_item_error": "fail"}}
+        "on_item_error": on_item_error, **({"over": dict(over)} if over else {})}}
     return MapGroup(
         specs=[body_spec, merge_spec], nodes=[body_node, map_node, merge_node],
         # map → body is the containment edge (the compiler drops it); map → merge wires
@@ -367,7 +385,7 @@ def build_map_group(index: int, descriptor: dict[str, Any], iterate: dict[str, A
 
 
 __all__ = [
-    "LOGIN_POLICY", "MAP_CONCURRENCY", "MAX_ITEMS", "MapGroup", "build_map_group",
+    "LOGIN_POLICY", "MAP_CONCURRENCY", "MAX_ITEMS", "MapGroup", "build_map_group", "max_items",
     "fold_iterate_groups", "iterate_of", "iterate_period", "param_proposals",
     "param_set_proposal", "rows_from_fixed", "settle_iterate", "site_of",
 ]

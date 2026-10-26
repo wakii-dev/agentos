@@ -221,3 +221,63 @@ spec:
   selector: { app: mcp-mock, server: all }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-lc-inside-service
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-inside-service, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the hr-leave-request pack's base_url points at (mcp-aegis-inside).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: lc-inside-service }
+  template:
+    metadata:
+      labels: { app: mcp-mock, server: lc-inside-service, role: mock-only }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "lc-inside-service", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-lc-inside-service
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-inside-service, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-inside-service }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }

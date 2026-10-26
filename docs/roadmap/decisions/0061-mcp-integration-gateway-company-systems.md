@@ -1,6 +1,6 @@
 # ADR-0061 — Cổng tích hợp MCP ra hệ thống công ty: **nhánh OSS** — tự host **agentgateway (Rust)** hoặc **IBM ContextForge (Python)** sau Kong OSS (spike 1 tuần chọn dứt điểm); Kong OSS **không** kiểm được token Keycloak; SSO công ty **broker vào Keycloak**; LEARN Higress; policy per-tool giữ ở Governance
 
-**Status:** **Accepted — agentgateway** (B, 2026-10-21; xem "Cập nhật quyết định — vòng 4"). Trước đó: Proposed (2026-10-14)
+**Status:** **Accepted — agentgateway** (B, 2026-10-21; xem "Cập nhật quyết định — vòng 4"); vòng 5 (B, 2026-10-24): Inside đi qua aegis. Trước đó: Proposed (2026-10-14)
 **Date:** 2026-10-14 (vòng 3)
 **Decider:** KhoiPD (B — Builder, CTO)
 **Author (M):** agent (Claude Code) · nghiên cứu bởi sub-agent (verified GitHub/PyPI/docs 2026-10-14)
@@ -62,6 +62,16 @@
   - Cách gateway chuyển tiếp token người dùng (BYOT) tới hệ thống đích.
   Nếu OpenAPI→MCP không đủ, các hệ thống loại (1) chuyển sang loại (2), tức viết MCP server trong monorepo `agentos-mcps`.
 - PPX tập đoàn không có API, nên dùng bản ghi qua Cowork extension, không đi qua gateway.
+
+## Cập nhật quyết định — vòng 5 (B, 2026-10-24)
+
+- **Inside đi qua aegis**, ngoại lệ có phạm vi của vòng 4: `lc-inside-service` (nghỉ phép) gọi qua **aegis** (AI gateway chung của FRT: Higress + Nacos + Kong AI) tại `https://ci-aegis.frt.local/mcp/lc-inside-service`. Mọi hệ thống công ty khác **vẫn đi agentgateway**. Transport chọn **theo từng server** (`mcp_servers.transport = 'aegis'`; `NULL` giữ hành vi hiện tại).
+- **Lý do:** aegis đã tự broker token lc-sso của nhân viên tới Inside (`auth: lc-sso-user`; token-exchange-svc đọc token từ broker `frt-identity-lc` của Keycloak `ain-dev`). Probe 2026-10-24 bằng token ain-dev của một nhân viên (`azp=agentops-web`): `tools/list` 200 (3 tool), `getLeaveTypes` 200 với dữ liệu của chính người đó. Đóng khoảng trống BYOT của `mcp-enablement` R-6 cho Inside; giả định `token_strategy: user` (vòng 3 §3) **đã verify** cho Inside.
+- **Chia quản trị:** AgentOS giữ HITL / L3 / `plan_hash` (ADR-0053, Decision §5). aegis sở hữu quyền theo use case, token exchange, kill-switch, quota và định nghĩa tool (repo `kong-routes`, API owner + security review).
+- Higress không phát annotation/outputSchema ⇒ AgentOS tự gắn nhãn trong catalog seed của mình (ghi = L3, fail-closed).
+- `agentos-mcps/servers/inside-leave` **bỏ** cho Inside; gỡ bằng MR riêng ở repo đó (sổ nợ).
+- aegis CI dùng cert tự ký ⇒ bắt buộc cấu hình CA bundle, không tắt verify (spec R-10, OQ-5).
+- Thực hiện: `docs/specs/mcp-aegis-inside.html`.
 
 ## Consequences
 

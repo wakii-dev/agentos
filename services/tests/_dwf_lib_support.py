@@ -134,7 +134,10 @@ def worker_pack_v2(*, version: str = "2.0.0", params: dict | None = None,
     # R-12: a v2 pack names the server_key only; the URL is the registry's (the gateway
     # endpoint the ``store`` fixture configures, or an operator-written row).
     # The tool schemas come from the server's contract (pack_tools), never inline.
-    for server in base.get("mcp_servers") or []:
+    # A ``transport='aegis'`` server (lc-inside-service, mcp-aegis-inside) is operator
+    # registry config with no v2 pack shape, and this demo's steps never call it.
+    base["mcp_servers"] = [s for s in base.get("mcp_servers") or [] if not s.get("transport")]
+    for server in base["mcp_servers"]:
         server.pop("base_url", None)
         server.pop("tools", None)
     base["worker"]["worker_id"] = "wk_dwf_lib_demo"

@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- SYNTHETIC fixture: shaped like a post opened while SIGNED IN — a single-post dialog
+     over a news feed. No og:url meta; the link asked for is a share link with no id.
+     The dialog's route carries storyID = base64("S:_I900:7001:7001") twice (once without
+     padding); the dialog post 7001 = reactions 4321 / comments 58 / shares 77, read from
+     the signed-in counts location (adaptive_ufi_action_renderers[]). Two feed posts with
+     their own counts surround it: 7101 (3 / 2 / 0) BEFORE it, 7201 (23 / 5 / 9) after.
+     No real markup, names, ids or numbers. -->
+<html><head><title>synthetic</title></head><body>
+<script type="application/json" data-sjs>
+{"route": {"rootView": {"props": {"storyID": "UzpfSTkwMDo3MDAxOjcwMDE="}},
+           "hostableView": {"props": {"storyID": "UzpfSTkwMDo3MDAxOjcwMDE"}}}}
+</script>
+<script type="application/json" data-sjs>
+{"feed": {"edges": [{"node": {"post_id": "7101", "comet_sections": {"feedback": {"story": {
+  "comet_ufi_summary_and_actions_renderer": {"feedback": {"adaptive_ufi_action_renderers": [
+    {"feedback": {"reaction_count": {"count": 3}}},
+    {"feedback": {"comment_rendering_instance": {"comments": {"total_count": 2}}}},
+    {"feedback": {"share_count": {"count": 0}}}]}}}}}}}]}}
+</script>
+<script type="application/json" data-sjs>
+{"dialog": {"node_v2": {"post_id": "7001", "comet_sections": {"feedback": {"story": {
+  "comet_ufi_summary_and_actions_renderer": {"feedback": {
+    "top_reactions": {"edges": [{"reaction_count": 4000}, {"reaction_count": 321}]},
+    "adaptive_ufi_action_renderers": [
+      {"feedback": {"reaction_count": {"count": 4321}}},
+      {"feedback": {"comment_rendering_instance": {"comments": {"total_count": 58}}}},
+      {"feedback": {"share_count": {"count": 77}}}]}}}}}}}}
+</script>
+<script type="application/json" data-sjs>
+{"feed": {"edges": [{"node": {"post_id": "7201", "comet_sections": {"feedback": {"story": {
+  "comet_ufi_summary_and_actions_renderer": {"feedback": {"adaptive_ufi_action_renderers": [
+    {"feedback": {"reaction_count": {"count": 23}}},
+    {"feedback": {"comment_rendering_instance": {"comments": {"total_count": 5}}}},
+    {"feedback": {"share_count": {"count": 9}}}]}}}}}}}]}}
+</script>
+</body></html>

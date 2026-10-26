@@ -58,6 +58,14 @@ OUTCOME_BLOCKED = "blocked"
 WANTS_ACTION_AT = 0.5
 
 
+# What a turn carries besides text (an attachment) — its own module (size budget).
+from .turn_context import (  # noqa: E402 - re-exported names of this module
+    ContextCandidate,
+    TurnContext,
+    _asks_something_else,
+)
+
+
 class SurfaceError(ValueError):
     """An unknown surface tried to use the gateway (fail-loud)."""
 
@@ -198,7 +206,7 @@ def gateway_turn(
     allowed: AllowedLabels | None = None,
     policy_decision: Mapping[str, Any] | None = None,
     include_tools: bool = True, transport: Any = None,
-    audit: bool = True,
+    audit: bool = True, context: TurnContext | None = None,
 ) -> GatewayOutcome:
     """Run S0–S5 (+S7) for one turn. Dispatch (S6) is the caller's step.
 
@@ -229,9 +237,25 @@ def gateway_turn(
         allowed = allowed_labels(conn, principal, tenant_id=tenant_id,
                                  include_tools=include_tools)
 
-    # S2 — Stage A, or a pinned label when the user answered a clarify question.
+    # S2 — the turn's context, Stage A, or a pinned label (a clarify answer).
     resolution: stage_a_decide.Resolution | None = None
-    if chosen_label:
+    offered = None
+    if context is not None and not chosen_label:
+        offered = None if _asks_something_else(context.request) else context.propose()
+        if offered is None and not context.request.strip():
+            INTENT_CLARIFY.labels(reason="context_empty").inc()
+            return _finish(conn, GatewayOutcome(
+                OUTCOME_CLARIFY, reason="context_empty", turn_id=turn,
+                decision="clarify"), tenant_id=tenant_id, principal_sub=sub,
+                surface=surface, text=redacted, audit=audit)
+    if offered is not None:
+        allowed = allowed.with_label(offered.label, offered.title)
+        top = (router.Candidate(offered.label, 1.0),)
+        verdict_t0 = router.RouterDecision(router.DECISION_ROUTE, offered.label,
+                                           1.0, 1.0, top)
+        label_source = "context"
+        inputs = dict(offered.inputs)
+    elif chosen_label:
         if chosen_label not in allowed:
             INTENT_BLOCKED.labels(source="rbac").inc()
             return _finish(conn, GatewayOutcome(
@@ -456,6 +480,7 @@ def kinds_of(labels: Sequence[str]) -> tuple[str, ...]:
 
 __all__ = [
     "INTENT_SURFACES", "OUTCOME_BLOCKED", "OUTCOME_CLARIFY", "OUTCOME_PLAN",
-    "WANTS_ACTION_AT", "GatewayOutcome", "SurfaceError", "gateway_turn",
+    "WANTS_ACTION_AT", "ContextCandidate", "GatewayOutcome", "SurfaceError",
+    "TurnContext", "gateway_turn",
     "kinds_of", "new_turn_id",
 ]

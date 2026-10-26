@@ -17,32 +17,53 @@ use tauri_plugin_opener::OpenerExt as _;
 use crate::chat;
 use crate::files::OfferedFile;
 use crate::ipc::{IpcError, StreamHandle, new_stream_id, webview_sink};
+use crate::ipc_chat_attach;
 use crate::teach::{
     self, TeachActivateInput, TeachAttachment, TeachSession, TeachWorker, activate_segments,
     chat_segments, propose_segments, start_segments, trial_segments, undo_segments,
 };
 use crate::{HostState, MAIN_WINDOW};
 
-/// Event name carrying files the user dropped onto the window.
+/// Event name carrying files the user dropped onto the window:
+/// `{files, x, y}` (or `{error, x, y}`), the point in CSS px so the webview
+/// routes the drop to ONE consumer — the chat column or "Dạy việc" (a token
+/// works once, so two listeners taking the same drop would be a race).
 pub const DROP_EVENT: &str = "cowork://files-dropped";
 
 /// Window events: files dropped onto the window arrive HERE, in the host, so
-/// the paths never pass through the webview ([`crate::files`]).
+/// the paths never pass through the webview ([`crate::files`]). Drag movement
+/// is relayed as a bare point ([`ipc_chat_attach::DRAG_EVENT`]) so the chat
+/// column can light up as a drop target.
 pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     use tauri::Emitter as _;
-    if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-        let state = window.app_handle().state::<HostState>();
-        match state.files().offer(paths) {
-            Ok(offered) => {
-                let _ = window.emit_to(MAIN_WINDOW, DROP_EVENT, offered);
-            }
-            Err(err) => {
-                let _ = window.emit_to(
-                    MAIN_WINDOW,
-                    DROP_EVENT,
-                    serde_json::json!({ "error": err.code() }),
-                );
-            }
+    let tauri::WindowEvent::DragDrop(drag) = event else {
+        return;
+    };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    match drag {
+        tauri::DragDropEvent::Drop { paths, position } => {
+            let state = window.app_handle().state::<HostState>();
+            let payload = ipc_chat_attach::drop_payload(
+                state.files().offer(paths),
+                ipc_chat_attach::css_point(*position, scale),
+            );
+            let _ = window.emit_to(MAIN_WINDOW, DROP_EVENT, payload);
+            let _ = window.emit_to(
+                MAIN_WINDOW,
+                ipc_chat_attach::DRAG_EVENT,
+                serde_json::Value::Null,
+            );
+        }
+        tauri::DragDropEvent::Enter { position, .. } | tauri::DragDropEvent::Over { position } => {
+            let point = ipc_chat_attach::css_point(*position, scale);
+            let _ = window.emit_to(MAIN_WINDOW, ipc_chat_attach::DRAG_EVENT, point);
+        }
+        _ => {
+            let _ = window.emit_to(
+                MAIN_WINDOW,
+                ipc_chat_attach::DRAG_EVENT,
+                serde_json::Value::Null,
+            );
         }
     }
 }

@@ -54,6 +54,11 @@ export function McpServerCard({
               {server.enabled ? "Đang bật" : "Đã tắt"}
             </Badge>
             <Badge className="bg-card-2 text-muted">{SOURCE_LABEL[server.source]}</Badge>
+            {server.transport === "aegis" && (
+              <span title="Gọi qua cổng AI của công ty (aegis)">
+                <Badge className="bg-card-2 text-muted">Qua aegis</Badge>
+              </span>
+            )}
             <Button type="button" variant="ghost" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
               {editing ? "Đóng" : "Sửa"}
             </Button>

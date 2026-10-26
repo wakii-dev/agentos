@@ -53,8 +53,13 @@ pub mod http;
 mod http_problem;
 pub mod ipc;
 pub mod ipc_auth;
+pub mod ipc_chat_attach;
+pub mod ipc_commands;
+pub mod ipc_conversations;
 pub mod ipc_device;
 pub mod ipc_links;
+pub mod ipc_run;
+pub mod ipc_site_grant;
 pub mod ipc_teach;
 pub mod ipc_teach_live;
 pub mod ipc_write_confirm;
@@ -77,6 +82,7 @@ pub mod teach_schedule;
 pub mod test_replay;
 pub mod transport;
 pub mod updater;
+pub mod web_scope;
 pub mod write_confirm;
 pub mod write_confirm_run;
 pub mod write_gate;
@@ -461,6 +467,7 @@ pub fn run() {
             ipc_teach::teach_start,
             ipc_teach::teach_attach,
             ipc_teach::teach_attach_sample,
+            ipc_chat_attach::chat_attach,
             ipc_teach::teach_delete_sample,
             ipc_teach::teach_send,
             ipc_teach::teach_undo,
@@ -469,6 +476,7 @@ pub fn run() {
             ipc_teach::teach_propose,
             ipc_teach::teach_trial,
             ipc_teach::artifact_download_url,
+            ipc_run::run_pick_upload,
             ipc_teach_live::teach_sessions_mine,
             ipc_teach_live::teach_session_get,
             ipc_teach_live::teach_events_subscribe,
@@ -479,6 +487,11 @@ pub fn run() {
             ipc_teach_live::test_replay_get,
             ipc_teach_live::run_summary_get,
             ipc_teach_live::profile_delete,
+            ipc_conversations::cowork_conversations_list,
+            ipc_conversations::cowork_conversation_get,
+            ipc_conversations::cowork_conversation_rename,
+            ipc_conversations::cowork_conversation_hide,
+            ipc_conversations::cowork_my_work_list,
             ipc_auth::auth_providers,
             ipc_auth::auth_login,
             ipc_auth::auth_status,
@@ -491,6 +504,10 @@ pub fn run() {
             ipc_write_confirm::write_confirms_list,
             ipc_write_confirm::write_confirm_review,
             ipc_write_confirm::write_confirm_decide_native,
+            ipc_site_grant::site_grant_review,
+            ipc_site_grant::site_grant_decide_native,
+            ipc_site_grant::site_grants_list,
+            ipc_site_grant::site_grant_revoke,
             ipc::update_status,
             ipc::update_install,
             ipc::update_relaunch,

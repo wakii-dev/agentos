@@ -3,7 +3,8 @@
  *
  * Hành vi khoá ở đây: danh sách máy chủ + công cụ + trạng thái cổng; làm mới danh mục;
  * thêm / tắt máy chủ có lý do; chỉnh nhãn (công cụ ghi không xuống dưới L3); danh sách
- * công cụ chuỗi được dùng; trạng thái rỗng và lỗi không bao giờ im lặng.
+ * công cụ chuỗi được dùng; trạng thái rỗng và lỗi không bao giờ im lặng. Máy chủ qua aegis
+ * (mcp-aegis-inside R-8): có nhãn "Qua aegis", ô địa chỉ khoá, lỗi làm mới từng máy chủ được liệt kê.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -86,7 +87,7 @@ describe("McpServersPanel", () => {
   it("làm mới danh mục gọi API và hiện tóm tắt", async () => {
     vi.mocked(mcpAdminApi.refresh).mockResolvedValue({
       tenant_id: "fptshop", seen: 3, upserted: ["mcp:inside.leave_balance"], disabled: ["mcp:ssc.old"], skipped: [],
-      label_drift: ["mcp:ssc.ticket_create"],
+      label_drift: ["mcp:ssc.ticket_create"], per_server_errors: [],
     });
     renderPanel();
     await screen.findByRole("heading", { name: "Inside" });
@@ -201,5 +202,47 @@ describe("McpServersPanel", () => {
     await waitFor(() => expect(mcpAdminApi.setAllowTools).toHaveBeenCalledWith("inside", {
       tenant_id: "fptshop", tools: ["leave_balance"], reason: REASON,
     }));
+  });
+
+  it("chỉ máy chủ qua aegis có nhãn “Qua aegis”", async () => {
+    const aegis: McpServer = { ...SERVER, server_key: "lc-inside-service", display_name: "Inside (aegis)", transport: "aegis", tools: [] };
+    vi.mocked(mcpAdminApi.listServers).mockResolvedValue({ ...LIST, servers: [SERVER, aegis] });
+    renderPanel();
+    const card = (await screen.findByRole("region", { name: "Inside (aegis)" }));
+    expect(within(card).getByText("Qua aegis")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Inside" })).queryByText("Qua aegis")).toBeNull();
+  });
+
+  it("sửa máy chủ aegis: ô địa chỉ khoá và không gửi base_url", async () => {
+    const aegis: McpServer = { ...SERVER, server_key: "lc-inside-service", display_name: "Inside (aegis)", transport: "aegis", tools: [] };
+    vi.mocked(mcpAdminApi.listServers).mockResolvedValue({ ...LIST, servers: [aegis] });
+    vi.mocked(mcpAdminApi.updateServer).mockResolvedValue({ ...aegis, display_name: "Inside LC" });
+    renderPanel();
+    await screen.findByRole("heading", { name: "Inside (aegis)" });
+    fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
+    const form = screen.getByRole("form", { name: "Sửa máy chủ" });
+    const url = within(form).getByLabelText(/Địa chỉ máy chủ/) as HTMLInputElement;
+    expect(url.disabled).toBe(true);
+    expect(url.getAttribute("aria-describedby")).toBeTruthy();
+    expect(document.getElementById(url.getAttribute("aria-describedby")!)?.textContent).toMatch(/do aegis cấp/);
+    fireEvent.change(url, { target: { value: "https://other.example.test/mcp" } }); // kể cả khi DOM bị ép đổi
+    fireEvent.change(within(form).getByLabelText("Tên hiển thị"), { target: { value: "Inside LC" } });
+    fireEvent.change(within(form).getByLabelText(/Lý do/), { target: { value: REASON } });
+    fireEvent.click(within(form).getByRole("button", { name: "Lưu máy chủ" }));
+    await waitFor(() => expect(mcpAdminApi.updateServer).toHaveBeenCalledWith("lc-inside-service", {
+      tenant_id: "fptshop", display_name: "Inside LC", reason: REASON,
+    }));
+  });
+
+  it("làm mới: máy chủ aegis lỗi được liệt kê, phần còn lại vẫn có tóm tắt", async () => {
+    vi.mocked(mcpAdminApi.refresh).mockResolvedValue({
+      tenant_id: "fptshop", seen: 2, upserted: ["mcp:inside.leave_balance"], disabled: [], skipped: [], label_drift: [],
+      per_server_errors: [{ server_key: "lc-inside-service", reason: "upstream", error: "aegis trả 502" }],
+    });
+    renderPanel();
+    await screen.findByRole("heading", { name: "Inside" });
+    fireEvent.click(screen.getByRole("button", { name: "Làm mới danh mục" }));
+    expect(await screen.findByText(/Cổng trả 2 công cụ/)).toBeTruthy();
+    expect(screen.getByText(/Không làm mới được máy chủ lc-inside-service.*aegis trả 502/)).toBeTruthy();
   });
 });

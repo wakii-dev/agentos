@@ -21,6 +21,10 @@ TWO WIRE PATHS, ONE SWITCH (spec mcp-enablement R-3)
   for the migration window and is deleted with it (R-3); it is the default until
   every environment runs the gateway.
 
+A server row may override the switch (``mcp_servers.transport``, spec
+mcp-aegis-inside R-1): ``aegis`` speaks the same ``tools/call`` to that server's own
+``base_url`` (the FRT AI gateway) with the UNPREFIXED tool name; ``NULL`` = the switch.
+
 Everything else — registry resolution, policy intersection, schema validation both
 ways, credential resolution, metrics — is shared, so the two paths cannot diverge
 on governance. Only :func:`_dial` differs.
@@ -45,12 +49,10 @@ is permission to reach a private network, never permission to reach this pod.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlparse
 
 from prometheus_client import Counter, Histogram
 from services.infra.object_key_scope import RUN_HEADER, TENANT_HEADER  # S2b / D-4
@@ -147,23 +149,10 @@ class McpCallOutcome:
     identity: CallIdentity | None = None
 
 
-def tool_url(base_url: str, tool_name: str) -> str:
-    """``{base_url}/tools/{tool}`` with exactly one separating slash.
+def _schema_error_text(payload: Any, schema: dict) -> str:
+    from .mcp_wire import error_text
 
-    ``tool_name`` is NOT url-quoted on purpose: it has already been matched
-    against a row in ``mcp_server_tools``, so it is a known identifier rather
-    than free input, and quoting here would silently rewrite a name the registry
-    accepted into one the server never published.
-    """
-    return f"{base_url.rstrip('/')}/tools/{tool_name}"
-
-
-def _host_of(url: str) -> str:
-    host = urlparse(url).hostname
-    if not host:
-        raise McpCallError(
-            f"Địa chỉ máy chủ công cụ không hợp lệ: {url!r}", reason="policy")
-    return host
+    return error_text(payload, schema.get("x-agentos-error-text"))
 
 
 def _validate(payload: Any, schema: dict, *, what: str) -> None:
@@ -181,7 +170,8 @@ def _validate(payload: Any, schema: dict, *, what: str) -> None:
         # offending field. Neither echoes a secret (the value is not interpolated).
         path = "/".join(str(p) for p in exc.absolute_path) or "(gốc)"
         raise McpCallError(
-            f"{what} không đạt lược đồ tại {path}: {exc.message}", reason="schema",
+            f"{what} không đạt lược đồ tại {path}: {exc.message}"
+            + _schema_error_text(payload, schema), reason="schema",
         ) from exc
     except jsonschema.SchemaError as exc:
         raise McpCallError(
@@ -283,108 +273,61 @@ def _map_fetch_error(exc: Exception) -> McpCallError:
     return McpCallError(str(exc), reason=mapped)
 
 
-async def _post_tool_call(
-    url: str, *, payload: dict, token: str, timeout_s: int,
-    idempotency_key: str | None, extra_headers: dict[str, str] | None = None,
-) -> tuple[int, bytes]:
-    """ONE bounded, SSRF-pinned POST through the shared gateway. The only outbound
-    network call in this module — swap this body to speak MCP ``tools/call`` when
-    the transport slice lands (AD-1)."""
-    import httpx
-
-    from .http_gateway import HttpFetchPolicy, fetch
-
-    host = _host_of(url)
-    headers = {
-        **(extra_headers or {}),  # allow-listed names; transport keys below win
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    if idempotency_key:
-        headers["Idempotency-Key"] = idempotency_key
-    policy = HttpFetchPolicy(
-        redirect="reject",
-        allowed_hosts=frozenset({host}),
-        trusted_hosts=frozenset({host}),
-    )
-    try:
-        async with httpx.AsyncClient(
-            timeout=timeout_s, follow_redirects=False) as client:
-            result = await fetch(
-                client, "POST", url, cap=MCP_RESPONSE_MAX_BYTES, policy=policy,
-                headers=headers, json_body=payload,
-            )
-    except Exception as exc:  # noqa: BLE001 - re-raised as a bounded McpCallError
-        from ..activities.api_fetch import ApiFetchError
-
-        if isinstance(exc, ApiFetchError):
-            raise _map_fetch_error(exc) from exc
-        raise
-    return result.status_code, result.body
-
-
-def _parse_output(body: bytes, policy: McpToolPolicy) -> dict[str, Any]:
-    try:
-        parsed = json.loads(body.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise McpCallError(
-            f"{policy.server_key}.{policy.tool_name} trả về dữ liệu không phải "
-            "JSON hợp lệ.", reason="schema") from exc
-    if not isinstance(parsed, dict):
-        raise McpCallError(
-            f"{policy.server_key}.{policy.tool_name} phải trả về một đối tượng JSON.",
-            reason="schema")
-    return parsed
-
-
 async def _dial(
     policy: McpToolPolicy, arguments: dict[str, Any], *, token: str,
     idempotency_key: str | None, extra_headers: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], int]:
     """The ONE network step of a call, on the configured wire path. Returns
-    ``(output, status_code)``. Fail-LOUD: ``gateway`` with no gateway URL is a
-    configuration error (``reason="policy"``), never a fall back to ``base_url``."""
+    ``(output, status_code)``. A server with ``transport='aegis'`` is dialled at its
+    own ``base_url`` whatever the global switch says. Fail-LOUD: ``gateway`` with no
+    gateway URL (or ``aegis`` with no ``base_url``) is a configuration error
+    (``reason="policy"``), never a fall back to another path."""
     from services.api.config_integrations import get_mcp_gateway_url, get_mcp_transport
 
-    try:
-        transport = get_mcp_transport()
-    except ValueError as exc:
-        raise McpCallError(str(exc), reason="policy") from exc
-    if transport == "gateway":
-        from . import mcp_wire
+    from . import mcp_wire
 
+    if policy.transport == "aegis":
+        # Per-server override (spec mcp-aegis-inside R-2), decided BEFORE the global
+        # switch: the server's own base_url, its own unprefixed tool name, and never a
+        # fall back to the gateway or legacy path.
+        if not policy.base_url:
+            raise McpCallError(
+                f"Máy chủ {policy.server_key} đi qua aegis nhưng chưa có base_url.",
+                reason="policy")
+        endpoint, name = policy.base_url, policy.tool_name
+    else:
+        try:
+            transport = get_mcp_transport()
+        except ValueError as exc:
+            raise McpCallError(str(exc), reason="policy") from exc
+        if transport != "gateway":
+            from .mcp_hub_legacy import _dial_legacy
+
+            return await _dial_legacy(policy, arguments, token=token,
+                                      idempotency_key=idempotency_key,
+                                      extra_headers=extra_headers)
         endpoint = get_mcp_gateway_url()
         if not endpoint:
             raise McpCallError(
                 "Chưa cấu hình cổng MCP (AGENTOS_MCP_GATEWAY_URL).", reason="policy")
-        # A read may be repeated after a transport fault, or after a tool error the
-        # server itself marked ``retryable``; a write never is here (its exactly-once
-        # guarantee is the activity's tool_invocations ledger). TD-0647.
-        repeatable = not policy.is_write
-        attempts = 1 + (mcp_wire.MAX_RETRIES if repeatable else 0)
-        for attempt in range(attempts):
-            try:
-                output = await mcp_wire.call_tool(
-                    endpoint, mcp_wire.gateway_tool_name(policy.server_key, policy.tool_name),
-                    arguments, token=token, timeout_s=policy.timeout_s,
-                    repeatable=repeatable, idempotency_key=idempotency_key,
-                    extra_headers=extra_headers)
-                return output, 200
-            except McpCallError as exc:
-                if not (exc.retryable and repeatable) or attempt == attempts - 1:
-                    raise
-                await asyncio.sleep(mcp_wire._backoff(attempt))
-    url = tool_url(policy.base_url, policy.tool_name)
-    status, body = await _post_tool_call(
-        url, payload=arguments, token=token, timeout_s=policy.timeout_s,
-        idempotency_key=idempotency_key, extra_headers=extra_headers,
-    )
-    if status >= 400:
-        raise McpCallError(
-            f"{policy.server_key}.{policy.tool_name} trả mã lỗi {status}.", reason="http")
-    return _parse_output(body, policy), status
+        name = mcp_wire.gateway_tool_name(policy.server_key, policy.tool_name)
+    # A read may be repeated after a transport fault, or after a tool error the
+    # server itself marked ``retryable``; a write never is here (its exactly-once
+    # guarantee is the activity's tool_invocations ledger). TD-0647.
+    repeatable = not policy.is_write
+    attempts = 1 + (mcp_wire.MAX_RETRIES if repeatable else 0)
+    for attempt in range(attempts):
+        try:
+            output = await mcp_wire.call_tool(
+                endpoint, name, arguments, token=token, timeout_s=policy.timeout_s,
+                repeatable=repeatable, idempotency_key=idempotency_key,
+                extra_headers=extra_headers)
+            return output, 200
+        except McpCallError as exc:
+            if not (exc.retryable and repeatable) or attempt == attempts - 1:
+                raise
+            await asyncio.sleep(mcp_wire._backoff(attempt))
+    raise McpCallError("Không gọi được công cụ sau khi thử lại.", reason="http")
 
 
 async def call_tool(
@@ -484,6 +427,9 @@ async def call_tool(
         output=output, status_code=status, latency_ms=int(elapsed * 1000),
         policy=policy, identity=identity)
 
+
+# The legacy_http transport (``POST {base_url}/tools/{tool}``) lives in its own module.
+from .mcp_hub_legacy import tool_url  # noqa: E402 - re-exported public name
 
 __all__ = [
     "CALL_REASONS",

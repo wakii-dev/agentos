@@ -18,7 +18,7 @@
  */
 
 /** Field types the server may send. */
-export const FORM_FIELD_TYPES = ["date", "integer", "text", "enum"] as const;
+export const FORM_FIELD_TYPES = ["date", "integer", "text", "enum", "file"] as const;
 
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number];
 
@@ -28,7 +28,11 @@ export interface FormField {
   readonly type: FormFieldType;
   readonly label: string;
   readonly required: boolean;
-  /** Pre-filled value. `source: "derived"` means the server computed it. */
+  /**
+   * Pre-filled value. `source: "derived"` means the server computed it.
+   * For `type: "file"` the value is the uploaded file's object key (a string),
+   * empty until the user has picked and the host has uploaded it.
+   */
   readonly value?: string | number | null;
   readonly min?: number;
   readonly max?: number;

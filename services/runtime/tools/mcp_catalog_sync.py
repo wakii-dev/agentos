@@ -11,6 +11,7 @@ THE FLOW
                                                   ▼
                        ``ToolRegistry`` / ``binding.tool_catalog()``  as ``mcp:<server>.<tool>``
 
+* ``transport='aegis'`` servers list at their OWN ``base_url`` (unprefixed, R-4 aegis).
 * ``mcp_server_tools`` is a SOURCE, not a second catalog: nothing lists tools from it
   except :func:`registry_descriptors`, which projects it INTO the registry. The
   enforcement readers that already use it (``mcp_policy``, ``mcp_gate``) read the
@@ -93,22 +94,39 @@ class RefreshReport:
     skipped: list[dict[str, str]] = field(default_factory=list)
     #: Write tools the upstream now annotates read: kept WRITE until an admin decides.
     label_drift: list[str] = field(default_factory=list)
+    #: Per-server ``tools/list`` failures (``transport='aegis'``): reported, never fatal.
+    per_server_errors: list[dict[str, str]] = field(default_factory=list)
+
+    def merge(self, other: RefreshReport) -> None:
+        self.seen += other.seen
+        for name in ("upserted", "disabled", "skipped", "label_drift", "per_server_errors"):
+            getattr(self, name).extend(getattr(other, name))
 
     def as_dict(self) -> dict[str, Any]:
         return {"tenant_id": self.tenant_id, "seen": self.seen, "upserted": self.upserted,
                 "disabled": self.disabled, "skipped": self.skipped,
-                "label_drift": self.label_drift}
+                "label_drift": self.label_drift, "per_server_errors": self.per_server_errors}
 
 
 def parse_gateway_tool(tool: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
     """One gateway ``Tool`` → a source row dict, or ``(None, reason)`` to skip it."""
     from .mcp_wire import split_gateway_name
 
-    name = str(tool.get("name") or "")
-    split = split_gateway_name(name)
+    split = split_gateway_name(str(tool.get("name") or ""))
     if split is None:
         return None, "name is not <server>_<tool> (gateway prefixMode must be 'always')"
-    server, tname = split
+    return _row_from_tool(tool, *split)
+
+
+def parse_aegis_tool(tool: dict[str, Any], server_key: str
+                     ) -> tuple[dict[str, Any] | None, str | None]:
+    """One ``Tool`` of a ``transport='aegis'`` server: its name is NOT prefixed (the
+    endpoint is the server's own ``base_url``), so the server is the one we asked."""
+    return _row_from_tool(tool, server_key, str(tool.get("name") or ""))
+
+
+def _row_from_tool(tool: dict[str, Any], server: str, tname: str
+                   ) -> tuple[dict[str, Any] | None, str | None]:
     if not _SERVER_RE.match(server) or not _TOOL_RE.match(tname):
         return None, "server/tool name outside the catalog alphabet"
     input_schema = tool.get("inputSchema")
@@ -131,8 +149,7 @@ def parse_gateway_tool(tool: dict[str, Any]) -> tuple[dict[str, Any] | None, str
 
 
 def _ensure_server(cur, tenant_id: str, server_key: str, endpoint: str, actor: str) -> None:
-    """Create the server row a refreshed tool hangs off (FK). An existing row —
-    seeded or created earlier — is left as the operator wrote it."""
+    """Create the server row a refreshed tool hangs off (FK); an existing one is kept."""
     cur.execute(
         f"INSERT INTO {TABLE_SERVERS} (id, tenant_id, server_key, display_name, base_url, "
         " token_strategy, delegation_level, source, updated_by) "
@@ -146,27 +163,37 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
     the freshly derived one — EXCEPT that a refresh never relabels a known write tool
     as a read (annotations are untrusted: an upstream flipping ``readOnlyHint`` must not
     drop a write below its approval with no admin action, review Pass 2). Such a tool
-    stays write and is returned as drift (``True``) for the admin to decide. A seeded
+    stays write and is returned as drift (``True``) for the admin to decide. An upstream
+    that says NOTHING (no annotation — Higress/aegis) never overrides the label and level
+    a seed pack declared, nor does an absent outputSchema erase the seeded one. A seeded
     row keeps ``source='seed'`` (a refresh never disables it). A write always carries
     ``run_step`` idempotency."""
-    cur.execute(f"SELECT effects, source, delegation_level, override_effects FROM "
-                f"{TABLE_SERVER_TOOLS} WHERE tenant_id = %s AND server_key = %s AND "
+    cur.execute(f"SELECT effects, source, delegation_level, override_effects, label_source "
+                f"FROM {TABLE_SERVER_TOOLS} WHERE tenant_id = %s AND server_key = %s AND "
                 "tool_name = %s", (tenant_id, row["server_key"], row["tool_name"]))
     old = cur.fetchone()
     old = dict(old) if isinstance(old, dict) else (
-        dict(zip(("effects", "source", "delegation_level", "override_effects"), old))
-        if old else {})
-    eff = old.get("override_effects") or (
-        "write" if old.get("effects") == "write" and row["effects"] == "read" else row["effects"])
-    # A seeded row carries the CATALOG's declared level; the wire declaration wins. A
-    # write kept despite an upstream "read" has no declaration that applies to it.
-    declared = row["declared_level"] or (
-        old.get("delegation_level") if old.get("source") == "seed" else None)
-    kept_write = eff == "write" and row["effects"] == "read"
-    level = derived_level(eff, declared=None if kept_write else declared,
-                          destructive=row["destructive"])
-    effective = ("COALESCE(t.override_effects, CASE WHEN t.effects = 'write' AND "
-                 "EXCLUDED.effects = 'read' THEN 'write' ELSE EXCLUDED.effects END)")
+        dict(zip(("effects", "source", "delegation_level", "override_effects",
+                  "label_source"), old)) if old else {})
+    keep_seed = old.get("label_source") == "seed" and row["label_source"] == "default"
+    if keep_seed:
+        eff = old.get("override_effects") or old["effects"]
+        level = old["delegation_level"]
+    else:
+        eff = old.get("override_effects") or (
+            "write" if old.get("effects") == "write" and row["effects"] == "read"
+            else row["effects"])
+        # A seeded row carries the CATALOG's declared level; the wire declaration wins. A
+        # write kept despite an upstream "read" has no declaration that applies to it.
+        declared = row["declared_level"] or (
+            old.get("delegation_level") if old.get("source") == "seed" else None)
+        kept_write = eff == "write" and row["effects"] == "read"
+        level = derived_level(eff, declared=None if kept_write else declared,
+                              destructive=row["destructive"])
+    seeded = "(t.label_source = 'seed' AND EXCLUDED.label_source = 'default')"
+    effective = (f"COALESCE(t.override_effects, CASE WHEN {seeded} THEN t.effects WHEN "
+                 "t.effects = 'write' AND EXCLUDED.effects = 'read' THEN 'write' "
+                 "ELSE EXCLUDED.effects END)")
     cur.execute(
         f"""
         INSERT INTO {TABLE_SERVER_TOOLS} AS t (id, tenant_id, server_key, tool_name, description,
@@ -179,7 +206,8 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
         ON CONFLICT (tenant_id, server_key, tool_name) DO UPDATE SET
             description = EXCLUDED.description,
             input_schema = EXCLUDED.input_schema,
-            output_schema = EXCLUDED.output_schema,
+            output_schema = CASE WHEN EXCLUDED.output_schema = '{{}}'::jsonb
+                                 THEN t.output_schema ELSE EXCLUDED.output_schema END,
             annotations = EXCLUDED.annotations,
             upstream_effects = EXCLUDED.upstream_effects,
             schema_hash = EXCLUDED.schema_hash,
@@ -187,13 +215,13 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
             enabled = TRUE,
             effects = {effective},
             delegation_level = COALESCE(t.override_delegation_level, %(conflict_level)s),
-            idempotency = CASE WHEN {effective} = 'write'
-                               THEN 'run_step' ELSE EXCLUDED.idempotency END,
+            idempotency = CASE WHEN {effective} = 'write' THEN 'run_step'
+                               WHEN {seeded} THEN t.idempotency ELSE EXCLUDED.idempotency END,
             label_source = CASE WHEN t.override_effects IS NOT NULL
                                   OR t.override_delegation_level IS NOT NULL
                                 THEN 'admin'
-                                WHEN t.effects = 'write' AND EXCLUDED.effects = 'read'
-                                THEN t.label_source ELSE EXCLUDED.label_source END,
+                                WHEN {seeded} OR (t.effects = 'write' AND EXCLUDED.effects
+                                = 'read') THEN t.label_source ELSE EXCLUDED.label_source END,
             last_seen_at = NOW(), updated_at = NOW(), updated_by = %(actor)s
         RETURNING (effects = 'write' AND upstream_effects = 'read'
                    AND override_effects IS NULL) AS drift
@@ -211,12 +239,15 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
 
 
 def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint: str,
-                  actor: str) -> RefreshReport:
-    """Write one ``tools/list`` answer into the source (one transaction)."""
+                  actor: str, server_key: str | None = None) -> RefreshReport:
+    """Write one ``tools/list`` answer into the source (one transaction). ``server_key``
+    None = the gateway's prefixed list (its sweep skips aegis servers, which it does not
+    list); set = that aegis server's own unprefixed list (sweep scoped to it)."""
     report = RefreshReport(tenant_id=tenant_id, seen=len(tools))
     rows: list[dict[str, Any]] = []
     for tool in tools:
-        row, why = parse_gateway_tool(tool)
+        row, why = (parse_gateway_tool(tool) if server_key is None
+                    else parse_aegis_tool(tool, server_key))
         if row is None:
             report.skipped.append({"name": str(tool.get("name")), "reason": why or ""})
         else:
@@ -229,12 +260,15 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
             report.upserted.append(catalog_name(row["server_key"], row["tool_name"]))
         if rows:
             keep = [f"{r['server_key']}\x1f{r['tool_name']}" for r in rows]
+            scope = ("server_key = %s" if server_key is not None else
+                     f"server_key NOT IN (SELECT s.server_key FROM {TABLE_SERVERS} s "
+                     " WHERE s.tenant_id = %s AND s.transport = 'aegis')")
             cur.execute(
                 f"UPDATE {TABLE_SERVER_TOOLS} SET enabled = FALSE, updated_at = NOW(), "
                 " updated_by = %s WHERE tenant_id = %s AND source = 'gateway' AND enabled "
-                " AND (server_key || chr(31) || tool_name) <> ALL(%s) "
+                f" AND {scope} AND (server_key || chr(31) || tool_name) <> ALL(%s) "
                 "RETURNING server_key, tool_name",
-                (actor, tenant_id, keep))
+                (actor, tenant_id, server_key if server_key is not None else tenant_id, keep))
             report.disabled = [catalog_name(r["server_key"], r["tool_name"])
                                for r in cur.fetchall()]
     conn.commit()
@@ -243,20 +277,28 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
 
 
 async def refresh_catalog(conn, *, tenant_id: str, token: str, actor: str) -> RefreshReport:
-    """Pull the gateway's ``tools/list`` AS ``token`` and write it into the source.
-
-    ``token`` must be one the gateway shows the whole catalog to (the admin rule),
-    because CEL RBAC filters ``tools/list`` per caller."""
+    """Pull the gateway's ``tools/list`` AS ``token`` (one the gateway shows the whole
+    catalog to — CEL RBAC filters per caller) and write it into the source; then each
+    ``transport='aegis'`` server's own ``tools/list`` (spec mcp-aegis-inside R-4). Either
+    source may be absent; both absent is a configuration error."""
     from services.api.config_integrations import get_mcp_gateway_url
 
     from . import mcp_wire
+    from .mcp_catalog_aegis import aegis_servers, refresh_aegis_servers
     from .mcp_client_hub import MCP_TIMEOUT_DEFAULT_S, McpCallError
 
     endpoint = get_mcp_gateway_url()
-    if not endpoint:
+    servers = aegis_servers(conn, tenant_id=tenant_id)
+    if not endpoint and not servers:
         raise McpCallError("Chưa cấu hình cổng MCP (AGENTOS_MCP_GATEWAY_URL).", reason="policy")
-    tools = await mcp_wire.list_tools(endpoint, token=token, timeout_s=MCP_TIMEOUT_DEFAULT_S)
-    return apply_refresh(conn, tenant_id=tenant_id, tools=tools, endpoint=endpoint, actor=actor)
+    report = RefreshReport(tenant_id=tenant_id)
+    if endpoint:
+        tools = await mcp_wire.list_tools(endpoint, token=token, timeout_s=MCP_TIMEOUT_DEFAULT_S)
+        report = apply_refresh(conn, tenant_id=tenant_id, tools=tools, endpoint=endpoint,
+                               actor=actor)
+    report.merge(await refresh_aegis_servers(conn, servers, tenant_id=tenant_id,
+                                             token=token, actor=actor))
+    return report
 
 
 def _tool_row(cur, tenant_id: str, server_key: str, tool_name: str) -> dict[str, Any]:
@@ -347,61 +389,13 @@ def set_allow_tools(conn, *, tenant_id: str, server_key: str, tools: list[str] |
     return {"server_key": server_key, "allow_tools": None if tools is None else sorted(set(tools))}
 
 
-def tool_view(row: dict[str, Any]) -> dict[str, Any]:
-    """The admin API shape of one source row (ISO timestamps, catalog name)."""
-    def iso(v: Any) -> str | None:
-        return v.isoformat() if hasattr(v, "isoformat") else v
-
-    return {
-        "name": catalog_name(row["server_key"], row["tool_name"]),
-        "server_key": row["server_key"], "tool_name": row["tool_name"],
-        "description": row.get("description") or "", "effects": row["effects"],
-        "delegation_level": row["delegation_level"], "enabled": bool(row["enabled"]),
-        "source": row.get("source") or "seed", "label_source": row.get("label_source") or "seed",
-        "upstream_effects": row.get("upstream_effects"),
-        "annotations": row.get("annotations"),
-        "override": None if not (row.get("override_effects") or row.get(
-            "override_delegation_level")) else {
-            "effects": row.get("override_effects"),
-            "delegation_level": row.get("override_delegation_level"),
-            "reason": row.get("override_reason"), "by": row.get("override_by"),
-            "at": iso(row.get("override_at"))},
-        "last_seen_at": iso(row.get("last_seen_at")),
-    }
-
-
-def list_servers(conn, *, tenant_id: str) -> list[dict[str, Any]]:
-    """Servers of a tenant with their tools (admin list view)."""
-    with conn.cursor() as cur:
-        cur.execute(f"SELECT * FROM {TABLE_SERVERS} WHERE tenant_id = %s ORDER BY server_key",
-                    (tenant_id,))
-        servers = cur.fetchall()
-        cur.execute(f"SELECT * FROM {TABLE_SERVER_TOOLS} WHERE tenant_id = %s "
-                    "ORDER BY server_key, tool_name", (tenant_id,))
-        tools = cur.fetchall()
-    by_server: dict[str, list[dict[str, Any]]] = {}
-    for t in tools:
-        by_server.setdefault(t["server_key"], []).append(tool_view(t))
-    return [{
-        "server_key": s["server_key"], "display_name": s.get("display_name") or s["server_key"],
-        "enabled": bool(s["enabled"]), "source": s.get("source") or "seed",
-        "base_url": s["base_url"], "timeout_s": int(s["timeout_s"]),
-        "token_strategy": s["token_strategy"], "allow_tools": s.get("allow_tools"),
-        "credential_headers": sorted((s.get("credential_headers") or {}).keys()),
-        "tools": by_server.get(s["server_key"], []),
-    } for s in servers]
-
-
 # ── projection into the ONE registry ─────────────────────────────────────────
 
 
 def registry_descriptors(conn) -> list[Any]:
-    """Every enabled MCP source row as a registry descriptor, ONE per catalog name.
-
-    The registry is platform-wide while rows are per tenant; when tenants disagree
-    the STRICTER label wins (write over read, the higher level), so the catalog never
-    advertises a tool as safer than any tenant's governance says it is. Per-tenant
-    permission stays with ``mcp_servers.allow_tools`` + ``mcp_policy``."""
+    """Every enabled MCP source row as a registry descriptor, ONE per catalog name. The
+    registry is platform-wide, rows per tenant: the STRICTER label wins (write, higher
+    level). Per-tenant permission stays with ``allow_tools`` + ``mcp_policy``."""
     from .registry import ToolDescriptor
 
     with conn.cursor() as cur:
@@ -451,10 +445,8 @@ def invalidate_catalog() -> None:
 def sync_registry(registry: Any, *, force: bool = False) -> None:
     """Re-project the source into ``registry`` at most every
     :data:`REGISTRY_SYNC_INTERVAL_S` (or when the DB changed under us, e.g. tests).
-
-    Degrade-to-resolvable: if the source cannot be read, the MCP tools already in the
-    registry stay as they were and a warning is logged — the built-in catalog is
-    never affected, and a tool the registry does not know is DENIED by every gate."""
+    Degrade-to-resolvable: an unreadable source keeps the last projection (warning);
+    a tool the registry does not know is DENIED by every gate."""
     from services.api.config import get_db_url
 
     dsn = get_db_url()
@@ -477,6 +469,9 @@ def sync_registry(registry: Any, *, force: bool = False) -> None:
     _sync_state.update(at=now, dsn=dsn, registry=id(registry))
 
 
+# The admin API shapes (``tool_view`` / ``list_servers``) live in their own module.
+from .mcp_catalog_views import list_servers, tool_view  # noqa: E402 - re-exported
+
 __all__ = [
     "CATALOG_PREFIX",
     "CatalogError",
@@ -489,6 +484,7 @@ __all__ = [
     "invalidate_catalog",
     "label_from_annotations",
     "list_servers",
+    "parse_aegis_tool",
     "parse_gateway_tool",
     "refresh_catalog",
     "registry_descriptors",

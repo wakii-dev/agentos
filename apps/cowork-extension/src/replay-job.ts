@@ -19,9 +19,18 @@
  * the approval the host verified is bound to ONE job, and resuming whatever
  * happens to be paused would submit a different job's form on it.
  */
-import { type CdpSession, activeTabId, attachTab } from "./cdp";
+import { type CdpSession, activeTabId, attachJobWindow, attachTab } from "./cdp";
+import type { ChunkSink } from "./capture-native";
 import { chromeDownloadWatcher } from "./downloads";
-import { type AccountCheck, readChecks, readParams, readStopBeforeSeq, readTestMode } from "./host-input";
+import {
+  type AccountCheck,
+  readCapture,
+  readChecks,
+  readParams,
+  readStopBeforeSeq,
+  readTab,
+  readTestMode,
+} from "./host-input";
 import { unboundCheck } from "./account-check";
 import { type FailureEvidence, captureFailure } from "./screenshot";
 import type { HostMessage } from "./native";
@@ -55,6 +64,8 @@ export type ReplayLive =
       dynamicParams: Record<string, string>;
       /** Account checks still to run after the resume (R-8). */
       checks: AccountCheck[];
+      /** The start's `capture: "native"` (R-18): the resumed half sends chunks too. */
+      nativeCapture: boolean;
       /** Where to go on from, with the first half's counts / result / download. */
       held: ReplayPause;
       /** Detaches at [`PAUSED_SESSION_MAX_MS`]; cleared on resume/cancel/loss. */
@@ -66,13 +77,18 @@ export type ReplayJobHost = {
   current(): { kind: string } | undefined;
   hold(next: ReplayLive): void;
   release(): Promise<void>;
-  send(type: "replay.done" | "replay.event", id: string, body: Record<string, unknown>): void;
+  send(type: "replay.done" | "replay.event" | "replay.chunk", id: string, body: Record<string, unknown>): void;
 };
 
 /**
  * `replay.start {steps, dynamic_params?, stop_before_seq?, checks?, test_mode?,
- * screenshot_on_failure?}`. With `test_mode` (spec teach-recorded-workflow-e2e
- * R-6) `stop_before_seq` is where the test ENDS, never a pause.
+ * screenshot_on_failure?, tab?, capture?}`. With `test_mode` (spec
+ * teach-recorded-workflow-e2e R-6) `stop_before_seq` is where the test ENDS,
+ * never a pause. With `tab: "dedicated"` (spec cowork-sheet-row-enrich R-6) the
+ * job runs in a window of its own, closed when the session is released;
+ * without it, in the active tab. With `capture: "native"` (R-18) a
+ * `capture_page` sends the page as `replay.chunk` frames on this id before the
+ * `replay.done` that names it (`capture`), instead of a Chrome download.
  */
 export async function startReplay(host: ReplayJobHost, message: HostMessage, id: string): Promise<void> {
   if (host.current()) {
@@ -99,6 +115,18 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
     host.send("replay.done", id, { status: "failed", reason: testMode === null ? "invalid_test_mode" : "invalid_checks" });
     return;
   }
+  const tab = readTab(message.tab);
+  if (tab === null) {
+    // Fail closed: an unreadable `tab` must not fall back to the person's tab.
+    host.send("replay.done", id, { status: "failed", reason: "invalid_tab" });
+    return;
+  }
+  const capture = readCapture(message.capture);
+  if (capture === null) {
+    // Fail closed, like `tab`: an unreadable capture mode is not "the old one".
+    host.send("replay.done", id, { status: "failed", reason: "invalid_capture" });
+    return;
+  }
   const unbound = unboundCheck(steps, checks);
   if (unbound !== null) {
     host.send("replay.done", id, { status: "failed", reason: `account_check_unbound:${unbound}` });
@@ -117,7 +145,7 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
 
   let session: CdpSession;
   try {
-    session = await attachTab(await activeTabId());
+    session = tab === undefined ? await attachTab(await activeTabId()) : await attachJobWindow();
   } catch (error) {
     host.send("replay.done", id, { status: "failed", reason: describe(error) });
     return;
@@ -132,6 +160,7 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
     dynamicParams,
     checks,
     downloads: chromeDownloadWatcher(),
+    captureChunks: capture ? chunkSink(host, id) : undefined,
     onProgress: (progress: { seq: number; action: string }) => host.send("replay.event", id, progress),
   };
   if (testMode) {
@@ -164,6 +193,7 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
     steps,
     dynamicParams,
     checks,
+    nativeCapture: capture !== undefined,
     held: outcome,
     timer: setTimeout(() => {
       if (host.current() === paused) {
@@ -205,6 +235,8 @@ export async function resumeReplayJob(host: ReplayJobHost, message: HostMessage,
       checks: paused.checks,
       // Fresh, and created BEFORE the submit step runs (same race as a start).
       downloads: chromeDownloadWatcher(),
+      // Chunks go under the id whose `replay.done` will carry `capture`.
+      captureChunks: paused.nativeCapture ? chunkSink(host, id) : undefined,
       onProgress: (progress) => host.send("replay.event", id, progress),
     },
     paused.held,
@@ -225,6 +257,11 @@ export function cancelNamesAnotherJob(current: { kind: string } | undefined, mes
     return false;
   }
   return readJobId(message.job_id) !== (current as Extract<ReplayLive, { kind: "replay_paused" }>).jobId;
+}
+
+/** `replay.chunk {index,total,data}` under the request `id` (H12 §2), in call order. */
+function chunkSink(host: ReplayJobHost, id: string): ChunkSink {
+  return (chunk) => host.send("replay.chunk", id, chunk);
 }
 
 function readJobId(raw: unknown): string | undefined {

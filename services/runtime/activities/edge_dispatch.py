@@ -166,9 +166,13 @@ def _replay_material(ctx: dict, store: Any, connection: Any, inputs: dict, paylo
             user_sub=user_sub, fixed_params=inputs.get("dynamic_params"),
             run_inputs=ctx.get("inputs") or inputs.get("_inputs"),
             expect_result=expects_result)
-        effect = material.pop("effect")  # decides the pause; not part of the machine payload
+        effect = material.pop("effect")  # decides the pause (confirm block below)
         pinned = material.pop("device_id", None)  # whose grant `download_dir` is; not payload
         payload.update(material)
+        # The host honours `allowlist.read_origins` only for a read job, and must not infer
+        # that from `writes`/`download_dir` (spec cowork-sheet-row-enrich H9) — so the
+        # server's classification travels with the job.
+        payload["effect"] = effect
         if effect == recording_effect.EFFECT_WRITE:
             payload["level"] = max(int(payload["level"]), write_approvals.CONFIRMABLE_LEVEL)
             payload["confirm"] = write_approvals.confirm_block(

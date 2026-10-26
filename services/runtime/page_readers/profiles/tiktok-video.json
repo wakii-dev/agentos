@@ -1,0 +1,38 @@
+{
+  "id": "tiktok-video",
+  "label": "TikTok — video công khai",
+  "hosts": ["www.tiktok.com", "tiktok.com", "m.tiktok.com"],
+  "deny_final_paths": ["/login"],
+  "fetch": {"dedicated_window": true, "min_interval_ms": 2000, "jitter_ms": 2000},
+  "target_id": {
+    "url_patterns": ["/video/(\\d+)"],
+    "meta_property": "og:url"
+  },
+  "fields": [
+    {"name": "views", "label": "Lượt xem",
+     "aliases": ["lượt xem", "xem", "lượt view", "view", "views", "số lượt xem"]},
+    {"name": "likes", "label": "Lượt thích",
+     "aliases": ["lượt thích", "thích", "lượt like", "like", "likes", "tim", "lượt tim"]},
+    {"name": "comments", "label": "Lượt comment",
+     "aliases": ["lượt comment", "comment", "comments", "lượt bình luận", "bình luận"]},
+    {"name": "shares", "label": "Lượt chia sẻ",
+     "aliases": ["lượt chia sẻ", "chia sẻ", "lượt share", "share", "shares"]},
+    {"name": "title", "label": "Tiêu đề", "kind": "text",
+     "aliases": ["tiêu đề", "title", "caption", "mô tả video", "tiêu đề video"]}
+  ],
+  "anchors": [
+    {
+      "name": "video",
+      "id_path": "id",
+      "require": "statsV2",
+      "values": {
+        "views": {"path": "statsV2.playCount", "number": "abbreviated", "rounded_from": 10000},
+        "likes": {"path": "statsV2.diggCount", "number": "abbreviated", "rounded_from": 10000},
+        "comments": {"path": "statsV2.commentCount", "number": "abbreviated",
+                     "rounded_from": 10000},
+        "shares": {"path": "statsV2.shareCount", "number": "abbreviated", "rounded_from": 10000},
+        "title": {"path": "desc", "max_chars": 500}
+      }
+    }
+  ]
+}

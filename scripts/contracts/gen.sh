@@ -142,6 +142,19 @@ info "py  <- schemas -> $OUT_PY_DIR/schemas.py"
 # frames, not the core HTTP API, so generating an HTTP client for them would be
 # dead code with a maintenance cost.
 cargo typify "$BUNDLE" --output "$OUT_RS_DIR/schemas.rs" --no-builder >/dev/null
+# typify's own inner allows do not cover two lints its output trips on the worker-pack
+# schema (a manual Default on a 1-variant-default enum; a step enum whose variants differ
+# in size). Generated code is not ours to restyle, and every crate that mounts the file
+# (edge-gateway, cowork) runs clippy -D warnings — so the allows go next to typify's.
+"$VENV_BIN/python" - "$OUT_RS_DIR/schemas.rs" <<'PY'
+import sys
+path = sys.argv[1]
+lines = open(path, encoding="utf-8").read().split("\n")
+last = max(i for i, l in enumerate(lines) if l.startswith("#![allow(clippy::"))
+extra = ["#![allow(clippy::derivable_impls)]", "#![allow(clippy::large_enum_variant)]"]
+lines[last + 1:last + 1] = [x for x in extra if x not in lines]
+open(path, "w", encoding="utf-8").write("\n".join(lines))
+PY
 prepend_banner "$OUT_RS_DIR/schemas.rs" line
 info "rs  <- schemas -> $OUT_RS_DIR/schemas.rs"
 

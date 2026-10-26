@@ -34,6 +34,7 @@ the same file as its ``catalog.json`` (R-2).
 """
 from __future__ import annotations
 
+import copy
 import json
 import threading
 from dataclasses import dataclass
@@ -45,6 +46,7 @@ from .contract import (
     declares_audit_ref,
     missing_credential,
     validate_fixture,
+    wire_of,
     wire_tool,
 )
 from .records import RecordError, check_records
@@ -74,6 +76,16 @@ class MockFixtureError(Exception):
     """A malformed/unknown fixture — raised loudly so a broken mock cannot pass
     itself off as a working upstream (which would make a golden run green for the
     wrong reason)."""
+
+
+# Tenant rendering + the synthetic files behind fixture refs (own module, size budget).
+from .file_refs import (  # noqa: E402,F401 - re-exported; needs MockFixtureError above
+    FILES_DIR,
+    MOCK_REF_PREFIX,
+    TENANT_PLACEHOLDER,
+    render_tenant,
+    served_file,
+)
 
 
 def _fixture_path(server_key: str) -> Path:
@@ -118,11 +130,26 @@ def server_keys() -> tuple[str, ...]:
     return tuple(sorted(p.stem for p in FIXTURE_DIR.glob("*.json")))
 
 
+def contract_server_keys() -> tuple[str, ...]:
+    """The mock servers built on the agentos-mcps contract — the factory catalog's type-2
+    servers behind the internal gateway. A fixture whose ``wire`` publishes no annotations
+    stands in for an upstream wrapped by aegis/Higress (``lc-inside-service``), dialled
+    at its own ``base_url`` (``transport='aegis'``) and held to none of that contract."""
+    return tuple(k for k in server_keys() if wire_of(load_fixture(k))["annotations"])
+
+
 def _tool_entry(server_key: str, tool_name: str) -> dict[str, Any]:
     for tool in load_fixture(server_key)["tools"]:
         if tool.get("name") == tool_name:
             return tool
     raise MockFixtureError(f"server {server_key!r} has no tool {tool_name!r}")
+
+
+def wire_config(server_key: str) -> dict[str, Any]:
+    """What this server publishes on the wire (``contract.wire_of``): standard MCP at
+    ``/mcp`` with annotations + outputSchema + structuredContent unless the fixture's
+    ``wire`` block turns them off (the aegis-shaped ``lc-inside-service``)."""
+    return wire_of(load_fixture(server_key))
 
 
 def tool_descriptors(server_key: str) -> list[dict[str, Any]]:
@@ -132,14 +159,23 @@ def tool_descriptors(server_key: str) -> list[dict[str, Any]]:
     ``server.py`` turns each dict into a ``Tool(**d)``, so testing THIS is testing
     what the server serves, not a parallel copy of it. Order follows the fixture
     file so a deep-equal against the DB snapshot is order-stable.
+
+    Per wire config: if wire.output_schema is false, omit the key entirely (aegis).
+    Otherwise include it (may be {} or full schema).
     """
     out: list[dict[str, Any]] = []
+    wire = wire_config(server_key)
     for tool in load_fixture(server_key)["tools"]:
-        missing = [f for f in _DESCRIPTOR_FIELDS if f not in tool]
+        required = [f for f in _DESCRIPTOR_FIELDS if f != "output_schema"]
+        missing = [f for f in required if f not in tool]
         if missing:
             raise MockFixtureError(
                 f"tool {tool.get('name')!r} of {server_key!r} is missing {missing}")
-        out.append({field: tool[field] for field in _DESCRIPTOR_FIELDS})
+        descriptor = {field: tool[field] for field in _DESCRIPTOR_FIELDS if field != "output_schema"}
+        # Conditionally include output_schema based on wire config
+        if wire["output_schema"]:
+            descriptor["output_schema"] = tool.get("output_schema", {})
+        out.append(descriptor)
     return out
 
 
@@ -284,14 +320,14 @@ class MockState:
             return None
         with _lock:
             stored = self._idempotent.get((tool, idempotency_key))
-            return dict(stored) if stored is not None else None
+            return copy.deepcopy(stored) if stored is not None else None
 
-    def remember(self, idempotency_key: str | None, output: dict[str, Any],
+    def remember(self, idempotency_key: str | None, output: Any,
                  tool: str | None = None, audit_ref: str | None = None) -> None:
         if not idempotency_key:
             return
         with _lock:
-            self._idempotent.setdefault((tool, idempotency_key), dict(output))
+            self._idempotent.setdefault((tool, idempotency_key), copy.deepcopy(output))
             if audit_ref is not None:
                 self._audit.setdefault((tool, idempotency_key), audit_ref)
 
@@ -307,31 +343,9 @@ class CallOutcome:
     """What one tool call produced. ``audit_ref`` is set for every WRITE (also on a replay,
     where it is the ORIGINAL write's ref) and is ``None`` for a read."""
 
-    output: dict[str, Any]
+    output: Any
     replayed: bool
     audit_ref: str | None
-
-
-#: Placeholder of the CALLER's tenant in a fixture ref (``minio://mock/tenants/{tenant}/mcp/
-#: <server>/…``): the platform reads a ref only under the run's tenant prefix (S2b).
-TENANT_PLACEHOLDER = "{tenant}"
-
-
-def render_tenant(value: Any, tenant: str | None) -> Any:
-    """``value`` with every ``{tenant}`` replaced by the caller's tenant (``X-AgentOS-Tenant``).
-
-    No tenant ⇒ unchanged: the placeholder stays, so a platform read of that ref fails
-    closed (never a guessed tenant)."""
-    if (not isinstance(tenant, str) or not tenant or "/" in tenant or "\\" in tenant
-            or tenant in {".", ".."}):
-        return value
-    if isinstance(value, str):
-        return value.replace(TENANT_PLACEHOLDER, tenant)
-    if isinstance(value, list):
-        return [render_tenant(v, tenant) for v in value]
-    if isinstance(value, dict):
-        return {k: render_tenant(v, tenant) for k, v in value.items()}
-    return value
 
 
 def run_call(
@@ -372,47 +386,18 @@ def run_call(
         return CallOutcome(output, False, None)
     audit_ref = state.record_write(qualified, keyed=bool(idempotency_key), arguments=arguments,
                                    run_id=run_id)
-    if declares_audit_ref(entry):
+    if declares_audit_ref(entry) and isinstance(output, dict):
         output["audit_ref"] = audit_ref
     state.remember(idempotency_key, output, tool=qualified, audit_ref=audit_ref)
     return CallOutcome(output, False, audit_ref)
 
 
-#: Synthetic files behind the fixtures' ``minio://mock/tenants/{tenant}/mcp/<server>/…`` refs
-#: (``files/<server>/<rest>``) — served by a ``serves_files`` tool (``download_file``).
-FILES_DIR = Path(__file__).parent / "files"
-MOCK_REF_PREFIX = "minio://mock/tenants/"
-_CONTENT_TYPES = {".csv": "text/csv", ".pdf": "application/pdf", ".png": "image/png",
-                  ".md": "text/markdown", ".eml": "message/rfc822", ".txt": "text/plain",
-                  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
-
-
-def served_file(server_key: str, ref: str, tenant: str | None) -> dict[str, Any]:
-    """``{content_base64, content_type, size_bytes}`` of one of THIS server's refs.
-
-    Fail loud (:class:`MockFixtureError`) on a ref of another server/tenant, a traversal
-    segment, or a file the mock does not have — never an empty answer."""
-    import base64
-
-    rest = ref[len(MOCK_REF_PREFIX):] if ref.startswith(MOCK_REF_PREFIX) else ""
-    parts = rest.split("/")
-    if (len(parts) < 4 or parts[1:3] != ["mcp", server_key]
-            or (tenant and parts[0] != tenant)
-            or any(p in ("", ".", "..") or "\\" in p for p in parts)):
-        raise MockFixtureError(f"{server_key}: no such file ref {ref!r}")
-    path = FILES_DIR / server_key / "/".join(parts[3:])
-    if not path.is_file():
-        raise MockFixtureError(f"{server_key}: no such file ref {ref!r}")
-    body = path.read_bytes()
-    return {"content_base64": base64.b64encode(body).decode("ascii"),
-            "content_type": _CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream"),
-            "size_bytes": len(body)}
-
-
 def wire_tools(server_key: str) -> list[dict[str, Any]]:
     """The tools exactly as ``tools/list`` serves them on the MCP wire (camelCase +
     explicit annotations) — what the conformance checker judges."""
-    return [wire_tool(t) for t in load_fixture(server_key)["tools"]]
+    data = load_fixture(server_key)
+    wire = wire_of(data)
+    return [wire_tool(t, wire) for t in data["tools"]]
 
 
 def validate_server(server_key: str) -> None:
@@ -423,20 +408,23 @@ def validate_server(server_key: str) -> None:
 def resolve_output(
     server_key: str, tool_name: str, arguments: dict[str, Any], *, mode: str = DEFAULT_MODE,
     records: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, Any] | list[dict[str, Any]]:
     """The canned output for one call.
 
     Precedence, most specific first:
 
     1. an explicitly set fixture ``mode`` (``/__fixture``) — the operator asked for
        this branch, so it wins over any argument-derived answer;
-    2. ``fixture_overrides[arguments[fixture_by_argument]]`` — per-employee answers;
+    2. a seeded record (``records.py``) that answers this call;
+    2b. ``fixture_overrides[arguments[fixture_by_argument]]`` — per-employee answers;
     3. ``fixtures['default']``.
 
     A tool whose fixture declares neither a matching mode nor a default is an
     error, not an empty object: returning ``{}`` would fail the caller's
     ``output_schema`` validation with a confusing message instead of naming the
     real problem (an incomplete fixture).
+
+    Note: aegis createLeaveRequest returns a JSON array, so we preserve list fixtures as-is.
     """
     entry = _tool_entry(server_key, tool_name)
     fixtures = entry.get("fixtures") or {}
@@ -444,7 +432,7 @@ def resolve_output(
         if mode not in fixtures:
             raise MockFixtureError(
                 f"tool {server_key}.{tool_name} has no fixture mode {mode!r}")
-        return dict(fixtures[mode])
+        return _copy(fixtures[mode])
     try:  # 2. seeded records (records.py) — nothing seeded ⇒ None, unchanged behaviour
         seeded = record_answer(entry, arguments, records or [])
     except RecordError as exc:
@@ -456,11 +444,17 @@ def resolve_output(
         selector = arguments.get(by_argument)
         override = (entry.get("fixture_overrides") or {}).get(selector)
         if override is not None:
-            return dict(override)
+            return _copy(override)
     if DEFAULT_MODE not in fixtures:
         raise MockFixtureError(
             f"tool {server_key}.{tool_name} has no 'default' fixture")
-    return dict(fixtures[DEFAULT_MODE])
+    return _copy(fixtures[DEFAULT_MODE])
+
+
+def _copy(output: Any) -> Any:
+    """A deep copy of a canned answer — an object, or a JSON ARRAY (aegis
+    ``createLeaveRequest`` answers ``[{result, mess}]``), never the fixture itself."""
+    return copy.deepcopy(output)
 
 
 def validate_arguments(server_key: str, tool_name: str, arguments: dict[str, Any]) -> None:
@@ -488,6 +482,7 @@ __all__ = [
     "resolve_output",
     "run_call",
     "seed_rows",
+    "contract_server_keys",
     "server_keys",
     "tool_descriptors",
     "validate_arguments",

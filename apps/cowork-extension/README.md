@@ -15,9 +15,10 @@ spec `docs/specs/v3-device-execution.html` (O-2, O-3, O-4).
 |---|---|
 | `src/native.ts` | envelope native messaging (`v`, `id`, `type`) — 4 frame host gửi, 4 frame extension trả |
 | `src/steps.ts` | **định dạng recorded-step** = `RECORDED_STEP_SCHEMA` của server (một định nghĩa, không bản thứ hai) |
-| `src/cdp.ts` | mối nối CDP (`chrome.debugger`) — attach một tab một lần, evaluate, chờ event |
+| `src/cdp.ts` | mối nối CDP (`chrome.debugger`) — attach một tab một lần, evaluate, chờ event. Job có `tab: "dedicated"` chạy trong **cửa sổ Chrome riêng** (`attachJobWindow`, `focused: false`, đóng khi job kết thúc); không có trường này ⇒ tab đang mở như trước |
 | `src/record.ts` | ghi thao tác: listener tiêm qua CDP, điều hướng, tải file; **không lưu giá trị ô nhạy cảm** |
 | `src/replay.ts` | chạy lại: bỏ qua phần đăng nhập, click/nhập/chọn thật, phát hiện `login_required`, chờ tải xong |
+| `src/capture.ts` | bước `capture_page`: lưu HTML của trang thành file tải về (trần 12 MiB tính cả dòng đầu); dòng đầu `<!--cowork:captured-url <URL> -->` ghi địa chỉ cuối cùng sau chuyển hướng (`location.href`, `-` mở đầu `--` viết `%2D`; trang không phải http(s) thì không có dòng này — TD-1912) để server đọc bằng hồ sơ đọc trang (spec `cowork-sheet-row-enrich`); bản ghi chỉ gồm `navigate`/`wait`/`capture_page` không dừng vì phát hiện trang đăng nhập |
 | `src/downloads.ts` | nơi duy nhất dùng `chrome.downloads` — chỉ lấy **tên** file |
 | `src/sw.ts` | service worker: nhận frame host → làm → trả đúng một `*.done` |
 | `scripts/package.mjs` | đóng gói `dev.zip` (có `key`) + `store.zip` (bỏ `key`) — mục *ID cố định* |

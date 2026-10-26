@@ -314,7 +314,8 @@ async def signal_reconciler_loop() -> None:
                     logger.warning("signal reconciler run lookup failed for %s: %s",
                                    run_id, exc)
                     continue
-                if run and run.get("status") in ("succeeded", "failed", "cancelled"):
+                if run and run.get("status") in ("succeeded", "partially_failed", "failed",
+                                                   "cancelled"):
                     _app_mod._store.mark_signal_delivered(approval_id)
                     logger.info(
                         "signal reconciler cleared pending signal for already-"
@@ -353,6 +354,7 @@ def include_v3_routers(app: Any) -> None:
     from . import (
         routes_capabilities,
         routes_chat_gateway,
+        routes_cowork_conversations,
         routes_devices,
         routes_intent,
         routes_issues,
@@ -382,6 +384,8 @@ def include_v3_routers(app: Any) -> None:
     # stream. It owns no intent logic of its own — it calls the same
     # intent.gateway_turn as /intent/route, then dispatch.start_run.
     app.include_router(routes_chat_gateway.router)
+    # cowork-chat-sessions H1 §4: the threads /chat stores + "Việc của tôi".
+    app.include_router(routes_cowork_conversations.router)
     # tax-reconciliation-onboarding R-1: Portal Tím's "Đồng ý" on a run confirm
     # card — the SAME confirm/plan_hash door as /chat, answered as JSON.
     app.include_router(routes_kb_chat_intent.router)

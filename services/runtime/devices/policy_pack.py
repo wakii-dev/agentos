@@ -38,6 +38,11 @@ nothing else:
 * ``allowlist.origins`` — only the origins the tenant's recordings actually use,
   passed in by the caller; empty means a browser job is denied
   (``allowlist_miss``) rather than allowed everywhere.
+* ``allowlist.read_origins`` — the origins the machine's OWNER granted for
+  **read** jobs only (``device_site_grants``, spec cowork-sheet-row-enrich H9).
+  Kept apart from ``origins`` on purpose: merged, a write job could act on a site
+  the person only agreed to read. Omitted when empty, so the pack of a person
+  with no site grant is byte-identical to before the field existed.
 * ``max_level`` — ``L2``. L3 and above is never auto-approved on a machine, so
   the cap states that in data instead of relying on the host to remember.
 * ``approval.write_effects`` — ``grant`` for a machine approved for
@@ -135,6 +140,7 @@ def build_pack(
     grants: list[dict] | None = None,
     origins: list[str] | None = None,
     apps: list[str] | None = None,
+    read_origins: list[str] | None = None,
     max_level: int = DEFAULT_MAX_LEVEL,
     ttl_hours: int | None = None,
 ) -> dict:
@@ -147,6 +153,10 @@ def build_pack(
     A machine that **does** hold ``file.write`` gets ``grant``: writes inside
     the folders a person picked proceed, writes anywhere else are still refused
     by the host's grant check, which runs before it reads this field.
+
+    ``read_origins`` (H9) lands in ``allowlist.read_origins`` minus whatever
+    ``origins`` already allows for every job, only for a machine that may browse,
+    and only when something is left — absent means "no read-only origin".
     """
     if not tenant_id:
         raise DevicePolicyError("Pack chính sách phải thuộc một đơn vị (tenant).")
@@ -161,6 +171,17 @@ def build_pack(
     may_desktop = CAPABILITY_DESKTOP_ACTION in held
     may_browse = CAPABILITY_REPLAY_WEB in held or "record_web" in held
 
+    allowlist: dict[str, list[str]] = {
+        "origins": sorted({o for o in (origins or []) if isinstance(o, str)})
+        if may_browse else [],
+        "apps": sorted({a for a in (apps or []) if isinstance(a, str)})
+        if may_desktop else [],
+    }
+    read_only = sorted({o for o in (read_origins or []) if isinstance(o, str)}
+                       - set(allowlist["origins"]))
+    if may_browse and read_only:
+        allowlist["read_origins"] = read_only
+
     return {
         "policy_version": int(policy_version),
         "issued_at": issued.isoformat().replace("+00:00", "Z"),
@@ -170,12 +191,7 @@ def build_pack(
         # Deny-by-default: a folder appears here only after a person picked it
         # in a native dialog. An empty list is the correct, safe starting state.
         "grants": list(grants or []),
-        "allowlist": {
-            "origins": sorted({o for o in (origins or []) if isinstance(o, str)})
-            if may_browse else [],
-            "apps": sorted({a for a in (apps or []) if isinstance(a, str)})
-            if may_desktop else [],
-        },
+        "allowlist": allowlist,
         "max_level": int(max_level),
         "approval": {
             "write_effects": APPROVAL_GRANT if may_write else APPROVAL_DENY,
@@ -285,6 +301,7 @@ def publish(
     grants: list[dict] | None = None,
     origins: list[str] | None = None,
     apps: list[str] | None = None,
+    read_origins: list[str] | None = None,
 ) -> dict:
     """Build, sign and store the next pack for a scope. Returns the signed pack.
 
@@ -301,6 +318,11 @@ def publish(
     revoke the folders a person picked, and the next ``file_read`` step would
     degrade with ``grant_miss`` that nobody decided
     (`routes_device_grants.py` is the only caller that passes a list).
+
+    ``read_origins`` follows the same rule for the same reason: ``None`` carries the
+    scope's ``allowlist.read_origins`` forward (a capability change or a folder
+    grant knows nothing about site grants), a list — even ``[]`` — replaces it
+    (the site-grant publishers in :mod:`.enrolment` always pass one).
     """
     if scope_kind not in (SCOPE_TENANT, SCOPE_USER, SCOPE_DEVICE):
         raise DevicePolicyError(f"scope_kind không hợp lệ: {scope_kind!r}.")
@@ -315,17 +337,23 @@ def publish(
     )
     next_version = int(dict(current or {}).get("version") or 0) + 1
 
-    if grants is None:
+    if grants is None or read_origins is None:
         previous = scope_pack(store, connection, tenant_id=tenant_id,
                               scope_kind=scope_kind, scope_ref=scope_ref) or {}
-        inherited = previous.get("grants")
-        grants = [g for g in inherited if isinstance(g, dict)] \
-            if isinstance(inherited, list) else []
+        if grants is None:
+            inherited = previous.get("grants")
+            grants = [g for g in inherited if isinstance(g, dict)] \
+                if isinstance(inherited, list) else []
+        if read_origins is None:
+            allowlist = previous.get("allowlist")
+            kept = allowlist.get("read_origins") if isinstance(allowlist, dict) else None
+            read_origins = [o for o in kept if isinstance(o, str)] \
+                if isinstance(kept, list) else []
 
     signed = sign_pack(build_pack(
         tenant_id=tenant_id, policy_version=next_version,
         capabilities=capabilities, user_sub=user_sub, device_id=device_id,
-        grants=grants, origins=origins, apps=apps))
+        grants=grants, origins=origins, apps=apps, read_origins=read_origins))
 
     store._exec(
         connection,

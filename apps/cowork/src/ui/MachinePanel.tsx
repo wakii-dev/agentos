@@ -1,7 +1,7 @@
 /**
  * "Máy này" — the machine as a tool surface (DE O-1, O-2, O-4).
  *
- * Three things a person does here:
+ * Four things a person does here:
  *
  * * **Liên kết máy này** — one button. The host mints the pairing invitation and
  *   redeems it with the device key, so there is no code to copy from the portal
@@ -9,6 +9,8 @@
  * * **Ghi thao tác** — record in a new tab of their own Chrome (opened on the
  *   start address when one is given). They sign in themselves; the recording
  *   keeps no password. A step counter follows `record_progress`.
+ * * **Trang web Cowork được phép đọc** — the sites the person let Cowork read,
+ *   each one revocable (`SiteGrantsSection`).
  * * **Tôi đã đăng nhập** — resume a shift that stopped for an OTP. The button
  *   appears when the host raises a notice, and stays available in the waiting
  *   list after the notification is gone, because the notification is easy to
@@ -42,6 +44,7 @@ import {
 } from "../machine";
 import type { RecordRequest } from "../recordRequest";
 import { RecordCard } from "./RecordCard";
+import { SiteGrantsSection } from "./SiteGrantsSection";
 import { useRecording } from "./useRecording";
 
 /**
@@ -214,6 +217,8 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
         </Card>
       )}
 
+      {/* R-5: the sites Cowork may read, each one revocable here. */}
+      <SiteGrantsSection />
     </div>
   );
 }

@@ -46,7 +46,10 @@
       "token_strategy": "user",
       "delegation_level": "L1",
       "timeout_s": 30,
-      "allow_tools": ["leave_balance", "manager_of"],
+      "allow_tools": [
+        "leave_balance",
+        "manager_of"
+      ],
       "tools": [
         {
           "name": "leave_balance",
@@ -56,19 +59,34 @@
           "idempotency": "none",
           "input_schema": {
             "type": "object",
-            "required": ["employee_id"],
+            "required": [
+              "employee_id"
+            ],
             "additionalProperties": false,
             "properties": {
-              "employee_id": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" }
+              "employee_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "x-agentos-bind": "initiator"
+              }
             }
           },
           "output_schema": {
             "type": "object",
-            "required": ["balance_days"],
+            "required": [
+              "balance_days"
+            ],
             "additionalProperties": false,
             "properties": {
-              "balance_days": { "type": "integer", "minimum": 0 },
-              "as_of": { "type": "string", "format": "date" }
+              "balance_days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "as_of": {
+                "type": "string",
+                "format": "date"
+              }
             }
           }
         },
@@ -80,20 +98,35 @@
           "idempotency": "none",
           "input_schema": {
             "type": "object",
-            "required": ["employee_id"],
+            "required": [
+              "employee_id"
+            ],
             "additionalProperties": false,
             "properties": {
-              "employee_id": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" }
+              "employee_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "x-agentos-bind": "initiator"
+              }
             }
           },
           "output_schema": {
             "type": "object",
-            "required": ["manager_username"],
+            "required": [
+              "manager_username"
+            ],
             "additionalProperties": false,
             "properties": {
-              "manager_username": { "type": "string" },
-              "manager_email": { "type": "string" },
-              "manager_display_name": { "type": "string" }
+              "manager_username": {
+                "type": "string"
+              },
+              "manager_email": {
+                "type": "string"
+              },
+              "manager_display_name": {
+                "type": "string"
+              }
             }
           }
         }
@@ -106,7 +139,9 @@
       "token_strategy": "user",
       "delegation_level": "L3",
       "timeout_s": 30,
-      "allow_tools": ["ticket_create"],
+      "allow_tools": [
+        "ticket_create"
+      ],
       "tools": [
         {
           "name": "ticket_create",
@@ -116,25 +151,338 @@
           "idempotency": "run_step",
           "input_schema": {
             "type": "object",
-            "required": ["type", "start_date", "days", "requester"],
+            "required": [
+              "type",
+              "start_date",
+              "days",
+              "requester"
+            ],
             "additionalProperties": false,
             "properties": {
-              "type": { "enum": ["annual", "sick", "unpaid"] },
-              "start_date": { "type": "string", "format": "date" },
-              "days": { "type": "integer", "minimum": 1, "maximum": 30 },
-              "requester": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" },
-              "reason": { "type": "string", "maxLength": 500 }
+              "type": {
+                "enum": [
+                  "annual",
+                  "sick",
+                  "unpaid"
+                ]
+              },
+              "start_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "requester": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "x-agentos-bind": "initiator"
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 500
+              }
             }
           },
           "output_schema": {
             "type": "object",
-            "required": ["ticket_id", "status", "url"],
+            "required": [
+              "ticket_id",
+              "status",
+              "url"
+            ],
             "additionalProperties": false,
             "properties": {
-              "ticket_id": { "type": "string" },
-              "status": { "enum": ["pending_approval", "approved", "rejected"] },
-              "url": { "type": "string", "format": "uri" }
+              "ticket_id": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "pending_approval",
+                  "approved",
+                  "rejected"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              }
             }
+          }
+        }
+      ]
+    },
+    {
+      "server_key": "lc-inside-service",
+      "display_name": "Inside — nghỉ phép (aegis)",
+      "base_url": "http://mcp-mock-lc-inside-service.agentos.svc.cluster.local:8000/mcp/lc-inside-service",
+      "transport": "aegis",
+      "token_strategy": "user",
+      "delegation_level": "L3",
+      "timeout_s": 30,
+      "allow_tools": [
+        "getLeaveTypes",
+        "getLeaveRequests",
+        "createLeaveRequest",
+        "getEmployeeWarehouses",
+        "getSubstituteEmployees"
+      ],
+      "tools": [
+        {
+          "name": "getLeaveTypes",
+          "description": "Danh sách loại nghỉ phép.",
+          "effects": "read",
+          "delegation_level": "L0",
+          "idempotency": "none",
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "output_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "employeeCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "leaves": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "leaveTypeCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "leaveTypeName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "leaveBenefitName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "maxLeaveDays": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "getLeaveRequests",
+          "description": "Danh sách đơn nghỉ phép của nhân viên.",
+          "effects": "read",
+          "delegation_level": "L0",
+          "idempotency": "none",
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "output_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "employeeCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "leaves": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "leaveTypeName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "leaveDays": {
+                      "type": "number"
+                    },
+                    "startDate": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "endDate": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ReasonOff": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "substituteEmployeeCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "substituteEmployeeName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "createLeaveRequest",
+          "description": "Nộp đơn xin nghỉ phép.",
+          "effects": "write",
+          "delegation_level": "L3",
+          "idempotency": "run_step",
+          "input_schema": {
+            "type": "object",
+            "required": [
+              "leaveTypeCode",
+              "startDate",
+              "endDate",
+              "reasonOff"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "leaveTypeCode": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "description": "Mã loại nghỉ, lấy từ getLeaveTypes (ví dụ ODY)"
+              },
+              "startDate": {
+                "type": "string",
+                "description": "Ngày bắt đầu nghỉ, định dạng dd/MM/yyyy"
+              },
+              "endDate": {
+                "type": "string",
+                "description": "Ngày kết thúc nghỉ, định dạng dd/MM/yyyy"
+              },
+              "reasonOff": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "Lý do nghỉ"
+              },
+              "substituteEmployeeCode": {
+                "type": "string",
+                "maxLength": 50,
+                "description": "Mã nhân viên làm thay (nếu có)"
+              }
+            }
+          },
+          "output_schema": {
+            "type": "object",
+            "required": [
+              "items"
+            ],
+            "additionalProperties": false,
+            "x-agentos-error-text": "/items/0/mess",
+            "properties": {
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "const": true,
+                      "description": "false = Inside từ chối đơn (đọc mess)"
+                    },
+                    "mess": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "getEmployeeWarehouses",
+          "description": "Danh sách kho hàng mà nhân viên quản lý.",
+          "effects": "read",
+          "delegation_level": "L0",
+          "idempotency": "none",
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "output_schema": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {},
+            "x-agentos-note": "TODO OQ-6 verify shape ở R-7b smoke CI; aegis chưa công bố schema"
+          }
+        },
+        {
+          "name": "getSubstituteEmployees",
+          "description": "Danh sách nhân viên có thể làm thay.",
+          "effects": "read",
+          "delegation_level": "L0",
+          "idempotency": "none",
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "output_schema": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {},
+            "x-agentos-note": "TODO OQ-6 verify shape ở R-7b smoke CI; aegis chưa công bố schema"
           }
         }
       ]
@@ -196,7 +544,11 @@
           "label": "Loại phép",
           "required": true,
           "advanced": true,
-          "values": ["annual", "sick", "unpaid"],
+          "values": [
+            "annual",
+            "sick",
+            "unpaid"
+          ],
           "default": "annual"
         }
       ],
@@ -213,7 +565,12 @@
               "skill_type": "fetch",
               "mission": "Đọc số ngày phép còn lại của người gửi yêu cầu từ hệ thống nhân sự.",
               "inputs": [],
-              "outputs": [{ "name": "balance_days", "type": "integer" }],
+              "outputs": [
+                {
+                  "name": "balance_days",
+                  "type": "integer"
+                }
+              ],
               "operations": [
                 {
                   "id": "read_balance",
@@ -224,7 +581,9 @@
                     "server": "inside",
                     "tool": "leave_balance",
                     "idempotency": "none",
-                    "arguments": { "employee_id": "${initiator}" }
+                    "arguments": {
+                      "employee_id": "${initiator}"
+                    }
                   }
                 }
               ],
@@ -237,7 +596,9 @@
           "id": "manager_approval",
           "type": "approval",
           "title": "Nhờ quản lý duyệt",
-          "depends_on": ["check_balance"],
+          "depends_on": [
+            "check_balance"
+          ],
           "approver_role": "finance.approver",
           "guard": "check_balance.balance_days >= days",
           "payload": {
@@ -252,7 +613,9 @@
           "id": "create_ticket",
           "type": "ai_generated",
           "title": "Mở phiếu nghỉ phép ở SSC",
-          "depends_on": ["manager_approval"],
+          "depends_on": [
+            "manager_approval"
+          ],
           "guard": "check_balance.balance_days >= days",
           "degrade_when_skipped": {
             "reason": "Số dư phép không đủ cho số ngày đã xin — em chưa mở phiếu nghỉ phép ở SSC."
@@ -265,8 +628,14 @@
               "mission": "Mở phiếu yêu cầu trong hệ thống phiếu sau khi quản lý đã duyệt.",
               "inputs": [],
               "outputs": [
-                { "name": "ticket_id", "type": "string" },
-                { "name": "url", "type": "string" }
+                {
+                  "name": "ticket_id",
+                  "type": "string"
+                },
+                {
+                  "name": "url",
+                  "type": "string"
+                }
               ],
               "operations": [
                 {
@@ -311,5 +680,7 @@
       ]
     }
   },
-  "intent_labels": ["workflow:wf_leave_request"]
+  "intent_labels": [
+    "workflow:wf_leave_request"
+  ]
 }

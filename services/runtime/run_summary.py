@@ -43,7 +43,14 @@ from .tenant_stamp import inherited_tenant_params, inherited_tenant_sql
 logger = logging.getLogger("agentos.runtime.run_summary")
 
 #: Run statuses that get a summary (a failed / cancelled run has no result to sum up).
-SUMMARY_STATUSES: frozenset[str] = frozenset({"succeeded", "degraded"})
+#: ``partially_failed`` (a map with ``on_item_error="collect"`` where some rows failed,
+#: spec cowork-sheet-row-enrich H6) still produced its result — the rows that worked.
+SUMMARY_STATUSES: frozenset[str] = frozenset({"succeeded", "degraded", "partially_failed"})
+#: ``RunSummary.diff`` keeps the cells of the first N sheet rows (by ``row_key``) — the
+#: downloaded copy holds every row; the summary only has to show what changed.
+DIFF_MAX_ROWS = 200
+#: Run statuses whose summary may carry ``recovery`` (the ``error_recovery`` card).
+RECOVERY_STATUSES: frozenset[str] = frozenset({"partially_failed", "failed"})
 NARRATIVE_STATUSES: tuple[str, ...] = ("verified", "held", "none")
 #: The run-stream event kind (contract ``RunResultEvent``) and the chat card kind.
 RUN_RESULT = "run_result"
@@ -247,6 +254,54 @@ def _artifact_refs(st: Any, run_id: str, stored: list[Any]) -> list[dict[str, An
     return out
 
 
+def bounded_diff(diff: list[dict[str, Any]], max_rows: int = DIFF_MAX_ROWS
+                 ) -> list[dict[str, Any]]:
+    """The ``diff`` cells of the first ``max_rows`` distinct ``row_key`` s, in order."""
+    keys: set[str] = set()
+    out = []
+    for cell in diff:
+        key = str(cell.get("row_key"))
+        if key not in keys:
+            if len(keys) >= max_rows:
+                continue
+            keys.add(key)
+        out.append(cell)
+    return out
+
+
+def row_details(steps: list[dict]) -> dict[str, Any]:
+    """``{"diff"?, "summary"?}`` of a run that updated a copy of a sheet row by row
+    (spec cowork-sheet-row-enrich H7/H10): read from the report step's own outputs by
+    the same reader the chat run-end uses (``intent/sheet_run_end.row_details``), so
+    a result read after the chat relay shows exactly what the chat would have."""
+    from .intent.sheet_run_end import row_details as _from_steps
+
+    found = _from_steps(steps)
+    if "diff" in found:
+        found["diff"] = bounded_diff(found["diff"])
+    return found
+
+
+def recovery(st: Any, run_id: str, steps: list[dict]) -> dict[str, Any] | None:
+    """The ``error_recovery`` card of a ``partially_failed`` / ``failed`` run that read
+    pages (spec cowork-sheet-row-enrich R-9) — built by the SAME builder the chat run-end
+    uses (``intent/sheet_run_end.run_recovery``, validated by ``validate_card``), so a run
+    that ended after the chat relay still offers "Thử lại các dòng lỗi". ``None`` for any
+    other run (status, or no ``page_reader`` op in its pinned definition)."""
+    run = st.get_run(run_id) or {}
+    phase = str(run.get("status") or "")
+    if phase not in RECOVERY_STATUSES:
+        return None
+    from .intent.sheet_run_end import reads_pages, run_recovery
+    from .workflow_versions.runtime_load import definition_for_activity
+
+    definition, _source = definition_for_activity(st, str(run.get("workflow_id") or ""),
+                                                  run_id=run_id)
+    if not reads_pages(definition):
+        return None
+    return run_recovery(run_id=run_id, phase=phase, steps=steps)
+
+
 def load(run_id: str, *, store: Any | None = None) -> dict[str, Any] | None:
     st = _store(store)
     with st._conn() as c:
@@ -255,6 +310,11 @@ def load(run_id: str, *, store: Any | None = None) -> dict[str, Any] | None:
         return None
     summary = _public(dict(row))
     summary["artifacts"] = _artifact_refs(st, run_id, summary["artifacts"])
+    steps = st.list_steps(run_id)
+    summary.update(row_details(steps))
+    card = recovery(st, run_id, steps)
+    if card is not None:
+        summary["recovery"] = card
     return summary
 
 
@@ -365,13 +425,17 @@ def run_result_card(summary: dict[str, Any]) -> dict[str, Any]:
     card_numbers: dict[str, Any] = {"counts": dict(numbers.get("counts") or {})}
     if numbers.get("rules"):
         card_numbers["rules"] = list(numbers["rules"])
-    return validate_card({
+    card: dict[str, Any] = {
         "card": RUN_RESULT, "run_id": summary["run_id"], "numbers": card_numbers,
         "narrative": summary.get("narrative"),
         "narrative_status": summary.get("narrative_status") or "none",
         "artifacts": [{"artifact_id": a["artifact_id"], "name": a["name"]}
                       for a in summary.get("artifacts") or []],
-    })
+    }
+    for key in ("diff", "summary"):
+        if summary.get(key) is not None:
+            card[key] = summary[key]
+    return validate_card(card)
 
 
 def publish(summary: dict[str, Any], *, run: dict | None, store: Any) -> None:
@@ -416,7 +480,8 @@ def _push_chat_card(summary: dict[str, Any], *, run: dict, store: Any) -> None:
 
 
 __all__ = [
-    "COUNT_NAMES", "MATCH_COLUMN", "NARRATIVE_STATUSES", "RUN_RESULT", "SUMMARY_STATUSES",
-    "attach_narrative", "compute_numbers", "finalize", "load", "match_counts",
-    "portal_run_link", "publish", "run_result_card", "summary_text",
+    "COUNT_NAMES", "DIFF_MAX_ROWS", "MATCH_COLUMN", "NARRATIVE_STATUSES", "RECOVERY_STATUSES",
+    "RUN_RESULT", "SUMMARY_STATUSES", "attach_narrative", "bounded_diff", "compute_numbers",
+    "finalize", "load", "match_counts", "portal_run_link", "publish", "recovery",
+    "row_details", "run_result_card", "summary_text",
 ]

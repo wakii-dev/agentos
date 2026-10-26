@@ -91,13 +91,23 @@ def _server_base_url(store, conn, pack: dict, server: dict, tenant_id: str) -> s
     elif "base_url" not in server:
         raise _pack_error(f"pack {pack.get('pack_id')!r}: server {key!r} has no base_url")
     else:
-        url = str(server["base_url"])
+        url = _aegis_base_url(server) or str(server["base_url"])
     try:
         return assert_safe_mcp_base_url(url)
     except UnsafeMcpUrl as exc:
         raise _pack_error(
             f"pack {pack.get('pack_id')!r}: server {key!r} base_url refused "
             f"({exc.code}): {exc}") from exc
+
+
+def _aegis_base_url(server: dict) -> str | None:
+    """``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<server_key>`` for a ``transport='aegis'``
+    server when that base is set (spec mcp-aegis-inside R-6 — kind keeps the pack's mock
+    URL, CI/prod point at aegis); else ``None`` (the pack's own value)."""
+    from services.api.config_integrations import get_mcp_aegis_base_url
+
+    aegis = get_mcp_aegis_base_url() if server.get("transport") == "aegis" else None
+    return f"{aegis}/mcp/{server['server_key']}" if aegis else None
 
 
 def _check_credential_headers(store, conn, server_key: str, tenant_id: str) -> None:
@@ -132,6 +142,7 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
     """Server rows, then the tool rows of ``tools`` (``loader._tool_index``) that do not
     come from the tenant's catalog — a catalog row is the runtime authority, kept as is."""
     from .pack_tools import SOURCE_CATALOG
+    from .pack_v2 import SCHEMA_V2
 
     servers = pack.get("mcp_servers") or []
     tool_count = 0
@@ -150,8 +161,8 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             conn,
             "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, "
             " base_url, token_strategy, delegation_level, allow_tools, timeout_s, "
-            " credential_headers, enabled, updated_by) "
-            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),TRUE,'seed') "
+            " credential_headers, transport, enabled, updated_by) "
+            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),?,TRUE,'seed') "
             "ON CONFLICT (tenant_id, server_key) DO UPDATE SET "
             " display_name = EXCLUDED.display_name, "
             " base_url = CASE WHEN ?::text IS NULL THEN mcp_servers.base_url "
@@ -175,6 +186,11 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             " credential_headers = CASE WHEN ?::jsonb IS NULL "
             "                 THEN mcp_servers.credential_headers "
             "                 ELSE EXCLUDED.credential_headers END, "
+            # Per-server transport (mcp-aegis-inside R-1): the pack's value when it states
+            # one (a v1 pack always does — absent = NULL = the global switch); a v2 pack
+            # that is silent keeps the operator's.
+            " transport = CASE WHEN ?::boolean THEN EXCLUDED.transport "
+            "                 ELSE mcp_servers.transport END, "
             # An admin's disable is a decision, not drift: a re-seed (every api boot with
             # demo packs) never re-enables a server or a tool (senior review 2026-10-25).
             " updated_by = 'seed', updated_at = NOW()",
@@ -184,7 +200,9 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
              server.get("delegation_level") or "L3",
              store._json(server.get("allow_tools")) if server.get("allow_tools")
              is not None else None,
-             int(server.get("timeout_s") or 30), headers_json, base_url, headers_json),
+             int(server.get("timeout_s") or 30), headers_json, server.get("transport"),
+             base_url, headers_json,
+             "transport" in server or pack.get("schema") != SCHEMA_V2),
         )
         if headers:
             _check_credential_headers(store, conn, server_key, tenant_id)

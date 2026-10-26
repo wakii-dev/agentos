@@ -40,6 +40,7 @@
           "filename_pattern": "*.xlsx"
         }
       ],
+      "effect": "read",
       "origin": "https://portal.example.test",
       "upload": {
         "url": "https://s3.agentos.test/b/edge/fptshop/run_fixture/tai_bang_ke__device/bang-ke.xlsx?X-Amz-Signature=fixture",

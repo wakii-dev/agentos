@@ -1,0 +1,13 @@
+<!doctype html>
+<!-- SYNTHETIC fixture: the URL names post 444 but og:url resolves to post 777 (the
+     link redirected to a different post) => id_mismatch. -->
+<html><head>
+<meta property="og:url" content="https://www.facebook.com/pagename/posts/777"/>
+</head><body>
+<script type="application/json">
+{"post_id": "777", "comet_sections": {"content": {"story": {
+   "comet_ufi_summary_and_actions_renderer": {"feedback": {
+      "reaction_count": {"count": 10}, "share_count": {"count": 1},
+      "comment_rendering_instance": {"comments": {"total_count": 1}}}}}}}}
+</script>
+</body></html>

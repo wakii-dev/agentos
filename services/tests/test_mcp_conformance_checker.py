@@ -37,6 +37,13 @@ DESCRIPTOR_SCHEMA = json.loads(
     (ROOT / "services" / "runtime" / "tools" / "mcp_schema.json").read_text(encoding="utf-8"))
 
 
+def _contract_keys() -> tuple[str, ...]:
+    """Mock servers held to the agentos-mcps contract: those whose fixture ``wire``
+    publishes annotations (an aegis-shaped fixture disables them, so it is out of scope)."""
+    return tuple(k for k in mcp_mock.server_keys()
+                 if mcp_mock.wire_config(k).get("annotations", True))
+
+
 def _wire_tools(server_key: str) -> list[dict]:
     """The mock's tools in MCP wire form, exactly as tools/list serves them (the mock's
     own projection, ``mcp_mock.wire_tools`` — no second copy of the annotation rule)."""
@@ -57,7 +64,7 @@ def test_request_headers_match_the_platform_client():
         mcp_wire.PROTOCOL_VERSION
 
 
-@pytest.mark.parametrize("server_key", mcp_mock.server_keys())
+@pytest.mark.parametrize("server_key", _contract_keys())
 def test_label_and_key_match_the_catalog_sync(server_key):
     for tool in _wire_tools(server_key):
         row, why = sync.parse_gateway_tool(
@@ -74,7 +81,7 @@ def test_no_annotation_is_write_like_the_catalog_sync():
     assert checker.label_of(None) == (row["effects"], row["delegation_level"]) == ("write", "L3")
 
 
-@pytest.mark.parametrize("server_key", mcp_mock.server_keys())
+@pytest.mark.parametrize("server_key", _contract_keys())
 def test_mock_tools_pass_strict(server_key):
     """Every mock server passes ``--strict`` (spec mcp-enabler T-2). The old strict gap —
     write tools without ``idempotentHint`` — is closed: the mock now states every hint by
@@ -225,3 +232,12 @@ def test_behind_the_gateway_only_this_targets_tools_are_checked(monkeypatch):
     assert checked == {t["name"] for t in _wire_tools("ssc")}  # unprefixed, ssc only
     assert [c for c in report.checks if c.level == checker.FAIL] == []
     assert _levels(report)["protocol.gateway"] == checker.PASS
+
+
+def test_contract_keys_select_by_wire_data():
+    """The agentos-mcps contract applies to fixtures that publish annotations; an
+    aegis-shaped fixture (``wire.annotations: false``) is out of scope, never inside/ssc."""
+    keys = set(_contract_keys())
+    assert {"inside", "ssc"} <= keys
+    assert "lc-inside-service" not in keys
+

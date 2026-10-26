@@ -101,6 +101,8 @@ describe("the two sides of the native channel agree", () => {
     const close = source.indexOf("]", open);
     return source
       .slice(open + 1, close)
+      // A `//` comment between entries is not an entry.
+      .replace(/\/\/[^\n]*/g, "")
       .split(",")
       .map((part) => part.trim().replace(/^"|"$/g, ""))
       .filter((part) => part.length > 0);

@@ -5,6 +5,8 @@
  * nên chỉ nhập lúc tạo và không sửa được về sau. Sửa: chỉ gửi các trường đã đổi —
  * backend giữ nguyên phần còn lại. Backend là cổng kiểm duy nhất (URL http(s) đầy đủ,
  * không kèm tài khoản; 1–300 giây; lý do ≥5 ký tự) — form chỉ chặn nút khi thiếu.
+ * Máy chủ `transport="aegis"`: địa chỉ do aegis cấp, backend từ chối đổi (`base_url_locked`)
+ * ⇒ ô địa chỉ chỉ đọc và không bao giờ gửi `base_url` (spec mcp-aegis-inside R-8).
  */
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,6 +30,7 @@ export function McpServerForm({
 }) {
   const qc = useQueryClient();
   const idp = server ? `mcp-edit-${server.server_key}` : "mcp-new";
+  const urlLocked = server?.transport === "aegis";
   const [key, setKey] = useState(server?.server_key ?? "");
   const [name, setName] = useState(server?.display_name ?? "");
   const [url, setUrl] = useState(server?.base_url ?? "");
@@ -55,7 +58,7 @@ export function McpServerForm({
       }
       const body: McpServerUpdate = { tenant_id: tenantId, reason: reason.trim() };
       if (name.trim() !== server.display_name) body.display_name = name.trim();
-      if (url.trim() !== server.base_url) body.base_url = url.trim();
+      if (!urlLocked && url.trim() !== server.base_url) body.base_url = url.trim();
       if (strategy !== server.token_strategy) body.token_strategy = strategy;
       if (timeout_s !== server.timeout_s) body.timeout_s = timeout_s;
       if (headers.join(",") !== (server.credential_headers ?? []).join(",")) body.credential_headers = headers;
@@ -86,8 +89,14 @@ export function McpServerForm({
         <Field label="Tên hiển thị" id={`${idp}-name`}>
           <TextInput id={`${idp}-name`} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
         </Field>
-        <Field label="Địa chỉ máy chủ" id={`${idp}-url`} hint="URL http(s) đầy đủ, không kèm tài khoản/mật khẩu.">
-          <TextInput id={`${idp}-url`} type="url" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={500} />
+        <Field label="Địa chỉ máy chủ" id={`${idp}-url`}>
+          <TextInput id={`${idp}-url`} type="url" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={500}
+            readOnly={urlLocked} disabled={urlLocked} aria-describedby={`${idp}-url-hint`} />
+          <p id={`${idp}-url-hint`} className="text-xs text-muted">
+            {urlLocked
+              ? "Địa chỉ do aegis cấp, chỉ người vận hành đổi được."
+              : "URL http(s) đầy đủ, không kèm tài khoản/mật khẩu."}
+          </p>
         </Field>
         <Field label="Cách xác thực" id={`${idp}-strategy`}>
           <SelectInput id={`${idp}-strategy`} value={strategy} onChange={(e) => setStrategy(e.target.value as McpTokenStrategy)}>

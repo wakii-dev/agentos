@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 from services.runtime import workflow_param_sets_store as param_sets
 
 from ._lifecycle_permissions import require_lifecycle_permission
+from .config_tunables import get_map_max_rows
 from .auth import Principal, tenant_of
 
 router = APIRouter(tags=["workflows"])
@@ -42,7 +43,8 @@ class ParamSetRowBody(BaseModel):
 class ParamSetPutBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    rows: list[ParamSetRowBody] = Field(..., min_length=1, max_length=50)
+    #: Same ceiling as the run-start expansion (``AGENTOS_MAP_MAX_ROWS``, H6).
+    rows: list[ParamSetRowBody] = Field(..., min_length=1, max_length=get_map_max_rows())
     login_policy: Literal["fresh", "shared"] = "fresh"
 
 

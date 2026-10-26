@@ -60,6 +60,8 @@ export interface McpServer {
   /** `null` = không giới hạn (theo danh mục); mảng = chỉ các tool này; `[]` = chặn hết. */
   allow_tools: string[] | null;
   tools: McpTool[];
+  /** `"aegis"` ⇒ gọi qua cổng AI của công ty; `base_url` do aegis cấp và bị khoá (spec mcp-aegis-inside R-8). */
+  transport?: "aegis" | null;
 }
 
 /** Luật header do server công bố (`mcp_credentials_resolve.credential_header_rules`). */
@@ -84,6 +86,8 @@ export interface McpRefreshReport {
   skipped: { name: string; reason: string }[];
   /** Write tools the upstream now marks read-only — kept write until an admin decides. */
   label_drift: string[];
+  /** Máy chủ aegis không lấy được `tools/list` — báo riêng, các máy chủ khác vẫn được làm mới. */
+  per_server_errors: { server_key: string; reason: string; error: string }[];
 }
 
 export interface McpServerCreate {

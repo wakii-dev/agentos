@@ -184,6 +184,11 @@
           "type": "integer",
           "minimum": 1
         },
+        "transport": {
+          "description": "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.",
+          "type": "string",
+          "enum": ["aegis"]
+        },
         "allow_tools": {
           "type": "array",
           "items": {

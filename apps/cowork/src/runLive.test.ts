@@ -10,9 +10,12 @@ import {
   type RunLiveState,
   applyRunEvent,
   emptyRun,
+  mapProgress,
   markResumeSent,
   readRunEvent,
+  remainingLabel,
   summaryCard,
+  summaryRecovery,
 } from "./runLive";
 import { parseSseEvents, type SseEvent } from "./sseEvents";
 
@@ -120,5 +123,71 @@ describe("run_result", () => {
     expect(summaryCard(summary)).toMatchObject({ card: "run_result", narrative: null, narrative_status: "held" });
     expect(summaryCard({ ...summary, narrative_status: "verified" })?.narrative).toBe("khớp 1204");
     expect(summaryCard({ run_id: "run_1" })).toBeNull();
+  });
+
+  it("carries a row-by-row run's diff and summary, and drops a card whose extras are malformed", () => {
+    const base = { run_id: "run_1", created_at: "x", numbers: { counts: { result_rows: 2 } }, narrative: null, narrative_status: "none", artifacts: [] };
+    const diff = [{ row_key: "r2", label: "Dòng 2", field: "Lượt thích", old: 10, new: 19, approx: false, note: "✅" }];
+    const summary = { ok: 1, partial: 0, failed: 1, total: 2 };
+    expect(summaryCard({ ...base, diff, summary })).toMatchObject({ card: "run_result", diff, summary });
+    expect(summaryCard(base)).not.toHaveProperty("diff");
+    expect(summaryCard({ ...base, diff: [{ row_key: "r2" }] })).toBeNull();
+    expect(summaryCard({ ...base, summary: { ok: -1, partial: 0, failed: 0, total: 1 } })).toBeNull();
+  });
+});
+
+describe("map progress x/N + remaining time (cowork-sheet-row-enrich TaskProgress)", () => {
+  const at = (id: number, iso: string, data: Record<string, unknown>): SseEvent => ({
+    id: String(id), event: "map_item", data: JSON.stringify({ event: "map_item", data, ts: iso }),
+  });
+  const item = (index: number, status: string) => ({ step_id: "read_0", index, total: 10, status });
+
+  it("keeps the server clock of the map's frames and estimates from finished rows", () => {
+    const state = fold(
+      at(1, "2026-10-25T08:00:00Z", item(0, "running")),
+      at(2, "2026-10-25T08:00:30Z", item(0, "ok")),
+      at(3, "2026-10-25T08:01:00Z", item(1, "failed")),
+      at(4, "2026-10-25T08:01:00Z", item(2, "running")),
+    );
+    const map = state.maps.read_0!;
+    expect(map.firstAt).toBe(Date.parse("2026-10-25T08:00:00Z"));
+    expect(map.lastAt).toBe(Date.parse("2026-10-25T08:01:00Z"));
+    expect(mapProgress(map)).toEqual({ total: 10, done: 2, ok: 1, failed: 1, current: 3, remainingSeconds: 240 });
+  });
+
+  it("says nothing about time before two rows finished, or without a clock", () => {
+    const one = fold(at(1, "2026-10-25T08:00:00Z", item(0, "ok")), at(2, "2026-10-25T08:00:30Z", item(1, "running")));
+    expect(mapProgress(one.maps.read_0!).remainingSeconds).toBeNull();
+    const noTs = fold(frame(1, "map_item", item(0, "ok")), frame(2, "map_item", item(1, "ok")));
+    expect(mapProgress(noTs.maps.read_0!).remainingSeconds).toBeNull();
+    expect(mapProgress(noTs.maps.read_0!).current).toBe(3);
+  });
+
+  it("all rows finished ⇒ no current row, no estimate", () => {
+    const done = { total: 1, items: { 0: { status: "ok" as const, rowLabel: null } } };
+    expect(mapProgress(done)).toMatchObject({ done: 1, current: null, remainingSeconds: null });
+  });
+
+  it("remainingLabel speaks minutes and hours, never seconds", () => {
+    expect(remainingLabel(20)).toBe("còn chưa tới 1 phút");
+    expect(remainingLabel(61)).toBe("còn khoảng 2 phút");
+    expect(remainingLabel(1680)).toBe("còn khoảng 28 phút");
+    expect(remainingLabel(3600)).toBe("còn khoảng 1 giờ");
+    expect(remainingLabel(4500)).toBe("còn khoảng 1 giờ 15 phút");
+  });
+});
+
+describe("summary recovery", () => {
+  it("reads the summary's error_recovery card through the card guard (R-9 after the relay)", () => {
+    const recovery = {
+      card: "error_recovery", run_id: "run_1", title: "Một số dòng chưa đọc được", reason_text: "1/2 dòng.",
+      failed_rows: 1, actions: [{ id: "sheet_read:retry:run_1", label: "Thử lại các dòng lỗi", kind: "retry_failed" }],
+    };
+    const base = { run_id: "run_1", created_at: "x", numbers: { counts: {} }, narrative: null, narrative_status: "none", artifacts: [] };
+    expect(summaryRecovery({ ...base, recovery })).toEqual(recovery);
+    expect(summaryRecovery(base)).toBeNull();
+    expect(summaryRecovery(null)).toBeNull();
+    expect(summaryRecovery({ ...base, recovery: { ...recovery, actions: [{ id: "x", label: "x", kind: "nope" }] } })).toBeNull();
+    expect(summaryRecovery({ ...base, recovery: { ...recovery, card: "run_result" } })).toBeNull();
   });
 });

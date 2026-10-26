@@ -152,6 +152,40 @@ test.describe("O-7 · đường dẫn và điều hướng", () => {
   });
 });
 
+// ── Khung chat giữ ô nhập trong màn hình khi hội thoại dài ───────────────────
+// Lỗi cũ: cột trái `lg:overflow-hidden` nhưng khung chat không `h-full` ⇒ khung cao
+// theo nội dung, tới lượt thứ 3 ô nhập bị cắt khỏi màn hình. Bố cục chỉ đo được
+// trên trình duyệt thật (jsdom không tính layout) ⇒ test ở lane E2E này.
+
+test.describe("Khung chat dạy việc sau nhiều lượt (model thật)", () => {
+  test.use({ storageState: AUTH_STATE.lead, viewport: { width: 1440, height: 900 } });
+
+  test("ô nhập vẫn nằm trọn trong màn hình, phần hội thoại tự cuộn", async ({ page }) => {
+    await page.goto("/workflows/new");
+    const turns = [
+      `${MARKER} Mỗi sáng tôi đối soát sao kê ngân hàng với sổ kế toán nội bộ, khớp theo số tham chiếu.`,
+      "Sao kê lấy từ file Excel ngân hàng gửi mỗi ngày, sổ kế toán xuất từ hệ thống nội bộ.",
+      "Lệch quá 1.000 đồng thì gửi email cho trưởng phòng kế toán lúc 9 giờ sáng.",
+      "Nếu không có dòng lệch nào thì vẫn gửi email báo là khớp hết.",
+    ];
+    // Đếm tin nhắn trong bản ghi hội thoại, KHÔNG đếm mọi `li` trong khung (như `say`)
+    // — chip gợi ý ở chân khung cũng là `li`, số chip đổi theo lượt nên tổng có thể đứng yên.
+    const messages = chatPanel(page).getByRole("log").locator(":scope > li");
+    for (const text of turns) {
+      const before = await messages.count();
+      await chatBox(page).fill(text);
+      await chatPanel(page).getByRole("button", { name: "Gửi", exact: true }).click();
+      await expect.poll(() => messages.count(), { timeout: 30_000 }).toBeGreaterThan(before);
+      await waitForTurn(page, TURN);
+      await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
+    }
+    // Hội thoại đã dài hơn khung ⇒ phần tin nhắn phải cuộn, không đẩy khung cao lên.
+    const log = chatPanel(page).locator("div.overflow-y-auto").first();
+    const { sh, ch } = await log.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
+    expect(sh).toBeGreaterThan(ch);
+  });
+});
+
 // ── O-1 + O-2 · dạy việc bằng hội thoại thật, trên MỘT phiên ─────────────────
 
 test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại (model thật)", () => {
@@ -218,6 +252,8 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
       const card = samplePanel(page).locator("article").filter({ hasText: sample.name });
       await expect(card).toBeVisible({ timeout: 120_000 });
       await expect(card.getByText(`${sample.columns.length} cột`)).toBeVisible();
+      // Thẻ thu gọn mặc định (một dòng/ file) ⇒ bấm mở để thấy bảng xem trước.
+      await card.locator("summary").click();
       // Tên cột đọc từ CHÍNH file vừa thả — đây là chỗ chứng minh hệ thống đọc
       // được dữ liệu của người dùng, không phải tin lời hứa.
       for (const column of sample.columns) {
@@ -258,6 +294,8 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
       const card = samplePanel(page).locator("article").filter({ hasText: sample.name });
       await expect(card).toBeVisible({ timeout: 60_000 });
       await expect(card.getByText(`${sample.columns.length} cột`)).toBeVisible();
+      // Thẻ thu gọn mặc định (một dòng/ file) ⇒ bấm mở để thấy bảng xem trước.
+      await card.locator("summary").click();
       // Tên cột đọc từ file của người dùng, còn nguyên sau khi nạp lại từ server.
       for (const column of sample.columns) {
         await expect(card.getByRole("columnheader", { name: column, exact: true })).toBeVisible();

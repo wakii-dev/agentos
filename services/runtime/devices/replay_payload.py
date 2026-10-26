@@ -49,6 +49,13 @@ READ_TEXT_ACTION = "read_text"
 #: The recorded action that downloads a file (``apps/cowork-extension/src/record.ts``,
 #: ``Page.downloadWillBegin``). A job with one needs ``payload.download_dir`` (TD-1135).
 DOWNLOAD_ACTION = "download"
+#: H1: the page's HTML saved as a file through the SAME download watcher ⇒ same
+#: ``download_dir``. :data:`ARTIFACT_ACTIONS` = steps whose outcome is an uploaded file.
+CAPTURE_PAGE_ACTION = "capture_page"
+ARTIFACT_ACTIONS: frozenset[str] = frozenset({DOWNLOAD_ACTION, CAPTURE_PAGE_ACTION})
+NAVIGATE_ACTION = "navigate"
+#: Steps up to this marker are the person's own sign-in, never replayed (``replayStartIndex``).
+LOGIN_PHASE_END_ACTION = "__login_phase_end"
 #: ``PolicyPackGrant.mode`` the host accepts a write into (``enforcer.rs``: a write
 #: into a ``read`` grant is ``grant_miss``).
 WRITE_GRANT_MODE = "read_write"
@@ -211,6 +218,73 @@ def _substituted(steps: list[dict], params: dict[str, str]) -> list[dict]:
     return out
 
 
+def _as_opened(url: Any, params: dict[str, str]) -> Any:
+    """``url`` as the extension opens it: ``${X}`` from ``dynamic_params``, one pass like
+    ``steps.ts::resolveValue`` (a missing key was already refused by _resolve_params)."""
+    if not isinstance(url, str):
+        return url
+    return _EXTENSION_PARAM_RE.sub(lambda m: params.get(m.group(1), m.group(0)), url)
+
+
+def _parametric(recorded_url: Any, final_url: Any) -> bool:
+    """Did a parameter decide this URL? A ``{{runtime.X}}`` / ``${X}`` in the recorded
+    text, or a typed ``bind`` that replaced the field (the URL changed)."""
+    return isinstance(recorded_url, str) and (
+        "{{runtime." in recorded_url or bool(_EXTENSION_PARAM_RE.search(recorded_url))
+        or final_url != recorded_url)
+
+
+def job_origin(recorded: list[dict], final: list[dict], *, target_url: Any,
+               recording_id: str, params: dict[str, str] | None = None) -> str:
+    """The ONE web origin of a job, from the steps AFTER parameter substitution (H9).
+
+    ``recorded`` = steps as stored; ``final`` = after ``apply_binds`` + :func:`_substituted`
+    (index-aligned); ``${X}`` resolved from ``params`` for this check only (the steps that
+    travel keep it). Only REPLAYED navigates count — after the first ``__login_phase_end``
+    (``replayStartIndex``; no marker ⇒ all). Rules, fail-loud before queueing:
+
+    * origin = ``target_url``'s origin when it is a web URL, else the first replayed
+      ``navigate``'s substituted origin, else (no such navigate) the first step URL's;
+    * a replayed ``navigate`` whose URL a PARAMETER decided (:func:`_parametric`) must be
+      http(s) once substituted (``recording_invalid``) and on the job origin
+      (``origin_mismatch``) — a row's link may not take the job to another site;
+    * a FIXED recorded URL (an SSO hop included) is what was taught: never refused here."""
+    values = dict(params or {})
+    start = next((i + 1 for i, s in enumerate(recorded)
+                  if s.get("action") == LOGIN_PHASE_END_ACTION), 0)
+    navigates: list[tuple[Any, str | None, bool]] = []  # (seq, origin, parametric)
+    for before, after in zip(recorded[start:], final[start:]):
+        url = _as_opened(after.get("url"), values)
+        if after.get("action") != NAVIGATE_ACTION or not isinstance(url, str) or not url.strip():
+            continue
+        parametric = _parametric(before.get("url"), url)
+        where = _origin(url)
+        if where is None and parametric:
+            raise ReplayPayloadError(
+                "recording_invalid",
+                f"Bước {after.get('seq')!r} của bản ghi {recording_id!r} mở một địa chỉ không "
+                "phải trang web (http/https), máy không thể kiểm danh sách trang được phép.")
+        navigates.append((after.get("seq"), where, parametric))
+    origin = _origin(_as_opened(target_url, values)) or next(
+        (where for _, where, _p in navigates if where), None) or next(
+        (o for o in (_origin(_as_opened(s.get("url"), values)) for s in final) if o), None)
+    if origin is None:
+        raise ReplayPayloadError(
+            "recording_invalid",
+            f"Bản ghi thao tác {recording_id!r} không cho biết trang web nào (thiếu địa chỉ), "
+            "máy không thể kiểm danh sách trang được phép.")
+    stray = next(((seq, where) for seq, where, parametric in navigates
+                  if parametric and where != origin), None)
+    if stray is not None:
+        raise ReplayPayloadError(
+            "origin_mismatch",
+            f"Bước {stray[0]!r} của bản ghi {recording_id!r} mở trang {stray[1]} — khác trang "
+            f"{origin} của việc này. Mỗi lần chạy chỉ được làm trên một trang web; hãy kiểm "
+            "lại đường dẫn (cột link trong bảng tính) hoặc ghi lại thao tác.",
+            detail=stray[1])
+    return origin
+
+
 def result_fields_of(steps: list[dict], *, recording_id: str, expect_result: bool) -> list[str]:
     """The ``result_field`` of every ``read_text`` step, in order (R-8).
 
@@ -352,22 +426,19 @@ def replay_web_material(
         steps, recording_id=recording_id.strip(), expect_result=expect_result)
     config = _json(data.get("dynamic_param_config"), [])
     resolved, referenced = _resolve_params(config, steps, dict(fixed_params or {}), run_inputs)
-    origin = _origin(data.get("target_url")) or next(
-        (o for o in (_origin(s.get("url")) for s in steps) if o), None)
-    if origin is None:
-        raise ReplayPayloadError(
-            "recording_invalid",
-            f"Bản ghi thao tác {recording_id!r} không cho biết trang web nào (thiếu địa chỉ), "
-            "máy không thể kiểm danh sách trang được phép.")
     # Fixed params always travel (the host names the login with them); run values
     # only for the keys the recording uses.
     dynamic = {k: resolved[k] for k in (*referenced, *(fixed_params or {})) if k in resolved}
+    recorded = steps
     if isinstance(config, dict):  # typed schema: bound fields first (``bind.step_seq``)
         from ..recording_params import apply_binds
 
         steps = apply_binds(steps, config, resolved)
+    substituted = _substituted(steps, resolved)
+    origin = job_origin(recorded, substituted, target_url=data.get("target_url"),
+                        recording_id=recording_id.strip(), params=dynamic)
     material: dict[str, Any] = {
-        "steps": _substituted(steps, resolved),
+        "steps": substituted,
         "dynamic_params": dynamic,
         "origin": origin,
         "effect": effect_of(data.get("effect")),
@@ -376,7 +447,7 @@ def replay_web_material(
         material["account_checks"] = checks
     if expect_result:
         material["result_fields"] = result_fields
-    if any(s.get("action") == DOWNLOAD_ACTION for s in steps):
+    if any(s.get("action") in ARTIFACT_ACTIONS for s in steps):
         material.update(download_target(
             store, connection, tenant_id=tenant_id, user_sub=user_sub,
             device_id=device_id, job_kind=job_kind))
@@ -421,7 +492,8 @@ def refusal(exc: ReplayPayloadError) -> Exception:
         non_retryable=True)
 
 
-__all__ = ["DOWNLOAD_ACTION", "MACHINE_STATE_REASONS", "READ_TEXT_ACTION",
-           "RESERVED_RESULT_FIELDS",
-           "ReplayPayloadError", "WRITE_GRANT_MODE", "download_target", "refusal",
+__all__ = ["ARTIFACT_ACTIONS", "CAPTURE_PAGE_ACTION", "DOWNLOAD_ACTION",
+           "LOGIN_PHASE_END_ACTION", "MACHINE_STATE_REASONS", "NAVIGATE_ACTION",
+           "READ_TEXT_ACTION", "RESERVED_RESULT_FIELDS", "ReplayPayloadError",
+           "WRITE_GRANT_MODE", "download_target", "job_origin", "refusal",
            "replay_web_material", "result_fields_of"]

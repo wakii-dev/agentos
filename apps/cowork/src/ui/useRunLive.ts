@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useReducer, useState } from "react";
 
-import type { RunResultCard } from "../cards";
+import type { ErrorRecoveryCard, RunResultCard } from "../cards";
 import { deviceJobRetry, runSummaryGet, runsSubscribe } from "../ipc";
 import { follow } from "../liveStream";
 import {
@@ -22,6 +22,7 @@ import {
   markResumeSent,
   readRunEvent,
   summaryCard,
+  summaryRecovery,
 } from "../runLive";
 
 type Action =
@@ -43,6 +44,8 @@ function reducer(state: RunLiveState, action: Action): RunLiveState {
 export type RunLive = {
   readonly state: RunLiveState;
   readonly card: RunResultCard | null;
+  /** The summary's `error_recovery` card (a page-read run that left failed rows). */
+  readonly recovery: ErrorRecoveryCard | null;
   readonly error: string;
   resume(wait: AwaitingLoginEvent): void;
 };
@@ -50,11 +53,13 @@ export type RunLive = {
 export function useRunLive(runId: string): RunLive {
   const [state, dispatch] = useReducer(reducer, runId, emptyRun);
   const [card, setCard] = useState<RunResultCard | null>(null);
+  const [recovery, setRecovery] = useState<ErrorRecoveryCard | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     dispatch({ type: "reset", runId });
     setCard(null);
+    setRecovery(null);
     setError("");
     const sub = follow(
       (last) => runsSubscribe(runId, last),
@@ -76,7 +81,11 @@ export function useRunLive(runId: string): RunLive {
     if (!ready) return;
     let live = true;
     void runSummaryGet(runId)
-      .then((summary) => live && setCard(summaryCard(summary)))
+      .then((summary) => {
+        if (!live) return;
+        setCard(summaryCard(summary));
+        setRecovery(summaryRecovery(summary));
+      })
       .catch((e: unknown) => live && setError(String(e)));
     return () => {
       live = false;
@@ -91,5 +100,5 @@ export function useRunLive(runId: string): RunLive {
       .catch((e: unknown) => setError(String(e)));
   }, []);
 
-  return { state, card, error, resume };
+  return { state, card, recovery, error, resume };
 }

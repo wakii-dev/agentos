@@ -13,17 +13,21 @@
  *   [`detectLogin`] looks for a password field, an OTP field or a sign-in URL
  *   after every navigation and before every interaction; when it finds one the
  *   outcome is `login_required` with the system's name, which the host turns
- *   into "Cần đăng nhập …" and a job the person can resume.
+ *   into "Cần đăng nhập …" and a job the person can resume. A "capture-only"
+ *   recording ([`isCaptureOnly`]) is exempt: it acts on nothing, and the server
+ *   checks the page it saved (spec cowork-sheet-row-enrich H1).
  * * **An action this build cannot replay faithfully is refused, not improvised.**
  *   `new_page` / `close_page` / `wait_manual` end the attempt with a named
  *   reason instead of a click somewhere unintended.
  * * **Nothing about the page leaves the machine — except what was recorded to.**
  *   The outcome carries a status, a local description of the file that was
- *   downloaded, or a reason — never a URL with a session token in it. The ONE
- *   kind of page content that does leave is the visible text of an element the
- *   person explicitly recorded as a `read_text` step (spec mcp-enablement R-8),
- *   returned as `result[result_field]`, capped at [`MAX_READ_TEXT_CHARS`]. The
- *   host uploads it through the job's presigned PUT; it is never logged here or
+ *   downloaded, or a reason — never a URL with a session token in it. Page
+ *   content leaves only where a step was recorded to send it: the visible text
+ *   of a `read_text` element (spec mcp-enablement R-8), returned as
+ *   `result[result_field]`, capped at [`MAX_READ_TEXT_CHARS`], and the HTML a
+ *   `capture_page` step saves as a download (`capture.ts`, H1) or sends as
+ *   chunks over native messaging (`capture-native.ts`, R-18). The host
+ *   uploads both through the job's presigned PUT; neither is logged here or
  *   there. The downloaded file's path goes to the **host on this machine**
  *   (which verifies and moves it); it is not part of what the host reports.
  *
@@ -33,6 +37,8 @@
  * person has decided. Both go through the one loop, [`runSteps`].
  */
 import { type CdpSession, CdpError, evaluate, sleep, waitForEvent } from "./cdp";
+import { saveArtifact } from "./artifact";
+import type { CaptureDescriptor, ChunkSink } from "./capture-native";
 import type { CompletedDownload, DownloadWatcher } from "./downloads";
 import { readElementText, resolverSource } from "./locate";
 import { type PageActivity, waitActionable, watchPageActivity } from "./actionable";
@@ -42,6 +48,7 @@ import {
   type Selector,
   type Step,
   StepError,
+  isCaptureOnly,
   replayStartIndex,
   resolveValue,
   stepTimeoutMs,
@@ -56,6 +63,8 @@ export type ReplayOutcome =
       status: "success";
       /** The file Chrome wrote, for the host to verify and move (AD-1). */
       download?: CompletedDownload;
+      /** The page sent as `replay.chunk` frames (R-18); never with `download`. */
+      capture?: CaptureDescriptor;
       steps_run: number;
       steps_skipped: number;
       /** `{result_field: text}` — present only when a `read_text` step ran (R-8). */
@@ -86,6 +95,7 @@ export type ReplayPause = {
   steps_skipped: number;
   result?: Record<string, string>;
   download?: CompletedDownload;
+  capture?: CaptureDescriptor;
 };
 
 export type ReplayOptions = {
@@ -94,6 +104,8 @@ export type ReplayOptions = {
   dynamicParams?: Readonly<Record<string, string>>;
   /** Where downloads are observed. Injected so this module is testable. */
   downloads?: DownloadWatcher;
+  /** Host said `capture: "native"` (R-18): `capture_page` posts its chunks here. */
+  captureChunks?: ChunkSink;
   /** Called per step, so a long replay reports progress. */
   onProgress?: (progress: { seq: number; action: string }) => void;
   /** Account checks bound to recorded steps (R-8 of teach-recorded-workflow-e2e). */
@@ -119,6 +131,7 @@ export const REPLAYABLE_ACTIONS = [
   "wait",
   "download",
   "read_text",
+  "capture_page",
 ] as const;
 
 /** Most characters (code points) one `read_text` value may carry. */
@@ -206,9 +219,11 @@ async function runLoop(
   const params = options.dynamicParams ?? {};
   const filled = [...from.filled];
   let download = from.download;
+  let capture = from.capture;
   let result = from.result;
   let run = from.steps_run;
   let activity: PageActivity | undefined;
+  const checkLogin = !isCaptureOnly(options.steps);
 
   try {
     await session.send("Page.enable");
@@ -228,7 +243,7 @@ async function runLoop(
         // R-6: a test replay proves the steps up to the submit, and stops.
         const stopped: ReplayOutcome = {
           status: "success",
-          download,
+          ...artifactOf(download, capture),
           steps_run: run,
           steps_skipped: from.steps_skipped,
           stopped_before_seq: step.seq,
@@ -244,7 +259,7 @@ async function runLoop(
           steps_run: run,
           steps_skipped: from.steps_skipped,
         };
-        return { ...pause, ...(result ? { result } : {}), ...(download ? { download } : {}) };
+        return { ...pause, ...(result ? { result } : {}), ...artifactOf(download, capture) };
       }
       options.onProgress?.({ seq: step.seq, action: step.action });
       cursor.seq = step.seq;
@@ -255,7 +270,7 @@ async function runLoop(
 
       // Before touching anything: is this still a signed-in session? Checked
       // per step rather than once, because a portal can expire mid-run.
-      const login = await detectLogin(session);
+      const login = checkLogin ? await detectLogin(session) : { required: false };
       if (login.required) {
         return { status: "login_required", system: login.system };
       }
@@ -285,20 +300,14 @@ async function runLoop(
           await sleep(stepTimeoutMs(step));
           break;
         }
-        case "download": {
-          const watcher = options.downloads;
-          if (!watcher) {
-            return { status: "failed", reason: "download_watcher_missing" };
+        case "download":
+        case "capture_page": {
+          const saved = await saveArtifact(session, step, options.downloads, options.captureChunks, DOWNLOAD_TIMEOUT_MS);
+          if ("refused" in saved) {
+            return { status: "failed", reason: saved.refused };
           }
-          const completed = await watcher.waitForCompleted(DOWNLOAD_TIMEOUT_MS);
-          if (!completed) {
-            // Either nothing finished in the budget, or Chrome could not say
-            // where the file is / how big it is. Both are a failed step: a
-            // success with no verifiable artifact is the silent-wrong this
-            // whole path is built to avoid.
-            return { status: "failed", reason: `step_${step.seq}_download_timeout` };
-          }
-          download = completed;
+          // One artifact per job, the last one wins (as before) — never both.
+          ({ download, capture } = saved);
           break;
         }
         case "read_text": {
@@ -339,11 +348,16 @@ async function runLoop(
   }
   const done: ReplayOutcome = {
     status: "success",
-    download,
+    ...artifactOf(download, capture),
     steps_run: run,
     steps_skipped: from.steps_skipped,
   };
   return result ? { ...done, result } : done;
+}
+
+/** The artifact members actually held: none, `download` or `capture` — no `undefined` keys. */
+function artifactOf(download?: CompletedDownload, capture?: CaptureDescriptor) {
+  return { ...(download ? { download } : {}), ...(capture ? { capture } : {}) };
 }
 
 /** Test mode stops before the server's commit point, when there is one. */

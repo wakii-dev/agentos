@@ -122,6 +122,14 @@
           "type": "array",
           "description": "Desktop application identifiers allowed for `desktop_action` — bundle id on macOS, executable or AUMID on Windows.",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "read_origins": {
+          "type": "array",
+          "description": "Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged).",
+          "items": {
+            "type": "string",
+            "pattern": "^https?://[^/\\s]+$"
+          }
         }
       }
     },
