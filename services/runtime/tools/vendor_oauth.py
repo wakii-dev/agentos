@@ -80,11 +80,13 @@ class VendorOAuthRefused(ValueError):
 class OAuthToolCaller(Protocol):
     """``tools/call`` of one hidden tool on the external gateway's admin route.
 
-    ``secret`` (a refresh/access token) travels in the token header, never in
+    ``secret`` (a refresh/access token) travels in the header ``secret_header`` — the
+    vendor profile's ``auth.token_header``, the one the adapter reads — never in
     ``arguments``. Returns the tool's JSON object; raises on a tool error."""
 
     async def __call__(self, tool: str, arguments: dict[str, Any], *,
-                       secret: str | None = None) -> dict[str, Any]: ...
+                       secret: str | None = None,
+                       secret_header: str | None = None) -> dict[str, Any]: ...
 
 
 _CALLER_FACTORY: Any = None
@@ -269,16 +271,27 @@ def stash_callback(conn, vault: Any, *, server_key: str, state: str, code: str |
     """The vendor's redirect (an UNAUTHENTICATED browser hop): keep the code server-side
     (vault, TTL = the state's) and answer only with an outcome for the Portal — the code
     never reaches the Portal URL or the browser history beyond the vendor's own hop.
-    Returns ``"pending"`` (the owner finishes in the Portal) or a refusal code."""
+    Returns ``"pending"`` (the owner finishes in the Portal) or a refusal code.
+
+    ONE-SHOT: the state row is locked (``FOR UPDATE``) for the whole stash, so callbacks
+    of one state are serialised; a state that already holds a stashed code refuses every
+    later callback (``invalid_state``) and the first code stays as it was — a leaked state
+    cannot swap in another vendor account's code (T-13 B2)."""
     if not isinstance(state, str) or not _STATE_RE.match(state):
         return "invalid_state"
     state_hash = _hash(state)
     with conn.cursor() as cur:
         cur.execute(f"SELECT tenant_id, owner_sub, server_key, (expires_at > NOW()) AS live "
-                    f"FROM {TABLE_STATES} WHERE state_hash = %s AND consumed_at IS NULL",
-                    (state_hash,))
+                    f"FROM {TABLE_STATES} WHERE state_hash = %s AND consumed_at IS NULL "
+                    "FOR UPDATE", (state_hash,))
         row = cur.fetchone()
     if row is None or not row["live"] or row["server_key"] != server_key:
+        conn.rollback()  # release the row lock
+        return "invalid_state"
+    key = _stash_key(row["tenant_id"], state_hash)
+    if _stashed(vault, tenant_id=row["tenant_id"], key=key):
+        conn.rollback()
+        VENDOR_OAUTH_EVENTS.labels(server_key, "callback", "replayed").inc()
         return "invalid_state"
     if error or not isinstance(code, str) or not code.strip() or len(code) > 2048:
         _consume_state(conn, state=state, owner_sub=row["owner_sub"], server_key=server_key)
@@ -286,13 +299,24 @@ def stash_callback(conn, vault: Any, *, server_key: str, state: str, code: str |
         VENDOR_OAUTH_EVENTS.labels(server_key, "callback", "denied").inc()
         return "denied"
     blob = json.dumps({"code": code.strip(), "callback": clean_callback(callback)})
-    key = _stash_key(row["tenant_id"], state_hash)
-    vault.put(key, blob.encode("utf-8"), actor=row["owner_sub"],
-              source_system=vstore.VAULT_SOURCE, tenant_id=row["tenant_id"],
-              ttl_seconds=STATE_TTL_S)
-    vault.bind_worker(key, vstore.SERVICE_ID, bound_by=row["owner_sub"])
+    try:
+        vault.put(key, blob.encode("utf-8"), actor=row["owner_sub"],
+                  source_system=vstore.VAULT_SOURCE, tenant_id=row["tenant_id"],
+                  ttl_seconds=STATE_TTL_S)
+        vault.bind_worker(key, vstore.SERVICE_ID, bound_by=row["owner_sub"])
+    finally:
+        conn.commit()  # release the row lock only once the stash is (or is not) written
     VENDOR_OAUTH_EVENTS.labels(server_key, "callback", "ok").inc()
     return "pending"
+
+
+def _stashed(vault: Any, *, tenant_id: str, key: str) -> bool:
+    """Does the state already hold a stashed code? A row the service cannot read counts
+    as present (fail-closed: never overwrite what is there)."""
+    try:
+        return vstore.load_token(vault, tenant_id=tenant_id, key=key) is not None
+    except PermissionError:
+        return True
 
 
 def _take(vault: Any, *, tenant_id: str, key: str, actor: str) -> str | None:
@@ -335,25 +359,32 @@ async def complete_connect(
         raise VendorOAuthRefused("vendor_refused", "Hãng từ chối cấp quyền — hãy thử kết nối "
                                  "lại; nếu vẫn lỗi, nhờ Ban công nghệ kiểm tra ứng dụng của "
                                  "hãng.") from exc
-    ids = []
+    ids: list[str] = []
+    created: list[str] = []  # NEW rows: their vault keys die with a rolled-back connect
     try:
         for account in out.get("accounts") or []:
-            cred_id, _ = vstore.upsert_connection(
+            cred_id, new = vstore.upsert_connection(
                 conn, vault, tenant_id=row["tenant_id"], owner_sub=owner_sub,
                 server_key=server_key, account=account, label=row["label"],
                 consent_text_version=row["consent_text_version"], actor=owner_sub,
                 acting_tenant=row["acting_tenant"])
             ids.append(cred_id)
-    except (ValueError, KeyError) as exc:
+            if new:
+                created.append(cred_id)
+        if not ids:
+            raise VendorOAuthRefused("no_account", "Hãng không cấp quyền tài khoản nào.")
+        conn.commit()
+    except Exception as exc:  # guardrail-ignore: rollback + vault cleanup, then re-raised
         conn.rollback()
+        vstore.discard_tokens(vault, tenant_id=row["tenant_id"], credential_ids=created,
+                              actor=owner_sub)
         _finish_state(conn, row["state_hash"], "refused")
-        raise VendorOAuthRefused("vendor_bad_answer", "Hãng trả thông tin tài khoản không "
-                                 "hợp lệ.") from exc
-    if not ids:
-        conn.rollback()
-        _finish_state(conn, row["state_hash"], "refused")
-        raise VendorOAuthRefused("no_account", "Hãng không cấp quyền tài khoản nào.")
-    conn.commit()
+        if isinstance(exc, VendorOAuthRefused):
+            raise
+        if isinstance(exc, (ValueError, KeyError)):
+            raise VendorOAuthRefused("vendor_bad_answer", "Hãng trả thông tin tài khoản "
+                                     "không hợp lệ.") from exc
+        raise
     _finish_state(conn, row["state_hash"], "connected")
     VENDOR_OAUTH_EVENTS.labels(server_key, "exchange", "ok").inc()
     rows = vstore.list_vendor_credentials(conn, tenant_id=row["tenant_id"], owner_sub=owner_sub)
@@ -386,7 +417,7 @@ def store_static_token(
         raise VendorOAuthRefused("invalid_expiry", "Hạn dùng phải ở tương lai (có múi giờ).")
     seconds = int((expires_at - now).total_seconds())
     try:
-        cred_id, _ = vstore.upsert_connection(
+        cred_id, new = vstore.upsert_connection(
             conn, vault, tenant_id=tenant_id, owner_sub=owner_sub, server_key=server_key,
             account={"account_ref": account_ref, "account_kind": kind, "access_token": secret,
                      "refresh_token": None, "expires_in": seconds, "scopes": []},
@@ -395,7 +426,14 @@ def store_static_token(
     except ValueError as exc:
         conn.rollback()
         raise VendorOAuthRefused("invalid_secret", "Token trống hoặc không hợp lệ.") from exc
-    conn.commit()
+    try:
+        conn.commit()
+    except Exception:  # guardrail-ignore: vault cleanup of a row that never landed, re-raised
+        conn.rollback()
+        if new:
+            vstore.discard_tokens(vault, tenant_id=tenant_id, credential_ids=[cred_id],
+                                  actor=owner_sub)
+        raise
     VENDOR_OAUTH_EVENTS.labels(server_key, "static_token", "ok").inc()
     return vstore.get_vendor_credential(conn, tenant_id=tenant_id, credential_id=cred_id)
 

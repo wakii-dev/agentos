@@ -42,10 +42,12 @@ class Caller:
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict, str | None]] = []
+        self.headers: list[str | None] = []  # the token header each call named
         self.answers: dict[str, object] = {}
 
-    async def __call__(self, tool, arguments, *, secret=None):
+    async def __call__(self, tool, arguments, *, secret=None, secret_header=None):
         self.calls.append((tool, dict(arguments), secret))
+        self.headers.append(secret_header)
         answer = self.answers.get(tool)
         if isinstance(answer, Exception):
             raise answer

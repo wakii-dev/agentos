@@ -145,43 +145,73 @@ def upsert_connection(
                                            ref))
         found = cur.fetchone()
         cred_id = found["id"] if found else f"mcpc_{uuid4().hex[:16]}"
-        access_ref = put_token(vault, tenant_id=tenant_id, credential_id=cred_id,
-                               kind=ACCESS_KIND, value=account["access_token"],
-                               owner_sub=owner_sub)
-        refresh_ref = None
-        if account.get("refresh_token"):
-            refresh_ref = put_token(vault, tenant_id=tenant_id, credential_id=cred_id,
-                                    kind=REFRESH_KIND, value=account["refresh_token"],
-                                    owner_sub=owner_sub)
-        if found:
-            cur.execute(
-                f"UPDATE {TABLE_CREDENTIALS} SET status = 'active', vault_ref = %s, "
-                "refresh_vault_ref = %s, account_kind = %s, scopes = %s::jsonb, "
-                "expires_at = %s, refresh_expires_at = %s, last_refreshed_at = NOW(), "
-                "label = CASE WHEN %s <> '' THEN %s ELSE label END, consent_at = NOW(), "
-                "consent_text_version = %s, rotation_reminded_at = NULL, updated_at = NOW() "
-                "WHERE tenant_id = %s AND id = %s",
-                (access_ref, refresh_ref, kind, scopes, expires_at, refresh_at, name, name,
-                 consent_text_version, tenant_id, cred_id))
-        else:
-            cur.execute(
-                f"INSERT INTO {TABLE_CREDENTIALS} (id, tenant_id, owner_sub, server_key, "
-                " vault_ref, label, expires_at, consent_at, consent_text_version, created_by, "
-                " credential_kind, account_kind, account_ref, refresh_vault_ref, scopes, "
-                " refresh_expires_at, last_refreshed_at) VALUES (%s, %s, %s, %s, %s, %s, %s, "
-                " NOW(), %s, %s, %s, %s, %s, %s, %s::jsonb, %s, NOW())",
-                (cred_id, tenant_id, owner_sub, server_key, access_ref, name, expires_at,
-                 consent_text_version, actor, CREDENTIAL_KIND, kind, ref, refresh_ref, scopes,
-                 refresh_at))
-        _audit(cur, tenant_id=tenant_id, actor=actor,
-               event_type="mcp.credential.vendor_connected",
-               payload={"credential_id": cred_id, "server": server_key, "account_kind": kind,
-                        "account_ref": ref, "created": found is None,
-                        "refreshable": refresh_ref is not None,
-                        "expires_at": expires_at.isoformat(),
-                        "consent_text_version": consent_text_version},
-               acting_tenant=acting_tenant)
-    return cred_id, found is None
+        try:
+            return _write_connection(
+                cur, vault, found=found is not None, cred_id=cred_id, tenant_id=tenant_id,
+                owner_sub=owner_sub, server_key=server_key, account=account, ref=ref,
+                kind=kind, expires_at=expires_at, refresh_at=refresh_at, scopes=scopes,
+                name=name, consent_text_version=consent_text_version, actor=actor,
+                acting_tenant=acting_tenant)
+        except Exception:  # guardrail-ignore: a NEW row's vault keys must not outlive it
+            if found is None:
+                discard_tokens(vault, tenant_id=tenant_id, credential_ids=[cred_id],
+                               actor=actor)
+            raise
+
+
+def discard_tokens(vault: Any, *, tenant_id: str, credential_ids: list[str],
+                   actor: str) -> None:
+    """Revoke both vault keys of credential rows that never committed (a connect rolled
+    back after its vault writes, T-13 B3): no live vendor token may outlive its row. The
+    vault's own revoke is a no-op for a key that was never written."""
+    for cred_id in credential_ids:
+        for kind in VAULT_KINDS:
+            vault.revoke(vault_key(tenant_id, cred_id, kind), actor=actor, tenant_id=tenant_id)
+
+
+def _write_connection(cur, vault: Any, *, found: bool, cred_id: str, tenant_id: str,
+                      owner_sub: str, server_key: str, account: dict, ref: str, kind: str,
+                      expires_at: datetime, refresh_at: datetime | None, scopes: str,
+                      name: str, consent_text_version: str, actor: str,
+                      acting_tenant: str | None) -> tuple[str, bool]:
+    """The vault writes + the row write of :func:`upsert_connection` (no commit)."""
+    access_ref = put_token(vault, tenant_id=tenant_id, credential_id=cred_id,
+                           kind=ACCESS_KIND, value=account["access_token"],
+                           owner_sub=owner_sub)
+    refresh_ref = None
+    if account.get("refresh_token"):
+        refresh_ref = put_token(vault, tenant_id=tenant_id, credential_id=cred_id,
+                                kind=REFRESH_KIND, value=account["refresh_token"],
+                                owner_sub=owner_sub)
+    if found:
+        cur.execute(
+            f"UPDATE {TABLE_CREDENTIALS} SET status = 'active', vault_ref = %s, "
+            "refresh_vault_ref = %s, account_kind = %s, scopes = %s::jsonb, "
+            "expires_at = %s, refresh_expires_at = %s, last_refreshed_at = NOW(), "
+            "label = CASE WHEN %s <> '' THEN %s ELSE label END, consent_at = NOW(), "
+            "consent_text_version = %s, rotation_reminded_at = NULL, updated_at = NOW() "
+            "WHERE tenant_id = %s AND id = %s",
+            (access_ref, refresh_ref, kind, scopes, expires_at, refresh_at, name, name,
+             consent_text_version, tenant_id, cred_id))
+    else:
+        cur.execute(
+            f"INSERT INTO {TABLE_CREDENTIALS} (id, tenant_id, owner_sub, server_key, "
+            " vault_ref, label, expires_at, consent_at, consent_text_version, created_by, "
+            " credential_kind, account_kind, account_ref, refresh_vault_ref, scopes, "
+            " refresh_expires_at, last_refreshed_at) VALUES (%s, %s, %s, %s, %s, %s, %s, "
+            " NOW(), %s, %s, %s, %s, %s, %s, %s::jsonb, %s, NOW())",
+            (cred_id, tenant_id, owner_sub, server_key, access_ref, name, expires_at,
+             consent_text_version, actor, CREDENTIAL_KIND, kind, ref, refresh_ref, scopes,
+             refresh_at))
+    _audit(cur, tenant_id=tenant_id, actor=actor,
+           event_type="mcp.credential.vendor_connected",
+           payload={"credential_id": cred_id, "server": server_key, "account_kind": kind,
+                    "account_ref": ref, "created": not found,
+                    "refreshable": refresh_ref is not None,
+                    "expires_at": expires_at.isoformat(),
+                    "consent_text_version": consent_text_version},
+           acting_tenant=acting_tenant)
+    return cred_id, not found
 
 
 def due_for_refresh(conn, *, lead_s: int, now: datetime | None = None) -> list[dict]:
@@ -236,6 +266,6 @@ def record_refresh_failure(conn, *, row: dict, reason: str) -> None:
 
 
 __all__ = ["ACCESS_KIND", "CREDENTIAL_KIND", "REFRESH_KIND", "SERVICE_ID", "VENDOR_COLS",
-           "due_for_refresh", "expiry_of", "get_vendor_credential", "list_vendor_credentials",
-           "load_token", "put_token", "record_refresh_failure", "store_refreshed",
+           "discard_tokens", "due_for_refresh", "expiry_of", "get_vendor_credential",
+           "list_vendor_credentials", "load_token", "put_token", "record_refresh_failure", "store_refreshed",
            "upsert_connection", "vault_key"]

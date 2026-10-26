@@ -138,17 +138,13 @@ async def vendor_oauth_op(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 async def refresh_tick(conn, vault: Any, *, caller_factory: Any = caller_for) -> dict[str, Any]:
-    """Refresh every vendor token close to expiry (``vendor_oauth_ops.refresh_due``). The
-    hidden OAuth tools carry no tenant data (the vendor token travels in its header), so
-    the call identity is the runtime identity of the first tenant with a due row."""
-    from . import vendor_oauth_store as vstore
+    """Refresh every vendor token close to expiry (``vendor_oauth_ops.refresh_due``). Each
+    row is refreshed as ITS tenant's runtime identity (one caller per tenant per tick) —
+    a tenant's token never rides another tenant's identity (T-13 B6)."""
     from .vendor_oauth import REFRESH_LEAD_S
     from .vendor_oauth_ops import refresh_due
 
-    due = vstore.due_for_refresh(conn, lead_s=REFRESH_LEAD_S)
-    if not due:
-        return {"due": 0, "outcomes": {}, "failed": []}
-    return await refresh_due(conn, vault, caller=caller_factory(str(due[0]["tenant_id"])))
+    return await refresh_due(conn, vault, caller_factory=caller_factory, lead_s=REFRESH_LEAD_S)
 
 
 @activity.defn(name=REFRESH_ACTIVITY)
