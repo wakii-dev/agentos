@@ -9,10 +9,14 @@ Mọi key thêm vào repo DevOps `ci-configuration/bo/<service>.git` (`env.ci`).
 
 | Key | Giá trị | Service | Vì sao |
 |---|---|---|---|
-| `AGENTOS_MCP_AEGIS_BASE_URL` | `https://ci-aegis.frt.local` | api, worker | Seed đổi `base_url` của server `lc-inside-service` thành `<giá trị>/mcp/lc-inside-service` (`workforce_seed/writers._aegis_base_url`) |
-| `AGENTOS_MCP_CA_BUNDLE` | đường dẫn PEM CA nội bộ đã mount, vd `/etc/agentos/ca/frt-internal-ca.pem` | api, worker | Cert của `ci-aegis.frt.local` tự ký (TD-1894). Không có CA ⇒ lỗi kết nối `http`. Đường dẫn khai mà không tồn tại ⇒ lỗi `policy` |
+| `AGENTOS_MCP_AEGIS_BASE_URL` | `https://ci-aegis.frt.local` (xem lưu ý http bên dưới) | api, worker | Seed đổi `base_url` của hai server `lc-leave` / `lc-leave-request` thành `<giá trị>/mcp/<server>` (`workforce_seed/writers._aegis_base_url`) |
+| `AGENTOS_MCP_CA_BUNDLE` (chỉ khi aegis là `https` với cert tự ký) | đường dẫn PEM CA nội bộ đã mount, vd `/etc/agentos/ca/frt-internal-ca.pem` | api, worker | Cert của `ci-aegis.frt.local` tự ký (TD-1894). Không có CA ⇒ lỗi kết nối `http`. Đường dẫn khai mà không tồn tại ⇒ lỗi `policy` |
 
 Mount CA: Secret hoặc ConfigMap chứa PEM của CA nội bộ, mount read-only vào cả api và worker tại đường dẫn trên.
+
+**Gọi aegis bằng `http`:** chỉ được khi host là tên Service trong cụm (`*.svc.cluster.local`, luật `tools/mcp_credentials_url.assert_safe_mcp_base_url` — request mang Bearer của nhân viên). Khi đó đặt `AGENTOS_MCP_AEGIS_BASE_URL=http://<service>.<ns>.svc.cluster.local[:port]` và bỏ trống `AGENTOS_MCP_CA_BUNDLE`. Host khác với `http` bị từ chối lúc seed (`insecure_scheme`).
+
+**Yêu cầu phía aegis:** CI aegis phải đã giao bản kong-routes có hai server `lc-leave` (đọc) và `lc-leave-request` (ghi) — commit `f59d436`, delivery thủ công `kong-routes:deliver-ci` — và use case của `agentops-web` phải được cấp cả hai server trên Console.
 
 Kiểm 3 tầng (§5.10):
 ```bash
@@ -28,11 +32,11 @@ done
 kubectl -n agentos exec deploy/agentos-api -c python -- \
   python scripts/seed_worker_pack.py --pack hr-leave-request --tenant fptshop
 ```
-Chạy lại lần 2 phải không lỗi (idempotent). Kết quả mong đợi: server `lc-inside-service` (`transport=aegis`, `base_url=https://ci-aegis.frt.local/mcp/lc-inside-service`), 5 tool; `createLeaveRequest` = write, **L2**, không destructive.
+Chạy lại lần 2 phải không lỗi (idempotent). Kết quả mong đợi: hai server `lc-leave` (`getLeaveTypes`, `getLeaveRequests`) và `lc-leave-request` (`createLeaveRequest`, `getEmployeeWarehouses`, `getSubstituteEmployees`), cả hai `transport=aegis`, `base_url=<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<server>`; `createLeaveRequest` = write, **L2**, không destructive.
 
 ## Việc 3 — refresh catalog từ aegis
 
-Trang quản trị "Kết nối hệ thống" ⇒ làm mới, hoặc `POST https://<host CI>/api/admin/mcp/refresh` (route `services/api/routes_mcp_servers.py`, quyền admin). Sau refresh, `createLeaveRequest.input_schema` vẫn còn `x-agentos-date-format` và `x-agentos-options-from` (giữ bởi `mcp_contract_keys`). Nếu metric `agentos_mcp_contract_keys_dropped_total{server="lc-inside-service"}` tăng thì aegis đã đổi tên trường; báo lại đội AgentOS.
+Trang quản trị "Kết nối hệ thống" ⇒ làm mới, hoặc `POST https://<host CI>/api/admin/mcp/refresh` (route `services/api/routes_mcp_servers.py`, quyền admin). Sau refresh, `createLeaveRequest.input_schema` vẫn còn `x-agentos-date-format` và `x-agentos-options-from` (giữ bởi `mcp_contract_keys`). Nếu metric `agentos_mcp_contract_keys_dropped_total{server="lc-leave-request"}` tăng thì aegis đã đổi tên trường; báo lại đội AgentOS.
 
 ## Việc 4 — smoke (người có tài khoản nhân viên thật, OQ-6)
 

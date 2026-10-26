@@ -239,5 +239,5 @@ def test_contract_keys_select_by_wire_data():
     aegis-shaped fixture (``wire.annotations: false``) is out of scope, never inside/ssc."""
     keys = set(_contract_keys())
     assert {"inside", "ssc"} <= keys
-    assert "lc-inside-service" not in keys
+    assert not {"lc-leave", "lc-leave-request"} & keys
 

@@ -83,6 +83,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-27</td><td>Khớp aegis <code>kong-routes f59d436</code> (26/10): <code>lc-inside-service</code> được aegis phát thành hai MCP server theo năng lực — <code>lc-leave</code> (getLeaveTypes, getLeaveRequests) và <code>lc-leave-request</code> (createLeaveRequest, getEmployeeWarehouses, getSubstituteEmployees). Pack, mock (2 fixture + 2 Deployment kind), <code>dwf_catalog</code>, nguồn lựa chọn (<code>server: lc-leave</code>), chip và runbook đổi theo. Runbook: luật <code>http</code> chỉ cho <code>*.svc.cluster.local</code>; CA chỉ cần khi <code>https</code> tự ký.</td></tr>
       <tr><td>2026-10-26</td><td><span class="lock">B duyệt</span> <code>approve spec leave-request-aegis</code>. OQ-1 = B, OQ-4 = bỏ, OQ-5 = chưa, OQ-6 = đọc + tạo 1 đơn thử.</td></tr>
       <tr><td>2026-10-26</td><td>Initial draft.</td></tr>
     </table>

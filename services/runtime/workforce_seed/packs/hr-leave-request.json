@@ -8,7 +8,7 @@
     "(services/runtime/workforce_seed/loader.py::seed_worker_pack) knows nothing about leave.",
     "",
     "1.3.0 (spec leave-request-aegis, ADR-0096): the process runs on the REAL Inside leave tools",
-    "  behind aegis (server lc-inside-service). The mock servers inside/ssc, the balance check and",
+    "  behind aegis (servers lc-leave (reads) + lc-leave-request (write), as aegis kong-routes f59d436 offers them). The mock servers inside/ssc, the balance check and",
     "  the manager approval are gone (Inside has its own approval; it refuses a request with too",
     "  few days and the reply shows its `mess`). createLeaveRequest is L2 non-destructive: the",
     "  requester's own plan_hash confirmation is the human-in-the-loop (ADR-0096).",
@@ -50,19 +50,16 @@
   },
   "mcp_servers": [
     {
-      "server_key": "lc-inside-service",
-      "display_name": "Inside — nghỉ phép (aegis)",
-      "base_url": "http://mcp-mock-lc-inside-service.agentos.svc.cluster.local:8000/mcp/lc-inside-service",
+      "server_key": "lc-leave",
+      "display_name": "Inside — xem nghỉ phép (aegis lc-leave)",
+      "base_url": "http://mcp-mock-lc-leave.agentos.svc.cluster.local:8000/mcp/lc-leave",
       "transport": "aegis",
       "token_strategy": "user",
-      "delegation_level": "L2",
+      "delegation_level": "L0",
       "timeout_s": 30,
       "allow_tools": [
         "getLeaveTypes",
-        "getLeaveRequests",
-        "createLeaveRequest",
-        "getEmployeeWarehouses",
-        "getSubstituteEmployees"
+        "getLeaveRequests"
       ],
       "tools": [
         {
@@ -235,7 +232,23 @@
             "idempotentHint": true,
             "openWorldHint": true
           }
-        },
+        }
+      ]
+    },
+    {
+      "server_key": "lc-leave-request",
+      "display_name": "Inside — gửi đơn nghỉ phép (aegis lc-leave-request)",
+      "base_url": "http://mcp-mock-lc-leave-request.agentos.svc.cluster.local:8000/mcp/lc-leave-request",
+      "transport": "aegis",
+      "token_strategy": "user",
+      "delegation_level": "L2",
+      "timeout_s": 30,
+      "allow_tools": [
+        "createLeaveRequest",
+        "getEmployeeWarehouses",
+        "getSubstituteEmployees"
+      ],
+      "tools": [
         {
           "name": "createLeaveRequest",
           "description": "Nộp đơn xin nghỉ phép.",
@@ -262,7 +275,8 @@
                   "tool": "getLeaveTypes",
                   "items": "/leaves",
                   "value": "leaveTypeCode",
-                  "label": "leaveTypeName"
+                  "label": "leaveTypeName",
+                  "server": "lc-leave"
                 }
               },
               "startDate": {
@@ -408,7 +422,7 @@
           "required": true,
           "advanced": false,
           "x-agentos-options-from": {
-            "server": "lc-inside-service",
+            "server": "lc-leave",
             "tool": "getLeaveTypes",
             "items": "/leaves",
             "value": "leaveTypeCode",
@@ -464,7 +478,7 @@
                   "kind": "tool_call",
                   "description": "Nộp đơn qua công cụ MCP (ghi; người gửi tự xác nhận — ADR-0096).",
                   "params": {
-                    "server": "lc-inside-service",
+                    "server": "lc-leave-request",
                     "tool": "createLeaveRequest",
                     "idempotency": "run_step",
                     "arguments": {
@@ -508,7 +522,7 @@
                   "description": "Đọc danh sách đơn qua công cụ MCP (chỉ đọc).",
                   "params": {
                     "source": "mcp",
-                    "server": "lc-inside-service",
+                    "server": "lc-leave",
                     "tool": "getLeaveRequests",
                     "idempotency": "none",
                     "arguments": {}
@@ -531,14 +545,14 @@
         },
         {
           "id": "leave_requests_view",
-          "target": "action:mcp:lc-inside-service.getLeaveRequests",
+          "target": "action:mcp:lc-leave.getLeaveRequests",
           "label": "Xem đơn nghỉ phép",
           "title": "Xem đơn nghỉ phép",
           "kind": "chip"
         },
         {
           "id": "leave_types_view",
-          "target": "action:mcp:lc-inside-service.getLeaveTypes",
+          "target": "action:mcp:lc-leave.getLeaveTypes",
           "label": "Xem các loại phép",
           "title": "Xem các loại phép",
           "kind": "chip"

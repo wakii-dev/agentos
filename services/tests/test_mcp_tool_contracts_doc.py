@@ -141,6 +141,15 @@ def test_every_fixture_input_field_is_in_the_input_table(doc):
     assert not gaps, gaps
 
 
+def _aegis_delivered() -> set[str]:
+    """Servers aegis ALREADY serves: their mock is aegis-shaped (the wire publishes no
+    annotations — Higress), so they are dialled direct and are no contract to request."""
+    from tools import mcp_mock
+
+    return {k for k in mcp_mock.server_keys()
+            if not mcp_mock.wire_of(mcp_mock.load_fixture(k))["annotations"]}
+
+
 def test_every_downstream_read_field_is_marked_used(doc):
     lib, fixtures = _library(), _fixtures()
     expected: dict[tuple[str, str], set[str]] = defaultdict(set)
@@ -159,6 +168,8 @@ def test_every_downstream_read_field_is_marked_used(doc):
     wrong = []
     for (server, tool), fields in sorted(expected.items()):
         if dwf_catalog.ZONE.get(server) == "external":   # external gateway, not an aegis ask
+            continue
+        if server in _aegis_delivered():   # aegis already serves it (lc-leave…), not an ask
             continue
         sections = _sections_for(doc, server, tool)
         assert sections, f"{server}.{tool} has no section"
