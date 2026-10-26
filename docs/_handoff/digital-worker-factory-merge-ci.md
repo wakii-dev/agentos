@@ -41,5 +41,13 @@ Other non-conflict edits needed by the merge: `contracts/schemas/worker-pack.sch
 - Rust: the pre-commit hook's `clippy -D warnings` on `apps/cowork/src-tauri` (triggered by ci's staged cowork `.rs`) failed on the generated `contracts/generated/rust/schemas.rs` (`derivable_impls`, `large_enum_variant` on the factory's worker-pack types — a latent clash: our branch never ran cowork clippy). Fixed at the generator (`scripts/contracts/gen.sh` adds the two allows next to typify's), regenerated. `cargo fmt --check` + `clippy --all-targets -D warnings` clean on edge-gateway and cowork; `cargo test` edge-gateway 56 passed, cowork 509 + smaller suites passed.
 - mcp-mock image `docker build` (runs `--selftest`): **39 × selftest OK** (38 servers + `all`).
 
-## Kind (cluster `kind-agentos`)
-See "Kind results" below.
+## Kind (cluster `kind-agentos`) — BLOCKED, not run
+
+- Merge commit `cdec22bd` (parents `201c17f1`, `c1a402b9`); pre-commit hook passed (A secret scan … H status board), no `--no-verify`.
+- Kind lock taken; `deploy-fast.sh api worker ui-v2 bff` started 07:15 (+07). During the four image builds the Docker Desktop engine went down: from 00:29:54Z (07:29 +07) the backend log only has `returning engine error`, and `docker version` answers `Error response from daemon: Docker Desktop is unable to start` (4 probes over ~2 min). The kind cluster (and the v2 `ho-agentops` cluster, which runs in the same Docker) is therefore unreachable (`kubectl --context kind-agentos` → TLS handshake timeout).
+- Not restarted from here: restarting Docker Desktop also takes down/up the live v2 cluster — B's call. The stuck deploy and its `docker build` clients were stopped, the kind lock released. Nothing was applied to the cluster (the `mcp-mocks.yaml` apply failed on the same timeout).
+- **Not yet proven on kind:** `make e2e-local-quick`, the factory lane, the 10-workflow golden sample through the ingress (one per worker). To resume once Docker is up: `./scripts/deploy-fast.sh api worker ui-v2 bff`; `docker build -f tools/mcp_mock/Dockerfile -t mcp-mock:dev . && kind load docker-image mcp-mock:dev --name agentos`; `kubectl --context kind-agentos apply -f infra/kind/mcp-mocks.yaml` (adds `mcp-mock-lc-inside-service`) + restart the 3 existing mocks; re-seed `hr-leave-request` (new `lc-inside-service` server, `transport='aegis'`); then the lanes and `tmp/e2e4/golden_all.py <out> <10 workflow ids>` as in `digital-worker-factory-e2e-4b.md`.
+
+## Open questions / debt
+- OQ-merge-1 (B): restart Docker Desktop so the kind proof can run (affects the live v2 cluster too).
+- No new TD row: the 2 red SoT guards are TD-1857 (pre-existing on `origin/ci`).
