@@ -192,3 +192,38 @@ def test_an_approval_card_reads_lists_as_text_and_keeps_full_match_values():
     assert out == {"why": "Người được cấp 90001 — nhóm hiện có: jira-users, tads; "
                           "Tailieu: không yêu cầu.",
                    "raw": ["jira-users", "tads"], "n": 3}
+
+
+# ── mcp-aegis-jira-confluence R-18: an EXPECTED skip (no ticket to comment on) ──
+
+UNLESS_STEPS = [
+    {"id": "comment", "type": "activity", "activity": "mcp_call",
+     "guard": "issue_key and who.name",
+     DECLARE_KEY: {"reason": "Chưa cấp quyền nào.", "unless": "not issue_key and who.name",
+                   "cases": [{"when": "not who.name",
+                              "reason": "Không tìm thấy tài khoản ${username} trên Jira."}]}},
+]
+
+
+def test_an_unless_that_holds_makes_the_skip_expected():
+    vars_ = {"username": "90001", "who": {"name": "90001"}, "comment": {"skipped": True}}
+    status, _, error = terminal_run_status(UNLESS_STEPS, vars_, degrade_enabled=True,
+                                           vars_=vars_)
+    assert (status, error) == (STATUS_SUCCEEDED, None)
+
+
+def test_an_unless_that_fails_or_cannot_be_read_still_degrades():
+    vars_ = {"username": "90099", "who": {}, "comment": {"skipped": True}}
+    _, _, error = terminal_run_status(UNLESS_STEPS, vars_, degrade_enabled=True, vars_=vars_)
+    assert error == "Không tìm thấy tài khoản 90099 trên Jira."
+    # no blackboard ⇒ the unless cannot be TRUE ⇒ the skip is not excused (fail-loud)
+    status, _, _ = terminal_run_status(UNLESS_STEPS, vars_, degrade_enabled=True)
+    assert status == STATUS_DEGRADED
+
+
+def test_a_malformed_unless_is_refused_where_definitions_enter():
+    from services.runtime.workforce_seed.pack_checks import check_degrade_declaration
+
+    step = {"id": "c", "guard": "x", DECLARE_KEY: {"reason": "r", "unless": "x and"}}
+    with pytest.raises(ValueError, match="unless"):
+        check_degrade_declaration(step)

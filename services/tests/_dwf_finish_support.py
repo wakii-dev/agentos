@@ -56,9 +56,17 @@ def without_notice_gates(steps: list[dict]) -> list[dict]:
     return out
 
 
+def omitted_steps(stem: str) -> dict[str, set[str]]:
+    """``{workflow id: step ids}`` the overlay of ``stem`` drops (``"omit": true``) — the
+    draft steps a finished pack deliberately no longer carries."""
+    overlay = json.loads((PACKS / "authoring" / f"{stem}.json").read_text("utf-8"))
+    return {wf: {sid for sid, v in (body.get("steps") or {}).items() if v.get("omit")}
+            for wf, body in (overlay.get("workflows") or {}).items()}
+
+
 def finished_text(stem: str) -> str:
     """The finished pack ``stem`` as ``--finish`` writes it (checked-in drafts + overlays)."""
     return _finished()[stem]
 
 
-__all__ = ["NOTICE_GATE_SUFFIX", "finished_text", "without_notice_gates"]
+__all__ = ["NOTICE_GATE_SUFFIX", "finished_text", "omitted_steps", "without_notice_gates"]

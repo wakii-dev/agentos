@@ -46,8 +46,9 @@ const SHOTS = process.env.E2E_GUIDE_SHOTS === "1"
   ? new URL("../../../docs/guide/assets/aegis-access-grant/", import.meta.url).pathname : "";
 
 /** Form của hướng dẫn (đúng chữ trên form) — ca "cả Jira và Confluence". */
+const TICKET = "Mã ticket Jira (để trống khi AMS chủ động cấp)";
 const FORM: Record<string, string> = {
-  "Mã ticket Jira": "TADS-9001",
+  [TICKET]: "TADS-9001",
   "Project Jira": "TADS",
   "Loại ticket": "Support Request",
   "Mã nhân viên (tên đăng nhập Jira/Confluence)": "90001",
@@ -62,6 +63,9 @@ const ROLE = "Vai trò trong project Jira (vd: Users, Developers)";
 /** Ca "chỉ Jira": bỏ trống mọi ô Confluence (Group nay chỉ bắt buộc khi có Space — R-15). */
 const JIRA_ONLY: Record<string, string> = Object.fromEntries(Object.entries(FORM).filter(([k]) =>
   !["Group cần add (Confluence)", "Space Confluence cần phân quyền"].includes(k)));
+/** Ca "AMS chủ động cấp, không ticket" (R-18): bỏ trống 3 ô của ticket. */
+const NO_TICKET: Record<string, string> = Object.fromEntries(Object.entries(FORM).filter(([k]) =>
+  ![TICKET, "Project Jira", "Loại ticket"].includes(k)));
 const CHAT = "phân quyền Confluence space cho user mới";
 const PAT_MISSING = "chưa đăng ký PAT Jira";
 const NOT_FOUND = "Không tìm thấy tài khoản 90099 trên Jira. Người này cần đăng nhập Jira một lần rồi gửi lại yêu cầu.";
@@ -316,6 +320,19 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     expect(await waitStatus(runner, runId, (s) => !["running", "queued", "awaiting_approval"].includes(s)))
       .toBe("succeeded");
     expect(writes(runId)).toEqual({ role: 1, group: 0, comment: 1 });
+  });
+
+  test("AMS chủ động cấp, không ticket ⇒ AMS khác duyệt ⇒ cấp vai trò + group, không bình luận, Hoàn thành", async () => {
+    const runId = await runFromMenu(runner, NO_TICKET);
+    expect(await waitStatus(runner, runId, (s) => !["running", "queued", "pending"].includes(s)))
+      .toBe("awaiting_approval");
+    expect(writes(runId)).toEqual({ role: 0, group: 0, comment: 0 });
+    await decide(approver, runId, "approve");
+    expect(await waitStatus(runner, runId, (s) => !["running", "queued", "awaiting_approval"].includes(s)))
+      .toBe("succeeded");
+    await runner.goto(`/runs/${runId}`);
+    await expect(runner.getByText("Hoàn thành").first()).toBeVisible();
+    expect(writes(runId)).toEqual({ role: 1, group: 1, comment: 0 });
   });
 
   test("vế âm: Tailieu chưa nối ở môi trường này ⇒ chưa chạy, câu báo bảo bỏ trống Group Tailieu", async ({ browser }) => {

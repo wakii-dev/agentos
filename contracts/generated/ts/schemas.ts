@@ -3693,6 +3693,10 @@ export interface WorkerPackSkillRef {
 export interface WorkerPackDegrade {
   reason: string;
   /**
+   * Expected skip (spec mcp-aegis-jira-confluence R-18): a guard that, true on the run's blackboard, means the step had no job on this run, so its skip does not degrade the run (specs/run_terminal.py).
+   */
+  unless?: string;
+  /**
    * Which precondition failed (spec mcp-aegis-jira-confluence R-5/R-16): when the step is skipped, every case whose `when` guard is true on the run's blackboard gives its `reason` (a sentence with `${ref}`s; a list reads `a, b`) instead of the plain `reason` (specs/run_terminal.py).
    *
    * @minItems 1

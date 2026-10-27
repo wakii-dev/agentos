@@ -27,7 +27,7 @@ from services.tests._golden_fake_engine import (
     realm_roles, seed_cli, set_header_names, workflow_row,
 )
 from services.runtime.tools.mcp_gate import enforced_approval_upstream
-from services.tests._dwf_finish_support import without_notice_gates
+from services.tests._dwf_finish_support import omitted_steps, without_notice_gates
 
 PACK_ID = "ams-w6-access-config-admin"
 PACK_FILE = f"{PACK_ID}.json"
@@ -132,7 +132,8 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
 def test_only_author_data_differs_from_the_generator_draft(wf_id):
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
     got = {s["id"]: s for s in without_notice_gates(list(_steps(_pack(), wf_id).values()))}
-    src = _steps(draft, wf_id)
+    dropped = omitted_steps(PACK_ID).get(wf_id, set())
+    src = {sid: s for sid, s in _steps(draft, wf_id).items() if sid not in dropped}
     assert list(got) == list(src)
     for sid, step in got.items():
         fixed = {k: v for k, v in src[sid].items() if k not in AUTHOR_KEYS}
@@ -199,7 +200,12 @@ def test_declared_degrade_branches():
     assert s10["s04b_confluence_add_user_to_group"]["guard"] == f"space_key and {found}"
     assert s10["s04c_grant_user_access"]["guard"] == f"doc_group and {found}"
     comment = s10["s05a_jira_add_comment"]
-    assert comment["guard"] == f"(jira_project or space_key or doc_group) and {found}"
+    asked = "(jira_project or space_key or doc_group)"
+    assert comment["guard"] == f"issue_key and {asked} and {found}"  # R-18: a ticket to comment
+    # R-18: no ticket (AMS on their own initiative) + granted ⇒ the skip is expected
+    assert comment["degrade_when_skipped"]["unless"] == f"not issue_key and {asked} and {found}"
+    assert s10["s01_jira_get_issue"]["guard"] == "issue_key"
+    assert "s05b_handoff" not in s10  # R-17: AMS approves → grant → comment → end (no W1-04)
     cases = comment["degrade_when_skipped"]["cases"]
     assert [c["reason"].split(".")[0] for c in cases] == [
         "Không tìm thấy tài khoản ${username} trên Jira",

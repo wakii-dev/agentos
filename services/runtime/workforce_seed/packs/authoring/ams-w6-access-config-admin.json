@@ -447,9 +447,31 @@
         "user_account",
         "access_rights"
       ],
-      "data_purpose": "Add user vào group của space/project Confluence, Jira hoặc Tailieu theo ticket sau khi AMS xác nhận; chỉ đọc trạng thái và group của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
+      "data_purpose": "Add user vào group của space/project Confluence, Jira hoặc Tailieu theo ticket — hoặc do AMS chủ động cấp, không ticket — sau khi một AMS khác xác nhận; chỉ đọc trạng thái và group của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_10_1.jsonl",
       "inputs": [
+        {
+          "name": "issue_key",
+          "required": false,
+          "label": "Mã ticket Jira (để trống khi AMS chủ động cấp)",
+          "note": "Ticket xin quyền — kết quả được bình luận vào đây. AMS chủ động cấp (không có ticket) thì để trống: hệ thống bỏ qua bước đọc ticket và bước bình luận (spec mcp-aegis-jira-confluence R-18)."
+        },
+        {
+          "name": "project_key",
+          "required": false,
+          "required_with": [
+            "issue_key"
+          ],
+          "note": "Project của chính ticket. Bắt buộc khi có 'Mã ticket Jira'."
+        },
+        {
+          "name": "issue_type",
+          "required": false,
+          "required_with": [
+            "issue_key"
+          ],
+          "note": "Loại của chính ticket. Bắt buộc khi có 'Mã ticket Jira'."
+        },
         {
           "name": "username",
           "label": "Mã nhân viên (tên đăng nhập Jira/Confluence)",
@@ -520,7 +542,9 @@
           "user cần quyền vào space tài liệu của team trên Confluence",
           "xin quyền truy cập space tài liệu trên Confluence",
           "phân quyền Confluence và tailieu cho thành viên mới của team",
-          "cấp quyền thư viện tailieu cho user"
+          "cấp quyền thư viện tailieu cho user",
+          "cấp quyền Jira project cho mã nhân viên theo vai trò Developers",
+          "AMS chủ động thêm nhân viên vào group Confluence"
         ],
         "negative_examples": [
           "phân quyền IAM cho user mới",
@@ -533,7 +557,8 @@
         "s01_jira_get_issue": {
           "params": {
             "issue_key": "${issue_key}"
-          }
+          },
+          "guard": "issue_key"
         },
         "s02a_jira_get_user_access": {
           "guard": "jira_project",
@@ -570,7 +595,7 @@
           "guard": "(not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
           "payload": {
             "title": "Cấp quyền Jira/Confluence/Tailieu cho mã nhân viên ${username}",
-            "summary": "Người được cấp: mã nhân viên ${username}, tên trên Jira: ${s02a_jira_get_user_access.display_name || '—'}. Ticket ${issue_key}: ${access_request}.",
+            "summary": "Người được cấp: mã nhân viên ${username}, tên trên Jira: ${s02a_jira_get_user_access.display_name || '—'}. Ticket ${issue_key || 'không có (AMS chủ động cấp)'}: ${access_request}.",
             "why": "Hệ thống sẽ cấp — Jira: project ${jira_project || 'không yêu cầu'}, vai trò ${jira_role || '—'}; Confluence: space ${space_key || 'không yêu cầu'}, group ${group || '—'}; Tailieu: group ${doc_group || 'không yêu cầu'}. Nhóm người này đang có — Jira: ${s02a_jira_get_user_access.groups || '—'}; Confluence: ${s02d_confluence_get_user_groups.items || '—'}. Phiếu chỉ hiện khi tài khoản đã có trên hệ thống được yêu cầu (và vai trò Jira có trong project)."
           }
         },
@@ -597,9 +622,10 @@
           }
         },
         "s05a_jira_add_comment": {
-          "guard": "(jira_project or space_key or doc_group) and (not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
+          "guard": "issue_key and (jira_project or space_key or doc_group) and (not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
           "degrade_when_skipped": {
             "reason": "Chưa cấp quyền nào: yêu cầu chưa nêu project Jira, space Confluence hay group Tailieu.",
+            "unless": "not issue_key and (jira_project or space_key or doc_group) and (not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
             "cases": [
               {
                 "when": "jira_project and not s02a_jira_get_user_access.name",
@@ -625,15 +651,10 @@
           }
         },
         "s05b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          },
-          "guard": "(jira_project or space_key or doc_group) and (not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)"
+          "omit": true
         }
       },
-      "version": "1.3.2"
+      "version": "1.4.0"
     },
     "wf_ams_sr_12_1": {
       "status": "published",

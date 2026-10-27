@@ -25,7 +25,9 @@ import pack_from_template as cli  # noqa: E402
 from _pack_from_template_build import _level  # noqa: E402
 from _pack_from_template_source import CATALOG  # noqa: E402
 
-from services.tests._dwf_finish_support import without_notice_gates  # noqa: E402
+from services.tests._dwf_finish_support import (  # noqa: E402
+    omitted_steps, without_notice_gates,
+)
 
 PACKS = cli.PACK_DIR
 PILOTS = ("ams-w1-ticket-coordination", "ams-w3-finance-reconciliation",
@@ -97,6 +99,9 @@ def test_a_finished_pack_keeps_the_draft_structure(stem):
     for w in shipped["workflows"]:  # minus the generated notice approvals (TD-2035)
         w["definition"]["steps"] = without_notice_gates(w["definition"]["steps"])
     draft, done = shape(_load(cli.DRAFT_DIR / f"{stem}.json")), shape(shipped)
+    omit = omitted_steps(stem)  # the steps the owner dropped ("omit": true)
+    draft = {wf: [s for s in steps if s[0] not in omit.get(wf, set())]
+             for wf, steps in draft.items()}
     assert {k: draft[k] for k in done} == done
 
 
@@ -112,12 +117,31 @@ def test_a_finished_pack_keeps_the_draft_structure(stem):
     (lambda o: o["pack"]["tables"].append({"name": "ams_use_case_routes"}),
      "is a generated table"),
     (lambda o: o["workflows"]["wf_ams_w1_04"]["inputs"].append({"name": "x"}), "no type"),
+    # R-17 ``omit``: alone and ``true``, never a step a kept step still needs
+    (lambda o: o["workflows"]["wf_ams_w1_04"]["steps"].update(
+        s01_jira_get_issue={"omit": True, "guard": "x"}), "stand alone"),
+    (lambda o: o["workflows"]["wf_ams_w1_04"]["steps"].update(
+        s01_jira_get_issue={"omit": True}), "cannot omit"),
 ])
 def test_an_overlay_may_not_carry_structure(library, mutate, match):
     overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
     mutate(overlay)
     with pytest.raises(fin.FinishError, match=match):
         _finish(PILOTS[0], overlay, library)
+
+
+def test_an_omitted_last_step_is_dropped_and_nothing_else_moves(library):
+    overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
+    base = _finish(PILOTS[0], copy.deepcopy(overlay), library)
+    overlay["workflows"]["wf_ams_w1_04"]["steps"]["s04_jira_add_comment"] = {"omit": True}
+    done = _finish(PILOTS[0], overlay, library)
+
+    def ids(pack):
+        return {w["id"]: [s["id"] for s in w["definition"]["steps"]] for w in pack["workflows"]}
+
+    want = ids(base)
+    want["wf_ams_w1_04"] = [i for i in want["wf_ams_w1_04"] if i != "s04_jira_add_comment"]
+    assert ids(done) == want
 
 
 def test_an_overlay_authors_how_a_generated_server_is_reached(library):

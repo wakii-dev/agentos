@@ -10,6 +10,7 @@ from typing import Any
 
 from ..specs.run_terminal import CASES_KEY as DEGRADE_CASES_KEY
 from ..specs.run_terminal import DECLARE_KEY as DEGRADE_DECLARE_KEY
+from ..specs.run_terminal import UNLESS_KEY as DEGRADE_UNLESS_KEY
 
 
 def check_skill_steps(steps: list) -> None:
@@ -47,6 +48,13 @@ def check_degrade_declaration(step: dict) -> None:
         raise ValueError(
             f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY} is meaningless "
             "without a `guard` — nothing would ever skip the step")
+    unless = declared.get(DEGRADE_UNLESS_KEY)
+    if unless is not None:
+        from ..specs.guard_algebra import guard_conjuncts
+
+        if not str(unless).strip() or guard_conjuncts(str(unless)) is None:
+            raise ValueError(f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY}."
+                             f"{DEGRADE_UNLESS_KEY} must be a guard that parses")
     cases = declared.get(DEGRADE_CASES_KEY)
     if cases is None:
         return

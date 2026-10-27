@@ -59,6 +59,12 @@ MAX_REASON_CHARS = 500
 #: listing every possibility. ``${a.rows.*.name}`` renders a list as ``a, b, c``.
 CASES_KEY = "cases"
 
+#: Optional ``degrade_when_skipped.unless`` (spec mcp-aegis-jira-confluence R-18): a guard
+#: that, cleanly TRUE on the run's blackboard, makes the skip EXPECTED — the step had no job
+#: on this run (no ticket to comment on), so the run is not degraded by it. Tristate like
+#: the step guard: an unknown ref is not TRUE, so a doubtful skip still degrades (fail-loud).
+UNLESS_KEY = "unless"
+
 
 def _case_reasons(declared: Mapping[str, Any], vars_: Mapping[str, Any] | None) -> list[str]:
     if vars_ is None:
@@ -122,6 +128,9 @@ def terminal_run_status(
         step_id = str(step.get("id") or "")
         result = results.get(step_id)
         if isinstance(result, Mapping) and result.get("skipped"):
+            unless = str((step.get(DECLARE_KEY) or {}).get(UNLESS_KEY) or "").strip()
+            if unless and vars_ is not None and eval_guard_tristate(unless, dict(vars_)) is True:
+                continue
             cases = _case_reasons(step.get(DECLARE_KEY) or {}, vars_)
             reasons.extend(cases or [reason or f"bước '{step_id}' không chạy"])
     if not reasons:
@@ -136,6 +145,7 @@ __all__ = [
     "MAX_REASON_CHARS",
     "STATUS_DEGRADED",
     "STATUS_SUCCEEDED",
+    "UNLESS_KEY",
     "declared_degrade_reason",
     "terminal_run_status",
 ]

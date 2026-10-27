@@ -17917,6 +17917,9 @@ pub struct WorkerPackDegrade {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub cases: ::std::vec::Vec<WorkerPackDegradeCasesItem>,
     pub reason: WorkerPackDegradeReason,
+    #[doc = "Expected skip (spec mcp-aegis-jira-confluence R-18): a guard that, true on the run's blackboard, means the step had no job on this run, so its skip does not degrade the run (specs/run_terminal.py)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub unless: ::std::option::Option<WorkerPackDegradeUnless>,
 }
 #[doc = "`WorkerPackDegradeCasesItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -18064,6 +18067,56 @@ impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeReason 
     }
 }
 impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeReason {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Expected skip (spec mcp-aegis-jira-confluence R-18): a guard that, true on the run's blackboard, means the step had no job on this run, so its skip does not degrade the run (specs/run_terminal.py)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDegradeUnless(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDegradeUnless {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDegradeUnless> for ::std::string::String {
+    fn from(value: WorkerPackDegradeUnless) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDegradeUnless {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDegradeUnless {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeUnless {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeUnless {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

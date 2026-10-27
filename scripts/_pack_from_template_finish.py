@@ -19,7 +19,9 @@ an id, a skill) goes to the generator. Shape::
                                       "config" (merged by key, an activity step's
                                       config), "approver_role", "guard",
                                       "degrade_when_skipped", "inputs", "for_each",
-                                      "payload" (merged by key, an approval card)}}}}}
+                                      "payload" (merged by key, an approval card),
+                                      "omit": true (drop a generated step the owner does
+                                      not want; refused while another step needs it)}}}}}
 
 Rules (all fail loud, ``FinishError``): an unknown key, workflow or step id is refused;
 a ``TODO_AUTHOR`` / ``TODO_NEW_SKILL`` left anywhere is refused. Generic consequences
@@ -51,7 +53,7 @@ WORKER_KEYS = {"owner_sub"}
 WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
            "triggers", "inputs", "steps", "version", NOTICE.APPROVER_ROLE}
 STEP_KEYS = {"params", "config", "approver_role", "guard", "degrade_when_skipped",
-             "inputs", "for_each", "derive", "payload"}
+             "inputs", "for_each", "derive", "payload", "omit"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
 PUBLISHED_ROUTES = "published_routes"
@@ -88,12 +90,31 @@ def _merge_inputs(generated: list, authored: list, where: str) -> list:
     return out
 
 
+def _omit_steps(steps: list, omit: set, where: str) -> None:
+    """Drop the authored ``omit`` steps — refused while a kept step depends on one or
+    reads its result (``${<id>.…}`` / ``<id>.`` in a guard), so nothing dangles."""
+    kept = [s for s in steps if s["id"] not in omit]
+    for step in kept:
+        text = json.dumps(step, ensure_ascii=False)
+        needs = sorted(o for o in omit if o in (step.get("depends_on") or [])
+                       or re.search(rf"\b{re.escape(o)}\.", text))
+        if needs:
+            raise FinishError(f"{where}: cannot omit {needs} — step {step['id']!r} needs it")
+    steps[:] = kept
+
+
 def _apply_steps(steps: list, authored: dict, where: str) -> None:
     by_id = {s["id"]: s for s in steps}
+    omit = set()
     for sid, values in sorted((authored or {}).items()):
         if sid not in by_id:
             raise FinishError(f"{where}: step {sid!r} is not a step of the draft")
         _unknown(values, STEP_KEYS, f"{where}.{sid}")
+        if "omit" in values:
+            if values != {"omit": True}:
+                raise FinishError(f"{where}.{sid}: `omit` must be `true` and stand alone")
+            omit.add(sid)
+            continue
         step = by_id[sid]
         for key, value in values.items():
             # merged by key (config: an activity step; payload: an approval card's text)
@@ -105,6 +126,7 @@ def _apply_steps(steps: list, authored: dict, where: str) -> None:
                 step[_DERIVE] = copy.deepcopy(value)
             else:
                 step[key] = copy.deepcopy(value)
+    _omit_steps(steps, omit, where)
 
 
 def _servers(pack: dict, library: list, level_of) -> list:
