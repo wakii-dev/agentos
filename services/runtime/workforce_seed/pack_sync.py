@@ -93,8 +93,11 @@ def contract_servers(document: dict) -> list[str]:
 def fingerprint_document(document: dict) -> str:
     """sha256 of the pack's canonical JSON + every contract file its servers use
     (``pack_tools.CONTRACT_DIR/<server>.json``) + the shipped trial case of each library
-    entry (``packs/trials``). Pack tables are inline in the pack, so already covered."""
+    entry (``packs/trials``) + the URL the deployment gives each ``transport='aegis'``
+    server (``AGENTOS_MCP_AEGIS_BASE_URL``): the install writes it onto the row, so a new
+    base re-installs the pack. Pack tables are inline in the pack, so already covered."""
     from ..skills.contract_trial_cases import case_for
+    from ..tools.mcp_aegis_result import aegis_endpoint
 
     digest = hashlib.sha256()
 
@@ -106,6 +109,10 @@ def fingerprint_document(document: dict) -> str:
         path = pack_tools.CONTRACT_DIR / f"{Path(key).name}.json"
         if path.is_file():
             part(f"contract:{key}", _file_part(path))
+    for server in document.get("mcp_servers") or []:
+        if isinstance(server, dict) and server.get("transport") == "aegis":
+            key = str(server.get("server_key") or "")
+            part(f"aegis:{key}", aegis_endpoint(key, None).encode("utf-8"))
     for entry in document.get("skills") or []:
         case = case_for(entry) if isinstance(entry, dict) else None
         if case is not None:
