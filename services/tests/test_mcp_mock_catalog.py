@@ -107,11 +107,11 @@ def test_every_bound_tool_has_a_fixture(server_key, tool):
 #: tools/list, spec mcp-aegis-jira-confluence R-2). Exact set — a new uncatalogued tool is red.
 NOT_IN_CATALOG = {("inside", "new_hires"), ("inside", "onboarding_update"),
                   *(("jira", t) for t in ("jira_get_project_role", "jira_get_transitions",
-                                          "jira_list_create_fields", "jira_list_issue_types",
-                                          "jira_search")),
+                                          "jira_list_create_fields", "jira_list_issue_types")),
                   ("confluence", "confluence_get_page"), ("confluence", "confluence_search"),
-                  *(("jira-write", t) for t in ("jira_create_issue", "jira_transition",
-                                                "jira_update_issue"))}
+                  # jira.jira_search + jira-write.jira_update_issue are catalogued since
+                  # WF-W1-01 binds them (spec ams-w1-01-aegis R-1)
+                  *(("jira-write", t) for t in ("jira_create_issue", "jira_transition"))}
 
 
 def _catalog_annotations(effects: str, level: str) -> dict[str, bool]:
