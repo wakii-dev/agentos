@@ -77,16 +77,58 @@ describe("Quản trị kho văn bản — biểu mẫu tải lên", () => {
     expect(kbApi.uploadDocument).not.toHaveBeenCalled();
   });
 
-  it("chặn gửi khi ngày hết hiệu lực nhỏ hơn ngày hiệu lực", async () => {
+  // BR-07 (spec kb-doc-faq-lifecycle R-13): hết hiệu lực phải SAU hiệu lực (bằng = chặn).
+  it("chặn gửi khi ngày hết hiệu lực không sau ngày hiệu lực (BR-07)", async () => {
     renderForm();
     pickFile();
     fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    fireEvent.change(screen.getByLabelText("Hiệu lực từ"), { target: { value: "2026-03-01" } });
-    fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("Hiệu lực từ"), { target: { value: "2999-03-01" } });
+    fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2999-03-01" } });
     submit();
 
-    expect(await screen.findByText("Ngày hết hiệu lực phải không nhỏ hơn ngày hiệu lực.")).toBeTruthy();
+    expect(await screen.findByText("Ngày hết hiệu lực phải sau ngày hiệu lực.")).toBeTruthy();
     expect(kbApi.uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it("chặn gửi khi ngày hết hiệu lực ≤ hôm nay (BR-07)", async () => {
+    renderForm();
+    pickFile();
+    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
+    fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2020-01-01" } });
+    submit();
+
+    expect(await screen.findByText("Ngày hết hiệu lực phải sau hôm nay.")).toBeTruthy();
+    expect(kbApi.uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it("nhận ngày hiệu lực ở quá khứ (BR-07)", async () => {
+    vi.mocked(kbApi.uploadDocument).mockResolvedValue({
+      document_id: null, job_id: "job_1", status: "processing",
+    });
+    renderForm();
+    pickFile();
+    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
+    fireEvent.change(screen.getByLabelText("Hiệu lực từ"), { target: { value: "2020-01-01" } });
+    await act(async () => {
+      submit();
+    });
+
+    expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ effective_from: "2020-01-01" }));
+  });
+
+  it("409 REPLACEMENT_IN_PROGRESS hiện nguyên văn câu của server (BR-09)", async () => {
+    const { ApiError } = await import("@/lib/http");
+    vi.mocked(kbApi.uploadDocument).mockRejectedValue(new ApiError(409, "Conflict", JSON.stringify({
+      detail: { error: "REPLACEMENT_IN_PROGRESS", message_vi: "Văn bản cũ đang có một bản thay thế khác." },
+    })));
+    renderForm();
+    pickFile();
+    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
+    await act(async () => {
+      submit();
+    });
+
+    expect(await screen.findByText("Văn bản cũ đang có một bản thay thế khác.")).toBeTruthy();
   });
 
   it("gửi đủ scope_ids + audience mặc định “tất cả”, rồi poll job tới ready", async () => {

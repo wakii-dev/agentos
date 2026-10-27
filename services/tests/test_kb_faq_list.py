@@ -111,6 +111,24 @@ def _list(client, username: str, **params) -> dict:
     return res.json()
 
 
+def _lead_list(**params) -> dict:
+    """``GET /kb/faq`` as the final-stage holder (``kb.lead``) — spec
+    kb-doc-faq-lifecycle BR-04: only level 2 acts on a released FAQ."""
+    from fastapi import FastAPI
+
+    from services.api import routes_kb_faq
+    from services.api.auth import Principal, current_principal
+
+    app_ = FastAPI()
+    app_.include_router(routes_kb_faq.router)
+    principal = Principal(username="t.lead", email="t@local", name="T", roles=["kb.lead"],
+                          groups=["kb.lead"], tenant_id=TENANT)
+    app_.dependency_overrides[current_principal] = lambda: principal
+    res = TestClient(app_, raise_server_exceptions=False).get("/kb/faq", params=params)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
 def _row(body: dict, faq_id: int) -> dict:
     return next(r for r in body["faq"] if r["id"] == faq_id)
 
@@ -167,16 +185,16 @@ def test_response_echoes_the_action_vocabulary(client):
     assert body["actions"] == list(faq_store.FAQ_ACTIONS)
 
 
-def test_published_row_offers_retract_and_request_changes_to_an_editor(client):
+def test_published_row_offers_edit_and_remove_to_the_final_stage_only(client):
+    """BR-04 / R-8: a released FAQ is edited (through the gate, with the D-14 override)
+    or removed by level 2; no send-back exists under a chain (D-4). An editor who holds
+    no chain level gets no button — the endpoints would refuse them (403)."""
     faq_ids = _seed_published()
-    row = _row(_list(client, EDITOR), faq_ids[0])
+    row = _row(_lead_list(), faq_ids[0])
     assert row["status"] == "published"
-    actions = set(row["allowed_actions"])
-    assert "retract" in actions
-    assert "request_changes" in actions
-    assert "edit" in actions
-    # A published, cleared row is not restorable or acknowledgeable.
-    assert "restore" not in actions and "acknowledge" not in actions
+    assert row["allowed_actions"] == ["edit", "override_gate", "remove"]
+    assert isinstance(row["row_version"], int), "the list carries the version to send back"
+    assert _row(_list(client, EDITOR), faq_ids[0])["allowed_actions"] == []
 
 
 def test_reader_gets_no_actions_even_though_the_row_is_visible(client):
@@ -197,17 +215,32 @@ def test_reader_gets_no_actions_even_though_the_row_is_visible(client):
                                      is_editor=False) == []
 
 
-def test_retracted_row_offers_restore_not_retract(client):
+def test_a_removed_row_offers_nothing_and_a_pre_lifecycle_retraction_offers_restore(client):
+    """Gỡ is final (R-2): no button at all. A retraction from BEFORE the lifecycle (no
+    removal code) may still be re-admitted by level 2 through ``restore`` (re-gated)."""
+    from services.api import _kb_faq_db
+
     faq_ids = _seed_published()
-    faq_id = faq_ids[0]
-    assert client.post(f"/kb/faq/{faq_id}/retract", headers=_hdr(EDITOR),
-                       json={"reason": "x"}).status_code == 200
-    row = _row(_list(client, EDITOR), faq_id)
-    assert row["status"] == "retracted"
-    actions = set(row["allowed_actions"])
-    assert "restore" in actions
-    assert "retract" not in actions
-    assert "request_changes" not in actions
+    assert len(faq_ids) >= 2, "the leave document yields one FAQ per article"
+    removed, soft = faq_ids[0], faq_ids[-1]
+    with kb_connection() as conn:
+        from services.runtime.knowledge import department_access
+
+        version = department_access.load_faq(conn, TENANT, removed)["row_version"]
+    res = client.post(f"/kb/faq/{removed}/retract", headers=_hdr(EDITOR),
+                      json={"reason": "x", "row_version": version})
+    assert res.status_code == 403, "an editor without a chain level may not remove"
+    with kb_connection() as conn:
+        from services.runtime.knowledge import faq_delete
+
+        faq_delete.remove_faq(conn, TENANT, removed, actor="t.lead", roles=("kb.lead",),
+                              reason="hết áp dụng")
+        _kb_faq_db.retract(conn, TENANT, soft, actor="system", reason="nguồn đổi")
+        conn.commit()
+    listed = _lead_list()
+    assert _row(listed, removed)["status"] == "retracted"
+    assert _row(listed, removed)["allowed_actions"] == []
+    assert _row(listed, soft)["allowed_actions"] == ["restore"]
 
 
 def test_needs_review_row_offers_acknowledge(client):
@@ -217,17 +250,19 @@ def test_needs_review_row_offers_acknowledge(client):
         faq_store.update_faq(conn, TENANT, faq_id, origin="manual", needs_review=True,
                              needs_review_reason="source_changed")
         conn.commit()
-    row = _row(_list(client, EDITOR), faq_id)
+    row = _row(_lead_list(), faq_id)
     assert "acknowledge" in set(row["allowed_actions"])
+    assert "acknowledge" not in _row(_list(client, EDITOR), faq_id)["allowed_actions"]
 
 
 # ── allowed_actions is grounded in the Governance chain, not just status ─────
 
 
 def test_pending_row_actions_follow_the_stage_role(client):
-    """A row waiting in the chain offers approve/request_changes ONLY to the stage's
-    role, and edit only where the stage ``can_edit``. This is the exact bug R-12 §44*
-    names: the old FE showed the button to anyone and the 403 came after the click.
+    """A row waiting in the chain offers approve/cancel ONLY to the stage's role (or a
+    later one — skip-ahead), and edit only where the stage ``can_edit``; send-back is
+    gone under a chain (D-4). This is the exact bug R-12 §44* names: the old FE showed
+    the button to anyone and the 403 came after the click.
 
     Asserted on the pure function with a real resolved chain, for two role sets.
     """
@@ -246,10 +281,10 @@ def test_pending_row_actions_follow_the_stage_role(client):
     stage = faq_approval.pending_stage(chain, row)
     assert stage is not None, "row must be pending after submit"
 
-    # The stage's own role may act; approve/request_changes appear.
+    # The stage's own role may act; approve/cancel appear, send-back never does.
     held = faq_store.allowed_actions(row, chain, (stage.role,), is_editor=True)
-    assert "approve" in held
-    assert "request_changes" in held
+    assert "approve" in held and "cancel" in held
+    assert "request_changes" not in held
 
     # An editor WITHOUT the stage's role gets no verdict button (and no 'restore',
     # because the row is pending, not retracted-outside-chain).

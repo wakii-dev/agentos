@@ -82,6 +82,25 @@ DOC_LIFECYCLE_GATE: dict[str, tuple[str, str]] = {
     "superseded": ("superseded", "document_superseded"),
     "ocr_approved": ("published", "document_ocr_approved"),
     "ocr_rejected": ("rejected", "document_ocr_rejected"),
+    # spec kb-doc-faq-lifecycle (T-4, BR-14): the business lifecycle axis. Decisions
+    # reuse the words ``kb_gate_log_decision_chk`` already admits (no CHECK change);
+    # the reason_code says which event it was.
+    "effective": ("published", "document_effective"),
+    "pending_effective": ("retracted", "document_pending_effective"),
+    "removed": ("retracted", "document_removed"),
+    "expired": ("retracted", "document_expired"),
+    "replace_rejected": ("rejected", "document_replace_rejected"),
+    "replace_confirmed": ("published", "document_replace_confirmed"),
+    "ocr_edited": ("reingested", "document_ocr_edited"),
+    "reuploaded": ("reingested", "document_reuploaded"),
+    "dates_edited": ("recategorized", "document_dates_edited"),
+}
+
+#: Lifecycle state → the verb its arrival is journalled under (``transition``).
+LIFECYCLE_STATE_VERB: dict[str, str] = {
+    "effective": "effective", "pending_effective": "pending_effective",
+    "removed": "removed", "expired": "expired", "superseded": "superseded",
+    "replace_rejected": "replace_rejected", "ocr_rejected": "ocr_rejected",
 }
 
 #: The verbs, for callers/tests that want to enumerate the contract.
@@ -116,6 +135,20 @@ def journal(
     )
 
 
+def journal_event(
+    conn: Any, tenant_id: str, *, verb: str, document_id: int, actor: str,
+    facts: dict[str, Any],
+) -> int:
+    """BR-14 row: ``facts`` (from → to, row version, reason, old/new values) is stored
+    as compact JSON in ``detail`` so the audit reads back field by field."""
+    import json
+
+    text = json.dumps({k: v for k, v in facts.items() if v is not None},
+                      ensure_ascii=False, default=str, separators=(",", ":"))
+    return journal(conn, tenant_id, verb=verb, document_id=document_id,
+                   actor=actor or "SYSTEM", detail=text[:1000])
+
+
 def journal_admin_patch(
     conn: Any, tenant_id: str, document_id: int, *, before: dict[str, Any],
     status: str | None, category_id: int | None, clear_category: bool, actor: str,
@@ -146,6 +179,6 @@ def journal_admin_patch(
 
 
 __all__ = [
-    "DOC_LIFECYCLE_GATE", "DOC_LIFECYCLE_VERBS", "SUBJECT_KIND", "journal",
-    "journal_admin_patch",
+    "DOC_LIFECYCLE_GATE", "DOC_LIFECYCLE_VERBS", "LIFECYCLE_STATE_VERB", "SUBJECT_KIND",
+    "journal", "journal_admin_patch", "journal_event",
 ]

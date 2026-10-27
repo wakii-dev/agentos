@@ -34,6 +34,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Sequence
 
+from services.runtime.knowledge.business_date import BUSINESS_DATE_SQL
 from services.runtime.knowledge.kb_acl_predicates import row_active
 
 #: Admin views show what is served: ETL-retired rows are excluded (AD-S4-3/AD-S4-5).
@@ -53,7 +54,11 @@ DOC_COLS = (
     "d.object_key, d.mime_type, d.error_code, d.owner_contact, d.supersedes_id, "
     "d.version, d.provenance, d.allow_download, d.external_url, d.category_id, "
     "cat.slug AS category_slug, cat.label AS category_label, "
-    "d.created_at, d.updated_at, col.name AS collection_name"
+    "d.created_at, d.updated_at, col.name AS collection_name, "
+    # spec kb-doc-faq-lifecycle (D-1, R-21, D-12): the lifecycle axis + concurrency token
+    "d.lifecycle_status, d.serving, d.serving_since, d.empty_faq_since, d.ai_no_faq, "
+    "d.uploader_username, d.file_revision, d.replace_confirmed, d.row_version, "
+    "d.display_code, NULLIF(cat.owner_department_slug, '') AS department_slug"
 )
 
 DOC_EXTRAS = f"""
@@ -77,16 +82,16 @@ DOC_FROM = (
     "LEFT JOIN kb_category cat ON cat.id = d.category_id"
 )
 
-#: ``?effective=`` vocabulary (R-10). Evaluated against ``CURRENT_DATE`` in SQL, not
-#: in Python: the window is stored as ``date`` and the comparison must be the same
-#: one the retrieval gate makes.
+#: ``?effective=`` vocabulary (R-10). Evaluated in SQL against the BR-08 business date —
+#: the same comparison the retrieval gate makes.
 EFFECTIVE_FILTERS = ("current", "expired", "future")
 
+_TODAY = BUSINESS_DATE_SQL
 _EFFECTIVE_SQL = {
-    "current": ("(d.effective_from IS NULL OR d.effective_from <= CURRENT_DATE) "
-                "AND (d.effective_to IS NULL OR d.effective_to >= CURRENT_DATE)"),
-    "expired": "(d.effective_to IS NOT NULL AND d.effective_to < CURRENT_DATE)",
-    "future": "(d.effective_from IS NOT NULL AND d.effective_from > CURRENT_DATE)",
+    "current": (f"(d.effective_from IS NULL OR d.effective_from <= {_TODAY}) "
+                f"AND (d.effective_to IS NULL OR d.effective_to >= {_TODAY})"),
+    "expired": f"(d.effective_to IS NOT NULL AND d.effective_to < {_TODAY})",
+    "future": f"(d.effective_from IS NOT NULL AND d.effective_from > {_TODAY})",
 }
 
 #: ``?q=`` (R-7 "chọn văn bản thay thế bằng ô tìm", R-10 "tìm theo ID / mã hiệu /
@@ -129,7 +134,7 @@ def _offset(offset: Any) -> int:
 
 def _filters(
     tenant_id: str, *, status: str | None, q: str | None, scope_id: int | None,
-    category_id: int | None, effective: str | None,
+    category_id: int | None, effective: str | None, lifecycle: dict | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """``(WHERE …, params)`` shared by the page read and its ``total`` count.
 
@@ -156,7 +161,11 @@ def _filters(
     ]
     if window:
         clauses.append(_EFFECTIVE_SQL[window])
-    params = {
+    from ._kb_doc_list import lifecycle_clauses   # spec kb-doc-faq-lifecycle R-20 filters
+
+    extra, extra_params = lifecycle_clauses(lifecycle)
+    clauses += extra
+    params = {**extra_params,
         "tenant": tenant_id, "status": (status or "").strip() or None, "q": needle,
         # Digits-only needle ⇒ also try an EXACT id match. Guarded against a needle
         # too large for ``bigint`` (an admin pasting a 30-digit string must not turn
@@ -174,6 +183,7 @@ def list_documents(
     conn: Any, tenant_id: str, *, status: str | None = None, q: str | None = None,
     scope_id: int | None = None, category_id: int | None = None,
     effective: str | None = None, limit: int | None = None, offset: int = 0,
+    lifecycle: dict | None = None,
 ) -> list[dict[str, Any]]:
     """Admin listing + search/filters (R-02 history view, R-7, R-10).
 
@@ -185,7 +195,7 @@ def list_documents(
     from ._kb_db import LIST_LIMIT
 
     where, params = _filters(tenant_id, status=status, q=q, scope_id=scope_id,
-                             category_id=category_id, effective=effective)
+                             category_id=category_id, effective=effective, lifecycle=lifecycle)
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT {DOC_COLS}, {DOC_EXTRAS} {DOC_FROM} WHERE {where} "
@@ -199,11 +209,11 @@ def list_documents(
 def count_documents(
     conn: Any, tenant_id: str, *, status: str | None = None, q: str | None = None,
     scope_id: int | None = None, category_id: int | None = None,
-    effective: str | None = None,
+    effective: str | None = None, lifecycle: dict | None = None,
 ) -> int:
     """How many documents match the SAME filters — the ``total`` of the page read."""
     where, params = _filters(tenant_id, status=status, q=q, scope_id=scope_id,
-                             category_id=category_id, effective=effective)
+                             category_id=category_id, effective=effective, lifecycle=lifecycle)
     with conn.cursor() as cur:
         cur.execute(f"SELECT count(*) AS total {DOC_FROM} WHERE {where}", params)
         row = cur.fetchone()
@@ -219,7 +229,13 @@ def get_document(conn: Any, tenant_id: str, document_id: int) -> dict[str, Any] 
             (int(document_id), tenant_id),
         )
         row = cur.fetchone()
-    return dict(row) if row else None
+    if row is None:
+        return None
+    from services.runtime.knowledge.replacement import warnings_for
+
+    # R-22 layer 1: same file / same doc code as an open document — a warning that
+    # suggests "Văn bản thay thế", never a refusal (the upload itself is asynchronous).
+    return {**dict(row), "duplicate_warnings": warnings_for(conn, tenant_id, document_id)}
 
 
 def visible_document(

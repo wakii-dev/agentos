@@ -7,8 +7,10 @@
  * tự gửi tiếp — quy tắc "4 mắt", mặc định tắt như v2, R-9) — đều là sửa dữ liệu ở màn
  * này, không cần release.
  *
- * Là **tab của trang Quản trị kho văn bản** (AD-4), không thêm mục nav mới: cùng một
- * việc "trông kho tri thức", cùng một quyền `kb.admin`.
+ * Là **tab của trang Quản trị kho văn bản** (AD-4), không thêm mục nav mới. Xem: quyền
+ * `kb.admin`; SỬA chuỗi: quyền `kb.config` (chỉ quản trị nền tảng — review pass 1, quyết
+ * định 1: Cấp 1 / Cấp 2 không tự nắn đường duyệt của mình). Không có `kb.config` ⇒ màn chỉ
+ * xem (ẩn biểu mẫu, bộ chọn, nút lưu trữ); backend vẫn chặn 403.
  *
  * Bốn điều màn này phải nói rõ, vì cả bốn đều là cách im lặng làm hỏng một hàng chờ:
  *  - hàng **dùng chung** (chuỗi đáy cho mọi danh mục) chỉ đọc; muốn khác đi cho riêng
@@ -30,6 +32,7 @@ import { faqErrorMessage, kbFaqApi } from "@/lib/kbFaqApi";
 import type { KbApprovalStageRow, KbApprovalWarning } from "@/lib/kbFaqTypes";
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { StageSodSelect } from "@/components/kb/StageSodSelect";
+import { ConfigReadOnlyNote, useCanConfigure } from "@/components/kb/LifecycleConfigShared";
 
 /** Chữ hoa / tiếng Việt / khoảng trắng đều bị backend từ chối ⇒ chặn sớm cho dễ hiểu. */
 const KEY_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -44,7 +47,7 @@ function warningFor(warnings: KbApprovalWarning[], row: KbApprovalStageRow) {
   return warnings.find((w) => w.stage_id === row.id || w.stage_key === row.stage_key);
 }
 
-function StageRowActions({ row }: { row: KbApprovalStageRow }) {
+function StageRowActions({ row, readOnly }: { row: KbApprovalStageRow; readOnly: boolean }) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
 
@@ -58,6 +61,7 @@ function StageRowActions({ row }: { row: KbApprovalStageRow }) {
     onError: (err) => setError(faqErrorMessage(err, "Không cập nhật được bước duyệt.")),
   });
 
+  if (readOnly) return <span className="text-xs text-muted">Chỉ xem</span>;
   if (row.shared) {
     return (
       <div className="text-xs text-muted">
@@ -90,6 +94,7 @@ export function ApprovalStagesTab() {
   const [category, setCategory] = useState("");
   const [ord, setOrd] = useState("");
   const [error, setError] = useState("");
+  const canConfigure = useCanConfigure();
 
   const list = useQuery({
     queryKey: ["kb", "approval", "stages", "all"],
@@ -141,7 +146,8 @@ export function ApprovalStagesTab() {
         </div>
       )}
 
-      <Card>
+      {!canConfigure && <ConfigReadOnlyNote />}
+      {canConfigure && <Card>
         <h3 className="text-base font-semibold text-ink">Thêm / cấu hình lại bước duyệt</h3>
         <p className="mt-1 text-xs text-muted">
           Nhập lại đúng mã của một bước dùng chung để tạo bản riêng của đơn vị. Để trống
@@ -180,7 +186,7 @@ export function ApprovalStagesTab() {
             </Button>
           </div>
         </form>
-      </Card>
+      </Card>}
 
       {list.isLoading && <Spinner label="Đang tải chuỗi duyệt…" />}
       {list.isError && (
@@ -234,7 +240,7 @@ export function ApprovalStagesTab() {
                       {GRANULARITY_LABELS[row.granularity] ?? row.granularity}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">
-                      <StageSodSelect row={row} sodModes={sodModes} />
+                      <StageSodSelect row={row} sodModes={sodModes} readOnly={!canConfigure} />
                     </td>
                     <td className="px-4 py-3">
                       <Badge className={row.status === "active"
@@ -242,7 +248,7 @@ export function ApprovalStagesTab() {
                         {row.status === "active" ? "Đang dùng" : "Đã lưu trữ"}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3"><StageRowActions row={row} /></td>
+                    <td className="px-4 py-3"><StageRowActions row={row} readOnly={!canConfigure} /></td>
                   </tr>
                 );
               })}

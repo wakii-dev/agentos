@@ -16,9 +16,14 @@
  * (`/kb/worklist/counts`) + `select`. Màn render `counts[t.id] ?? 0`, KHÔNG có một
  * `if` nào theo tên tab — thêm badge cho tab tương lai là việc của backend (thêm
  * một dòng vào registry dữ liệu), không phải sửa handler ở đây.
+ *
+ * Liên kết sâu (spec kb-doc-faq-lifecycle R-15/R-19/R-20): tab đang mở nằm ở `?tab=<id>`
+ * (react-router search params, đổi tab ⇒ cập nhật URL, bỏ tham số của tab cũ); id lạ /
+ * thiếu ⇒ "documents". Tab Văn bản đọc thêm `?doc=<id>`. Định dạng: `kbDocumentSearch`.
  */
-import { useState, type ComponentType } from "react";
+import { type ComponentType } from "react";
 import { useQuery as useWorklistQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { useCapability } from "@/lib/useCapability";
 import { cn } from "@/lib/format";
 import { kbWorklistApi } from "@/lib/kbWorklistApi";
@@ -35,10 +40,18 @@ import { UnansweredTab } from "@/components/kb/UnansweredTab";
 import { FaqTab } from "@/components/kb/FaqTab";
 import { FeedbackTab } from "@/components/kb/FeedbackTab";
 import { GateLogTab } from "@/components/kb/GateLogTab";
+import { LifecycleConfigTab } from "@/components/kb/LifecycleConfigTab";
+import { QualityTab } from "@/components/kb/QualityTab";
+import { WarningsTab } from "@/components/kb/WarningsTab";
+import { KB_TAB_PARAM } from "@/components/kb/DocLifecycleShared";
 
 const TABS = [
   { id: "documents", label: "Văn bản" },
   { id: "faq", label: "FAQ" },
+  // spec kb-doc-faq-lifecycle R-15 / R-19 / D-7: cảnh báo, chỉ số AI, cấu hình vòng đời.
+  { id: "warnings", label: "Cảnh báo" },
+  { id: "quality", label: "Chỉ số AI" },
+  { id: "lifecycle-config", label: "Cấu hình vòng đời" },
   { id: "feedback", label: "Đánh giá" },
   { id: "dictionary", label: "Từ điển" },
   { id: "categories", label: "Danh mục" },
@@ -61,6 +74,9 @@ type TabId = (typeof TABS)[number]["id"];
 const TAB_PANELS: Record<TabId, ComponentType> = {
   documents: DocumentsTab,
   faq: FaqTab,
+  warnings: WarningsTab,
+  quality: QualityTab,
+  "lifecycle-config": LifecycleConfigTab,
   feedback: FeedbackTab,
   dictionary: DictionaryTab,
   categories: CategoriesTab,
@@ -72,8 +88,14 @@ const TAB_PANELS: Record<TabId, ComponentType> = {
   unanswered: UnansweredTab,
 };
 
+const isTabId = (v: string | null): v is TabId => TABS.some((t) => t.id === v);
+
 export function KbAdminPage() {
-  const [tab, setTab] = useState<TabId>("documents");
+  const [params, setParams] = useSearchParams();
+  const raw = params.get(KB_TAB_PARAM);
+  const tab: TabId = isTabId(raw) ? raw : "documents";
+  // Đổi tab = URL mới chỉ mang `tab` (tham số riêng của tab cũ, vd `doc`, bị bỏ).
+  const setTab = (id: TabId) => setParams({ [KB_TAB_PARAM]: id });
   const capability = useCapability("kb.admin");
 
   // R-27 (a): MỘT truy vấn cho cả dải badge. `select` trả thẳng map `{tab_id: n}`;

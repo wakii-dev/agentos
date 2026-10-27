@@ -386,9 +386,9 @@ def list_faq(
     needs_review: bool | None = None, document_id: int | None = None,
     category_id: int | None = None, search: str | None = None, limit: int = 100,
     approval_stage_ids: Sequence[int] = (), pending: bool | None = None,
-    needs_dup_review: bool | None = None,
+    needs_dup_review: bool | None = None, departments: Sequence[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Admin listing with optional filters (all parameterized).
+    """Admin listing, filters parameterized; ``departments`` (R-4) filters before LIMIT.
 
     ``category_id`` filters on the SOURCE DOCUMENT's category (R-12/AD-10: an FAQ has
     no category column of its own — it inherits the one of the document it cites), so
@@ -417,6 +417,8 @@ def list_faq(
         "   AND (%(stage)s::bigint[] IS NULL OR f.approval_stage_id = ANY(%(stage)s::bigint[]))"
         "   AND (%(pending)s::boolean IS NULL"
         "        OR (f.status = ANY(%(pending_statuses)s::text[])) = %(pending)s::boolean)"
+        "   AND (%(depts)s::text[] IS NULL OR coalesce(cat.owner_department_slug, '') = ''"
+        "        OR cat.owner_department_slug = ANY(%(depts)s::text[]))"
         "   AND (%(q)s::text IS NULL OR f.question ILIKE %(q)s OR f.answer ILIKE %(q)s"
         "        OR (%(q_id)s::bigint IS NOT NULL AND f.id = %(q_id)s::bigint))"
         " ORDER BY f.updated_at DESC, f.id DESC LIMIT %(limit)s"
@@ -428,6 +430,7 @@ def list_faq(
             "category": int(category_id) if category_id else None,
             "stage": [int(i) for i in approval_stage_ids] or None,
             "pending": pending, "dup": needs_dup_review,
+            "depts": None if departments is None else sorted(departments),
             "pending_statuses": [STATUS_CANDIDATE, STATUS_CHANGES_REQUESTED],
             "q": f"%{raw}%" if raw else None, "q_id": search_id,
             "limit": max(1, min(int(limit), 500)),

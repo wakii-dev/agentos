@@ -3,16 +3,21 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DocumentRetireDialog } from "@/components/kb/DocumentRetireDialog";
 import { kbApi } from "@/lib/kbApi";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import type { KbDocument } from "@/lib/kbTypes";
 import type { KbDocumentPatchResult } from "@/lib/kbDocTypes";
 
-// Giữ nhãn/parse lỗi thật, chỉ chặn phần gọi mạng (cùng cách DocumentsTable.test làm).
+// Giữ nhãn/parse lỗi thật, chỉ chặn phần gọi mạng (cùng cách các test tab Văn bản làm).
 vi.mock("@/lib/kbApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbApi")>();
   return {
     ...actual,
     kbApi: { ...actual.kbApi, documentDependents: vi.fn(), patchDocument: vi.fn() },
   };
+});
+vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbLifecycleApi")>();
+  return { ...actual, kbLifecycleApi: { ...actual.kbLifecycleApi, removeDocument: vi.fn() } };
 });
 
 const DOC: KbDocument = {
@@ -27,12 +32,12 @@ function patchResult(over: Partial<KbDocumentPatchResult> = {}): KbDocumentPatch
   return { ...DOC, retracted_faq_ids: [], retract_reason: null, ...over };
 }
 
-function renderDialog(mode: "archive" | "expire" = "archive") {
+function renderDialog(mode: "archive" | "expire" = "archive", doc: KbDocument = DOC) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onClose = vi.fn();
   render(
     <QueryClientProvider client={client}>
-      <DocumentRetireDialog doc={DOC} mode={mode} onClose={onClose} />
+      <DocumentRetireDialog doc={doc} mode={mode} onClose={onClose} />
     </QueryClientProvider>,
   );
   return { onClose };
@@ -101,5 +106,42 @@ describe("R-2 (#14) — hộp xác nhận gỡ văn bản", () => {
 
     expect(await screen.findByText(/không biết trước sẽ rút bao nhiêu/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gỡ văn bản" })).toBeTruthy();
+  });
+});
+
+// spec kb-doc-faq-lifecycle UC5: văn bản theo vòng đời KHÔNG đi PATCH (server trả 409
+// USE_LIFECYCLE_ROUTE) mà đi POST …/remove với lý do bắt buộc + row_version.
+describe("UC5 — văn bản theo vòng đời", () => {
+  const MANAGED = { ...DOC, lifecycle_status: "effective", row_version: 3 } as KbDocument;
+
+  it("gỡ cần lý do, đi removeDocument (không PATCH)", async () => {
+    vi.mocked(kbApi.documentDependents).mockResolvedValue({
+      document_id: 41, faq_published: 1, faq_total: 1, facts: 0,
+    });
+    vi.mocked(kbLifecycleApi.removeDocument).mockResolvedValue({
+      result: { document_id: 41, from: "effective", to: "removed", retracted_faq: [12], serving: false, journal_id: 1 },
+      document: { ...MANAGED, lifecycle_status: "removed" },
+    });
+    renderDialog("archive", MANAGED);
+
+    const btn = await screen.findByRole("button", { name: "Gỡ văn bản" }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Lý do gỡ/), { target: { value: "Hết dùng" } });
+    fireEvent.click(btn);
+
+    await waitFor(() => expect(kbLifecycleApi.removeDocument).toHaveBeenCalledWith(41, {
+      reason: "Hết dùng", row_version: 3,
+    }));
+    expect(kbApi.patchDocument).not.toHaveBeenCalled();
+    expect(await screen.findByText("Đã thực hiện — rút 1 câu hỏi đáp dẫn xuất từ văn bản này.")).toBeTruthy();
+  });
+
+  it("“ngừng hiệu lực hôm nay” không áp — chỉ sang Sửa ngày, không có nút thực hiện", async () => {
+    vi.mocked(kbApi.documentDependents).mockResolvedValue({
+      document_id: 41, faq_published: 0, faq_total: 0, facts: 0,
+    });
+    renderDialog("expire", MANAGED);
+    expect(await screen.findByText(/Dùng “Sửa ngày”/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ngừng hiệu lực hôm nay|Gỡ văn bản/ })).toBeNull();
   });
 });

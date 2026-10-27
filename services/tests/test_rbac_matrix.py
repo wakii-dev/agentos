@@ -56,7 +56,8 @@ _AUTHORING = ("builder.finance", "builder.tax", "finance.tax_lead",
               "finance.operator", "platform.admin")
 _REVIEWER = ("finance.approver", "platform.admin")
 # kb-v2-port R-12 / AD-S0-1: the HR content roles hold the KB keys by code default.
-_KB_HR = ("hr.operator", "hr.lead", "hr.approver")
+# + kb.author / kb.lead (spec kb-doc-faq-lifecycle D-3: the 2-level chain's roles).
+_KB_HR = ("hr.operator", "hr.lead", "hr.approver", "kb.author", "kb.lead")
 _INBOX_WRITE = ("finance.tax_lead", "finance.operator", "finance.approver", "platform.admin")
 _POLICY_READ = ("finance.tax_lead", "finance.approver", "finance.auditor", "platform.admin")
 _SSE_APPROVALS = ("finance.approver", "finance.tax_lead", "platform.admin")
@@ -167,6 +168,10 @@ _EXPECTED_DEFAULTS = {
     # separate key so a tenant can widen FAQ editing via the matrix without also
     # granting document upload/archive.
     "kb.faq.edit": _AUTHORING + _KB_HR,
+    # kb-doc-faq-lifecycle review pass 1: lifecycle CONFIG (chain, cancel reasons,
+    # thresholds, settings, category owner department) is platform.admin-only so a
+    # Cấp 1 / Cấp 2 cannot reshape their own approval path.
+    "kb.config": _ADMIN_ONLY,
     # llm-guardrails T-9: content-safety guard admin (policy + decision audit).
     # platform.admin-only, admin-floor (platform governance, like tenants.admin).
     "guard.admin": _ADMIN_ONLY,
@@ -230,6 +235,8 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 "sessions.admin", "portal_catalog.admin", "onboarding.admin",
                 # llm-guardrails T-9 content-safety guard admin.
                 "guard.admin",
+                # kb-doc-faq-lifecycle review pass 1: KB lifecycle configuration.
+                "kb.config",
                 # spec mcp-enablement R-2/R-12: MCP catalog admin.
                 "mcp.admin", "mcp.credential.admin",
                 # v3 wave 1: restoring an archived skill/workflow and re-homing

@@ -28,6 +28,12 @@ import {
   api, INGEST_TIMEOUT, loginAs, openAdminTab, openKbAdmin, syntheticDoc,
   waitForFaqPublished, waitForGeneratedFaq, W4_USERS,
 } from "./helpers/kb";
+import { FAQ_NON_BUTTON_ACTIONS } from "./helpers/kbDom";
+
+/** Tập NÚT mong đợi của một hàng = `allowed_actions` trừ các động từ không phải nút. */
+function buttonActions(actions: string[] | undefined): string[] {
+  return (actions ?? []).filter((a) => !FAQ_NON_BUTTON_ACTIONS.includes(a)).sort();
+}
 
 /** Mốc riêng cho wave-4 (phân biệt với `E2EKB…` của lane 1). */
 function w4Marker(): string {
@@ -91,12 +97,14 @@ test.describe("FAQ — tra theo mã + thao tác do server cấp (R-25/R-32)", ()
     // duyệt. finance.lead (kb.admin, KHÔNG phải actor bước 1) nhận `[]` cho một FAQ
     // `candidate` ở bước 1 ⇒ 0 nút là ĐÚNG (fail-closed). Khẳng định mạnh nhất của
     // R-25: TẬP NÚT trên DOM = ĐÚNG tập `allowed_actions` của server — không dư, không
-    // thiếu, không suy từ status. (Published → ['edit','retract','request_changes'].)
+    // thiếu, không suy từ status — TRỪ các động từ không phải nút (`FAQ_NON_BUTTON_ACTIONS`:
+    // `override_gate` mở lối "Vượt cổng" trong hộp thoại cổng; `request_changes`/`delete`
+    // đã bỏ ở spec kb-doc-faq-lifecycle R-2/R-3).
     const faqApi = await api<{ faq?: { id: number; allowed_actions?: string[] }[] }>(
       page, "get", `/kb/faq?q=${encodeURIComponent(marker)}&limit=10`,
     );
     const serverRow = (faqApi.json.faq ?? []).find((r) => r.id === faqId);
-    const serverActions = (serverRow?.allowed_actions ?? []).slice().sort();
+    const serverActions = buttonActions(serverRow?.allowed_actions);
     const domActions = (await rowById.locator('[data-testid^="faq-action-"]')
       .evaluateAll((els) =>
         els.map((e) => (e.getAttribute("data-testid") ?? "").replace(/^faq-action-/, "")
@@ -104,22 +112,9 @@ test.describe("FAQ — tra theo mã + thao tác do server cấp (R-25/R-32)", ()
     expect(domActions, "tập nút FAQ trên UI không khớp allowed_actions của server (R-25)")
       .toEqual(serverActions);
 
-    // --- R-32: xoá mềm — nút xoá hiện ⟺ server đưa `delete` vào allowed_actions ---
-    // (route owner chưa phát `delete` hôm nay ⇒ nút vắng; khi phát, nút hiện không cần
-    //  sửa FE). Chứng minh đúng HỢP ĐỒNG hai chiều, không giả định trạng thái cụ thể.
-    const deleteBtn = page.getByTestId(`faq-action-delete-${faqId}`);
-    if (serverActions.includes("delete")) {
-      await expect(deleteBtn, "server cho phép delete nhưng FE không hiện nút").toBeVisible();
-      await deleteBtn.click();
-      // Xoá là huỷ hoại + không khôi phục ⇒ phải có xác nhận trước khi gọi.
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toBeVisible();
-      await dialog.getByRole("button", { name: "Xoá", exact: true }).click();
-      await expect(page.getByTestId(`faq-row-${faqId}`)).toHaveCount(0, { timeout: 30_000 });
-    } else {
-      await expect(deleteBtn, "server KHÔNG phát delete nhưng FE vẫn hiện nút (phải fail-closed)")
-        .toHaveCount(0);
-    }
+    // --- R-2 (kb-doc-faq-lifecycle): FAQ không bị xoá — KHÔNG BAO GIỜ có nút xoá, kể cả
+    // khi server còn phát `delete` (động từ cũ) trong allowed_actions.
+    await expect(page.getByTestId(`faq-action-delete-${faqId}`)).toHaveCount(0);
 
     // Phủ positive một tập KHÔNG rỗng: nếu kho có FAQ `published` (thường có), tập nút
     // của nó trên UI cũng phải khớp allowed_actions của server — chứng minh FE render
@@ -136,7 +131,7 @@ test.describe("FAQ — tra theo mã + thao tác do server cấp (R-25/R-32)", ()
           els.map((e) => (e.getAttribute("data-testid") ?? "").replace(/^faq-action-/, "")
             .replace(/-\d+$/, "")))).sort();
       expect(pubDom, "FAQ published: tập nút UI không khớp allowed_actions server (R-25)")
-        .toEqual((published.allowed_actions ?? []).slice().sort());
+        .toEqual(buttonActions(published.allowed_actions));
     }
   });
 });

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vòng đời Văn bản &amp; FAQ — 2 cấp duyệt cho mọi phòng ban</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 12px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 18px; padding: 0 8px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 14px 0 2px; }
+  .term { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+  .term .fnode { flex: 0 1 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Vòng đời Văn bản &amp; FAQ — 2 cấp duyệt cho mọi phòng ban</h1>
+  <div class="sub">Spec slug <code>kb-doc-faq-lifecycle</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-27</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-27</td><td><strong>B: AgentOS không giữ dữ liệu phân quyền</strong> (ADR-0097). Quyền kế thừa từ SSO/IAM, không có thì Keycloak, sau này có thể là hệ thống phân quyền riêng. D-5 sửa: bỏ bảng <code>kb_department_member</code> và màn quản lý thành viên trên Portal; cấp + phòng ban đọc từ token (nhóm <code>kb/&lt;phòng-ban&gt;/&lt;author|lead&gt;</code>, hoặc vai chung × claim <code>departments</code>). Thêm T-12.</td></tr>
+      <tr><td>2026-10-27</td><td><strong>B đổi OQ-4:</strong> không chuyển dữ liệu cũ. Xoá toàn bộ KB (văn bản + FAQ + dữ liệu sinh ra, mọi danh mục, cả 2 tenant) trên local và CI <em>lúc deploy bản mới</em>, giữ bộ <code>eval-faq-golden</code> ở local; team upload lại trên luồng mới; sau đó chạy hybrid FAQ (như trước) để ra bộ FAQ mới. R-23 đổi thành công cụ xoá có kiểm soát; bảng ánh xạ bỏ.</td></tr>
+      <tr><td>2026-10-27</td><td>Thêm 4 góp ý của team HR (file <code>feedback-spec-kb-doc-faq-lifecycle.md</code>): Cấp 2 vượt cổng bám văn bản có lý do (R-10b, D-14); <code>platform.admin</code> chỉ xem và cấu hình (R-4, D-15); R-15 đạt bằng Portal, không phụ thuộc R-16; thêm 2 test (R-5, R-13). B cho làm luôn: <em>"xem feedback của team, rồi bắt tay vào làm luôn nhé"</em>.</td></tr>
+      <tr><td>2026-10-27</td><td>Bản nháp đầu, dựng từ yêu cầu của team HR <code>docs/requirements/Workflow-VanBan-FAQ_final.html</code> (UC1–UC13, BR-01..BR-19, M1–M9) và 4 quyết định của B ngày 2026-10-27 (OQ-1..OQ-4). <span class="gate">CHỜ <code>approve spec kb-doc-faq-lifecycle</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Vấn đề.</strong> Team HR đã viết vòng đời đầy đủ cho Văn bản và FAQ: ai làm gì ở trạng thái nào, khi nào văn bản vào tra cứu, thay thế văn bản, huỷ FAQ có mã lý do, job ngày hiệu lực, và 9 chỉ số đo chất lượng AI sinh FAQ. Phần lớn nền tảng KB đã có, nhưng một số luật chạy khác:</p>
+    <ul>
+      <li>Chuỗi duyệt seed <strong>3 cấp</strong> (người tải lên → trưởng phòng → GĐ phát hành) và gắn với vai HR (<code>hr.operator</code> / <code>hr.lead</code> / <code>hr.approver</code>).</li>
+      <li>Văn bản <strong>tự thay thế</strong> theo số hiệu + ngày, không có người xác nhận.</li>
+      <li>Ngày hiệu lực chỉ được kiểm lúc trả lời. Không có job ngày, không cảnh báo, không thông báo.</li>
+      <li>Huỷ FAQ không có mã lý do do người chọn. Không ghi model / prompt sinh ra FAQ. Vì vậy chưa tính được M1–M9.</li>
+      <li>Không kiểm soát sửa đồng thời.</li>
+    </ul>
+    <p><strong>Phạm vi.</strong> Một luồng duy nhất cho <strong>mọi phòng ban</strong>; HR là phòng ban đầu tiên chạy trên luồng này. B chốt ngày 2026-10-27: 2 cấp <em>Nhân viên soạn → Trưởng bộ phận kiểm duyệt</em> cho tất cả phòng ban. Thêm phòng ban mới = thêm dữ liệu (danh mục, thành viên, ngưỡng) qua Portal, không sửa code.</p>
+    <p><strong>Thành phần harness.</strong></p>
+    <ul>
+      <li><strong>Governance:</strong> chuỗi 2 cấp, quyền theo phòng ban, xác nhận thay thế.</li>
+      <li><strong>Validation:</strong> cổng bám văn bản <code>faq_gate</code> chạy cho mọi bản sửa, kể cả bản sửa áp dụng ngay; kiểm trùng; kiểm số phiên bản bản ghi.</li>
+      <li><strong>Orchestration:</strong> job ngày trên Temporal Schedule, cutover trong một transaction.</li>
+      <li><strong>Observability:</strong> M1–M9, audit.</li>
+      <li><strong>Context:</strong> chỉ văn bản <em>đang tra cứu</em> được làm nguồn trả lời.</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted">Thuật ngữ:</p>
+    <ul class="muted">
+      <li><strong>Cấp 1</strong> = Nhân viên soạn (vai <code>kb.author</code>).</li>
+      <li><strong>Cấp 2</strong> = Trưởng bộ phận (vai <code>kb.lead</code>). Tài liệu HR gọi hai vai này là "NV" và "HR Lead".</li>
+      <li><strong>Phòng ban</strong> = đơn vị sở hữu danh mục KB (<code>kb_category.owner_department_slug</code>).</li>
+    </ul>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Trạng thái văn bản đúng mục 5 của tài liệu: Chờ duyệt OCR, Từ chối duyệt OCR, Chờ hiệu lực, Hiệu lực, Đã gỡ, Hết hiệu lực, Bị thay thế, Từ chối thay thế. Trạng thái xử lý (Đang xử lý / Hoàn tất / Lỗi) tách riêng (BR-12).</td><td>Có test chuyển trạng thái theo sơ đồ 9.1.1 / 9.2.1. Mọi mũi tên sai sơ đồ bị từ chối với mã lỗi. Trạng thái cuối không có lối ra.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Trạng thái FAQ: Mở, Chờ duyệt, Đã duyệt, Huỷ, Đã gỡ (mục 6). FAQ ở trạng thái cuối giữ nguyên lịch sử, không bị xoá cứng.</td><td>Test theo sơ đồ 9.1.2. Không còn đường "xoá" FAQ nào ở API hay UI.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Chuỗi 2 cấp cho mọi phòng ban</strong> (OQ-2):
+        <ul>
+          <li>Cấp 1 duyệt thì FAQ sang Chờ duyệt.</li>
+          <li>Cấp 2 duyệt thì FAQ sang Đã duyệt.</li>
+          <li>Cấp 2 được duyệt thay ở Mở, FAQ vào thẳng Đã duyệt.</li>
+          <li>Cấp 2 không trả FAQ về cho cấp 1.</li>
+          <li>FAQ của văn bản do Cấp 2 upload / tải lại chỉ Cấp 2 thao tác; Cấp 1 chỉ xem.</li>
+        </ul>
+        Áp dụng BR-04.</td><td>Test ma trận vai × trạng thái của bảng 6.1, mỗi ô một test. Seed chuỗi 2 cấp cho mọi danh mục; cấp GĐ phát hành bị lưu trữ (archived), không xoá.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><strong>Quyền theo phòng ban.</strong> Người có vai <code>kb.author</code> / <code>kb.lead</code> chỉ thao tác trên văn bản và FAQ thuộc danh mục của phòng ban mình. <code>platform.admin</code> <strong>chỉ xem và cấu hình</strong> (thành viên phòng ban, chuỗi duyệt, mã lý do, ngưỡng, SLA) ở mọi phòng ban; không duyệt, sửa, huỷ, gỡ hay thêm FAQ thay Cấp 1 / Cấp 2 (D-15). Muốn thao tác thì phải là thành viên phòng ban với vai tương ứng.</td><td>Trưởng bộ phận phòng A duyệt FAQ của phòng B thì nhận 403 <code>FORBIDDEN_DEPARTMENT</code>. <code>platform.admin</code> không phải thành viên mà gọi duyệt / sửa / huỷ / gỡ / thêm thì nhận 403 <code>ADMIN_READ_ONLY</code>; xem và cấu hình thì được. Có test cho cả API lẫn danh sách việc chờ duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Điều kiện <strong>Đang tra cứu</strong> (mục 3, BR-01):
+        <ul>
+          <li>Lần đầu vào tra cứu theo 3.1 (cấp văn bản).</li>
+          <li>Duy trì theo 3.2: huỷ / gỡ FAQ cuối cùng không làm văn bản rời tra cứu.</li>
+          <li>Rời tra cứu chỉ khi văn bản vào trạng thái cuối hoặc bị dời ngày hiệu lực sang tương lai. Khi đó rút toàn bộ FAQ trong cùng transaction.</li>
+          <li><code>thoi_diem_vao_tra_cuu</code> chỉ ghi một lần.</li>
+        </ul></td><td>Test từng điều kiện 3.1 / 3.2. Văn bản chưa đủ 3.1 thì không FAQ nào của nó xuất hiện ở tầng FAQ, và nội dung văn bản không xuất hiện ở tầng tìm trong văn bản. Test thêm: văn bản bị dời ngày hiệu lực, tới ngày mà vẫn còn FAQ Chờ duyệt thì <strong>không</strong> vào lại tra cứu (xét lại 3.1 như văn bản chưa tra cứu).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Nguồn trả lời của chatbot</strong> (OQ-1):
+        <ul>
+          <li>Tầng FAQ chỉ dùng FAQ Đã duyệt (phiên bản mới nhất) của văn bản đang tra cứu.</li>
+          <li>Tầng tìm trong văn bản giữ nguyên, nhưng chỉ trên văn bản đang tra cứu.</li>
+          <li>Bộ kiểm số liệu và guard giữ nguyên.</li>
+        </ul></td><td>Golden KB chạy qua ingress trên kind. Kết quả không thấp hơn lần chạy trước quá ±1 điểm (strict), 0 lượt trả lời trích văn bản chưa tra cứu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><strong>Huỷ FAQ có mã lý do</strong> (6.3, BR-16):
+        <ul>
+          <li>Bắt buộc ghi đủ: <code>huy_boi</code>, <code>cap_duyet_khi_huy</code>, <code>ma_ly_do_huy</code>, ghi chú (khi mã là KHAC), phiên bản bị huỷ, <code>da_sua_truoc_khi_huy</code>.</li>
+          <li>Thuộc tính huỷ bất biến sau khi lưu.</li>
+          <li>Danh mục mã lý do là dữ liệu, mặc định gồm 9 mã của tài liệu, kèm cờ "tính vào đánh giá AI".</li>
+        </ul></td><td>Huỷ thiếu mã thì 422. KHAC mà thiếu ghi chú thì 422. Sửa thuộc tính huỷ thì bị chặn (test).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><strong>Gỡ có lý do</strong> (6.2):
+        <ul>
+          <li>Cấp 2 gỡ lẻ FAQ Đã duyệt (UC10), bắt buộc nhập lý do.</li>
+          <li>Cascade ghi đúng mã: <code>CASCADE_VB_GO</code>, <code>CASCADE_HET_HL</code>, <code>CASCADE_THAY_THE</code>, <code>CASCADE_TU_CHOI_THAY_THE</code>, <code>CLEAR_TAI_LAI_FILE</code>.</li>
+          <li>FAQ bị cascade hoặc clear không tính là Huỷ (BR-02, BR-16).</li>
+        </ul></td><td>Mỗi mã có test sinh ra nó. FAQ Huỷ giữ nguyên khi văn bản bị cascade.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><strong>Thêm lẻ FAQ</strong> (UC13, BR-18):
+        <ul>
+          <li>Cấp 1 thêm thì vào Chờ duyệt. Cấp 2 thêm thì vào Đã duyệt.</li>
+          <li>Chỉ thêm được vào văn bản ở Chờ hiệu lực / Hiệu lực có xử lý Hoàn tất.</li>
+          <li>Có kiểm trùng; nghi trùng thì cảnh báo, không chặn.</li>
+        </ul></td><td>Test theo vai và theo trạng thái văn bản. Văn bản đang ở Chờ duyệt OCR thì từ chối 409.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><strong>Sửa FAQ</strong> (BR-05, UC9):
+        <ul>
+          <li>Mỗi lần sửa lưu một phiên bản mới.</li>
+          <li>Cấp 2 sửa FAQ Đã duyệt thì áp dụng ngay, giữ Đã duyệt, cập nhật chỗ phục vụ tra cứu trong cùng transaction.</li>
+          <li><strong>Cổng bám văn bản vẫn chạy</strong>: số và ngày sai so với văn bản gốc thì chặn lưu, báo rõ chỗ lệch.</li>
+        </ul></td><td>Test: sửa đúng thì tra cứu thấy ngay bản mới. Sửa làm lệch số so với văn bản thì bị chặn, bản cũ vẫn phục vụ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10b</td><td><strong>Vượt cổng bám văn bản có lý do</strong> (góp ý team, D-14):
+        <ul>
+          <li>Cổng bám văn bản chạy cho <em>mọi</em> nội dung vào thẳng Đã duyệt: bản sửa của Cấp 2 (UC9) và FAQ Cấp 2 thêm lẻ (UC13).</li>
+          <li>Khi cổng chặn (thường do text văn bản / OCR sai), Cấp 2 được bấm <em>vượt cổng</em>: bắt buộc nhập lý do (tối đa 500 ký tự), hiện rõ chỗ lệch trước khi xác nhận.</li>
+          <li>FAQ được lưu với cờ <code>gate_override</code>, kèm người, thời điểm, lý do và kết quả cổng lúc đó; tất cả ghi audit. Cấp 1 không có quyền vượt cổng.</li>
+          <li>Danh sách FAQ có bộ lọc "đã vượt cổng"; chỉ số AI đếm riêng nhóm này.</li>
+        </ul></td><td>Test: Cấp 2 vượt cổng không có lý do thì 422; có lý do thì lưu được, có cờ và audit đủ trường. Cấp 1 gọi vượt cổng thì 403. FAQ thêm lẻ của Cấp 2 lệch số thì bị chặn như bản sửa.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><strong>Văn bản thay thế</strong> (UC8, BR-09, BR-10, OQ-3):
+        <ul>
+          <li>Bỏ tự thay thế. Người upload chọn văn bản cũ.</li>
+          <li>Trùng số hiệu chỉ làm hệ thống <em>đề xuất</em> dùng UC8.</li>
+          <li>Cấp 2 xác nhận hoặc từ chối (từ chối bắt buộc lý do).</li>
+          <li>Cutover trong 1 transaction. Có cutover hoãn và các tình huống biên ở bảng mục 7.</li>
+        </ul></td><td>Mỗi dòng của bảng tình huống biên mục 7 là một test. Lỗi giữa cutover thì rollback toàn bộ (test chèn lỗi).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><strong>OCR</strong> (UC3, UC4):
+        <ul>
+          <li>Sửa text OCR trước khi duyệt.</li>
+          <li>Từ chối OCR là trạng thái cuối.</li>
+          <li>Duyệt OCR bị chặn nếu ngày hết hiệu lực ≤ hôm nay (BR-07).</li>
+          <li>Có mã huỷ <code>LOI_OCR</code> cho FAQ có nguồn OCR.</li>
+        </ul></td><td>Test UC3 / UC4 và chặn ngày.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><strong>Tải lại file (UC6) và sửa ngày (UC11)</strong> theo BR-07 / BR-13:
+        <ul>
+          <li>Hiện cảnh báo "Sẽ gỡ N FAQ, trong đó M FAQ thêm thủ công" trước khi xác nhận.</li>
+          <li>Dời ngày hiệu lực sang tương lai thì văn bản rời tra cứu.</li>
+        </ul></td><td>Test UC6 với file text và file ảnh. Test UC11 khi văn bản chưa tra cứu và khi đang tra cứu. Test thêm (BR-07, lúc upload): ngày hiệu lực ở quá khứ được nhận; ngày hết hiệu lực ≤ hôm nay bị chặn; ngày hết hiệu lực ≤ ngày hiệu lực bị chặn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><strong>Job hằng ngày 00:05 GMT+7</strong> (BR-08):
+        <ul>
+          <li>Chờ hiệu lực → Hiệu lực, và xét điều kiện 3.1.</li>
+          <li>Hiệu lực → Hết hiệu lực, kèm cascade.</li>
+          <li>Thực hiện cutover bị hoãn đã đủ điều kiện.</li>
+          <li>Quét BR-06.</li>
+          <li>Nhắc cutover hoãn quá hạn, văn bản sắp hết hiệu lực trong 7 ngày, OCR chờ duyệt quá SLA.</li>
+        </ul>
+        Job idempotent, mỗi lần chạy có log. Kiểm ngày lúc trả lời vẫn giữ làm lưới an toàn.</td><td>Chạy job 2 lần liên tiếp thì lần thứ hai không đổi gì (test). Có lịch Temporal trên kind.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><strong>Cảnh báo văn bản thiếu FAQ</strong> (BR-06):
+        <ul>
+          <li>Phạm vi (a) và (b) đúng tài liệu.</li>
+          <li>Ghi <code>trong_faq_tu_ngay</code> khi văn bản vào danh sách, xoá khi văn bản có lại FAQ.</li>
+          <li>Huỷ / gỡ câu cuối cùng không hỏi xác nhận.</li>
+        </ul></td><td>Test (a) báo ngay. Test (b) văn bản xuất hiện trong danh sách của job. <strong>R-15 đạt khi Portal có số đếm và danh sách cảnh báo</strong>; không phụ thuộc kênh gửi của R-16 (FPT Chat trên CI đang lỗi, TD-2060).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><strong>Thông báo</strong> (BR-15):
+        <ul>
+          <li>Gửi qua <code>services/notifications</code>.</li>
+          <li>Người nhận xác định theo phòng ban và vai.</li>
+          <li>Có số đếm việc chờ duyệt hiển thị trên Portal.</li>
+        </ul></td><td>Mỗi loại sự kiện ở BR-15 có test sinh ra đúng người nhận. Kênh gửi lỗi thì ghi lỗi rõ ràng (fail-loud), không im lặng.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-17</td><td><strong>Thao tác đồng thời</strong> (BR-19): mọi thao tác ghi gửi kèm số phiên bản bản ghi đang xem. Nếu lệch thì trả 409 "Đã được [người] xử lý lúc [thời điểm]".</td><td>Test hai người cùng duyệt một FAQ ở Mở: một người thành công, người kia nhận 409.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td><strong>Truy vết nguồn sinh</strong> (mục 6):
+        <ul>
+          <li><code>nguon_sinh</code> gồm 4 giá trị: AI, LEAD (tài liệu ghi HR_LEAD), MANUAL_AUTHOR, MANUAL_LEAD.</li>
+          <li><code>ai_model_version</code>, <code>prompt_version</code>, <code>loai_nguon</code> (TEXT / OCR).</li>
+          <li>Ghi lúc tạo, không đổi về sau.</li>
+        </ul></td><td>FAQ AI mới có đủ cả ba trường. FAQ thủ công để trống model / prompt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td><strong>Chỉ số M1–M9 + ngưỡng 11.3</strong> (BR-17):
+        <ul>
+          <li>Cắt được theo model, prompt, loại nguồn, phòng ban, khoảng thời gian.</li>
+          <li>Ngưỡng là dữ liệu cấu hình theo phòng ban.</li>
+          <li>Vượt ngưỡng thì cảnh báo và hiện trên dashboard.</li>
+        </ul></td><td>Test tính từng chỉ số trên bộ dữ liệu mẫu (số kỳ vọng tính tay). Test loại trừ đúng mục 11.1.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-20</td><td><strong>Portal</strong> (mục 10):
+        <ul>
+          <li>Cây Văn bản → FAQ, đủ cột và bộ lọc.</li>
+          <li>Form thêm FAQ, hộp thoại huỷ có mã lý do, xác nhận / từ chối thay thế.</li>
+          <li>Tab lịch sử, có so sánh bản huỷ.</li>
+          <li>Dashboard AI.</li>
+          <li>Màn quản trị: thành viên phòng ban, mã lý do, ngưỡng, SLA.</li>
+        </ul></td><td>Playwright đi đủ UC1–UC13 qua ingress trên kind. User guide VN và EN được cập nhật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-21</td><td><strong>Mã hiển thị</strong>: <code>VB-YYYY-NNNNN</code> và <code>&lt;VB&gt;-Fnnn</code>, không tái sử dụng số; id nội bộ giữ nguyên.</td><td>Test sinh mã đồng thời không trùng. Số của FAQ đã huỷ / gỡ không bị cấp lại.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-22</td><td><strong>Kiểm trùng</strong> (BR-11):
+        <ul>
+          <li>Lớp 1 (văn bản): hash file + số hiệu, so với văn bản chưa ở trạng thái cuối. Trùng thì gợi ý UC8.</li>
+          <li>Lớp 2 (FAQ): bỏ qua FAQ thuộc văn bản đang bị thay thế.</li>
+          <li>Chỉ cảnh báo, không chặn lưu.</li>
+        </ul></td><td>Test cả 2 lớp và ngoại lệ UC8.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-23</td><td><strong>Làm sạch KB lúc deploy</strong> (OQ-4 mới, B 2026-10-27): công cụ <code>scripts/kb_reset.py</code> xoá toàn bộ văn bản, FAQ và dữ liệu sinh ra của KB (mọi danh mục, mọi tenant) trừ danh mục <code>eval-faq-golden</code>. Mặc định chỉ chạy thử (in số dòng sẽ xoá theo bảng / tenant / danh mục); <code>--apply</code> mới xoá, trong một transaction, có ghi audit; xoá cả object trong MinIO của các văn bản đó. Migration không còn chuyển dữ liệu, nhưng vẫn chạy được trên DB đang có dòng cũ.</td><td>Chạy thử trên local in đúng số đếm; <code>--apply</code> xong thì KB chỉ còn danh mục golden và chatbot không trả lời từ dữ liệu cũ; chạy lại lần hai không lỗi. Trên CI chạy <em>một lần, lúc deploy bản mới</em>, theo runbook.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-24</td><td>Audit (BR-14): mọi chuyển trạng thái, sửa, thêm lẻ, đổi cờ tra cứu đều ghi đủ trường. Sự kiện huỷ ghi thêm toàn bộ thuộc tính 6.3.</td><td>Test đọc lại audit sau mỗi UC.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng chính</h3>
+    <div class="diagram">
+      <div class="flabel">Văn bản</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Upload</span><span class="d">kiểm trùng lớp 1, chọn văn bản cũ nếu thay thế</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Chờ duyệt OCR</span><span class="d">chỉ khi file ảnh; sửa text, duyệt / từ chối</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Chờ hiệu lực / Hiệu lực</span><span class="d">theo ngày; AI sinh FAQ (Mở)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Đang tra cứu</span><span class="d">cờ tính bởi <code>serving_gate</code> (3.1 / 3.2)</span></div>
+      </div>
+      <div class="flabel">Trạng thái cuối của văn bản</div>
+      <div class="term">
+        <div class="fnode bad"><span class="t">Từ chối duyệt OCR</span></div>
+        <div class="fnode bad"><span class="t">Đã gỡ</span></div>
+        <div class="fnode bad"><span class="t">Hết hiệu lực</span></div>
+        <div class="fnode bad"><span class="t">Bị thay thế</span></div>
+        <div class="fnode bad"><span class="t">Từ chối thay thế</span></div>
+      </div>
+      <div class="flabel">FAQ — chuỗi 2 cấp (mọi phòng ban)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Mở</span><span class="d">AI sinh; Cấp 1 / Cấp 2 sửa, huỷ</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Chờ duyệt</span><span class="d">Cấp 1 đã duyệt hoặc đã thêm lẻ</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Đã duyệt</span><span class="d">Cấp 2 duyệt; sửa áp dụng ngay qua cổng bám văn bản</span></div>
+      </div>
+      <div class="muted" style="font-size:12px">
+        <ul>
+          <li>Cấp 2 duyệt ở Mở thì FAQ vào thẳng Đã duyệt.</li>
+          <li>Trạng thái cuối của FAQ: Huỷ (bắt buộc mã lý do) và Đã gỡ (gỡ lẻ hoặc cascade).</li>
+        </ul>
+      </div>
+      <div class="legend"><span class="l-accent">Đổi luật</span><span class="l-ok">Mới</span><span class="l-err">Trạng thái cuối</span></div>
+    </div>
+
+    <h3>Quyết định thiết kế</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Vì sao</th></tr>
+      <tr><td>D-1</td><td><strong>Hai trục trạng thái cho văn bản.</strong>
+        <ul>
+          <li>Thêm cột <code>kb_document.lifecycle_status</code> = 8 trạng thái của tài liệu. Đây là nguồn sự thật nghiệp vụ.</li>
+          <li><code>kb_document.status</code> chỉ còn là trục nội dung / xử lý (<code>processing</code> / <code>ready</code> / <code>failed</code> / <code>ocr_review</code> / <code>incomplete</code> / <code>link_only</code>), tương ứng <code>trang_thai_xu_ly</code>.</li>
+          <li>Hai giá trị cũ <code>superseded</code> / <code>archived</code> của <code>status</code> ngừng được ghi mới. Migration chuyển sang <code>lifecycle_status</code>.</li>
+          <li>CHECK ghép đôi để hai trục không mâu thuẫn, ví dụ <code>lifecycle_status='ocr_review'</code> ⇔ <code>status='ocr_review'</code>.</li>
+        </ul></td><td>Tài liệu tách sẵn hai trục (BR-12). Nếu nới <code>status</code> thì phải sửa khoảng 74 chỗ đọc <code>'ready'</code> trong runtime và api (đã grep). Mỗi trục có đúng một chủ ghi, nên không thành hai nguồn sự thật cho cùng một việc.</td></tr>
+      <tr><td>D-2</td><td><strong>Một hàm quyết định tra cứu</strong>: <code>knowledge/serving_gate.py::recompute(conn, tenant, document_id)</code>.
+        <ul>
+          <li>Tính 3.1 / 3.2, ghi <code>serving</code> và <code>serving_since</code> (ghi một lần).</li>
+          <li>Được gọi trong cùng transaction với mọi sự kiện có thể đổi kết quả: duyệt / huỷ / gỡ FAQ, đổi trạng thái văn bản, xác nhận thay thế, job.</li>
+          <li>Một predicate phục vụ duy nhất (<code>kb_acl_predicates</code>) đọc <code>serving</code>. Cả SQL tầng FAQ (<code>ai/kb_faq_sql.py</code>) lẫn SQL tìm trong văn bản (<code>knowledge/_hybrid_sql.py</code>) dùng chung predicate này.</li>
+        </ul></td><td>Một chỗ quyết định thì không lệch giữa tầng FAQ và tầng tìm trong văn bản (OQ-1), và rút toàn bộ trong cùng transaction (3.2).</td></tr>
+      <tr><td>D-3</td><td><strong>Chuỗi 2 cấp là dữ liệu.</strong>
+        <ul>
+          <li>Seed cho mọi danh mục (mới và cũ) 2 bước <code>kb_approval_stage</code>:
+            <ul>
+              <li><code>author-review</code>, vai <code>kb.author</code>, <code>per_question</code>, <code>can_edit</code>, <code>sod_mode=off</code> (Cấp 1 tự duyệt, đúng mục 2);</li>
+              <li><code>lead-review</code>, vai <code>kb.lead</code>.</li>
+            </ul></li>
+          <li>Bước <code>director-release</code> chuyển sang <code>archived</code>. FAQ đang chờ ở bước đó rơi về bước cuối còn hoạt động; luật <code>pending_stage</code> đã có sẵn cách làm này.</li>
+          <li><code>hr.operator</code> → <code>kb.author</code> và <code>hr.lead</code> → <code>kb.lead</code> bằng cách hội tụ quyền trong <code>_kb_rbac_converge.py</code>. <code>hr.approver</code> giữ quyền xem.</li>
+        </ul></td><td>Quyết định B (OQ-2). Phòng ban mới không cần MR code. Dùng lại <code>faq_approval</code> / <code>approval_chain</code> (ADR-0077), không mở đường thứ hai.</td></tr>
+      <tr><td>D-4</td><td><strong>Ba luật chung cho chuỗi</strong>, viết trong <code>approval_chain</code>, không viết riêng cho HR:
+        <ul>
+          <li><em>skip-ahead</em>: người giữ vai của bước sau được duyệt thay ở bước trước, và FAQ đi tới sau bước cao nhất người đó giữ.</li>
+          <li><em>entry-by-creator</em>: FAQ thêm lẻ bắt đầu ngay sau bước cao nhất của người thêm.</li>
+          <li><em>owner-lock</em>: FAQ của văn bản do người giữ bước cuối upload / tải lại chỉ mở cho bước cuối.</li>
+        </ul>
+        Bỏ <code>request_changes</code> (trả về) khỏi chuỗi 2 cấp.</td><td>Đúng BR-04 cho mọi chuỗi. "Không trả về" là luật của tài liệu. Đường <code>changes_requested</code> hiện có bị tắt bằng dữ liệu (bước không cho phép), không xoá code.</td></tr>
+      <tr><td>D-5</td><td><strong>Phòng ban và cấp lấy từ hệ thống định danh</strong> (ADR-0097, B 2026-10-27).
+        <ul>
+          <li>AgentOS không giữ dữ liệu phân quyền. Nguồn: SSO/IAM nếu có, không thì Keycloak, sau này có thể là hệ thống phân quyền riêng.</li>
+          <li>Cổng duy nhất <code>department_access</code> đọc từ token: nhóm <code>kb/&lt;phòng-ban&gt;/&lt;author|lead&gt;</code> nếu có; nếu không, vai chung <code>kb.author</code> / <code>kb.lead</code> (và <code>hr.*</code> tương đương) áp cho các phòng ban trong claim <code>departments</code>.</li>
+          <li>Phòng ban của danh mục = <code>kb_category.owner_department_slug</code>, giá trị trùng mã phòng ban của hệ thống định danh (cấu hình nghiệp vụ, không phải quyền).</li>
+          <li>Người nhận thông báo theo phòng ban + cấp tra Keycloak admin API / IAM directory.</li>
+        </ul>
+        <s>Bảng <code>kb_department_member</code> quản trị trên Portal</s> — bỏ.</td><td>Một nguồn phân quyền; đổi người ở SSO/IAM là AgentOS theo ngay; mang sang công ty khác chỉ đổi cấu hình bộ đọc quyền.</td></tr>
+      <tr><td>D-6</td><td><strong>Cột mới của FAQ</strong> (migration bổ sung, idempotent): <code>origin_kind</code> (= <code>nguon_sinh</code>), <code>ai_model_version</code>, <code>prompt_version</code>, <code>source_kind</code>, <code>row_version</code>, <code>display_seq</code>, <code>first_decided_at</code>, <code>first_decision</code>, cùng các thuộc tính huỷ và gỡ.
+        <ul>
+          <li>Thuộc tính huỷ: <code>cancel_by_level</code>, <code>cancel_stage</code>, <code>cancel_reason_code</code>, <code>cancel_note</code>, <code>cancel_revision</code>, <code>cancel_edited_before</code>.</li>
+          <li>Thuộc tính gỡ: <code>removal_code</code>, <code>removal_note</code>.</li>
+        </ul>
+        Ánh xạ trạng thái: Mở = <code>candidate</code> @ bước 1; Chờ duyệt = <code>candidate</code> @ bước 2; Đã duyệt = <code>published</code>; Huỷ = <code>rejected</code>; Đã gỡ = <code>retracted</code>. <code>archived</code> / <code>deleted</code> / <code>changes_requested</code> được migration gom về Đã gỡ hoặc Mở.</td><td>Dùng lại vocabulary và CHECK có sẵn, không đặt tên trạng thái mới cho cùng ý nghĩa. Tên cột tiếng Anh theo quy ước repo; nhãn tiếng Việt chỉ ở UI.</td></tr>
+      <tr><td>D-7</td><td><strong>Danh mục cấu hình là dữ liệu theo tenant và phòng ban</strong>, có màn quản trị và audit:
+        <ul>
+          <li><code>kb_cancel_reason</code> (mã, nhãn, <code>counts_for_ai</code>, <code>ocr_only</code>, <code>status</code>);</li>
+          <li><code>kb_quality_threshold</code> (ngưỡng mục 11.3);</li>
+          <li><code>kb_lifecycle_setting</code> (SLA OCR 2 ngày làm việc, nhắc trước 7 ngày, giờ chạy job).</li>
+        </ul></td><td>Theo nguyên tắc "env chỉ seed, giá trị chạy nằm trong DB và có UI". Phòng ban khác chỉnh mà không sửa code.</td></tr>
+      <tr><td>D-8</td><td><strong>Job ngày.</strong>
+        <ul>
+          <li>Một Temporal Schedule <code>kb-lifecycle-daily</code> (cron <code>5 0 * * *</code>, múi giờ Asia/Ho_Chi_Minh) gọi workflow <code>KbLifecycleDailyWorkflow</code>.</li>
+          <li>Mỗi bước là một activity idempotent và ghi <code>kb_job_run</code>.</li>
+          <li>Đăng ký schedule theo mẫu <code>client.create_schedule</code> trong <code>ai/activate_flow.py</code>.</li>
+        </ul></td><td>Theo cách Temporal đã dùng trong repo; có retry và lịch sử chạy. Không chạy cron trong pod.</td></tr>
+      <tr><td>D-9</td><td><strong>Cutover</strong> nằm trong <code>knowledge/replacement.py</code>, thay cho <code>supersede.apply_date_supersede</code>.
+        <ul>
+          <li>Trùng số hiệu + ngày chỉ tạo <em>đề xuất</em> (dùng lại <code>kb_conflict</code>), không còn tự thay.</li>
+          <li>Cutover = một transaction: bản cũ Bị thay thế, FAQ cũ gỡ với <code>CASCADE_THAY_THE</code>, rồi <code>serving_gate.recompute</code> cho cả bản cũ lẫn bản mới.</li>
+        </ul></td><td>Quyết định B (OQ-3). Đóng một đường tự động âm thầm thay văn bản đang phục vụ.</td></tr>
+      <tr><td>D-10</td><td><strong>Sửa áp dụng ngay vẫn qua cổng bám văn bản.</strong> UC9 gọi <code>faq_gate</code> và <code>_assert_claims_grounded</code> trước khi ghi. Lệch thì 422 kèm vị trí lệch, bản cũ giữ nguyên.</td><td>Không có người duyệt lại, nên kiểm tự động phải giữ. Độ tin cậy đến từ harness, không đến từ việc tin người sửa.</td></tr>
+      <tr><td>D-11</td><td><strong>Chỉ số M1–M9</strong> tính bằng SQL view trên <code>kb_faq</code> và <code>kb_gate_log</code> (mẫu số là "đã có quyết định lần đầu"), kèm endpoint <code>/kb/quality/metrics</code>.
+        <ul>
+          <li>Kiểm ngưỡng nằm trong job ngày (hệ thống) và một job tuần.</li>
+          <li>Thêm counter Prometheus <code>agentos_kb_faq_decision_total{level,decision,reason_code,origin_kind}</code>.</li>
+        </ul></td><td>Tái lập được, không sinh bảng tổng hợp thứ hai phải giữ đồng bộ.</td></tr>
+      <tr><td>D-12</td><td><strong>Concurrency</strong>: <code>row_version</code> trên <code>kb_faq</code> và <code>kb_document</code>. Mọi lệnh ghi dạng <code>UPDATE … WHERE id=? AND row_version=?</code>; nếu 0 dòng bị ảnh hưởng thì 409 <code>STALE_VERSION</code>, kèm người và thời điểm sửa cuối.</td><td>BR-19.</td></tr>
+      <tr><td>D-13</td><td>Gỡ đường "xoá FAQ" chưa xong: <code>knowledge/faq_delete.py</code> và nút xoá trong <code>kbFaqApi.ts</code>. Thay bằng Huỷ / Gỡ có lý do.</td><td>Hiện UI có nút gọi một route không tồn tại (đang ẩn). Tài liệu không có thao tác "xoá".</td></tr>
+      <tr><td>D-14</td><td><strong>Vượt cổng = quyết định người có ghi lại</strong> (governance, HITL), không phải nới cổng.
+        <ul>
+          <li>Cổng vẫn chạy và kết quả của nó được lưu (<code>gate_override</code>: <code>{by, at, reason, verdict}</code> trên <code>kb_faq</code> + một dòng <code>kb_gate_log</code> verdict <code>overridden</code>).</li>
+          <li>Chỉ người giữ bước cuối của chuỗi (<code>kb.lead</code>) được vượt; route nhận cờ <code>override_gate=true</code> + <code>override_reason</code>.</li>
+          <li>Áp dụng cho mọi đường ghi vào Đã duyệt: UC9 sửa, UC13 thêm lẻ của Cấp 2, Cấp 2 duyệt thẳng ở Mở.</li>
+        </ul></td><td>Góp ý team: text OCR sai làm cổng chặn cả bản sửa đúng. Degrade-to-resolvable: người chịu trách nhiệm quyết, có dấu vết, đo được tần suất; không lặng lẽ bỏ kiểm.</td></tr>
+      <tr><td>D-15</td><td><strong><code>platform.admin</code> chỉ đọc + cấu hình.</strong> Kiểm ở <code>department_access</code>: thao tác FAQ cần vai + thành viên phòng ban; admin không là thành viên ⇒ <code>ADMIN_READ_ONLY</code>. Màn quản trị cấu hình vẫn mở cho admin.</td><td>Góp ý team: để M2–M4 chỉ phản ánh Cấp 1 / Cấp 2 thật của phòng ban.</td></tr>
+    </table>
+
+    <h3>Data model / API</h3>
+    <ul>
+      <li><strong>Migration mới</strong> <code>services/runtime/migrations/kb_doc_faq_lifecycle.py</code>, đăng ký trong registry hiện có, idempotent (<code>IF NOT EXISTS</code>), soft-delete:
+        <ul>
+          <li>cột trên <code>kb_document</code> (<code>lifecycle_status</code>, <code>serving</code>, <code>serving_since</code>, <code>empty_faq_since</code>, <code>ai_no_faq</code>, <code>uploader_username</code>, <code>file_revision</code>, <code>replace_confirmed</code>, <code>row_version</code>, <code>display_code</code>);</li>
+          <li>cột trên <code>kb_faq</code> (theo D-6);</li>
+          <li>các bảng <code>kb_department_member</code>, <code>kb_cancel_reason</code>, <code>kb_quality_threshold</code>, <code>kb_lifecycle_setting</code>, <code>kb_job_run</code>, <code>kb_display_seq</code>.</li>
+        </ul></li>
+      <li><strong>Route mới</strong>, đặt cạnh các route KB hiện có, không có tiền tố <code>/api/</code>:
+        <ul>
+          <li><code>POST /kb/faq/{id}/cancel</code>, <code>POST /kb/faq/{id}/remove</code>;</li>
+          <li><code>POST /kb/documents/{id}/replacement/{confirm|reject}</code>, <code>POST /kb/documents/{id}/reupload</code>, <code>PATCH /kb/documents/{id}/dates</code>;</li>
+          <li><code>GET /kb/quality/metrics</code>;</li>
+          <li>quản trị: <code>/kb/admin/{department-members|cancel-reasons|quality-thresholds|lifecycle-settings}</code>.</li>
+        </ul>
+        Mọi lệnh ghi nhận <code>row_version</code>.</li>
+      <li><strong>Route sửa</strong>:
+        <ul>
+          <li><code>approve</code> theo D-4;</li>
+          <li><code>create_manual</code> theo R-9;</li>
+          <li><code>PATCH /kb/faq/{id}</code>: thêm <code>row_version</code>, chạy cổng bám văn bản khi FAQ ở Đã duyệt;</li>
+          <li><code>reject</code> được giữ làm alias của <code>cancel</code>, phải có mã lý do.</li>
+        </ul></li>
+      <li><strong>Contract</strong>: thêm schema vào <code>contracts/</code> và chạy <code>make contracts-gen</code>. Typed client <code>services/ui-v2/src/lib/kbFaqApi.ts</code> và <code>kbApi.ts</code> (văn bản).</li>
+    </ul>
+
+    <h3>Bảng ánh xạ dữ liệu hiện có — <em>BỎ (B 2026-10-27: xoá và upload lại, xem R-23)</em></h3>
+    <table>
+      <tr><th>Hiện tại</th><th>Sau migration</th></tr>
+      <tr><td>Văn bản <code>status=ready</code></td><td><code>lifecycle_status</code> theo ngày: <code>pending_effective</code> / <code>effective</code> / <code>expired</code>. Văn bản đang có ≥ 1 FAQ <code>published</code> thì <code>serving=true</code>, <code>serving_since</code> = thời điểm publish sớm nhất. Đây là luật "đã vào tra cứu thì duy trì" (3.2), để không văn bản nào đang phục vụ bị rơi.</td></tr>
+      <tr><td>Văn bản <code>superseded</code> / <code>archived</code></td><td><code>lifecycle_status</code> = <code>superseded</code> / <code>removed</code></td></tr>
+      <tr><td>Văn bản <code>ocr_review</code>, <code>processing</code>, <code>failed</code></td><td><code>lifecycle_status</code> = <code>ocr_review</code> / theo ngày. Trạng thái xử lý giữ nguyên.</td></tr>
+      <tr><td>FAQ <code>candidate</code> @ <code>draft-review</code> / <code>lead-review</code> / <code>director-release</code></td><td>Mở / Chờ duyệt / Chờ duyệt</td></tr>
+      <tr><td>FAQ <code>changes_requested</code></td><td>Mở (bước 1)</td></tr>
+      <tr><td>FAQ <code>published</code></td><td>Đã duyệt. <code>origin_kind</code> = AI hoặc MANUAL_LEAD theo <code>origin</code>; model / prompt để trống (không đoán)</td></tr>
+      <tr><td>FAQ <code>rejected</code></td><td>Huỷ, <code>cancel_reason_code=KHAC</code>, ghi chú "migrated", <strong>loại khỏi M1–M9</strong></td></tr>
+      <tr><td>FAQ <code>retracted</code> / <code>archived</code> / <code>deleted</code></td><td>Đã gỡ, <code>removal_code</code> = <code>HR_GO_LE</code> hoặc cascade tương ứng nếu suy ra được; không suy ra được thì <code>MIGRATED</code></td></tr>
+    </table>
+
+    <h3>Vị trí sửa (rules §13.1)</h3>
+    <table>
+      <tr><th>Tầng</th><th>File</th><th>Khuôn</th></tr>
+      <tr><td>Migration</td><td><code>migrations/kb_doc_faq_lifecycle.py</code> (mới), <code>_kb_rbac_converge.py</code>, <code>_kb_vocab.py</code></td><td><code>kb_quality_wave2.py</code></td></tr>
+      <tr><td>Governance</td><td><code>knowledge/approval_chain.py</code>, <code>faq_approval.py</code>, <code>knowledge/department_access.py</code> (mới)</td><td><code>assert_sod</code> / <code>assert_four_eyes</code></td></tr>
+      <tr><td>Vòng đời</td><td><code>knowledge/serving_gate.py</code> (mới), <code>knowledge/replacement.py</code> (mới, thay <code>supersede.py</code>), <code>doc_lifecycle_journal.py</code>, <code>supersede_cascade.py</code></td><td><code>supersede_cascade.retract_derived_for</code></td></tr>
+      <tr><td>Serving</td><td><code>knowledge/kb_acl_predicates.py</code>, <code>ai/kb_faq_sql.py</code>, <code>knowledge/_hybrid_sql.py</code></td><td>predicate hiện có</td></tr>
+      <tr><td>Job</td><td><code>services/runtime/kb_lifecycle_daily_workflow.py</code> + <code>activities/kb_lifecycle.py</code> (mới), đăng ký trong <code>worker.py</code></td><td><code>kb_ingest_workflow.py</code></td></tr>
+      <tr><td>Thông báo</td><td><code>knowledge/kb_notify.py</code> (mới) → <code>services/notifications/service.py::notify</code></td><td>cách gọi notify hiện có</td></tr>
+      <tr><td>Chỉ số</td><td><code>knowledge/faq_quality_metrics.py</code> (mới), <code>knowledge/metrics.py</code></td><td>counter hiện có</td></tr>
+      <tr><td>API</td><td><code>routes_kb_faq.py</code>, <code>routes_kb_approval.py</code>, <code>_kb_faq_db.py</code>, <code>_kb_docs_db.py</code>, <code>routes_kb_ocr.py</code>, <code>routes_kb_lifecycle.py</code> (mới), <code>routes_kb_quality.py</code> (mới)</td><td>route KB cạnh đó</td></tr>
+      <tr><td>Portal</td><td><code>pages/KbAdmin.tsx</code> + <code>components/kb/*</code>, <code>lib/kbFaqApi.ts</code>, <code>lib/kbApi.ts</code>, <code>lib/kbWorklistApi.ts</code>; user guide VN và EN</td><td>tab hiện có, token ngữ nghĩa, TanStack Query</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>temporalio (Schedules)</td><td>1.34.0</td><td>1.34.0 (<code>pip index versions</code>, 2026-10-27)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>@tanstack/react-query</td><td>^5.104.5</td><td>5.105.0 (<code>npm view</code>, 2026-10-27)</td><td><span class="ok">OK</span> (patch, không bắt buộc)</td></tr>
+      <tr><td>psycopg</td><td>≥ 3.2</td><td><span class="muted">kiểm lại ở T-1</span></td><td>unverified</td></tr>
+    </table>
+    <p class="muted">Không thêm thư viện mới. Context7 cho Temporal Schedule API (múi giờ trong cron) sẽ kiểm ở T-6, trước khi code.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><strong>Review pass 1 (2026-10-27):</strong> (1) quyền mới <code>kb.config</code> (sửa chuỗi duyệt, mã lý do, ngưỡng, SLA) chỉ cho <code>platform.admin</code>, để Cấp 1 / Cấp 2 không tự nắn đường duyệt của mình; (2) một hàm "ngày nghiệp vụ" theo giờ Asia/Ho_Chi_Minh cho mọi chỗ xét ngày (BR-08: 00:00 giờ VN); (3) ngưỡng §11.3: phòng ban &gt; tenant &gt; dùng chung.</li>
+      <li>Golden R-6: số tổng tụt do tầng intent trên <code>ci</code> (có sẵn, chứng minh bằng chạy golden trên <code>ci</code> gốc: 0,884 vs nhánh 0,880, cùng 51 câu qua intent); trên các câu không qua intent, nhánh 0,967 vs gốc 0,972 (trong ±1). Ghi nợ P1 cho tầng intent, không chặn MR.</li>
+      <li>Chỉ văn bản do <em>người upload</em> đi luồng vòng đời mới (2 cấp, đang tra cứu). Văn bản đồng bộ qua connector / pack / bộ golden giữ luật cũ (S3-D). Sau khi xoá KB lúc deploy, mọi văn bản team upload lại đều đi luồng mới.</li>
+      <li>Cấu hình vòng đời (mã lý do, ngưỡng, SLA) mở cho <code>kb.admin</code> (S3-H). Phần thành viên phòng ban bỏ theo ADR-0097.</li>
+      <li>Cảnh báo chất lượng AI gửi tới người nhận cấu hình <code>ai_quality_recipients</code>; chưa cấu hình thì chỉ hiện trên Portal và ghi lỗi rõ (S3-F).</li>
+      <li>Tên vai chung: <code>kb.author</code> / <code>kb.lead</code>. Nhãn hiển thị: "Nhân viên soạn" / "Trưởng bộ phận".</li>
+      <li>Bỏ thao tác "trả về" (<code>changes_requested</code>) trong chuỗi 2 cấp, theo tài liệu mục 2.</li>
+      <li>FAQ <code>rejected</code> cũ chuyển sang Huỷ nhưng loại khỏi chỉ số AI, vì không có mã lý do thật.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Stage / agent</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Migration <code>kb_doc_faq_lifecycle</code> (D-1, D-6, D-7, D-12, R-21) + ánh xạ dữ liệu (R-23) + seed chuỗi 2 cấp và hội tụ quyền (D-3). Test schema, chạy 2 lần.</td><td>S1-A</td><td>—</td><td>✅ migration <code>kb_doc_faq_lifecycle</code> + chuỗi 2 cấp + vai <code>kb.author</code>/<code>kb.lead</code>; 29 test schema + 2 test store pass (2026-10-27). 47 test cũ theo chuỗi 3 cấp chuyển cho T-2.</td></tr>
+      <tr><td>T-2</td><td>Luật chuỗi D-4 + quyền phòng ban D-5 (<code>department_access</code>), ma trận 6.1 (R-3, R-4), huỷ / gỡ có mã (R-7, R-8), thêm lẻ (R-9), sửa qua cổng (R-10) + vượt cổng có lý do (R-10b, D-14), admin chỉ đọc (D-15), concurrency (R-17), audit (R-24).</td><td>S2-B</td><td>T-1</td><td>✅ luật D-4, phòng ban D-5/D-15, huỷ/gỡ có mã, thêm lẻ, vượt cổng D-14, 409 STALE_VERSION; test_kb_faq_governance 44 + 7 file cũ cập nhật (2026-10-27)</td></tr>
+      <tr><td>T-3</td><td><code>serving_gate</code> (D-2) + predicate phục vụ chung cho tầng FAQ và tầng tìm trong văn bản (R-5, R-6).</td><td>S2-C</td><td>T-1</td><td>✅ <code>serving_gate.recompute</code> + predicate chung <code>document_serving()</code> cho FAQ_SQL và hybrid; 23 test (2026-10-27)</td></tr>
+      <tr><td>T-4</td><td>Vòng đời văn bản: trạng thái R-1, OCR R-12, tải lại / sửa ngày R-13, thay thế + cutover R-11 (<code>replacement.py</code>, gỡ tự thay), kiểm trùng R-22.</td><td>S3-D</td><td>T-3</td><td>✅ vòng đời văn bản, OCR, sửa ngày, tải lại, gỡ, thay thế + cutover (cả hoãn), kiểm trùng lớp 1; 91 test (2026-10-27). Nối dây còn lại ở S3W.</td></tr>
+      <tr><td>T-5</td><td>Truy vết nguồn sinh R-18 ở <code>faq_gen</code> / <code>kb_derive</code>, ghi model / prompt thật từ gateway.</td><td>S2-E</td><td>T-1</td><td>✅ <code>faq_provenance</code>: model, prompt version, TEXT/OCR, origin, display_seq ghi một lần; 14 test (2026-10-27)</td></tr>
+      <tr><td>T-6</td><td>Job ngày D-8 (R-14), cảnh báo BR-06 (R-15), thông báo R-16 (<code>kb_notify</code>).</td><td>S3-F</td><td>T-3</td><td>✅ job <code>kb-lifecycle-daily</code> (Temporal Schedule), cảnh báo BR-06 + API, <code>kb_notify</code> 11 sự kiện BR-15; 63 test (2026-10-27).</td></tr>
+      <tr><td>T-7</td><td>Chỉ số M1–M9 + ngưỡng + cảnh báo (R-19, D-11).</td><td>S3-G</td><td>T-2, T-5</td><td>✅ M1–M9 + ngưỡng 11.3 + API <code>/kb/quality</code> + counter; 36 test (2026-10-27).</td></tr>
+      <tr><td>T-8</td><td>API + contracts cho mọi route mới / sửa; gỡ đường xoá (D-13).</td><td>S3-H</td><td>T-2, T-3</td><td>✅ contracts cho 24+ route mới + trường mới, client TS/Py sinh lại; route coverage 5/5; bỏ đường xoá FAQ (2026-10-27).</td></tr>
+      <tr><td>T-9</td><td>Portal: cây Văn bản → FAQ, bộ lọc, hộp thoại huỷ / gỡ / thêm / thay thế / tải lại / sửa ngày, lịch sử + so sánh, dashboard AI, màn quản trị (thành viên, mã lý do, ngưỡng, SLA); user guide VN và EN (R-20).</td><td>S4-I</td><td>T-8, T-7</td><td>✅ Portal: cây Văn bản → FAQ, thao tác FAQ + văn bản theo <code>allowed_actions</code>, tab Cảnh báo / Chỉ số AI / Cấu hình vòng đời, "Quyền của tôi", deep link; ui-v2 1618/1618 test, check:fe sạch (2026-10-27). User guide: S5.</td></tr>
+      <tr><td>T-10</td><td>E2E thật trên kind qua ingress: Playwright UC1–UC13 với 2 tài khoản (Cấp 1, Cấp 2) và 2 phòng ban; golden KB so với lần chạy trước (R-6).</td><td>S5</td><td>T-4, T-6, T-9</td><td>✅ kind qua ingress: lane Playwright <code>kb_lifecycle</code> 20/20 (2 lần liên tiếp); golden: tầng KB 0,967 vs ci gốc 0,972 (trong ±1), 0 lộ, 0 trích văn bản chưa tra cứu; số tổng tụt do intent, có sẵn trên ci (TD-2128). UC3/UC4 OCR chưa chạy được trên kind (TD-2151) (2026-10-27).</td></tr>
+      <tr><td>T-12</td><td>ADR-0097: <code>department_access</code> đọc cấp + phòng ban từ token (nhóm <code>kb/&lt;phòng-ban&gt;/&lt;cấp&gt;</code> hoặc vai × <code>departments</code>); bỏ <code>kb_department_member</code> (migration soft: ngừng dùng, bỏ khỏi seed), bỏ API + màn quản lý thành viên; người nhận thông báo tra Keycloak; ghi cấp người upload lúc upload cho <code>origin_kind</code>; cấu hình nhóm / vai trên realm kind + hướng dẫn cho CI.</td><td>S4d</td><td>T-8</td><td>✅ <code>kb_claims</code> + <code>department_access</code> đọc từ token; bỏ dùng <code>kb_department_member</code>; <code>GET /kb/me/permissions</code>; nhóm mẫu realm kind; <code>provision-kb-groups.py</code>; tài liệu hợp đồng claim; 5.819 test (2026-10-27).</td></tr>
+      <tr><td>T-11</td><td>Senior review, quét bảo mật, đồng bộ tracker / TECHDEBT / README, MR vào <code>ci</code>; runbook CI (job schedule, chuyển dữ liệu); seed thành viên HR trên CI. Công cụ <code>scripts/kb_reset.py</code> (R-23) + runbook deploy CI: deploy → <code>kb_reset --apply</code> → mở cho team upload → hybrid FAQ (skill <code>kb-faq-curate</code>) trên bộ văn bản mới.</td><td>S5</td><td>T-10</td><td>🔄 review pass 1 + 2 sạch; ledger TD-2128…2163; tracker; runbook <code>docs/devops-deployment/ci-kb-lifecycle-deploy-steps.md</code>; còn: commit, gộp ci, chạy lại E2E, MR, deploy CI.</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked.</p>
+    <p class="muted">DAG: S1 (T-1) → S2 (T-2, T-3, T-5 song song, không sửa chung file) → S3 (T-4, T-6, T-7, T-8) → S4 (T-9) → S5 (T-10, T-11). Danh sách file của từng agent được chốt trong handoff <code>docs/_handoff/kb-doc-faq-lifecycle.md</code> trước khi chạy, để kiểm không trùng file.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>pytest PG-only</strong> (port 5434, có mutex):
+        <ul>
+          <li>ma trận 6.1;</li>
+          <li>sơ đồ 9.1 / 9.2 (mỗi mũi tên đúng và một số mũi tên sai);</li>
+          <li>bảng tình huống biên mục 7;</li>
+          <li>BR-06 (a) và (b);</li>
+          <li>job chạy 2 lần;</li>
+          <li>M1–M9 trên bộ dữ liệu mẫu;</li>
+          <li>409 khi sửa đồng thời;</li>
+          <li>cổng bám văn bản chặn bản sửa lệch; vượt cổng có lý do (R-10b);</li>
+          <li>admin chỉ đọc (R-4);</li>
+          <li>dời ngày hiệu lực + FAQ Chờ duyệt không vào lại tra cứu (R-5); kiểm ngày lúc upload (R-13).</li>
+        </ul></li>
+      <li><strong>Migration:</strong> chạy 2 lần trên DB sạch và trên bản sao dữ liệu kind; số FAQ đang phục vụ trước và sau bằng nhau (R-23).</li>
+      <li><strong>Kiểm tầng phục vụ:</strong> một bài test duy nhất cho cả SQL tầng FAQ và SQL tìm trong văn bản. Văn bản chưa tra cứu thì cả hai tầng trả rỗng.</li>
+      <li><strong>vitest + tsc + eslint</strong> cho Portal; <code>make contracts-check</code>.</li>
+      <li><strong>E2E trên kind qua ingress</strong> (<code>deploy-fast.sh</code> trước): Playwright đi UC1–UC13, Cấp 2 phòng A bị chặn ở phòng B; Temporal Schedule có trên kind và chạy tay một lần.</li>
+      <li><strong>Golden KB</strong> (<code>kb_golden_run</code> → <code>kb_golden_score</code> → <code>kb_golden_report --compare</code>): strict không giảm quá 1 điểm, 0 lượt trích văn bản chưa tra cứu.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Chatbot chỉ trả lời từ FAQ, hay giữ tầng tìm trong văn bản?</td><td>Giữ tầng tìm trong văn bản, nhưng chỉ trên văn bản đang tra cứu (B, theo đề xuất)</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-2</td><td>Bao nhiêu cấp duyệt?</td><td><strong>2 cấp: Nhân viên soạn → Trưởng bộ phận kiểm duyệt, áp dụng cho mọi phòng ban</strong> (B)</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-3</td><td>Văn bản thay thế tự động hay có xác nhận?</td><td>Bỏ tự thay; hệ thống đề xuất, Trưởng bộ phận xác nhận / từ chối (B)</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-4</td><td>Dữ liệu FAQ hiện có?</td><td><s>Chuyển tự động theo bảng ánh xạ</s> → <strong>Xoá toàn bộ KB lúc deploy, giữ golden; team upload lại; chạy hybrid FAQ cho bộ mới</strong> (B đổi 2026-10-27)</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-5</td><td>Kênh thông báo: dùng kênh <code>services/notifications</code> đang bật cho tenant (email / FPT Chat) cộng số đếm trên Portal. FPT Chat trên CI đang lỗi 401 (TD-2060), nên trong lúc đó Portal là kênh chắc chắn có.</td><td>Chốt theo đề xuất; R-15 không phụ thuộc kênh gửi (góp ý team)</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-6</td><td>Cho Cấp 2 vượt cổng bám văn bản?</td><td>Có, bắt buộc lý do + audit, đếm riêng (góp ý team → D-14)</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-8</td><td>Quyền Cấp 1 / Cấp 2 theo phòng ban quản lý ở đâu?</td><td><strong>Không ở AgentOS.</strong> SSO/IAM, không có thì Keycloak, sau này hệ thống riêng (B → ADR-0097)</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-7</td><td>Phạm vi của <code>platform.admin</code>?</td><td>Chỉ xem + cấu hình, không thao tác thay Cấp 2 (góp ý team → D-15)</td><td>2026-10-27</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Yêu cầu: <code>docs/requirements/Workflow-VanBan-FAQ_final.html</code> (team HR).</li>
+      <li>Nhận xét và plan: <code>tmp/kb-faq-workflow/feedback-and-plan.md</code> (local).</li>
+      <li>ADR-0047 (lifecycle, ACL), ADR-0048 (cascade trả lời), ADR-0055 (auto FAQ + cổng deterministic), ADR-0057 (self-host), ADR-0077 (chuỗi duyệt theo danh mục), ADR-0084 (FAQ tier).</li>
+      <li>Spec: <code>kb-policy-chatbot.html</code>, <code>kb-faq-admin-restore.html</code>, <code>kb-v2-port.html</code>.</li>
+      <li>Code: <code>knowledge/faq_approval.py</code>, <code>knowledge/approval_chain.py</code>, <code>knowledge/supersede.py</code>, <code>knowledge/supersede_cascade.py</code>, <code>knowledge/faq_gate.py</code>, <code>ai/kb_faq_sql.py</code>, <code>knowledge/kb_acl_predicates.py</code>, <code>migrations/kb_quality_wave2.py</code>, <code>migrations/_kb_rbac_converge.py</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-27</h3>
+    <p>Chưa review code. Spec đã qua góp ý của team HR (4 điểm, đã đưa vào R-4, R-5, R-10b, R-13, R-15, D-14, D-15).</p>
+    <h3>Pass 2 — 2026-10-27 (senior review code, lần 1)</h3>
+    <p>Reviewer (model cao nhất) đọc spec rồi toàn bộ diff. Vá 6 P1 + 9 P2 + 1 P3, mỗi lỗi có test đỏ khi gỡ bản vá. Lỗi chính: hàng chờ duyệt lọc phòng ban sau LIMIT; PATCH văn bản vòng đời không kiểm phòng ban; xác nhận thay thế không kiểm phòng ban văn bản cũ; thông báo không được flush (trễ 24h); văn bản lỗi xử lý không gắn vòng đời; tên <code>seed:*</code> vượt kiểm quyền. 3 điểm cần quyết, M chọn phương án an toàn (§Design Autonomous Decisions): quyền <code>kb.config</code>, một ngày nghiệp vụ Asia/Ho_Chi_Minh, thứ tự ngưỡng. Golden: số tổng tụt được chứng minh là có sẵn trên ci (chạy golden trên ci gốc). Chi tiết: <code>docs/_handoff/kb-doc-faq-lifecycle-review-pass-1.md</code>.</p>
+    <h3>Pass 3 — 2026-10-27 (senior review code, lần 2)</h3>
+    <p>Thử phá từng bản vá và 3 quyết định: đều giữ. Bắt thêm 1 P1 (tạo bản riêng của danh mục dùng chung làm mất phòng ban sở hữu) — đã vá + test. 0 P0–P2 còn mở. Backend 5835 pass / 0 fail; Portal 1631/1631. Verdict: <strong>SẴN SÀNG</strong>. 3 P3 vào ledger (TD-2161…2163). Sau đó đóng TD-2160 (người nhận cảnh báo AI cấu hình được trên Portal).</p>
+  </section>
+
+</div>
+</body>
+</html>

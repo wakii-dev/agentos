@@ -86,6 +86,10 @@ class FaqProposal:
     for a hand-built proposal, e.g. a test fixture). It gates the R-12 revise loop, which
     may only re-ask the model about its OWN output; the default is the closed answer "do
     not re-ask", so a new construction site cannot opt into revision by forgetting it.
+
+    ``model_version`` / ``prompt_version`` (R-18, kb-doc-faq-lifecycle) are stamped on an
+    ``llm`` proposal by :func:`propose_for_sections` — the model the gateway reported and
+    the prompt contract id; :mod:`faq_provenance` writes them once, at insert.
     """
 
     section_ord: int
@@ -93,6 +97,8 @@ class FaqProposal:
     answer_spans: tuple[str, ...]
     paraphrases: tuple[str, ...] = ()
     proposer: str = ""
+    model_version: str = ""
+    prompt_version: str = ""
 
 
 @dataclass(frozen=True)
@@ -278,6 +284,7 @@ def _derive_call(payload: dict[str, Any], *, tenant_id: str, system_prompt: str,
     from services.runtime.ai.gateway import call_tool, capture_spec_policy
     from services.runtime.ai.llm_service import LLMService
 
+    from .faq_provenance import record_model
     from .metrics_extra import record_derive_max_tokens_hit
 
     outcome = call_tool(
@@ -293,6 +300,7 @@ def _derive_call(payload: dict[str, Any], *, tenant_id: str, system_prompt: str,
     )
     # R-7: count a call that ran into the cap it was ACTUALLY given (kb.faq.max_tokens).
     record_derive_max_tokens_hit(outcome.usage, max_tokens=opts.max_tokens, feature=FEATURE)
+    record_model(outcome.model)  # R-18: the model the gateway ACTUALLY used
     # A masked sentinel the gateway could not restore would otherwise be published as
     # part of a "verbatim" span — fail closed on the whole call.
     if outcome.leftover_tokens():
@@ -409,8 +417,12 @@ def propose_for_sections(
     # R-2/R-5: the variant is read ONCE per document, and every section is sent with the
     # context a reader has (title, heading chain, lead-in) — built from ALL sections.
     from .faq_gen_context import build_context, derive_options
+    from .faq_gen_prompts import prompt_version
+    from .faq_provenance import collecting_models, configured_model, models_label
 
     options = None if use_mock else derive_options()
+    prompt_id = "" if options is None else prompt_version(
+        options.system_prompt, options.tool, generation_mode=options.generation_mode)
     # R-16: ``kb.faq.generation_mode=aspect`` swaps the per-section call for the two-pass
     # aspect generator (``faq_aspect_gen``); ``single`` (default) is the path above, untouched.
     section_call = _llm_section
@@ -418,7 +430,7 @@ def propose_for_sections(
         from .faq_aspect_gen import propose_section_by_aspect as section_call
     for section in remaining[:limit]:
         try:
-            with _m.measure_derive(proposer):
+            with _m.measure_derive(proposer), collecting_models() as models:
                 got_faqs, got_facts = (
                     _mock_section(section) if use_mock
                     else section_call(section, tenant_id=tenant_id, options=options,
@@ -441,6 +453,10 @@ def propose_for_sections(
             _m.DERIVE_EMPTY_SECTIONS.labels(proposer=proposer).inc()
             logger.info("kb_derive: section %s returned 0 proposals",
                         getattr(section, "ord", "?"))
+        if prompt_id:  # R-18: stamp what this section's calls ran with (llm only)
+            model = models_label(models) or configured_model(tenant_id)
+            got_faqs = [replace(f, model_version=model, prompt_version=prompt_id)
+                        if f.proposer == PROPOSER_LLM else f for f in got_faqs]
         faqs.extend(got_faqs)
         facts.extend(got_facts)
 

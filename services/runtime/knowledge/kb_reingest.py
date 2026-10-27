@@ -84,6 +84,9 @@ SELECT d.id, d.object_key, d.title, d.doc_code, d.mime_type, d.source_uri,
   JOIN kb_collection c ON c.id = d.collection_id
  WHERE d.object_key IS NOT NULL
    AND d.status = ANY(%(statuses)s)
+   -- spec kb-doc-faq-lifecycle R-1: an ended document is never re-processed
+   AND (d.lifecycle_status IS NULL
+        OR d.lifecycle_status IN ('pending_effective', 'effective'))
    AND (%(tenant)s::text IS NULL OR c.tenant_id = %(tenant)s)
    AND (%(document_id)s::bigint IS NULL OR d.id = %(document_id)s)
    AND (%(suffixes)s::text[] IS NULL OR lower(d.object_key) LIKE ANY(%(suffixes)s))

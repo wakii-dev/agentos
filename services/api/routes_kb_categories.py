@@ -10,6 +10,12 @@ one surface, one registration in ``app.py``. Registered WITHOUT the ``/api`` pre
 ``PATCH /kb/categories/{id}``          kb.admin  rename · reorder · archive
 =====================================  ========  ===================================
 
+Setting or CHANGING ``owner_department_slug`` additionally needs ``kb.config``
+(platform.admin; spec kb-doc-faq-lifecycle review pass 1 decision 1): the owner
+department decides which department's Cấp 1 / Cấp 2 approve a category's documents
+and FAQ, so a ``kb.admin`` holder (kb.author / kb.lead) re-pointing it would shape
+their own approval path. Re-posting the SAME owner value is not a change.
+
 Categories are **data, not code** (AD-3): HR/AF rename, reorder and archive them on
 the admin screen, so changing the list never needs a release. The migration seeds
 ten SHARED rows (``tenant_id IS NULL``) and a tenant adds or overrides beside them.
@@ -37,6 +43,34 @@ from .auth import Principal, require_permission, tenant_of
 logger = logging.getLogger("agentos.api.routes_kb_categories")
 
 router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
+
+#: Permission that owns category → department routing (lifecycle configuration).
+CONFIG = "kb.config"
+
+
+def _guard_owner_change(p: Principal, requested: str | None, current: str | None) -> None:
+    """403 ``PERMISSION_DENIED`` (``permission=kb.config``) when the request would set or
+    change the owner department and the caller lacks ``kb.config``. ``None`` = field
+    omitted (left alone); ``""`` clears it — a change when one is stored."""
+    from .authz_evaluator import authorize
+    from .errors import permission_denied
+
+    if requested is None:
+        return
+    if (requested.strip().lower() or None) == (current or None):
+        return
+    if not authorize(p, CONFIG).allow:
+        raise permission_denied(CONFIG)
+
+
+def _current_owner_by_slug(conn, tenant_id: str, slug: str) -> str | None:
+    """Owner department the slug resolves to today: this tenant's row, else shared."""
+    wanted = slug.strip().lower()
+    catalog = kbdb.list_categories(conn, tenant_id, include_archived=True, limit=10_000)
+    rows = [r for r in catalog if r.get("slug") == wanted]
+    own = [r for r in rows if r.get("tenant_id") == tenant_id]
+    row = (own or rows or [None])[0]
+    return row.get("owner_department_slug") if row else None
 
 
 class CategoryBody(BaseModel):
@@ -104,11 +138,20 @@ async def create_category(
     tenant_id = tenant_of(p)
     try:
         with kbdb.kb_connection() as conn:
+            current_owner = _current_owner_by_slug(conn, tenant_id, body.slug)
+            _guard_owner_change(p, body.owner_department_slug, current_owner)
+            # Omitted owner keeps the one the slug resolves to today: re-wording a SHARED
+            # category creates this tenant's override row, and an override born without
+            # the owner would silently re-route the slug's new documents to "no
+            # department" — an owner change that bypassed kb.config (review pass 2).
+            owner_department = (body.owner_department_slug
+                                if body.owner_department_slug is not None
+                                else current_owner)
             row = kbdb.create_category(
                 conn, tenant_id, slug=body.slug, label=body.label, ord=body.ord,
                 status=(body.status or "active"),
                 owner_contact=body.owner_contact,
-                owner_department_slug=body.owner_department_slug)
+                owner_department_slug=owner_department)
     except ValueError as exc:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
     kbdocs.audit_admin_write(tenant_id, p.username, "kb.category.write", dict(row))
@@ -135,6 +178,9 @@ async def patch_category(
     tenant_id = tenant_of(p)
     try:
         with kbdb.kb_connection() as conn:
+            current = kbdb.get_category(conn, tenant_id, category_id)
+            _guard_owner_change(p, body.owner_department_slug,
+                                (current or {}).get("owner_department_slug"))
             row = kbdb.update_category(
                 conn, tenant_id, category_id, label=body.label, ord=body.ord,
                 status=body.status, owner_contact=body.owner_contact,

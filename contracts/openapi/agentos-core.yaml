@@ -104,6 +104,8 @@ tags:
     description: KB external sources (connector-synced document feeds).
   - name: kb-worklist
     description: KB admin worklist — counts, quarantined tables, feedback, unanswered backlog.
+  - name: kb-lifecycle
+    description: KB document/FAQ lifecycle — warnings, quality metrics M1–M9, lifecycle configuration (spec kb-doc-faq-lifecycle).
   - name: kb-settings
     description: Platform admin — typed KB settings (DB override over env seed).
 
@@ -5020,6 +5022,10 @@ paths:
         `published`). Inherits the document's scopes and effective dates; writes a
         revision ("tạo thủ công"). `source_unanswered_id` must exist in the tenant but is
         NOT resolved here. Responds 200 (not 201).
+        Lifecycle (spec kb-doc-faq-lifecycle UC13): Cấp 1 ⇒ Chờ duyệt (`MANUAL_AUTHOR`),
+        Cấp 2 ⇒ Đã duyệt (`MANUAL_LEAD`, gate override with reason); `warnings[]` =
+        duplicate hints (never block). 409 `DOCUMENT_NOT_ELIGIBLE`; 422 `GATE_BLOCKED`
+        (`KbGateBlocked`); 403 `OVERRIDE_FORBIDDEN` / `ADMIN_READ_ONLY` / `FORBIDDEN_DEPARTMENT`.
         Errors: 422 `VALIDATION_ERROR` (ungrounded figure, missing document/section/scopes,
         unknown backlog id — and also an unresolvable chain step, which the route folds
         into 422 rather than `STAGE_AMBIGUOUS` 409).
@@ -5036,9 +5042,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/KbFaq'
+                $ref: '#/components/schemas/KbFaqCreated'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
   /kb/faq/{faq_id}:
     parameters:
@@ -5078,6 +5085,9 @@ paths:
         `retracted` in `kb_gate_log`. A body with every field null returns the row
         unchanged. Errors: 404 `FAQ_NOT_FOUND`; 422 `VALIDATION_ERROR` (ungrounded
         figure, empty question/answer, bad date → `fields.<name>`).
+        Lifecycle: `row_version` mandatory; 409 `STALE_VERSION` / `FAQ_TERMINAL` /
+        `INVALID_TRANSITION`; 422 `GATE_BLOCKED`; 403 `FINAL_STAGE_ONLY` /
+        `OVERRIDE_FORBIDDEN` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`.
       tags: [kb-faq]
       requestBody:
         required: true
@@ -5095,6 +5105,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
         '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
   /kb/faq/{faq_id}/revisions:
     parameters:
@@ -5140,7 +5151,8 @@ paths:
         `changes_requested`. Errors: 404 `FAQ_NOT_FOUND`; 409 `INVALID_TRANSITION`
         (status `retracted`/`archived`/`deleted`, or an unresolvable chain step — the
         engine code is not surfaced, only `status`); 422 `VALIDATION_ERROR` (missing,
-        empty or whitespace-only note).
+        empty or whitespace-only note). Lifecycle: `row_version` mandatory; refused
+        409 `SEND_BACK_DISABLED` while a chain is configured (no send-back, D-4).
       tags: [kb-faq]
       requestBody:
         required: true
@@ -5201,10 +5213,12 @@ paths:
         Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`). Sets `status=retracted`,
         `retract_reason=manual`, bumps `revision`, writes a revision ("gỡ thủ công") and
         journals `retracted` with `reason` as detail. No status or approval-chain check:
-        any existing row is retracted. Body optional. Errors: 404 `FAQ_NOT_FOUND`.
+        any existing row is retracted. Errors: 404 `FAQ_NOT_FOUND`. Lifecycle: under a
+        chain this IS `POST /kb/faq/{id}/remove` (reason mandatory); `row_version`
+        mandatory; 409 `STALE_VERSION` / `FAQ_TERMINAL`.
       tags: [kb-faq]
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
@@ -5219,6 +5233,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
         '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
   /kb/faq/{faq_id}/restore:
     parameters:
@@ -5233,11 +5248,17 @@ paths:
         Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`). Re-runs the publish-gate
         checks (source live, answer grounded, no published rival in an overlapping scope),
         then publishes, re-embeds, re-inherits scopes, clears review/reject/retract fields,
-        writes a revision and journals `restored`. No request body.
+        writes a revision and journals `restored`. Body: `{row_version}` (mandatory).
         Errors: 404 `FAQ_NOT_FOUND`; 409 `INVALID_TRANSITION` (with a chain configured:
         row still waiting at a stage, or never published); 422 `VALIDATION_ERROR`
         (source missing/not live, ungrounded answer, published rival).
       tags: [kb-faq]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbFaqRowVersion'
       responses:
         '200':
           description: The restored FAQ row.
@@ -5263,10 +5284,16 @@ paths:
         Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`). Re-verifies the answer
         against the CURRENT source text, then clears `needs_review`, refreshes
         `source_content_hash`, clears `review_note`, sets `status=published` and journals
-        `restored`. No request body. Errors: 404 `FAQ_NOT_FOUND`; 409
+        `restored`. Body: `{row_version}` (mandatory). Errors: 404 `FAQ_NOT_FOUND`; 409
         `INVALID_TRANSITION` (with a chain: still pending, or never published);
         422 `VALIDATION_ERROR` (figure no longer in the source).
       tags: [kb-faq]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbFaqRowVersion'
       responses:
         '200':
           description: The updated FAQ row.
@@ -5279,6 +5306,104 @@ paths:
         '404': { $ref: '#/components/responses/KbNotFound' }
         '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/faq/{faq_id}/cancel:
+    parameters:
+      - name: faq_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_cancel_faq
+      summary: Huỷ — end an FAQ waiting at Mở / Chờ duyệt with a reason code (spec kb-doc-faq-lifecycle R-7).
+      description: |
+        Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`), then the chain stage + the
+        department decide. Sets `status=rejected` with `cancel_by_level`, `cancel_stage`,
+        `cancel_reason_code`, `cancel_note`, `cancel_revision`, `cancel_edited_before`;
+        terminal afterwards (every later write is 409 `FAQ_TERMINAL`). `row_version` is
+        mandatory (D-12) — missing ⇒ 422 `VALIDATION_ERROR` with `fields.row_version`.
+        Errors: 422 `VALIDATION_ERROR` (missing / unknown / archived code, `KHAC` without
+        a note, `LOI_OCR` on a non-OCR FAQ, note > 500); 409 `NOT_IN_CHAIN` /
+        `FAQ_TERMINAL` / `STALE_VERSION` (`KbStaleVersion`); 403 `FORBIDDEN_APPROVAL_STAGE`
+        / `FINAL_STAGE_ONLY` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 404 `FAQ_NOT_FOUND`.
+      tags: [kb-faq]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbFaqCancel'
+      responses:
+        '200':
+          description: The FAQ row after the cancel (lifecycle columns included).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbFaq'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/faq/{faq_id}/remove:
+    parameters:
+      - name: faq_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_remove_faq
+      summary: Gỡ — take one Đã duyệt FAQ out of service (final stage only, reason mandatory; R-8 / UC10).
+      description: |
+        Requires `kb.faq.edit`, then the final stage of the FAQ's chain in its department.
+        Sets `status=retracted`, `removal_code=HR_GO_LE`, `removal_note=reason`; terminal.
+        `row_version` mandatory (422 `VALIDATION_ERROR` when missing).
+        Errors: 422 `VALIDATION_ERROR` (empty reason); 409 `NOT_PUBLISHED` / `FAQ_TERMINAL`
+        / `STALE_VERSION`; 403 `FORBIDDEN_APPROVAL_STAGE` / `FINAL_STAGE_ONLY` /
+        `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 404 `FAQ_NOT_FOUND`.
+      tags: [kb-faq]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbFaqRemove'
+      responses:
+        '200':
+          description: The FAQ row after the removal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbFaq'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/faq/{faq_id}/history:
+    parameters:
+      - name: faq_id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: kb_faq_history
+      summary: One FAQ's revisions + its kb_gate_log journal lines (R-20 history tab, BR-14).
+      description: |
+        Requires `kb.read`. Department scope as `/kb/warnings`: level holders read their
+        departments, a platform admin every one; an FAQ of a category without an owner
+        department only for `kb.admin` holders. Journal newest first, at most 500 lines
+        (`journal_truncated`). Errors: 403 `FORBIDDEN_DEPARTMENT`; 404 `FAQ_NOT_FOUND`.
+      tags: [kb-faq]
+      responses:
+        '200':
+          description: Revisions and journal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbFaqHistory'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
   /kb/facts:
     get:
       operationId: kb_list_facts
@@ -5505,7 +5630,7 @@ paths:
       operationId: kb_create_approval_stage
       summary: Create — or re-configure (upsert on category + stage_key) — one approval step owned by the caller's tenant.
       description: |
-        Requires `kb.admin`. Upserts on `(tenant, category, stage_key)`: re-posting
+        Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Upserts on `(tenant, category, stage_key)`: re-posting
         an existing key edits that row; posting a key that exists only as a SHARED
         row creates this tenant's override. Never writes a shared row. The write is
         committed, then audited as `kb.approval_stage.write` (`audit_events`), then
@@ -5545,7 +5670,7 @@ paths:
       operationId: kb_patch_approval_stage
       summary: Re-word, re-point, reorder or archive (soft delete) a tenant-owned approval step.
       description: |
-        Requires `kb.admin`. `stage_key` and `category` are not patchable (archive
+        Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). `stage_key` and `category` are not patchable (archive
         and re-create instead). `status: archived` is the delete — there is no
         DELETE route. Only rows owned by the caller's tenant are written; an empty
         patch returns the visible row unchanged (shared or not). A real write is
@@ -5589,10 +5714,16 @@ paths:
         must also hold the first stage's `role` (or `platform.admin`). Sets
         `status=candidate`, `approval_stage_id=<first stage>`, clears
         `reject_reason` / `retract_reason`, bumps `revision`, writes a revision and
-        journals `submitted` in `kb_gate_log`. No request body.
+        journals `submitted` in `kb_gate_log`. Body: `{row_version}` (mandatory).
         Errors: 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`; 409 `NO_CHAIN`,
         `ALREADY_PUBLISHED`, `STAGE_AMBIGUOUS`.
       tags: [kb-approval]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbFaqRowVersion'
       responses:
         '200':
           description: The FAQ row after the transition.
@@ -5627,9 +5758,14 @@ paths:
         `kb_unanswered` row. Body optional.
         Errors: 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`, `FORBIDDEN_SOD`,
         `FORBIDDEN_SELF_APPROVAL`; 409 `NOT_IN_CHAIN`, `WRONG_GRANULARITY`, `STAGE_AMBIGUOUS`.
+        Lifecycle (spec kb-doc-faq-lifecycle D-4/D-15): skip-ahead (Cấp 2 approves at Mở),
+        no platform-admin override (403 `ADMIN_READ_ONLY`), department scope (403
+        `FORBIDDEN_DEPARTMENT`), owner-lock (403 `FINAL_STAGE_ONLY`); `row_version`
+        mandatory (409 `STALE_VERSION`, 409 `FAQ_TERMINAL`); a release that skipped a
+        step runs the grounding gate (422 `GATE_BLOCKED`, `override_gate` + reason).
       tags: [kb-approval]
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
@@ -5665,6 +5801,8 @@ paths:
         Errors: 422 `VALIDATION_ERROR` when `reason` is empty/whitespace (checked
         BEFORE the row lookup); 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`;
         409 `NOT_IN_CHAIN`, `STAGE_AMBIGUOUS`.
+        Lifecycle: an alias of `POST /kb/faq/{id}/cancel` (Huỷ) — `reason_code` +
+        `row_version` mandatory; errors as cancel.
       tags: [kb-approval]
       requestBody:
         required: true
@@ -5705,10 +5843,12 @@ paths:
         `STAGE_NOT_FOUND` (unknown `stage`), `NOTHING_PENDING`,
         `WRONG_GRANULARITY`, `STAGE_AMBIGUOUS`. An unknown `document_id` is not a
         404: it resolves as "no category" and ends in 409 (`NOTHING_PENDING` /
-        `STAGE_AMBIGUOUS`). Body optional.
+        `STAGE_AMBIGUOUS`). Lifecycle: `row_versions` `{faq_id: row_version}` must cover
+        every waiting row (missing ⇒ 422 `VALIDATION_ERROR`); 409 `STALE_VERSION`; 403
+        `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY` / `FINAL_STAGE_ONLY`.
       tags: [kb-approval]
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
@@ -5781,9 +5921,41 @@ paths:
         against `CURRENT_DATE`. `limit` is clamped into 1..500 (non-integer-coercible
         values fall back to 100); `offset` is clamped into 0..100000 for the query.
         `total` is the count under the SAME filters.
-        Errors: 422 `VALIDATION_ERROR` (unknown `effective` value).
+        Lifecycle filters (spec kb-doc-faq-lifecycle R-20) combine with the rest:
+        `lifecycle_status` (comma list), `serving`, `department` (owner department slug of
+        the category), `needs_my_review` (documents holding an FAQ THIS caller may approve
+        now — the `GET /kb/faq` verdict), `empty_faq_warning` (BR-06 a ∪ b). Every row
+        carries `allowed_actions` (the caller's document buttons, computed by the rules the
+        write endpoints run) and `faq_counts` (FAQ per review state, ONE grouped query
+        per page).
+        Errors: 422 `VALIDATION_ERROR` (unknown `effective` / `lifecycle_status` value).
       tags: [kb-documents]
       parameters:
+        - name: lifecycle_status
+          in: query
+          required: false
+          description: Comma list of `KbDocumentLifecycleStatus` values; an unknown value is 422.
+          schema: { type: [string, 'null'] }
+        - name: serving
+          in: query
+          required: false
+          description: Only documents that are (true) / are not (false) serving.
+          schema: { type: [boolean, 'null'] }
+        - name: department
+          in: query
+          required: false
+          description: Owner department slug of the document's category.
+          schema: { type: [string, 'null'] }
+        - name: needs_my_review
+          in: query
+          required: false
+          description: Only documents with ≥ 1 FAQ whose `allowed_actions` for this caller contain `approve`.
+          schema: { type: [boolean, 'null'] }
+        - name: empty_faq_warning
+          in: query
+          required: false
+          description: 'BR-06: true = documents in a "thiếu FAQ" warning; false = the others.'
+          schema: { type: [boolean, 'null'] }
         - name: status
           in: query
           required: false
@@ -5895,6 +6067,7 @@ paths:
         Requires `kb.admin`. Own tenant only; an id from another tenant is a 404.
         `processing` carries raw counts (chunks, sections, FAQ total / published /
         candidate) with no verdict attached — the screen decides what "partial" means.
+        Carries `allowed_actions` + `faq_counts` exactly like a list row.
         Errors: 404 `DOCUMENT_NOT_FOUND`.
       tags: [kb-documents]
       responses:
@@ -5924,7 +6097,9 @@ paths:
         changes are journaled in `kb_gate_log`; the write is audited as
         `kb.document.patch`.
         Errors: 404 `DOCUMENT_NOT_FOUND`; 409 `DOCUMENT_IN_OCR_REVIEW` (status change on a
-        document awaiting OCR review — use `POST /kb/documents/{id}/ocr-review`);
+        document awaiting OCR review — use `POST /kb/documents/{id}/ocr-review`;
+        `USE_LIFECYCLE_ROUTE` — a lifecycle-managed document's dates / status change:
+        use `PATCH /kb/documents/{id}/dates` or `POST /kb/documents/{id}/remove`);
         422 `VALIDATION_ERROR` (bad status, bad date, non-http(s) `external_url`, bad
         audience entry, empty / invisible `scope_ids`, unassignable `category_id`).
       tags: [kb-documents]
@@ -5984,6 +6159,250 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/KbOcrReviewResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/documents/{document_id}/dates:
+    parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema: { type: integer }
+    patch:
+      operationId: kb_edit_document_dates
+      summary: UC11 — change the effective / expiry date of a lifecycle-managed document (BR-07, BR-13).
+      description: |
+        Requires `kb.admin`, then the department level: a document not yet serving ⇒
+        Cấp 1 or Cấp 2; serving ⇒ Cấp 2 only (403 `LEAD_ONLY`). Moving the effective date
+        into the future while serving ⇒ Chờ hiệu lực and leaves serving (`result.transition`).
+        Errors: 422 `VALIDATION_ERROR` (expiry ≤ today / ≤ effective / nothing changed);
+        403 `LEAD_ONLY` / `FORBIDDEN_LEVEL` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`;
+        409 `STALE_VERSION` / `DOCUMENT_TERMINAL` / `NOT_LIFECYCLE_MANAGED`;
+        404 `DOCUMENT_NOT_FOUND`.
+      tags: [kb-documents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbDocumentDatesEdit'
+      responses:
+        '200':
+          description: What changed + the document as it now reads.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbDocumentDatesResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/documents/{document_id}/remove:
+    parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_remove_document
+      summary: UC5 / UC12 — Đã gỡ; every active FAQ of the document is removed with `CASCADE_VB_GO`.
+      description: |
+        Requires `kb.admin`, then Cấp 2 of the department (403 `LEAD_ONLY`; the uploader of
+        a `failed` document may remove it — UC12). Errors: 422 `VALIDATION_ERROR` (no
+        reason); 403 `LEAD_ONLY` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 409
+        `DOCUMENT_TERMINAL` / `STALE_VERSION`; 404 `DOCUMENT_NOT_FOUND`.
+      tags: [kb-documents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbDocumentReasonBody'
+      responses:
+        '200':
+          description: The transition + the document as it now reads.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbDocumentTransitionResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/documents/{document_id}/reupload:
+    parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_reupload_document
+      summary: UC6 — replace the file of a document not yet serving; preview first, then confirm.
+      description: |
+        Requires `kb.admin`, then Cấp 2 (403 `LEAD_ONLY`). Multipart. `confirm=false`
+        (default): checks the preconditions and answers "Sẽ gỡ N FAQ, trong đó M FAQ thêm
+        thủ công" (nothing written, no file needed). `confirm=true` + `file`: active FAQ →
+        Đã gỡ `CLEAR_TAI_LAI_FILE`, the caller becomes the uploader, `file_revision` + 1,
+        and the new file is processed on the SAME document; poll `GET /kb/jobs/{job_id}`.
+        Temporal is checked BEFORE anything is cleared (503 `TEMPORAL_UNAVAILABLE`).
+        Errors: 403 `LEAD_ONLY` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 409
+        `DOCUMENT_SERVING` / `INVALID_TRANSITION` / `STALE_VERSION`; 413 `FILE_TOO_LARGE`;
+        422 `VALIDATION_ERROR` (file missing on confirm, bad file name/type); 404
+        `DOCUMENT_NOT_FOUND`.
+      tags: [kb-documents]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/KbDocumentReuploadForm'
+      responses:
+        '200':
+          description: Preview (`confirm_required=true`) or the started re-ingest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbDocumentReuploadResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '413':
+          description: The file is over the format's size cap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/KbServiceUnavailable' }
+  /kb/documents/{document_id}/replacement/confirm:
+    parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_confirm_replacement
+      summary: UC8 — Cấp 2 confirms that this (new) document replaces its `supersedes_id`.
+      description: |
+        Requires `kb.admin`, then Cấp 2. The new document must be processed (`ready`),
+        Chờ hiệu lực / Hiệu lực, with ≥ 1 active FAQ, all Đã duyệt. `result.outcome`:
+        `cut_over` (old → Bị thay thế now), `deferred` (cut when the new one starts
+        serving), `independent` (the old one had already ended). Errors: 409
+        `REPLACEMENT_NOT_READY` / `ALREADY_CONFIRMED` / `NOT_A_REPLACEMENT` /
+        `REPLACEMENT_IN_PROGRESS` / `STALE_VERSION`; 403 `LEAD_ONLY` /
+        `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 404 `DOCUMENT_NOT_FOUND`.
+      tags: [kb-documents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbDocumentVersionBody'
+      responses:
+        '200':
+          description: The replacement outcome + the (new) document as it now reads.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbReplacementConfirmResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/documents/{document_id}/replacement/reject:
+    parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_reject_replacement
+      summary: UC8 — Cấp 2 refuses the replacement; the new document → Từ chối thay thế, the old one stays.
+      description: |
+        Requires `kb.admin`, then Cấp 2. Active FAQ of the new document are removed with
+        `CASCADE_TU_CHOI_THAY_THE`. Errors: 422 `VALIDATION_ERROR` (no reason); 409
+        `REPLACEMENT_RESOLVED` / `NOT_A_REPLACEMENT` / `STALE_VERSION`; 403 `LEAD_ONLY` /
+        `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 404 `DOCUMENT_NOT_FOUND`.
+      tags: [kb-documents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbDocumentReasonBody'
+      responses:
+        '200':
+          description: The transition + the document as it now reads.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbDocumentTransitionResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/documents/{document_id}/ocr-text:
+    parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: kb_read_ocr_text
+      summary: UC3 — the ORIGINAL OCR text for the edit box (Cấp 1 / Cấp 2 only, audited).
+      description: |
+        Requires `kb.admin`, then Cấp 1 or Cấp 2 of the document's department (a platform
+        admin without a level there: 403 `ADMIN_READ_ONLY`), and the document at Chờ duyệt
+        OCR. Returns `kb_document.content` (not the chunk text of `/content`). Every read
+        is audited (`audit_events` `kb.document.ocr_text.read`, length only — the text
+        is never logged). Errors: 403 `FORBIDDEN_LEVEL` / `FORBIDDEN_DEPARTMENT` /
+        `ADMIN_READ_ONLY`; 409 `DOCUMENT_NOT_IN_OCR_REVIEW` / `NOT_LIFECYCLE_MANAGED`;
+        404 `DOCUMENT_NOT_FOUND`.
+      tags: [kb-documents]
+      responses:
+        '200':
+          description: The original text + the version the edit must send back.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbOcrTextOriginal'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+    patch:
+      operationId: kb_edit_ocr_text
+      summary: UC3 — correct the OCR text of a document at Chờ duyệt OCR before approving it.
+      description: |
+        Requires `kb.admin`, then Cấp 1 or Cấp 2 of the department. The corrected Markdown
+        is re-chunked and re-embedded on the SAME document through the canonical ingestor;
+        the document stays at Chờ duyệt OCR. Errors: 409 `DOCUMENT_NOT_IN_OCR_REVIEW` /
+        `STALE_VERSION`; 403 `FORBIDDEN_LEVEL` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`;
+        422 `VALIDATION_ERROR` / `OCR_TEXT_REDACTED` (the body still holds redaction
+        placeholders `«TYPE_N»` — saving it would overwrite the original); 404
+        `DOCUMENT_NOT_FOUND`.
+      tags: [kb-documents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbOcrTextEdit'
+      responses:
+        '200':
+          description: The document after the re-ingest and its processing status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbOcrTextResult'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
         '404': { $ref: '#/components/responses/KbNotFound' }
@@ -6293,7 +6712,7 @@ paths:
       operationId: kb_create_category
       summary: Create — or re-word — a category for this tenant (upsert on slug).
       description: |
-        Requires `kb.admin`. Upserts on `(coalesce(tenant_id,''), slug)`: re-posting a
+        Requires `kb.admin`; setting or changing `owner_department_slug` (which department's chain decides the category) also requires `kb.config` (403 `PERMISSION_DENIED`). Upserts on `(coalesce(tenant_id,''), slug)`: re-posting a
         slug edits this tenant's row; posting a slug that exists only as a SHARED seed
         creates a tenant override. An omitted owner field is not overwritten on the
         update leg; `""` clears it. `status` defaults to `active`. Returns the stored
@@ -6330,7 +6749,7 @@ paths:
       operationId: kb_patch_category
       summary: Rename, reorder, archive or set the owner of a category this tenant owns.
       description: |
-        Requires `kb.admin`. Only this tenant's rows are writable; `slug` is not
+        Requires `kb.admin`; setting or changing `owner_department_slug` (which department's chain decides the category) also requires `kb.config` (403 `PERMISSION_DENIED`). Only this tenant's rows are writable; `slug` is not
         patchable. Omitted (null) fields are left alone; `""` clears an owner field.
         An empty patch returns the row unchanged when it is this tenant's. Audited as
         `kb.category.write` (payload = the row).
@@ -6404,6 +6823,384 @@ paths:
                 $ref: '#/components/schemas/KbWorklistCounts'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
+
+  /kb/warnings/counts:
+    get:
+      operationId: kb_warning_counts
+      summary: Lifecycle warning counts per kind in the caller's departments (R-15, BR-06).
+      description: |
+        Requires `kb.read`. Scope: a platform admin reads every department; anyone else the
+        departments their token gives a level in. Rows of a category without an owner
+        department count only for `kb.admin` holders. Same SQL as the daily job.
+      tags: [kb-lifecycle]
+      responses:
+        '200':
+          description: Counts per warning kind.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbWarningCounts'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+  /kb/warnings:
+    get:
+      operationId: kb_list_warnings
+      summary: Lifecycle warnings — documents missing FAQ, overdue cutovers, OCR over SLA, expiring soon.
+      description: |
+        Requires `kb.read`; same scope as `/kb/warnings/counts`. `kind` is a comma list of
+        `KbWarningKind` (empty = all); `department` narrows to one department (rows without
+        an owner department are then left out). Errors: 422 `VALIDATION_ERROR` (unknown
+        kind; body carries `allowed`).
+      tags: [kb-lifecycle]
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema: { type: string, maxLength: 200, default: '' }
+        - name: department
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100, default: '' }
+      responses:
+        '200':
+          description: Warning items, newest kinds first, with counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbWarningList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/quality/metrics:
+    get:
+      operationId: kb_quality_metrics
+      summary: FAQ quality metrics M1–M9 over FAQ first decided in [since, until) (R-19, D-11).
+      description: |
+        Requires `kb.read`. Default window: the last 30 days. A platform admin aggregates
+        every department; anyone else only their own departments (+ categories without an
+        owner). Errors: 403 `FORBIDDEN_DEPARTMENT` (department outside the caller's set);
+        422 `VALIDATION_ERROR` (since ≥ until, bad pattern).
+      tags: [kb-lifecycle]
+      parameters:
+        - $ref: '#/components/parameters/KbQualitySince'
+        - $ref: '#/components/parameters/KbQualityUntil'
+        - $ref: '#/components/parameters/KbQualityModelVersion'
+        - $ref: '#/components/parameters/KbQualityPromptVersion'
+        - $ref: '#/components/parameters/KbQualitySourceKind'
+        - $ref: '#/components/parameters/KbQualityDepartment'
+      responses:
+        '200':
+          description: The metric set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbQualityMetrics'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/quality/metrics/documents:
+    get:
+      operationId: kb_quality_metrics_documents
+      summary: M8 (+ M9) per document, worst M8 first, paged.
+      description: |
+        Requires `kb.read`; same scope and filters as `/kb/quality/metrics`.
+      tags: [kb-lifecycle]
+      parameters:
+        - $ref: '#/components/parameters/KbQualitySince'
+        - $ref: '#/components/parameters/KbQualityUntil'
+        - $ref: '#/components/parameters/KbQualityModelVersion'
+        - $ref: '#/components/parameters/KbQualityPromptVersion'
+        - $ref: '#/components/parameters/KbQualitySourceKind'
+        - $ref: '#/components/parameters/KbQualityDepartment'
+        - name: min_decided
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: One page of documents.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbQualityDocumentPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/quality/breaches:
+    get:
+      operationId: kb_quality_breaches
+      summary: The §11.3 thresholds checked now (read-only) for one period.
+      description: |
+        Requires `kb.read`; department scope as `/kb/quality/metrics`. `items[].kind`:
+        `breach` | `not_configured` | `not_supported`. Errors: 422 (bad period / date).
+      tags: [kb-lifecycle]
+      parameters:
+        - name: period
+          in: query
+          required: false
+          schema: { type: string, enum: [week, document], default: week }
+        - name: today
+          in: query
+          required: false
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Breaches and configuration gaps.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbQualityBreaches'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/quality/facets:
+    get:
+      operationId: kb_quality_facets
+      summary: Filter vocabulary of the quality tab (models, prompts, source kinds, departments).
+      description: |
+        Requires `kb.read`; department scope as `/kb/quality/metrics`. Values come from FAQ
+        with a first decision (the metrics' population) in the visible departments;
+        `departments` = owner departments of the tenant's / shared categories, narrowed to
+        the visible set. All lists sorted.
+      tags: [kb-lifecycle]
+      responses:
+        '200':
+          description: Distinct filter values.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbQualityFacets'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+  /kb/me/permissions:
+    get:
+      operationId: kb_my_permissions
+      summary: What the caller's identity token grants in the KB lifecycle (ADR-0097, read-only).
+      description: |
+        Requires `kb.read`. AgentOS holds no authorization data: Cấp 1 (`author`) /
+        Cấp 2 (`lead`) per department come ONLY from the token — groups
+        `kb/<department>/<author|lead>` (`source: groups`), else the roles `kb.author` /
+        `kb.lead` (legacy `hr.operator` / `hr.lead`) × the SSO `departments` claim
+        (`source: roles_departments`), else `none`. `department` = the category owner
+        department id (`kb_category.owner_department_slug`). `admin_read_only` = a
+        `platform.admin` with no level anywhere (D-15: reads + configures, never decides).
+        `notice` is the Vietnamese sentence to show (rights are changed in SSO/IAM).
+        Contract: `docs/integrations/kb-authorization-claims.md`.
+      tags: [kb-lifecycle]
+      responses:
+        '200':
+          description: The caller's KB levels per department.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbMyPermissions'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+  /kb/admin/cancel-reasons:
+    get:
+      operationId: kb_list_cancel_reasons
+      summary: Cancel reason codes (Huỷ) — shared defaults + this unit's own / overrides (R-7, D-7).
+      description: Requires `kb.admin`.
+      tags: [kb-lifecycle]
+      parameters:
+        - name: include_archived
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Reason rows + vocabularies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbCancelReasonList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+    post:
+      operationId: kb_upsert_cancel_reason
+      summary: This unit's code — or its override of a shared default with the same `code`.
+      description: |
+        Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Disable a default for this unit = `status: archived`; `KHAC`
+        always stays active + note-required (422). Audited `kb.cancel_reason.write`.
+      tags: [kb-lifecycle]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbCancelReasonInput'
+      responses:
+        '200':
+          description: The reason row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbCancelReason'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/admin/cancel-reasons/{reason_id}:
+    parameters:
+      - name: reason_id
+        in: path
+        required: true
+        schema: { type: integer }
+    patch:
+      operationId: kb_patch_cancel_reason
+      summary: Patch this unit's reason row (the `code` is immutable).
+      description: |
+        Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Errors: 404 `REASON_NOT_FOUND`; 409 `ROW_IS_SHARED` (shared
+        default — POST the same code to override); 422.
+      tags: [kb-lifecycle]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbCancelReasonPatch'
+      responses:
+        '200':
+          description: The reason row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbCancelReason'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/admin/quality-thresholds:
+    get:
+      operationId: kb_list_quality_thresholds
+      summary: Quality thresholds (§11.3) — shared defaults + this unit's own / overrides.
+      description: Requires `kb.admin`.
+      tags: [kb-lifecycle]
+      parameters:
+        - name: include_archived
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Threshold rows + vocabularies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbQualityThresholdList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+    post:
+      operationId: kb_upsert_quality_threshold
+      summary: This unit's threshold (or override of a shared one by metric + period + department).
+      description: Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Audited `kb.quality_threshold.write`. Errors 422 / 409.
+      tags: [kb-lifecycle]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbQualityThresholdInput'
+      responses:
+        '200':
+          description: The threshold row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbQualityThreshold'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/admin/quality-thresholds/{threshold_id}:
+    parameters:
+      - name: threshold_id
+        in: path
+        required: true
+        schema: { type: integer }
+    patch:
+      operationId: kb_patch_quality_threshold
+      summary: Patch this unit's threshold row.
+      description: |
+        Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Errors: 404 `THRESHOLD_NOT_FOUND`; 409 `ROW_IS_SHARED`; 422.
+      tags: [kb-lifecycle]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbQualityThresholdPatch'
+      responses:
+        '200':
+          description: The threshold row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbQualityThreshold'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/admin/lifecycle-settings:
+    get:
+      operationId: kb_list_lifecycle_settings
+      summary: Lifecycle settings — OCR SLA, expiry notice, daily job schedule, AI-quality recipients (D-7, D-8).
+      description: Requires `kb.admin`.
+      tags: [kb-lifecycle]
+      responses:
+        '200':
+          description: Setting rows + keys.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbLifecycleSettingList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+  /kb/admin/lifecycle-settings/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string, description: 'One of `KbLifecycleSettingKey` (unknown ⇒ 422).' }
+    put:
+      operationId: kb_put_lifecycle_setting
+      summary: This unit's value of one setting (validated by key).
+      description: |
+        Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). `ocr_sla_business_days` integer 1..30, `expiry_notice_days`
+        integer 0..90, `daily_job_cron` 5-field cron, `daily_job_timezone` IANA zone,
+        `ai_quality_recipients` array of ≤ 50 identity usernames (lower-cased, de-duplicated;
+        `[]` clears; not seeded — empty ⇒ the AI-quality notice records `not_configured`);
+        cron / timezone / recipients are tenant-wide (a `department_slug` ⇒ 422). Audited
+        `kb.lifecycle_setting.write`.
+      tags: [kb-lifecycle]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbLifecycleSettingInput'
+      responses:
+        '200':
+          description: The setting row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbLifecycleSetting'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /kb/tables:
     get:
@@ -6904,6 +7701,38 @@ components:
         in the OS keychain.
 
   parameters:
+    KbQualitySince:
+      name: since
+      in: query
+      required: false
+      description: ISO date-time, inclusive. Default = `until` − 30 days.
+      schema: { type: string, format: date-time }
+    KbQualityUntil:
+      name: until
+      in: query
+      required: false
+      description: ISO date-time, exclusive. Default = now.
+      schema: { type: string, format: date-time }
+    KbQualityModelVersion:
+      name: model_version
+      in: query
+      required: false
+      schema: { type: string, maxLength: 200 }
+    KbQualityPromptVersion:
+      name: prompt_version
+      in: query
+      required: false
+      schema: { type: string, maxLength: 200 }
+    KbQualitySourceKind:
+      name: source_kind
+      in: query
+      required: false
+      schema: { type: string, pattern: '^(TEXT|OCR|text|ocr)$' }
+    KbQualityDepartment:
+      name: department
+      in: query
+      required: false
+      schema: { type: string, maxLength: 64, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
     HoSharedTenant:
       name: tenant
       in: query
@@ -11502,8 +12331,13 @@ components:
       enum: [generated, manual]
     KbFaqAction:
       type: string
-      enum: [edit, approve, request_changes, retract, restore, acknowledge]
-      description: Row action vocabulary (`faq_actions.FAQ_ACTIONS`).
+      enum: [edit, approve, cancel, remove, override_gate, retract, restore, acknowledge,
+        request_changes]
+      description: |
+        Row action vocabulary (`faq_actions.FAQ_ACTIONS`). With a chain configured:
+        `cancel` (Huỷ, R-7), `remove` (Gỡ, R-8), `override_gate` (the final stage may
+        resend approve / PATCH with `override_gate` + `override_reason`); `retract` /
+        `request_changes` are offered only without a chain.
     KbFaq:
       type: object
       description: |
@@ -11605,16 +12439,56 @@ components:
           items: { type: integer }
         unhelpful_total: { type: integer, description: All-time count of 👎 feedback. }
         section_label: { type: string, description: Coordinate-free leaf of `section_path` ('' when none). }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+        origin_kind:
+          oneOf:
+            - $ref: '#/components/schemas/KbFaqOriginKind'
+            - type: 'null'
+        source_kind:
+          oneOf:
+            - $ref: '#/components/schemas/KbFaqSourceKind'
+            - type: 'null'
+        display_seq: { type: [integer, 'null'], description: Per-document display number (never reused). }
+        ai_model_version: { type: [string, 'null'] }
+        prompt_version: { type: [string, 'null'] }
+        first_decided_at: { type: [string, 'null'], format: date-time }
+        first_decision: { type: [string, 'null'], description: '`published` (Đã duyệt) | `rejected` (Huỷ).' }
+        cancel_by_level: { type: [integer, 'null'], description: 1 = Cấp 1, 2 = Cấp 2. }
+        cancel_stage: { type: [integer, 'null'], description: 1 = cancelled at Mở, 2 = at Chờ duyệt. }
+        cancel_reason_code: { type: [string, 'null'] }
+        cancel_note: { type: [string, 'null'] }
+        cancel_revision: { type: [integer, 'null'] }
+        cancel_edited_before: { type: [boolean, 'null'] }
+        removal_code:
+          oneOf:
+            - $ref: '#/components/schemas/KbFaqRemovalCode'
+            - type: 'null'
+        removal_note: { type: [string, 'null'] }
+        gate_override:
+          type: [object, 'null']
+          description: '`{by, reason, verdict}` when the final stage overrode the grounding gate.'
+          additionalProperties: true
+        document_serving: { type: [boolean, 'null'], description: The source document is serving (D-4 owner-lock). }
+        document_lifecycle: { type: [string, 'null'], description: Source document `lifecycle_status` (detail / write rows). }
+        document_uploader: { type: [string, 'null'], description: Source document uploader (detail / write rows). }
+        department_slug: { type: [string, 'null'], description: Owner department of the source document's category. }
     KbFaqListItem:
       allOf:
         - $ref: '#/components/schemas/KbFaq'
         - type: object
-          required: [allowed_actions]
+          required: [allowed_actions, review_state, display_code, document_display_code]
           properties:
             allowed_actions:
               type: array
               description: Actions THIS caller may take on THIS row (empty for a reader without `kb.faq.edit`).
               items: { $ref: '#/components/schemas/KbFaqAction' }
+            review_state:
+              description: Null only for an in-flight row whose chain cannot be resolved.
+              oneOf:
+                - $ref: '#/components/schemas/KbFaqReviewState'
+                - type: 'null'
+            display_code: { type: [string, 'null'], description: '`VB-YYYY-NNNNN-Fnnn` (R-21); null until the document code and `display_seq` exist.' }
+            document_display_code: { type: [string, 'null'] }
     KbFaqList:
       type: object
       required: [faq, retract_threshold, retract_window_days, statuses, actions]
@@ -11700,9 +12574,12 @@ components:
           exclusiveMinimum: 0
           default: null
           description: R-26b backlog row this FAQ answers (resolved only when the FAQ clears the final stage).
+        override_gate: { type: boolean, default: false, description: 'R-10b — final stage only (403 `OVERRIDE_FORBIDDEN`).' }
+        override_reason: { type: string, maxLength: 500, default: '', description: Mandatory with `override_gate` (422). }
     KbFaqPatch:
       type: object
-      description: Every field optional; `null`/absent = unchanged.
+      description: Every content field optional (`null`/absent = unchanged); `row_version` mandatory.
+      required: [row_version]
       properties:
         question: { type: [string, 'null'], minLength: 1, maxLength: 1000, default: null }
         answer: { type: [string, 'null'], minLength: 1, maxLength: 20000, default: null }
@@ -11719,13 +12596,20 @@ components:
           type: [string, 'null']
           default: null
           description: ISO `YYYY-MM-DD` (first 10 chars parsed); '' or 'null' clears.
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+        override_gate: { type: boolean, default: false, description: 'R-10b — final stage only (403 `OVERRIDE_FORBIDDEN`).' }
+        override_reason: { type: string, maxLength: 500, default: '', description: Mandatory with `override_gate` (422). }
     KbFaqRetract:
       type: object
+      required: [row_version]
       properties:
-        reason: { type: string, maxLength: 500, default: '' }
+        reason: { type: string, maxLength: 500, default: '', description: Mandatory under a chain (= remove). }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
     KbFaqRequestChanges:
       type: object
+      required: [row_version]
       properties:
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
         note:
           type: string
           maxLength: 1000
@@ -11744,6 +12628,631 @@ components:
         model: { type: string, description: Model id that produced the suggestions. }
 
     # ── KB facts ──────────────────────────────────────────────────────────
+    # ── KB document / FAQ lifecycle (spec kb-doc-faq-lifecycle) ───────────
+    KbRowVersion:
+      type: integer
+      minimum: 1
+      description: |
+        Optimistic-concurrency token (D-12 / BR-19): the `row_version` the screen read.
+        A write with a stale one is 409 `STALE_VERSION` (`KbStaleVersion`); a missing one
+        is 422 `VALIDATION_ERROR` with `fields.row_version`.
+    KbStaleVersion:
+      type: object
+      description: |
+        The `detail` of a 409 `STALE_VERSION` (inside the `KbError` wrapper): who wrote the
+        row since the caller read it, and when — the screen says "Đã được X xử lý lúc T".
+      required: [error, code, edited_by, updated_at, current_row_version, message_vi]
+      properties:
+        error: { type: string, const: STALE_VERSION }
+        code: { type: string, const: STALE_VERSION }
+        edited_by: { type: string }
+        updated_at: { type: string, description: "ISO date-time; empty when unknown." }
+        current_row_version: { type: [integer, 'null'] }
+        message_vi: { type: string }
+    KbGateBlocked:
+      type: object
+      description: |
+        The `detail` of a 422 `GATE_BLOCKED` (R-10 / R-10b): the grounding gate refused
+        content going straight to Đã duyệt. The final stage may resend with
+        `override_gate: true` + `override_reason`.
+      required: [error, code, reason, mismatch, message_vi]
+      properties:
+        error: { type: string, const: GATE_BLOCKED }
+        code: { type: string, const: GATE_BLOCKED }
+        reason: { type: string, description: '`faq_gate` reason code.' }
+        mismatch: { type: string, description: Where the content differs from the source. }
+        detail: { type: string }
+        message_vi: { type: string }
+    KbFaqOriginKind:
+      type: string
+      enum: [AI, LEAD, MANUAL_AUTHOR, MANUAL_LEAD]
+      description: '`kb_faq.origin_kind` (R-18) — written at creation, never changed.'
+    KbFaqSourceKind:
+      type: string
+      enum: [TEXT, OCR]
+    KbFaqRemovalCode:
+      type: string
+      enum: [HR_GO_LE, CLEAR_TAI_LAI_FILE, CASCADE_VB_GO, CASCADE_HET_HL, CASCADE_THAY_THE,
+        CASCADE_TU_CHOI_THAY_THE, MIGRATED]
+      description: '`kb_faq.removal_code` (R-8, requirement doc §6.2) — data codes, kept verbatim.'
+    KbFaqCancel:
+      type: object
+      required: [reason_code, row_version]
+      properties:
+        reason_code: { type: string, maxLength: 64, description: 'An active `kb_cancel_reason` code.' }
+        note: { type: string, maxLength: 500, default: '', description: Mandatory when the code says so (`KHAC`). }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+    KbFaqRemove:
+      type: object
+      required: [reason, row_version]
+      properties:
+        reason: { type: string, maxLength: 500, description: Mandatory (empty ⇒ 422); stored as `removal_note`. }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+    KbFaqRowVersion:
+      type: object
+      required: [row_version]
+      properties:
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+    KbFaqDuplicateWarning:
+      type: object
+      required: [code, faq_id, message_vi]
+      properties:
+        code: { type: string, enum: [DUPLICATE_QUESTION, NEAR_DUPLICATE] }
+        faq_id: { type: integer }
+        message_vi: { type: string }
+    KbFaqCreated:
+      allOf:
+        - $ref: '#/components/schemas/KbFaq'
+        - type: object
+          required: [warnings]
+          properties:
+            warnings:
+              type: array
+              description: Duplicate hints — never block the add.
+              items: { $ref: '#/components/schemas/KbFaqDuplicateWarning' }
+    KbDocumentLifecycleStatus:
+      type: string
+      enum: [ocr_review, ocr_rejected, pending_effective, effective, removed, expired, superseded,
+        replace_rejected]
+      description: |
+        `kb_document.lifecycle_status` (D-1, R-1) — the business axis; `status` stays the
+        processing axis. Terminal: `ocr_rejected`, `removed`, `expired`, `superseded`,
+        `replace_rejected`. Null = a pre-lifecycle document (connector / pack ingest).
+    KbDocumentDuplicateWarning:
+      type: object
+      description: R-22 layer 1 — same file / same doc code as an open document; a hint, never a refusal.
+      required: [document_id, display_code, title, doc_code, lifecycle_status, match, suggest_replacement, message_vi]
+      properties:
+        document_id: { type: integer }
+        display_code: { type: [string, 'null'] }
+        title: { type: string }
+        doc_code: { type: [string, 'null'] }
+        lifecycle_status: { type: [string, 'null'] }
+        match:
+          type: array
+          items: { type: string, enum: [same_file, same_code] }
+        suggest_replacement: { type: boolean }
+        message_vi: { type: string }
+    KbDocumentTransition:
+      type: object
+      description: One lifecycle move (`doc_lifecycle.transition`).
+      required: [document_id, from, to, retracted_faq, serving, journal_id]
+      properties:
+        document_id: { type: integer }
+        from: { type: [string, 'null'] }
+        to: { $ref: '#/components/schemas/KbDocumentLifecycleStatus' }
+        retracted_faq:
+          type: array
+          description: FAQ ids removed by the cascade (BR-02).
+          items: { type: integer }
+        serving: { type: boolean }
+        journal_id: { type: [integer, 'null'] }
+    KbDocumentDatesEdit:
+      type: object
+      required: [row_version]
+      properties:
+        effective_from: { type: [string, 'null'], format: date, default: null }
+        effective_to: { type: [string, 'null'], format: date, default: null }
+        clear_effective_to: { type: boolean, default: false }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+    KbDocumentDatesResult:
+      type: object
+      required: [result, document]
+      properties:
+        result:
+          type: object
+          required: [document_id, transition]
+          properties:
+            document_id: { type: integer }
+            transition:
+              description: The lifecycle move the new dates caused; null = none.
+              oneOf:
+                - $ref: '#/components/schemas/KbDocumentTransition'
+                - type: 'null'
+        document: { $ref: '#/components/schemas/KbDocumentDetail' }
+    KbDocumentReasonBody:
+      type: object
+      required: [reason, row_version]
+      properties:
+        reason: { type: string, maxLength: 500, description: Mandatory (empty ⇒ 422). }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+    KbDocumentVersionBody:
+      type: object
+      required: [row_version]
+      properties:
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+    KbDocumentTransitionResult:
+      type: object
+      required: [result, document]
+      properties:
+        result: { $ref: '#/components/schemas/KbDocumentTransition' }
+        document: { $ref: '#/components/schemas/KbDocumentDetail' }
+    KbDocumentReuploadForm:
+      type: object
+      required: [row_version]
+      properties:
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+        confirm: { type: boolean, default: false, description: false = preview only. }
+        file: { type: string, format: binary, description: Required when `confirm` is true. }
+    KbDocumentReuploadResult:
+      type: object
+      description: |
+        `confirm_required=true` ⇒ the preview (`active_faq`, `manual_faq`, `message_vi`);
+        `false` ⇒ the re-ingest started (`job_id`, `result`).
+      required: [confirm_required]
+      properties:
+        confirm_required: { type: boolean }
+        active_faq: { type: integer }
+        manual_faq: { type: integer }
+        message_vi: { type: string, description: '"Sẽ gỡ N FAQ, trong đó M FAQ thêm thủ công."' }
+        job_id: { type: string }
+        result:
+          type: object
+          required: [document_id, cleared_faq, file_revision, row_version]
+          properties:
+            document_id: { type: integer }
+            cleared_faq:
+              type: array
+              items: { type: integer }
+            file_revision: { type: integer }
+            row_version: { type: integer }
+    KbReplacementConfirmResult:
+      type: object
+      required: [result, document]
+      properties:
+        result:
+          type: object
+          required: [outcome, old_id, new_id, new_serving]
+          properties:
+            outcome: { type: string, enum: [cut_over, deferred, independent] }
+            old_id: { type: [integer, 'null'] }
+            new_id: { type: integer }
+            new_serving: { type: boolean }
+            retracted_faq:
+              type: array
+              description: Only on `cut_over` — FAQ of the old document removed with `CASCADE_THAY_THE`.
+              items: { type: integer }
+        document: { $ref: '#/components/schemas/KbDocumentDetail' }
+    KbOcrTextEdit:
+      type: object
+      required: [text, row_version]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 2000000, description: The corrected Markdown of the whole document. }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+    KbFaqHistoryLine:
+      type: object
+      required: [id, decision, reason_code, detail, actor, actor_role, approval_stage_id, stage_key, stage_label, document_id, at]
+      properties:
+        id: { type: integer }
+        decision: { type: string, description: '`kb_gate_log.decision` (submitted, stage_approved, published, rejected, retracted, overridden, …).' }
+        reason_code: { type: string }
+        detail: { type: string }
+        actor: { type: string }
+        actor_role: { type: string }
+        approval_stage_id: { type: [integer, 'null'] }
+        stage_key: { type: [string, 'null'] }
+        stage_label: { type: [string, 'null'] }
+        document_id: { type: [integer, 'null'] }
+        at: { type: string, format: date-time }
+    KbFaqHistoryRevision:
+      type: object
+      required: [id, revision, question, answer, origin, status, edited_by, note, created_at]
+      properties:
+        id: { type: integer }
+        revision: { type: integer }
+        question: { type: string }
+        answer: { type: string }
+        origin: { type: string }
+        status: { type: string }
+        edited_by: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+    KbFaqHistory:
+      type: object
+      required: [faq_id, revisions, journal, journal_truncated]
+      properties:
+        faq_id: { type: integer }
+        revisions:
+          type: array
+          description: Newest first (at most 200).
+          items: { $ref: '#/components/schemas/KbFaqHistoryRevision' }
+        journal:
+          type: array
+          description: Newest first (at most 500).
+          items: { $ref: '#/components/schemas/KbFaqHistoryLine' }
+        journal_truncated: { type: boolean }
+    KbQualityFacets:
+      type: object
+      required: [model_versions, prompt_versions, source_kinds, departments]
+      properties:
+        model_versions: { type: array, items: { type: string } }
+        prompt_versions: { type: array, items: { type: string } }
+        source_kinds: { type: array, items: { type: string } }
+        departments: { type: array, items: { type: string } }
+    KbOcrTextOriginal:
+      type: object
+      required: [document_id, row_version, text, chars, redaction_placeholders]
+      properties:
+        document_id: { type: integer }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+        text: { type: string, description: '`kb_document.content` as stored.' }
+        chars: { type: integer }
+        redaction_placeholders: { type: integer, description: 'Placeholders `«TYPE_N»` already in the stored text (> 0 ⇒ a save of it is refused with OCR_TEXT_REDACTED).' }
+    KbOcrTextResult:
+      type: object
+      required: [document, status]
+      properties:
+        document: { $ref: '#/components/schemas/KbDocumentDetail' }
+        status: { type: [string, 'null'], description: Processing status after the re-ingest. }
+    KbWarningKind:
+      type: string
+      enum: [empty_faq_serving, empty_faq_not_serving, cutover_overdue, expiring_soon, ocr_over_sla]
+    KbWarningCounts:
+      type: object
+      required: [day, counts, total]
+      properties:
+        day: { type: string, format: date, description: Business day (configured time zone). }
+        counts:
+          type: object
+          description: '`{kind: n}` for every `KbWarningKind`.'
+          additionalProperties: { type: integer }
+        total: { type: integer }
+    KbWarningPendingFaq:
+      type: object
+      required: [faq_id, display_seq, question]
+      properties:
+        faq_id: { type: integer }
+        display_seq: { type: [integer, 'null'] }
+        question: { type: string }
+    KbWarningItem:
+      type: object
+      required: [kind, document_id, display_code, title, uploader_username, category_id, department_slug, since]
+      properties:
+        kind: { $ref: '#/components/schemas/KbWarningKind' }
+        document_id: { type: integer }
+        display_code: { type: [string, 'null'] }
+        title: { type: string }
+        uploader_username: { type: [string, 'null'] }
+        category_id: { type: [integer, 'null'] }
+        department_slug: { type: [string, 'null'] }
+        since:
+          type: [string, 'null']
+          description: |
+            ISO date / date-time the condition started: empty since (BR-06), effective date
+            (cutover), expiry date (expiring), last update (OCR SLA).
+        ai_no_faq: { type: boolean, description: Only on the two `empty_faq_*` kinds. }
+        supersedes_id: { type: [integer, 'null'], description: Only on `cutover_overdue`. }
+        supersedes_display_code: { type: [string, 'null'], description: Only on `cutover_overdue`. }
+        pending_faq:
+          type: array
+          description: Only on `cutover_overdue` — FAQ not yet Đã duyệt.
+          items: { $ref: '#/components/schemas/KbWarningPendingFaq' }
+    KbWarningList:
+      type: object
+      required: [day, items, counts]
+      properties:
+        day: { type: string, format: date }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/KbWarningItem' }
+        counts:
+          type: object
+          additionalProperties: { type: integer }
+    KbRatio:
+      type: object
+      required: [numerator, denominator, value]
+      properties:
+        numerator: { type: integer }
+        denominator: { type: integer }
+        value: { type: [number, 'null'], description: Rounded to 4 places; null when the denominator is 0. }
+    KbQualityDocument:
+      type: object
+      required: [document_id, title, display_code, department, M8, M9]
+      properties:
+        document_id: { type: integer }
+        title: { type: string }
+        display_code: { type: [string, 'null'] }
+        department: { type: [string, 'null'] }
+        M8: { $ref: '#/components/schemas/KbRatio' }
+        M9: { $ref: '#/components/schemas/KbRatio' }
+    KbQualityMetrics:
+      type: object
+      description: '`faq_quality_metrics.compute` — formulas in the stage-3-G handoff / spec D-11.'
+      required: [filters, decided, cancelled, published, M1, M2, M3, M3a, M4, M5, M6, M7, M8, M9,
+        excluded, flagged_manual_review, gate_overridden]
+      properties:
+        filters:
+          type: object
+          required: [since, until, model_version, prompt_version, source_kind, department]
+          properties:
+            since: { type: string, format: date-time }
+            until: { type: string, format: date-time }
+            model_version: { type: [string, 'null'] }
+            prompt_version: { type: [string, 'null'] }
+            source_kind: { type: [string, 'null'] }
+            department: { type: [string, 'null'] }
+        decided: { type: integer }
+        cancelled: { type: integer }
+        published: { type: integer }
+        M1: { $ref: '#/components/schemas/KbRatio' }
+        M2: { $ref: '#/components/schemas/KbRatio' }
+        M3: { $ref: '#/components/schemas/KbRatio' }
+        M3a:
+          type: object
+          required: [original, edited]
+          properties:
+            original: { $ref: '#/components/schemas/KbRatio' }
+            edited: { $ref: '#/components/schemas/KbRatio' }
+        M4: { $ref: '#/components/schemas/KbRatio' }
+        M5: { $ref: '#/components/schemas/KbRatio' }
+        M6: { $ref: '#/components/schemas/KbRatio' }
+        M7:
+          type: object
+          required: [total, reasons]
+          properties:
+            total: { type: integer }
+            reasons:
+              type: array
+              items:
+                type: object
+                required: [code, count, share, counts_for_ai]
+                properties:
+                  code: { type: string }
+                  count: { type: integer }
+                  share: { type: [number, 'null'] }
+                  counts_for_ai: { type: boolean, description: false = excluded from M1–M6 (e.g. `LOI_OCR`). }
+        M8:
+          type: object
+          required: [documents, top]
+          properties:
+            documents: { type: integer }
+            top:
+              type: array
+              items: { $ref: '#/components/schemas/KbQualityDocument' }
+        M9: { $ref: '#/components/schemas/KbRatio' }
+        excluded:
+          type: object
+          required: [cancel_codes, removed_before_decision]
+          properties:
+            cancel_codes:
+              type: object
+              additionalProperties: { type: integer }
+            removed_before_decision: { type: integer }
+        flagged_manual_review:
+          type: object
+          required: [code, count, faq_ids]
+          properties:
+            code: { type: string }
+            count: { type: integer }
+            faq_ids:
+              type: array
+              items: { type: integer }
+        gate_overridden:
+          type: object
+          required: [ai, all]
+          properties:
+            ai: { type: integer }
+            all: { type: integer }
+    KbQualityDocumentPage:
+      type: object
+      required: [total, items, limit, offset]
+      properties:
+        total: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/KbQualityDocument' }
+        limit: { type: integer }
+        offset: { type: integer }
+    KbQualityBreach:
+      type: object
+      description: |
+        `kind=breach`: a threshold exceeded (`metric`, `period`, `department`, `max_ratio`,
+        `min_count`, ratio fields, `sample`, `scope`, `reason_code` for REASON_SHARE);
+        `not_configured`: an expected metric has no threshold; `not_supported`: a configured
+        metric this period cannot check.
+      required: [kind, metric, period]
+      properties:
+        kind: { type: string, enum: [breach, not_configured, not_supported] }
+        metric: { type: string }
+        period: { type: string, enum: [week, document] }
+        department: { type: [string, 'null'] }
+        max_ratio: { type: number }
+        min_count: { type: integer }
+        numerator: { type: integer }
+        denominator: { type: integer }
+        value: { type: [number, 'null'] }
+        sample: { type: integer }
+        reason_code: { type: string }
+        scope:
+          type: object
+          description: '`{since, until}` (week) or `{document_id, title, display_code, department}` (document).'
+          additionalProperties: true
+    KbQualityBreaches:
+      type: object
+      required: [period, today, items]
+      properties:
+        period: { type: string, enum: [week, document] }
+        today: { type: string, format: date }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/KbQualityBreach' }
+    KbConfigRowStatus:
+      type: string
+      enum: [active, archived]
+    KbMyPermissions:
+      type: object
+      required: [source, departments, admin_read_only, notice]
+      properties:
+        source:
+          type: string
+          enum: [groups, roles_departments, none]
+          description: Which claim gave the levels (ADR-0097 claim contract).
+        departments:
+          type: array
+          items: { $ref: '#/components/schemas/KbDepartmentLevel' }
+        admin_read_only:
+          type: boolean
+          description: platform.admin without any KB level — reads and configures only (D-15).
+        notice:
+          type: string
+          description: Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them.
+    KbDepartmentLevel:
+      type: object
+      required: [department, level]
+      properties:
+        department: { type: string, description: kb_category.owner_department_slug (IdP department id). }
+        level: { type: string, enum: [author, lead], description: Cấp 1 / Cấp 2 (highest held). }
+    KbCancelReason:
+      type: object
+      required: [id, shared, code, label, counts_for_ai, ocr_only, requires_note, ord, status]
+      properties:
+        id: { type: integer }
+        shared: { type: boolean, description: Shared default — read-only here (POST the same code to override). }
+        code: { type: string }
+        label: { type: string }
+        counts_for_ai: { type: boolean }
+        ocr_only: { type: boolean }
+        requires_note: { type: boolean }
+        ord: { type: integer }
+        status: { $ref: '#/components/schemas/KbConfigRowStatus' }
+        seeded: { type: boolean, description: Present on list rows — one of the seeded codes. }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        updated_by: { type: [string, 'null'] }
+    KbCancelReasonList:
+      type: object
+      required: [reasons, total, statuses, seeded_codes, always_active]
+      properties:
+        reasons:
+          type: array
+          items: { $ref: '#/components/schemas/KbCancelReason' }
+        total: { type: integer }
+        statuses:
+          type: array
+          items: { type: string }
+        seeded_codes:
+          type: array
+          items: { type: string }
+        always_active: { type: string, description: The code that is always active + note-required (`KHAC`). }
+    KbCancelReasonInput:
+      type: object
+      required: [code, label]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        label: { type: string, minLength: 1, maxLength: 200 }
+        counts_for_ai: { type: boolean, default: true }
+        ocr_only: { type: boolean, default: false }
+        requires_note: { type: boolean, default: false }
+        ord: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+        status: { type: string, maxLength: 20, default: active }
+    KbCancelReasonPatch:
+      type: object
+      properties:
+        label: { type: [string, 'null'], maxLength: 200, default: null }
+        counts_for_ai: { type: [boolean, 'null'], default: null }
+        ocr_only: { type: [boolean, 'null'], default: null }
+        requires_note: { type: [boolean, 'null'], default: null }
+        ord: { type: [integer, 'null'], minimum: 0, maximum: 100000, default: null }
+        status: { type: [string, 'null'], maxLength: 20, default: null }
+    KbQualityThreshold:
+      type: object
+      required: [id, shared, department_slug, metric, period, max_ratio, min_count, status]
+      properties:
+        id: { type: integer }
+        shared: { type: boolean }
+        department_slug: { type: [string, 'null'] }
+        metric: { type: string, pattern: '^(M[1-9]a?|REASON_SHARE)$' }
+        period: { type: string, enum: [document, week] }
+        max_ratio: { type: number, minimum: 0, maximum: 1 }
+        min_count: { type: integer, minimum: 0 }
+        status: { $ref: '#/components/schemas/KbConfigRowStatus' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        updated_by: { type: [string, 'null'] }
+    KbQualityThresholdList:
+      type: object
+      required: [thresholds, total, periods, metric_pattern]
+      properties:
+        thresholds:
+          type: array
+          items: { $ref: '#/components/schemas/KbQualityThreshold' }
+        total: { type: integer }
+        periods:
+          type: array
+          items: { type: string }
+        metric_pattern: { type: string }
+    KbQualityThresholdInput:
+      type: object
+      required: [metric, period, max_ratio]
+      properties:
+        metric: { type: string, maxLength: 20 }
+        period: { type: string, maxLength: 20 }
+        max_ratio: { type: number }
+        min_count: { type: integer, minimum: 0, default: 0 }
+        department_slug: { type: [string, 'null'], maxLength: 80, default: null }
+        status: { type: string, maxLength: 20, default: active }
+    KbQualityThresholdPatch:
+      type: object
+      properties:
+        max_ratio: { type: [number, 'null'], default: null }
+        min_count: { type: [integer, 'null'], minimum: 0, default: null }
+        status: { type: [string, 'null'], maxLength: 20, default: null }
+    KbLifecycleSettingKey:
+      type: string
+      enum: [ocr_sla_business_days, expiry_notice_days, daily_job_cron, daily_job_timezone,
+             ai_quality_recipients]
+    KbLifecycleSetting:
+      type: object
+      required: [id, shared, department_slug, key, value]
+      properties:
+        id: { type: integer }
+        shared: { type: boolean }
+        department_slug: { type: [string, 'null'] }
+        key: { $ref: '#/components/schemas/KbLifecycleSettingKey' }
+        value: { description: 'JSON value — integer for the two counts, string for cron / time zone, array of usernames for ai_quality_recipients.' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        updated_by: { type: [string, 'null'] }
+    KbLifecycleSettingList:
+      type: object
+      required: [settings, total, keys, tenant_wide_keys]
+      properties:
+        settings:
+          type: array
+          items: { $ref: '#/components/schemas/KbLifecycleSetting' }
+        total: { type: integer }
+        keys:
+          type: array
+          items: { type: string }
+        tenant_wide_keys:
+          type: array
+          items: { type: string }
+    KbLifecycleSettingInput:
+      type: object
+      required: [value]
+      properties:
+        value: { description: Validated by key server-side (422 on a bad value). }
+        department_slug: { type: [string, 'null'], maxLength: 80, default: null }
     KbFact:
       type: object
       description: One `kb_fact` row (`fact_store._FACT_SQL`).
@@ -12078,19 +13587,36 @@ components:
     KbApprovalDecision:
       type: object
       description: '`DecisionBody` — journalled with the verdict.'
+      required: [row_version]
       properties:
         note: { type: string, maxLength: 1000, default: '' }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+        override_gate: { type: boolean, default: false, description: 'R-10b — final stage only (403 `OVERRIDE_FORBIDDEN`).' }
+        override_reason: { type: string, maxLength: 500, default: '', description: Mandatory with `override_gate` (422). }
     KbApprovalReject:
       type: object
-      description: '`RejectBody`. `reason` is optional at the schema level but MANDATORY in the engine (empty ⇒ 422 `VALIDATION_ERROR`).'
+      description: |
+        `RejectBody` — an alias of `POST /kb/faq/{id}/cancel` (Huỷ): `reason_code` is an
+        active `kb_cancel_reason` code, `note` mandatory when the code says so. `reason`
+        is the legacy free text.
+      required: [row_version]
       properties:
+        reason_code: { type: string, maxLength: 64, default: '' }
+        note: { type: string, maxLength: 500, default: '' }
         reason: { type: string, maxLength: 500, default: '' }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
     KbApprovalDocumentDecision:
       type: object
       description: '`DocumentApprovalBody`.'
+      required: [row_versions]
       properties:
         stage: { type: string, maxLength: 64, default: '', description: '`stage_key` to act at; empty = engine picks.' }
         note: { type: string, maxLength: 1000, default: '' }
+        row_versions:
+          type: object
+          description: '`{faq_id: row_version}` for EVERY waiting row of the batch (missing / empty ⇒ 422).'
+          minProperties: 1
+          additionalProperties: { $ref: '#/components/schemas/KbRowVersion' }
     KbApprovalDocumentResult:
       type: object
       required: [document_id, stage, published_faq_ids, advanced_faq_ids, next_stage]
@@ -12158,6 +13684,29 @@ components:
           items: {}
           description: '`kb_applicability.scope_id` values (null when none).'
         unhelpful_total: { type: integer }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+        allowed_actions:
+          type: array
+          description: Queue rows — actions THIS caller may take (same verdict as `GET /kb/faq`).
+          items: { $ref: '#/components/schemas/KbFaqAction' }
+        review_state:
+          oneOf:
+            - $ref: '#/components/schemas/KbFaqReviewState'
+            - type: 'null'
+        display_code: { type: [string, 'null'] }
+        document_display_code: { type: [string, 'null'] }
+        display_seq: { type: [integer, 'null'] }
+        origin_kind: { type: [string, 'null'] }
+        source_kind: { type: [string, 'null'] }
+        gate_override: { type: [object, 'null'], additionalProperties: true }
+        cancel_reason_code: { type: [string, 'null'] }
+        cancel_by_level: { type: [integer, 'null'] }
+        cancel_stage: { type: [integer, 'null'] }
+        cancel_note: { type: [string, 'null'] }
+        cancel_revision: { type: [integer, 'null'] }
+        cancel_edited_before: { type: [boolean, 'null'] }
+        removal_code: { type: [string, 'null'] }
+        removal_note: { type: [string, 'null'] }
     KbApprovalQueue:
       type: object
       required: [stage, faq, total]
@@ -12286,6 +13835,56 @@ components:
           items:
             $ref: '#/components/schemas/KbDocumentScopeRef'
         chunk_count: { type: integer }
+        lifecycle_status:
+          oneOf:
+            - $ref: '#/components/schemas/KbDocumentLifecycleStatus'
+            - type: 'null'
+        serving: { type: boolean, description: The document answers questions now (serving gate, R-3). }
+        serving_since: { type: [string, 'null'], format: date-time }
+        empty_faq_since: { type: [string, 'null'], format: date-time, description: 'BR-06 — no active FAQ since.' }
+        ai_no_faq: { type: boolean, description: Generation produced no FAQ. }
+        uploader_username: { type: [string, 'null'] }
+        file_revision: { type: integer }
+        replace_confirmed: { type: [boolean, 'null'], description: 'UC8 — null = not a replacement; false = waiting for Cấp 2.' }
+        row_version: { $ref: '#/components/schemas/KbRowVersion' }
+        display_code: { type: [string, 'null'], description: Human display code of the document. }
+        department_slug: { type: [string, 'null'], description: Owner department of the category (null = none). }
+        allowed_actions:
+          type: array
+          description: List + detail only — document actions THIS caller may take (`doc_actions.DOC_ACTIONS`).
+          items: { $ref: '#/components/schemas/KbDocumentAction' }
+        faq_counts:
+          $ref: '#/components/schemas/KbDocumentFaqCounts'
+    KbDocumentAction:
+      type: string
+      enum: [dates, remove, reupload, replacement_confirm, replacement_reject, ocr_approve,
+        ocr_reject, ocr_edit, add_faq]
+      description: |
+        Document button vocabulary — each = one endpoint: `dates` PATCH …/dates ·
+        `remove` POST …/remove · `reupload` POST …/reupload · `replacement_confirm` /
+        `replacement_reject` POST …/replacement/{confirm,reject} · `ocr_approve` /
+        `ocr_reject` POST …/ocr-review (ready / archived) · `ocr_edit` GET + PATCH
+        …/ocr-text · `add_faq` POST /kb/faq with this `source_document_id`.
+    KbFaqReviewState:
+      type: string
+      enum: [open, pending, approved, cancelled, removed]
+      description: |
+        R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
+        (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+        chain (`faq_review_state.review_state`).
+    KbDocumentFaqCounts:
+      type: object
+      description: FAQ of the document by review state; `served` = Đã duyệt FAQ of a document the serving predicate admits; `unresolved` = in flight under an unresolvable chain (STAGE_AMBIGUOUS).
+      required: [open, pending, approved, cancelled, removed, unresolved, served, total]
+      properties:
+        open: { type: integer }
+        pending: { type: integer }
+        approved: { type: integer }
+        cancelled: { type: integer }
+        removed: { type: integer }
+        unresolved: { type: integer }
+        served: { type: integer }
+        total: { type: integer }
     KbDocumentPage:
       type: object
       required: [documents, count, total, limit, offset]
@@ -12298,6 +13897,10 @@ components:
         total: { type: integer, description: Rows matching the same filters. }
         limit: { type: integer, description: The clamped page size actually used (1..500). }
         offset: { type: integer, description: 'max(0, offset) as requested (not capped at 100000 like the query).' }
+        actions:
+          type: array
+          description: The document action vocabulary (`KbDocumentAction`), for the screen to echo.
+          items: { $ref: '#/components/schemas/KbDocumentAction' }
     KbDocumentProcessing:
       type: object
       description: |
@@ -12320,6 +13923,10 @@ components:
           properties:
             processing:
               $ref: '#/components/schemas/KbDocumentProcessing'
+            duplicate_warnings:
+              type: array
+              description: R-22 layer 1 (detail only) — empty for a pre-lifecycle or ended document.
+              items: { $ref: '#/components/schemas/KbDocumentDuplicateWarning' }
     KbDocumentPatch:
       type: object
       description: |
@@ -12492,6 +14099,11 @@ components:
           maxLength: 20
           description: 'Trimmed, then must be `ready` or `archived` (validated server-side → 422).'
         note: { type: string, maxLength: 1000, default: '', description: Free-text note journaled with the decision. }
+        row_version:
+          type: [integer, 'null']
+          minimum: 1
+          default: null
+          description: Mandatory for a lifecycle-managed document (422 when missing); ignored otherwise.
     KbOcrReviewResult:
       type: object
       required: [document, decision, gate_log_id, superseded_ids, self_superseded]
@@ -12507,6 +14119,11 @@ components:
         self_superseded:
           type: boolean
           description: True when this document was itself the older version (its status is then `superseded`).
+        lifecycle:
+          description: Lifecycle-managed document only — the transition (`KbDocumentTransition`).
+          oneOf:
+            - $ref: '#/components/schemas/KbDocumentTransition'
+            - type: 'null'
     KbDocSource:
       type: object
       description: Presigned URLs for a document original (GET /kb/documents/{id}/source).

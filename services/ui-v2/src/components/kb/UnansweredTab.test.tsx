@@ -47,6 +47,15 @@ function routeCalls(rows: KbUnansweredRow[], reasons = ["no_retrieval_hits"], to
         limit: 100, reasons,
       } as never;
     }
+    if (path.startsWith("/kb/documents")) {
+      // Form thêm FAQ (FaqAddDialog) chỉ liệt kê văn bản đủ điều kiện (BR-18).
+      return {
+        documents: [{ id: 7, title: "Quy định công tác phí", doc_code: "QĐ-07", status: "ready",
+          lifecycle_status: "effective", display_code: "VB-2026-00007", allowed_actions: ["add_faq"] }],
+        count: 1, total: 1, limit: 50, offset: 0,
+      } as never;
+    }
+    if (path === "/kb/faq") return { id: 900, status: "candidate", warnings: [] } as never;
     if (path.startsWith("/kb/categories")) {
       return {
         categories: [{
@@ -200,8 +209,10 @@ describe("R-26b — tạo FAQ từ một câu chưa trả lời", () => {
     fireEvent.click(await screen.findByRole("button", {
       name: "Tạo câu hỏi đáp cho câu chưa trả lời #42",
     }));
-    fireEvent.change(await screen.findByLabelText("Mã văn bản nguồn"), { target: { value: "7" } });
-    fireEvent.change(screen.getByLabelText("Đáp án"), { target: { value: "Theo Điều 5." } });
+    const docSelect = await screen.findByLabelText("Văn bản gốc");
+    await screen.findByRole("option", { name: /VB-2026-00007/ });
+    fireEvent.change(docSelect, { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText("Câu trả lời"), { target: { value: "Theo Điều 5." } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
 
     await waitFor(() => expect(seen).toContain("/kb/faq"));

@@ -293,8 +293,9 @@ def test_approval_stage_role_and_sod_checks(pg_conn):
                                "WHERE table_name = 'kb_approval_stage' "
                                "AND column_name = 'sod_mode'")
     assert default == f"'{SOD_OFF}'::text"
+    # the seeded shared chain, converged to 2 levels (kb-doc-faq-lifecycle D-3)
     assert _scalar(pg_conn, "SELECT count(*) FROM kb_approval_stage "
-                            "WHERE tenant_id IS NULL") == 3  # the seeded shared chain
+                            "WHERE tenant_id IS NULL AND status = 'active'") == 2
     for bad in ("role = 'Trưởng phòng HR'", "sod_mode = 'sometimes'"):
         with pytest.raises(psycopg.errors.CheckViolation):
             pg_conn.execute(f"UPDATE kb_approval_stage SET {bad} WHERE tenant_id IS NULL")

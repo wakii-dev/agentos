@@ -28,6 +28,7 @@ import { kbApi, type KbCategoryOwnerFields, type KbCategoryWithOwner } from "@/l
 import { faqErrorMessage } from "@/lib/kbFaqApi";
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { CategoryOwnerForm, CategoryRowActions, SLUG_RE } from "@/components/kb/CategoryRowOwner";
+import { useCanConfigure } from "@/components/kb/LifecycleConfigShared";
 
 export function CategoriesTab() {
   const qc = useQueryClient();
@@ -37,6 +38,8 @@ export function CategoriesTab() {
   const [ownerContact, setOwnerContact] = useState("");
   const [ownerDept, setOwnerDept] = useState("");
   const [error, setError] = useState("");
+  // Phòng ban sở hữu quyết định chuỗi duyệt của danh mục ⇒ quyền kb.config (review pass 1).
+  const canConfigure = useCanConfigure();
 
   const list = useQuery({
     queryKey: ["kb", "categories", "all"],
@@ -136,10 +139,13 @@ export function CategoriesTab() {
           <Field
             id="kb-cat-new-dept"
             label="Mã phòng ban"
-            hint="Tuỳ chọn, tiếng Anh chữ thường (ví dụ: human-resources)."
+            hint={canConfigure
+              ? "Tuỳ chọn, tiếng Anh chữ thường (ví dụ: human-resources)."
+              : "Chỉ quản trị nền tảng (kb.config) gán phòng ban sở hữu — phòng ban quyết chuỗi duyệt."}
           >
             <TextInput
               id="kb-cat-new-dept"
+              disabled={!canConfigure}
               value={ownerDept}
               maxLength={80}
               onChange={(e) => setOwnerDept(e.target.value)}
@@ -200,7 +206,7 @@ export function CategoriesTab() {
                   </td>
                   <td className="px-4 py-3">
                     {!row.shared ? (
-                      <CategoryOwnerForm row={row} />
+                      <CategoryOwnerForm row={row} canSetDepartment={canConfigure} />
                     ) : (
                       <p className="text-xs text-muted">
                         {row.owner_contact || "Theo đầu mối chung của đơn vị."}

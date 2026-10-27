@@ -4901,118 +4901,22 @@ class KbFaqOrigin(StrEnum):
 
 class KbFaqAction(StrEnum):
     """
-    Row action vocabulary (`faq_actions.FAQ_ACTIONS`).
+    Row action vocabulary (`faq_actions.FAQ_ACTIONS`). With a chain configured:
+    `cancel` (Huỷ, R-7), `remove` (Gỡ, R-8), `override_gate` (the final stage may
+    resend approve / PATCH with `override_gate` + `override_reason`); `retract` /
+    `request_changes` are offered only without a chain.
+
     """
 
     edit = 'edit'
     approve = 'approve'
-    request_changes = 'request_changes'
+    cancel = 'cancel'
+    remove = 'remove'
+    override_gate = 'override_gate'
     retract = 'retract'
     restore = 'restore'
     acknowledge = 'acknowledge'
-
-
-class KbFaq(BaseModel):
-    """
-    One `kb_faq` row as projected by `faq_store._LIST_SQL` (+ `section_label` from
-    `kb_citation_compact.with_section_label`). The shared FAQ row shape of the admin
-    surface — FAQ list/detail/mutations and the approval writer return it.
-
-    """
-
-    id: int
-    question: str
-    answer: str
-    answer_spans: list[str]
-    """
-    Gate-verified verbatim extracts (JSONB). Empty for a manual answer.
-    """
-    paraphrases: list[str]
-    """
-    Other ways of asking (JSONB).
-    """
-    section_path: str
-    """
-    Raw section ladder ('' when none).
-    """
-    source_document_id: int | None
-    section_id: int | None
-    origin: KbFaqOrigin
-    status: KbFaqStatus
-    needs_review: bool
-    """
-    "Cần xem lại" — row is withheld from T1 while true.
-    """
-    needs_review_reason: str | None
-    effective_from: date_aliased | None
-    effective_to: date_aliased | None
-    published_by: str | None
-    published_at: AwareDatetime | None
-    reject_reason: str | None
-    retract_reason: str | None
-    review_note: str | None
-    """
-    R-6 "Yêu cầu chỉnh sửa" note.
-    """
-    revision: int
-    source_content_hash: str | None
-    edited_by: str | None
-    edited_at: AwareDatetime | None
-    created_at: AwareDatetime
-    updated_at: AwareDatetime
-    approval_stage_id: int | None
-    """
-    Stage the row waits on (R-19); null = outside the chain.
-    """
-    section_ord: int | None
-    source_unanswered_id: int | None
-    near_dup_of: int | None
-    near_dup_score: float | None
-    needs_dup_review: bool
-    near_dup_question: str | None
-    has_embedding: bool
-    doc_code: str | None
-    document_title: str | None
-    document_status: str | None
-    category_id: int | None
-    """
-    The SOURCE DOCUMENT's category (an FAQ has none of its own).
-    """
-    category_slug: str | None
-    category_label: str | None
-    scope_ids: list[int] | None
-    """
-    Inherited applicability scopes; null when none.
-    """
-    unhelpful_total: int
-    """
-    All-time count of 👎 feedback.
-    """
-    section_label: str
-    """
-    Coordinate-free leaf of `section_path` ('' when none).
-    """
-
-
-class KbFaqListItem(KbFaq):
-    allowed_actions: list[KbFaqAction]
-    """
-    Actions THIS caller may take on THIS row (empty for a reader without `kb.faq.edit`).
-    """
-
-
-class KbFaqList(BaseModel):
-    faq: list[KbFaqListItem]
-    retract_threshold: int
-    """
-    👎 count that auto-retracts an FAQ.
-    """
-    retract_window_days: int
-    statuses: list[str]
-    """
-    The filterable status vocabulary (`FAQ_STATUSES`, excludes `deleted`).
-    """
-    actions: list[KbFaqAction]
+    request_changes = 'request_changes'
 
 
 class KbFaqRevision(BaseModel):
@@ -5031,25 +4935,6 @@ class KbFaqRevisionList(BaseModel):
     revisions: list[KbFaqRevision]
 
 
-class KbFaqDetail(KbFaq):
-    revisions: list[KbFaqRevision]
-    """
-    Newest first, at most 50.
-    """
-    source_section_path: str
-    """
-    The RESOLVED section path the claims are verified against.
-    """
-    source_section_label: str
-    source_section_text: str
-    """
-    Section text (or the whole document when the row has no section link); '' when the source document is gone.
-    """
-    unhelpful_in_window: int
-    retract_threshold: int
-    retract_window_days: int
-
-
 class KbFaqCreate(BaseModel):
     question: Annotated[str, Field(max_length=1000, min_length=1)]
     answer: Annotated[str, Field(max_length=20000, min_length=1)]
@@ -5063,34 +4948,13 @@ class KbFaqCreate(BaseModel):
     """
     R-26b backlog row this FAQ answers (resolved only when the FAQ clears the final stage).
     """
-
-
-class KbFaqPatch(BaseModel):
+    override_gate: bool | None = False
     """
-    Every field optional; `null`/absent = unchanged.
+    R-10b — final stage only (403 `OVERRIDE_FORBIDDEN`).
     """
-
-    question: Annotated[str | None, Field(max_length=1000, min_length=1)] = None
-    answer: Annotated[str | None, Field(max_length=20000, min_length=1)] = None
-    paraphrases: Annotated[list[str] | None, Field(max_length=10)] = None
-    effective_from: str | None = None
+    override_reason: Annotated[str | None, Field(max_length=500)] = ''
     """
-    ISO `YYYY-MM-DD` (first 10 chars parsed); '' or 'null' clears.
-    """
-    effective_to: str | None = None
-    """
-    ISO `YYYY-MM-DD` (first 10 chars parsed); '' or 'null' clears.
-    """
-
-
-class KbFaqRetract(BaseModel):
-    reason: Annotated[str | None, Field(max_length=500)] = ''
-
-
-class KbFaqRequestChanges(BaseModel):
-    note: Annotated[str | None, Field(max_length=1000)] = ''
-    """
-    MANDATORY in practice — empty/whitespace is refused by the store with 422 `VALIDATION_ERROR`.
+    Mandatory with `override_gate` (422).
     """
 
 
@@ -5104,6 +4968,698 @@ class KbFaqParaphraseSuggestions(BaseModel):
     """
     Model id that produced the suggestions.
     """
+
+
+class KbRowVersion(RootModel[int]):
+    root: Annotated[int, Field(ge=1)]
+    """
+    Optimistic-concurrency token (D-12 / BR-19): the `row_version` the screen read.
+    A write with a stale one is 409 `STALE_VERSION` (`KbStaleVersion`); a missing one
+    is 422 `VALIDATION_ERROR` with `fields.row_version`.
+
+    """
+
+
+class KbStaleVersion(BaseModel):
+    """
+    The `detail` of a 409 `STALE_VERSION` (inside the `KbError` wrapper): who wrote the
+    row since the caller read it, and when — the screen says "Đã được X xử lý lúc T".
+
+    """
+
+    error: Literal['STALE_VERSION']
+    code: Literal['STALE_VERSION']
+    edited_by: str
+    updated_at: str
+    """
+    ISO date-time; empty when unknown.
+    """
+    current_row_version: int | None
+    message_vi: str
+
+
+class KbGateBlocked(BaseModel):
+    """
+    The `detail` of a 422 `GATE_BLOCKED` (R-10 / R-10b): the grounding gate refused
+    content going straight to Đã duyệt. The final stage may resend with
+    `override_gate: true` + `override_reason`.
+
+    """
+
+    error: Literal['GATE_BLOCKED']
+    code: Literal['GATE_BLOCKED']
+    reason: str
+    """
+    `faq_gate` reason code.
+    """
+    mismatch: str
+    """
+    Where the content differs from the source.
+    """
+    detail: str | None = None
+    message_vi: str
+
+
+class KbFaqOriginKind(StrEnum):
+    """
+    `kb_faq.origin_kind` (R-18) — written at creation, never changed.
+    """
+
+    AI = 'AI'
+    LEAD = 'LEAD'
+    MANUAL_AUTHOR = 'MANUAL_AUTHOR'
+    MANUAL_LEAD = 'MANUAL_LEAD'
+
+
+class KbFaqSourceKind(StrEnum):
+    TEXT = 'TEXT'
+    OCR = 'OCR'
+
+
+class KbFaqRemovalCode(StrEnum):
+    """
+    `kb_faq.removal_code` (R-8, requirement doc §6.2) — data codes, kept verbatim.
+    """
+
+    HR_GO_LE = 'HR_GO_LE'
+    CLEAR_TAI_LAI_FILE = 'CLEAR_TAI_LAI_FILE'
+    CASCADE_VB_GO = 'CASCADE_VB_GO'
+    CASCADE_HET_HL = 'CASCADE_HET_HL'
+    CASCADE_THAY_THE = 'CASCADE_THAY_THE'
+    CASCADE_TU_CHOI_THAY_THE = 'CASCADE_TU_CHOI_THAY_THE'
+    MIGRATED = 'MIGRATED'
+
+
+class KbFaqCancel(BaseModel):
+    reason_code: Annotated[str, Field(max_length=64)]
+    """
+    An active `kb_cancel_reason` code.
+    """
+    note: Annotated[str | None, Field(max_length=500)] = ''
+    """
+    Mandatory when the code says so (`KHAC`).
+    """
+    row_version: KbRowVersion
+
+
+class KbFaqRemove(BaseModel):
+    reason: Annotated[str, Field(max_length=500)]
+    """
+    Mandatory (empty ⇒ 422); stored as `removal_note`.
+    """
+    row_version: KbRowVersion
+
+
+class KbFaqRowVersion(BaseModel):
+    row_version: KbRowVersion
+
+
+class Code(StrEnum):
+    DUPLICATE_QUESTION = 'DUPLICATE_QUESTION'
+    NEAR_DUPLICATE = 'NEAR_DUPLICATE'
+
+
+class KbFaqDuplicateWarning(BaseModel):
+    code: Code
+    faq_id: int
+    message_vi: str
+
+
+class KbDocumentLifecycleStatus(StrEnum):
+    """
+    `kb_document.lifecycle_status` (D-1, R-1) — the business axis; `status` stays the
+    processing axis. Terminal: `ocr_rejected`, `removed`, `expired`, `superseded`,
+    `replace_rejected`. Null = a pre-lifecycle document (connector / pack ingest).
+
+    """
+
+    ocr_review = 'ocr_review'
+    ocr_rejected = 'ocr_rejected'
+    pending_effective = 'pending_effective'
+    effective = 'effective'
+    removed = 'removed'
+    expired = 'expired'
+    superseded = 'superseded'
+    replace_rejected = 'replace_rejected'
+
+
+class MatchEnum(StrEnum):
+    same_file = 'same_file'
+    same_code = 'same_code'
+
+
+class KbDocumentDuplicateWarning(BaseModel):
+    """
+    R-22 layer 1 — same file / same doc code as an open document; a hint, never a refusal.
+    """
+
+    document_id: int
+    display_code: str | None
+    title: str
+    doc_code: str | None
+    lifecycle_status: str | None
+    match: list[MatchEnum]
+    suggest_replacement: bool
+    message_vi: str
+
+
+class KbDocumentTransition(BaseModel):
+    """
+    One lifecycle move (`doc_lifecycle.transition`).
+    """
+
+    document_id: int
+    from_: Annotated[str | None, Field(alias='from')]
+    to: KbDocumentLifecycleStatus
+    retracted_faq: list[int]
+    """
+    FAQ ids removed by the cascade (BR-02).
+    """
+    serving: bool
+    journal_id: int | None
+
+
+class KbDocumentDatesEdit(BaseModel):
+    effective_from: date_aliased | None = None
+    effective_to: date_aliased | None = None
+    clear_effective_to: bool | None = False
+    row_version: KbRowVersion
+
+
+class Result1(BaseModel):
+    document_id: int
+    transition: KbDocumentTransition | None
+    """
+    The lifecycle move the new dates caused; null = none.
+    """
+
+
+class KbDocumentReasonBody(BaseModel):
+    reason: Annotated[str, Field(max_length=500)]
+    """
+    Mandatory (empty ⇒ 422).
+    """
+    row_version: KbRowVersion
+
+
+class KbDocumentVersionBody(BaseModel):
+    row_version: KbRowVersion
+
+
+class KbDocumentReuploadForm(BaseModel):
+    row_version: KbRowVersion
+    confirm: bool | None = False
+    """
+    false = preview only.
+    """
+    file: bytes | None = None
+    """
+    Required when `confirm` is true.
+    """
+
+
+class Result2(BaseModel):
+    document_id: int
+    cleared_faq: list[int]
+    file_revision: int
+    row_version: int
+
+
+class KbDocumentReuploadResult(BaseModel):
+    """
+    `confirm_required=true` ⇒ the preview (`active_faq`, `manual_faq`, `message_vi`);
+    `false` ⇒ the re-ingest started (`job_id`, `result`).
+
+    """
+
+    confirm_required: bool
+    active_faq: int | None = None
+    manual_faq: int | None = None
+    message_vi: str | None = None
+    """
+    "Sẽ gỡ N FAQ, trong đó M FAQ thêm thủ công."
+    """
+    job_id: str | None = None
+    result: Result2 | None = None
+
+
+class Outcome(StrEnum):
+    cut_over = 'cut_over'
+    deferred = 'deferred'
+    independent = 'independent'
+
+
+class Result3(BaseModel):
+    outcome: Outcome
+    old_id: int | None
+    new_id: int
+    new_serving: bool
+    retracted_faq: list[int] | None = None
+    """
+    Only on `cut_over` — FAQ of the old document removed with `CASCADE_THAY_THE`.
+    """
+
+
+class KbOcrTextEdit(BaseModel):
+    text: Annotated[str, Field(max_length=2000000, min_length=1)]
+    """
+    The corrected Markdown of the whole document.
+    """
+    row_version: KbRowVersion
+
+
+class KbFaqHistoryLine(BaseModel):
+    id: int
+    decision: str
+    """
+    `kb_gate_log.decision` (submitted, stage_approved, published, rejected, retracted, overridden, …).
+    """
+    reason_code: str
+    detail: str
+    actor: str
+    actor_role: str
+    approval_stage_id: int | None
+    stage_key: str | None
+    stage_label: str | None
+    document_id: int | None
+    at: AwareDatetime
+
+
+class KbFaqHistoryRevision(BaseModel):
+    id: int
+    revision: int
+    question: str
+    answer: str
+    origin: str
+    status: str
+    edited_by: str | None
+    note: str | None
+    created_at: AwareDatetime
+
+
+class KbFaqHistory(BaseModel):
+    faq_id: int
+    revisions: list[KbFaqHistoryRevision]
+    """
+    Newest first (at most 200).
+    """
+    journal: list[KbFaqHistoryLine]
+    """
+    Newest first (at most 500).
+    """
+    journal_truncated: bool
+
+
+class KbQualityFacets(BaseModel):
+    model_versions: list[str]
+    prompt_versions: list[str]
+    source_kinds: list[str]
+    departments: list[str]
+
+
+class KbOcrTextOriginal(BaseModel):
+    document_id: int
+    row_version: KbRowVersion
+    text: str
+    """
+    `kb_document.content` as stored.
+    """
+    chars: int
+    redaction_placeholders: int
+    """
+    Placeholders `«TYPE_N»` already in the stored text (> 0 ⇒ a save of it is refused with OCR_TEXT_REDACTED).
+    """
+
+
+class KbWarningKind(StrEnum):
+    empty_faq_serving = 'empty_faq_serving'
+    empty_faq_not_serving = 'empty_faq_not_serving'
+    cutover_overdue = 'cutover_overdue'
+    expiring_soon = 'expiring_soon'
+    ocr_over_sla = 'ocr_over_sla'
+
+
+class KbWarningCounts(BaseModel):
+    day: date_aliased
+    """
+    Business day (configured time zone).
+    """
+    counts: dict[str, int]
+    """
+    `{kind: n}` for every `KbWarningKind`.
+    """
+    total: int
+
+
+class KbWarningPendingFaq(BaseModel):
+    faq_id: int
+    display_seq: int | None
+    question: str
+
+
+class KbWarningItem(BaseModel):
+    kind: KbWarningKind
+    document_id: int
+    display_code: str | None
+    title: str
+    uploader_username: str | None
+    category_id: int | None
+    department_slug: str | None
+    since: str | None
+    """
+    ISO date / date-time the condition started: empty since (BR-06), effective date
+    (cutover), expiry date (expiring), last update (OCR SLA).
+
+    """
+    ai_no_faq: bool | None = None
+    """
+    Only on the two `empty_faq_*` kinds.
+    """
+    supersedes_id: int | None = None
+    """
+    Only on `cutover_overdue`.
+    """
+    supersedes_display_code: str | None = None
+    """
+    Only on `cutover_overdue`.
+    """
+    pending_faq: list[KbWarningPendingFaq] | None = None
+    """
+    Only on `cutover_overdue` — FAQ not yet Đã duyệt.
+    """
+
+
+class KbWarningList(BaseModel):
+    day: date_aliased
+    items: list[KbWarningItem]
+    counts: dict[str, int]
+
+
+class KbRatio(BaseModel):
+    numerator: int
+    denominator: int
+    value: float | None
+    """
+    Rounded to 4 places; null when the denominator is 0.
+    """
+
+
+class KbQualityDocument(BaseModel):
+    document_id: int
+    title: str
+    display_code: str | None
+    department: str | None
+    M8: KbRatio
+    M9: KbRatio
+
+
+class Filters(BaseModel):
+    since: AwareDatetime
+    until: AwareDatetime
+    model_version: str | None
+    prompt_version: str | None
+    source_kind: str | None
+    department: str | None
+
+
+class M3a(BaseModel):
+    original: KbRatio
+    edited: KbRatio
+
+
+class Reason2(BaseModel):
+    code: str
+    count: int
+    share: float | None
+    counts_for_ai: bool
+    """
+    false = excluded from M1–M6 (e.g. `LOI_OCR`).
+    """
+
+
+class M7(BaseModel):
+    total: int
+    reasons: list[Reason2]
+
+
+class M8(BaseModel):
+    documents: int
+    top: list[KbQualityDocument]
+
+
+class Excluded(BaseModel):
+    cancel_codes: dict[str, int]
+    removed_before_decision: int
+
+
+class FlaggedManualReview(BaseModel):
+    code: str
+    count: int
+    faq_ids: list[int]
+
+
+class GateOverridden(BaseModel):
+    ai: int
+    all: int
+
+
+class KbQualityMetrics(BaseModel):
+    """
+    `faq_quality_metrics.compute` — formulas in the stage-3-G handoff / spec D-11.
+    """
+
+    filters: Filters
+    decided: int
+    cancelled: int
+    published: int
+    M1: KbRatio
+    M2: KbRatio
+    M3: KbRatio
+    M3a_1: Annotated[M3a, Field(alias='M3a')]
+    M4: KbRatio
+    M5: KbRatio
+    M6: KbRatio
+    M7_1: Annotated[M7, Field(alias='M7')]
+    M8_1: Annotated[M8, Field(alias='M8')]
+    M9: KbRatio
+    excluded: Excluded
+    flagged_manual_review: FlaggedManualReview
+    gate_overridden: GateOverridden
+
+
+class KbQualityDocumentPage(BaseModel):
+    total: int
+    items: list[KbQualityDocument]
+    limit: int
+    offset: int
+
+
+class Kind9(StrEnum):
+    breach = 'breach'
+    not_configured = 'not_configured'
+    not_supported = 'not_supported'
+
+
+class Period(StrEnum):
+    week = 'week'
+    document = 'document'
+
+
+class KbQualityBreach(BaseModel):
+    """
+    `kind=breach`: a threshold exceeded (`metric`, `period`, `department`, `max_ratio`,
+    `min_count`, ratio fields, `sample`, `scope`, `reason_code` for REASON_SHARE);
+    `not_configured`: an expected metric has no threshold; `not_supported`: a configured
+    metric this period cannot check.
+
+    """
+
+    kind: Kind9
+    metric: str
+    period: Period
+    department: str | None = None
+    max_ratio: float | None = None
+    min_count: int | None = None
+    numerator: int | None = None
+    denominator: int | None = None
+    value: float | None = None
+    sample: int | None = None
+    reason_code: str | None = None
+    scope: dict[str, Any] | None = None
+    """
+    `{since, until}` (week) or `{document_id, title, display_code, department}` (document).
+    """
+
+
+class KbQualityBreaches(BaseModel):
+    period: Period
+    today: date_aliased
+    items: list[KbQualityBreach]
+
+
+class KbConfigRowStatus(StrEnum):
+    active = 'active'
+    archived = 'archived'
+
+
+class Source6(StrEnum):
+    """
+    Which claim gave the levels (ADR-0097 claim contract).
+    """
+
+    groups = 'groups'
+    roles_departments = 'roles_departments'
+    none = 'none'
+
+
+class Level(StrEnum):
+    """
+    Cấp 1 / Cấp 2 (highest held).
+    """
+
+    author = 'author'
+    lead = 'lead'
+
+
+class KbDepartmentLevel(BaseModel):
+    department: str
+    """
+    kb_category.owner_department_slug (IdP department id).
+    """
+    level: Level
+    """
+    Cấp 1 / Cấp 2 (highest held).
+    """
+
+
+class KbCancelReason(BaseModel):
+    id: int
+    shared: bool
+    """
+    Shared default — read-only here (POST the same code to override).
+    """
+    code: str
+    label: str
+    counts_for_ai: bool
+    ocr_only: bool
+    requires_note: bool
+    ord: int
+    status: KbConfigRowStatus
+    seeded: bool | None = None
+    """
+    Present on list rows — one of the seeded codes.
+    """
+    created_at: AwareDatetime | None = None
+    updated_at: AwareDatetime | None = None
+    updated_by: str | None = None
+
+
+class KbCancelReasonList(BaseModel):
+    reasons: list[KbCancelReason]
+    total: int
+    statuses: list[str]
+    seeded_codes: list[str]
+    always_active: str
+    """
+    The code that is always active + note-required (`KHAC`).
+    """
+
+
+class KbCancelReasonInput(BaseModel):
+    code: Annotated[str, Field(max_length=64, min_length=1)]
+    label: Annotated[str, Field(max_length=200, min_length=1)]
+    counts_for_ai: bool | None = True
+    ocr_only: bool | None = False
+    requires_note: bool | None = False
+    ord: Annotated[int | None, Field(ge=0, le=100000)] = 0
+    status: Annotated[str | None, Field(max_length=20)] = 'active'
+
+
+class KbCancelReasonPatch(BaseModel):
+    label: Annotated[str | None, Field(max_length=200)] = None
+    counts_for_ai: bool | None = None
+    ocr_only: bool | None = None
+    requires_note: bool | None = None
+    ord: Annotated[int | None, Field(ge=0, le=100000)] = None
+    status: Annotated[str | None, Field(max_length=20)] = None
+
+
+class Period2(StrEnum):
+    document = 'document'
+    week = 'week'
+
+
+class KbQualityThreshold(BaseModel):
+    id: int
+    shared: bool
+    department_slug: str | None
+    metric: Annotated[str, Field(pattern='^(M[1-9]a?|REASON_SHARE)$')]
+    period: Period2
+    max_ratio: Annotated[float, Field(ge=0.0, le=1.0)]
+    min_count: Annotated[int, Field(ge=0)]
+    status: KbConfigRowStatus
+    created_at: AwareDatetime | None = None
+    updated_at: AwareDatetime | None = None
+    updated_by: str | None = None
+
+
+class KbQualityThresholdList(BaseModel):
+    thresholds: list[KbQualityThreshold]
+    total: int
+    periods: list[str]
+    metric_pattern: str
+
+
+class KbQualityThresholdInput(BaseModel):
+    metric: Annotated[str, Field(max_length=20)]
+    period: Annotated[str, Field(max_length=20)]
+    max_ratio: float
+    min_count: Annotated[int | None, Field(ge=0)] = 0
+    department_slug: Annotated[str | None, Field(max_length=80)] = None
+    status: Annotated[str | None, Field(max_length=20)] = 'active'
+
+
+class KbQualityThresholdPatch(BaseModel):
+    max_ratio: float | None = None
+    min_count: Annotated[int | None, Field(ge=0)] = None
+    status: Annotated[str | None, Field(max_length=20)] = None
+
+
+class KbLifecycleSettingKey(StrEnum):
+    ocr_sla_business_days = 'ocr_sla_business_days'
+    expiry_notice_days = 'expiry_notice_days'
+    daily_job_cron = 'daily_job_cron'
+    daily_job_timezone = 'daily_job_timezone'
+    ai_quality_recipients = 'ai_quality_recipients'
+
+
+class KbLifecycleSetting(BaseModel):
+    id: int
+    shared: bool
+    department_slug: str | None
+    key: KbLifecycleSettingKey
+    value: Any
+    """
+    JSON value — integer for the two counts, string for cron / time zone, array of usernames for ai_quality_recipients.
+    """
+    created_at: AwareDatetime | None = None
+    updated_at: AwareDatetime | None = None
+    updated_by: str | None = None
+
+
+class KbLifecycleSettingList(BaseModel):
+    settings: list[KbLifecycleSetting]
+    total: int
+    keys: list[str]
+    tenant_wide_keys: list[str]
+
+
+class KbLifecycleSettingInput(BaseModel):
+    value: Any
+    """
+    Validated by key server-side (422 on a bad value).
+    """
+    department_slug: Annotated[str | None, Field(max_length=80)] = None
 
 
 class ValueType(StrEnum):
@@ -5204,7 +5760,7 @@ class KbGateLogList(BaseModel):
     entries: list[KbGateLogEntry]
 
 
-class Kind9(StrEnum):
+class Kind10(StrEnum):
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -5220,7 +5776,7 @@ class Status21(StrEnum):
 
 class KbConflict(BaseModel):
     id: int
-    kind: Kind9
+    kind: Kind10
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -5482,14 +6038,29 @@ class KbApprovalDecision(BaseModel):
     """
 
     note: Annotated[str | None, Field(max_length=1000)] = ''
+    row_version: KbRowVersion
+    override_gate: bool | None = False
+    """
+    R-10b — final stage only (403 `OVERRIDE_FORBIDDEN`).
+    """
+    override_reason: Annotated[str | None, Field(max_length=500)] = ''
+    """
+    Mandatory with `override_gate` (422).
+    """
 
 
 class KbApprovalReject(BaseModel):
     """
-    `RejectBody`. `reason` is optional at the schema level but MANDATORY in the engine (empty ⇒ 422 `VALIDATION_ERROR`).
+    `RejectBody` — an alias of `POST /kb/faq/{id}/cancel` (Huỷ): `reason_code` is an
+    active `kb_cancel_reason` code, `note` mandatory when the code says so. `reason`
+    is the legacy free text.
+
     """
 
+    reason_code: Annotated[str | None, Field(max_length=64)] = ''
+    note: Annotated[str | None, Field(max_length=500)] = ''
     reason: Annotated[str | None, Field(max_length=500)] = ''
+    row_version: KbRowVersion
 
 
 class KbApprovalDocumentDecision(BaseModel):
@@ -5502,6 +6073,10 @@ class KbApprovalDocumentDecision(BaseModel):
     `stage_key` to act at; empty = engine picks.
     """
     note: Annotated[str | None, Field(max_length=1000)] = ''
+    row_versions: Annotated[dict[str, KbRowVersion], Field(min_length=1)]
+    """
+    `{faq_id: row_version}` for EVERY waiting row of the batch (missing / empty ⇒ 422).
+    """
 
 
 class KbApprovalDocumentResult(BaseModel):
@@ -5512,80 +6087,6 @@ class KbApprovalDocumentResult(BaseModel):
     next_stage: KbApprovalStage | None
     """
     The stage the advanced rows now wait at; null = this was the release.
-    """
-
-
-class KbApprovalFaqRow(BaseModel):
-    """
-    One FAQ row as `faq_store.get_faq` / `list_faq` return it (`_LIST_SQL` +
-    `section_label`). A SUBSET of `KbFaq` (the `GET /kb/faq/{id}` detail adds
-    `revisions`, `source_section_*`, `unhelpful_in_window`, `retract_*`). Does
-    not echo `tenant_id`. Left open.
-
-    """
-
-    id: int
-    question: str
-    answer: str
-    answer_spans: list[str] | None = None
-    paraphrases: list[str] | None = None
-    section_path: str | None = None
-    section_label: str
-    """
-    Coordinate-free leaf of `section_path` (empty when none).
-    """
-    source_document_id: int | None = None
-    section_id: int | None = None
-    origin: str
-    """
-    generated | manual
-    """
-    status: str
-    """
-    kb_faq status, e.g. candidate | changes_requested | published | rejected.
-    """
-    needs_review: bool | None = None
-    needs_review_reason: str | None = None
-    effective_from: date_aliased | None = None
-    effective_to: date_aliased | None = None
-    published_by: str | None = None
-    published_at: AwareDatetime | None = None
-    reject_reason: str | None = None
-    retract_reason: str | None = None
-    review_note: str | None = None
-    revision: int
-    source_content_hash: str | None = None
-    edited_by: str | None = None
-    edited_at: AwareDatetime | None = None
-    created_at: AwareDatetime | None = None
-    updated_at: AwareDatetime | None = None
-    approval_stage_id: int | None = None
-    section_ord: int | None = None
-    source_unanswered_id: int | None = None
-    near_dup_of: int | None = None
-    near_dup_score: float | None = None
-    needs_dup_review: bool | None = None
-    near_dup_question: str | None = None
-    has_embedding: bool
-    doc_code: str | None = None
-    document_title: str | None = None
-    document_status: str | None = None
-    category_id: int | None = None
-    category_slug: str | None = None
-    category_label: str | None = None
-    scope_ids: list[Any] | None = None
-    """
-    `kb_applicability.scope_id` values (null when none).
-    """
-    unhelpful_total: int | None = None
-
-
-class KbApprovalQueue(BaseModel):
-    stage: KbApprovalStageWithRights
-    faq: list[KbApprovalFaqRow]
-    total: int
-    """
-    Rows in this page (not a grand total).
     """
 
 
@@ -5636,14 +6137,14 @@ class KbDocumentStatus(StrEnum):
     link_only = 'link_only'
 
 
-class Kind10(StrEnum):
+class Kind11(StrEnum):
     all = 'all'
     group = 'group'
     role = 'role'
 
 
 class KbDocumentAudienceEntry(BaseModel):
-    kind: Kind10
+    kind: Kind11
     value: str
     """
     Empty string when `kind` is `all`.
@@ -5664,73 +6165,55 @@ class Provenance(Enum):
     NoneType_None = None
 
 
-class KbDocument(BaseModel):
+class KbDocumentAction(StrEnum):
     """
-    The admin projection of one `kb_document` row (`_kb_docs_db.DOC_COLS` +
-    `DOC_EXTRAS`), as returned by the document list, the document detail and the
-    link-only create. Every key is always present (values may be null).
+    Document button vocabulary — each = one endpoint: `dates` PATCH …/dates ·
+    `remove` POST …/remove · `reupload` POST …/reupload · `replacement_confirm` /
+    `replacement_reject` POST …/replacement/{confirm,reject} · `ocr_approve` /
+    `ocr_reject` POST …/ocr-review (ready / archived) · `ocr_edit` GET + PATCH
+    …/ocr-text · `add_faq` POST /kb/faq with this `source_document_id`.
 
     """
 
-    id: int
-    doc_code: str | None
-    title: str
-    status: KbDocumentStatus
-    effective_from: date_aliased | None
-    effective_to: date_aliased | None
-    object_key: str | None
-    """
-    Null for a link-only document.
-    """
-    mime_type: str | None
-    error_code: str | None
-    owner_contact: str | None
-    supersedes_id: int | None
-    version: int
-    provenance: Provenance | None
-    """
-    `ocr` when a vision model produced the text from a scan; null otherwise.
-    """
-    allow_download: bool
-    external_url: str | None
-    """
-    http(s) deep link (e.g. QMS).
-    """
-    category_id: int | None
-    category_slug: str | None
-    category_label: str | None
-    created_at: AwareDatetime
-    updated_at: AwareDatetime
-    collection_name: str
-    audience: list[KbDocumentAudienceEntry]
-    """
-    Who may retrieve the document. Empty ⇒ nobody (fail-closed).
-    """
-    scopes: list[KbDocumentScopeRef]
-    """
-    Applicability scopes, ordered by id.
-    """
-    chunk_count: int
+    dates = 'dates'
+    remove = 'remove'
+    reupload = 'reupload'
+    replacement_confirm = 'replacement_confirm'
+    replacement_reject = 'replacement_reject'
+    ocr_approve = 'ocr_approve'
+    ocr_reject = 'ocr_reject'
+    ocr_edit = 'ocr_edit'
+    add_faq = 'add_faq'
 
 
-class KbDocumentPage(BaseModel):
-    documents: list[KbDocument]
-    count: int
+class KbFaqReviewState(StrEnum):
     """
-    Rows on this page.
+    R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
+    (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+    chain (`faq_review_state.review_state`).
+
     """
+
+    open = 'open'
+    pending = 'pending'
+    approved = 'approved'
+    cancelled = 'cancelled'
+    removed = 'removed'
+
+
+class KbDocumentFaqCounts(BaseModel):
+    """
+    FAQ of the document by review state; `served` = Đã duyệt FAQ of a document the serving predicate admits; `unresolved` = in flight under an unresolvable chain (STAGE_AMBIGUOUS).
+    """
+
+    open: int
+    pending: int
+    approved: int
+    cancelled: int
+    removed: int
+    unresolved: int
+    served: int
     total: int
-    """
-    Rows matching the same filters.
-    """
-    limit: int
-    """
-    The clamped page size actually used (1..500).
-    """
-    offset: int
-    """
-    max(0, offset) as requested (not capped at 100000 like the query).
-    """
 
 
 class KbDocumentProcessing(BaseModel):
@@ -5747,10 +6230,6 @@ class KbDocumentProcessing(BaseModel):
     faq_total: int | None = None
     faq_published: int | None = None
     faq_candidate: int | None = None
-
-
-class KbDocumentDetail(KbDocument):
-    processing: KbDocumentProcessing
 
 
 class KbDocumentPatch(BaseModel):
@@ -5790,17 +6269,6 @@ class KbDocumentPatch(BaseModel):
     Must start with http:// or https:// (trimmed).
     """
     clear_external_url: bool | None = False
-
-
-class KbDocumentPatchResult(KbDocument):
-    retracted_faq_ids: list[int]
-    """
-    FAQ ids this patch took out of service.
-    """
-    retract_reason: str | None
-    """
-    Retract reason code when `retracted_faq_ids` is non-empty, else null.
-    """
 
 
 class KbUploadForm(BaseModel):
@@ -5949,28 +6417,15 @@ class KbOcrReviewRequest(BaseModel):
     """
     Free-text note journaled with the decision.
     """
+    row_version: Annotated[int | None, Field(ge=1)] = None
+    """
+    Mandatory for a lifecycle-managed document (422 when missing); ignored otherwise.
+    """
 
 
 class Decision5(StrEnum):
     ready = 'ready'
     archived = 'archived'
-
-
-class KbOcrReviewResult(BaseModel):
-    document: KbDocument
-    decision: Decision5
-    gate_log_id: int
-    """
-    The `kb_gate_log` row journaling this decision.
-    """
-    superseded_ids: list[int]
-    """
-    Previous versions this approval retired (empty for `archived`).
-    """
-    self_superseded: bool
-    """
-    True when this document was itself the older version (its status is then `superseded`).
-    """
 
 
 class KbDocSource(BaseModel):
@@ -6155,7 +6610,7 @@ class Status24(StrEnum):
     link_only = 'link_only'
 
 
-class Reason2(Enum):
+class Reason3(Enum):
     link_only_requested = 'link_only_requested'
     link_fetch_unreachable = 'link_fetch_unreachable'
     link_fetch_auth_required = 'link_fetch_auth_required'
@@ -6177,7 +6632,7 @@ class KbDocLinkResult(BaseModel):
     """
     status: Status24
     external_url: str
-    reason: Reason2 | None
+    reason: Reason3 | None
     reason_text: str | None
     """
     Vietnamese sentence to show beside a link-only row.
@@ -6420,7 +6875,7 @@ class Status27(StrEnum):
     rejected = 'rejected'
 
 
-class Kind11(StrEnum):
+class Kind12(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6442,7 +6897,7 @@ class KbShorthandCreate(BaseModel):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
-    kind: Kind11 | None = 'abbreviation'
+    kind: Kind12 | None = 'abbreviation'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6456,7 +6911,7 @@ class Status28(Enum):
     NoneType_None = None
 
 
-class Kind12(Enum):
+class Kind13(Enum):
     abbreviation = 'abbreviation'
     synonym = 'synonym'
     NoneType_None = None
@@ -6472,7 +6927,7 @@ class KbShorthandPatch(BaseModel):
     """
     Stored trimmed.
     """
-    kind: Kind12 | None = None
+    kind: Kind13 | None = None
 
 
 class KbShorthandMineRequest(BaseModel):
@@ -6651,14 +7106,14 @@ class KbSynonymMineRequest(BaseModel):
     """
 
 
-class Reason3(StrEnum):
+class Reason4(StrEnum):
     already_in_dictionary = 'already_in_dictionary'
 
 
 class KbSynonymSkipped(BaseModel):
     term: str
     expansion: str
-    reason: Reason3
+    reason: Reason4
 
 
 class Scanned(BaseModel):
@@ -6841,7 +7296,7 @@ class KbSourceList(BaseModel):
     trusted_hosts_source: TrustedHostsSource
 
 
-class Kind13(StrEnum):
+class Kind14(StrEnum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6856,7 +7311,7 @@ class KbSourceCreate(BaseModel):
     """
     Stored trimmed; unique per tenant (422 on a clash).
     """
-    kind: Kind13 | None = 'connector'
+    kind: Kind14 | None = 'connector'
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6964,7 +7419,7 @@ class KbSettingValue(RootModel[bool | int | float | str]):
     """
 
 
-class Kind14(StrEnum):
+class Kind15(StrEnum):
     int = 'int'
     float = 'float'
     bool = 'bool'
@@ -6972,7 +7427,7 @@ class Kind14(StrEnum):
     str = 'str'
 
 
-class Source6(StrEnum):
+class Source7(StrEnum):
     db = 'db'
     env = 'env'
     default = 'default'
@@ -6998,9 +7453,9 @@ class KbSetting(BaseModel):
     """
     Panel section (ingest, ocr, rerank, answer, retrieval).
     """
-    kind: Kind14
+    kind: Kind15
     value: KbSettingValue
-    source: Source6
+    source: Source7
     seed_value: KbSettingValue
     seed_source: SeedSource
     read_only: bool
@@ -7478,6 +7933,492 @@ class KbMessageFeedbackResult(BaseModel):
     """
 
 
+class KbFaq(BaseModel):
+    """
+    One `kb_faq` row as projected by `faq_store._LIST_SQL` (+ `section_label` from
+    `kb_citation_compact.with_section_label`). The shared FAQ row shape of the admin
+    surface — FAQ list/detail/mutations and the approval writer return it.
+
+    """
+
+    id: int
+    question: str
+    answer: str
+    answer_spans: list[str]
+    """
+    Gate-verified verbatim extracts (JSONB). Empty for a manual answer.
+    """
+    paraphrases: list[str]
+    """
+    Other ways of asking (JSONB).
+    """
+    section_path: str
+    """
+    Raw section ladder ('' when none).
+    """
+    source_document_id: int | None
+    section_id: int | None
+    origin: KbFaqOrigin
+    status: KbFaqStatus
+    needs_review: bool
+    """
+    "Cần xem lại" — row is withheld from T1 while true.
+    """
+    needs_review_reason: str | None
+    effective_from: date_aliased | None
+    effective_to: date_aliased | None
+    published_by: str | None
+    published_at: AwareDatetime | None
+    reject_reason: str | None
+    retract_reason: str | None
+    review_note: str | None
+    """
+    R-6 "Yêu cầu chỉnh sửa" note.
+    """
+    revision: int
+    source_content_hash: str | None
+    edited_by: str | None
+    edited_at: AwareDatetime | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    approval_stage_id: int | None
+    """
+    Stage the row waits on (R-19); null = outside the chain.
+    """
+    section_ord: int | None
+    source_unanswered_id: int | None
+    near_dup_of: int | None
+    near_dup_score: float | None
+    needs_dup_review: bool
+    near_dup_question: str | None
+    has_embedding: bool
+    doc_code: str | None
+    document_title: str | None
+    document_status: str | None
+    category_id: int | None
+    """
+    The SOURCE DOCUMENT's category (an FAQ has none of its own).
+    """
+    category_slug: str | None
+    category_label: str | None
+    scope_ids: list[int] | None
+    """
+    Inherited applicability scopes; null when none.
+    """
+    unhelpful_total: int
+    """
+    All-time count of 👎 feedback.
+    """
+    section_label: str
+    """
+    Coordinate-free leaf of `section_path` ('' when none).
+    """
+    row_version: KbRowVersion | None = None
+    origin_kind: KbFaqOriginKind | None = None
+    source_kind: KbFaqSourceKind | None = None
+    display_seq: int | None = None
+    """
+    Per-document display number (never reused).
+    """
+    ai_model_version: str | None = None
+    prompt_version: str | None = None
+    first_decided_at: AwareDatetime | None = None
+    first_decision: str | None = None
+    """
+    `published` (Đã duyệt) | `rejected` (Huỷ).
+    """
+    cancel_by_level: int | None = None
+    """
+    1 = Cấp 1
+    """
+    cancel_stage: int | None = None
+    """
+    1 = cancelled at Mở
+    """
+    cancel_reason_code: str | None = None
+    cancel_note: str | None = None
+    cancel_revision: int | None = None
+    cancel_edited_before: bool | None = None
+    removal_code: KbFaqRemovalCode | None = None
+    removal_note: str | None = None
+    gate_override: dict[str, Any] | None = None
+    """
+    `{by, reason, verdict}` when the final stage overrode the grounding gate.
+    """
+    document_serving: bool | None = None
+    """
+    The source document is serving (D-4 owner-lock).
+    """
+    document_lifecycle: str | None = None
+    """
+    Source document `lifecycle_status` (detail / write rows).
+    """
+    document_uploader: str | None = None
+    """
+    Source document uploader (detail / write rows).
+    """
+    department_slug: str | None = None
+    """
+    Owner department of the source document's category.
+    """
+
+
+class KbFaqListItem(KbFaq):
+    allowed_actions: list[KbFaqAction]
+    """
+    Actions THIS caller may take on THIS row (empty for a reader without `kb.faq.edit`).
+    """
+    review_state: KbFaqReviewState | None
+    """
+    Null only for an in-flight row whose chain cannot be resolved.
+    """
+    display_code: str | None
+    """
+    `VB-YYYY-NNNNN-Fnnn` (R-21); null until the document code and `display_seq` exist.
+    """
+    document_display_code: str | None
+
+
+class KbFaqList(BaseModel):
+    faq: list[KbFaqListItem]
+    retract_threshold: int
+    """
+    👎 count that auto-retracts an FAQ.
+    """
+    retract_window_days: int
+    statuses: list[str]
+    """
+    The filterable status vocabulary (`FAQ_STATUSES`, excludes `deleted`).
+    """
+    actions: list[KbFaqAction]
+
+
+class KbFaqDetail(KbFaq):
+    revisions: list[KbFaqRevision]
+    """
+    Newest first, at most 50.
+    """
+    source_section_path: str
+    """
+    The RESOLVED section path the claims are verified against.
+    """
+    source_section_label: str
+    source_section_text: str
+    """
+    Section text (or the whole document when the row has no section link); '' when the source document is gone.
+    """
+    unhelpful_in_window: int
+    retract_threshold: int
+    retract_window_days: int
+
+
+class KbFaqPatch(BaseModel):
+    """
+    Every content field optional (`null`/absent = unchanged); `row_version` mandatory.
+    """
+
+    question: Annotated[str | None, Field(max_length=1000, min_length=1)] = None
+    answer: Annotated[str | None, Field(max_length=20000, min_length=1)] = None
+    paraphrases: Annotated[list[str] | None, Field(max_length=10)] = None
+    effective_from: str | None = None
+    """
+    ISO `YYYY-MM-DD` (first 10 chars parsed); '' or 'null' clears.
+    """
+    effective_to: str | None = None
+    """
+    ISO `YYYY-MM-DD` (first 10 chars parsed); '' or 'null' clears.
+    """
+    row_version: KbRowVersion
+    override_gate: bool | None = False
+    """
+    R-10b — final stage only (403 `OVERRIDE_FORBIDDEN`).
+    """
+    override_reason: Annotated[str | None, Field(max_length=500)] = ''
+    """
+    Mandatory with `override_gate` (422).
+    """
+
+
+class KbFaqRetract(BaseModel):
+    reason: Annotated[str | None, Field(max_length=500)] = ''
+    """
+    Mandatory under a chain (= remove).
+    """
+    row_version: KbRowVersion
+
+
+class KbFaqRequestChanges(BaseModel):
+    row_version: KbRowVersion
+    note: Annotated[str | None, Field(max_length=1000)] = ''
+    """
+    MANDATORY in practice — empty/whitespace is refused by the store with 422 `VALIDATION_ERROR`.
+    """
+
+
+class KbFaqCreated(KbFaq):
+    warnings: list[KbFaqDuplicateWarning]
+    """
+    Duplicate hints — never block the add.
+    """
+
+
+class KbMyPermissions(BaseModel):
+    source: Source6
+    """
+    Which claim gave the levels (ADR-0097 claim contract).
+    """
+    departments: list[KbDepartmentLevel]
+    admin_read_only: bool
+    """
+    platform.admin without any KB level — reads and configures only (D-15).
+    """
+    notice: str
+    """
+    Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them.
+    """
+
+
+class KbApprovalFaqRow(BaseModel):
+    """
+    One FAQ row as `faq_store.get_faq` / `list_faq` return it (`_LIST_SQL` +
+    `section_label`). A SUBSET of `KbFaq` (the `GET /kb/faq/{id}` detail adds
+    `revisions`, `source_section_*`, `unhelpful_in_window`, `retract_*`). Does
+    not echo `tenant_id`. Left open.
+
+    """
+
+    id: int
+    question: str
+    answer: str
+    answer_spans: list[str] | None = None
+    paraphrases: list[str] | None = None
+    section_path: str | None = None
+    section_label: str
+    """
+    Coordinate-free leaf of `section_path` (empty when none).
+    """
+    source_document_id: int | None = None
+    section_id: int | None = None
+    origin: str
+    """
+    generated | manual
+    """
+    status: str
+    """
+    kb_faq status, e.g. candidate | changes_requested | published | rejected.
+    """
+    needs_review: bool | None = None
+    needs_review_reason: str | None = None
+    effective_from: date_aliased | None = None
+    effective_to: date_aliased | None = None
+    published_by: str | None = None
+    published_at: AwareDatetime | None = None
+    reject_reason: str | None = None
+    retract_reason: str | None = None
+    review_note: str | None = None
+    revision: int
+    source_content_hash: str | None = None
+    edited_by: str | None = None
+    edited_at: AwareDatetime | None = None
+    created_at: AwareDatetime | None = None
+    updated_at: AwareDatetime | None = None
+    approval_stage_id: int | None = None
+    section_ord: int | None = None
+    source_unanswered_id: int | None = None
+    near_dup_of: int | None = None
+    near_dup_score: float | None = None
+    needs_dup_review: bool | None = None
+    near_dup_question: str | None = None
+    has_embedding: bool
+    doc_code: str | None = None
+    document_title: str | None = None
+    document_status: str | None = None
+    category_id: int | None = None
+    category_slug: str | None = None
+    category_label: str | None = None
+    scope_ids: list[Any] | None = None
+    """
+    `kb_applicability.scope_id` values (null when none).
+    """
+    unhelpful_total: int | None = None
+    row_version: KbRowVersion | None = None
+    allowed_actions: list[KbFaqAction] | None = None
+    """
+    Queue rows — actions THIS caller may take (same verdict as `GET /kb/faq`).
+    """
+    review_state: KbFaqReviewState | None = None
+    display_code: str | None = None
+    document_display_code: str | None = None
+    display_seq: int | None = None
+    origin_kind: str | None = None
+    source_kind: str | None = None
+    gate_override: dict[str, Any] | None = None
+    cancel_reason_code: str | None = None
+    cancel_by_level: int | None = None
+    cancel_stage: int | None = None
+    cancel_note: str | None = None
+    cancel_revision: int | None = None
+    cancel_edited_before: bool | None = None
+    removal_code: str | None = None
+    removal_note: str | None = None
+
+
+class KbApprovalQueue(BaseModel):
+    stage: KbApprovalStageWithRights
+    faq: list[KbApprovalFaqRow]
+    total: int
+    """
+    Rows in this page (not a grand total).
+    """
+
+
+class KbDocument(BaseModel):
+    """
+    The admin projection of one `kb_document` row (`_kb_docs_db.DOC_COLS` +
+    `DOC_EXTRAS`), as returned by the document list, the document detail and the
+    link-only create. Every key is always present (values may be null).
+
+    """
+
+    id: int
+    doc_code: str | None
+    title: str
+    status: KbDocumentStatus
+    effective_from: date_aliased | None
+    effective_to: date_aliased | None
+    object_key: str | None
+    """
+    Null for a link-only document.
+    """
+    mime_type: str | None
+    error_code: str | None
+    owner_contact: str | None
+    supersedes_id: int | None
+    version: int
+    provenance: Provenance | None
+    """
+    `ocr` when a vision model produced the text from a scan; null otherwise.
+    """
+    allow_download: bool
+    external_url: str | None
+    """
+    http(s) deep link (e.g. QMS).
+    """
+    category_id: int | None
+    category_slug: str | None
+    category_label: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    collection_name: str
+    audience: list[KbDocumentAudienceEntry]
+    """
+    Who may retrieve the document. Empty ⇒ nobody (fail-closed).
+    """
+    scopes: list[KbDocumentScopeRef]
+    """
+    Applicability scopes, ordered by id.
+    """
+    chunk_count: int
+    lifecycle_status: KbDocumentLifecycleStatus | None = None
+    serving: bool | None = None
+    """
+    The document answers questions now (serving gate
+    """
+    serving_since: AwareDatetime | None = None
+    empty_faq_since: AwareDatetime | None = None
+    """
+    BR-06 — no active FAQ since.
+    """
+    ai_no_faq: bool | None = None
+    """
+    Generation produced no FAQ.
+    """
+    uploader_username: str | None = None
+    file_revision: int | None = None
+    replace_confirmed: bool | None = None
+    """
+    UC8 — null = not a replacement; false = waiting for Cấp 2.
+    """
+    row_version: KbRowVersion | None = None
+    display_code: str | None = None
+    """
+    Human display code of the document.
+    """
+    department_slug: str | None = None
+    """
+    Owner department of the category (null = none).
+    """
+    allowed_actions: list[KbDocumentAction] | None = None
+    """
+    List + detail only — document actions THIS caller may take (`doc_actions.DOC_ACTIONS`).
+    """
+    faq_counts: KbDocumentFaqCounts | None = None
+
+
+class KbDocumentPage(BaseModel):
+    documents: list[KbDocument]
+    count: int
+    """
+    Rows on this page.
+    """
+    total: int
+    """
+    Rows matching the same filters.
+    """
+    limit: int
+    """
+    The clamped page size actually used (1..500).
+    """
+    offset: int
+    """
+    max(0, offset) as requested (not capped at 100000 like the query).
+    """
+    actions: list[KbDocumentAction] | None = None
+    """
+    The document action vocabulary (`KbDocumentAction`), for the screen to echo.
+    """
+
+
+class KbDocumentDetail(KbDocument):
+    processing: KbDocumentProcessing
+    duplicate_warnings: list[KbDocumentDuplicateWarning] | None = None
+    """
+    R-22 layer 1 (detail only) — empty for a pre-lifecycle or ended document.
+    """
+
+
+class KbDocumentPatchResult(KbDocument):
+    retracted_faq_ids: list[int]
+    """
+    FAQ ids this patch took out of service.
+    """
+    retract_reason: str | None
+    """
+    Retract reason code when `retracted_faq_ids` is non-empty, else null.
+    """
+
+
+class KbOcrReviewResult(BaseModel):
+    document: KbDocument
+    decision: Decision5
+    gate_log_id: int
+    """
+    The `kb_gate_log` row journaling this decision.
+    """
+    superseded_ids: list[int]
+    """
+    Previous versions this approval retired (empty for `archived`).
+    """
+    self_superseded: bool
+    """
+    True when this document was itself the older version (its status is then `superseded`).
+    """
+    lifecycle: KbDocumentTransition | None = None
+    """
+    Lifecycle-managed document only — the transition (`KbDocumentTransition`).
+    """
+
+
 class RecordingParamSchema(BaseModel):
     """
     Mirror of `contracts/schemas/recording-param-schema.schema.json`
@@ -7565,6 +8506,29 @@ class RunSummary(BaseModel):
     summary: RunSummaryRowCounts | None = None
     recovery: RunSummaryRecovery | None = None
     created_at: AwareDatetime
+
+
+class KbDocumentDatesResult(BaseModel):
+    result: Result1
+    document: KbDocumentDetail
+
+
+class KbDocumentTransitionResult(BaseModel):
+    result: KbDocumentTransition
+    document: KbDocumentDetail
+
+
+class KbReplacementConfirmResult(BaseModel):
+    result: Result3
+    document: KbDocumentDetail
+
+
+class KbOcrTextResult(BaseModel):
+    document: KbDocumentDetail
+    status: str | None
+    """
+    Processing status after the re-ingest.
+    """
 
 
 OrgChartNode.model_rebuild()

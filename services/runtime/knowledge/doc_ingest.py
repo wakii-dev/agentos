@@ -170,8 +170,11 @@ _ACTOR_IS_LIVE = (
     " AND EXISTS (SELECT 1 FROM kb_document nd "
     "             JOIN kb_collection nc ON nc.id = nd.collection_id "
     "             WHERE nd.id = %(new_id)s AND nd.status = 'ready' "
-    "               AND nc.tenant_id = %(tenant)s)"
+    "               AND nd.lifecycle_status IS NULL AND nc.tenant_id = %(tenant)s)"
 )
+#: spec kb-doc-faq-lifecycle OQ-3 / D-9: a lifecycle-managed document is never retired
+#: (nor does it retire) on these grounds — replacement is ``knowledge.replacement``.
+_LEGACY_TARGET = " AND d.lifecycle_status IS NULL "
 
 #: Ground 1 — an operator-supplied ``supersedes_id``. ``processing`` is retirable
 #: here (an explicit pointer at a stuck half-ingested row is a deliberate choice);
@@ -179,7 +182,7 @@ _ACTOR_IS_LIVE = (
 _SUPERSEDE_BY_ID_SQL = (
     "UPDATE kb_document d SET status='superseded', updated_at=NOW() "
     "WHERE d.id=%(old_id)s AND d.id <> %(new_id)s "
-    "  AND d.status IN ('ready', 'processing') "
+    "  AND d.status IN ('ready', 'processing') " + _LEGACY_TARGET +
     "  AND EXISTS (SELECT 1 FROM kb_collection c "
     "              WHERE c.id = d.collection_id AND c.tenant_id = %(tenant)s)"
     + _ACTOR_IS_LIVE + " RETURNING d.id"
@@ -189,7 +192,7 @@ _SUPERSEDE_BY_ID_SQL = (
 _SUPERSEDE_BY_SOURCE_SQL = (
     "UPDATE kb_document d SET status='superseded', updated_at=NOW() "
     "WHERE d.source_id=%(source_id)s AND d.external_id=%(external_id)s "
-    "  AND d.id <> %(new_id)s AND d.status = 'ready' "
+    "  AND d.id <> %(new_id)s AND d.status = 'ready' " + _LEGACY_TARGET +
     "  AND EXISTS (SELECT 1 FROM kb_collection c "
     "              WHERE c.id = d.collection_id AND c.tenant_id = %(tenant)s)"
     + _ACTOR_IS_LIVE + " RETURNING d.id"
@@ -271,15 +274,24 @@ def mark_ready(conn: Any, document_id: int, *, provenance: str | None = None,
     exactly (no journal) so a caller that cannot supply the tenant degrades cleanly
     rather than failing; the ingest caller supplies it (see the T-4 handoff).
     """
+    from .doc_lifecycle import classify_after_ingest
     from .doc_quality import write_terminal_status
 
     is_ocr = (provenance or "").strip().lower() == OCR_PROVENANCE
+    with conn.cursor() as cur:  # pairing CHECK (D-1): lifecycle off while status moves
+        cur.execute("SELECT lifecycle_status FROM kb_document WHERE id = %s FOR UPDATE",
+                    (int(document_id),))
+        prior = (cur.fetchone() or {}).get("lifecycle_status")
+        cur.execute("UPDATE kb_document SET lifecycle_status = NULL WHERE id = %s",
+                    (int(document_id),))
     status = write_terminal_status(
         conn, int(document_id),
         base_status=OCR_REVIEW_STATUS if is_ocr else "ready",
         provenance=OCR_PROVENANCE if is_ocr else None,
     )
-    if tenant_id is not None and status == "ready":
+    # spec kb-doc-faq-lifecycle R-1: a person's upload gets its lifecycle (and journal).
+    managed = classify_after_ingest(conn, int(document_id), prior=prior) is not None
+    if tenant_id is not None and status == "ready" and not managed:
         # R-22: the document is now live — journal WHO released it (one writer).
         from .doc_lifecycle_journal import journal
 
@@ -289,18 +301,10 @@ def mark_ready(conn: Any, document_id: int, *, provenance: str | None = None,
 
 
 def ocr_review_gate_note(note: str, superseded_ids: Sequence[int]) -> str:
-    """Compose ``kb_gate_log.detail`` for an OCR decision (R-8).
-
-    With no approval queue the journal IS the oversight surface, so the ids this
-    decision took OUT of service belong on the same row as the decision itself —
-    otherwise "why did QĐ-x stop answering?" has no answer anywhere. Formatted here
-    (one vocabulary, one place) rather than in the route.
-
-    The ids go FIRST and the free-text note second: ``faq_store.log_gate`` truncates
-    ``detail`` at 1000 characters and ``OcrReviewBody.note`` may fill that on its own,
-    so with the note in front a long one silently took the machine-readable half of
-    the entry with it.
-    """
+    """Compose ``kb_gate_log.detail`` for an OCR decision (R-8): the ids this decision
+    took OUT of service go FIRST (``log_gate`` truncates at 1000 chars and the free-text
+    note may fill that), the note second — "why did QĐ-x stop answering?" stays
+    answerable from the decision row itself."""
     if not superseded_ids:
         return note
     retired = "thay thế: " + ", ".join(f"#{int(i)}" for i in superseded_ids)
@@ -357,7 +361,7 @@ def resolve_ocr_review(
     with conn.cursor() as cur:
         cur.execute(
             "SELECT d.id, d.status, d.provenance, d.title, d.supersedes_id, "
-            "       d.source_id, d.external_id FROM kb_document d "
+            "       d.source_id, d.external_id, d.lifecycle_status FROM kb_document d "
             "JOIN kb_collection c ON c.id = d.collection_id "
             "WHERE d.id = %s AND c.tenant_id = %s FOR UPDATE OF d",
             (int(document_id), tenant_id),
@@ -366,7 +370,7 @@ def resolve_ocr_review(
         if row is None:
             return None
         current = str(row["status"] or "")
-        if current != OCR_REVIEW_STATUS:
+        if current != OCR_REVIEW_STATUS or row["lifecycle_status"] is not None:
             raise OcrReviewStateError(
                 f"Văn bản {document_id} đang ở trạng thái {current!r}, không phải "
                 f"{OCR_REVIEW_STATUS!r} — không có gì để duyệt.",
@@ -470,14 +474,14 @@ def find_duplicate(conn: Any, collection_id: int, content_hash: str) -> dict | N
     the caller tells the admin WHICH document and in WHAT state, not a bare id that
     leaves every word on the screen a guess (R-29). ``None`` ⇒ no blocking duplicate.
     A status in :data:`_DEDUP_BLOCKING_EXCLUDES` does not block (re-upload proceeds);
-    ``archived`` is never auto-restored — that would overwrite a human decision and
-    needs its own ADR. One predicate for both callers, so the connector-sync path (a
-    record re-appearing after a tombstone, classified ``new``) stops being blocked too.
+    ``archived`` is never auto-restored. One predicate for both callers (upload +
+    connector sync). Lifecycle-managed rows never block: there the same file only WARNS
+    (spec kb-doc-faq-lifecycle R-22, ``replacement.duplicates``).
     """
     with conn.cursor() as cur:
         cur.execute(
             "SELECT id, status, title FROM kb_document "
-            "WHERE collection_id=%s AND hash=%s "
+            "WHERE collection_id=%s AND hash=%s AND lifecycle_status IS NULL "
             f"AND status NOT IN ({', '.join(['%s'] * len(_DEDUP_BLOCKING_EXCLUDES))}) "
             "ORDER BY id LIMIT 1",
             (collection_id, content_hash, *_DEDUP_BLOCKING_EXCLUDES))

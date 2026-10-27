@@ -146,7 +146,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
     <tr><td><b>Mẫu quy trình</b></td><td><code>/templates</code></td><td>Mọi người</td><td>Mẫu quy trình đã phát hành; cài vào đơn vị rồi chạy ở <b>Chạy quy trình</b>.</td></tr>
     <tr><td><b>Giá trị &amp; điểm nghẽn</b></td><td><code>/insights</code></td><td><code>metrics.read</code></td><td>Quy trình tiết kiệm được gì, chỗ nào đang nghẽn, mục tiêu cải thiện tới đâu.</td></tr>
     <tr><td><b>Nhật ký</b></td><td><code>/audit</code></td><td><code>audit.read</code></td><td>Vết kiểm toán toàn cục của đơn vị.</td></tr>
-    <tr><td><b>Quản trị kho văn bản</b></td><td><code>/kb-admin</code></td><td><code>kb.admin</code></td><td>11 tab: văn bản, FAQ, đánh giá, từ điển, danh mục, chuỗi duyệt, bảng bị giữ, nguồn đồng bộ, nhật ký cổng, phạm vi, câu chưa trả lời được. Nạp xong một văn bản thì tab <b>FAQ</b> và <b>Nhật ký cổng</b> tự làm mới. Xem <a href="#kb-admin">Quản trị kho văn bản</a>.</td></tr>
+    <tr><td><b>Quản trị kho văn bản</b></td><td><code>/kb-admin</code></td><td><code>kb.admin</code></td><td>14 tab: văn bản (cây Văn bản → FAQ, kèm thẻ Quyền của tôi), FAQ, cảnh báo, chỉ số AI, cấu hình vòng đời, đánh giá, từ điển, danh mục, chuỗi duyệt, bảng bị giữ, nguồn đồng bộ, nhật ký cổng, phạm vi, câu chưa trả lời được. Nạp xong một văn bản thì tab <b>FAQ</b> và <b>Nhật ký cổng</b> tự làm mới. Xem <a href="#kb-admin">Quản trị kho văn bản</a>.</td></tr>
     <tr><td><b>An toàn nội dung</b></td><td><code>/content-safety</code></td><td><code>guard.admin</code></td><td>Chính sách chặn nội dung vào/ra theo nhóm chủ đề và nhật ký câu bị chặn (đã che danh tính).</td></tr>
     <tr><td><b>Đề xuất loại kỹ năng</b></td><td><code>/skill-type-proposals</code></td><td><code>skill_type.list</code></td><td>Gửi và duyệt đề xuất loại kỹ năng mới khi việc cần làm chưa có loại phù hợp.</td></tr>
     <tr><td><b>Quản trị hệ thống</b></td><td><code>/admin/users</code></td><td><code>rbac.admin</code></td><td>Người dùng, vai trò và phân quyền.</td></tr>
@@ -1290,7 +1290,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <li>Chỗ nào chưa khớp hoặc bước nào còn thiếu (ví dụ "Bước lọc chưa có điều kiện"), hệ thống chỉ rõ để bạn chỉnh; khớp rồi mới sang chạy thử và kích hoạt.</li>
 </ol>
 <div class="callout warn"><b>Đang thử nghiệm.</b> Bản nháp đầu thường còn thiếu điều kiện lọc / cột gộp nhóm — đó là hệ thống chặn có chủ ý thay vì đoán sai. Hãy góp ý qua kênh thử nghiệm để đội cải thiện.</div>
-</div></section><section id="teach-device-steps" class="feature"><h2>Dạy việc · Bước làm trên máy &amp; quy tắc xử lý file</h2>
+</section><section id="teach-device-steps" class="feature"><h2>Dạy việc · Bước làm trên máy &amp; quy tắc xử lý file</h2>
 
 <p class="meta">Vị trí: <b>Dạy việc</b> · Đường dẫn <code>/workflows/new/:sessionId</code> · Vai trò: <b>Người xây dựng</b></p>
 
@@ -1767,30 +1767,132 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <h3>Đánh giá câu trả lời</h3>
 <p>Bấm <b>Hữu ích</b> hoặc <b>Chưa hữu ích</b>. Khi chưa hữu ích, chọn lý do (ví dụ <b>Sai thông tin</b>) và ghi chú nếu cần — quản trị viên kho văn bản đọc các đánh giá này ở tab <b>Đánh giá</b>.</p>
 <div class="callout role"><b>Quyền.</b> Ai đã đăng nhập cũng hỏi được; Tím chỉ trả lời từ văn bản mà anh chị được phép xem.</div></section><section id="kb-admin" class="feature"><h2>Quản trị kho văn bản</h2>
-<p class="meta">Vị trí: menu <b>Quản trị kho văn bản</b> · Đường dẫn <code>/kb-admin</code> · Vai trò: <code>kb.admin</code>; sửa/duyệt FAQ cần <code>kb.faq.edit</code> và đúng vai của bước duyệt.</p>
-<p class="lead">Một trang, 11 tab. Số trên tab là <b>việc cần xử lý</b> (FAQ chờ duyệt, câu chưa trả lời được, đánh giá mới, văn bản cần soát, bảng bị giữ).</p>
-<p>Mục <b>"Quản trị kho văn bản"</b> nay nằm ngay dưới <b>"Hỏi đáp quy định"</b> (mục thứ 3 của menu bên trái), để người quản trị tri thức vào thẳng mà không phải cuộn menu. Chỉ người có quyền quản trị kho văn bản mới thấy mục này; với người khác, menu không thay đổi. Các thao tác bên trong (Văn bản, FAQ, Chuỗi duyệt, Nguồn đồng bộ…) giữ nguyên.</p>
+<p class="meta">Vị trí: menu <b>Quản trị kho văn bản</b> · Đường dẫn <code>/kb-admin</code> · Vai trò: <code>kb.admin</code> (người có cấp KB — Cấp 1 / Cấp 2 — cũng vào được); thao tác trên văn bản và FAQ còn cần đúng cấp ở đúng phòng ban.</p>
+<p class="lead">Một trang, 14 tab. Văn bản và FAQ đi theo <b>một vòng đời</b>: văn bản được tải lên → FAQ được sinh và duyệt qua <b>2 cấp</b> → văn bản <b>đang tra cứu</b> thì Tím mới dùng nó để trả lời. Số trên tab là <b>việc cần xử lý</b>.</p>
+<p>Mục <b>"Quản trị kho văn bản"</b> nằm ngay dưới <b>"Hỏi đáp quy định"</b> (mục thứ 3 của menu bên trái). Chỉ người có quyền kho văn bản mới thấy mục này.</p>
 <p><b>Bộ kiểm thử nghiệp vụ cho HR:</b> <code>docs/guides/kb-uat-pack.html</code> (54 việc, ba ô Đạt / Không đạt / Không kiểm được; "Không kiểm được" không bao giờ tính là "Đạt").</p>
-<h3>Văn bản</h3>
+
+<h3 id="kb-admin-roles">Ai làm gì</h3>
+<p>Mọi phòng ban đều duyệt FAQ theo <b>2 cấp</b>: <b>Nhân viên soạn (Cấp 1)</b> rồi <b>Trưởng bộ phận (Cấp 2)</b>. Anh chị chỉ thao tác được trên văn bản và FAQ thuộc phòng ban của mình. Màn chỉ hiện những nút anh chị được phép bấm — không thấy nút là không có quyền.</p>
+<table class="ref">
+  <thead><tr><th>Ai</th><th>Được làm</th></tr></thead>
+  <tbody>
+    <tr><td><b>Nhân viên soạn (Cấp 1)</b></td><td>Tải văn bản lên. Duyệt FAQ đang <b>Mở</b> (FAQ sang <b>Chờ duyệt</b>). Sửa, huỷ FAQ. Thêm FAQ (vào <b>Chờ duyệt</b>). Duyệt / sửa / từ chối OCR. Sửa ngày của văn bản <b>chưa</b> tra cứu. FAQ của văn bản do Cấp 2 tải lên: Cấp 1 chỉ xem.</td></tr>
+    <tr><td><b>Trưởng bộ phận (Cấp 2)</b></td><td>Mọi việc của Cấp 1, cộng: duyệt FAQ sang <b>Đã duyệt</b> (FAQ đang Mở thì "Duyệt thẳng"), gỡ FAQ Đã duyệt, vượt cổng có lý do, thêm FAQ vào thẳng <b>Đã duyệt</b>, sửa ngày văn bản đang tra cứu, tải lại tệp, gỡ văn bản, xác nhận / từ chối văn bản thay thế. Cấp 2 <b>không trả FAQ về</b> cho Cấp 1 — muốn đổi thì tự sửa hoặc huỷ.</td></tr>
+    <tr><td><b>Quản trị nền tảng</b> (không là thành viên phòng ban)</td><td><b>Chỉ xem và cấu hình</b> ở mọi phòng ban: chuỗi duyệt, mã lý do, ngưỡng, SLA. Không duyệt, sửa, huỷ, gỡ hay thêm FAQ thay Cấp 1 / Cấp 2 — bấm sẽ bị từ chối.</td></tr>
+  </tbody>
+</table>
+
+<h3 id="kb-admin-permissions">Quyền đến từ đâu · "Quyền của tôi"</h3>
+<p>AgentOS <b>không</b> quản lý ai là Cấp 1, ai là Cấp 2. Quyền lấy từ hệ thống định danh của công ty (SSO/IAM, nếu chưa có thì Keycloak). Portal không có màn gán thành viên phòng ban.</p>
 <ul>
-  <li>Thêm văn bản bằng <b>Tệp văn bản</b> hoặc <b>Liên kết văn bản</b>; chọn ít nhất một <b>Phạm vi áp dụng</b> và danh mục. <b>Gợi ý danh mục</b> chỉ là đề xuất của AI — chỉ áp khi anh chị chọn.</li>
-  <li>Liên kết không lấy được nội dung thì hệ thống <b>chỉ lưu liên kết</b> và nói rõ lý do. Văn bản dẫn chiếu phụ lục mà không có nội dung bị <b>giữ lại</b> kèm lý do, không vào trạng thái sẵn sàng.</li>
-  <li>Văn bản nạp từ liên kết mà trang chỉ hiện dòng "cần bật JavaScript" (trang ứng dụng web) sẽ bị giữ ở trạng thái <b>Chưa đầy đủ</b> với lý do "trang chỉ có lời nhắc bật JavaScript", thay vì được đưa vào trả lời. Hãy tải lên tệp PDF/DOCX hoặc dùng liên kết tải trực tiếp.</li>
-  <li>PDF scan được đọc bằng OCR; bản OCR phải được người duyệt (<b>Duyệt bản OCR</b> / <b>Từ chối bản OCR</b>) trước khi dùng làm căn cứ.</li>
-  <li>Lọc theo <b>Trạng thái</b>, <b>Danh mục</b>, <b>Phạm vi áp dụng</b>, <b>Hiệu lực</b>. Mở một văn bản để xem các phần, số đoạn trích dẫn được, FAQ đã duyệt/chờ duyệt, bật <b>Cho tải về</b>.</li>
-  <li><b>Ngừng hiệu lực</b> hoặc <b>Gỡ văn bản</b>: hộp thoại liệt kê các câu hỏi đáp đang phục vụ bị ảnh hưởng trước khi anh chị xác nhận. Không có thao tác xoá cứng; mọi thay đổi được ghi nhật ký.</li>
+  <li>Đầu tab <b>Văn bản</b> có thẻ <b>Quyền của tôi</b> (chỉ xem): anh chị là <b>Nhân viên soạn (Cấp 1)</b> hay <b>Trưởng bộ phận (Cấp 2)</b> ở phòng ban nào, quyền lấy từ đâu, có phải quản trị chỉ xem không, và câu hướng dẫn của hệ thống.</li>
+  <li>Thiếu quyền hoặc sai phòng ban: <b>liên hệ quản trị định danh</b> để được thêm vào đúng nhóm, rồi <b>đăng xuất và đăng nhập lại</b>.</li>
 </ul>
-<h3>FAQ và chuỗi duyệt</h3>
+
+<h3 id="kb-admin-states">Trạng thái văn bản và FAQ</h3>
+<table class="ref">
+  <thead><tr><th>Văn bản (8 trạng thái)</th><th>Nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Chờ duyệt OCR</b></td><td>Văn bản scan, chờ người duyệt bản chữ OCR.</td></tr>
+    <tr><td><b>Từ chối duyệt OCR</b></td><td>Bản OCR bị từ chối. Trạng thái cuối.</td></tr>
+    <tr><td><b>Chờ hiệu lực</b></td><td>Chưa tới ngày hiệu lực.</td></tr>
+    <tr><td><b>Hiệu lực</b></td><td>Đã tới ngày hiệu lực, chưa hết hạn.</td></tr>
+    <tr><td><b>Đã gỡ</b></td><td>Trưởng bộ phận gỡ, có lý do. Trạng thái cuối.</td></tr>
+    <tr><td><b>Hết hiệu lực</b></td><td>Qua ngày hết hiệu lực. Trạng thái cuối.</td></tr>
+    <tr><td><b>Bị thay thế</b></td><td>Đã có văn bản mới thay. Trạng thái cuối.</td></tr>
+    <tr><td><b>Từ chối thay thế</b></td><td>Văn bản mới được tải lên để thay nhưng Cấp 2 từ chối. Trạng thái cuối.</td></tr>
+  </tbody>
+</table>
+<p>Trạng thái <b>xử lý</b> (Đang xử lý / Hoàn tất / Lỗi) là cột riêng, không lẫn với vòng đời. Trạng thái cuối không quay lại được.</p>
+<table class="ref">
+  <thead><tr><th>FAQ (5 trạng thái)</th><th>Nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Mở</b></td><td>Mới sinh (AI) hoặc mới thêm, chưa ai duyệt.</td></tr>
+    <tr><td><b>Chờ duyệt</b></td><td>Cấp 1 đã duyệt, chờ Cấp 2.</td></tr>
+    <tr><td><b>Đã duyệt</b></td><td>Cấp 2 đã duyệt. Chỉ FAQ này mới được dùng để trả lời.</td></tr>
+    <tr><td><b>Huỷ</b></td><td>Bị huỷ kèm mã lý do. Trạng thái cuối, giữ lịch sử.</td></tr>
+    <tr><td><b>Đã gỡ</b></td><td>Rút khỏi tra cứu (gỡ lẻ, hoặc do văn bản bị gỡ / hết hiệu lực / bị thay / tải lại tệp). Trạng thái cuối, giữ lịch sử.</td></tr>
+  </tbody>
+</table>
+<p>Không có thao tác xoá FAQ hay xoá văn bản. Mọi chuyển trạng thái được ghi nhật ký.</p>
+<p><b>Đang tra cứu.</b> Văn bản vào tra cứu lần đầu khi đủ cả: đang <b>Hiệu lực</b>, xử lý <b>Hoàn tất</b>, có ít nhất 1 FAQ còn hoạt động và <b>mọi</b> FAQ còn hoạt động đã <b>Đã duyệt</b> (văn bản thay thế thì Cấp 2 phải xác nhận trước). Đã vào rồi thì huỷ hay gỡ FAQ — kể cả câu cuối — <b>không</b> làm văn bản rời tra cứu. Văn bản chỉ rời tra cứu khi vào trạng thái cuối, hoặc khi ngày hiệu lực bị dời sang tương lai; khi đó mọi FAQ của nó thôi phục vụ cùng lúc.</p>
+
+<h3 id="kb-admin-tree">Tab Văn bản — cây Văn bản → FAQ</h3>
 <ul>
-  <li>Tìm FAQ bằng chữ hoặc bằng mã số. Nút thao tác trên mỗi dòng do máy chủ cấp theo quyền — không thấy nút là không có quyền.</li>
-  <li><b>Hàng chờ phê duyệt</b> hiện từng bước của chuỗi theo danh mục: bước <b>Duyệt từng câu</b> quyết từng FAQ; bước <b>Duyệt theo văn bản</b> phát hành cả bộ FAQ của một văn bản (<b>Duyệt cả văn bản</b>). Chỉ FAQ qua bước cuối mới được dùng để trả lời.</li>
-  <li><b>Từ chối</b> bắt buộc ghi lý do; <b>Yêu cầu chỉnh sửa</b> trả FAQ về người soạn. Sửa FAQ mở trong hộp thoại; <b>Gợi ý cách hỏi</b> đề xuất thêm cách hỏi khác nhưng không tự lưu.</li>
-  <li><b>Tách người duyệt</b> là quy tắc của từng bước (xem <b>Chuỗi duyệt</b> bên dưới). Mặc định <b>không yêu cầu</b>, giống bản cũ: người ở bước được sửa có thể sửa câu hỏi rồi gửi tiếp luôn. Chỉ ở bước đặt <b>Người soạn/sửa không tự gửi tiếp</b> thì người đã soạn hoặc sửa nội dung FAQ mới bị chặn — màn báo "không thể duyệt nội dung do chính mình soạn/sửa" và cần người khác giữ đúng vai của bước.</li>
-  <li>Ở tab <b>Nhật ký cổng</b>, FAQ bị từ chối có thể mang hai lý do mới: <b>Đáp án chỉ là tiêu đề</b> và <b>Câu hỏi thiếu điều kiện (cấp bậc/đối tượng)</b>. FAQ trùng gần với một FAQ khác của cùng văn bản được giữ ở trạng thái chờ, gắn cờ cần xem trùng, không xuất bản. Một FAQ chỉ bị coi là trùng khi <b>cả hai</b> điều kiện cùng đúng: câu hỏi gần như giống hệt nhau <b>và</b> đáp án lấy từ cùng một đoạn của văn bản nguồn. Hai câu hỏi na ná nhưng trả lời từ hai đoạn khác nhau (ví dụ "ngắn hạn" và "dài hạn", "chi phí ở" và "chi phí đi lại") vẫn được giữ cả hai và đi vào chuỗi duyệt bình thường.</li>
+  <li>Mỗi dòng văn bản cho biết: mã <code>VB-YYYY-NNNNN</code>, trạng thái vòng đời, có đang tra cứu không, <b>N FAQ phục vụ</b> (đỏ khi bằng 0), ngày hiệu lực / hết hiệu lực, và số FAQ theo trạng thái.</li>
+  <li>Lọc theo <b>Trạng thái văn bản</b>, <b>Đang tra cứu</b>, <b>Phòng ban</b>, trạng thái FAQ, nguồn sinh, mã lý do huỷ. Chip nhanh: <b>Cần tôi duyệt</b> (văn bản đang chờ chính anh chị), <b>Đang tra cứu</b>, <b>Thiếu FAQ</b>, Nghi trùng, Đã vượt cổng, AI không sinh FAQ.</li>
+  <li>Bấm mũi tên để mở danh sách FAQ của văn bản. Mỗi FAQ có mã <code>VB-…-Fnnn</code> (số không bao giờ cấp lại), trạng thái, nguồn sinh (AI / thêm tay), cờ nghi trùng / đã vượt cổng.</li>
+  <li>Bấm vào câu hỏi để xem chi tiết, <b>nhật ký duyệt</b> (ai, vai, bước, quyết định, lý do, lúc nào), các phiên bản, và — với FAQ Huỷ — so sánh bản gốc với bản bị huỷ.</li>
+  <li>Thêm văn bản bằng <b>Tệp văn bản</b> hoặc <b>Liên kết văn bản</b>; chọn ít nhất một <b>Phạm vi áp dụng</b> và danh mục (<b>Gợi ý danh mục</b> của AI chỉ áp khi anh chị chọn). Ngày hiệu lực được phép ở quá khứ; ngày hết hiệu lực phải sau hôm nay và sau ngày hiệu lực. Liên kết không đọc được nội dung (kể cả trang chỉ có lời nhắc "bật JavaScript") thì văn bản bị giữ kèm lý do — hãy tải tệp PDF/DOCX.</li>
 </ul>
+
+<h3 id="kb-admin-faq-tab">Tab FAQ</h3>
+<p>Danh sách phẳng mọi FAQ: tìm theo chữ hoặc mã; <b>Hàng chờ phê duyệt</b> gom FAQ đang chờ từng cấp. Nút trên mỗi dòng giống trong cây. <b>Gợi ý cách hỏi</b> đề xuất thêm cách hỏi khác nhưng không tự lưu.</p>
+
+<h3 id="kb-admin-faq-actions">Thao tác trên FAQ</h3>
+<ul>
+  <li><b>Duyệt</b> — Cấp 1: FAQ sang <b>Chờ duyệt</b>. Cấp 2: FAQ sang <b>Đã duyệt</b>; FAQ đang Mở thì là <b>Duyệt thẳng</b>.</li>
+  <li><b>Sửa</b> — mỗi lần sửa lưu thành phiên bản mới. Cấp 2 sửa FAQ Đã duyệt thì bản mới phục vụ ngay.</li>
+  <li><b>Huỷ</b> — bắt buộc chọn <b>mã lý do</b>; mã <b>KHAC</b> (Lý do khác) phải ghi chú. Thông tin huỷ không sửa được sau khi lưu.</li>
+  <li><b>Gỡ</b> — Cấp 2 gỡ một FAQ Đã duyệt, bắt buộc ghi lý do.</li>
+  <li><b>Thêm FAQ</b> — chỉ cho chọn văn bản anh chị được thêm: văn bản <b>Chờ hiệu lực</b> / <b>Hiệu lực</b>, xử lý xong, thuộc phòng ban của mình. Cấp 1 thêm thì vào Chờ duyệt, Cấp 2 thêm thì vào Đã duyệt. Nghi trùng chỉ cảnh báo, không chặn.</li>
+  <li><b>Vượt cổng</b> — khi sửa hoặc thêm vào thẳng Đã duyệt, cổng bám văn bản kiểm số và ngày so với văn bản gốc; lệch thì màn hiện chỗ lệch và không lưu. Nếu chỗ lệch do chữ văn bản / OCR sai, Trưởng bộ phận được bấm <b>Vượt cổng</b> kèm lý do (tối đa 500 ký tự). FAQ được gắn cờ "đã vượt cổng" và ghi nhật ký. Cấp 1 không vượt cổng được.</li>
+</ul>
+<div class="callout warn"><b>Hai người cùng thao tác.</b> Nếu người khác vừa xử lý cùng FAQ hoặc văn bản, màn báo <b>"Đã được [người] xử lý lúc [thời điểm]"</b> và tải lại dữ liệu mới. Xem lại rồi mới thao tác tiếp.</div>
+
+<h3 id="kb-admin-doc-actions">Thao tác trên văn bản</h3>
+<p>Ngay trên dòng văn bản có nút gọn; màn <b>Chi tiết</b> có đủ nút, cảnh báo cutover hoãn và văn bản nghi trùng.</p>
+<ul>
+  <li><b>Duyệt OCR</b> / <b>Sửa chữ OCR</b> / <b>Từ chối OCR</b> — cho văn bản scan đang Chờ duyệt OCR. Sửa chữ OCR mở bản chữ gốc; nếu còn ô che «…» thì màn cảnh báo và không cho lưu tới khi thay bằng chữ thật. Từ chối OCR là trạng thái cuối, màn hỏi lại trước khi làm. Ngày hết hiệu lực đã qua thì không duyệt OCR được — sửa ngày trước.</li>
+  <li><b>Sửa ngày</b> — ngày hết hiệu lực phải sau hôm nay và sau ngày hiệu lực. Dời ngày hiệu lực sang tương lai thì văn bản rời tra cứu; tới ngày đó nó phải đủ điều kiện lại mới vào tra cứu.</li>
+  <li><b>Tải lại tệp</b> — màn báo trước "Sẽ gỡ N FAQ, trong đó M FAQ thêm thủ công", rồi mới cho chọn tệp. FAQ cũ được gỡ, FAQ mới sinh lại từ tệp mới.</li>
+  <li><b>Gỡ văn bản</b> — bắt buộc lý do; mọi FAQ đang phục vụ bị rút.</li>
+  <li><b>Văn bản thay thế</b> — lúc tải lên, chọn văn bản cũ cần thay (chỉ văn bản Chờ hiệu lực / Hiệu lực; trùng số hiệu thì hệ thống gợi ý). Trưởng bộ phận bấm <b>Xác nhận thay thế</b> hoặc <b>Từ chối thay thế</b> (bắt buộc lý do). Khi xác nhận, văn bản mới thay văn bản cũ ngay (<b>cutover</b>), trừ khi văn bản mới chưa đủ điều kiện tra cứu trong lúc văn bản cũ vẫn đang phục vụ: khi đó cutover <b>hoãn</b> — văn bản cũ tiếp tục trả lời, và hệ thống tự thay ngay khi văn bản mới đủ điều kiện. Văn bản cũ đã hết hạn thì văn bản mới thành văn bản độc lập.</li>
+</ul>
+
+<h3 id="kb-admin-warnings">Tab Cảnh báo</h3>
+<p>Liệt kê văn bản đang tra cứu mà 0 FAQ, văn bản thiếu FAQ, cutover hoãn quá hạn, OCR quá hạn duyệt, văn bản sắp hết hiệu lực. Lọc theo phòng ban; bấm <b>Mở văn bản</b> để mở thẳng văn bản đó ở tab Văn bản.</p>
+
+<h3 id="kb-admin-quality">Tab Chỉ số AI</h3>
+<p>Cho biết AI sinh FAQ tốt đến đâu. Lọc theo thời gian, model, prompt, loại nguồn (văn bản / OCR) và phòng ban (chọn từ giá trị có thật), rồi bấm <b>Xem chỉ số</b>. Mỗi ô ghi rõ tử số / mẫu số; "—" nghĩa là chưa có FAQ đủ điều kiện. Khung <b>Ngưỡng cảnh báo</b> tách "Vượt ngưỡng", "Chưa cấu hình ngưỡng" và "Không áp dụng".</p>
+<table class="ref">
+  <thead><tr><th>Chỉ số</th><th>Đo gì</th></tr></thead>
+  <tbody>
+    <tr><td>M1 · Tỷ lệ huỷ tổng</td><td>Chất lượng AI tổng thể.</td></tr>
+    <tr><td>M2 · Tỷ lệ Cấp 1 huỷ</td><td>Bản AI sinh qua mắt người duyệt đầu.</td></tr>
+    <tr><td>M3 · Tỷ lệ Cấp 2 huỷ ở bước 2</td><td>Lỗi AI lọt qua Cấp 1 (tách nhóm nguyên bản AI / đã bị sửa).</td></tr>
+    <tr><td>M4 · Tỷ lệ Cấp 2 huỷ ở bước 1</td><td>Chất lượng AI khi Cấp 2 duyệt thẳng FAQ đang Mở.</td></tr>
+    <tr><td>M5 · Tỷ lệ duyệt nguyên bản</td><td>AI dùng được ngay, không ai phải sửa.</td></tr>
+    <tr><td>M6 · Tỷ lệ sửa</td><td>AI đúng ý nhưng chưa đạt, người phải sửa.</td></tr>
+    <tr><td>M7 · Phân bổ lý do huỷ</td><td>Chỗ cần sửa trong luồng AI.</td></tr>
+    <tr><td>M8 · Tỷ lệ huỷ theo văn bản</td><td>Văn bản AI xử lý kém (bấm để mở văn bản).</td></tr>
+    <tr><td>M9 · Tỷ lệ bổ sung thủ công</td><td>Cao nghĩa là AI bỏ sót nội dung người dùng cần hỏi.</td></tr>
+  </tbody>
+</table>
+
+<h3 id="kb-admin-lifecycle-config">Tab Cấu hình vòng đời (quản trị)</h3>
+<ul>
+  <li><b>Mã lý do huỷ</b> — mặc định 9 mã (SAI_NOI_DUNG, KHONG_CO_TRONG_VB, THIEU_Y, KHONG_HUU_ICH, TRUNG_LAP, DIEN_DAT_KEM, LOI_OCR, NHAY_CAM, KHAC), mỗi mã có cờ "tính vào đánh giá AI". Mã dùng chung chỉ đọc; muốn đổi cho đơn vị thì bấm <b>Tạo bản riêng</b>.</li>
+  <li><b>Ngưỡng cảnh báo</b> của các chỉ số AI, theo phòng ban. Thứ tự áp dụng: ngưỡng riêng của phòng ban &gt; ngưỡng của đơn vị &gt; ngưỡng dùng chung — phòng ban có ngưỡng riêng thì chỉ bị xét theo ngưỡng đó (nới hay siết đều được).</li>
+  <li><b>SLA duyệt OCR</b> (ngày làm việc), <b>số ngày nhắc trước khi hết hiệu lực</b>, <b>giờ chạy job ngày</b> và múi giờ.</li>
+  <li><b>Người nhận cảnh báo chất lượng AI</b> — tên đăng nhập của những người nhận thông báo khi chỉ số AI vượt ngưỡng (thêm/bỏ từng người, tối đa 50, áp cho cả đơn vị). Để trống thì cảnh báo chỉ hiện trên Portal.</li>
+</ul>
+<p>Không có mục gán thành viên phòng ban — quyền do hệ thống định danh cấp.</p>
+<p><b>Ai được sửa:</b> mọi người có quyền quản trị kho văn bản đều <b>xem</b> được tab này và tab Chuỗi duyệt; <b>sửa</b> (mã lý do, ngưỡng, thiết lập, chuỗi duyệt, phòng ban sở hữu danh mục) cần quyền <b>cấu hình vòng đời</b> (<code>kb.config</code>) — chỉ quản trị nền tảng có. Nhân viên soạn và Trưởng bộ phận thấy màn ở dạng <b>chỉ xem</b>, để không ai tự đổi đường duyệt của chính mình.</p>
+<p><b>"Hôm nay"</b> của vòng đời là ngày theo giờ Việt Nam (đổi ngày lúc 00:00 giờ VN): văn bản có hiệu lực từ hôm nay được tra cứu ngay từ 00:00, kể cả trước 07:00.</p>
+
+<h3 id="kb-admin-daily-job">Job hằng ngày 00:05</h3>
+<p>Mỗi ngày lúc <b>00:05</b> (giờ Việt Nam, đổi được ở Cấu hình vòng đời) hệ thống tự: chuyển văn bản <b>Chờ hiệu lực</b> tới ngày sang <b>Hiệu lực</b> (và xét vào tra cứu); chuyển văn bản quá hạn sang <b>Hết hiệu lực</b> và rút FAQ; làm các cutover đang hoãn đã đủ điều kiện; cập nhật danh sách thiếu FAQ; nhắc cutover hoãn quá hạn, văn bản sắp hết hiệu lực trong 7 ngày và OCR chờ duyệt quá SLA. Chạy lại lần hai trong ngày không đổi gì thêm.</p>
+
+<h3 id="kb-admin-links">Đường dẫn chia sẻ</h3>
+<p>Mỗi tab có đường dẫn riêng <code>/kb-admin?tab=&lt;tab&gt;</code> (ví dụ <code>tab=warnings</code>, <code>tab=quality</code>, <code>tab=lifecycle-config</code>). Mở thẳng một văn bản: <code>/kb-admin?tab=documents&amp;doc=&lt;id&gt;</code> — dán, đánh dấu hoặc gửi cho đồng nghiệp được.</p>
+
 <h3>Chuỗi duyệt</h3>
-<p>Cấu hình các bước duyệt FAQ cho từng danh mục: <b>Mã bước</b>, <b>Nhãn tiếng Việt</b>, <b>Vai được quyết</b>, <b>Mức duyệt</b> (từng câu / theo văn bản), <b>Thứ tự</b>. Bước dùng chung chỉ đọc. Nếu một thay đổi làm một bước không còn ai quyết, màn báo ngay.</p>
-<p>Cột <b>"Tách người duyệt"</b> đặt quy tắc phân tách nhiệm vụ cho TỪNG bước, bằng một ô chọn ba giá trị: <b>Không yêu cầu</b> (mặc định, giống bản cũ — người ở bước được sửa có thể sửa câu hỏi rồi gửi tiếp luôn); <b>Phải khác người bước trước</b> (ai đã gửi/duyệt FAQ ở bước liền trước thì không được quyết ở bước này); <b>Người soạn/sửa không tự gửi tiếp</b> (quy tắc "4 mắt": ai đã soạn hoặc sửa nội dung FAQ thì không được tự gửi tiếp ở bước này — hệ thống báo "không thể duyệt nội dung do chính mình soạn/sửa", cần một người khác duyệt). Đổi giá trị có hiệu lực ngay, không cần phát hành lại, và mỗi lần đổi đều được ghi vào nhật ký quản trị (ai đổi, lúc nào, giá trị mới). Bước dùng chung chỉ hiện quy tắc ở dạng chữ; muốn đổi cho riêng đơn vị thì thêm bước cùng mã ở biểu mẫu phía trên.</p>
+<p>Mỗi danh mục dùng chuỗi <b>2 cấp</b> (Nhân viên soạn → Trưởng bộ phận). Tab này cho xem và (với quyền <code>kb.config</code> của quản trị nền tảng) cấu hình các bước: <b>Mã bước</b>, <b>Nhãn tiếng Việt</b>, <b>Vai được quyết</b>, <b>Mức duyệt</b>, <b>Thứ tự</b>. Bước dùng chung chỉ đọc. Nếu một thay đổi làm một bước không còn ai quyết, màn báo ngay.</p>
+<p>Cột <b>"Tách người duyệt"</b> đặt quy tắc phân tách nhiệm vụ cho TỪNG bước, bằng một ô chọn ba giá trị: <b>Không yêu cầu</b> (mặc định); <b>Phải khác người bước trước</b> (ai đã duyệt FAQ ở bước liền trước thì không được quyết ở bước này); <b>Người soạn/sửa không tự gửi tiếp</b> (quy tắc "4 mắt": ai đã soạn hoặc sửa nội dung FAQ thì không được tự duyệt tiếp ở bước này — hệ thống báo "không thể duyệt nội dung do chính mình soạn/sửa", cần một người khác duyệt). Đổi giá trị có hiệu lực ngay và được ghi vào nhật ký quản trị (ai đổi, lúc nào, giá trị mới). Bước dùng chung chỉ hiện quy tắc ở dạng chữ.</p>
+<h3>Nhật ký cổng</h3>
+<p>Ghi mọi quyết định của cổng xuất bản và các dòng vòng đời văn bản. FAQ bị cổng giữ có thể mang lý do <b>Đáp án chỉ là tiêu đề</b> hoặc <b>Câu hỏi thiếu điều kiện (cấp bậc/đối tượng)</b>. FAQ chỉ bị coi là trùng khi <b>cả hai</b> cùng đúng: câu hỏi gần như giống hệt <b>và</b> đáp án lấy từ cùng một đoạn của văn bản nguồn; hai câu na ná nhưng trả lời từ hai đoạn khác nhau vẫn được giữ cả hai.</p>
 <h3>Đánh giá</h3>
 <p>Xem các lượt hỏi đã được đánh giá: lọc <b>Hữu ích 👍</b> / <b>Chưa hữu ích 👎</b>, theo lý do và khoảng ngày; mở một dòng để đọc câu hỏi, câu trả lời và căn cứ.</p>
 <h3>Từ điển</h3>
@@ -1801,9 +1903,9 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <p>Bảng trong văn bản mà cổng nạp không chắc đọc đúng (đơn vị, đại lượng, số dòng) bị giữ ở đây kèm <b>Lý do giữ</b>, chưa dùng để trả lời.</p>
 <h3>Câu chưa trả lời được</h3>
 <p>Các câu Tím không đủ căn cứ (đã che dữ liệu cá nhân). Lọc theo ngày, lý do, danh mục; <b>Xuất Excel</b> / <b>Xuất CSV</b> theo đúng bộ lọc; <b>Tạo câu hỏi đáp</b> mở form FAQ điền sẵn câu hỏi.</p>
-<h3>Nguồn đồng bộ, Nhật ký cổng, Phạm vi</h3>
-<p>Giữ như trước: nguồn đồng bộ văn bản tự động, nhật ký quyết định của cổng xuất bản (nay có cả dòng vòng đời văn bản), và phạm vi áp dụng.</p>
-<div class="callout role"><b>Quyền.</b> Thiếu <code>kb.admin</code> thì trang nói rõ và mọi thao tác bị từ chối. Mọi thao tác ghi (văn bản, danh mục, chuỗi duyệt, phạm vi) được ghi nhật ký kiểm toán.</div></section></div><div class="group" id="grp-insight"><div class="group-band">Phân tích, cài đặt & gói nghiệp vụ</div><section id="insights" class="feature"><h2>Giá trị & Phân tích (Value, Bottlenecks, Goals)</h2>
+<h3>Nguồn đồng bộ, Phạm vi</h3>
+<p>Giữ như trước: nguồn đồng bộ văn bản tự động và phạm vi áp dụng.</p>
+<div class="callout role"><b>Quyền.</b> Thiếu <code>kb.admin</code> thì trang nói rõ và mọi thao tác bị từ chối. Cấp 1 / Cấp 2 theo phòng ban do hệ thống định danh (SSO/IAM, Keycloak) cấp — xem thẻ <b>Quyền của tôi</b>; muốn đổi thì liên hệ quản trị định danh. Mọi thao tác ghi được ghi nhật ký kiểm toán.</div></section></div><div class="group" id="grp-insight"><div class="group-band">Phân tích, cài đặt & gói nghiệp vụ</div><section id="insights" class="feature"><h2>Giá trị & Phân tích (Value, Bottlenecks, Goals)</h2>
 <p class="meta">Vị trí: <b>Menu chính → Giá trị & ROI, Điểm nghẽn, Mục tiêu</b> · Đường dẫn <code>/value</code>, <code>/insights/bottlenecks</code>, <code>/insights/goals</code> · Vai trò: <b>Mọi người</b> (xem), <b>Người viết/Quản trị viên</b> (sửa mục tiêu)</p>
 <p class="lead">Ba trang này giúp bạn theo dõi hiệu suất của các quy trình tự động hóa: từ giá trị kinh tế (ROI) mà chúng mang lại, đến những nơi bị tắc nghẽn cần cải thiện, và các mục tiêu định lượng để đo tiến độ.</p>
 

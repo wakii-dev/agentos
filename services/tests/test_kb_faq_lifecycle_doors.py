@@ -23,20 +23,27 @@ from services.api._kb_db import kb_connection
 from services.runtime.knowledge import faq_store
 
 from .test_kb_approval_chain_category import (
-    AF_ROLE, OPERATOR, TENANT, _af_only_chain, _category_id, _document,
+    AF_ROLE, LEAD, OPERATOR, TENANT, _af_only_chain, _category_id, _chain, _document,
     _faq as _af_faq, _stage,
 )
 from .test_kb_approval_chain_category import _client as _category_client
+from ._kb_faq_support import rv as _rv
 from .test_kb_faq_approval import _client, _faq, _walk_chain, seeded  # noqa: F401
 
 
 def test_editing_a_category_pending_faq_needs_the_category_steps_role():
+    """The AF category has a chain of its OWN (the floor's steps archived for it), so
+    the floor's level-1 role holds no step there and is refused — judged by the row's
+    category chain, never the floor's (skip-ahead, D-4, only reaches LATER steps of
+    the SAME chain)."""
     af = _category_id()
-    _stage(stage_key="draft-review", role=AF_ROLE, ord_=1, category_id=af)
+    _af_only_chain(af)
+    _stage(stage_key="af-draft", role=AF_ROLE, ord_=1, category_id=af)
     faq_id = _af_faq(_document(category_id=af))
 
     res = _category_client(OPERATOR).patch(f"/kb/faq/{faq_id}",
-                                           json={"question": "Phép năm mấy ngày?"})
+                                           json={"row_version": _rv(faq_id),
+                                                 "question": "Phép năm mấy ngày?"})
 
     assert res.status_code == 403, res.text
     assert res.json()["detail"]["required_role"] == AF_ROLE
@@ -49,12 +56,13 @@ def test_restore_cannot_publish_a_row_waiting_in_its_category_chain():
     af = _category_id()
     _af_only_chain(af)
     # The tenant's floor is archived too: only the AF category has a chain.
-    for key, ord_ in (("draft-review", 10), ("lead-review", 20), ("director-release", 30)):
-        _stage(stage_key=key, role=OPERATOR, ord_=ord_, status="archived")
+    for step in _chain(None):
+        _stage(stage_key=step.stage_key, role=step.role, ord_=step.ord, status="archived")
     _stage(stage_key="af-draft", role=AF_ROLE, ord_=1, category_id=af)
     faq_id = _af_faq(_document(category_id=af))
 
-    res = _category_client(OPERATOR).post(f"/kb/faq/{faq_id}/restore")
+    res = _category_client(OPERATOR).post(f"/kb/faq/{faq_id}/restore",
+                                          json={"row_version": _rv(faq_id)})
 
     assert res.status_code == 409, res.text
     assert res.json()["detail"]["error"] == "INVALID_TRANSITION"
@@ -64,16 +72,19 @@ def test_restore_cannot_publish_a_row_waiting_in_its_category_chain():
 
 
 def test_acknowledge_clears_the_flag_and_never_republishes(seeded):  # noqa: F811
+    """A pre-lifecycle retraction (the internal soft retract, no removal code) flagged
+    "cần xem lại": the final stage acknowledges it — the flag clears, the status stays."""
+    from services.api import _kb_faq_db
+
     faq_id = seeded["faq_ids"][0]
     _walk_chain(faq_id)
-    client = _client(OPERATOR)
-    assert client.post(f"/kb/faq/{faq_id}/retract", json={}).status_code == 200
     with kb_connection() as conn:
+        _kb_faq_db.retract(conn, TENANT, faq_id, actor="system", reason="nguồn đổi")
         faq_store.update_faq(conn, TENANT, faq_id, needs_review=True,
                              needs_review_reason="source_changed")
         conn.commit()
 
-    res = client.post(f"/kb/faq/{faq_id}/acknowledge")
+    res = _client(LEAD).post(f"/kb/faq/{faq_id}/acknowledge", json={"row_version": _rv(faq_id)})
 
     assert res.status_code == 200, res.text
     row = _faq(faq_id)
@@ -84,37 +95,35 @@ def test_acknowledge_clears_the_flag_and_never_republishes(seeded):  # noqa: F81
 # ── four-eyes (T-22 pass 2): nobody passes forward content they wrote ─────────
 
 
-def _manual_faq(client, document_id: int, question: str) -> int:
-    created = client.post("/kb/faq", json={
-        "question": question, "answer": "Nhân viên được nghỉ 12 ngày phép mỗi năm.",
-        "source_document_id": document_id})
-    assert created.status_code == 200, created.text
-    return int(created.json()["id"])
-
-
-def test_at_a_no_self_edit_step_the_author_cannot_approve_their_own_faq(seeded):  # noqa: F811
+def test_at_a_no_self_edit_step_the_editor_cannot_approve_what_they_wrote(seeded):  # noqa: F811
     """Red when ``assert_four_eyes`` is dropped from ``faq_approval.approve``: the
-    stage role (or ``platform.admin``) would release its own text unreviewed.
+    holder of a step would release its own text unreviewed.
 
     Four-eyes is per-step DATA, default ``off`` (spec kb-faq-admin-restore R-9,
-    OQ-1 (b)), so the chain opts in first — the rule pinned here is the opt-in one."""
+    OQ-1 (b)), so the chain opts in first. Since D-4 a hand-added FAQ enters AFTER its
+    creator's step (entry-by-creator), so "content they wrote" at a step is an EDIT made
+    there: the level-2 lead rewrites an FAQ waiting at Chờ duyệt, then may not release
+    it; another lead may."""
     with kb_connection() as conn, conn.cursor() as cur:
         cur.execute("UPDATE kb_approval_stage SET sod_mode = 'no_self_edit' "
                     "WHERE tenant_id IS NULL")
         conn.commit()
-    for roles in ((OPERATOR,), ("platform.admin",)):
-        author = _client(*roles)
-        faq_id = _manual_faq(author, seeded["document_id"],
-                             f"Phép năm bao nhiêu ngày ({roles[0]})?")
-        assert _faq(faq_id)["status"] == faq_store.STATUS_CANDIDATE
+    faq_id = seeded["faq_ids"][0]
+    assert _client(OPERATOR).post(f"/kb/approval/faq/{faq_id}/approve",
+                                  json={"row_version": _rv(faq_id)}).status_code == 200          # → Chờ duyệt
+    editor = _client(LEAD)
+    edited = editor.patch(f"/kb/faq/{faq_id}",
+                          json={"row_version": _rv(faq_id),
+                                "answer": "Nhân viên được nghỉ 12 ngày phép mỗi năm."})
+    assert edited.status_code == 200, edited.text
 
-        res = author.post(f"/kb/approval/faq/{faq_id}/approve", json={})
-        assert res.status_code == 403, res.text
-        assert res.json()["detail"]["error"] == "FORBIDDEN_SELF_APPROVAL"
-        assert _faq(faq_id)["approval_stage_id"] is not None
+    res = editor.post(f"/kb/approval/faq/{faq_id}/approve", json={"row_version": _rv(faq_id)})
+    assert res.status_code == 403, res.text
+    assert res.json()["detail"]["error"] == "FORBIDDEN_SELF_APPROVAL"
+    assert _faq(faq_id)["status"] == faq_store.STATUS_CANDIDATE
 
-        # Somebody else holding the step's role may decide it.
-        other = _client(OPERATOR, tenant=TENANT) if roles[0] != OPERATOR else \
-            _client("platform.admin")
-        res = other.post(f"/kb/approval/faq/{faq_id}/approve", json={})
-        assert res.status_code == 200, res.text
+    # Somebody else holding the step's role may decide it (kb.lead ≡ hr.lead, D-3).
+    res = _client("kb.lead").post(f"/kb/approval/faq/{faq_id}/approve",
+                                  json={"row_version": _rv(faq_id)})
+    assert res.status_code == 200, res.text
+    assert _faq(faq_id)["status"] == faq_store.STATUS_PUBLISHED

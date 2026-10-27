@@ -17,7 +17,13 @@ shared with the answer-cache re-check (TD-0314):
   :func:`knowledge.tenant_scope.apply_precedence`;
 * ``kb_document.status = 'ready'`` — ``processing``/``failed``/``superseded``/
   ``archived`` are invisible (R-02);
-* effective window contains ``CURRENT_DATE``; NULL bounds are open;
+* effective window contains the BUSINESS date (``business_date.BUSINESS_DATE_SQL``,
+  BR-08 — 00:00 local); NULL bounds are open;
+* **document serving** (spec kb-doc-faq-lifecycle D-2, OQ-1): the in-document tier runs
+  only over documents "đang tra cứu" — ``kb_document.serving`` (written by
+  :mod:`.serving_gate` alone) with ``lifecycle_status='effective'``; the status/window
+  checks above are folded into the same :func:`kb_acl_predicates.document_serving`
+  fragment the FAQ tier (``ai/kb_faq_sql.FAQ_SQL``) also runs;
 * **visibility** (R-03): an ``EXISTS`` over ``kb_document_audience`` matching
   ``kind='all'`` OR a group/role the caller holds. No audience row ⇒ invisible
   (fail-closed);

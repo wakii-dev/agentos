@@ -11,11 +11,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
 import {
-  CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_PENDING_LABEL, FAQ_SEARCH_LABEL,
-  KB_ADMIN_TAB_ID, OUT_OF_SCOPE_LABEL, TIM_ROLE,
+  CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_NON_BUTTON_ACTIONS, FAQ_PENDING_LABEL,
+  FAQ_SEARCH_LABEL, KB_ADMIN_TAB_ID, KB_MY_PERMISSIONS_TESTID, OUT_OF_SCOPE_LABEL, TIM_ROLE,
+  kbAdminDocumentPath,
 } from "../../e2e/helpers/kbDom";
+import { kbDocumentSearch } from "@/components/kb/DocLifecycleShared";
+import { MyPermissionsCard } from "@/components/kb/MyPermissionsCard";
 import { TIM, verdictLabel } from "@/lib/kbLabels";
 import { TIER_OUT_OF_SCOPE } from "@/lib/kbTypes";
 import { faqStatusLabel } from "@/lib/kbFaqApi";
@@ -39,7 +43,17 @@ vi.mock("@/components/kb/SourcesTab", () => ({ SourcesTab: () => null }));
 vi.mock("@/components/kb/GateLogTab", () => ({ GateLogTab: () => null }));
 vi.mock("@/components/kb/ScopesTab", () => ({ ScopesTab: () => null }));
 vi.mock("@/components/kb/UnansweredTab", () => ({ UnansweredTab: () => null }));
+vi.mock("@/components/kb/WarningsTab", () => ({ WarningsTab: () => null }));
+vi.mock("@/components/kb/QualityTab", () => ({ QualityTab: () => null }));
+vi.mock("@/components/kb/LifecycleConfigTab", () => ({ LifecycleConfigTab: () => null }));
 vi.mock("@/lib/useCapability", () => ({ useCapability: vi.fn() }));
+vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbLifecycleApi")>();
+  return {
+    ...actual,
+    kbLifecycleApi: { ...actual.kbLifecycleApi, myPermissions: vi.fn(() => new Promise(() => {})) },
+  };
+});
 vi.mock("@/lib/kbWorklistApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbWorklistApi")>();
   return { ...actual, kbWorklistApi: { ...actual.kbWorklistApi, counts: vi.fn() } };
@@ -47,7 +61,9 @@ vi.mock("@/lib/kbWorklistApi", async (importOriginal) => {
 
 function withQuery(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>,
+  );
 }
 
 function candidateFaq(over: Partial<KbFaq> = {}): KbFaq {
@@ -110,8 +126,31 @@ describe("KB e2e DOM contract (e2e/helpers/kbDom.ts ↔ components)", () => {
 
   it("a FAQ row's edit button is named by FAQ_EDIT_BUTTON", () => {
     withQuery(
-      <FaqRowActions row={candidateFaq()} onEdit={() => undefined} onRequestChanges={() => undefined} />,
+      <FaqRowActions row={candidateFaq()} onEdit={() => undefined} />,
     );
     expect(screen.getByRole("button", { name: FAQ_EDIT_BUTTON })).toBeTruthy();
+  });
+
+  it("FAQ_NON_BUTTON_ACTIONS never render as a row button, even when the server sends them", () => {
+    withQuery(
+      <FaqRowActions
+        row={candidateFaq({ allowed_actions: ["approve", "edit", ...FAQ_NON_BUTTON_ACTIONS] as never })}
+        onEdit={() => undefined}
+      />,
+    );
+    const ids = screen.getAllByRole("button").map((b) => b.getAttribute("data-testid") ?? "");
+    for (const verb of FAQ_NON_BUTTON_ACTIONS) {
+      expect(ids.some((id) => id.startsWith(`faq-action-${verb}-`)), verb).toBe(false);
+    }
+    expect(ids).toEqual(["faq-action-approve-41", "faq-action-edit-41"]);
+  });
+
+  it("kbAdminDocumentPath is the deep link the app produces", () => {
+    expect(kbAdminDocumentPath(7)).toBe(`/kb-admin${kbDocumentSearch(7)}`);
+  });
+
+  it("the read-only permissions card carries KB_MY_PERMISSIONS_TESTID", () => {
+    withQuery(<MyPermissionsCard />);
+    expect(screen.getByTestId(KB_MY_PERMISSIONS_TESTID)).toBeTruthy();
   });
 });

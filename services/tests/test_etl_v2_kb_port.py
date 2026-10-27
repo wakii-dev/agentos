@@ -188,6 +188,25 @@ def test_new_entities_vectors_and_windows_land(env):
     assert adopted["kb_category"] == 1 and adopted["kb_approval_stage"] == 1
 
 
+def test_a_v2_chain_stage_lands_in_the_two_level_chain(env):
+    """kb-doc-faq-lifecycle D-3: v2's active ``draft-review`` (hr.operator, ord 10) is Cấp 1
+    ``author-review`` (kb.author) in v3 — the ETL never revives the retired 3-step chain,
+    and the FAQ waiting there waits at Cấp 1 (red without the ``kb_stage_*`` transforms)."""
+    body = job.run().body
+    assert body["verdict"]["ok"], body["verdict"]
+    with _dst(env) as conn:
+        stage = _one(conn, "SELECT stage_key, role, status FROM kb_approval_stage WHERE id = %s",
+                     (_dst_id(env, "kb_approval_stage", 1),))
+        assert stage == ("author-review", "kb.author", "active")
+        assert _one(conn, "SELECT count(*) FROM kb_approval_stage WHERE tenant_id IS NULL "
+                          "AND category_id IS NULL AND status = 'active' "
+                          "AND stage_key = 'draft-review'")[0] == 0
+        faq_stage = _one(conn, "SELECT s.stage_key FROM kb_faq f JOIN kb_approval_stage s "
+                               "ON s.id = f.approval_stage_id WHERE f.id = %s",
+                         (_dst_id(env, "kb_faq", 41),))
+        assert faq_stage == ("author-review",)
+
+
 def test_rows_leaving_the_window_are_not_a_mismatch(env):
     job.run()
     body = job.run(window_days=1).body  # conv-in / guard event / shift now out of window

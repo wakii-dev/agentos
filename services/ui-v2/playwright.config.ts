@@ -76,6 +76,17 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      // Vòng đời Văn bản & FAQ, chuỗi 2 cấp (spec kb-doc-faq-lifecycle T-10): UC1–UC13 với
+      // Cấp 1 / Cấp 2 thật của 2 phòng ban (nhóm kb/<phòng-ban>/<cấp>, ADR-0097) + admin chỉ
+      // xem. Vai HR dùng phiên `kb-uat-auth`, finance.lead / admin.platform dùng `kb-auth`.
+      // Chạy tay job ngày qua Temporal của kind ⇒ lane `kb_lifecycle` trong e2e-local.sh.
+      name: "kb-lifecycle",
+      testMatch: /kb-lifecycle\.spec\.ts/,
+      dependencies: ["kb-auth", "kb-uat-auth"],
+      timeout: 900_000,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       // v2 parity screens (spec v3-v2-parity R-7) — same login states as kb.
       name: "parity",
       testMatch: /parity\.spec\.ts/,

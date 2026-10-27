@@ -8,9 +8,15 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FaqApprovalBar } from "@/components/kb/FaqApprovalBar";
 import { kbFaqApi } from "@/lib/kbFaqApi";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import type {
   KbApprovalChain, KbApprovalStage, KbApprovalStageRow, KbApprovalWarning, KbFaq,
 } from "@/lib/kbFaqTypes";
+
+vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbLifecycleApi")>();
+  return { ...actual, kbLifecycleApi: { ...actual.kbLifecycleApi, listCancelReasons: vi.fn() } };
+});
 
 // Giữ nhãn + bộ bóc lỗi thật (chính là thứ test đo), chỉ chặn phần gọi mạng.
 vi.mock("@/lib/kbFaqApi", async (importOriginal) => {
@@ -20,7 +26,7 @@ vi.mock("@/lib/kbFaqApi", async (importOriginal) => {
     kbFaqApi: {
       ...actual.kbFaqApi,
       approvalChain: vi.fn(), approvalQueue: vi.fn(), listApprovalStages: vi.fn(),
-      approveFaq: vi.fn(), rejectFaq: vi.fn(), approveDocument: vi.fn(),
+      approveFaq: vi.fn(), rejectFaq: vi.fn(), approveDocument: vi.fn(), cancelFaq: vi.fn(),
     },
   };
 });
@@ -43,7 +49,9 @@ function faq(over: Partial<KbFaq> = {}): KbFaq {
     revision: 1, edited_by: null, edited_at: null, created_at: "2026-10-01T00:00:00Z",
     updated_at: "2026-10-10T00:00:00Z", has_embedding: false, doc_code: "QĐ-2026-311",
     document_title: "Quy định nghỉ phép", document_status: "ready", scope_ids: [3],
-    unhelpful_total: 0, approval_stage_id: 1, ...over,
+    unhelpful_total: 0, approval_stage_id: 1, row_version: 3,
+    // Hàng chờ mang `allowed_actions` của server (spec kb-doc-faq-lifecycle R-12).
+    allowed_actions: ["edit", "approve", "cancel"], ...over,
   };
 }
 
@@ -143,21 +151,21 @@ describe("R-19 — các bước duyệt đến từ DỮ LIỆU, không hardcode
 });
 
 describe("R-19 — nút nào tồn tại do dữ liệu của bước quyết định", () => {
-  it("`can_act: false` ⇒ không có Duyệt/Từ chối, và nói rõ bước thuộc vai nào", async () => {
+  it("`can_act: false` + server không trao thao tác ⇒ không nút, và nói rõ bước thuộc vai nào", async () => {
     const reviewing = stage({ can_act: false, can_edit_here: false, role: "hr.lead" });
-    renderBar([reviewing], reviewing, [faq()]);
+    renderBar([reviewing], reviewing, [faq({ allowed_actions: [] })]);
 
     expect(await screen.findByText(/do vai/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Duyệt FAQ/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Từ chối FAQ/ })).toBeNull();
   });
 
-  it("`can_edit_here: false` ⇒ bước chỉ soát, không có nút Sửa", async () => {
+  it("server không trao `edit` (bước chỉ soát) ⇒ không có nút Sửa", async () => {
     const reviewOnly = stage({ can_act: true, can_edit: false, can_edit_here: false });
-    renderBar([reviewOnly], reviewOnly, [faq()]);
+    renderBar([reviewOnly], reviewOnly, [faq({ allowed_actions: ["approve", "cancel"] })]);
 
     expect(await screen.findByRole("button", { name: "Duyệt FAQ #21" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sửa" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Sửa/ })).toBeNull();
   });
 
   it("bước CUỐI nói rõ hệ quả: “Duyệt & phát hành”", async () => {
@@ -173,7 +181,7 @@ describe("R-19 — nút nào tồn tại do dữ liệu của bước quyết đ
 
     fireEvent.click(await screen.findByRole("button", { name: "Duyệt FAQ #21" }));
 
-    await waitFor(() => expect(kbFaqApi.approveFaq).toHaveBeenCalledWith(21));
+    await waitFor(() => expect(kbFaqApi.approveFaq).toHaveBeenCalledWith(21, "", 3, {}));
     expect(kbFaqApi.approveDocument).not.toHaveBeenCalled();
   });
 
@@ -194,7 +202,9 @@ describe("R-19 — nút nào tồn tại do dữ liệu của bước quyết đ
 
     // `stage` được gửi kèm: quyết định phải thuộc ĐÚNG bước màn đang hiện.
     await waitFor(() =>
-      expect(kbFaqApi.approveDocument).toHaveBeenCalledWith(7, { stage: "hr_director" }));
+      expect(kbFaqApi.approveDocument).toHaveBeenCalledWith(7, {
+        stage: "hr_director", row_versions: { 21: 3, 22: 3 },
+      }));
   });
 
   it("một văn bản = MỘT nút phát hành, dù có nhiều câu chờ", async () => {
@@ -211,24 +221,25 @@ describe("R-19 — nút nào tồn tại do dữ liệu của bước quyết đ
   });
 });
 
-describe("R-19 — từ chối phải có lý do, lỗi hiện nguyên văn message_vi", () => {
-  it("nút gửi khoá tới khi có lý do, rồi gửi đúng chữ người duyệt nhập", async () => {
-    vi.mocked(kbFaqApi.rejectFaq).mockResolvedValue(faq({ status: "rejected" }));
+describe("R-7 — huỷ có mã lý do, lỗi hiện nguyên văn message_vi", () => {
+  it("“Huỷ” mở hộp thoại mã lý do; gửi `cancelFaq` kèm mã + row_version", async () => {
+    vi.mocked(kbLifecycleApi.listCancelReasons).mockResolvedValue({
+      reasons: [{ id: 1, shared: true, code: "SAI_SO_LIEU", label: "Sai số liệu", counts_for_ai: true,
+        ocr_only: false, requires_note: false, ord: 1, status: "active" }],
+      total: 1, statuses: ["active", "archived"], seeded_codes: [], always_active: "KHAC",
+    });
+    vi.mocked(kbFaqApi.cancelFaq).mockResolvedValue(faq({ status: "rejected" }));
     renderBar([stage()], stage(), [faq()]);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Từ chối FAQ #21" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Huỷ FAQ #21" }));
+    const select = await screen.findByLabelText(/Mã lý do huỷ/);
+    await screen.findByRole("option", { name: /SAI_SO_LIEU/ });
+    fireEvent.change(select, { target: { value: "SAI_SO_LIEU" } });
+    fireEvent.click(screen.getByRole("button", { name: "Huỷ FAQ" }));
 
-    const send = await screen.findByRole("button", { name: "Gửi từ chối" });
-    expect((send as HTMLButtonElement).disabled).toBe(true);
-    expect(kbFaqApi.rejectFaq).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText(/Lý do từ chối/), {
-      target: { value: "Số ngày phép không khớp nguồn" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Gửi từ chối" }));
-
-    await waitFor(() =>
-      expect(kbFaqApi.rejectFaq).toHaveBeenCalledWith(21, "Số ngày phép không khớp nguồn"));
+    await waitFor(() => expect(kbFaqApi.cancelFaq).toHaveBeenCalledWith(21, {
+      reason_code: "SAI_SO_LIEU", note: "", row_version: 3,
+    }));
   });
 
   it("403 FORBIDDEN_APPROVAL_STAGE ⇒ hiện câu tiếng Việt của backend, không câu chung", async () => {

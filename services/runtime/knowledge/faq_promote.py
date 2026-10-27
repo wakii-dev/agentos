@@ -32,7 +32,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from . import faq_gate as gate, faq_store
+from . import faq_gate as gate, faq_provenance, faq_store
 
 logger = logging.getLogger(__name__)
 
@@ -104,9 +104,10 @@ def promote_cached_question(
     if existing is not None:
         return int(existing["id"])  # already surfaced — never duplicate
 
-    _status, stage_id = faq_approval.entry_state(conn, tenant_id)
-    faq_id = faq_store.insert_faq(
-        conn, tenant_id, question=question,
+    _status, stage_id = faq_approval.entry_state(conn, tenant_id, document_id=document_id)
+    # R-18: no model wrote this row — its provenance names the cache-promote source.
+    faq_id = faq_provenance.insert_generated(
+        conn, tenant_id, None, versions=(PROMOTE_SOURCE, PROMOTE_SOURCE), question=question,
         answer=faq_store.answer_from_spans([span]), answer_spans=[span],
         document_id=int(document_id), section_id=int(section["id"]),
         section_path=str(section.get("section_path") or ""), origin="generated",

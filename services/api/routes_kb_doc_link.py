@@ -110,7 +110,7 @@ async def create_document_from_link(
         doc_code=(body.doc_code or "").strip() or None, audience=body.audience,
         scope_ids=body.scope_ids, effective_from=eff_from, effective_to=eff_to,
         owner_contact=(body.owner_contact or "").strip() or None,
-        category_id=body.category_id, actor=p.username,
+        category_id=body.category_id, actor=p.username, uploader=p,
         client_factory=_temporal_client)
     kbdocs.audit_admin_write(tenant_id, p.username, "kb.document.link", {
         k: result.get(k) for k in ("mode", "document_id", "job_id", "status", "reason")})
@@ -123,6 +123,7 @@ async def create_from_link(
     audience: Any = None, scope_ids: Any = None, effective_from: Any = None,
     effective_to: Any = None, owner_contact: str | None = None,
     category_id: int | None = None, actor: str = "", client_factory: Any = None,
+    uploader: Any = None,
 ) -> dict[str, Any]:
     """The two-branch decision, separate from the HTTP shell so it is testable.
 
@@ -174,7 +175,8 @@ async def create_from_link(
             collection_name=collection_name, doc_code=doc_code, audience=audience,
             scope_ids=scope_ids, effective_from=effective_from,
             effective_to=effective_to, owner_contact=owner_contact,
-            category_id=category_id, actor=actor, client_factory=client_factory)
+            category_id=category_id, actor=actor, client_factory=client_factory,
+            uploader=uploader)
     return _link_only_row(
         tenant_id=tenant_id, link=link, title=resolved_title,
         collection_name=collection_name, doc_code=doc_code, audience=audience,
@@ -230,7 +232,7 @@ async def _ingest_link_bytes(
     content_type: str | None, title: str, collection_name: str,
     doc_code: str | None, audience: Any, scope_ids: Any, effective_from: Any,
     effective_to: Any, owner_contact: str | None, category_id: int | None,
-    actor: str, client_factory: Any,
+    actor: str, client_factory: Any, uploader: Any = None,
 ) -> dict[str, Any]:
     """Branch (a) — the fetched bytes go down the ORDINARY ingest path.
 
@@ -254,7 +256,8 @@ async def _ingest_link_bytes(
         await kbup.store_object(object_key, body)
         kbdb.create_ingest_job(
             conn, tenant_id, job_id, object_key=object_key, filename=filename,
-            title=title, collection_name=collection_name, created_by=actor)
+            title=title, collection_name=collection_name, created_by=actor,
+            uploader=uploader)
     payload = kbup.ingest_payload(
         tenant_id=tenant_id, object_key=object_key, filename=filename, title=title,
         collection_name=collection_name, doc_code=doc_code,

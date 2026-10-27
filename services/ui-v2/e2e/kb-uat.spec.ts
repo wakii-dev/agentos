@@ -319,7 +319,9 @@ test.describe("OCR (R-8)", () => {
 
     await page.getByLabel("Tìm văn bản").fill(docs[1]);
     const dropRow = page.getByRole("row").filter({ hasText: docs[1] });
-    await dropRow.getByRole("button", { name: `Bỏ văn bản OCR: Ban scan ${docs[1]}` }).click();
+    // Vòng đời (UC4): "Từ chối OCR" là trạng thái cuối ⇒ hỏi lại trong hộp thoại.
+    await dropRow.getByRole("button", { name: `Từ chối duyệt OCR: Ban scan ${docs[1]}` }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Từ chối OCR", exact: true }).click();
     await expect(async () => {
       expect((await findDoc(page, docs[1]))?.status).toBe("archived");
     }).toPass({ timeout: 60_000, intervals: [2_000] });

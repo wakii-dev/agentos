@@ -17,13 +17,8 @@ Three object-store concerns that must not live in the route file:
 3. **Dispatch + read-back** — start :class:`KbIngestWorkflow` (workflow id = KB
    ingest job id) and presign short-lived download URLs for citation links.
 
-And since R-17, the LINK intake (``create_document_from_link``): a document whose
-source is a QMS deep link instead of an upload. It belongs here because it is the
-same three concerns with a different byte source — the bytes arrive through
-``tools.http_gateway`` (SSRF-pinned, byte-bounded, explicit redirect policy) instead
-of a multipart part, and then take the IDENTICAL validation → object store → ingest
-path. When the content cannot be reached, nothing is invented: the row is written
-``status='link_only'`` with the reason, and it stays out of every answer.
+And since R-17, the LINK intake: same three concerns, bytes via ``tools.http_gateway``
+(SSRF-pinned, byte-bounded); unreachable content ⇒ a ``status='link_only'`` row.
 """
 from __future__ import annotations
 
@@ -175,8 +170,10 @@ def ingest_payload(
     supersedes_id: int | None,
     job_id: str | None = None,
 ) -> dict[str, Any]:
-    """Activity payload. Dates are ISO strings because the workflow argument is
-    JSON-serialised by Temporal; the activity re-parses them (``_as_date``)."""
+    """Activity payload (dates as ISO strings — Temporal JSON). Every upload door builds
+    it here, so the lifecycle upload rules (spec kb-doc-faq-lifecycle) run here too."""
+    validate_lifecycle_upload(tenant_id, job_id, effective_from, effective_to,
+                              supersedes_id)
     return {
         "job_id": job_id,
         "tenant_id": tenant_id,
@@ -194,6 +191,36 @@ def ingest_payload(
         "owner_contact": owner_contact or None,
         "supersedes_id": int(supersedes_id) if supersedes_id else None,
     }
+
+
+def validate_lifecycle_upload(tenant_id: str, job_id: str | None, effective_from: Any,
+                              effective_to: Any, supersedes_id: int | None) -> None:
+    """BR-07 dates + BR-09 replacement target; a refusal also closes the already-recorded
+    ingest job as ``failed`` (no "đang xử lý" row for a file never sent)."""
+    from services.runtime.knowledge import doc_lifecycle, replacement
+    from services.runtime.knowledge.doc_lifecycle_actions import validate_dates
+
+    from ._kb_db import kb_connection
+
+    with kb_connection() as conn:
+        try:
+            validate_dates(effective_from, effective_to, today=doc_lifecycle.db_today(conn))
+            if supersedes_id:
+                replacement.validate_target(conn, tenant_id, int(supersedes_id))
+            return
+        except ValueError as exc:
+            error = HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc),
+                                        "message_vi": str(exc)})
+        except doc_lifecycle.InvalidTransition as exc:
+            error = HTTPException(409, {"error": exc.code, "detail": str(exc),
+                                        "message_vi": str(exc)})
+        if job_id:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE kb_ingest_job SET status = 'failed', error_code = %s, "
+                            "updated_at = NOW() WHERE id = %s AND tenant_id = %s",
+                            (str(error.detail["error"])[:64], job_id, tenant_id))
+            conn.commit()
+    raise error
 
 
 def new_job_id() -> str:
@@ -465,5 +492,5 @@ __all__ = [
     "allowed_extensions", "build_object_key", "fetch_failure",
     "fetch_link_document", "ingest_payload", "link_filename", "link_title",
     "new_job_id", "presign_source_url", "start_ingest_workflow", "store_object",
-    "validate_filename", "validate_link_url", "validate_size",
+    "validate_filename", "validate_lifecycle_upload", "validate_link_url", "validate_size",
 ]

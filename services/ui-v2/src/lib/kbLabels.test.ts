@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { KbRunPhase } from "@/lib/kbCardTypes";
 import {
-  CLARIFY_ESCAPE_LABEL, docHoldNote, isDocOnHold, runPhaseCls, unansweredReasonLabel, verdictLabel,
+  CLARIFY_ESCAPE_LABEL, docHoldNote, docLifecycleLabel, isDocOnHold, REPLACEMENT_OUTCOME_LABELS,
+  runPhaseCls, unansweredReasonLabel, verdictLabel, WARNING_KIND_LABELS, warningKindLabel,
 } from "@/lib/kbLabels";
 import { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE } from "@/lib/kbTypes";
-import { gateReasonLabel } from "@/lib/kbFaqLabels";
+import { gateDecisionLabel, gateReasonLabel } from "@/lib/kbFaqLabels";
 
 /**
  * R-15 (`kb-quality-wave-2`): "ngoài phạm vi" KHÁC "thiếu căn cứ".
@@ -187,6 +188,20 @@ describe("docHoldNote — trang chỉ có lời nhắc bật JavaScript (R-7)", 
  * `etl_v2.repair_ocr_status.REASON_CODE`) có nhãn tiếng Việt ở tab Nhật ký cổng;
  * bỏ mục nhãn ⇒ màn in nguyên mã.
  */
+/**
+ * kb-doc-faq-lifecycle review pass 1 — nhật ký FAQ (`FaqHistoryDialog`) gọi tên mọi
+ * `kb_gate_log.decision` server ghi (`submitted`, `stage_approved`, D-14 `overridden`) và
+ * mã gỡ (R-8) — bỏ nhãn ⇒ màn in mã máy.
+ */
+describe("nhật ký FAQ — quyết định và mã gỡ có nhãn", () => {
+  it.each(["submitted", "stage_approved", "overridden"])("quyết định %s", (code) => {
+    expect(gateDecisionLabel(code)).not.toBe(code);
+  });
+  it.each(["CASCADE_VB_GO", "CLEAR_TAI_LAI_FILE", "HR_GO_LE"])("mã gỡ %s", (code) => {
+    expect(gateReasonLabel(code)).not.toBe(code);
+  });
+});
+
 describe("gateReasonLabel — mã lý do của kb-faq-admin-restore", () => {
   it.each(["answer_heading_only", "question_missing_qualifier", "etl_ocr_status_repair"])(
     "%s có nhãn tiếng Việt", (code) => {
@@ -228,5 +243,28 @@ describe("runPhaseCls — màu thẻ tình hình chạy", () => {
   it("partially_failed ⇒ cảnh báo (xong, có dòng lỗi kèm lý do), không phải lỗi", () => {
     expect(runPhaseCls("partially_failed")).toBe("bg-status-warn-bg text-status-warn");
     expect(runPhaseCls("failed")).toBe("bg-status-err-bg text-status-err");
+  });
+});
+
+// spec kb-doc-faq-lifecycle R-1 / R-15: nhãn vòng đời đủ 8 trạng thái + 5 loại cảnh báo.
+describe("nhãn vòng đời văn bản + cảnh báo", () => {
+  it("8 trạng thái văn bản đúng mục 5 tài liệu; null ⇒ “—”", () => {
+    expect(docLifecycleLabel("ocr_review").text).toBe("Chờ duyệt OCR");
+    expect(docLifecycleLabel("pending_effective").text).toBe("Chờ hiệu lực");
+    expect(docLifecycleLabel("effective").text).toBe("Hiệu lực");
+    expect(docLifecycleLabel("replace_rejected").text).toBe("Từ chối thay thế");
+    expect(docLifecycleLabel(null).text).toBe("—");
+    expect(docLifecycleLabel("unknown_x").text).toBe("unknown_x");
+  });
+
+  it("đủ 5 loại cảnh báo của API (kb_warnings.WARNING_KINDS)", () => {
+    expect(Object.keys(WARNING_KIND_LABELS).sort()).toEqual([
+      "cutover_overdue", "empty_faq_not_serving", "empty_faq_serving", "expiring_soon", "ocr_over_sla",
+    ]);
+    expect(warningKindLabel("lạ").text).toBe("lạ");
+  });
+
+  it("3 kết quả xác nhận thay thế", () => {
+    expect(Object.keys(REPLACEMENT_OUTCOME_LABELS).sort()).toEqual(["cut_over", "deferred", "independent"]);
   });
 });

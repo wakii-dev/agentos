@@ -12,6 +12,12 @@ vi.mock("@/lib/kbApi", async (importOriginal) => {
   };
 });
 
+const caps = vi.hoisted(() => ({ granted: new Set<string>(["kb.admin", "kb.config"]) }));
+vi.mock("@/lib/useCapability", () => ({
+  useCapabilitySet: () => ({ can: (k: string) => caps.granted.has(k), resolved: true, loading: false }),
+  useCapability: (k: string) => ({ allowed: caps.granted.has(k), resolved: true, loading: false }),
+}));
+
 const SHARED: KbCategoryWithOwner = {
   id: 1, shared: true, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active",
   owner_contact: null, owner_department_slug: null,
@@ -35,6 +41,7 @@ function renderTab(rows: KbCategoryWithOwner[] = [SHARED, OWN]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  caps.granted = new Set(["kb.admin", "kb.config"]);
 });
 
 afterEach(() => {
@@ -168,5 +175,25 @@ describe("R-30 (TD-0560) — bề mặt nhập đầu mối của danh mục", (
 
     // Chỉ còn form TẠO có nhãn này; không có ô sửa đầu mối trên hàng dùng chung.
     expect(screen.queryByRole("button", { name: /Lưu đầu mối danh mục/ })).toBeNull();
+  });
+});
+
+describe("Phòng ban sở hữu danh mục cần kb.config (review pass 1)", () => {
+  it("chỉ kb.admin ⇒ ô mã phòng ban (tạo mới + từng hàng) bị khoá, đầu mối liên hệ vẫn sửa được", async () => {
+    caps.granted = new Set(["kb.admin"]);
+    renderTab();
+    await screen.findByRole("table", { name: /Danh mục nghiệp vụ/ });
+
+    expect((document.getElementById("kb-cat-new-dept") as HTMLInputElement).disabled).toBe(true);
+    expect((document.getElementById(`kb-cat-dept-${OWN.id}`) as HTMLInputElement).disabled).toBe(true);
+    expect((document.getElementById(`kb-cat-owner-${OWN.id}`) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it("có kb.config ⇒ ô mã phòng ban mở", async () => {
+    renderTab();
+    await screen.findByRole("table", { name: /Danh mục nghiệp vụ/ });
+
+    expect((document.getElementById("kb-cat-new-dept") as HTMLInputElement).disabled).toBe(false);
+    expect((document.getElementById(`kb-cat-dept-${OWN.id}`) as HTMLInputElement).disabled).toBe(false);
   });
 });

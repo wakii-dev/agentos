@@ -315,10 +315,11 @@ def _tenant_of_document(conn: Any, document_id: int) -> str | None:
 
 
 def _db_today(conn: Any) -> Any:
-    """The DATABASE's ``CURRENT_DATE`` — the only clock allowed to decide liveness.
+    """The BUSINESS date read from the DATABASE (``business_date.BUSINESS_DATE_SQL``,
+    BR-08: 00:00 local) — the only clock allowed to decide liveness.
 
     ONE clock, one answer. Every other effective-window decision in the platform is
-    made in SQL against ``CURRENT_DATE``: the serving predicate
+    made in SQL against that same expression: the serving predicate
     (``ai/kb_faq_sql.FAQ_SQL``), retrieval (``knowledge/hybrid``), the answer-cache
     ACL, and this module's own drift query (``faq_unservable.NOT_LIVE_SQL``). The API
     and worker processes need not share the database server's timezone, and with two
@@ -328,11 +329,11 @@ def _db_today(conn: Any) -> Any:
     (silent loss — the thing R-1 exists to prevent).
 
     This is the guarantee ``_kb_db.update_document`` used to hold on its own with a
-    ``SELECT CURRENT_DATE``; it belongs here instead, so every writer gets it.
+    ``SELECT CURRENT_DATE``; it belongs here instead, so every writer gets it (BR-08).
     """
-    with conn.cursor() as cur:
-        cur.execute("SELECT CURRENT_DATE AS today")
-        return cur.fetchone()["today"]
+    from .business_date import business_today
+
+    return business_today(conn)
 
 
 def sync_for_document(conn: Any, document_id: int, *, tenant_id: str | None = None,
@@ -427,7 +428,7 @@ def restore_for_document(conn: Any, tenant_id: str, document_id: int, *,
     because the sweep may walk hundreds of rows and an embedding call per row would
     make boot-time reconciliation an outage of its own.
 
-    ``today`` is the DATABASE's ``CURRENT_DATE`` (see :func:`_db_today`); it is read
+    ``today`` is the database's BUSINESS date (see :func:`_db_today`); it is read
     here when a caller does not hand one down, so a direct call cannot silently fall
     back to the process clock.
 

@@ -73,6 +73,9 @@ KB_PREREQ: tuple[EntitySpec, ...] = (
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
         id_refs={"category_id": "kb_category"},
+        # D-3 (kb-doc-faq-lifecycle): v2's 3-step chain arrives as the 2-level chain.
+        transforms={c: f"kb_stage_{c}" for c in ("stage_key", "role", "label", "can_edit",
+                                                   "granularity", "status")},
         unique_keys=(("tenant_id", "category_id", "stage_key"),
                      ("tenant_id", "category_id", "ord")),
         retire=_ARCHIVE,

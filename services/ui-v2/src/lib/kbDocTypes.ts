@@ -14,7 +14,108 @@
  * `routes_kb_doc_detail.py`, `routes_kb_categories.py`, `_kb_docs_db.py`,
  * `_kb_categories_db.py`.
  */
-import type { KbAudienceEntry, KbDocument } from "@/lib/kbTypes";
+import type { KbAudienceEntry, KbDocument, KbOcrReviewResult } from "@/lib/kbTypes";
+
+/**
+ * `kb_document.lifecycle_status` (spec kb-doc-faq-lifecycle D-1, R-1) — trục NGHIỆP
+ * VỤ; `status` vẫn là trục xử lý. Cuối (không có đường ra): `ocr_rejected`,
+ * `removed`, `expired`, `superseded`, `replace_rejected`. `null` = văn bản trước vòng
+ * đời (connector / gói nạp) — các thao tác vòng đời KHÔNG áp.
+ */
+export type KbDocumentLifecycleStatus =
+  | "ocr_review" | "ocr_rejected" | "pending_effective" | "effective" | "removed"
+  | "expired" | "superseded" | "replace_rejected";
+
+/** Các trạng thái cuối — màn ẩn mọi nút ghi (server trả 409 `DOCUMENT_TERMINAL`). */
+export const KB_DOCUMENT_TERMINAL_STATES: readonly KbDocumentLifecycleStatus[] = [
+  "ocr_rejected", "removed", "expired", "superseded", "replace_rejected",
+];
+
+/**
+ * Cột vòng đời của một văn bản (`_kb_docs_db.DOC_COLS`, mọi hàng list/detail). Optional
+ * vì `KbDocument` (lib/kbTypes) là hình dạng cốt lõi dùng chung với màn hỏi đáp.
+ */
+export interface KbDocumentLifecycleFields {
+  lifecycle_status?: KbDocumentLifecycleStatus | null;
+  /** Đang được dùng để trả lời (cổng tra cứu, R-3). */
+  serving?: boolean;
+  serving_since?: string | null;
+  /** BR-06 — không còn FAQ hoạt động từ lúc này. */
+  empty_faq_since?: string | null;
+  /** Lần sinh FAQ không ra câu nào. */
+  ai_no_faq?: boolean;
+  uploader_username?: string | null;
+  file_revision?: number;
+  /** UC8 — `null` = không phải bản thay thế; `false` = chờ Cấp 2 xác nhận. */
+  replace_confirmed?: boolean | null;
+  /** D-12 — gửi lại ở mọi thao tác vòng đời (409 `STALE_VERSION` khi cũ). */
+  row_version?: number;
+  /** Mã hiển thị của văn bản. */
+  display_code?: string | null;
+  /** Phòng ban sở hữu danh mục (`null` = không có). */
+  department_slug?: string | null;
+  /** List + detail — nút văn bản NGƯỜI XEM được bấm (server tính, cùng luật endpoint ghi). */
+  allowed_actions?: KbDocumentAction[];
+  /** List + detail — số FAQ theo trạng thái (một truy vấn cho cả trang). */
+  faq_counts?: KbDocumentFaqCounts;
+}
+
+/** Từ vựng nút văn bản (`doc_actions.DOC_ACTIONS`) — mỗi nút = một endpoint. */
+export type KbDocumentAction =
+  | "dates" | "remove" | "reupload" | "replacement_confirm" | "replacement_reject"
+  | "ocr_approve" | "ocr_reject" | "ocr_edit" | "add_faq";
+
+/** FAQ của văn bản theo trạng thái R-2; `served` = FAQ Đã duyệt đang phục vụ tra cứu. */
+export interface KbDocumentFaqCounts {
+  open: number;
+  pending: number;
+  approved: number;
+  cancelled: number;
+  removed: number;
+  /** Đang chờ duyệt nhưng chuỗi duyệt không xác định (STAGE_AMBIGUOUS). */
+  unresolved: number;
+  served: number;
+  total: number;
+}
+
+/**
+ * R-22 lớp 1 — trùng tệp / trùng số hiệu với một văn bản đang mở. CHỈ là gợi ý
+ * ("Văn bản thay thế?"), không bao giờ chặn; chỉ có ở `GET /kb/documents/{id}`.
+ */
+export interface KbDocumentDuplicateWarning {
+  document_id: number;
+  display_code: string | null;
+  title: string;
+  doc_code: string | null;
+  lifecycle_status: string | null;
+  match: ("same_file" | "same_code")[];
+  suggest_replacement: boolean;
+  message_vi: string;
+}
+
+/** Một văn bản như list/detail trả, kèm cột vòng đời. */
+export type KbLifecycleDocument = KbDocument & KbDocumentLifecycleFields;
+
+/** `GET /kb/documents/{id}` — thêm `duplicate_warnings` (chỉ ở chi tiết). */
+export interface KbLifecycleDocumentDetail extends KbLifecycleDocument {
+  duplicate_warnings?: KbDocumentDuplicateWarning[];
+}
+
+/** Một bước chuyển vòng đời (`doc_lifecycle.transition`). */
+export interface KbDocumentTransition {
+  document_id: number;
+  from: string | null;
+  to: KbDocumentLifecycleStatus;
+  /** FAQ bị gỡ theo dây chuyền (BR-02). */
+  retracted_faq: number[];
+  serving: boolean;
+  journal_id: number | null;
+}
+
+/** `POST …/ocr-review` — văn bản theo vòng đời trả thêm `lifecycle`. */
+export interface KbOcrReviewLifecycleResult extends KbOcrReviewResult {
+  lifecycle?: KbDocumentTransition | null;
+}
 
 /** Giá trị hợp lệ của `?effective=` (R-10) — so với `CURRENT_DATE` của DB. */
 export type KbEffectiveFilter = "current" | "expired" | "future";
@@ -27,6 +128,15 @@ export interface KbDocumentFilters {
   scope_id?: number;
   category_id?: number;
   effective?: KbEffectiveFilter;
+  /** Danh sách `KbDocumentLifecycleStatus` cách nhau dấu phẩy (giá trị lạ ⇒ 422). */
+  lifecycle_status?: string;
+  serving?: boolean;
+  /** Slug phòng ban sở hữu danh mục. */
+  department?: string;
+  /** Văn bản có FAQ NGƯỜI XEM được duyệt ngay. */
+  needs_my_review?: boolean;
+  /** BR-06 — văn bản đang trong cảnh báo "thiếu FAQ". */
+  empty_faq_warning?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -37,12 +147,14 @@ export interface KbDocumentFilters {
  * không bao giờ nói khác danh sách bên dưới.
  */
 export interface KbDocumentPage {
-  documents: KbDocument[];
+  documents: KbLifecycleDocument[];
   /** Số dòng của trang này. */
   count: number;
   total: number;
   limit: number;
   offset: number;
+  /** Từ vựng nút văn bản (để màn đối chiếu, không tự bịa). */
+  actions?: KbDocumentAction[];
 }
 
 /** Body của `PATCH /kb/documents/{id}` — `clear_*` vì JSON không phân biệt "không gửi" với null. */

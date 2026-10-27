@@ -37,12 +37,18 @@ window; the source document ``ready`` and inside its window; the reader's visibl
 tenant set on both the FAQ and its collection (ADR-0067 R-1); an audience row that
 matches the asker; and the requested applicability scope when one is pinned.
 
+**Document serving** (spec kb-doc-faq-lifecycle D-2 / R-6): the source-document part
+(``ready`` + window + "đang tra cứu") is :func:`kb_acl_predicates.document_serving`, the
+SAME fragment the in-document tier runs, so a document that is not serving yields
+nothing in either tier.
+
 ``NOT f.needs_dup_review`` is deliberately ABSENT (R-11): a near-duplicate flag asks
 HR to look, it does not withdraw a correct answer from service.
 """
 from __future__ import annotations
 
-from services.runtime.knowledge.kb_acl_predicates import row_active
+from services.runtime.knowledge.business_date import BUSINESS_DATE_SQL
+from services.runtime.knowledge.kb_acl_predicates import document_serving, row_active
 
 #: Best formulation per FAQ. ``UNION ALL`` over (canonical question, ways of asking)
 #: and ``LIMIT 1`` by distance, so the subquery yields one (text, sim) pair. The tie
@@ -80,12 +86,10 @@ FAQ_SQL = """
       AND f.status = 'published'
       AND NOT f.needs_review
       AND f.embedding IS NOT NULL
-      AND (f.effective_from IS NULL OR f.effective_from <= CURRENT_DATE)
-      AND (f.effective_to IS NULL OR f.effective_to >= CURRENT_DATE)
+      AND (f.effective_from IS NULL OR f.effective_from <= {BUSINESS_DATE_SQL})
+      AND (f.effective_to IS NULL OR f.effective_to >= {BUSINESS_DATE_SQL})
       AND col.tenant_id = ANY(%(tenants)s::text[])
-      AND d.status = 'ready'
-      AND (d.effective_from IS NULL OR d.effective_from <= CURRENT_DATE)
-      AND (d.effective_to IS NULL OR d.effective_to >= CURRENT_DATE)
+      AND {document_serving("d")}
       AND EXISTS (
             SELECT 1 FROM kb_document_audience a
             WHERE a.document_id = d.id AND {row_active("a")}

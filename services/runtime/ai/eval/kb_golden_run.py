@@ -60,10 +60,8 @@ from urllib.parse import urlparse
 import httpx
 
 from .kb_eval_auth import (
-    LOCAL_DEV_PASSWORD, PASSWORD_ENV,
-    login_with_retry,
-    resolve_password,
-    tls_verify_for,
+    LOCAL_DEV_PASSWORD, PASSWORD_ENV, is_local_dev_host, local_ingress_transport,
+    login_with_retry, resolve_password, tls_verify_for,
 )
 from .kb_golden_probes import GOLDEN_SINGLE_TURN, TENANT_USERS
 from .kb_golden_quota import (
@@ -348,8 +346,10 @@ async def execute(conversations: list[dict[str, Any]], *, base_url: str,
 
     verify = tls_verify_for(base_url)
     limits = httpx.Limits(max_connections=max(4, concurrency * 2))
-    async with httpx.AsyncClient(verify=verify, timeout=timeout,
-                                 limits=limits) as http:
+    # No hosts entry for the local ingress: dial loopback, keep Host + SNI (kb_eval_auth).
+    transport = local_ingress_transport() if is_local_dev_host(base_url) else None
+    async with httpx.AsyncClient(verify=verify, timeout=timeout, limits=limits,
+                                 transport=transport) as http:
         client = KbChatClient(http, base_url, password,
                               min_interval_s=min_interval_s)
         with results_path.open("a", encoding="utf-8") as sink:

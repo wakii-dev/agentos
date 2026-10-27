@@ -27,7 +27,8 @@ import type { KbCategory, KbDocumentLinkResult } from "@/lib/kbDocTypes";
 import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
 import { AUDIENCE_ALL, AudienceEditor } from "@/components/kb/AudienceEditor";
 import { DocumentIngestOutcome } from "@/components/kb/DocumentIngestOutcome";
-import { DocumentPicker } from "@/components/kb/DocumentPicker";
+import { DocReplacementPicker } from "@/components/kb/DocReplacementPicker";
+import { validateDocDates } from "@/components/kb/DocLifecycleShared";
 import { DocumentSourceFields, type KbDocSource } from "@/components/kb/DocumentSourceFields";
 import { ScopeMultiSelect } from "@/components/kb/ScopeMultiSelect";
 import { UploadCategoryPicker } from "@/components/kb/UploadCategoryPicker";
@@ -38,7 +39,12 @@ function uploadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
     if (error.status === 403) return "Bạn không có quyền quản trị kho văn bản (kb.admin).";
-    if (error.status === 422) return `Dữ liệu chưa hợp lệ: ${error.body || "kiểm tra lại các trường."}`;
+    // BR-07 / BR-09 (spec kb-doc-faq-lifecycle): 422 VALIDATION_ERROR, 409
+    // REPLACE_TARGET_* / REPLACEMENT_IN_PROGRESS mang `message_vi` — hiện nguyên văn.
+    if (error.status === 409) return faqErrorMessage(error, "Không chọn được văn bản thay thế này.");
+    if (error.status === 422) {
+      return faqErrorMessage(error, `Dữ liệu chưa hợp lệ: ${error.body || "kiểm tra lại các trường."}`);
+    }
     if (error.status === 413) return "Tệp vượt quá dung lượng cho phép.";
   }
   return "Không tải lên được — vui lòng thử lại.";
@@ -177,8 +183,10 @@ export function DocumentUploadForm({
       setFormError("Chọn ít nhất một phạm vi áp dụng.");
       return;
     }
-    if (effectiveFrom && effectiveTo && effectiveTo < effectiveFrom) {
-      setFormError("Ngày hết hiệu lực phải không nhỏ hơn ngày hiệu lực.");
+    // BR-07: hiệu lực quá khứ được nhận; hết hiệu lực phải sau hôm nay và sau hiệu lực.
+    const dateError = validateDocDates(effectiveFrom, effectiveTo);
+    if (dateError) {
+      setFormError(dateError);
       return;
     }
     if (audience.length === 0) {
@@ -221,7 +229,7 @@ export function DocumentUploadForm({
           <Field label="Hiệu lực từ" id="kb-eff-from">
             <TextInput id="kb-eff-from" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
           </Field>
-          <Field label="Hết hiệu lực" id="kb-eff-to" hint="Để trống nếu còn hiệu lực vô hạn.">
+          <Field label="Hết hiệu lực" id="kb-eff-to" hint="Để trống nếu còn hiệu lực vô hạn; nếu khai, phải sau hôm nay.">
             <TextInput id="kb-eff-to" type="date" value={effectiveTo} onChange={(e) => setEffectiveTo(e.target.value)} />
           </Field>
           <Field label="Đầu mối liên hệ" id="kb-owner" hint="Hiện trong lời từ chối khi thiếu căn cứ.">
@@ -235,15 +243,8 @@ export function DocumentUploadForm({
           />
         </div>
 
-        {/* R-7: tìm theo mã hiệu/tên thay vì nhập ID. Chỉ đường tệp — xem docstring. */}
-        {source === "file" && (
-          <DocumentPicker
-            label="Văn bản thay thế"
-            value={supersedesId}
-            onChange={setSupersedesId}
-            hint="Tìm theo mã hiệu hoặc tên. Bản được chọn sẽ chuyển sang “đã bị thay thế”, và các câu hỏi đáp dẫn xuất từ nó bị rút."
-          />
-        )}
+        {/* R-7 / UC8: chọn văn bản cũ bằng tìm kiếm; Cấp 2 xác nhận sau. Chỉ đường tệp. */}
+        {source === "file" && <DocReplacementPicker value={supersedesId} onChange={setSupersedesId} />}
 
         <ScopeMultiSelect scopes={scopes} value={scopeIds} onChange={setScopeIds} />
         <AudienceEditor value={audience} onChange={setAudience} />

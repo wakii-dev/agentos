@@ -16,17 +16,18 @@ from services.api._kb_db import kb_connection
 from services.runtime.knowledge import faq_approval, faq_store
 
 from .test_kb_faq_approval import (  # noqa: F401 - `seeded` is a fixture
-    APPROVER, OPERATOR, TENANT, _advance_once, _chain, _client, _faq, _override_stage,
+    LEAD, OPERATOR, TENANT, _advance_once, _chain, _client, _faq, _override_stage,
     seeded,
 )
 
 
 def test_a_document_release_moves_every_question_even_past_one_page(
         seeded, monkeypatch):  # noqa: F811
+    """The tenant makes its final step a per-document release (granularity is DATA)."""
+    _override_stage("lead-review", granularity="per_document")
     faq_ids = seeded["faq_ids"]
     assert len(faq_ids) >= 2, "the fixture must yield several questions for one document"
     for faq_id in faq_ids:
-        _advance_once(faq_id)
         _advance_once(faq_id)
     real = faq_store.list_faq
     monkeypatch.setattr(faq_store, "list_faq",
@@ -34,8 +35,8 @@ def test_a_document_release_moves_every_question_even_past_one_page(
 
     with kb_connection() as conn:
         result = faq_approval.approve_document(
-            conn, TENANT, seeded["document_id"], actor="dir", roles=(APPROVER,),
-            stage_key="director-release")
+            conn, TENANT, seeded["document_id"], actor="lead", roles=(LEAD,),
+            stage_key="lead-review")
         conn.commit()
 
     assert sorted(result["published_faq_ids"]) == sorted(faq_ids)

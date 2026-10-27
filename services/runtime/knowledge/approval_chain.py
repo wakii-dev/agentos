@@ -1,46 +1,23 @@
-"""The approval chain as DATA: resolve it, configure it, separate its duties (R-13).
+"""The approval chain as DATA: resolve it, separate its duties (R-13), and the three
+generic chain rules of spec kb-doc-faq-lifecycle D-4 (skip-ahead, entry-by-creator,
+owner-lock). :mod:`faq_approval` owns the TRANSITIONS and re-exports every name here.
 
-Split out of :mod:`faq_approval` — which owns the TRANSITIONS (submit / approve /
-reject / request_changes) and had reached its 500-LOC budget — along the seam R-13
-draws: *which steps apply* and *who may configure them* here, *what a verdict does*
-there. :mod:`faq_approval` re-exports every name below, so ``faq_approval.load_chain``
-/ ``faq_approval.Stage`` keep meaning exactly what they meant before.
+**Resolution is by SPECIFICITY, and it never guesses.** A row may be scoped by tenant
+(+2), by business category (+1), by both or by neither (the FLOOR). Per ``stage_key``
+the most specific ELIGIBLE row wins; the losers' ids ride along in
+:attr:`Stage.alias_ids` so an FAQ waiting on a superseded row stays in the chain. An
+``archived`` specific row REMOVES a step the floor keeps. A category-scoped row is never
+applied to an FAQ without a category: a step that exists ONLY per category is then
+**ambiguous** and :meth:`Chain.require` refuses with ``STAGE_AMBIGUOUS`` (409).
 
-**Resolution is by SPECIFICITY, and it never guesses.** A chain row may be scoped by
-tenant, by business category, by both, or by neither:
+**Separation of duties is a property of the STEP** (``sod_mode``, default ``off``):
+``no_prev_actor`` reads the JOURNAL (who moved this FAQ through the previous step);
+``no_self_edit`` refuses whoever wrote or last rewrote it (``kb_faq.edited_by``).
 
-====================================  ============  =========================
-``tenant_id`` · ``category_id``        specificity   meaning
-====================================  ============  =========================
-``T`` · ``C``                          3             this unit, this category
-``T`` · ``NULL``                       2             this unit, any category
-``NULL`` · ``C``                       1             all units, this category
-``NULL`` · ``NULL``                    0             the FLOOR — everyone
-====================================  ============  =========================
-
-Per ``stage_key`` the most specific ELIGIBLE row wins, and the losers' ids ride along
-in :attr:`Stage.alias_ids` so an FAQ already waiting on a row that was just superseded
-does not silently fall out of the chain. Both statuses are fetched, so an ``archived``
-specific row REMOVES a step the floor keeps (that is how one category drops a review
-the rest of the company does).
-
-**A category-scoped row is never applied to an FAQ that has no category.** It would
-mean filing unclassified content under some department's governance because it
-happened to be the only chain configured. When the category is unknown and a step
-exists ONLY per category, resolution is **ambiguous**: :class:`Chain` reports it and
-:meth:`Chain.require` refuses with ``STAGE_AMBIGUOUS`` (409). The floor row is what
-makes that case impossible — keep one, and every FAQ has a chain.
-
-**Separation of duties is a property of the STEP, not of the code** (``sod_mode``,
-default ``off`` ⇒ today's behaviour unchanged, OQ-16). ``no_prev_actor`` reads the
-JOURNAL — the person who moved this FAQ through the previous step may not also give
-this step's verdict — so it needs no new column and cannot disagree with the audit
-trail it is derived from. ``no_self_edit`` (spec kb-faq-admin-restore R-9, OQ-1 (b))
-refuses whoever wrote or last rewrote the FAQ (``kb_faq.edited_by``) — the former
-code-wide "four-eyes" rule, now opt-in per step like the other mode.
-
-Pure DB reads except the three stage-admin writers at the bottom; callers own the
-transaction (the API's ``kb_connection`` commits on clean exit).
+**Who holds a stage** (:func:`may_act`) is the token roles read through
+``LEGACY_ROLE_EQUIVALENTS`` (``hr.operator`` = ``kb.author``, ``hr.lead`` = ``kb.lead``).
+``platform.admin`` is no longer an override (D-15). The department half of "may act"
+lives in :mod:`department_access`. Pure DB reads; callers own the transaction.
 """
 from __future__ import annotations
 
@@ -88,9 +65,14 @@ DECISION_STAGE_APPROVED = "stage_approved"
 #: the only person who noticed a problem is barred from acting on it.
 SOD_FORWARD_DECISIONS: tuple[str, ...] = (DECISION_STAGE_APPROVED, DECISION_SUBMITTED)
 
-#: Standing override: a platform admin may act for any stage (as at every other
-#: admin-floor gate) and is JOURNALLED as such, never disguised as the stage's role.
+#: ``platform.admin`` is NOT a stage override any more (spec kb-doc-faq-lifecycle D-15,
+#: OQ-7): it reads and configures every department but gives no verdict. Kept as a name
+#: so a refusal can say ``ADMIN_READ_ONLY`` and reports can leave it out.
 ADMIN_ROLE = "platform.admin"
+CODE_ADMIN_READ_ONLY = "ADMIN_READ_ONLY"
+CODE_FORBIDDEN_STAGE = "FORBIDDEN_APPROVAL_STAGE"
+#: owner-lock (D-4): only the FINAL stage may act on this FAQ.
+CODE_FINAL_STAGE_ONLY = "FINAL_STAGE_ONLY"
 
 #: Machine code of the refusal R-13 asks for when the category cannot be resolved.
 #: The FE keys its state off this, never off the Vietnamese prose.
@@ -345,10 +327,22 @@ def is_final(chain: Sequence[Stage], stage: Stage) -> bool:
     return bool(chain) and chain[-1].id == stage.id  # passing it crosses the boundary
 
 
-def may_act(stage: Stage, roles: Sequence[str]) -> bool:
-    """Whether ``roles`` may give THIS stage's verdict (its role, or platform admin)."""
+def held_roles(roles: Sequence[str]) -> frozenset[str]:
+    """The token roles plus the level each legacy HR role stands for (D-3:
+    ``hr.operator`` → ``kb.author``, ``hr.lead`` → ``kb.lead``) — one reading of
+    "which roles does this person hold" for every stage check."""
+    from services.runtime.migrations.kb_doc_faq_lifecycle_data import (
+        LEGACY_ROLE_EQUIVALENTS,
+    )
+
     held = {str(r) for r in roles or ()}
-    return stage.role in held or ADMIN_ROLE in held
+    return frozenset(held | {LEGACY_ROLE_EQUIVALENTS[r] for r in held
+                             if r in LEGACY_ROLE_EQUIVALENTS})
+
+
+def may_act(stage: Stage, roles: Sequence[str]) -> bool:
+    """Whether ``roles`` hold THIS stage's role (legacy equivalents count, admin not)."""
+    return stage.role in held_roles(roles)
 
 
 def may_edit(stage: Stage, roles: Sequence[str]) -> bool:
@@ -358,8 +352,59 @@ def may_edit(stage: Stage, roles: Sequence[str]) -> bool:
 
 
 def acting_role(stage: Stage, roles: Sequence[str]) -> str:
-    # journalled with the decision; an admin override stays visible as such
-    return stage.role if stage.role in {str(r) for r in roles or ()} else ADMIN_ROLE
+    # journalled with the decision: the stage role the person acted as
+    return stage.role if may_act(stage, roles) else ""
+
+
+# ── D-4: the three generic chain rules (every department, never per case) ─────
+
+
+def acted_through(chain: Sequence[Stage], stage: Stage, roles: Sequence[str], *,
+                  final_only: bool = False) -> Stage | None:
+    """skip-ahead: the HIGHEST stage at or after ``stage`` that ``roles`` hold — a
+    later stage's holder may decide an earlier step, and the FAQ then goes past that
+    highest stage. The jump never crosses a change of granularity (a per-document
+    release is one decision) nor a ``no_prev_actor`` step (it needs ANOTHER person than
+    the one who just passed the step before). ``final_only`` (owner-lock) admits only
+    the final stage. ``None`` = may not act."""
+    index = _position(chain, stage)
+    best: Stage | None = None
+    for candidate in chain[index:] if index >= 0 else ():
+        if candidate.granularity != stage.granularity or (
+                candidate is not stage and candidate.sod_mode == SOD_NO_PREV_ACTOR):
+            break
+        if may_act(candidate, roles) and (not final_only or candidate is chain[-1]):
+            best = candidate
+    return best
+
+
+def passed_stages(chain: Sequence[Stage], stage: Stage, target: Stage) -> tuple[Stage, ...]:
+    """The steps one skip-ahead decision covers, ``stage`` … ``target`` inclusive."""
+    return tuple(chain[_position(chain, stage):_position(chain, target) + 1])
+
+
+def holds_final(chain: Sequence[Stage], roles: Sequence[str]) -> bool:
+    return bool(chain) and may_act(chain[-1], roles)
+
+
+def entry_after_creator(chain: Sequence[Stage], roles: Sequence[str]) -> Stage | None:
+    """entry-by-creator: a hand-added FAQ starts right AFTER the creator's highest
+    stage (the creator already approved their own level). ``None`` = past the final
+    stage ⇒ released (or no chain). Holding no stage ⇒ the first stage."""
+    held = [i for i, s in enumerate(chain) if may_act(s, roles)]
+    if not held:
+        return first_stage(chain)
+    following = max(held) + 1
+    return chain[following] if following < len(chain) else None
+
+
+def refusal_code(chain: Sequence[Stage], roles: Sequence[str]) -> str:
+    """``ADMIN_READ_ONLY`` for a platform admin who holds no stage (D-15), otherwise the
+    stage refusal — so the screen can tell "admins only watch" from "not your step"."""
+    holds_any = any(may_act(s, roles) for s in chain)
+    if ADMIN_ROLE in {str(r) for r in roles or ()} and not holds_any:
+        return CODE_ADMIN_READ_ONLY
+    return CODE_FORBIDDEN_STAGE
 
 
 # ── separation of duties (R-13 (3)) ──────────────────────────────────────────
@@ -420,13 +465,9 @@ def assert_four_eyes(row: dict[str, Any], *, stage: Stage, actor: str) -> None:
     (``sod_mode = 'no_self_edit'``) and ``actor`` authored or last edited the FAQ's
     content (``kb_faq.edited_by``: set by manual create and by every content edit).
 
-    **A property of the STEP, like every SoD mode** (spec kb-faq-admin-restore R-9,
-    OQ-1 (b)). It used to hold for every step in code, which v2 never did: the person at
-    a ``can_edit`` step who corrects a question and sends it on was refused. ``off`` (the
-    default) and ``no_prev_actor`` return at once — a tenant opts in by editing DATA in
-    the "Chuỗi duyệt" tab (audited as ``kb.approval_stage.write``). When on, it binds
-    every role, ``platform.admin`` included. Generated FAQ carry no human ``edited_by``
-    and system actors (``seed:…``) never match a person, so the seeded walk is unaffected.
+    A property of the STEP (spec kb-faq-admin-restore R-9): ``off`` / ``no_prev_actor``
+    return at once. Generated FAQ carry no human ``edited_by`` and system actors
+    (``seed:…``) never match a person.
     """
     if str(stage.sod_mode or SOD_OFF) != SOD_NO_SELF_EDIT:
         return
@@ -442,7 +483,9 @@ def assert_four_eyes(row: dict[str, Any], *, stage: Stage, actor: str) -> None:
 
 
 __all__ = [
-    "ADMIN_ROLE", "CODE_FORBIDDEN_SELF_APPROVAL", "CODE_FORBIDDEN_SOD", "CODE_STAGE_AMBIGUOUS",
+    "ADMIN_ROLE", "CODE_ADMIN_READ_ONLY", "CODE_FINAL_STAGE_ONLY", "CODE_FORBIDDEN_STAGE",
+    "acted_through", "entry_after_creator", "held_roles", "holds_final", "passed_stages",
+    "refusal_code", "CODE_FORBIDDEN_SELF_APPROVAL", "CODE_FORBIDDEN_SOD", "CODE_STAGE_AMBIGUOUS",
     "DECISION_STAGE_APPROVED", "DECISION_SUBMITTED", "GRANULARITY_PER_DOCUMENT",
     "GRANULARITY_PER_QUESTION", "ROLE_ID_PATTERN", "SOD_FORWARD_DECISIONS",
     "SOD_MODES", "SOD_NO_PREV_ACTOR", "SOD_NO_SELF_EDIT", "SOD_OFF", "STAGE_COLUMNS",

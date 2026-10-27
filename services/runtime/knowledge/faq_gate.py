@@ -40,6 +40,10 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Sequence
 
+from services.runtime.migrations._kb_vocab import (
+    LIFECYCLE_EFFECTIVE, LIFECYCLE_PENDING_EFFECTIVE,
+)
+
 from .kb_acl_predicates import row_active
 
 logger = logging.getLogger(__name__)
@@ -113,13 +117,17 @@ _PLAIN = re.compile(r"^[+-]?\d+(?:[.,]\d+)?$")
 
 _DOC_SQL = """
     SELECT d.id, d.content, d.status, d.doc_code, d.title,
-           d.effective_from, d.effective_to,
+           d.effective_from, d.effective_to, d.lifecycle_status,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id) FROM kb_applicability ap
              WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scope_ids
     FROM kb_document d
     JOIN kb_collection c ON c.id = d.collection_id
     WHERE d.id = %(doc)s AND c.tenant_id = %(tenant)s
 """
+
+
+#: Lifecycle states in which a managed document is a live FAQ source (R-11, D-1).
+LIVE_LIFECYCLE = (LIFECYCLE_PENDING_EFFECTIVE, LIFECYCLE_EFFECTIVE)
 
 
 @dataclass(frozen=True)
@@ -338,14 +346,29 @@ def verify_scope(source_scope_ids: Sequence[int],
 
 
 def verify_source_live(doc: dict[str, Any], *, today: Any = None) -> GateOutcome:
-    """Condition 5 — document is ``ready`` and inside its effective window."""
-    from datetime import date as _date
+    """Condition 5 — document is ``ready`` and live.
 
-    day = today or _date.today()
+    A lifecycle-managed document (``lifecycle_status`` set) is live iff processing is
+    done AND its lifecycle is Chờ hiệu lực / Hiệu lực (:data:`LIVE_LIFECYCLE`): the
+    dates are the lifecycle's job (``doc_lifecycle.apply_dates``), so a Chờ hiệu lực
+    document keeps its FAQ and may be derived from. Legacy rows (NULL) keep the
+    status + effective-window rule. SQL twin: ``faq_unservable.NOT_LIVE_SQL``.
+    """
+    from .business_date import business_today
+
+    # No connection here ⇒ the default business zone (BR-08); callers holding a
+    # connection pass the database's business date.
+    day = today or business_today()
     status = str(doc.get("status") or "")
     if status != "ready":
         return GateOutcome(False, REASON_SOURCE_NOT_LIVE,
                            f"văn bản nguồn đang ở trạng thái {status!r}")
+    lifecycle = doc.get("lifecycle_status")
+    if lifecycle is not None:
+        if lifecycle in LIVE_LIFECYCLE:
+            return GateOutcome(True)
+        return GateOutcome(False, REASON_SOURCE_NOT_LIVE,
+                           f"văn bản nguồn ở trạng thái vòng đời {lifecycle!r}")
     eff_from, eff_to = doc.get("effective_from"), doc.get("effective_to")
     if eff_from is not None and eff_from > day:
         return GateOutcome(False, REASON_SOURCE_NOT_LIVE,

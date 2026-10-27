@@ -9,6 +9,10 @@
  * Gọi `GET /kb/documents/{id}` thay vì dùng dòng của bảng: chỉ bản chi tiết có
  * `processing` (số đoạn / số mục / số FAQ), và đó là thứ phân biệt "Sẵn dùng" với
  * "sẵn dùng nhưng chưa trích được chữ nào".
+ *
+ * Văn bản theo vòng đời (spec kb-doc-faq-lifecycle R-11..R-13, R-22): thao tác là
+ * `DocumentLifecycleActions` dạng ĐẦY ĐỦ (nút theo `allowed_actions` + banner cutover hoãn +
+ * cảnh báo trùng, chỉ chi tiết mới có). Văn bản trước vòng đời giữ "Ngừng hiệu lực / Gỡ".
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +22,7 @@ import { cn } from "@/lib/format";
 import { audienceLabel, docStatusLabel, effectiveWindow, processingLabel } from "@/lib/kbLabels";
 import type { KbDocument } from "@/lib/kbTypes";
 import type { KbCategory } from "@/lib/kbDocTypes";
+import { DocumentLifecycleActions } from "@/components/kb/DocLifecycleActions";
 import { Badge, Button, Card, ErrorNote, Spinner } from "@/components/ui";
 import { DocumentContentView } from "@/components/kb/DocumentContentView";
 import { DocumentMetaForm } from "@/components/kb/DocumentMetaForm";
@@ -72,13 +77,13 @@ export function DocumentDetailPanel({
             {doc ? doc.title : `Văn bản #${documentId}`}
           </h3>
           <p className="mt-0.5 text-xs text-muted">
-            #{documentId}
+            {doc?.display_code || `#${documentId}`}
             {doc?.doc_code ? ` · ${doc.doc_code}` : ""}
             {doc?.version != null ? ` · bản ${doc.version}` : ""}
             {doc?.category_label ? ` · ${doc.category_label}` : " · chưa phân loại"}
           </p>
         </div>
-        {doc && doc.status !== "archived" && (
+        {doc && doc.lifecycle_status == null && doc.status !== "archived" && (
           <div className="flex shrink-0 flex-wrap gap-2">
             <Button
               variant="ghost"
@@ -109,6 +114,9 @@ export function DocumentDetailPanel({
 
       {doc && (
         <>
+          {doc.lifecycle_status != null && (
+            <DocumentLifecycleActions doc={doc} onChanged={() => void detail.refetch()} />
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Badge className={status.cls}>{status.text}</Badge>
             {progress && <Badge className={progress.cls}>{progress.text}</Badge>}

@@ -400,3 +400,64 @@ export function audienceLabel(audience: { kind: string; value?: string | null }[
   if (rows.some((a) => a.kind === "all")) return "Tất cả trong tenant";
   return rows.map((a) => `${a.kind === "group" ? "Nhóm" : "Vai trò"}: ${a.value ?? ""}`).join(", ");
 }
+
+// ── Vòng đời văn bản (spec kb-doc-faq-lifecycle R-1 · R-15) ─────────────────────
+// Khoá là giá trị máy đọc của backend (`kb_document.lifecycle_status`,
+// `kb_warnings.WARNING_KINDS`); chữ tiếng Việt chỉ ở đây, không rải trong component.
+
+const DOC_LIFECYCLE: Record<string, KbLabel> = {
+  ocr_review: { text: "Chờ duyệt OCR", cls: "bg-status-warn-bg text-status-warn" },
+  ocr_rejected: { text: "Từ chối duyệt OCR", cls: NEUTRAL },
+  pending_effective: { text: "Chờ hiệu lực", cls: "bg-status-info-bg text-status-info" },
+  effective: { text: "Hiệu lực", cls: "bg-status-ok-bg text-status-ok" },
+  removed: { text: "Đã gỡ", cls: NEUTRAL },
+  expired: { text: "Hết hiệu lực", cls: NEUTRAL },
+  superseded: { text: "Bị thay thế", cls: NEUTRAL },
+  replace_rejected: { text: "Từ chối thay thế", cls: NEUTRAL },
+};
+
+/** Nhãn trạng thái NGHIỆP VỤ của văn bản; `null` = văn bản trước vòng đời ⇒ "—". */
+export function docLifecycleLabel(status: string | null | undefined): KbLabel {
+  if (!status) return { text: "—", cls: NEUTRAL };
+  return DOC_LIFECYCLE[status] ?? { text: status, cls: NEUTRAL };
+}
+
+/** Loại cảnh báo (R-15 / BR-06 / BR-15) — nhãn + câu giải thích ngắn + nhãn mốc `since`. */
+export const WARNING_KIND_LABELS: Record<string, { text: string; hint: string; since: string }> = {
+  empty_faq_serving: {
+    text: "Đang tra cứu nhưng 0 FAQ",
+    hint: "Văn bản đang được dùng để trả lời nhưng không còn FAQ Đã duyệt nào.",
+    since: "Thiếu FAQ từ",
+  },
+  empty_faq_not_serving: {
+    text: "Thiếu FAQ",
+    hint: "Văn bản còn hiệu lực nhưng chưa có FAQ hoạt động (gồm lần AI không sinh được FAQ).",
+    since: "Thiếu FAQ từ",
+  },
+  cutover_overdue: {
+    text: "Cutover hoãn quá hạn",
+    hint: "Bản thay thế đã tới ngày hiệu lực nhưng còn FAQ chưa duyệt — bản cũ vẫn đang phục vụ.",
+    since: "Hiệu lực từ",
+  },
+  ocr_over_sla: {
+    text: "OCR quá hạn duyệt",
+    hint: "Văn bản chờ duyệt OCR lâu hơn số ngày làm việc cho phép.",
+    since: "Chờ từ",
+  },
+  expiring_soon: {
+    text: "Sắp hết hiệu lực",
+    hint: "Văn bản sẽ hết hiệu lực trong vài ngày tới — cân nhắc tải bản thay thế.",
+    since: "Hết hiệu lực ngày",
+  },
+};
+
+export function warningKindLabel(kind: string): { text: string; hint: string; since: string } {
+  return WARNING_KIND_LABELS[kind] ?? { text: kind, hint: "", since: "Từ" };
+}
+
+/** Kết quả xác nhận thay thế (UC8) — nói trước và nói lại sau khi làm. */
+export const REPLACEMENT_OUTCOME_LABELS: Record<string, string> = {
+  cut_over: "Đã cutover: bản cũ chuyển sang “Bị thay thế”, FAQ của bản cũ được gỡ.",
+  deferred: "Đã xác nhận. Cutover đang hoãn: bản cũ tiếp tục phục vụ, hệ thống tự cutover khi bản mới đủ điều kiện tra cứu.",
+  independent: "Đã xác nhận. Bản cũ đã kết thúc từ trước nên văn bản này là văn bản độc lập.",
+};

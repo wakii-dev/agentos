@@ -23,6 +23,12 @@ vi.mock("@/lib/kbFaqApi", async (importOriginal) => {
   };
 });
 
+const caps = vi.hoisted(() => ({ granted: new Set<string>(["kb.admin", "kb.config"]) }));
+vi.mock("@/lib/useCapability", () => ({
+  useCapabilitySet: () => ({ can: (k: string) => caps.granted.has(k), resolved: true, loading: false }),
+  useCapability: (k: string) => ({ allowed: caps.granted.has(k), resolved: true, loading: false }),
+}));
+
 function row(over: Partial<KbApprovalStageRow> = {}): KbApprovalStageRow {
   return {
     id: 7, shared: false, category_id: null, category_slug: null, category_label: null,
@@ -47,7 +53,10 @@ function renderTab(rows: KbApprovalStageRow[]) {
 }
 
 describe("ApprovalStagesTab — bộ chọn tách người duyệt (R-9)", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    caps.granted = new Set(["kb.admin", "kb.config"]);
+  });
 
   it("bước của đơn vị có bộ chọn ba giá trị lấy từ dữ liệu, mặc định “Không yêu cầu”", async () => {
     renderTab([row()]);
@@ -86,5 +95,30 @@ describe("ApprovalStagesTab — bộ chọn tách người duyệt (R-9)", () =>
 
     expect(await screen.findByText("Người soạn/sửa không tự gửi tiếp")).toBeTruthy();
     expect(screen.queryByLabelText(/Quy tắc tách người duyệt/)).toBeNull();
+  });
+});
+
+describe("ApprovalStagesTab — sửa chuỗi cần kb.config (review pass 1)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("chỉ có kb.admin (Cấp 1 / Cấp 2) ⇒ chuỗi chỉ xem: không biểu mẫu, không bộ chọn, không lưu trữ", async () => {
+    caps.granted = new Set(["kb.admin"]);
+    renderTab([row()]);
+
+    expect(await screen.findByText("HR soạn")).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toMatch(/kb\.config/);
+    expect(screen.queryByRole("button", { name: /Lưu bước duyệt/ })).toBeNull();
+    expect(screen.queryByLabelText("Quy tắc tách người duyệt ở bước HR soạn")).toBeNull();
+    expect(screen.getByText("Không yêu cầu")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Lưu trữ bước/ })).toBeNull();
+  });
+
+  it("có kb.config ⇒ biểu mẫu và thao tác hiện", async () => {
+    caps.granted = new Set(["kb.admin", "kb.config"]);
+    renderTab([row()]);
+
+    expect(await screen.findByRole("button", { name: /Lưu bước duyệt/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Lưu trữ bước HR soạn/ })).toBeTruthy();
+    expect(screen.queryByRole("note")).toBeNull();
   });
 });

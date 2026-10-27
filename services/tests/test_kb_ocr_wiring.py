@@ -475,9 +475,22 @@ def test_job_of_a_document_awaiting_review_does_not_report_ready(
     assert resp.json()["status"] == "processing"
 
     # After the human decision the job settles on ready — it was pending, not stuck.
-    assert client.post(f"/kb/documents/{document_id}/ocr-review",
-                       json={"decision": "ready"},
-                       headers=_hdr()).status_code == 200
+    # spec kb-doc-faq-lifecycle T-4: an uploaded document is lifecycle-managed, so the
+    # decision is a Cấp 1/Cấp 2 write carrying the row version it was read at (D-12).
+    with kb_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT row_version FROM kb_document WHERE id = %s", (document_id,))
+        seen = int(cur.fetchone()["row_version"])
+    from services.api.auth import Principal, current_principal
+
+    lead = Principal(username="hr.lead1", email="l@local", name="L", roles=["kb.lead"],
+                     groups=["kb.lead"], tenant_id=TENANT)
+    app.dependency_overrides[current_principal] = lambda: lead
+    try:
+        decided = client.post(f"/kb/documents/{document_id}/ocr-review",
+                              json={"decision": "ready", "row_version": seen})
+    finally:
+        app.dependency_overrides.pop(current_principal, None)
+    assert decided.status_code == 200, decided.text
     assert client.get(f"/kb/jobs/{job_id}", headers=_hdr()).json()["status"] == "ready"
 
 

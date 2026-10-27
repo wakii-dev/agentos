@@ -47,6 +47,10 @@ REASON_EQUAL_DATE = "equal_doc_date"
 #: It may not retire a live version: the replacement cannot be served yet, so doing
 #: so leaves the ``doc_code`` with nothing to answer from.
 REASON_NOT_LIVE = "not_live"
+#: spec kb-doc-faq-lifecycle OQ-3 / D-9: a lifecycle-managed document is never ordered
+#: away by date — a same-code pair becomes a PROPOSAL (``replacement.propose``) and a
+#: person confirms a replacement (UC8).
+REASON_LIFECYCLE = "lifecycle_managed"
 
 #: Same clause as ``doc_ingest._ACTOR_IS_LIVE``, for the date-based ground: the
 #: document doing the retiring must be live, enforced IN the statement so no caller
@@ -59,7 +63,7 @@ _ACTOR_IS_LIVE = (
 )
 
 _PEER_SQL = """
-    SELECT d.id, d.doc_date, d.doc_date_kind, d.status, d.title,
+    SELECT d.id, d.doc_date, d.doc_date_kind, d.status, d.title, d.lifecycle_status,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id)
               FROM kb_applicability ap
              WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scope_ids
@@ -73,7 +77,7 @@ _PEER_SQL = """
 """
 
 _SELF_SQL = """
-    SELECT d.id, d.doc_code, d.doc_date, d.doc_date_kind, d.status,
+    SELECT d.id, d.doc_code, d.doc_date, d.doc_date_kind, d.status, d.lifecycle_status,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id)
               FROM kb_applicability ap
              WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scope_ids
@@ -185,6 +189,12 @@ def apply_date_supersede(conn: Any, tenant_id: str, document_id: int) -> dict[st
     new = dict(row)
     out: dict[str, Any] = {"superseded_ids": [], "self_superseded": False,
                            "conflict_ids": [], "skipped": []}
+    if new.get("lifecycle_status") is not None:  # OQ-3: propose, never retire
+        from .replacement import propose
+
+        out["proposal_ids"] = propose(conn, tenant_id, int(document_id))
+        out["skipped"].append({"document_id": int(document_id), "reason": REASON_LIFECYCLE})
+        return out
     status = str(new.get("status") or "")
     if status != "ready":
         # TD-0374: this pass runs straight after ingest, so for a scanned PDF it used
@@ -213,6 +223,9 @@ def apply_date_supersede(conn: Any, tenant_id: str, document_id: int) -> dict[st
 
     for peer in peers:
         peer_id = int(peer["id"])
+        if peer.get("lifecycle_status") is not None:
+            out["skipped"].append({"document_id": peer_id, "reason": REASON_LIFECYCLE})
+            continue
         if _scope_key(peer) != new_scope:
             out["skipped"].append({"document_id": peer_id, "reason": REASON_SCOPE_DIFFERS})
             continue
@@ -435,7 +448,7 @@ def store_doc_date(conn: Any, document_id: int, doc_date: Any) -> bool:
 
 
 __all__ = [
-    "CONFLICT_KIND_DOC_DATE", "REASON_EQUAL_DATE", "REASON_MISSING_DATE",
+    "CONFLICT_KIND_DOC_DATE", "REASON_EQUAL_DATE", "REASON_LIFECYCLE", "REASON_MISSING_DATE",
     "REASON_NOT_LIVE", "REASON_NO_DOC_CODE", "REASON_PARENT_NEWER",
     "REASON_SCOPE_DIFFERS", "apply_date_supersede", "apply_parent_precedence",
     "record_doc_date_conflict", "store_doc_date",

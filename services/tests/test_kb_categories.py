@@ -263,7 +263,10 @@ class TestOwnerContact:
     """
 
     def test_post_sets_the_owner_contact_and_department(self, client):
-        row = category(client, slug="admin-ops", label="Hành chính",
+        # Setting the owner DEPARTMENT is lifecycle configuration (kb.config, platform
+        # admin — kb-doc-faq-lifecycle review pass 1); kb.admin alone gets 403
+        # (test_kb_config_permission.py).
+        row = category(client, slug="admin-ops", label="Hành chính", user=LC_ADMIN,
                        owner_contact="hanh-chinh@example.invalid",
                        owner_department_slug="administration")
 
@@ -305,7 +308,7 @@ class TestOwnerContact:
         r = client.post("/kb/categories",
                         json={"slug": "hr-ops", "label": "NS",
                               "owner_department_slug": "Nhân sự"},
-                        headers=hdr(ADMIN))
+                        headers=hdr(LC_ADMIN))
 
         assert r.status_code == 422
 

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { DocumentsTab } from "@/components/kb/DocumentsTab";
 import { kbApi } from "@/lib/kbApi";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import type { KbDocument } from "@/lib/kbTypes";
 import type { KbDocumentPage } from "@/lib/kbDocTypes";
 
@@ -16,6 +18,14 @@ vi.mock("@/lib/kbApi", async (importOriginal) => {
       getDocument: vi.fn(), documentContent: vi.fn(), documentSource: vi.fn(),
       documentDependents: vi.fn(), getJob: vi.fn(),
     },
+  };
+});
+
+vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbLifecycleApi")>();
+  return {
+    ...actual,
+    kbLifecycleApi: { ...actual.kbLifecycleApi, myPermissions: vi.fn(), listCancelReasons: vi.fn() },
   };
 });
 
@@ -34,23 +44,38 @@ function page(over: Partial<KbDocumentPage> = {}): KbDocumentPage {
   return { documents: [doc()], count: 1, total: 1, limit: 25, offset: 0, ...over };
 }
 
-function renderTab() {
+/** Hiện `location.search` để kiểm URL (liên kết sâu `?doc=`). */
+function SearchProbe() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
+
+function renderTab(entry = "/kb-admin?tab=documents") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <DocumentsTab />
+      <MemoryRouter initialEntries={[entry]}>
+        <DocumentsTab />
+        <SearchProbe />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-/** Bộ lọc của lần gọi `listDocuments` gần nhất (bỏ các lần của ô tìm văn bản). */
+/** Bộ lọc của lần gọi trang `listDocuments` gần nhất (bỏ lần đếm "Cần tôi duyệt" limit=1). */
 function lastFilters() {
-  const calls = vi.mocked(kbApi.listDocuments).mock.calls;
+  const calls = vi.mocked(kbApi.listDocuments).mock.calls.filter(([f]) => f?.limit !== 1);
   return calls[calls.length - 1][0];
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(kbLifecycleApi.myPermissions).mockResolvedValue({
+    source: "groups", departments: [{ department: "hr", level: "lead" }, { department: "finance", level: "author" }],
+    admin_read_only: false, notice: "Quyền lấy từ hệ thống định danh — nhờ quản trị Keycloak để đổi.",
+  });
+  vi.mocked(kbLifecycleApi.listCancelReasons).mockResolvedValue({
+    reasons: [], total: 0, statuses: [], seeded_codes: [], always_active: "KHAC",
+  });
   vi.mocked(kbApi.listDocuments).mockResolvedValue(page());
   vi.mocked(kbApi.listScopes).mockResolvedValue([
     { id: 3, shared: false, business_unit: null, label: "FPTShop",
@@ -111,11 +136,11 @@ describe("R-10 (#6) — tìm + lọc kho văn bản", () => {  it("lọc đi và
     expect(options).not.toContain("Cũ");
   });
 
-  it("cột danh mục hiện nhãn tiếng Việt backend join sẵn (R-12)", async () => {
+  it("dòng văn bản hiện nhãn danh mục tiếng Việt backend join sẵn (R-12)", async () => {
     renderTab();
-    const table = await screen.findByRole("table", { name: "Danh sách văn bản trong kho" });
+    const table = await screen.findByRole("table", { name: "Danh sách văn bản và FAQ" });
 
-    expect(within(table).getByText("Nhân sự")).toBeTruthy();
+    expect(within(table).getByText(/· Nhân sự/)).toBeTruthy();
   });
 
   it("“ready” mà chưa trích được chữ thì KHÔNG hiện như bình thường (R-10)", async () => {
@@ -154,5 +179,53 @@ describe("R-10 (#6) — tìm + lọc kho văn bản", () => {  it("lọc đi và
     fireEvent.click(await screen.findByRole("button", { name: /^Xem chi tiết văn bản/ }));
 
     expect(await screen.findByText("Xử lý một phần")).toBeTruthy();
+  });
+});
+
+describe("Liên kết sâu `?doc=<id>` (Cảnh báo / Chỉ số AI → Văn bản)", () => {
+  it("URL có ?doc= ⇒ mở thẳng chi tiết văn bản đó; “Về danh sách” bỏ tham số, giữ tab", async () => {
+    vi.mocked(kbApi.getDocument).mockResolvedValue(doc({ id: 41 }));
+    renderTab("/kb-admin?tab=documents&doc=41");
+
+    await waitFor(() => expect(kbApi.getDocument).toHaveBeenCalledWith(41));
+    fireEvent.click(await screen.findByRole("button", { name: /Về danh sách/ }));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?tab=documents"));
+    expect(await screen.findByTestId("doc-row-41")).toBeTruthy();
+  });
+
+  it("bấm Chi tiết ⇒ URL mang ?doc=<id> (chia sẻ / quay lại được)", async () => {
+    vi.mocked(kbApi.getDocument).mockResolvedValue(doc());
+    renderTab();
+    fireEvent.click(await screen.findByRole("button", { name: /^Xem chi tiết văn bản/ }));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?tab=documents&doc=41"));
+  });
+
+  it("?doc= không phải số ⇒ bỏ qua, hiện danh sách", async () => {
+    renderTab("/kb-admin?tab=documents&doc=abc");
+    expect(await screen.findByTestId("doc-row-41")).toBeTruthy();
+    expect(kbApi.getDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe("ADR-0097 — “Quyền của tôi” chỉ đọc ở đầu tab Văn bản", () => {
+  it("hiện cấp theo từng phòng ban + câu của server, không có ô sửa", async () => {
+    renderTab();
+    const card = await screen.findByTestId("kb-my-permissions");
+    await waitFor(() => expect(within(card).getByText(/Trưởng bộ phận \(Cấp 2\)/)).toBeTruthy());
+    expect(within(card).getByText(/Nhân viên soạn \(Cấp 1\)/)).toBeTruthy();
+    expect(within(card).getByText(/nhờ quản trị Keycloak/)).toBeTruthy();
+    expect(within(card).queryAllByRole("button")).toHaveLength(0);
+    expect(within(card).queryAllByRole("textbox")).toHaveLength(0);
+    expect(within(card).queryAllByRole("combobox")).toHaveLength(0);
+  });
+
+  it("admin không là thành viên ⇒ nhãn chỉ xem + cấu hình", async () => {
+    vi.mocked(kbLifecycleApi.myPermissions).mockResolvedValue({
+      source: "none", departments: [], admin_read_only: true, notice: "Quản trị nền tảng chỉ xem.",
+    });
+    renderTab();
+    const card = await screen.findByTestId("kb-my-permissions");
+    expect(await within(card).findByText("Quản trị: chỉ xem + cấu hình")).toBeTruthy();
+    expect(within(card).getByText(/chưa là Nhân viên soạn hay Trưởng bộ phận/)).toBeTruthy();
   });
 });

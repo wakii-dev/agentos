@@ -15,6 +15,14 @@ object with a machine ``error`` code AND a ``message_vi`` the screen shows as-is
 ``INVALID_TRANSITION``            409    row state forbids this review step
 ``STAGE_AMBIGUOUS``               409    chain is per-category, this FAQ has none
 ``FORBIDDEN_SOD``                 403    right role, but this person acted before
+``FORBIDDEN_DEPARTMENT``          403    no level in the FAQ's department (R-4)
+``ADMIN_READ_ONLY``               403    platform admin: read + configure only (D-15)
+``FINAL_STAGE_ONLY``              403    owner-lock / serving document (D-4)
+``OVERRIDE_FORBIDDEN``            403    only the final stage overrides the gate
+``STALE_VERSION``                 409    row changed since read (BR-19, D-12)
+``FAQ_TERMINAL``                  409    Huỷ / Đã gỡ — no way out (R-2)
+``SEND_BACK_DISABLED``            409    no send-back in the chain (D-4)
+``GATE_BLOCKED``                  422    grounding gate refused (R-10, R-10b)
 ================================  =====  =======================================
 
 The last two are R-13. ``STAGE_AMBIGUOUS`` is a 409 like every other chain-state
@@ -29,7 +37,7 @@ distinguish "no permission" from "validation failed" by code.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import Depends, HTTPException
 
@@ -125,8 +133,84 @@ def chain_forbidden(exc: Any) -> HTTPException:
         "error": getattr(exc, "code", "FORBIDDEN_APPROVAL_STAGE"),
         "stage_key": getattr(stage, "stage_key", ""),
         "required_role": getattr(stage, "role", ""),
+        "department": getattr(exc, "department", ""),
         "detail": str(exc), "message_vi": str(exc),
     })
+
+
+def stale_version(exc: Any) -> HTTPException:
+    """409 ``STALE_VERSION`` (BR-19 / D-12): someone wrote the row since the caller read
+    it. Names who and when, so the screen says "Đã được [người] xử lý lúc [thời điểm]"."""
+    who = str(getattr(exc, "edited_by", "") or "người khác")
+    when = getattr(exc, "updated_at", None)
+    stamp = when.isoformat() if hasattr(when, "isoformat") else (str(when) if when else "")
+    return HTTPException(409, {
+        "error": "STALE_VERSION", "code": "STALE_VERSION", "edited_by": who,
+        "updated_at": stamp, "current_row_version": getattr(exc, "current", None),
+        "message_vi": f"Đã được {who} xử lý lúc {stamp or 'vừa rồi'} — hãy tải lại rồi "
+                      "thao tác tiếp."})
+
+
+def gate_blocked(exc: Any) -> HTTPException:
+    """422 ``GATE_BLOCKED`` (R-10 / R-10b): the grounding gate refused content going
+    straight to Đã duyệt; ``mismatch`` is WHERE it differs from the source. The final
+    stage may resend with ``override_gate`` + ``override_reason``."""
+    outcome = getattr(exc, "outcome", None)
+    return HTTPException(422, {
+        "error": "GATE_BLOCKED", "code": "GATE_BLOCKED",
+        "reason": getattr(outcome, "reason", ""), "mismatch": str(exc),
+        "detail": str(exc), "message_vi": str(exc)})
+
+
+def faq_errors(call: Callable[[], Any]) -> Any:
+    """Run one FAQ write and map its failures to the ONE envelope of this surface:
+    stale version 409 · not yours / department / admin read-only 403 · gate 422 ·
+    chain state 409 · row state 409 · validation 422. After a committed write, the BR-15
+    events it enqueued are delivered at once (``kb_notify.flush_emitted``, R-16)."""
+    from services.runtime.knowledge import faq_approval, kb_notify
+    from services.runtime.knowledge.faq_lifecycle_store import StaleVersion
+
+    try:
+        result = call()
+        kb_notify.flush_emitted()
+        return result
+    except StaleVersion as exc:
+        raise stale_version(exc)
+    except PermissionError as exc:   # ChainRoleError · department_access.DepartmentDenied
+        raise chain_forbidden(exc)
+    except faq_approval.GateBlocked as exc:
+        raise gate_blocked(exc)
+    except faq_approval.ChainStateError as exc:
+        raise chain_conflict(exc)
+    except ValueError as exc:
+        if hasattr(exc, "status"):  # _kb_faq_db.TransitionError
+            raise invalid_transition(exc, status=str(getattr(exc, "status", "")))
+        raise unwrap_validation(exc)
+
+
+def require_row_version(value: Any, field: str = "row_version") -> Any:
+    """D-12 / R-17: every FAQ write carries the version the screen showed. Missing ⇒
+    422 in the shared envelope (not pydantic's untranslated field report), so a client
+    that forgot it is told what to send instead of silently overwriting a colleague."""
+    if value is None or (isinstance(value, dict) and not value):
+        raise HTTPException(422, {
+            "error": "VALIDATION_ERROR", "fields": {field: "bắt buộc"},
+            "message_vi": "Thiếu số phiên bản bản ghi đang xem (row_version) — hãy tải "
+                          "lại FAQ rồi thao tác, để không ghi đè thay đổi của người khác."})
+    return value
+
+
+def override_reason(override_gate: bool, reason: str) -> str:
+    """R-10b: ``override_gate`` without a reason is 422; without the flag the reason is
+    ignored (an override is a deliberate act, never a side effect of a filled field)."""
+    if not override_gate:
+        return ""
+    text = " ".join(str(reason or "").split())
+    if not text:
+        raise HTTPException(422, {
+            "error": "VALIDATION_ERROR", "fields": {"override_reason": "bắt buộc"},
+            "message_vi": "Vượt cổng bám văn bản bắt buộc nhập lý do (tối đa 500 ký tự)."})
+    return text
 
 
 def stage_unactionable_422(warnings: list[dict[str, Any]], *,
@@ -247,8 +331,9 @@ def shared_stage_409(existing: dict[str, Any]) -> HTTPException:
 
 
 __all__ = [
-    "EDIT", "READ", "chain_conflict", "chain_forbidden", "chain_warnings",
-    "invalid_status", "invalid_transition", "not_found", "not_found_stage",
-    "require_faq_edit", "shared_stage_409", "stage_unactionable_422", "stage_written",
+    "EDIT", "READ", "chain_conflict", "chain_forbidden", "chain_warnings", "faq_errors",
+    "gate_blocked", "invalid_status", "override_reason", "stale_version", "invalid_transition", "not_found", "not_found_stage",
+    "require_faq_edit", "require_row_version", "shared_stage_409", "stage_unactionable_422",
+    "stage_written",
     "unwrap_validation",
 ]

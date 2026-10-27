@@ -145,8 +145,8 @@ from .kb_category_wave4 import apply_postgres as _apply_kb_category_wave4_postgr
 from .kb_chunk_status import apply_postgres as _apply_kb_chunk_status_postgres
 from .kb_retire_status import apply_postgres as _apply_kb_retire_status_postgres
 from .kb_sod_self_edit import apply_postgres as _apply_kb_sod_self_edit_postgres
-# Post-migrate schema canary (split out for the 500-LOC budget; re-exported so ``apply``
-# resolves it through THIS namespace and tests can monkeypatch it).
+from .kb_doc_faq_lifecycle import apply_postgres as _apply_kb_doc_faq_lifecycle_postgres
+# Post-migrate schema canary (500-LOC split; re-exported here so tests can monkeypatch it).
 from ._schema_assert import (  # noqa: F401  (package surface)
     FORBIDDEN_COLUMNS,
     REQUIRED_COLUMNS,
@@ -497,3 +497,4 @@ def _apply_all(conn) -> None:
     _apply_kb_retire_status_postgres(conn)
     #   * kb_sod_self_edit — sod_mode CHECK admits no_self_edit (kb-faq-admin-restore R-9).
     _apply_kb_sod_self_edit_postgres(conn)
+    _apply_kb_doc_faq_lifecycle_postgres(conn)  # kb-doc-faq-lifecycle T-1; LAST (reads all)

@@ -48,7 +48,9 @@
       {"name": "marketing.editor"},
       {"name": "marketing.planner"},
       {"name": "marketing.publisher"},
-      {"name": "marketing.analyst"}
+      {"name": "marketing.analyst"},
+      {"name": "kb.author"},
+      {"name": "kb.lead"}
     ]
   },
   "groups": [
@@ -78,7 +80,9 @@
     {"name": "marketing.editor", "realmRoles": ["marketing.editor"]},
     {"name": "marketing.planner", "realmRoles": ["marketing.planner"]},
     {"name": "marketing.publisher", "realmRoles": ["marketing.publisher"]},
-    {"name": "marketing.analyst", "realmRoles": ["marketing.analyst"]}
+    {"name": "marketing.analyst", "realmRoles": ["marketing.analyst"]},
+    {"name": "kb.author", "realmRoles": ["kb.author"]},
+    {"name": "kb.lead", "realmRoles": ["kb.lead"]}
   ],
   "clients": [
     {

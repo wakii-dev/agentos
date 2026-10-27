@@ -1,157 +1,113 @@
 /**
- * Cột "Thao tác" của MỘT hàng FAQ (tách khỏi `FaqTab.tsx` — rules.md §6.2 budget).
+ * Nút thao tác của MỘT hàng FAQ — dùng chung cho cây Văn bản → FAQ, tab FAQ và hàng
+ * chờ duyệt (spec kb-doc-faq-lifecycle R-3, R-7, R-8, R-10b, R-17).
  *
- * **R-25 (wave-4): các nút của một hàng đến TỪ SERVER.** Mỗi hàng mang
- * `allowed_actions` do Governance tính (trạng thái vòng đời + chuỗi duyệt). Màn
- * **render đúng tập đó** và **không suy quyền từ `status`** — nên không còn cảnh
- * "bấm xong mới 422". `delete` (R-32) chỉ hiện khi server đưa vào tập này.
+ * **Nút đến TỪ SERVER** (`allowed_actions`, R-12 / R-25): màn render đúng tập đó, không
+ * suy quyền từ `status` hay vai. `override_gate` không phải nút — nó mở lối "Vượt cổng"
+ * trong hộp thoại khi cổng chặn. `request_changes` (trả về Cấp 1) và `delete` không còn
+ * bề mặt: chuỗi 2 cấp không trả lại, FAQ không bị xoá (R-2, R-3).
  *
- * Không đổi hành vi: nguyên văn khối `FaqRowActions` + hai helper của nó
- * (`rowActions`, `DirectAction`) chuyển sang đây; `FaqTab` import lại.
+ * Mọi lần ghi gửi `row_version` của hàng đang xem; 409 / 422 đi qua `FaqGateFlow`.
  */
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { faqActionLabel, faqErrorMessage, kbFaqApi } from "@/lib/kbFaqApi";
-import type { KbFaq, KbFaqAction } from "@/lib/kbFaqTypes";
+import { useMutation } from "@tanstack/react-query";
+import { faqActionLabel, faqStatusLabel, kbFaqApi } from "@/lib/kbFaqApi";
+import type { KbFaq, KbFaqAction, KbGateBlocked } from "@/lib/kbFaqTypes";
+import { faqCodeOf } from "@/lib/kbFaqLabels";
 import { Button } from "@/components/ui";
-import { Modal } from "@/components/sessions/Modal";
+import { FaqCancelDialog } from "@/components/kb/FaqCancelDialog";
+import { FaqGateDialog } from "@/components/kb/FaqGateDialog";
+import { FaqRemoveDialog } from "@/components/kb/FaqRemoveDialog";
+import { readWriteError, useFaqApprove, useFaqRefresh } from "@/components/kb/FaqGateFlow";
 
-/**
- * Các thao tác mà hàng này cho phép, do SERVER quyết. Thiếu khoá (backend trước
- * wave-4) ⇒ **tập rỗng** = không hiện nút nào (fail-closed: không đoán quyền).
- */
-function rowActions(row: KbFaq): KbFaqAction[] {
-  return row.allowed_actions ?? [];
+/** Thao tác cũ (tenant chưa có chuỗi duyệt) — chạy thẳng, vẫn mang `row_version`. */
+type LegacyAction = "retract" | "restore" | "acknowledge";
+const LEGACY: LegacyAction[] = ["retract", "restore", "acknowledge"];
+
+const BTN = "px-2 py-1 text-xs";
+
+export interface FaqRowActionsProps {
+  row: KbFaq;
+  /** Mã hiển thị (VB-…-Fnnn); thiếu ⇒ `display_code` của hàng (server). */
+  code?: string;
+  /** Ở bước cuối của hàng chờ: nút duyệt nói rõ hệ quả. */
+  finalStage?: boolean;
+  onEdit?: (faqId: number, row: KbFaq) => void;
 }
 
-/** Thao tác chạy qua mutation (không phải mở hộp thoại) — ánh xạ mã → lời gọi lib. */
-type DirectAction = "approve" | "retract" | "restore" | "acknowledge" | "delete";
-
-export function FaqRowActions({
-  row, onEdit, onRequestChanges,
-}: {
-  row: KbFaq;
-  onEdit: (id: number) => void;
-  onRequestChanges: (row: KbFaq) => void;
-}) {
-  const qc = useQueryClient();
+export function FaqRowActions({ row, code, finalStage, onEdit }: FaqRowActionsProps) {
+  // R-2 — trạng thái do server tính (`review_state`), không suy từ chuỗi duyệt ở FE.
+  const state = row.review_state ?? null;
+  const refresh = useFaqRefresh();
+  const actions: KbFaqAction[] = row.allowed_actions ?? [];
+  const has = (a: KbFaqAction) => actions.includes(a);
+  const label = code ?? faqCodeOf(row);
   const [error, setError] = useState("");
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const actions = rowActions(row);
+  const [notice, setNotice] = useState("");
+  const [gate, setGate] = useState<KbGateBlocked | null>(null);
+  const [dialog, setDialog] = useState<"cancel" | "remove" | null>(null);
 
-  // Câu tiếng Việt dự phòng khi backend KHÔNG kèm `message_vi`. "Duyệt" chạy LẠI
-  // cổng, nên 422 ở đó là lý do thật (nguồn hết hiệu lực / lệch nguồn / mâu thuẫn)
-  // — phải hiện nguyên văn.
-  const FALLBACKS: Record<DirectAction, string> = {
-    approve: "Không duyệt được FAQ.",
-    retract: "Không gỡ được FAQ.",
-    restore: "Không duyệt được FAQ.",
-    acknowledge: "Không xác nhận được FAQ.",
-    delete: "Không xoá được FAQ.",
-  };
-
-  const act = useMutation({
-    mutationFn: (kind: DirectAction) => {
-      switch (kind) {
-        // "Duyệt" (R-6): hàng ĐANG trong chuỗi ⇒ duyệt theo bước; hàng ngoài chuỗi
-        // ⇒ `restore` (chạy lại cổng) — phân biệt bằng TRƯỜNG của server
-        // (`approval_stage_id`), KHÔNG bằng `status`.
-        case "approve":
-          return row.approval_stage_id != null
-            ? kbFaqApi.approveFaq(row.id)
-            : kbFaqApi.restoreFaq(row.id);
-        case "retract": return kbFaqApi.retractFaq(row.id);
-        case "restore": return kbFaqApi.restoreFaq(row.id);
-        case "acknowledge": return kbFaqApi.acknowledgeFaq(row.id);
-        case "delete": return kbFaqApi.deleteFaq(row.id);
-      }
-    },
-    onMutate: () => setError(""),
-    onSuccess: () => {
-      setConfirmingDelete(false);
-      qc.invalidateQueries({ queryKey: ["kb", "faq"] });
-      qc.invalidateQueries({ queryKey: ["kb", "gate-log"] });
-    },
-    onError: (err, kind) => setError(faqErrorMessage(err, FALLBACKS[kind])),
+  const done = (saved: KbFaq) => setNotice(`${label} → ${faqStatusLabel(saved.status)}.`);
+  const approve = useFaqApprove(row, {
+    onDone: done,
+    onError: (failure) => (failure.gate ? setGate(failure.gate) : setError(failure.message)),
   });
 
-  const has = (a: KbFaqAction) => actions.includes(a);
+  const legacy = useMutation({
+    mutationFn: (kind: LegacyAction) => {
+      switch (kind) {
+        case "retract": return kbFaqApi.retractFaq(row.id, "", row.row_version);
+        case "restore": return kbFaqApi.restoreFaq(row.id, row.row_version);
+        case "acknowledge": return kbFaqApi.acknowledgeFaq(row.id, row.row_version);
+      }
+    },
+    onSuccess: (saved) => { refresh(); done(saved); },
+    onError: (err) => {
+      const failure = readWriteError(err, "Không thực hiện được thao tác.");
+      if (failure.stale) refresh();
+      setError(failure.message);
+    },
+  });
+  const busy = approve.isPending || legacy.isPending;
+  const reset = () => { setError(""); setNotice(""); };
 
-  // Nút cho một thao tác chạy qua `act` (không mở hộp thoại). Là HÀM dựng JSX, không
-  // phải một component khai trong render — mỗi nút mang key riêng ở nơi gọi.
-  const directBtn = (kind: DirectAction, variant: "ghost" | "danger" = "ghost") => (
-    <Button
-      key={kind}
-      variant={variant}
-      className="px-2 py-1 text-xs"
-      disabled={act.isPending}
-      onClick={() => (kind === "delete" ? setConfirmingDelete(true) : act.mutate(kind))}
-      aria-label={`${faqActionLabel(kind)} FAQ #${row.id}`}
-      data-testid={`faq-action-${kind}-${row.id}`}
-    >
-      {faqActionLabel(kind)}
+  // Cấp 2 duyệt ở Mở = "Duyệt thẳng" (vào Đã duyệt) — biết được nhờ server trao
+  // `override_gate` (chỉ người giữ bước cuối có), không nhờ đoán vai.
+  const approveText = finalStage ? "Duyệt & phát hành"
+    : state === "open" && has("override_gate") ? "Duyệt thẳng" : faqActionLabel("approve");
+  const approveAria = finalStage ? "Duyệt và phát hành" : approveText;
+
+  const btn = (kind: string, text: string, onClick: () => void,
+    variant: "ghost" | "danger" | "primary" = "ghost", aria = text) => (
+    <Button key={kind} variant={variant} className={BTN} disabled={busy}
+      onClick={() => { reset(); onClick(); }}
+      aria-label={`${aria} FAQ #${row.id}`} data-testid={`faq-action-${kind}-${row.id}`}>
+      {text}
     </Button>
   );
 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap gap-1">
-        {/* R-25: lặp theo TẬP của server, không theo `status`. Thứ tự nút cố định để
-            màn ổn định; nút chỉ hiện khi mã của nó nằm trong `allowed_actions`. */}
-        {has("edit") && (
-          <Button
-            variant="ghost"
-            className="px-2 py-1 text-xs"
-            onClick={() => onEdit(row.id)}
-            aria-label={`Sửa FAQ #${row.id}`}
-            data-testid={`faq-action-edit-${row.id}`}
-          >
-            {faqActionLabel("edit")}
-          </Button>
-        )}
-        {has("approve") && directBtn("approve")}
-        {has("request_changes") && (
-          <Button
-            variant="ghost"
-            className="px-2 py-1 text-xs"
-            onClick={() => onRequestChanges(row)}
-            aria-label={`Yêu cầu chỉnh sửa FAQ #${row.id}`}
-            data-testid={`faq-action-request_changes-${row.id}`}
-          >
-            {faqActionLabel("request_changes")}
-          </Button>
-        )}
-        {has("retract") && directBtn("retract")}
-        {has("restore") && directBtn("restore")}
-        {has("acknowledge") && directBtn("acknowledge")}
-        {/* R-32: xoá mềm — chỉ khi server cho phép. Phá huỷ + không hồi sinh ⇒ xác
-            nhận trước, nút màu danger. */}
-        {has("delete") && directBtn("delete", "danger")}
+        {has("approve") && btn("approve", approveText, () => approve.mutate(undefined), "primary", approveAria)}
+        {has("edit") && onEdit && btn("edit", faqActionLabel("edit"), () => onEdit(row.id, row))}
+        {has("cancel") && btn("cancel", faqActionLabel("cancel"), () => setDialog("cancel"), "danger")}
+        {has("remove") && btn("remove", faqActionLabel("remove"), () => setDialog("remove"), "danger")}
+        {LEGACY.filter(has).map((k) => btn(k, faqActionLabel(k), () => legacy.mutate(k)))}
       </div>
-      {error && <p className="max-w-xs text-xs text-status-err">{error}</p>}
+      {error && <p className="max-w-xs text-xs text-status-err" role="alert">{error}</p>}
+      {notice && <p className="max-w-xs text-xs text-status-ok" role="status">{notice}</p>}
 
-      <Modal
-        open={confirmingDelete}
-        onClose={() => setConfirmingDelete(false)}
-        title={`Xoá FAQ #${row.id}?`}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setConfirmingDelete(false)}>Huỷ</Button>
-            <Button
-              variant="danger"
-              disabled={act.isPending}
-              onClick={() => act.mutate("delete")}
-            >
-              Xoá
-            </Button>
-          </div>
-        }
-      >
-        <p className="text-sm text-ink">
-          FAQ này sẽ bị xoá khỏi danh sách và không còn được dùng để trả lời. Bản ghi vẫn
-          lưu trong nhật ký cổng để truy vết, nhưng <strong>không khôi phục lại được</strong>.
-        </p>
-      </Modal>
+      {gate && (
+        <FaqGateDialog row={row} gate={gate} code={label} onClose={() => setGate(null)}
+          onEdit={onEdit ? () => onEdit(row.id, row) : undefined} onDone={done} />
+      )}
+      {dialog === "cancel" && (
+        <FaqCancelDialog row={row} code={label} state={state} onClose={() => setDialog(null)} />
+      )}
+      {dialog === "remove" && (
+        <FaqRemoveDialog row={row} code={label} onClose={() => setDialog(null)} />
+      )}
     </div>
   );
 }

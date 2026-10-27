@@ -26,8 +26,10 @@ const SELECT_CLS =
   "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent " +
   "disabled:opacity-50";
 
-export function StageSodSelect({ row, sodModes }: {
+export function StageSodSelect({ row, sodModes, readOnly = false }: {
   row: KbApprovalStageRow; sodModes: KbApprovalSodMode[];
+  /** Không có `kb.config` ⇒ chỉ hiện nhãn (như hàng dùng chung). */
+  readOnly?: boolean;
 }) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
@@ -40,7 +42,7 @@ export function StageSodSelect({ row, sodModes }: {
     onError: (err) => setError(faqErrorMessage(err, "Không cập nhật được quy tắc tách người.")),
   });
 
-  if (row.shared) {
+  if (row.shared || readOnly) {
     return <span>{SOD_LABELS[row.sod_mode] ?? row.sod_mode}</span>;
   }
   // Giá trị đang lưu luôn có trong danh sách, kể cả khi danh sách chưa tải.

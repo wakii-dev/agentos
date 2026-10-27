@@ -21,6 +21,10 @@ export const TIM_ROLE = "nhân viên số tra quy định";
 export const KB_ADMIN_TAB_ID: Readonly<Record<string, string>> = {
   "Văn bản": "documents",
   FAQ: "faq",
+  // spec kb-doc-faq-lifecycle R-15 / R-19 / D-7.
+  "Cảnh báo": "warnings",
+  "Chỉ số AI": "quality",
+  "Cấu hình vòng đời": "lifecycle-config",
   "Đánh giá": "feedback",
   "Từ điển": "dictionary",
   "Danh mục": "categories",
@@ -46,3 +50,17 @@ export const FAQ_SEARCH_LABEL = "Tìm theo mã, câu hỏi hoặc đáp án";
 
 /** Row action "edit" of a FAQ row — `FaqRowActions.tsx` aria-label `Sửa FAQ #<id>`. */
 export const FAQ_EDIT_BUTTON = /^Sửa FAQ #\d+$/;
+
+/**
+ * `allowed_actions` verbs that are NOT a row button (`FaqRowActions.tsx`): `override_gate`
+ * opens "Vượt cổng" inside the gate dialog; `request_changes` (send-back, R-3) and `delete`
+ * (R-2) are retired. Lanes compare DOM buttons to `allowed_actions` MINUS these.
+ */
+export const FAQ_NON_BUTTON_ACTIONS: readonly string[] = ["override_gate", "request_changes", "delete"];
+
+/** Deep link into the Văn bản tab — `DocLifecycleShared.ts::kbDocumentSearch`. */
+export const kbAdminDocumentPath = (documentId: number): string =>
+  `/kb-admin?tab=documents&doc=${documentId}`;
+
+/** Read-only "Quyền của tôi" card (ADR-0097) — `MyPermissionsCard.tsx` test id. */
+export const KB_MY_PERMISSIONS_TESTID = "kb-my-permissions";

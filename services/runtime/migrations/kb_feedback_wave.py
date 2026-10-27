@@ -64,6 +64,7 @@ from ._kb_vocab import (
     FAQ_STATUSES,
     FAQ_STATUSES_WITH_DELETE,
     GATE_DECISIONS_WITH_DELETE,
+    LIFECYCLE_GATE_DECISIONS,
     STATUS_DELETED,
     constraint_admits,
 )
@@ -87,6 +88,8 @@ _EXPECTED_VOCABULARY = (
     ("kb_gate_log_decision_chk", DECISION_DELETED),
     *(("kb_gate_log_decision_chk", d) for d in DOC_LIFECYCLE_DECISIONS),
     ("kb_gate_log_decision_chk", "stage_approved"),
+    # kb-doc-faq-lifecycle D-14: probed so an already-migrated DB re-writes the CHECK.
+    *(("kb_gate_log_decision_chk", d) for d in LIFECYCLE_GATE_DECISIONS),
 )
 
 #: ``kb_message.feedback_reason`` vocabulary (R-9). Machine keys in English; the

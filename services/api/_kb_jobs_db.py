@@ -25,12 +25,24 @@ def create_ingest_job(
     title: str,
     collection_name: str,
     created_by: str,
+    uploader: Any = None,
 ) -> None:
+    """``uploader`` = the authenticated ``Principal`` of the upload: its KB levels AT
+    UPLOAD time (``kb_claims.level_snapshot`` of the token claims, ADR-0097) are stored
+    on the job and copied onto ``kb_document.uploader_levels`` when the ingest creates the
+    document (``doc_lifecycle``). ``None`` (system ingest) ⇒ no levels."""
+    import json
+
+    from services.runtime.knowledge.kb_claims import claims_of, level_snapshot
+
+    levels = None if uploader is None else level_snapshot(claims_of(uploader))
     with conn.cursor() as cur:
         cur.execute(
             "INSERT INTO kb_ingest_job (id, tenant_id, object_key, filename, title, "
-            "collection_name, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (job_id, tenant_id, object_key, filename, title, collection_name, created_by),
+            "collection_name, created_by, created_by_levels) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)",
+            (job_id, tenant_id, object_key, filename, title, collection_name, created_by,
+             None if levels is None else json.dumps(levels)),
         )
     conn.commit()
 

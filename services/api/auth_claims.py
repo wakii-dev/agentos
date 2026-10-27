@@ -105,6 +105,17 @@ def _derive_chain(claims: dict) -> str | None:
     return from_group
 
 
+def _derive_kb_level_roles(claims: dict) -> list[str]:
+    """``kb.author`` / ``kb.lead`` earned from ``kb/<department>/<author|lead>`` groups
+    (ADR-0097, ``knowledge.kb_claims``): a company IAM that grants KB levels ONLY by group
+    must still pass the RBAC permission gate. WHICH department the level is for stays in
+    the groups and is enforced by ``knowledge.department_access``."""
+    from services.runtime.knowledge.kb_claims import derived_level_roles
+
+    groups = claims.get("groups") or []
+    return derived_level_roles(g for g in groups if isinstance(g, str))
+
+
 def _derive_baseline_roles(claims: dict, kind: str) -> tuple[str, ...]:
     """The implicit roles this identity earns from its VERIFIED tenant membership
     (spec v3-identity-access-layer R-1 / D-3) — fail-closed, same group source as

@@ -18,7 +18,11 @@ export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  * trường đã đổi — `""` gửi đi để XOÁ đầu mối, bỏ qua trường không đổi để backend
  * giữ nguyên (ngữ nghĩa `KbCategoryOwnerFields`). Không tự ghi gì khác.
  */
-export function CategoryOwnerForm({ row }: { row: KbCategoryWithOwner }) {
+export function CategoryOwnerForm({ row, canSetDepartment = true }: {
+  row: KbCategoryWithOwner;
+  /** `kb.config` — phòng ban sở hữu quyết chuỗi duyệt (review pass 1); không có ⇒ chỉ xem. */
+  canSetDepartment?: boolean;
+}) {
   const qc = useQueryClient();
   const [contact, setContact] = useState(row.owner_contact ?? "");
   const [dept, setDept] = useState(row.owner_department_slug ?? "");
@@ -70,10 +74,13 @@ export function CategoryOwnerForm({ row }: { row: KbCategoryWithOwner }) {
       <Field
         id={`kb-cat-dept-${row.id}`}
         label="Mã phòng ban"
-        hint="Tiếng Anh, chữ thường (ví dụ: human-resources). Để trống nếu không dùng."
+        hint={canSetDepartment
+          ? "Tiếng Anh, chữ thường (ví dụ: human-resources). Để trống nếu không dùng."
+          : "Chỉ quản trị nền tảng (kb.config) đổi phòng ban sở hữu."}
       >
         <TextInput
           id={`kb-cat-dept-${row.id}`}
+          disabled={!canSetDepartment}
           value={dept}
           maxLength={80}
           onChange={(e) => setDept(e.target.value)}

@@ -1,73 +1,120 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/**
+ * Liên kết sâu của màn Quản trị kho văn bản (spec kb-doc-faq-lifecycle R-15, R-19, R-20):
+ * `?tab=<id>` chọn tab và đi theo khi đổi tab; `?tab=documents&doc=<id>` (do Cảnh báo và
+ * Chỉ số AI sinh) mở thẳng văn bản đó trong tab Văn bản — nối đầu tới cuối qua router thật.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { KbAdminPage } from "@/pages/KbAdmin";
+import { kbApi } from "@/lib/kbApi";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import { kbWorklistApi } from "@/lib/kbWorklistApi";
 import { useCapability } from "@/lib/useCapability";
-
-// Mỗi tab con là một bề mặt riêng (có test riêng); ở đây chỉ cần stub để trang
-// render. Factory của vi.mock bị hoist LÊN ĐẦU file, nên KHÔNG được tham chiếu
-// biến module-scope — JSX phải viết thẳng trong từng factory.
-vi.mock("@/components/kb/DocumentsTab", () => ({ DocumentsTab: () => <div data-testid="panel-documents" /> }));
-vi.mock("@/components/kb/FaqTab", () => ({ FaqTab: () => <div data-testid="panel-faq" /> }));
-vi.mock("@/components/kb/FeedbackTab", () => ({ FeedbackTab: () => <div data-testid="panel-feedback" /> }));
-vi.mock("@/components/kb/DictionaryTab", () => ({ DictionaryTab: () => <div data-testid="panel-dictionary" /> }));
-vi.mock("@/components/kb/CategoriesTab", () => ({ CategoriesTab: () => <div data-testid="panel-categories" /> }));
-vi.mock("@/components/kb/ApprovalStagesTab", () => ({ ApprovalStagesTab: () => <div data-testid="panel-approval-stages" /> }));
-vi.mock("@/components/kb/QuarantineTab", () => ({ QuarantineTab: () => <div data-testid="panel-quarantine" /> }));
-vi.mock("@/components/kb/SourcesTab", () => ({ SourcesTab: () => <div data-testid="panel-sources" /> }));
-vi.mock("@/components/kb/GateLogTab", () => ({ GateLogTab: () => <div data-testid="panel-gate" /> }));
-vi.mock("@/components/kb/ScopesTab", () => ({ ScopesTab: () => <div data-testid="panel-scopes" /> }));
-vi.mock("@/components/kb/UnansweredTab", () => ({ UnansweredTab: () => <div data-testid="panel-unanswered" /> }));
+import { documentHref } from "@/components/kb/QualityDocumentList";
 
 vi.mock("@/lib/useCapability", () => ({ useCapability: vi.fn() }));
 vi.mock("@/lib/kbWorklistApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbWorklistApi")>();
-  return { ...actual, kbWorklistApi: { ...actual.kbWorklistApi, counts: vi.fn(), quarantine: vi.fn() } };
+  return { ...actual, kbWorklistApi: { ...actual.kbWorklistApi, counts: vi.fn() } };
 });
+vi.mock("@/lib/kbApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbApi")>();
+  return {
+    ...actual,
+    kbApi: { ...actual.kbApi, listDocuments: vi.fn(), listScopes: vi.fn(), listCategories: vi.fn() },
+  };
+});
+vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbLifecycleApi")>();
+  return {
+    ...actual,
+    kbLifecycleApi: {
+      ...actual.kbLifecycleApi, listWarnings: vi.fn(), myPermissions: vi.fn(), listCancelReasons: vi.fn(),
+    },
+  };
+});
+// Màn chi tiết thật có nhiều truy vấn riêng; ở đây chỉ cần biết văn bản nào được mở.
+vi.mock("@/components/kb/DocumentDetailPanel", () => ({
+  DocumentDetailPanel: ({ documentId }: { documentId: number }) => <p>Chi tiết văn bản {documentId}</p>,
+}));
+// Tab Chỉ số AI: chỉ giữ đúng liên kết nó sinh (`documentHref`, dùng thật).
+vi.mock("@/components/kb/QualityTab", () => ({
+  QualityTab: () => <Link to={documentHref(9)}>Văn bản AI kém</Link>,
+}));
 
-function renderPage() {
+function Probe() {
+  const loc = useLocation();
+  return <output data-testid="url">{loc.pathname + loc.search}</output>;
+}
+
+function renderAt(entry: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <KbAdminPage />
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes><Route path="/kb-admin" element={<><KbAdminPage /><Probe /></>} /></Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
+const selected = () => screen.getAllByRole("tab").find((t) => t.getAttribute("aria-selected") === "true")?.id;
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(useCapability).mockReturnValue({ allowed: true, resolved: true, loading: false });
+  vi.mocked(kbWorklistApi.counts).mockResolvedValue({});
+  vi.mocked(kbApi.listDocuments).mockResolvedValue({ documents: [], count: 0, total: 0, limit: 25, offset: 0 });
+  vi.mocked(kbApi.listScopes).mockResolvedValue([]);
+  vi.mocked(kbApi.listCategories).mockResolvedValue({ categories: [], count: 0, statuses: [] });
+  vi.mocked(kbLifecycleApi.myPermissions).mockResolvedValue({
+    source: "none", departments: [], admin_read_only: false, notice: "",
+  });
+  vi.mocked(kbLifecycleApi.listCancelReasons).mockResolvedValue({
+    reasons: [], total: 0, statuses: [], seeded_codes: [], always_active: "KHAC",
+  });
+  vi.mocked(kbLifecycleApi.listWarnings).mockResolvedValue({
+    day: "2026-10-27",
+    items: [{
+      kind: "empty_faq_serving", document_id: 5, display_code: "VB-2026-00005", title: "Quy định thiếu FAQ",
+      uploader_username: "nv.hr01", category_id: 1, department_slug: "hr", since: "2026-10-20",
+    }],
+    counts: { empty_faq_serving: 1 },
+  });
 });
-afterEach(() => vi.restoreAllMocks());
 
-describe("KbAdmin — R-27 badge việc-cần-làm + tab quarantine", () => {
-  it("badge mỗi tab render từ counts[t.id] (một useQuery), tab không có tín hiệu ⇒ không badge", async () => {
-    vi.mocked(kbWorklistApi.counts).mockResolvedValue({ faq: 3, quarantine: 4, documents: 0 });
-    renderPage();
-
-    // Badge của FAQ và quarantine hiện; documents=0 ⇒ không badge.
-    await waitFor(() => expect(screen.getByLabelText("3 việc cần xử lý")).toBeTruthy());
-    expect(screen.getByLabelText("4 việc cần xử lý")).toBeTruthy();
-    // Chỉ gọi MỘT lần cho cả dải (one useQuery, R-27 a).
-    expect(vi.mocked(kbWorklistApi.counts)).toHaveBeenCalledTimes(1);
+describe("?tab= — tab nằm trên URL", () => {
+  it("không có / id lạ ⇒ Văn bản", async () => {
+    renderAt("/kb-admin?tab=khong-co");
+    await waitFor(() => expect(selected()).toBe("kb-tab-documents"));
   });
 
-  it("tab 'Bảng bị giữ' có mặt và mở được panel quarantine (AD-4: là tab, không nav mới)", async () => {
-    vi.mocked(kbWorklistApi.counts).mockResolvedValue({});
-    renderPage();
+  it("đọc ?tab= khi vào; bấm tab khác ⇒ URL đổi theo (bỏ tham số của tab cũ)", async () => {
+    renderAt("/kb-admin?tab=warnings");
+    expect(selected()).toBe("kb-tab-warnings");
+    fireEvent.click(document.getElementById("kb-tab-faq") as HTMLElement);
+    await waitFor(() => expect(screen.getByTestId("url").textContent).toBe("/kb-admin?tab=faq"));
+    expect(selected()).toBe("kb-tab-faq");
+  });
+});
 
-    const tab = await screen.findByRole("tab", { name: /Bảng bị giữ/ });
-    fireEvent.click(tab);
-    expect(screen.getByTestId("panel-quarantine")).toBeTruthy();
+describe("Cảnh báo / Chỉ số AI → Văn bản (?tab=documents&doc=<id>)", () => {
+  it("“Mở văn bản” trong tab Cảnh báo ⇒ tab Văn bản mở đúng văn bản đó", async () => {
+    renderAt("/kb-admin?tab=warnings");
+    fireEvent.click(await screen.findByRole("button", { name: "Mở văn bản: Quy định thiếu FAQ" }));
+
+    await waitFor(() => expect(screen.getByTestId("url").textContent).toBe("/kb-admin?tab=documents&doc=5"));
+    expect(selected()).toBe("kb-tab-documents");
+    expect(await screen.findByText("Chi tiết văn bản 5")).toBeTruthy();
   });
 
-  it("thiếu quyền ⇒ không query counts (enabled=false) và không badge", async () => {
-    vi.mocked(useCapability).mockReturnValue({ allowed: false, resolved: true, loading: false });
-    renderPage();
+  it("liên kết của tab Chỉ số AI ⇒ cùng đích", async () => {
+    renderAt("/kb-admin?tab=quality");
+    fireEvent.click(await screen.findByRole("link", { name: "Văn bản AI kém" }));
 
-    await screen.findByRole("tab", { name: "FAQ" });
-    expect(vi.mocked(kbWorklistApi.counts)).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText(/việc cần xử lý/)).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("url").textContent).toBe("/kb-admin?tab=documents&doc=9"));
+    expect(await screen.findByText("Chi tiết văn bản 9")).toBeTruthy();
   });
 });

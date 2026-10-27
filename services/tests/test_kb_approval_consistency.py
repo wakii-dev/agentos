@@ -14,9 +14,8 @@ What is pinned here (each maps to the spec's red-when-removed table):
   makes ``count_unactionable_stages`` report exactly 1 stage ROW and
   ``agentos_kb_approval_stage_pending_blocked`` the number of FAQ waiting there. Both
   go red if D-A2 is removed.
-* **the admin override does not mask it** — ``platform.admin`` may act at any stage,
-  so measuring through ``faq_approval.may_act`` would report zero forever; the metric
-  measures the step's OWN role.
+* **the admin does not mask it** — the metric measures the step's OWN role, and since
+  spec kb-doc-faq-lifecycle D-15 ``platform.admin`` is no stage override at all.
 * **OQ-1(b): RBAC is the only grant path** — a role that is not a real role identity
   can never be granted the permission, so such a stage is unfixable-by-grant and
   reported; the migration refuses to store that value in the first place.
@@ -39,6 +38,8 @@ from services.runtime.migrations import kb_governance_wave3 as migration
 
 TENANT = "fptshop"
 OPERATOR, LEAD, APPROVER = "hr.operator", "hr.lead", "hr.approver"
+#: The roles of the shared 2-level chain (spec kb-doc-faq-lifecycle D-3).
+AUTHOR, LEAD_ROLE = "kb.author", "kb.lead"
 #: platform.admin only — the admin user the RBAC routes are gated to.
 ADMIN_USER = "admin.platform"
 PERMISSION = consistency.FAQ_EDIT_PERMISSION
@@ -165,15 +166,15 @@ def test_the_gauges_read_zero_when_the_invariant_holds():
 
 
 def test_a_stage_whose_role_lost_the_permission_is_counted_once():
-    """R-12 red-when-removed: revoke ``hr.operator`` and stage 1 has a queue and
+    """R-12 red-when-removed: revoke ``kb.author`` and stage 1 has a queue and
     nobody who can decide it. ONE stage row ⇒ count 1 (not one per tenant: the row is
     shared, the fan-out is the gauge's job)."""
     _pending_faq(2)
-    _grant(*_without(OPERATOR))
+    _grant(*_without(AUTHOR))
     with kb_connection() as conn:
         broken = consistency.unactionable_stages(conn, TENANT)
-        assert [s.stage_key for s in broken] == ["draft-review"]
-        assert [s.role for s in broken] == [OPERATOR]
+        assert [s.stage_key for s in broken] == ["author-review"]
+        assert [s.role for s in broken] == [AUTHOR]
         assert consistency.count_unactionable_stages(conn) == {
             consistency.SHARED_TENANT_KEY: 1}
 
@@ -183,7 +184,7 @@ def test_the_blocked_gauge_is_the_number_of_frozen_faq():
     frozen — the number that justifies paging someone. Compared against the real row
     count, not a constant."""
     faq_ids = _pending_faq(4)
-    _grant(*_without(OPERATOR))
+    _grant(*_without(AUTHOR))
     with kb_connection() as conn:
         assert consistency.pending_blocked(conn) == {TENANT: len(faq_ids)}
         totals = consistency.refresh_gauges(conn)
@@ -200,36 +201,35 @@ def test_a_warning_names_the_stage_the_role_and_the_frozen_count():
     """"422 kèm cảnh báo tường minh": a warning an admin cannot act on is noise, so it
     carries the stage, the role, the queue depth and a machine code."""
     _pending_faq(2)
-    _grant(*_without(APPROVER))
+    _grant(*_without(LEAD_ROLE))
     with kb_connection() as conn:
         found = consistency.warnings(conn, TENANT)
     assert len(found) == 1
     warning = found[0]
     assert warning["code"] == consistency.WARN_STAGE_UNACTIONABLE
-    assert warning["stage_key"] == "director-release"
-    assert warning["role"] == APPROVER
+    assert warning["stage_key"] == "lead-review"
+    assert warning["role"] == LEAD_ROLE
     assert warning["pending"] == 0           # the queue sits at stage 1, not here
-    assert APPROVER in warning["message_vi"] and PERMISSION in warning["message_vi"]
+    assert LEAD_ROLE in warning["message_vi"] and PERMISSION in warning["message_vi"]
 
 
-def test_the_admin_override_does_not_mask_a_broken_stage():
-    """``platform.admin`` may act at ANY stage (``faq_approval.may_act``), so measuring
-    through that predicate would report zero forever and hide every broken step behind
-    a break-glass. What is measured is the step's OWN role."""
-    _grant(*_without(OPERATOR))
+def test_the_admin_does_not_mask_a_broken_stage():
+    """What is measured is the step's OWN role. ``platform.admin`` holds the permission
+    but is no longer a stage override at all (spec kb-doc-faq-lifecycle D-15: admins
+    read and configure, they give no verdict) — so a broken step really has nobody."""
+    _grant(*_without(AUTHOR))
     assert faq_approval.ADMIN_ROLE in consistency.granted_roles()
     with kb_connection() as conn:
         broken = consistency.unactionable_stages(conn, TENANT)
-        assert [s.role for s in broken] == [OPERATOR]
-        # the engine WOULD let an admin act — that is the point of the distinction
-        assert faq_approval.may_act(broken[0], [faq_approval.ADMIN_ROLE]) is True
+        assert [s.role for s in broken] == [AUTHOR]
+        assert faq_approval.may_act(broken[0], [faq_approval.ADMIN_ROLE]) is False
 
 
 def test_a_repaired_grant_sends_the_gauges_back_to_zero():
     """A GAUGE, not a counter: the operator's question is "is it broken right now",
     and the answer has to be able to go back DOWN."""
     _pending_faq(2)
-    _grant(*_without(OPERATOR))
+    _grant(*_without(AUTHOR))
     with kb_connection() as conn:
         assert consistency.refresh_gauges(conn)["unactionable"] == 1
         _grant(*_default_roles())
@@ -276,7 +276,8 @@ def test_orphan_editors_names_roles_that_own_no_active_stage():
     expected = [r for r in consistency.granted_roles()
                 if r != faq_approval.ADMIN_ROLE and r not in active]
     assert counts[TENANT] == len(expected)
-    assert "finance.operator" in expected and OPERATOR not in expected
+    assert "finance.operator" in expected
+    assert AUTHOR not in expected and LEAD_ROLE not in expected
 
 
 # ── boot hook contract ──────────────────────────────────────────────────────
@@ -298,13 +299,13 @@ def test_startup_check_reports_the_broken_stage_without_repairing_it():
     of the disagreement are deliberate human edits, so guessing which one was the
     mistake could re-grant a right somebody revoked on purpose."""
     _pending_faq(1)
-    _grant(*_without(OPERATOR))
+    _grant(*_without(AUTHOR))
     with kb_connection() as conn:
         out = consistency.startup_check(conn)
     assert out["unactionable"] == 1 and out["pending_blocked"] == 1
-    assert [w["role"] for w in out["warnings"]] == [OPERATOR]
+    assert [w["role"] for w in out["warnings"]] == [AUTHOR]
     # the grant is untouched — reporting is the whole job
-    assert OPERATOR not in consistency.granted_roles()
+    assert AUTHOR not in consistency.granted_roles()
 
 
 # ── call site 2: after PUT /admin/rbac-permissions/{key} ────────────────────
@@ -317,17 +318,17 @@ def test_a_watched_rbac_write_that_breaks_the_chain_answers_422_but_is_applied()
     """
     _pending_faq(3)
     response = _client().put(f"/admin/rbac-permissions/{PERMISSION}",
-                             json={"roles": _without(OPERATOR)}, headers=_hdr())
+                             json={"roles": _without(AUTHOR)}, headers=_hdr())
     assert response.status_code == 422
     body = response.json()
     assert body["code"] == "VALIDATION_ERROR"
     assert body["applied"] is True
-    assert [w["stage_key"] for w in body["warnings"]] == ["draft-review"]
+    assert [w["stage_key"] for w in body["warnings"]] == ["author-review"]
     assert body["warnings"][0]["pending"] == 3
     assert "Đã LƯU" in body["detail"]
     # …and the matrix really changed: the warning is not a rollback in disguise.
-    assert OPERATOR not in consistency.granted_roles()
-    assert OPERATOR not in rbac_store.get_roles(PERMISSION)
+    assert AUTHOR not in consistency.granted_roles()
+    assert AUTHOR not in rbac_store.get_roles(PERMISSION)
 
 
 def test_a_watched_rbac_write_that_keeps_every_stage_role_answers_200():
@@ -344,7 +345,7 @@ def test_a_write_to_an_unwatched_permission_skips_the_check():
     """Scoped to :data:`WATCHED_PERMISSIONS`: no other key can change who gives a
     verdict, and sweeping the chain for all ~90 keys would be waste."""
     _pending_faq(1)
-    _grant(*_without(OPERATOR))            # the chain IS broken right now
+    _grant(*_without(AUTHOR))              # the chain IS broken right now
     assert "metrics.read" not in consistency.WATCHED_PERMISSIONS
     response = _client().put("/admin/rbac-permissions/metrics.read",
                              json={"roles": ["platform.admin"]}, headers=_hdr())
@@ -388,4 +389,4 @@ def test_the_migration_keeps_every_shipped_stage_role_legal():
         assert migration._offending_roles(conn) == []
         migration.apply_postgres(conn)
         chain = faq_approval.load_chain(conn, TENANT)
-    assert [s.role for s in chain] == [OPERATOR, LEAD, APPROVER]
+    assert [s.role for s in chain] == [AUTHOR, LEAD_ROLE]

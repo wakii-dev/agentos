@@ -61,7 +61,9 @@ _AUTHORING_GROUP = (
 # ``kb.faq.edit`` by CODE default, not only through the ``kb_quality_wave2`` converge
 # row. Who may decide at a given approval stage is the stage's ``role`` column (data,
 # ``knowledge.faq_approval``); this key only opens the FAQ surface.
-_KB_HR_GROUP = ("hr.operator", "hr.lead", "hr.approver")
+# + the two department-agnostic levels of spec kb-doc-faq-lifecycle (D-3): kb.author /
+# kb.lead decide the 2-level chain of EVERY department, so they hold the same KB rights.
+_KB_HR_GROUP = ("hr.operator", "hr.lead", "hr.approver", "kb.author", "kb.lead")
 _KB_AUTHORING_GROUP = _AUTHORING_GROUP + _KB_HR_GROUP
 # Reviewer group (approver + admin) — worker-type review / domain-pack review.
 _REVIEWER_GROUP = ("finance.approver", "platform.admin")
@@ -286,6 +288,14 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # một tenant mở thêm cho đầu mối phòng ban qua ma trận RBAC mà KHÔNG phải trao
     # luôn quyền nạp/gỡ văn bản. Cũng không admin_floor: đây là việc nghiệp vụ.
     Permission("kb.faq.edit", _KB_AUTHORING_GROUP, "Sửa/thêm/gỡ FAQ của kho văn bản KB"),
+    # kb.config = CẤU HÌNH vòng đời KB (spec kb-doc-faq-lifecycle, review pass 1 decision 1):
+    # chuỗi duyệt (kb_approval_stage), mã lý do huỷ, ngưỡng §11.3, thiết lập vòng đời và
+    # phòng ban sở hữu danh mục. Tách khỏi kb.admin vì kb.author / kb.lead giữ kb.admin để
+    # nạp + quyết trong chuỗi — để họ sửa chuỗi thì Cấp 1 tự nắn được đường duyệt của mình.
+    # platform.admin only + admin-floor (quản trị nền tảng, D-15: admin chỉ xem + cấu hình).
+    Permission("kb.config", _ADMIN_ONLY,
+               "Cấu hình vòng đời kho văn bản (chuỗi duyệt, mã lý do, ngưỡng, SLA)",
+               admin_floor=True),
     # ── Content-safety guard (spec llm-guardrails T-9, R-2/R-10) ──────────────
     # guard.admin = platform.admin only (admin-floor): the content-safety POLICY
     # (which topics are blocked) + the decision audit are platform governance, in

@@ -1,154 +1,188 @@
-"""Human soft-delete of ONE FAQ (spec R-32, T-13; AD-3).
+"""The two reasoned ENDS of an FAQ — Huỷ (cancel) and Đã gỡ (remove) — which replace the
+old "xoá FAQ" door (spec kb-doc-faq-lifecycle D-13, R-7, R-8, BR-16).
 
-Split out of :mod:`services.runtime.knowledge.faq_lifecycle` for the 500-LOC code
-health budget (rules.md §6.2) — **NOT** a second lifecycle authority. ``faq_lifecycle``
-re-exports :func:`delete_faq` and :class:`DeleteNotPermitted`, so
-``faq_lifecycle.delete_faq`` stays the one import surface every caller (the route, the
-tests) already expects. It lives beside ``faq_lifecycle`` rather than inside it because
-the two express OPPOSITE reversibility rules and must not be read as one: the
-feedback/document lifecycle RESTORES rows automatically, a human delete must never be
-undone — so keeping them in separate files is the documentation.
+The requirement doc has no delete: an FAQ leaves either as **Huỷ** (not suitable, before
+its first release, with a cancel reason CODE) or as **Đã gỡ** (a released FAQ the final
+stage takes out, with a removal code). Both are terminal (R-2): the row, its revisions
+and its journal stay; nothing is hard-deleted; the recorded attributes never change.
 
-Soft-delete, by B Q15 / AD-3:
+* :func:`cancel_faq` — R-7. Valid while the FAQ waits in the chain: at the first stage
+  for its holders (or any later holder — skip-ahead), at a later stage for that stage's
+  holders. Writes ``status = 'rejected'`` + the 6.3 attributes: ``cancel_by_level``
+  (2 when the actor holds the final stage, else 1), ``cancel_stage`` (1 = cancelled at
+  the first stage "Mở", 2 = later "Chờ duyệt"), ``cancel_reason_code`` (an ACTIVE
+  ``kb_cancel_reason`` row — the tenant's own, else the shared default; ``ocr_only``
+  codes only for ``source_kind = OCR``; ``requires_note`` ⇒ note mandatory, ≤ 500),
+  ``cancel_note``, ``cancel_revision`` (the revision cancelled) and
+  ``cancel_edited_before`` (content differs from its first version; NULL for a
+  hand-added FAQ, where the question does not apply).
+* :func:`remove_faq` — R-8 / UC10. Final stage only, ``published`` only:
+  ``status = 'retracted'`` + ``removal_code = HR_GO_LE`` + the mandatory reason. The
+  cascade codes are written by the document events (other stages), never here.
 
-* it is a STATUS flip to
-  :data:`~services.runtime.migrations.kb_faq_delete_wave4.STATUS_DELETED`, never a hard
-  ``DELETE`` and never a new column — the row, its ``kb_faq_revision`` history and its
-  ``kb_gate_log`` trail all survive, which is the whole point ("giữ audit");
-* ``deleted`` sits in NO restore query (``faq_lifecycle.restore_for_document`` selects
-  ``retracted`` only), so a source-document archive→restore cycle cannot resurrect a row
-  a person deliberately removed;
-* permission is the EXISTING ``approval_chain.may_act`` (AD-3): whoever may give the
-  FAQ's chain a verdict may delete it. No new permission key, no second grant path
-  (OQ-1 wave-3 (b): RBAC is the only door to a verdict).
+Both: department access + owner-lock (:mod:`department_access`), the row version claimed
+first (D-12), ``first_decided_at`` on a first cancel, one ``kb_gate_log`` row with the
+code as ``reason_code`` (R-24), and :func:`faq_approval.recompute_serving` (D-2).
+
+:func:`delete_faq` / :class:`DeleteNotPermitted` stay importable (``faq_lifecycle``
+re-exports them) but the door is retired: it always refuses.
 """
 from __future__ import annotations
 
 import logging
 from typing import Any, Sequence
 
-from . import faq_gate as gate, faq_store
+from services.runtime.migrations._kb_vocab import (
+    ORIGIN_MANUAL_AUTHOR, ORIGIN_MANUAL_LEAD, REMOVAL_LEAD_SINGLE, SOURCE_OCR,
+)
+
+from . import department_access as access
+from . import faq_gate as gate, faq_store, kb_events
+from .faq_lifecycle_store import set_lifecycle_fields
 
 logger = logging.getLogger(__name__)
 
+#: Upper bound of a cancel note / removal reason (requirement doc §6.3).
+NOTE_MAX = 500
+
 
 class DeleteNotPermitted(Exception):
-    """The caller's roles may not delete this FAQ (AD-3). Carries ``message_vi`` so the
-    route can answer 403 with a readable reason, like the chain's ``ChainRoleError``."""
+    """The retired delete door refused (D-13). ``message_vi`` names the replacement."""
 
     def __init__(self, message_vi: str) -> None:
         super().__init__(message_vi)
         self.message_vi = message_vi
 
 
-def _gate_version() -> str:
-    from services.api.config_flags_extra import kb_gate_version
-
-    return kb_gate_version()
-
-
-def _may_delete(conn: Any, tenant_id: str, row: dict[str, Any],
-                roles: Sequence[str]) -> bool:
-    """Whether ``roles`` may soft-delete ``row`` (AD-3).
-
-    **No new permission, no second authority surface** (OQ-1 wave-3 (b): RBAC is the
-    only path that opens a verdict). The right to delete is exactly the right to say
-    "no" to the FAQ: whoever ``may_act`` on its governing approval chain. Resolved
-    through the SAME ``approval_chain.may_act`` that gates ``reject`` and that the
-    ``can_act`` flag on ``GET /kb/approval/chain`` renders from — so a button that
-    offers delete can never beat an endpoint that then refuses it (the R-12 "click,
-    then 422" class). A row inside the chain is judged against its pending stage; a row
-    outside it (published/rejected/retracted) against any stage that could act on its
-    chain. No chain configured ⇒ historical behaviour: a plain editor may delete, since
-    there is no governance to defer to (degrade-to-resolvable, not fail-shut).
-    """
-    from . import faq_approval
-
-    chain = faq_approval.resolve_chain(
-        conn, tenant_id,
-        category_id=faq_approval.category_of_row(row)).require()
-    if not chain:
-        return True  # no governance configured — the editor right already gated us
-    pending = faq_approval.pending_stage(chain, row)
-    if pending is not None:
-        return faq_approval.may_act(pending, roles)
-    # Out-of-chain row: whoever may act on ANY stage of its chain may remove it
-    # (the same role set that could have rejected it before it left the chain).
-    return any(faq_approval.may_act(stage, roles) for stage in chain)
-
-
-def _acting_role_for(conn: Any, tenant_id: str, row: dict[str, Any],
-                     roles: Sequence[str]) -> str:
-    """The chain role this caller acted as, for the journal (R-19) — '' outside a chain.
-
-    Mirrors ``faq_approval.acting_role`` for the stage that authorised the delete: the
-    pending stage inside the chain, else the first stage the caller may act on.
-    """
-    from . import faq_approval
-
-    chain = faq_approval.resolve_chain(
-        conn, tenant_id,
-        category_id=faq_approval.category_of_row(row)).require()
-    if not chain:
-        return ""
-    stage = faq_approval.pending_stage(chain, row) or next(
-        (s for s in chain if faq_approval.may_act(s, roles)), None)
-    return faq_approval.acting_role(stage, roles) if stage else ""
-
-
 def delete_faq(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
                roles: Sequence[str], reason: str = "") -> dict[str, Any] | None:
-    """Soft-delete ONE FAQ (R-32). Keeps the row + revision history + journal; never a
-    hard ``DELETE`` and never a new column. Caller commits.
+    """Retired (D-13): the lifecycle has no delete. Always refuses, writes nothing."""
+    logger.info("kb faq %s: delete refused (retired door) actor=%s", faq_id, actor)
+    raise DeleteNotPermitted(
+        "Không còn thao tác xoá FAQ — hãy Huỷ (kèm mã lý do) FAQ chưa duyệt, hoặc Gỡ "
+        "(kèm lý do) FAQ đã duyệt. Lịch sử luôn được giữ.")
 
-    * **permission** — ``roles`` must satisfy :func:`_may_delete` (AD-3), else
-      :class:`DeleteNotPermitted`;
-    * **gate** — :func:`faq_gate.verify_deletable` refuses a second delete of an
-      already-``deleted`` row (returns the row unchanged, no new journal line);
-    * **effect** — snapshot into ``kb_faq_revision``, flip ``status`` to
-      :data:`~services.runtime.migrations.kb_faq_delete_wave4.STATUS_DELETED`, and DROP
-      the embedding (as ``reject`` does) so it cannot serve even if the status were
-      flipped by hand;
-    * **audit** — one ``kb_gate_log`` row with the new ``deleted`` decision, the actor
-      and the actor's ROLE (R-19: who, which role, when) — this IS the soft-delete:
-      the removal is reversible on paper only, the trail is permanent;
-    * **reversibility** — the ``deleted`` status is in NO ``faq_lifecycle`` restore
-      query, so a source-document archive→restore cycle cannot resurrect it (see
-      ``faq_lifecycle.restore_for_document``).
 
-    Returns the updated row, or ``None`` if the FAQ does not exist in this tenant (a
-    stale FE id is not an exception).
-    """
-    from services.runtime.migrations.kb_faq_delete_wave4 import (
-        DECISION_DELETED, STATUS_DELETED,
-    )
+def cancel_reason(conn: Any, tenant_id: str, code: str) -> dict[str, Any] | None:
+    """The ACTIVE ``kb_cancel_reason`` row for ``code`` (tenant's own wins over the
+    shared default); ``None`` when unknown or archived."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT code, label, counts_for_ai, ocr_only, requires_note, status "
+                    "FROM kb_cancel_reason WHERE code = %s AND (tenant_id = %s OR "
+                    "tenant_id IS NULL) ORDER BY tenant_id NULLS LAST LIMIT 1",
+                    (str(code), tenant_id))
+        row = cur.fetchone()
+    return dict(row) if row is not None and row["status"] == "active" else None
 
-    row = faq_store.get_faq(conn, tenant_id, faq_id)
+
+def _note(value: Any, *, required: bool, message: str) -> str:
+    text = " ".join(str(value or "").split())
+    if required and not text:
+        raise ValueError(message)
+    if len(text) > NOTE_MAX:
+        raise ValueError(f"Ghi chú tối đa {NOTE_MAX} ký tự.")
+    return text
+
+
+def _edited_before(conn: Any, tenant_id: str, row: dict[str, Any]) -> bool | None:
+    """Content differs from its FIRST version? (``da_sua_truoc_khi_huy``). NULL for a
+    hand-added FAQ. The first version is the oldest ``kb_faq_revision`` snapshot (taken
+    before the first change), or the row itself when it was never revised."""
+    if str(row.get("origin_kind") or "") in (ORIGIN_MANUAL_AUTHOR, ORIGIN_MANUAL_LEAD):
+        return None
+    with conn.cursor() as cur:
+        cur.execute("SELECT question, answer FROM kb_faq_revision WHERE faq_id = %s AND "
+                    "tenant_id = %s ORDER BY revision, id LIMIT 1", (int(row["id"]), tenant_id))
+        first = cur.fetchone()
+    if first is None:
+        return False
+    return (str(first["question"] or ""), str(first["answer"] or "")) != (
+        str(row.get("question") or ""), str(row.get("answer") or ""))
+
+
+def cancel_faq(conn: Any, tenant_id: str, faq_id: int, *, actor: str, roles: Sequence[str],
+               reason_code: str, note: str = "",
+               row_version: int | None = None) -> dict[str, Any] | None:
+    """Huỷ (R-7). Caller commits. ``None`` when the FAQ does not exist."""
+    from . import faq_approval as fa
+
+    row = access.load_faq(conn, tenant_id, faq_id)
     if row is None:
         return None
-    if not _may_delete(conn, tenant_id, row, roles):
-        raise DeleteNotPermitted(
-            "Bạn không có quyền xoá FAQ này — chỉ vai được quyết định (duyệt/từ chối) "
-            "trên FAQ này mới được xoá.")
-    verdict = gate.verify_deletable(str(row.get("status") or ""))
-    if not verdict.ok:
-        logger.info("kb faq %s already deleted — soft-delete is a no-op", faq_id)
-        return row
-    detail = " ".join(str(reason or "").split())[:500] or "xoá FAQ (soft-delete)"
-    faq_store.add_revision(conn, tenant_id, int(faq_id),
-                           note=f"soft-delete: {detail}", edited_by=actor)
-    if not faq_store.update_faq(conn, tenant_id, int(faq_id), status=STATUS_DELETED,
-                                embedding=None, bump_revision=True):
-        return row
-    actor_role = _acting_role_for(conn, tenant_id, row, roles)
-    faq_store.log_gate(
-        conn, tenant_id, subject_kind=gate.SUBJECT_FAQ, decision=DECISION_DELETED,
-        subject_id=int(faq_id), document_id=row.get("source_document_id"),
-        section_path=str(row.get("section_path") or ""),
-        reason_code=gate.REASON_MANUAL, detail=detail,
-        gate_version=_gate_version(), actor=actor, actor_role=actor_role)
-    logger.info("kb faq %s soft-deleted by %s (role=%s)", faq_id, actor, actor_role)
-    return faq_store.get_faq(conn, tenant_id, faq_id)
+    fa.assert_not_terminal(row)
+    chain = fa.chain_for_row(conn, tenant_id, row)
+    stage = fa.pending_stage(chain, row)
+    if stage is None:
+        raise fa.ChainStateError(
+            "Chỉ huỷ được FAQ đang chờ duyệt (Mở / Chờ duyệt). FAQ đã duyệt thì dùng Gỡ.",
+            code="NOT_IN_CHAIN", status=str(row.get("status") or ""))
+    scoped = access.scope_roles_for_row(conn, tenant_id, row, actor=actor, roles=roles)
+    locked = access.final_stage_only(row)
+    if fa.acted_through(chain, stage, scoped, final_only=locked) is None:
+        raise fa.refusal_error(chain, stage, scoped or roles, final_only=locked)
+    code = str(reason_code or "").strip().upper()
+    reason = cancel_reason(conn, tenant_id, code) if code else None
+    if reason is None:
+        raise ValueError("Hãy chọn một mã lý do huỷ hợp lệ — huỷ FAQ bắt buộc có mã lý do.")
+    if reason["ocr_only"] and str(row.get("source_kind") or "") != SOURCE_OCR:
+        raise ValueError(f"Mã {code} chỉ dùng cho FAQ sinh từ văn bản OCR.")
+    text = _note(note, required=bool(reason["requires_note"]),
+                 message=f"Mã {code} bắt buộc nhập ghi chú (tối đa {NOTE_MAX} ký tự).")
+    access.claim(conn, tenant_id, int(faq_id), row_version)
+    level = 2 if fa.holds_final(chain, scoped) else 1
+    first = chain[0].id == stage.id
+    edited = _edited_before(conn, tenant_id, row)
+    faq_store.add_revision(conn, tenant_id, int(faq_id), note=f"huỷ: {code}", edited_by=actor)
+    faq_store.update_faq(conn, tenant_id, int(faq_id), status=gate.DECISION_REJECTED,
+                         reject_reason=(text or str(reason["label"]))[:500], embedding=None,
+                         bump_revision=True)
+    set_lifecycle_fields(conn, tenant_id, int(faq_id), cancel_by_level=level,
+                         cancel_stage=1 if first else 2, cancel_reason_code=code,
+                         cancel_note=text or None, cancel_revision=int(row.get("revision") or 1),
+                         cancel_edited_before=edited)
+    fa.mark_first_decision(conn, tenant_id, row, gate.DECISION_REJECTED)
+    fa.journal(conn, tenant_id, row, decision=gate.DECISION_REJECTED, stage=stage,
+                actor=actor, roles=scoped, reason=code,
+                detail=f"huỷ cấp {level} ở bước {stage.stage_key}: {text or reason['label']}")
+    kb_events.faq_decided(conn, tenant_id, row, level=level, decision=gate.DECISION_REJECTED,
+                          actor=actor, reason_code=code, note=text or str(reason["label"]))
+    fa.recompute_serving(conn, tenant_id, row.get("source_document_id"), actor=actor)
+    logger.info("kb faq %s cancelled code=%s level=%s actor=%s", faq_id, code, level, actor)
+    return access.load_faq(conn, tenant_id, faq_id)
 
 
-__all__ = ["DeleteNotPermitted", "delete_faq"]
+def remove_faq(conn: Any, tenant_id: str, faq_id: int, *, actor: str, roles: Sequence[str],
+               reason: str, row_version: int | None = None) -> dict[str, Any] | None:
+    """Gỡ lẻ (R-8 / UC10). Caller commits. ``None`` when the FAQ does not exist."""
+    from . import faq_approval as fa
+
+    row = access.load_faq(conn, tenant_id, faq_id)
+    if row is None:
+        return None
+    fa.assert_not_terminal(row)
+    if str(row.get("status") or "") != faq_store.STATUS_PUBLISHED:
+        raise fa.ChainStateError("Chỉ gỡ được FAQ đã duyệt. FAQ đang chờ duyệt thì dùng Huỷ.",
+                                 code="NOT_PUBLISHED", status=str(row.get("status") or ""))
+    text = _note(reason, required=True, message="Gỡ FAQ bắt buộc nhập lý do.")
+    chain = fa.chain_for_row(conn, tenant_id, row)
+    scoped = access.scope_roles_for_row(conn, tenant_id, row, actor=actor, roles=roles)
+    final = chain[-1] if chain else None
+    if final is not None and not fa.may_act(final, scoped):
+        raise fa.refusal_error(chain, final, scoped or roles)
+    access.claim(conn, tenant_id, int(faq_id), row_version)
+    faq_store.add_revision(conn, tenant_id, int(faq_id), note="gỡ lẻ", edited_by=actor)
+    faq_store.update_faq(conn, tenant_id, int(faq_id), status=gate.DECISION_RETRACTED,
+                         retract_reason=gate.REASON_MANUAL, bump_revision=True)
+    set_lifecycle_fields(conn, tenant_id, int(faq_id), removal_code=REMOVAL_LEAD_SINGLE,
+                         removal_note=text)
+    fa.journal(conn, tenant_id, row, decision=gate.DECISION_RETRACTED, stage=final,
+                actor=actor, roles=scoped, reason=REMOVAL_LEAD_SINGLE, detail=text)
+    kb_events.faq_decided(conn, tenant_id, row, level=2, decision=gate.DECISION_RETRACTED,
+                          actor=actor, reason_code=REMOVAL_LEAD_SINGLE)
+    fa.recompute_serving(conn, tenant_id, row.get("source_document_id"), actor=actor)
+    logger.info("kb faq %s removed actor=%s", faq_id, actor)
+    return access.load_faq(conn, tenant_id, faq_id)
+
+
+__all__ = ["DeleteNotPermitted", "NOTE_MAX", "cancel_faq", "cancel_reason", "delete_faq",
+           "remove_faq"]

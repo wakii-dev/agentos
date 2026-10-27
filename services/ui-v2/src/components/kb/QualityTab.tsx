@@ -1,0 +1,112 @@
+/**
+ * Tab "Chỉ số AI" — chất lượng AI sinh FAQ M1–M9 + ngưỡng §11.3 (spec kb-doc-faq-lifecycle
+ * R-19, R-20, D-11; tài liệu nghiệp vụ §11).
+ *
+ * Màn CHỈ HIỂN THỊ số server tính (`/kb/quality/*`) — không tính lại ở FE. Phạm vi phòng
+ * ban do server chốt: chọn phòng ban ngoài phạm vi ⇒ 403 `FORBIDDEN_DEPARTMENT` ⇒ câu
+ * giải thích, KHÔNG phải "0 %". Tên lý do huỷ (M7) lấy từ danh mục mã lý do; không đọc
+ * được (thiếu quyền) thì hiện mã.
+ */
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
+import type { KbQualityPeriod } from "@/lib/kbLifecycleTypes";
+import { faqErrorCode } from "@/lib/kbFaqApi";
+import { EmptyState, ErrorNote, Spinner } from "@/components/ui";
+import { configErrorMessage } from "@/components/kb/LifecycleConfigShared";
+import {
+  EMPTY_FILTER, QualityFilters, toApiFilters, type QualityFilterDraft,
+} from "@/components/kb/QualityFilters";
+import { QualityMetricTiles } from "@/components/kb/QualityMetricTiles";
+import { QualityReasonBars } from "@/components/kb/QualityReasonBars";
+import { QualityDocumentList } from "@/components/kb/QualityDocumentList";
+import { QualityBreachList } from "@/components/kb/QualityBreachList";
+
+/** Câu lỗi riêng của màn chỉ số (403 phòng ban ⇒ giải thích phạm vi). */
+export function qualityErrorMessage(err: unknown): string {
+  if (faqErrorCode(err) === "FORBIDDEN_DEPARTMENT") {
+    return "Anh chị chỉ xem được chỉ số của phòng ban mình là thành viên. Chọn “Tất cả phòng ban được xem” hoặc một phòng ban khác.";
+  }
+  return configErrorMessage(err, "Không tải được chỉ số AI.");
+}
+
+export function QualityTab() {
+  const [draft, setDraft] = useState<QualityFilterDraft>(EMPTY_FILTER);
+  const [applied, setApplied] = useState<QualityFilterDraft>(EMPTY_FILTER);
+  const [period, setPeriod] = useState<KbQualityPeriod>("week");
+  const filters = useMemo(() => toApiFilters(applied), [applied]);
+
+  const metrics = useQuery({
+    queryKey: ["kb", "quality", "metrics", filters],
+    queryFn: () => kbLifecycleApi.qualityMetrics(filters),
+    retry: false,
+  });
+  const breaches = useQuery({
+    queryKey: ["kb", "quality", "breaches", period],
+    queryFn: () => kbLifecycleApi.qualityBreaches(period),
+    retry: false,
+  });
+  const weekBreaches = useQuery({
+    queryKey: ["kb", "quality", "breaches", "week"],
+    queryFn: () => kbLifecycleApi.qualityBreaches("week"),
+    retry: false,
+  });
+  const reasons = useQuery({
+    queryKey: ["kb", "lifecycle-config", "cancel-reasons"],
+    queryFn: () => kbLifecycleApi.listCancelReasons(true),
+    retry: false,
+  });
+
+  const reasonLabels = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const r of reasons.data?.reasons ?? []) {
+      // Bản riêng của đơn vị thắng bản dùng chung cùng mã.
+      if (!map[r.code] || !r.shared) map[r.code] = r.label;
+    }
+    return map;
+  }, [reasons.data]);
+
+  // Ô chỉ số được tô đỏ khi tuần gần nhất vượt ngưỡng ở phạm vi đang xem.
+  const breachedMetrics = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of weekBreaches.data?.items ?? []) {
+      if (b.kind !== "breach") continue;
+      if (applied.department && b.department && b.department !== applied.department) continue;
+      set.add(b.metric);
+    }
+    return set;
+  }, [weekBreaches.data, applied.department]);
+
+  const m = metrics.data;
+  return (
+    <div className="flex flex-col gap-5">
+      <QualityFilters value={draft} onChange={setDraft} onApply={() => setApplied(draft)} />
+
+      {metrics.isLoading && <Spinner label="Đang tính chỉ số…" />}
+      {metrics.isError && <ErrorNote message={qualityErrorMessage(metrics.error)} />}
+      {m && (
+        <p className="text-xs text-muted">
+          Khoảng xem: {m.filters.since.slice(0, 10)} → {m.filters.until.slice(0, 10)}
+          {m.filters.department ? ` · phòng ban ${m.filters.department}` : ""}
+          {m.filters.model_version ? ` · model ${m.filters.model_version}` : ""}
+          {m.filters.prompt_version ? ` · prompt ${m.filters.prompt_version}` : ""}
+          {m.filters.source_kind ? ` · nguồn ${m.filters.source_kind}` : ""}
+        </p>
+      )}
+      {m && m.decided === 0 && m.M9.denominator === 0 && (
+        <EmptyState
+          title="Chưa có FAQ nào có quyết định trong khoảng này"
+          hint="Chỉ số chỉ tính FAQ đã Đã duyệt hoặc Huỷ lần đầu. Thử nới khoảng thời gian hoặc bỏ bớt bộ lọc."
+        />
+      )}
+      {m && <QualityMetricTiles metrics={m} breachedMetrics={breachedMetrics} />}
+      {m && <QualityReasonBars m7={m.M7} reasonLabels={reasonLabels} />}
+      {m && <QualityDocumentList filters={filters} />}
+
+      <QualityBreachList
+        period={period} onPeriod={setPeriod} data={breaches.data} isLoading={breaches.isLoading}
+        error={breaches.isError ? qualityErrorMessage(breaches.error) : ""}
+      />
+    </div>
+  );
+}

@@ -1,41 +1,27 @@
 /**
- * Tab "FAQ" — xem/sửa/duyệt câu hỏi đáp (spec R-24, R-28 + kb-feedback-wave **R-6**
- * + wave-4 **R-25** / **R-32**).
+ * Tab "FAQ" — danh sách PHẲNG để rà / duyệt FAQ theo bộ lọc (spec R-24, R-28 + wave-4
+ * R-25 + kb-doc-faq-lifecycle R-2, R-20). Cây Văn bản → FAQ ở tab "Văn bản"; hai màn
+ * dùng CHUNG mảnh hiển thị (`DocTreeFaqBits`), nút (`FaqRowActions`) và hộp thoại.
  *
- * Vòng đời người duyệt thấy trên màn (R-6 / #9):
- *  `candidate` Chờ duyệt → **Duyệt** (`/restore`, chạy LẠI cổng) → `published` Đã duyệt
- *  bất kỳ → **Yêu cầu chỉnh sửa** (bắt buộc ghi chú) → `changes_requested`
- *  `changes_requested` → người soạn **Sửa** + Lưu → về `candidate` (chờ duyệt lại)
- *
- * "Duyệt" vẫn qua cổng: đáp án mất căn cứ ⇒ 422 kèm câu tiếng Việt, nên không bao
- * giờ xuất bản được nội dung không chứng minh được từ văn bản nguồn.
- *
- * Lỗi hiện theo MÃ (#10): thiếu `kb.faq.edit` ra "chưa có quyền sửa FAQ", không còn
- * bị gộp thành "không lưu được" như trước.
- *
- * **R-25 (wave-4): các nút của một hàng đến TỪ SERVER.** Mỗi hàng mang
- * `allowed_actions` do Governance tính (trạng thái vòng đời + chuỗi duyệt). Màn
- * **render đúng tập đó** và **không suy quyền từ `status`** — nên không còn cảnh
- * "bấm xong mới 422". `delete` (R-32) chỉ hiện khi server đưa vào tập này.
+ * **Nút của một hàng đến TỪ SERVER** (`allowed_actions`): màn render đúng tập đó, không
+ * suy quyền từ `status`. Không còn nút xoá (R-2) hay "Yêu cầu chỉnh sửa" (R-3).
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import {
-  faqErrorMessage, faqSectionLabel, faqStatusLabel, faqStatusTone,
-  kbFaqApi, type KbFaqFilters,
-} from "@/lib/kbFaqApi";
+import { faqErrorMessage, faqSectionLabel, kbFaqApi, type KbFaqFilters } from "@/lib/kbFaqApi";
 import { kbApi } from "@/lib/kbApi";
 import type { KbFaq } from "@/lib/kbFaqTypes";
+import { faqCodeOf } from "@/lib/kbFaqLabels";
 import { fmtDateTime } from "@/lib/format";
-import { Badge, Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
+import { Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { Linkify } from "@/components/kb/Linkify";
 import { FaqEditDialog } from "@/components/kb/FaqEditDialog";
 import { FaqApprovalBar } from "@/components/kb/FaqApprovalBar";
 import { FaqFilters } from "@/components/kb/FaqFilters";
-import { FaqDupBadge } from "@/components/kb/FaqDupBadge";
-import { FaqRequestChangesDialog } from "@/components/kb/FaqRequestChangesDialog";
 import { FaqRowActions } from "@/components/kb/FaqRowActions";
+import { FaqHistoryDialog } from "@/components/kb/FaqHistoryDialog";
+import { FaqRowFlags, FaqRowOutcome, FaqStateBadge } from "@/components/kb/DocTreeFaqBits";
 
 /** Từ vựng dự phòng khi backend chưa gửi `statuses` (bản trước R-6). */
 const FALLBACK_STATUSES = [
@@ -51,8 +37,9 @@ const SERVING_STATUSES = ["published"];
 
 export function FaqTab() {
   const [filters, setFilters] = useState<KbFaqFilters>({});
-  const [editing, setEditing] = useState<number | null | undefined>(undefined);
-  const [sendingBack, setSendingBack] = useState<KbFaq | null>(null);
+  /** `null` = thêm mới; một id = sửa (kèm `allowed_actions` của hàng nếu có). */
+  const [editing, setEditing] = useState<{ id: number | null; row?: KbFaq } | undefined>(undefined);
+  const [history, setHistory] = useState<{ id: number; code: string } | null>(null);
 
   const list = useQuery({
     queryKey: ["kb", "faq", "list", filters],
@@ -66,16 +53,13 @@ export function FaqTab() {
   const rows = useMemo(() => list.data?.faq ?? [], [list.data]);
   const needsReview = rows.filter((r) => r.needs_review).length;
   const statuses = list.data?.statuses ?? FALLBACK_STATUSES;
+  const edit = (id: number, row?: KbFaq) => setEditing({ id, row: row ?? rows.find((r) => r.id === id) });
 
   return (
     <div className="flex flex-col gap-4">
-      {/* R-19 — hàng chờ phê duyệt theo từng bước. Tự ẩn khi tenant chưa cấu hình
-          chuỗi, nên màn FAQ cũ không đổi hành vi. Dùng lại đúng hai hộp thoại của
-          tab này (Sửa · Yêu cầu chỉnh sửa) thay vì dựng bề mặt thứ hai. */}
-      <FaqApprovalBar
-        onEdit={(id) => setEditing(id)}
-        onRequestChanges={(row) => setSendingBack(row)}
-      />
+      {/* R-19 — hàng chờ phê duyệt theo từng bước; tự ẩn khi tenant chưa có chuỗi.
+          Dùng lại ĐÚNG form sửa của tab này. */}
+      <FaqApprovalBar onEdit={edit} />
 
       <FaqFilters
         value={filters}
@@ -85,7 +69,7 @@ export function FaqTab() {
       />
 
       <div className="flex">
-        <Button className="ml-auto" onClick={() => setEditing(null)}>
+        <Button className="ml-auto" onClick={() => setEditing({ id: null })}>
           <Plus className="h-4 w-4" aria-hidden="true" /> Thêm FAQ
         </Button>
       </div>
@@ -97,11 +81,11 @@ export function FaqTab() {
       )}
 
       {editing !== undefined && (
-        <FaqEditDialog faqId={editing} onClose={() => setEditing(undefined)} />
+        <FaqEditDialog faqId={editing.id} allowedActions={editing.row?.allowed_actions}
+          onClose={() => setEditing(undefined)} />
       )}
-
-      {sendingBack && (
-        <FaqRequestChangesDialog faq={sendingBack} onClose={() => setSendingBack(null)} />
+      {history && (
+        <FaqHistoryDialog faqId={history.id} code={history.code} onClose={() => setHistory(null)} />
       )}
 
       {list.isLoading && <Spinner label="Đang tải FAQ…" />}
@@ -130,60 +114,49 @@ export function FaqTab() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className="border-t border-line-soft align-top"
-                  data-testid={`faq-row-${row.id}`}
-                >
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-ink">{row.question}</p>
-                    <p className="mt-1 line-clamp-2 text-xs text-muted">
-                      {/* R-14: URL trong đáp án FAQ phải bấm được. */}
-                      <Linkify text={row.answer} />
-                    </p>
-                    {(row.reject_reason || row.retract_reason) && (
-                      <p className="mt-1 text-xs text-status-err">
-                        {row.reject_reason || row.retract_reason}
+              {rows.map((row) => {
+                const code = faqCodeOf(row);
+                return (
+                  <tr key={row.id} className="border-t border-line-soft align-top"
+                    data-testid={`faq-row-${row.id}`}>
+                    <td className="px-4 py-3">
+                      <button type="button" onClick={() => setHistory({ id: row.id, code })}
+                        className="text-left font-medium text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        aria-label={`Xem chi tiết và lịch sử ${code}`} data-testid={`faq-history-${row.id}`}>
+                        {row.question}
+                      </button>
+                      <p className="font-mono text-xs text-muted">{code}</p>
+                      <p className="mt-1 line-clamp-2 text-xs text-muted">
+                        {/* R-14: URL trong đáp án FAQ phải bấm được. */}
+                        <Linkify text={row.answer} />
                       </p>
-                    )}
-                    {/* R-11: nghi trùng với FAQ khác — cả hai vẫn trả lời, HR quyết. */}
-                    <FaqDupBadge row={row} />
-                    {/* R-6: ghi chú của người duyệt — người soạn phải thấy để sửa đúng chỗ. */}
-                    {row.review_note && (
-                      <p className="mt-1 rounded-lg bg-status-warn-bg px-2 py-1 text-xs text-status-warn">
-                        Yêu cầu chỉnh sửa: <Linkify text={row.review_note} />
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-muted">
-                    <p>{row.doc_code || row.document_title || "—"}</p>
-                    <p>{faqSectionLabel(row.section_label, row.section_path) || "—"}</p>
-                    {row.category_label && <p className="mt-1 text-ink">{row.category_label}</p>}
-                  </td>
-                  <td className="px-4 py-3" data-testid={`faq-status-${row.id}`}>
-                    <Badge className={faqStatusTone(row.status)}>
-                      {faqStatusLabel(row.status)}
-                    </Badge>
-                    <p className="mt-1 text-xs text-muted">
-                      {row.origin === "manual" ? "sửa tay" : "tự sinh"}
-                      {row.needs_review && " · cần xem lại"}
-                      {!row.has_embedding && SERVING_STATUSES.includes(row.status) && " · chưa nhúng"}
-                    </p>
-                    {row.unhelpful_total > 0 && (
-                      <p className="text-xs text-status-warn">{row.unhelpful_total} 👎</p>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-muted">{fmtDateTime(row.updated_at)}</td>
-                  <td className="px-4 py-3">
-                    <FaqRowActions
-                      row={row}
-                      onEdit={(id) => setEditing(id)}
-                      onRequestChanges={(r) => setSendingBack(r)}
-                    />
-                  </td>
-                </tr>
-              ))}
+                      <FaqRowOutcome row={row} />
+                      {row.reject_reason && !row.cancel_reason_code && (
+                        <p className="mt-1 text-xs text-status-err">{row.reject_reason}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted">
+                      <p>{row.doc_code || row.document_title || "—"}</p>
+                      <p>{faqSectionLabel(row.section_label, row.section_path) || "—"}</p>
+                      {row.category_label && <p className="mt-1 text-ink">{row.category_label}</p>}
+                    </td>
+                    <td className="px-4 py-3" data-testid={`faq-status-${row.id}`}>
+                      <FaqStateBadge row={row} />
+                      <div className="mt-1"><FaqRowFlags row={row} /></div>
+                      {!row.has_embedding && SERVING_STATUSES.includes(row.status) && (
+                        <p className="text-xs text-muted">chưa nhúng</p>
+                      )}
+                      {row.unhelpful_total > 0 && (
+                        <p className="text-xs text-status-warn">{row.unhelpful_total} 👎</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted">{fmtDateTime(row.updated_at)}</td>
+                    <td className="px-4 py-3">
+                      <FaqRowActions row={row} code={code} onEdit={edit} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

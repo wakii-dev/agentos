@@ -11,10 +11,21 @@ import { call, qs } from "@/lib/http";
 import type {
   KbApprovalChain, KbApprovalQueue, KbApprovalStageInput, KbApprovalStageList,
   KbApprovalStagePatch, KbApprovalStageRow, KbConflict, KbDocumentRelease, KbExportFile,
-  KbExportFormat, KbFact, KbFaq, KbFaqCreateInput, KbFaqDetail,
-  KbFaqListResponse, KbFaqPatchInput, KbFaqRevision, KbGateLogEntry,
-  KbParaphraseSuggestions, KbUnansweredFilters, KbUnansweredPage,
+  KbExportFormat, KbFact, KbFaq, KbFaqCancelInput, KbFaqCreated, KbFaqCreateInput, KbFaqDetail,
+  KbFaqGateOverride, KbFaqListResponse, KbFaqPatchInput, KbFaqRemoveInput, KbFaqRevision,
+  KbGateBlocked, KbGateLogEntry, KbParaphraseSuggestions, KbStaleVersion, KbUnansweredFilters,
+  KbUnansweredPage,
 } from "@/lib/kbFaqTypes";
+import { ERROR_CODE_MESSAGES } from "@/lib/kbFaqLabels";
+
+/**
+ * spec kb-doc-faq-lifecycle D-12 — MỌI thao tác ghi FAQ mang `row_version` của hàng
+ * đang xem (list/detail đều trả). Server BẮT BUỘC: thiếu ⇒ 422 `fields.row_version`,
+ * cũ ⇒ 409 `STALE_VERSION` (đọc bằng `staleVersionOf`). Các hàm cũ nhận nó ở tham số
+ * cuối (optional về KIỂU chỉ để caller hiện có còn biên dịch; màn mới phải truyền).
+ */
+const withVersion = <T extends object>(body: T, rowVersion?: number): T & { row_version?: number } =>
+  (rowVersion === undefined ? body : { ...body, row_version: rowVersion });
 
 export interface KbFaqFilters {
   status?: string;
@@ -76,7 +87,7 @@ export const kbFaqApi = {
    * Thêm FAQ thủ công. Backend trả 422 kèm thông điệp tiếng Việt nếu số/ngày trong
    * đáp án không có trong mục văn bản nguồn — KHÔNG lưu kèm cảnh báo.
    */
-  createFaq(input: KbFaqCreateInput): Promise<KbFaq> {
+  createFaq(input: KbFaqCreateInput): Promise<KbFaqCreated> {
     return call(`/kb/faq`, { method: "POST", body: input });
   },
 
@@ -96,9 +107,9 @@ export const kbFaqApi = {
    * `retracted`/`archived` ⇒ **409 `INVALID_TRANSITION`** (đường về của chúng là
    * "Khôi phục", có chạy lại cổng).
    */
-  requestChanges(faqId: number, note: string): Promise<KbFaq> {
+  requestChanges(faqId: number, note: string, rowVersion?: number): Promise<KbFaq> {
     return call(`/kb/faq/${encodeURIComponent(String(faqId))}/request-changes`, {
-      method: "POST", body: { note },
+      method: "POST", body: withVersion({ note }, rowVersion),
     });
   },
 
@@ -113,36 +124,48 @@ export const kbFaqApi = {
     });
   },
 
-  /** Gỡ khỏi T1 (soft): T2 vẫn trả lời được từ văn bản nguồn. */
-  retractFaq(faqId: number, reason = ""): Promise<KbFaq> {
+  /**
+   * Gỡ khỏi T1 (soft): T2 vẫn trả lời được từ văn bản nguồn. Có chuỗi duyệt ⇒ đây
+   * chính là `removeFaq` (lý do bắt buộc) — màn mới dùng `removeFaq`.
+   */
+  retractFaq(faqId: number, reason = "", rowVersion?: number): Promise<KbFaq> {
     return call(`/kb/faq/${encodeURIComponent(String(faqId))}/retract`, {
-      method: "POST", body: { reason },
+      method: "POST", body: withVersion({ reason }, rowVersion),
     });
   },
 
   /** Khôi phục — backend CHẠY LẠI cổng, có thể trả 422 nếu điều kiện vẫn chưa đạt. */
-  restoreFaq(faqId: number): Promise<KbFaq> {
-    return call(`/kb/faq/${encodeURIComponent(String(faqId))}/restore`, { method: "POST" });
+  restoreFaq(faqId: number, rowVersion?: number): Promise<KbFaq> {
+    return call(`/kb/faq/${encodeURIComponent(String(faqId))}/restore`, {
+      method: "POST", body: withVersion({}, rowVersion),
+    });
   },
 
   /** Xác nhận bản sửa tay sau khi mục nguồn đổi — xoá cờ "cần xem lại". */
-  acknowledgeFaq(faqId: number): Promise<KbFaq> {
-    return call(`/kb/faq/${encodeURIComponent(String(faqId))}/acknowledge`, { method: "POST" });
+  acknowledgeFaq(faqId: number, rowVersion?: number): Promise<KbFaq> {
+    return call(`/kb/faq/${encodeURIComponent(String(faqId))}/acknowledge`, {
+      method: "POST", body: withVersion({}, rowVersion),
+    });
   },
 
   /**
-   * R-32 (wave-4 T-13) — XOÁ MỀM một FAQ, giữ nguyên nhật ký cổng. Không hard
-   * delete, không `@router.delete`: trạng thái chuyển sang `deleted` (trạng thái
-   * CUỐI, không nằm trong bất kỳ truy vấn khôi phục nào — quyết định của con người
-   * không bị hồi sinh), ghi một dòng `kb_gate_log` verdict `deleted`.
-   *
-   * Nút này CHỈ hiện khi server đưa `"delete"` vào `row.allowed_actions`: quyền xoá
-   * (AD-3: ai được quyết trong chuỗi của FAQ thì được xoá) do Governance quyết, FE
-   * không suy ra từ `status`. Idempotent phía backend (xoá lần hai là no-op).
+   * Huỷ (R-7) — FAQ ở Mở / Chờ duyệt kết thúc kèm mã lý do (`GET
+   * /kb/admin/cancel-reasons`); là trạng thái CUỐI (mọi thao tác sau ⇒ 409
+   * `FAQ_TERMINAL`). Chỉ hiện khi `allowed_actions` có `cancel`.
    */
-  deleteFaq(faqId: number, reason = ""): Promise<KbFaq> {
-    return call(`/kb/faq/${encodeURIComponent(String(faqId))}/delete`, {
-      method: "POST", body: { reason },
+  cancelFaq(faqId: number, input: KbFaqCancelInput): Promise<KbFaq> {
+    return call(`/kb/faq/${encodeURIComponent(String(faqId))}/cancel`, {
+      method: "POST", body: { note: "", ...input },
+    });
+  },
+
+  /**
+   * Gỡ (R-8 / UC10) — một FAQ Đã duyệt rời tra cứu, lý do bắt buộc, chỉ bước cuối;
+   * `removal_code = HR_GO_LE`. Chỉ hiện khi `allowed_actions` có `remove`.
+   */
+  removeFaq(faqId: number, input: KbFaqRemoveInput): Promise<KbFaq> {
+    return call(`/kb/faq/${encodeURIComponent(String(faqId))}/remove`, {
+      method: "POST", body: input,
     });
   },
 
@@ -214,8 +237,10 @@ export const kbFaqApi = {
   },
 
   /** Đưa FAQ (trở lại) chuỗi duyệt ở bước 1 — "gửi duyệt". */
-  submitFaq(faqId: number): Promise<KbFaq> {
-    return call(`/kb/approval/faq/${encodeURIComponent(String(faqId))}/submit`, { method: "POST" });
+  submitFaq(faqId: number, rowVersion?: number): Promise<KbFaq> {
+    return call(`/kb/approval/faq/${encodeURIComponent(String(faqId))}/submit`, {
+      method: "POST", body: withVersion({}, rowVersion),
+    });
   },
 
   /**
@@ -224,9 +249,13 @@ export const kbFaqApi = {
    * Qua bước CUỐI là lúc FAQ được phát hành — đường duy nhất vào T1. Bước
    * `per_document` trả **409 `WRONG_GRANULARITY`**: dùng `approveDocument`.
    */
-  approveFaq(faqId: number, note = ""): Promise<KbFaq> {
+  approveFaq(
+    faqId: number, note = "", rowVersion?: number, override: KbFaqGateOverride = {},
+  ): Promise<KbFaq> {
+    // Cấp 2 duyệt thẳng ở Mở (skip-ahead) chạy cổng bám văn bản ⇒ 422 `GATE_BLOCKED`
+    // (`gateBlockedOf`); khi `allowed_actions` có `override_gate` thì gửi lại kèm lý do.
     return call(`/kb/approval/faq/${encodeURIComponent(String(faqId))}/approve`, {
-      method: "POST", body: { note },
+      method: "POST", body: withVersion({ note, ...override }, rowVersion),
     });
   },
 
@@ -236,9 +265,14 @@ export const kbFaqApi = {
    * **xoá embedding** nên hàng bị từ chối không thể phục vụ kể cả khi trạng thái bị
    * lật — không có cửa "sống mà không chứng minh được".
    */
-  rejectFaq(faqId: number, reason: string): Promise<KbFaq> {
+  rejectFaq(
+    faqId: number, reason: string,
+    lifecycle: { reason_code?: string; note?: string; row_version?: number } = {},
+  ): Promise<KbFaq> {
+    // Có chuỗi duyệt: route này là ALIAS của `cancelFaq` (cần `reason_code` +
+    // `row_version`) — màn mới gọi thẳng `cancelFaq`.
     return call(`/kb/approval/faq/${encodeURIComponent(String(faqId))}/reject`, {
-      method: "POST", body: { reason },
+      method: "POST", body: { reason, ...lifecycle },
     });
   },
 
@@ -250,10 +284,15 @@ export const kbFaqApi = {
    * Một giao dịch duy nhất: không có "nửa văn bản đã phát hành".
    */
   approveDocument(
-    documentId: number, params: { stage?: string; note?: string } = {},
+    documentId: number,
+    params: { stage?: string; note?: string; row_versions?: Record<number, number> } = {},
   ): Promise<KbDocumentRelease> {
+    // `row_versions` = `{faq_id: row_version}` cho MỌI hàng đang chờ của văn bản
+    // (server bắt buộc; thiếu một hàng ⇒ 422, cả lô không ghi).
+    const body: Record<string, unknown> = { stage: params.stage ?? "", note: params.note ?? "" };
+    if (params.row_versions) body.row_versions = params.row_versions;
     return call(`/kb/approval/documents/${encodeURIComponent(String(documentId))}/approve`, {
-      method: "POST", body: { stage: params.stage ?? "", note: params.note ?? "" },
+      method: "POST", body,
     });
   },
 
@@ -327,7 +366,7 @@ export function saveExportFile(file: KbExportFile): void {
 // import `@/lib/kbFaqApi` vẫn thấy đúng các helper này — bề mặt công khai không đổi.
 export {
   faqStatusLabel, faqStatusTone, faqActionLabel, gateDecisionLabel,
-  gateReasonLabel, conflictKindLabel, faqSectionLabel,
+  gateReasonLabel, conflictKindLabel, faqSectionLabel, faqOriginKindLabel, faqRemovalCodeLabel,
 } from "@/lib/kbFaqLabels";
 
 /** Thân lỗi API đã bóc khỏi `{detail: …}` của FastAPI. */
@@ -341,13 +380,22 @@ interface ApiErrorBody {
 
 /** Bóc `{detail: {...}}` (FastAPI bọc một lớp) — body không phải JSON ⇒ null. */
 function errorBody(err: unknown): ApiErrorBody | null {
+  return faqErrorBody<ApiErrorBody>(err);
+}
+
+/**
+ * `detail` của lỗi KB (cùng phong bì cho FAQ, văn bản, cấu hình vòng đời) — để các
+ * module KB khác (`lib/kbLifecycleApi.ts`) đọc trường riêng của một mã mà không mở
+ * đường parse thứ hai. Body không phải JSON / không có `detail` object ⇒ null.
+ */
+export function faqErrorBody<T extends object = Record<string, unknown>>(err: unknown): T | null {
   const raw = (err as { body?: string } | null)?.body;
   if (typeof raw !== "string" || !raw.trim()) return null;
   try {
     const parsed = JSON.parse(raw) as { detail?: unknown };
     const d = parsed.detail;
-    if (typeof d === "string") return { detail: d };
-    if (d && typeof d === "object") return d as ApiErrorBody;
+    if (typeof d === "string") return { detail: d } as unknown as T;
+    if (d && typeof d === "object") return d as T;
     return null;
   } catch {
     // Thân lỗi không phải JSON (proxy/ingress) — caller dùng fallback.
@@ -363,40 +411,18 @@ export function faqErrorCode(err: unknown): string | null {
   return errorBody(err)?.error ?? null;
 }
 
-/**
- * Câu tiếng Việt gắn với mã lỗi — chỉ dùng khi backend KHÔNG kèm `message_vi`.
- *
- * `FORBIDDEN_FAQ_EDIT` (#10) là lỗi hay gặp nhất của HR: trước đây màn chỉ hiện
- * "Không lưu được FAQ", nên người dùng tưởng dữ liệu sai trong khi gốc là thiếu
- * quyền `kb.faq.edit`.
- */
-const ERROR_CODE_MESSAGES: Record<string, string> = {
-  FORBIDDEN_FAQ_EDIT: "Anh chị chưa có quyền sửa FAQ (kb.faq.edit) — liên hệ quản trị nền tảng để được cấp quyền.",
-  FAQ_NOT_FOUND: "Không tìm thấy FAQ này (có thể đã bị xoá hoặc thuộc đơn vị khác).",
-  INVALID_TRANSITION: "Trạng thái hiện tại của FAQ không cho phép thao tác này.",
-  PARAPHRASE_UNAVAILABLE: "Tím chưa đề xuất được cách hỏi lúc này — vui lòng thử lại sau ít phút.",
-  VALIDATION_ERROR: "Dữ liệu chưa hợp lệ.",
-  CATEGORY_IS_SHARED: "Danh mục dùng chung không sửa trực tiếp được.",
-  SHORTHAND_SHARED_READONLY: "Mục dùng chung không sửa trực tiếp được.",
-  // R-19 — chuỗi phê duyệt. Backend LUÔN kèm `message_vi` cho các mã này (và
-  // `stage_key` + `required_role` với 403), nên đây chỉ là lưới cuối khi phong bì
-  // lỗi bị proxy/ingress làm mất.
-  FORBIDDEN_APPROVAL_STAGE: "Bước duyệt này thuộc vai khác — anh chị không quyết được ở đây.",
-  STAGE_NOT_EDITABLE: "Bước duyệt này chỉ soát, không sửa được nội dung FAQ.",
-  NOT_IN_CHAIN: "FAQ này không còn chờ ở bước duyệt nào (đã phát hành hoặc đã từ chối).",
-  WRONG_GRANULARITY: "Bước duyệt này không nhận thao tác đó — kiểm lại duyệt từng câu hay theo văn bản.",
-  NOTHING_PENDING: "Không còn câu nào của văn bản này chờ ở bước duyệt đó.",
-  STAGE_NOT_FOUND: "Không có bước duyệt này đang hoạt động.",
-  ALREADY_PUBLISHED: "FAQ đang được dùng để trả lời — hãy gỡ hoặc yêu cầu chỉnh sửa trước.",
-  NO_CHAIN: "Đơn vị chưa cấu hình chuỗi phê duyệt FAQ.",
-  // R-13 — chuỗi theo danh mục + phân tách nhiệm vụ. Backend luôn kèm `message_vi`
-  // (có nêu tên danh mục / tên bước trước), đây là lưới cuối.
-  STAGE_AMBIGUOUS: "Bước duyệt chỉ cấu hình theo danh mục mà nội dung này chưa có danh mục — hệ thống không chọn hộ.",
-  FORBIDDEN_SOD: "Bước này yêu cầu người duyệt khác người đã xử lý ở bước trước.",
-  STAGE_IS_SHARED: "Bước dùng chung không sửa trực tiếp được — tạo bước riêng của đơn vị với cùng mã.",
-  // R-26a — xuất backlog quá trần: fail-loud thay vì cắt bớt danh sách việc.
-  BACKLOG_EXPORT_TOO_LARGE: "Số câu khớp bộ lọc vượt giới hạn mỗi lần xuất — hãy thu hẹp khoảng ngày rồi xuất lại.",
-};
+/** 409 `STALE_VERSION` (BR-19) ⇒ ai/lúc nào đã xử lý, để màn nói "Đã được X xử lý lúc T". */
+export function staleVersionOf(err: unknown): KbStaleVersion | null {
+  const body = faqErrorBody<KbStaleVersion>(err);
+  return body?.error === "STALE_VERSION" ? body : null;
+}
+
+/** 422 `GATE_BLOCKED` (R-10) ⇒ `mismatch` để hiện + mời vượt cổng nếu được phép. */
+export function gateBlockedOf(err: unknown): KbGateBlocked | null {
+  const body = faqErrorBody<KbGateBlocked>(err);
+  return body?.error === "GATE_BLOCKED" ? body : null;
+}
+
 
 /**
  * Thông điệp tiếng Việt từ lỗi API — thứ tự ưu tiên có chủ đích:

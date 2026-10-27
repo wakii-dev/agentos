@@ -104,9 +104,9 @@ test-services:
 # the known kindnet 504 stall (TD-0575) instead of reporting it as a product
 # failure, logs each lane under tmp/e2e-local/<ts>/ and prints one summary
 # table. Exits non-zero if any lane fails.
-#   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · sso · teach · kb · kb_admin · kb_uat · intent_chat
+#   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · sso · teach · kb · kb_admin · kb_uat · kb_lifecycle · intent_chat
 #                    · mcp_admin · mcp_onboarding
-#   e2e-local-quick  the same minus `teach` + `kb` + `kb_admin` + `kb_uat` + `intent_chat` (the long real-model lanes)
+#   e2e-local-quick  the same minus `teach` + `kb` + `kb_admin` + `kb_uat` + `kb_lifecycle` + `intent_chat` (the long lanes)
 #                    · teach_recorded · teach_recorded_generic
 # Pick lanes by hand: bash scripts/e2e-local.sh --only golden2,parity | --list
 # or through make — everything after `--` goes to the script:
