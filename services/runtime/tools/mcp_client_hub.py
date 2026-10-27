@@ -255,6 +255,11 @@ async def _resolve_token(
                 reason="auth")
         return CallIdentity(kind="service", sub=grant.accountable_sub,
                             grant_id=grant.id, token=secret)
+    if policy.token_strategy in ("runner_pat", "approver_pat"):  # R-11: acting person's PAT
+        from .mcp_person_pat import person_identity
+        return person_identity(policy, principal_token=principal_token, vault=vault,
+                               principal_sub=principal_sub, worker_id=worker_id, conn=conn,
+                               usage=usage or {})
     if policy.token_strategy == "skill_owner_secret":  # gateway: service JWT (OQ-A)
         from .mcp_gateway_identity import owner_identity
         return await owner_identity(
@@ -302,12 +307,18 @@ async def _dial(
         # Per-server override (spec mcp-aegis-inside R-2), decided BEFORE the global
         # switch: the server's own base_url, its own unprefixed tool name, and never a
         # fall back to the gateway or legacy path.
-        if not policy.base_url:
+        from .mcp_aegis_result import aegis_endpoint, tool_error_hook
+
+        endpoint, name = aegis_endpoint(policy.server_key, policy.base_url), policy.tool_name
+        if not endpoint:  # R-14: the deployment's aegis base, else the row's own URL
             raise McpCallError(
                 f"Máy chủ {policy.server_key} đi qua aegis nhưng chưa có base_url.",
                 reason="policy")
-        endpoint, name = policy.base_url, policy.tool_name
+        tool_error = tool_error_hook(qualified=f"{policy.server_key}.{policy.tool_name}",
+                                     output_schema=policy.output_schema,
+                                     is_write=policy.is_write)
     else:
+        tool_error = None
         try:
             transport = get_mcp_transport()
         except ValueError as exc:
@@ -328,12 +339,15 @@ async def _dial(
     # guarantee is the activity's tool_invocations ledger). TD-0647.
     repeatable = not policy.is_write
     attempts = 1 + (mcp_wire.MAX_RETRIES if repeatable else 0)
+    # a WRITE whose contract accepts ``{}`` may succeed with no body (upstream 204)
+    from .mcp_wire import accepts_empty
+    empty_ok = policy.is_write and accepts_empty(policy.output_schema)
     for attempt in range(attempts):
         try:
             output = await mcp_wire.call_tool(
                 endpoint, name, arguments, token=token, timeout_s=policy.timeout_s,
                 repeatable=repeatable, idempotency_key=idempotency_key,
-                extra_headers=extra_headers)
+                extra_headers=extra_headers, empty_ok=empty_ok, tool_error=tool_error)
             return output, 200
         except McpCallError as exc:
             if not (exc.retryable and repeatable) or attempt == attempts - 1:
@@ -422,11 +436,15 @@ async def call_tool(
                                **({RUN_HEADER: str(run_id)} if run_id else {})})
         except McpCallError as exc:  # R-12: an echoed credential is masked
             from .mcp_credentials_call import scrub_secrets
-            masked = scrub_secrets(exc, identity)
+            from .mcp_person_pat import refused_by_system
+            masked = refused_by_system(scrub_secrets(exc, identity), conn, policy, identity,
+                                       {"run_id": run_id, "usage_id": usage_id})
             if masked is exc:
                 raise
             raise masked from None
         if policy.output_schema:
+            from .mcp_wire import contract_view
+            output = contract_view(output, policy.output_schema)  # R-4: name → value map
             _validate(output, policy.output_schema, what="Kết quả trả về")
             output = await ingest_file_refs(conn, policy, output, run_id=run_id, fetch=hub_fetch(
                 conn, tenant_id=tenant_id, server_key=server_key, principal_token=principal_token,

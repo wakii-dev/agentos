@@ -93,7 +93,8 @@ def load_target(store: Any, workflow_id: str) -> TargetWorkflow:
         created_by=row["created_by"], definition=_definition(row.get("definition_json")))
 
 
-def assert_ready(store: Any, target: TargetWorkflow, *, scope: str = "workflow") -> None:
+def assert_ready(store: Any, target: TargetWorkflow, *, scope: str = "workflow",
+                 inputs: dict | None = None) -> None:
     """The credential readiness gate (mcp-enabler T-6, run-door form) — fail-closed.
 
     ``mcp_credential_gate.assert_run_ready`` is the one gate every run door calls
@@ -103,13 +104,14 @@ def assert_ready(store: Any, target: TargetWorkflow, *, scope: str = "workflow")
 
     try:
         assert_run_ready(store, tenant_id=target.tenant_id, workflow_id=target.id,
-                         definition=target.definition, scope=scope)
+                         definition=target.definition, scope=scope, inputs=inputs)
     except CredentialNotReady as exc:
         raise SpawnRefused(str(exc), code="CredentialNotReady") from exc
 
 
 def assert_target_runnable(store: Any, target: TargetWorkflow, *, tenant_id: str,
-                           subject_sub: str, scope: str = "workflow") -> None:
+                           subject_sub: str, scope: str = "workflow",
+                           inputs: dict | None = None) -> None:
     """Tenant, status, assignment and readiness — in that order. ``scope`` is the
     readiness scope (``"trigger:<id>"`` for a ticket poll: steps + that trigger)."""
     from ..workers.membership import may_run_as_subject
@@ -127,7 +129,7 @@ def assert_target_runnable(store: Any, target: TargetWorkflow, *, tenant_id: str
     decision = may_run_as_subject(store, subject_sub=subject_sub, workflow_row=target.row)
     if not decision.allowed:
         raise SpawnRefused(f"{target.id}: {decision.reason}", code="TargetForbidden")
-    assert_ready(store, target, scope=scope)
+    assert_ready(store, target, scope=scope, inputs=inputs)
 
 
 _TYPE_CHECKS: dict[str, tuple[type, ...]] = {

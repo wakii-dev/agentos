@@ -16,7 +16,7 @@ import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote, Field } from "@/components/ui";
 import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
-import { approvalTitle } from "@/components/approvals/ApprovalList";
+import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import {
   REASON_CATEGORIES,
   REASON_CATEGORY_LABELS,
@@ -44,6 +44,7 @@ export function ApprovalDecisionDialog({
   const [category, setCategory] = useState<ReasonCategory | "">("");
   const [note, setNote] = useState("");
   const [showValidation, setShowValidation] = useState(false);
+  const title = useApprovalTitle(approval);
 
   // Mở phiếu khác ⇒ xoá form cũ: giữ lý do của phiếu trước là một đường ghi sai
   // lý do cho phiếu sau.
@@ -71,7 +72,7 @@ export function ApprovalDecisionDialog({
   }
 
   return (
-    <Modal open onClose={onClose} size="lg" title={approvalTitle(approval)}>
+    <Modal open onClose={onClose} size="lg" title={title}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge className={st.cls}>{st.text}</Badge>
@@ -88,7 +89,8 @@ export function ApprovalDecisionDialog({
           )}
         </div>
 
-        {approval.payload?.summary && (
+        {/* Tóm tắt đã làm tiêu đề (phiếu không có `title`) ⇒ không lặp lại lần hai. */}
+        {approval.payload?.summary && approval.payload.summary.trim() !== title && (
           <p className="rounded-xl bg-card-2 px-4 py-3 text-sm leading-6 text-ink">
             {approval.payload.summary}
           </p>

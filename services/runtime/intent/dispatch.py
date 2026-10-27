@@ -270,7 +270,8 @@ async def start_run(
     row = _assert_assigned(store, principal, workflow_id, tenant_id, conn)
     _assert_credentials_ready(store, row, tenant_id=tenant_id, workflow_id=workflow_id,
                               conn=conn,
-                              identity_provider=getattr(principal, "identity_provider", None))
+                              identity_provider=getattr(principal, "identity_provider", None),
+                              inputs=dict(plan.params))
     inputs = {**dict(plan.params), "chain": tenant_id, "initiator": initiator,
               "plan_hash": plan.plan_hash}
     inputs.pop(PARAM_CLOCK_KEY, None)               # server-owned, never from a client
@@ -317,7 +318,8 @@ async def start_run(
 
 
 def _assert_credentials_ready(store: Any, row: dict, *, tenant_id: str, workflow_id: str,
-                              conn: Any = None, identity_provider: str | None = None) -> None:
+                              conn: Any = None, identity_provider: str | None = None,
+                              inputs: dict | None = None) -> None:
     """mcp-enabler R-7 / T-6: a chat run never starts while a ``skill_owner_secret``
     usage of the workflow lacks a live binding. Refused BEFORE the run row exists, so the
     person sees the sentence naming skill + system instead of a run that fails at the
@@ -337,7 +339,7 @@ def _assert_credentials_ready(store: Any, row: dict, *, tenant_id: str, workflow
         assert_person_run_ready(conn if conn is not None else store, tenant_id=tenant_id,
                                 workflow_id=workflow_id,
                                 definition=row.get("definition_json") or {},
-                                identity_provider=identity_provider)
+                                identity_provider=identity_provider, inputs=inputs)
     except CredentialNotReady:
         record_run(worker=row.get("worker_id"), workflow=workflow_id, trigger="chat",
                    outcome="refused")

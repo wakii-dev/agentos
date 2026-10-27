@@ -154,14 +154,16 @@ def assert_requester_identity(target: Any, *, tenant_id: str, workflow_id: str,
 
 
 def assert_person_run_ready(target: Any, *, tenant_id: str, workflow_id: str,
-                            definition: Any, identity_provider: str | None) -> None:
+                            definition: Any, identity_provider: str | None,
+                            inputs: dict | None = None) -> None:
     """The doors a PERSON starts a run through (chat confirm, ``POST /runs``): the owner
     credential gate (``mcp_credential_gate.assert_run_ready``), then this requester gate.
-    A schedule / handoff has no requester and keeps calling ``assert_run_ready`` alone."""
+    A schedule / handoff has no requester and keeps calling ``assert_run_ready`` alone.
+    ``inputs`` = this run's inputs, for the gate's per-run checks (``assert_run_ready``)."""
     from .mcp_credential_gate import assert_run_ready
 
     assert_run_ready(target, tenant_id=tenant_id, workflow_id=workflow_id,
-                     definition=definition)
+                     definition=definition, inputs=inputs)
     assert_requester_identity(target, tenant_id=tenant_id, workflow_id=workflow_id,
                               definition=definition, identity_provider=identity_provider)
 

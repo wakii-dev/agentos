@@ -108,6 +108,18 @@ def test_secrets_red(ctx, worker, breakage):
     assert "secrets" in _codes(worker, ctx)
 
 
+def test_a_v2_aegis_server_may_name_its_mock_url_but_never_without_transport(ctx, worker):
+    """spec mcp-aegis-jira-confluence R-1: an aegis server is dialled at its OWN URL (the
+    deployment's AGENTOS_MCP_AEGIS_BASE_URL overrides the kind mock) — schema
+    ``dependentRequired`` + lint agree: ``base_url`` only together with ``transport``."""
+    server = worker["mcp_servers"][0]
+    server.update(transport="aegis", base_url="http://mcp-mock-jira.agentos.svc.cluster.local"
+                                              ":8000/mcp/jira")
+    assert "secrets" not in _codes(worker, ctx)
+    server.pop("transport")
+    assert "secrets" in _codes(worker, ctx)
+
+
 def test_todo_red(ctx, worker):
     _steps(worker)[1]["payload"]["summary"] = "TODO_AUTHOR viết lời nhắn duyệt"
     assert "todo" in _codes(worker, ctx)

@@ -58,6 +58,18 @@ export function verifiedNarrative(summary: Pick<RunSummary, "narrative" | "narra
   return text === "" ? null : text;
 }
 
+/**
+ * Tóm tắt có gì để hiện không: câu kể đã kiểm, thông báo câu kể bị giữ, bảng số hoặc tác
+ * động quy tắc. Quy trình không đếm dòng (vd phân quyền Jira/Confluence) trả tóm tắt rỗng
+ * (`counts: {}`, `narrative_status: "none"`) — vẽ nó ra là một thẻ trống.
+ */
+export function summaryHasContent(summary: RunSummary): boolean {
+  return verifiedNarrative(summary) !== null
+    || summary.narrative_status === "held"
+    || Object.keys(summary.numbers?.counts ?? {}).length > 0
+    || (summary.numbers?.rules ?? []).length > 0;
+}
+
 /** Mã lượt chạy từ `turn_id` của lượt `run_result` (`run_result:<run_id>:<status>`). */
 export function runIdFromTurnId(turnId: string | null | undefined): string | null {
   const match = /^run_result:([^:]+):/.exec(turnId ?? "");

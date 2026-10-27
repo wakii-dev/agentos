@@ -460,8 +460,8 @@ def test_dag_succeeded_run_writes_contributions_for_every_executed_step(tmp_path
     guard. On a CLEAN run (the mock activities emit no ``logic_result``, so
     ``total_flagged`` is absent → guard FALSE) BOTH the gate and the approval are
     correctly SKIPPED — they write no contribution (a skipped step does no work).
-    The remaining 10 executed steps each write a contribution, so a clean v2 run
-    yields ≥10. (Pre-MR-H the un-guarded gate ALWAYS ran and wrote an 11th
+    The remaining 9 executed steps each write a contribution, so a clean v2 run
+    yields ≥9. (Pre-MR-H the un-guarded gate ALWAYS ran and wrote an 11th
     contribution even on a clean run; the gate firing WITH its accountable
     governance contribution is covered by ``test_ma4_governance``.)"""
     store = pg_store
@@ -484,12 +484,13 @@ def test_dag_succeeded_run_writes_contributions_for_every_executed_step(tmp_path
 
     # The guarded gate + approval correctly skip on a clean run; assert (a) they
     # are recorded as skipped (the guard is HONORED, not silently ignored) and
-    # (b) each of the 10 executed steps wrote a contribution.
+    # (b) each of the 9 executed steps wrote a contribution.
     steps = {s["step_id"]: s for s in store.list_steps(run_id)}
     # The gate now HONORS its guard (MR-H P2): a clean run records it 'skipped'.
     assert steps["governance_gate_resubmit"]["status"] == "skipped", steps["governance_gate_resubmit"]
-    # The approval step keeps its own guard handling (auto-skipped approval record);
-    # its run-step status is 'succeeded' but the outputs flag the guard-false skip.
+    # The approval step keeps its own guard handling; since mcp-aegis-jira-confluence R-5
+    # a guard-false approval is recorded 'skipped' (no decision) like the gate.
+    assert steps["resubmit_approval"]["status"] == "skipped", steps["resubmit_approval"]
     appr_out = steps["resubmit_approval"].get("outputs") or {}
     assert appr_out.get("skipped") is True or appr_out.get("status") == "auto_skipped", steps["resubmit_approval"]
 
@@ -497,4 +498,5 @@ def test_dag_succeeded_run_writes_contributions_for_every_executed_step(tmp_path
         rows = store._fetchall(
             c, "SELECT * FROM contributions WHERE run_id=?", (run_id,)
         )
-    assert len(rows) >= 10, f"Expected ≥10 contributions (gate+approval guard-skipped), got {len(rows)}"
+    # a skipped step (gate, approval) contributes nothing: the 9 executed steps do
+    assert len(rows) >= 9, f"Expected ≥9 contributions (gate+approval guard-skipped), got {len(rows)}"

@@ -82,3 +82,54 @@ def test_inc_17_2_outside_the_group_degrades_without_a_fim_ticket(tmp_path):
     assert len(fim) == 2  # only the two in-group cases log a FIM ticket
     assert {st["step_id"]: st["status"] for st in degraded[0]["steps"]}[
         "s03_create_fim_ticket"] == "skipped"
+
+
+# ── SR-10.1 on the aegis servers (spec mcp-aegis-jira-confluence R-4 / R-5) ───
+
+
+def _one_case(tmp_path, case_id: str):
+    """Run ONE case of the SR-10.1 golden → (exit code, its record: mock snapshots + run)."""
+    import json
+
+    lines = (GOLDEN / "wf_ams_sr_10_1.jsonl").read_text("utf-8").splitlines()
+    picked = [lines[0]] + [ln for ln in lines[1:] if f'"id": "{case_id}"' in ln]
+    golden = tmp_path / "wf_ams_sr_10_1.jsonl"
+    golden.write_text("\n".join(picked) + "\n", encoding="utf-8")
+    workflows = compile_workflows(load_pack_file(PACK_FILE), "long_chau")
+    code, _, _ = run_golden(golden, tmp_path / "out", workflows, tenant="long_chau")
+    (line,) = (tmp_path / "out" / "results.jsonl").read_text("utf-8").splitlines()
+    return code, json.loads(line)
+
+
+def _writes(record, server: str) -> list[dict]:
+    """The writes the mock recorded for the case's run (the runner's final snapshot)."""
+    return record["mock"]["final"][server]["writes"]
+
+
+def test_sr10_grants_the_jira_role_whose_id_was_looked_up_by_name(tmp_path):
+    code, record = _one_case(tmp_path, "sr10_jira_project_role")
+    assert code == 0
+    (grant,) = _writes(record, "jira-admin")
+    assert grant["tool"] == "jira-admin.jira_add_user_to_project_role"
+    # "Developers" → .../role/10001 in the mock's roles map — never a guessed / typed id
+    assert grant["arguments"] == {"project_key": "TADS", "role_id": "10001",
+                                  "username": "90002"}
+    assert _writes(record, "confluence-admin") == []
+
+
+@pytest.mark.parametrize(("case_id", "says"), [
+    ("sr10_target_account_missing", "Không tìm thấy tài khoản 90099 trên Jira."),
+    ("sr10_jira_role_missing", "Project TADS không có vai trò 'Testers'. Các vai trò có sẵn: "
+                               "Administrators, Developers, Users."),
+])
+def test_sr10_a_failed_precondition_stops_before_the_approval_and_says_why(
+        tmp_path, case_id, says):
+    """R-5 / R-16: the aegis 404 (absent account) or an unknown role makes the approval's
+    guard false — no phiếu, no grant, no comment, the run says which precondition failed."""
+    code, record = _one_case(tmp_path, case_id)
+    assert code == 0
+    assert record["run"]["status"] == "degraded"
+    assert says in record["run"]["error"]
+    assert record.get("decided") in (None, [])  # nobody was asked to approve
+    for server in ("jira-admin", "confluence-admin", "doc-library", "jira-write"):
+        assert _writes(record, server) == [], server  # no grant, no comment

@@ -7,6 +7,7 @@ import {
   auditErrorMessage,
   auditEventLabel,
   auditEventSeverity,
+  payloadSentence,
   summarizePayload,
 } from "@/lib/auditApi";
 import { ApiError, BASE } from "@/lib/http";
@@ -129,6 +130,29 @@ describe("summarizePayload", () => {
     expect(summarizePayload(undefined)).toBe("");
     expect(summarizePayload({})).toBe("");
     expect(summarizePayload({ comment: null })).toBe("comment=null");
+  });
+});
+
+describe("vòng đời ca làm v3 + câu của sự kiện (R-13)", () => {
+  it("các loại sự kiện của một ca làm v3 có nhãn tiếng Việt, không hiện chuỗi máy", () => {
+    for (const t of ["run.succeeded", "run.awaiting_login", "run.login_resolved", "run.degraded",
+      "run_result", "step.started", "step.succeeded", "step.failed", "tool.call.succeeded",
+      "tool.call.failed", "approval.created", "run.awaiting_approval", "run.running"]) {
+      expect(auditEventLabel(t), t).not.toBe(t);
+    }
+    expect(auditEventSeverity("step.failed")).toBe("err");
+    expect(auditEventSeverity("run.awaiting_login")).toBe("warn");
+  });
+
+  it("`error` là chữ ⇒ câu nguyên văn, bỏ tiền tố máy `[?:fetch]`", () => {
+    const sentence = "Anh/chị finance.lead chưa đăng ký PAT Jira.";
+    expect(payloadSentence({ error: `[?:fetch] ${sentence}`, step_id: "s01" })).toBe(sentence);
+    expect(payloadSentence({ error: null, step_id: "s01" })).toBe("");
+    expect(payloadSentence(null)).toBe("");
+  });
+
+  it("`narrative_status` là trạng thái nội bộ — không hiện trong dòng payload", () => {
+    expect(summarizePayload({ narrative_status: "none" })).toBe("");
   });
 });
 

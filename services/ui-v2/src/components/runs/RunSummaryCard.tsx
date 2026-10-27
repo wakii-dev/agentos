@@ -2,15 +2,19 @@
  * Tóm tắt cuối lượt (R-14): số TẤT ĐỊNH do code tính (khớp / lệch / chỉ một bên …, tác
  * động từng quy tắc) + câu kể chỉ khi đã kiểm (`narrative_status = verified`); câu kể bị
  * giữ (`held`) thì chỉ hiện bảng số. `404` = lượt chưa có tóm tắt ⇒ không hiện gì.
+ *
+ * Tóm tắt RỖNG (quy trình không đếm dòng — spec mcp-aegis-jira-confluence R-13) ⇒ thẻ hiện
+ * `emptyNote` (câu trạng thái do trang ca làm soạn) thay vì một khung trống; không có
+ * `emptyNote` thì không hiện thẻ.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui";
 import { ApiError } from "@/lib/http";
 // Một client + MỘT renderer cho `run_result` (dùng chung với thẻ chat, review UI-11).
-import { teachRunResultApi } from "@/lib/teachRunResultApi";
+import { summaryHasContent, teachRunResultApi } from "@/lib/teachRunResultApi";
 import { RunSummaryNumbers } from "@/components/runs/RunSummaryNumbers";
 
-export function RunSummaryCard({ runId, ready }: { runId: string; ready: boolean }) {
+export function RunSummaryCard({ runId, ready, emptyNote }: { runId: string; ready: boolean; emptyNote?: string }) {
   const q = useQuery({
     queryKey: ["run-summary", runId],
     queryFn: () => teachRunResultApi.summary(runId),
@@ -18,10 +22,12 @@ export function RunSummaryCard({ runId, ready }: { runId: string; ready: boolean
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
   });
   if (!q.data) return null;
+  const hasContent = summaryHasContent(q.data);
+  if (!hasContent && !emptyNote) return null;
   return (
     <Card className="mb-4">
       <h2 className="mb-3 font-semibold text-ink">Tóm tắt kết quả</h2>
-      <RunSummaryNumbers summary={q.data} />
+      {hasContent ? <RunSummaryNumbers summary={q.data} /> : <p className="text-sm leading-6 text-ink">{emptyNote}</p>}
     </Card>
   );
 }

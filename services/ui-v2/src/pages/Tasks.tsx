@@ -6,19 +6,24 @@
  * nhập, giải captcha… Mỗi việc tự khai `input_fields` nên form dựng động theo dữ
  * liệu, không hardcode trường (rules.md §3: không per-case).
  *
+ * Việc có trường `session_login` trỏ vào một trang của Portal (vd chờ đăng ký PAT, nguồn
+ * `mcp-pat:<hệ thống>`) KHÔNG có gì để gõ ⇒ thẻ hành động một nút (`TaskActionCard`).
+ *
  * Polling 5s giữ như v2: một việc chờ OTP mà hiện muộn vài phút thì ca làm đã hết
  * hạn. Trường `password` dùng `type="password"` để không hiện mã trên màn hình.
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Clock } from "lucide-react";
-import { Badge, Button, Card, EmptyState, ErrorNote, Field, PageHeader, Spinner, TextInput } from "@/components/ui";
+import { CheckCircle2 } from "lucide-react";
+import { Button, Card, EmptyState, ErrorNote, Field, PageHeader, Spinner, TextInput } from "@/components/ui";
+import { TaskActionCard, TaskHeader } from "@/components/approvals/TaskActionCard";
 import { useCapability } from "@/lib/useCapability";
-import { fmtDateTime } from "@/lib/format";
+import { fieldLabel } from "@/lib/labels";
 import {
   humanTasksApi,
+  taskAction,
   taskErrorMessage,
-  taskTypeLabel,
+  taskInputFields,
   type HumanTask,
   type HumanTaskField,
 } from "@/lib/approvalsApi";
@@ -52,28 +57,14 @@ function TaskCard({
   onComplete: (id: string, data: Record<string, string>) => void;
   submitting: boolean;
 }) {
-  const fields = task.input_fields ?? [];
+  // Chỉ phần tử có `name` là ô nhập; phần còn lại là dữ liệu của producer (vd kế hoạch
+  // của `chat_confirm`) — không dựng ô, không in nhãn "undefined".
+  const fields = taskInputFields(task);
   const [values, setValues] = useState<Record<string, string>>(() => seedValues(fields));
 
   return (
     <Card>
-      <div className="flex items-start gap-3">
-        <Clock className="mt-0.5 h-5 w-5 shrink-0 text-status-warn" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <h2 className="font-semibold text-ink">{task.title}</h2>
-          {task.description && <p className="mt-1 text-sm leading-6 text-muted">{task.description}</p>}
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-            <Badge className="bg-card-2 text-muted">{taskTypeLabel(task.task_type)}</Badge>
-            <span>Tạo lúc {fmtDateTime(task.created_at)}</span>
-            {task.expires_at && (
-              <span className="inline-flex items-center gap-1 text-status-warn">
-                <AlertCircle className="h-3 w-3" aria-hidden="true" />
-                Hết hạn {fmtDateTime(task.expires_at)}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+      <TaskHeader task={task} />
 
       <form
         className="mt-4 flex flex-col gap-3"
@@ -88,7 +79,7 @@ function TaskCard({
             <Field
               key={field.name}
               id={id}
-              label={`${field.label || field.name}${field.required ? " *" : ""}`}
+              label={`${fieldLabel(field)}${field.required ? " *" : ""}`}
             >
               <TextInput
                 id={id}
@@ -174,14 +165,18 @@ export function TasksPage() {
 
       {tasks.length > 0 && (
         <div className="flex flex-col gap-4">
-          {tasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              submitting={complete.isPending && complete.variables?.id === task.id}
-              onComplete={(id, data) => complete.mutate({ id, data })}
-            />
-          ))}
+          {tasks.map((task) => {
+            const action = taskAction(task);
+            if (action) return <TaskActionCard key={task.id} task={task} action={action} />;
+            return (
+              <TaskCard
+                key={task.id}
+                task={task}
+                submitting={complete.isPending && complete.variables?.id === task.id}
+                onComplete={(id, data) => complete.mutate({ id, data })}
+              />
+            );
+          })}
         </div>
       )}
     </>

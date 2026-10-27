@@ -62,7 +62,52 @@ const WORKFLOW_STATUS: Record<string, string> = {
   archived: "Đã lưu trữ",
   inactive: "Tạm dừng",
 };
+/**
+ * Câu cho thẻ "Tóm tắt kết quả" khi quy trình không có bảng số (vd phân quyền Jira /
+ * Confluence — spec mcp-aegis-jira-confluence R-13): trạng thái + số bước đã xong, đếm từ
+ * chính `steps` của ca làm (không suy đoán kết quả nghiệp vụ).
+ */
+export function runProgressNote(statusText: string, steps: readonly { status: string | null }[]): string {
+  const done = steps.filter((s) => s.status === "succeeded").length;
+  const progress = steps.length > 0 ? ` — ${done}/${steps.length} bước đã xong` : "";
+  return `${statusText}${progress}. Quy trình này không có bảng số liệu; diễn biến từng bước ở mục Nhật ký bên dưới.`;
+}
+
 export function workflowStatusLabel(status: string | null | undefined): string {
   if (!status) return "—";
   return WORKFLOW_STATUS[status] ?? status;
+}
+
+/**
+ * Tiền tố MÁY mà runtime gắn vào thông điệp lỗi để truy vết, không dành cho người đọc:
+ * `[<op>:<kind>] ` (`services/runtime/operation_errors.py`, vd `[?:fetch] `) và tên lớp
+ * ngoại lệ Python (`McpCallActivityError: `).
+ */
+const MACHINE_PREFIX = /^\s*(?:\[[^\]\s]*:[^\]\s]*\]|[A-Za-z_][\w.]*(?:Error|Exception):)\s*/;
+
+/**
+ * Câu cho người đọc từ thông điệp lỗi / trạng thái của ca làm hay của một bước: bỏ các
+ * tiền tố máy ở đầu, GIỮ nguyên văn phần còn lại (không viết lại nghĩa — câu do backend
+ * soạn). Bỏ xong mà rỗng ⇒ trả lại nguyên văn (không nuốt thông điệp).
+ */
+export function readableRunMessage(text: string | null | undefined): string {
+  const raw = (text ?? "").trim();
+  let out = raw;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(MACHINE_PREFIX, "");
+  }
+  return out || raw;
+}
+
+/**
+ * Nhãn của một trường người dùng nhập (việc chờ, biểu mẫu): `label` nếu có, lùi về `name`.
+ * Producer gửi JSON tự do nên cả hai có thể vắng hoặc không phải chuỗi ⇒ trả `""` (nơi gọi
+ * coi đó là "không phải ô nhập"), KHÔNG BAO GIỜ in ra `undefined` / `null`.
+ */
+export function fieldLabel(field: { name?: unknown; label?: unknown }): string {
+  for (const v of [field.label, field.name]) {
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return "";
 }

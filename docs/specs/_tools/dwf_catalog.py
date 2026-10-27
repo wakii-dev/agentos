@@ -27,7 +27,9 @@ SYSTEM_MAP: dict[str, list[tuple[str, str]]] = {
     "Jira": [("jira-confluence", MCP)], "jira": [("jira-confluence", MCP)],
     "Jira/Outlook": [("jira-confluence", MCP), ("mail", MCP)],
     "Jira/FPTChat": [("jira-confluence", MCP), ("fpt-chat", PLATFORM)],
-    "Jira/conflu/Tailieu": [("jira-confluence", MCP), ("doc-library", MCP)],
+    # SR-10.1 (spec mcp-aegis-jira-confluence R-4): Jira/Confluence via aegis, Tailieu as is
+    "Jira/conflu/Tailieu": [("jira", MCP), ("confluence", MCP), ("jira-write", MCP),
+                            ("jira-admin", MCP), ("confluence-admin", MCP), ("doc-library", MCP)],
     "Confluence": [("jira-confluence", MCP)],
     "RSA Thuốc": [("rsa-pharmacy", MCP)], "RSA/mRSA Thuốc": [("rsa-pharmacy", MCP)],
     "RSA Vaccine": [("rsa-vaccine", MCP)], "RSA VAC": [("rsa-vaccine", MCP)],
@@ -105,6 +107,28 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
     ("doc-library", "Tailieu (thư viện tài liệu nội bộ)", "cả hai", "user", [
         ("get_user_access", R, "L0", "username", "account_status, groups[]"),
         ("grant_user_access", W, "L3", "username, group", "granted, audit_ref"),
+    ]),
+    # spec mcp-aegis-jira-confluence (ADR-0095): Jira/Confluence served by aegis as five
+    # servers split read / write / admin; contracts tools/mcp_mock/fixtures/<server>.json.
+    # Only the tools a workflow binds are listed (jira_get_project_role is left out: it
+    # lists every member of a role — data minimisation).
+    ("jira", "Jira (aegis, đọc)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
+        ("jira_get_issue", R, "L0", "issue_key", "key, summary, status, …, comments[], attachments[], links[]"),
+        ("jira_get_user_access", R, "L0", "username", "name, display_name, active, groups[] ({} = chưa có tài khoản)"),
+        ("jira_list_project_roles", R, "L0", "project_key", "items[{key: tên vai trò, value: liên kết …/role/<id>}]"),
+    ]),
+    ("confluence", "Confluence (aegis, đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
+        ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),
+    ]),
+    ("jira-write", "Jira (aegis, ghi)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
+        ("jira_add_comment", W, "L3", "issue_key, comment_body", "id, created"),
+    ]),
+    ("jira-admin", "Jira (aegis, quản trị quyền)", "cả hai", "approver_pat (PAT Jira của người duyệt — BYOT)", [
+        ("jira_add_user_to_project_role", W, "L3", "project_key, role_id, username", "id, name, actors[]"),
+        ("jira_add_user_to_group", W, "L3", "group, username", "name, users"),
+    ]),
+    ("confluence-admin", "Confluence (aegis, quản trị quyền)", "cả hai", "approver_pat (PAT Confluence của người duyệt — BYOT)", [
+        ("confluence_add_user_to_group", W, "L3", "username, group", "(không nội dung — 204)"),
     ]),
 ]
 _RSA_COMMON = [

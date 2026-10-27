@@ -2580,11 +2580,27 @@ class WorkerPackCredentialHeader(RootModel[str]):
     """
 
 
+class Case(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    when: Annotated[str, Field(min_length=1)]
+    reason: Annotated[str, Field(min_length=1)]
+
+
 class WorkerPackDegrade(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
     reason: Annotated[str, Field(min_length=1)]
+    unless: Annotated[str | None, Field(min_length=1)] = None
+    """
+    Expected skip (spec mcp-aegis-jira-confluence R-18): a guard that, true on the run's blackboard, means the step had no job on this run, so its skip does not degrade the run (specs/run_terminal.py).
+    """
+    cases: Annotated[list[Case] | None, Field(min_length=1)] = None
+    """
+    Which precondition failed (spec mcp-aegis-jira-confluence R-5/R-16): when the step is skipped, every case whose `when` guard is true on the run's blackboard gives its `reason` (a sentence with `${ref}`s; a list reads `a, b`) instead of the plain `reason` (specs/run_terminal.py).
+    """
 
 
 class WorkerPackDelegationLevel(StrEnum):
@@ -2926,12 +2942,14 @@ class WorkerPackTable(BaseModel):
 
 class WorkerPackTokenStrategy(StrEnum):
     """
-    How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value.
+    How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES.
     """
 
     user = 'user'
     client_credentials = 'client_credentials'
     skill_owner_secret = 'skill_owner_secret'
+    runner_pat = 'runner_pat'
+    approver_pat = 'approver_pat'
 
 
 class WorkerPackTriggerChat(BaseModel):
@@ -3002,7 +3020,7 @@ class IntentLabel(RootModel[str]):
 
 class WorkerPackV2McpServer(BaseModel):
     """
-    An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.
+    An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4) — except a `transport: aegis` server (mcp-aegis-jira-confluence R-1), dialled at its own URL: the deployment's AGENTOS_MCP_AEGIS_BASE_URL/mcp/<server_key> when set, else the pack's `base_url` (the kind mock), exactly as a v1 aegis server (mcp-aegis-inside R-6). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.
     """
 
     model_config = ConfigDict(
@@ -3010,11 +3028,23 @@ class WorkerPackV2McpServer(BaseModel):
     )
     server_key: WorkerPackSlug
     display_name: str | None = None
+    transport: Transport | None = None
+    """
+    Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
+    """
+    base_url: AnyUrl | None = None
+    """
+    Only with transport 'aegis' (dependentRequired): the kind mock URL; AGENTOS_MCP_AEGIS_BASE_URL overrides it at seed.
+    """
     token_strategy: WorkerPackTokenStrategy | None = None
     delegation_level: WorkerPackDelegationLevel | None = None
     timeout_s: Annotated[int | None, Field(ge=1)] = None
     allow_tools: list[AllowTool] | None = None
     tools: list[WorkerPackMcpTool] | None = None
+    credential_system: Annotated[str | None, Field(pattern='^[a-z0-9][a-z0-9-]{0,62}$')] = None
+    """
+    Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN.
+    """
     credential_headers: Annotated[
         list[WorkerPackCredentialHeader] | None, Field(max_length=4, min_length=1)
     ] = None
@@ -3977,6 +4007,10 @@ class WorkerPackMcpServer(BaseModel):
     token_strategy: WorkerPackTokenStrategy | None = None
     delegation_level: WorkerPackDelegationLevel | None = None
     timeout_s: Annotated[int | None, Field(ge=1)] = None
+    credential_system: Annotated[str | None, Field(pattern='^[a-z0-9][a-z0-9-]{0,62}$')] = None
+    """
+    Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN.
+    """
     transport: Transport | None = None
     """
     Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.

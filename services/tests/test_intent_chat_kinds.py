@@ -443,3 +443,25 @@ def test_the_kb_corpus_is_mirrored_so_kb_can_compete_in_the_knn(intent_db):
     assert ("smalltalk", "xin chào") in rows
     assert not any(label.startswith("action:") for label, _t in rows)
     assert added == 2 and examples.sync_kb_examples(intent_db, tenant_id=TENANT) == 0
+
+
+def test_the_missing_inputs_reply_names_each_input_by_its_label(monkeypatch):
+    """Stage 3b (spec mcp-aegis-jira-confluence R-13): the chat asks for the run form's
+    own labels, never raw input keys ("em cần thêm: issue_key, …"); an input without a
+    label keeps its name."""
+    from types import SimpleNamespace
+
+    from services.api import _intent_chat
+    from services.runtime.ai import surface_cowork
+
+    definition = {"inputs": [{"name": "issue_key", "label": "Mã ticket Jira"},
+                             {"name": "username",
+                              "label": "Mã nhân viên (tên đăng nhập Jira/Confluence)"},
+                             {"name": "raw_key"}]}
+    monkeypatch.setattr(surface_cowork, "definition_of", lambda conn, target, tenant: {
+        "name": "Phân quyền", "definition": definition})
+    plan = SimpleNamespace(target="workflow:wf_x", missing=("issue_key", "username", "raw_key"))
+    text, _cards = _intent_chat._missing_inputs(plan, conn=None, tenant_id="t")
+    assert "em cần thêm: Mã ticket Jira, Mã nhân viên (tên đăng nhập Jira/Confluence), " \
+        "raw_key." in text
+    assert "issue_key" not in text

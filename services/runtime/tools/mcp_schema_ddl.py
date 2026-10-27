@@ -64,7 +64,15 @@ TABLE_MANAGER_OVERRIDE = "user_manager_override"
 #: = a service identity minted for the platform; ``skill_owner_secret`` = the workflow
 #: owner's own credential (a PAT) bound to ONE skill usage (spec mcp-enabler R-6/R-7,
 #: ``tools/mcp_credentials*``), sent in the headers named by ``credential_headers``.
-TOKEN_STRATEGIES: tuple[str, ...] = ("user", "client_credentials", "skill_owner_secret")
+#: ``runner_pat`` / ``approver_pat`` (spec mcp-aegis-jira-confluence R-11) = the PAT of the
+#: PERSON acting at that step — the person the run acts for, or the approver of the step's
+#: gating approval (``tools/mcp_person_pat``) — in the same ``credential_headers``.
+TOKEN_STRATEGIES: tuple[str, ...] = ("user", "client_credentials", "skill_owner_secret",
+                                     "runner_pat", "approver_pat")
+
+#: ``mcp_servers.credential_system`` (R-12): servers that name the same system share ONE
+#: personal connection (a slug, e.g. ``jira``). NULL = the credential serves its own server.
+CREDENTIAL_SYSTEM_PATTERN = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
 #: CASAN delegation levels, as TEXT — the same representation ``tool_catalog``
 #: already stores (``_VALID_DELEGATION`` in ``tool_catalog_store``), so one
@@ -312,6 +320,14 @@ def statements() -> tuple[str, ...]:
                 CONSTRAINT chk_mcp_servers_transport
                 CHECK (transport IS NULL OR transport IN ({_in_list(SERVER_TRANSPORTS)}))
         """,
+        # ── one personal connection per system (spec mcp-aegis-jira-confluence R-12) ──
+        f"""
+        ALTER TABLE {TABLE_SERVERS}
+            ADD COLUMN IF NOT EXISTS credential_system TEXT
+                CONSTRAINT chk_mcp_servers_credential_system
+                CHECK (credential_system IS NULL
+                       OR credential_system ~ '{CREDENTIAL_SYSTEM_PATTERN}')
+        """,
         # ── mcp-external-gateway T-13 B4: a transport override is internal-only ──
         # ``transport='aegis'`` dials ``base_url`` with the INTERNAL admin bearer; on an
         # external-zone row that would hand it to a vendor-zone URL. Added NOT VALID (new
@@ -355,6 +371,7 @@ def apply_to(conn) -> None:
 
 
 __all__ = [
+    "CREDENTIAL_SYSTEM_PATTERN",
     "DELEGATION_LEVELS",
     "IDEMPOTENCY_CLASSES",
     "INVOCATION_STATUSES",

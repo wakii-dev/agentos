@@ -1,0 +1,650 @@
+{
+  "pack_id": "library-atlassian-aegis",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
+    "One definition = one tool = one job; skill_id = mcp_<server>_<tool>; tool contract = tools/mcp_mock/fixtures/<server>.json (platform labels: read L0, write L3).",
+    "jira_get_project_role has no definition on purpose (it lists every member of a role — data minimisation, NĐ 13/2023).",
+    "mcp_jira_jira_list_project_roles declares a follow-up (entry_link_id, library-table): every usage takes the requested role's id by name, deterministically.",
+    "Contract test: services/tests/test_atlassian_aegis_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_jira_jira_get_issue",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira",
+      "tools": [
+        "jira_get_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã issue, ví dụ AMS-123",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_jira_get_issue",
+        "name": "Đọc ticket Jira (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua aegis — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã issue, ví dụ AMS-123"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "key",
+            "type": "string"
+          },
+          {
+            "name": "summary",
+            "type": "string"
+          },
+          {
+            "name": "issuetype",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "priority",
+            "type": "string"
+          },
+          {
+            "name": "assignee",
+            "type": "string"
+          },
+          {
+            "name": "reporter",
+            "type": "string"
+          },
+          {
+            "name": "created",
+            "type": "string"
+          },
+          {
+            "name": "updated",
+            "type": "string"
+          },
+          {
+            "name": "duedate",
+            "type": "string"
+          },
+          {
+            "name": "labels",
+            "type": "array"
+          },
+          {
+            "name": "description",
+            "type": "string"
+          },
+          {
+            "name": "comments",
+            "type": "array"
+          },
+          {
+            "name": "attachments",
+            "type": "array"
+          },
+          {
+            "name": "links",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_issue",
+            "kind": "fetch",
+            "description": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua aegis — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "jira",
+              "tool": "jira_get_issue",
+              "idempotency": "none",
+              "arguments": {
+                "issue_key": "${issue_key}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira.jira_get_issue"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_jira_get_user_access",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira",
+      "tools": [
+        "jira_get_user_access"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Username Jira",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_jira_get_user_access",
+        "name": "Đọc tài khoản Jira của một người (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái và các group của ĐÚNG một tài khoản Jira qua aegis — chỉ đọc; tài khoản chưa có trên Jira (chưa đăng nhập lần đầu) trả kết quả rỗng.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Username Jira"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "display_name",
+            "type": "string"
+          },
+          {
+            "name": "active",
+            "type": "boolean"
+          },
+          {
+            "name": "groups",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_user_access",
+            "kind": "fetch",
+            "description": "Đọc trạng thái và các group của ĐÚNG một tài khoản Jira qua aegis — chỉ đọc; tài khoản chưa có trên Jira (chưa đăng nhập lần đầu) trả kết quả rỗng.",
+            "params": {
+              "source": "mcp",
+              "server": "jira",
+              "tool": "jira_get_user_access",
+              "idempotency": "none",
+              "arguments": {
+                "username": "${username}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira.jira_get_user_access"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_jira_list_project_roles",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira",
+      "tools": [
+        "jira_list_project_roles"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "project_key",
+          "description": "Mã project, ví dụ AMS",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_jira_list_project_roles",
+        "name": "Đọc danh sách vai trò của project Jira (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc tên các vai trò của một project Jira kèm liên kết (mang id vai trò) qua aegis — chỉ đọc; không liệt kê thành viên.",
+        "inputs": [
+          {
+            "name": "project_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã project, ví dụ AMS"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_list_project_roles",
+            "kind": "fetch",
+            "description": "Đọc tên các vai trò của một project Jira kèm liên kết (mang id vai trò) qua aegis — chỉ đọc; không liệt kê thành viên.",
+            "params": {
+              "source": "mcp",
+              "server": "jira",
+              "tool": "jira_list_project_roles",
+              "idempotency": "none",
+              "arguments": {
+                "project_key": "${project_key}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira.jira_list_project_roles",
+          "follow_up": {
+            "id": "project_role_id",
+            "reason": "Công cụ trả mọi vai trò của project (tên → liên kết); bước cấp quyền cần đúng id của vai trò được yêu cầu — lấy tất định theo tên, không đoán.",
+            "steps": [
+              {
+                "definition": "entry_link_id",
+                "suffix": "role_id",
+                "title": "Lấy id vai trò Jira theo tên",
+                "inputs": {
+                  "entries": "${@self.items}"
+                },
+                "author_inputs": [
+                  "key"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_confluence_get_user_groups",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_get_user_groups"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Username Confluence",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_get_user_groups",
+        "name": "Đọc group Confluence của một người (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc các group Confluence của ĐÚNG một tài khoản qua aegis — chỉ đọc; tài khoản chưa có trên Confluence trả danh sách rỗng.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Username Confluence"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_get_user_groups",
+            "kind": "fetch",
+            "description": "Đọc các group Confluence của ĐÚNG một tài khoản qua aegis — chỉ đọc; tài khoản chưa có trên Confluence trả danh sách rỗng.",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_get_user_groups",
+              "idempotency": "none",
+              "arguments": {
+                "username": "${username}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_get_user_groups"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_write_jira_add_comment",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-write",
+      "tools": [
+        "jira_add_comment"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã issue",
+          "required": true
+        },
+        {
+          "name": "comment_body",
+          "description": "Nội dung comment (wiki markup của Jira)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_write_jira_add_comment",
+        "name": "Ghi bình luận Jira (aegis)",
+        "skill_type": "action",
+        "mission": "Ghi một bình luận vào ticket Jira qua aegis — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã issue"
+          },
+          {
+            "name": "comment_body",
+            "type": "string",
+            "required": true,
+            "description": "Nội dung comment (wiki markup của Jira)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "string"
+          },
+          {
+            "name": "created",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_add_comment",
+            "kind": "tool_call",
+            "description": "Ghi một bình luận vào ticket Jira qua aegis — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-write",
+              "tool": "jira_add_comment",
+              "idempotency": "run_step",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "comment_body": "${comment_body}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-write.jira_add_comment"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_admin_jira_add_user_to_project_role",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-admin",
+      "tools": [
+        "jira_add_user_to_project_role"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "project_key",
+          "description": "Mã project",
+          "required": true
+        },
+        {
+          "name": "role_id",
+          "description": "Id vai trò",
+          "required": true
+        },
+        {
+          "name": "username",
+          "description": "Username Jira của người được cấp",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_admin_jira_add_user_to_project_role",
+        "name": "Thêm người vào vai trò của project Jira (aegis)",
+        "skill_type": "action",
+        "mission": "Thêm một tài khoản vào một vai trò (theo id) của một project Jira qua aegis — ghi quyền, cần duyệt; chạy bằng PAT của người duyệt.",
+        "inputs": [
+          {
+            "name": "project_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã project"
+          },
+          {
+            "name": "role_id",
+            "type": "string",
+            "required": true,
+            "description": "Id vai trò"
+          },
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Username Jira của người được cấp"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "integer"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "actors",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_add_user_to_project_role",
+            "kind": "tool_call",
+            "description": "Thêm một tài khoản vào một vai trò (theo id) của một project Jira qua aegis — ghi quyền, cần duyệt; chạy bằng PAT của người duyệt.",
+            "params": {
+              "server": "jira-admin",
+              "tool": "jira_add_user_to_project_role",
+              "idempotency": "run_step",
+              "arguments": {
+                "project_key": "${project_key}",
+                "role_id": "${role_id}",
+                "username": "${username}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-admin.jira_add_user_to_project_role"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_admin_jira_add_user_to_group",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-admin",
+      "tools": [
+        "jira_add_user_to_group"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "group",
+          "description": "Tên group",
+          "required": true
+        },
+        {
+          "name": "username",
+          "description": "Username Jira của người được cấp",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_admin_jira_add_user_to_group",
+        "name": "Thêm người vào group Jira (aegis)",
+        "skill_type": "action",
+        "mission": "Thêm một tài khoản vào một group toàn hệ thống Jira qua aegis — ghi quyền, cần duyệt (rộng hơn vai trò project: chỉ dùng khi quy trình cần group hệ thống).",
+        "inputs": [
+          {
+            "name": "group",
+            "type": "string",
+            "required": true,
+            "description": "Tên group"
+          },
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Username Jira của người được cấp"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "users",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_add_user_to_group",
+            "kind": "tool_call",
+            "description": "Thêm một tài khoản vào một group toàn hệ thống Jira qua aegis — ghi quyền, cần duyệt (rộng hơn vai trò project: chỉ dùng khi quy trình cần group hệ thống).",
+            "params": {
+              "server": "jira-admin",
+              "tool": "jira_add_user_to_group",
+              "idempotency": "run_step",
+              "arguments": {
+                "group": "${group}",
+                "username": "${username}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-admin.jira_add_user_to_group"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_admin_confluence_add_user_to_group",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence-admin",
+      "tools": [
+        "confluence_add_user_to_group"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Username Confluence của người được cấp",
+          "required": true
+        },
+        {
+          "name": "group",
+          "description": "Tên group",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_admin_confluence_add_user_to_group",
+        "name": "Thêm người vào group Confluence (aegis)",
+        "skill_type": "action",
+        "mission": "Thêm một tài khoản vào một group Confluence qua aegis — ghi quyền, cần duyệt; hệ thống không trả nội dung (204).",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Username Confluence của người được cấp"
+          },
+          {
+            "name": "group",
+            "type": "string",
+            "required": true,
+            "description": "Tên group"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "result",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_add_user_to_group",
+            "kind": "tool_call",
+            "description": "Thêm một tài khoản vào một group Confluence qua aegis — ghi quyền, cần duyệt; hệ thống không trả nội dung (204).",
+            "params": {
+              "server": "confluence-admin",
+              "tool": "confluence_add_user_to_group",
+              "idempotency": "run_step",
+              "arguments": {
+                "username": "${username}",
+                "group": "${group}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence-admin.confluence_add_user_to_group"
+        }
+      }
+    }
+  ]
+}

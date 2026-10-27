@@ -303,6 +303,39 @@ class TestSeedAegisServer:
                                      ("t_aegis2", "lc-direct"))[0]
         assert inside["base_url"] == "http://mcp-mock.agentos.svc.cluster.local:8000/mcp"
 
+    @pytest.mark.parametrize("env", [None, "https://ci-aegis.frt.local/"])
+    def test_a_v2_aegis_server_gets_its_own_url_never_the_gateway(self, monkeypatch, env):
+        """spec mcp-aegis-jira-confluence R-1: a v2 pack's ``transport: aegis`` server is
+        written like a v1 one (R-6): the aegis base when set, else the pack's kind mock;
+        a v2 server WITHOUT transport still may not name a URL."""
+        from services.runtime.workforce_seed.loader import PackValidationError
+        from services.runtime.workforce_seed.writers import _server_base_url
+
+        mock = "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira"
+        if env:
+            monkeypatch.setenv("AGENTOS_MCP_AEGIS_BASE_URL", env)
+        else:
+            monkeypatch.delenv("AGENTOS_MCP_AEGIS_BASE_URL", raising=False)
+        monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gw.svc.cluster.local:8080/mcp")
+        pack = {"pack_id": "p", "schema": 2}
+        server = {"server_key": "jira", "transport": "aegis", "base_url": mock}
+        want = "https://ci-aegis.frt.local/mcp/jira" if env else mock
+        assert _server_base_url(None, None, pack, server, "t1") == want
+        if not env:
+            class _Rows:  # the tenant's registered row, if any (AD-3: kept when no URL)
+                def __init__(self, row):
+                    self.row = row
+
+                def _fetchone(self, conn, sql, params):
+                    return self.row
+
+            bare = {"server_key": "jira", "transport": "aegis"}
+            with pytest.raises(PackValidationError, match="no base_url"):
+                _server_base_url(_Rows(None), None, pack, bare, "t1")
+            assert _server_base_url(_Rows({"base_url": mock}), None, pack, bare, "t1") is None
+        with pytest.raises(PackValidationError, match="declares base_url"):
+            _server_base_url(None, None, pack, {"server_key": "jira", "base_url": mock}, "t1")
+
     def test_pack_allows_only_the_three_spec_tools(self, store):
         """A tool aegis adds later (e.g. getSubstituteEmployees) is catalogued by a refresh
         but not callable until an admin allows it (fail-closed tenant layer, AD-6)."""

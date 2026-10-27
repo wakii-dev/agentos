@@ -39,6 +39,8 @@ def snapshot_bindings_on_activate(
     if not recording_bindings or not workflow_id or not tenant_id:
         return 0
 
+    from .session_vault import MACHINE_KEY_PREFIXES, PERSONAL_SESSION_KEY_SQL
+
     snapshotted = 0
     try:
         with store._conn() as c:
@@ -54,8 +56,9 @@ def snapshot_bindings_on_activate(
                     "JOIN sessions s ON s.key = b.session_key "
                     "WHERE b.worker_id = ? AND s.tenant_id = ? "
                     "AND COALESCE(s.revoked, FALSE) = FALSE "
+                    f"AND {PERSONAL_SESSION_KEY_SQL} "  # never a machine credential
                     "ORDER BY b.bound_at DESC LIMIT 1",
-                    (worker_id, tenant_id),
+                    (worker_id, tenant_id, MACHINE_KEY_PREFIXES),
                 )
                 if not row or not row.get("session_key"):
                     # Also try skill_recordings.session_ref as fallback.

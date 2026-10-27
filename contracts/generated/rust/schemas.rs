@@ -17913,7 +17913,120 @@ pub struct WorkerPackDefinition {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackDegrade {
+    #[doc = "Which precondition failed (spec mcp-aegis-jira-confluence R-5/R-16): when the step is skipped, every case whose `when` guard is true on the run's blackboard gives its `reason` (a sentence with `${ref}`s; a list reads `a, b`) instead of the plain `reason` (specs/run_terminal.py)."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub cases: ::std::vec::Vec<WorkerPackDegradeCasesItem>,
     pub reason: WorkerPackDegradeReason,
+    #[doc = "Expected skip (spec mcp-aegis-jira-confluence R-18): a guard that, true on the run's blackboard, means the step had no job on this run, so its skip does not degrade the run (specs/run_terminal.py)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub unless: ::std::option::Option<WorkerPackDegradeUnless>,
+}
+#[doc = "`WorkerPackDegradeCasesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackDegradeCasesItem {
+    pub reason: WorkerPackDegradeCasesItemReason,
+    pub when: WorkerPackDegradeCasesItemWhen,
+}
+#[doc = "`WorkerPackDegradeCasesItemReason`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDegradeCasesItemReason(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDegradeCasesItemReason {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDegradeCasesItemReason> for ::std::string::String {
+    fn from(value: WorkerPackDegradeCasesItemReason) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDegradeCasesItemReason {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDegradeCasesItemReason {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeCasesItemReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeCasesItemReason {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDegradeCasesItemWhen`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDegradeCasesItemWhen(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDegradeCasesItemWhen {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDegradeCasesItemWhen> for ::std::string::String {
+    fn from(value: WorkerPackDegradeCasesItemWhen) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDegradeCasesItemWhen {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDegradeCasesItemWhen {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeCasesItemWhen {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeCasesItemWhen {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 #[doc = "`WorkerPackDegradeReason`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -17954,6 +18067,56 @@ impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeReason 
     }
 }
 impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeReason {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Expected skip (spec mcp-aegis-jira-confluence R-18): a guard that, true on the run's blackboard, means the step had no job on this run, so its skip does not degrade the run (specs/run_terminal.py)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDegradeUnless(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDegradeUnless {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDegradeUnless> for ::std::string::String {
+    fn from(value: WorkerPackDegradeUnless) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDegradeUnless {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDegradeUnless {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeUnless {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeUnless {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -19155,6 +19318,9 @@ pub struct WorkerPackMcpServer {
     pub allow_tools: ::std::option::Option<::std::vec::Vec<WorkerPackMcpServerAllowToolsItem>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub base_url: ::std::option::Option<::std::string::String>,
+    #[doc = "Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub credential_system: ::std::option::Option<WorkerPackMcpServerCredentialSystem>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub delegation_level: ::std::option::Option<WorkerPackDelegationLevel>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -19209,6 +19375,60 @@ impl ::std::convert::TryFrom<::std::string::String> for WorkerPackMcpServerAllow
     }
 }
 impl<'de> ::serde::Deserialize<'de> for WorkerPackMcpServerAllowToolsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackMcpServerCredentialSystem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackMcpServerCredentialSystem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackMcpServerCredentialSystem> for ::std::string::String {
+    fn from(value: WorkerPackMcpServerCredentialSystem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackMcpServerCredentialSystem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[a-z0-9][a-z0-9-]{0,62}$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9][a-z0-9-]{0,62}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackMcpServerCredentialSystem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackMcpServerCredentialSystem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackMcpServerCredentialSystem {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -20226,7 +20446,7 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackTableName {
             })
     }
 }
-#[doc = "How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value."]
+#[doc = "How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -20246,6 +20466,10 @@ pub enum WorkerPackTokenStrategy {
     ClientCredentials,
     #[serde(rename = "skill_owner_secret")]
     SkillOwnerSecret,
+    #[serde(rename = "runner_pat")]
+    RunnerPat,
+    #[serde(rename = "approver_pat")]
+    ApproverPat,
 }
 impl ::std::fmt::Display for WorkerPackTokenStrategy {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -20253,6 +20477,8 @@ impl ::std::fmt::Display for WorkerPackTokenStrategy {
             Self::User => f.write_str("user"),
             Self::ClientCredentials => f.write_str("client_credentials"),
             Self::SkillOwnerSecret => f.write_str("skill_owner_secret"),
+            Self::RunnerPat => f.write_str("runner_pat"),
+            Self::ApproverPat => f.write_str("approver_pat"),
         }
     }
 }
@@ -20263,6 +20489,8 @@ impl ::std::str::FromStr for WorkerPackTokenStrategy {
             "user" => Ok(Self::User),
             "client_credentials" => Ok(Self::ClientCredentials),
             "skill_owner_secret" => Ok(Self::SkillOwnerSecret),
+            "runner_pat" => Ok(Self::RunnerPat),
+            "approver_pat" => Ok(Self::ApproverPat),
             _ => Err("invalid value".into()),
         }
     }
@@ -20810,15 +21038,21 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackV2IntentLabelsItem {
             })
     }
 }
-#[doc = "An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values."]
+#[doc = "An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4) — except a `transport: aegis` server (mcp-aegis-jira-confluence R-1), dialled at its own URL: the deployment's AGENTOS_MCP_AEGIS_BASE_URL/mcp/<server_key> when set, else the pack's `base_url` (the kind mock), exactly as a v1 aegis server (mcp-aegis-inside R-6). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackV2McpServer {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub allow_tools: ::std::option::Option<::std::vec::Vec<WorkerPackV2McpServerAllowToolsItem>>,
+    #[doc = "Only with transport 'aegis' (dependentRequired): the kind mock URL; AGENTOS_MCP_AEGIS_BASE_URL overrides it at seed."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub base_url: ::std::option::Option<::std::string::String>,
     #[doc = "Header names that receive the owner's secret. Mirrors services/runtime/tools/mcp_credentials_resolve.py::credential_header_rules (pattern + max); the reserved-name check stays in check_credential_headers, which the seed writer calls."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub credential_headers: ::std::option::Option<::std::vec::Vec<WorkerPackCredentialHeader>>,
+    #[doc = "Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub credential_system: ::std::option::Option<WorkerPackV2McpServerCredentialSystem>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub delegation_level: ::std::option::Option<WorkerPackDelegationLevel>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -20830,6 +21064,9 @@ pub struct WorkerPackV2McpServer {
     pub token_strategy: ::std::option::Option<WorkerPackTokenStrategy>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub tools: ::std::vec::Vec<WorkerPackMcpTool>,
+    #[doc = "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub transport: ::std::option::Option<WorkerPackV2McpServerTransport>,
 }
 #[doc = "`WorkerPackV2McpServerAllowToolsItem`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -20879,6 +21116,107 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackV2McpServerAllowToolsItem {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackV2McpServerCredentialSystem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackV2McpServerCredentialSystem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackV2McpServerCredentialSystem> for ::std::string::String {
+    fn from(value: WorkerPackV2McpServerCredentialSystem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackV2McpServerCredentialSystem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[a-z0-9][a-z0-9-]{0,62}$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9][a-z0-9-]{0,62}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackV2McpServerCredentialSystem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackV2McpServerCredentialSystem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackV2McpServerCredentialSystem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackV2McpServerTransport {
+    #[serde(rename = "aegis")]
+    Aegis,
+}
+impl ::std::fmt::Display for WorkerPackV2McpServerTransport {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Aegis => f.write_str("aegis"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackV2McpServerTransport {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "aegis" => Ok(Self::Aegis),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackV2McpServerTransport {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackV2McpServerTransport {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 #[doc = "R-22: who asked for the worker."]

@@ -205,9 +205,13 @@ def raise_awaiting_login(
     *, on_behalf_of: str | None, source_system: str | None = None,
     target_url: str | None = None, worker_id: str | None = None,
     recording_id: str | None = None, op_id: str | None = None,
-    session_key: str | None = None,
+    session_key: str | None = None, message: str | None = None,
 ) -> None:
     """Fail the step as RESOLVABLE with code :data:`AWAITING_LOGIN_CODE`.
+
+    ``message`` replaces the login sentence when the one action is not a portal login
+    (spec mcp-aegis-jira-confluence R-11: register a personal access token) — same
+    type, same park/resume mechanics, only the instruction differs.
 
     Raises :class:`~services.runtime.operations.base.AwaitingLoginError`
     (⊂ ``SessionNotBoundError`` ⊂ ``OperationError``), which
@@ -231,8 +235,9 @@ def raise_awaiting_login(
     from services.runtime.operations.base import AwaitingLoginError
 
     exc = AwaitingLoginError(
-        awaiting_login_message(on_behalf_of=on_behalf_of, source_system=source_system,
-                               target_url=target_url),
+        message or awaiting_login_message(on_behalf_of=on_behalf_of,
+                                          source_system=source_system,
+                                          target_url=target_url),
         op_id=op_id, worker_id=worker_id, recording_id=recording_id,
     )
     exc.code = AWAITING_LOGIN_CODE

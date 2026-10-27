@@ -206,12 +206,12 @@ async def test_guardless_approval_rejected_blocks_protected_step(tmp_path):
 @pytest.mark.asyncio
 async def test_cleanly_false_guard_still_auto_skips(tmp_path):
     """Unchanged semantics: an author-written guard that is cleanly FALSE is the one
-    and only way an approval auto-approves (``system``, ``guard_false``)."""
+    and only way an approval is passed without a human. mcp-aegis-jira-confluence R-5:
+    it is recorded as SKIPPED (no approvals row), never as "approved by system"."""
     store, run_id = _new_run(tmp_path)
     cap = await _temporal_run(store, run_id, guard="1 > 2", park_timeout=60)
     assert cap["finished_unattended"] and cap["protected_ran"], cap
-    appr = store.list_approvals(run_id=run_id)[0]
-    assert (appr["status"], appr["decided_by"]) == ("approved", "system"), appr
+    assert store.list_approvals(run_id=run_id) == []
 
 
 def test_dev_executor_parity_guardless_requires_human():

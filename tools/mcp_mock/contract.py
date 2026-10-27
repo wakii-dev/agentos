@@ -58,13 +58,36 @@ def _check_schema(schema: Any, where: str) -> None:
 OFF_CONTRACT_KEY = "off_contract_modes"
 
 
+#: A canned answer that is a TOOL ERROR, not data: ``{"$tool_error": "<text>"}``. aegis
+#: forwards an upstream failure as ``isError: true`` + text (probe 2026-10-27, e.g.
+#: ``call failed, status: 404, response: …`` for an unknown user), with no ``_meta`` code.
+TOOL_ERROR_KEY = "$tool_error"
+
+
+class MockToolError(Exception):
+    """The canned answer of a call is a TOOL ERROR (:data:`TOOL_ERROR_KEY`): the transport
+    answers ``isError: true`` with :attr:`text`; nothing is written."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        super().__init__(text)
+
+
+def tool_error_text(output: Any) -> str | None:
+    """The text of a :data:`TOOL_ERROR_KEY` answer, else ``None`` (a data answer)."""
+    if isinstance(output, dict) and set(output) == {TOOL_ERROR_KEY}:
+        return str(output[TOOL_ERROR_KEY])
+    return None
+
+
 def _canned_outputs(tool: dict[str, Any]) -> list[tuple[str, Any]]:
     off = set(tool.get(OFF_CONTRACT_KEY) or [])
     named = [(f"fixtures.{k}", v) for k, v in (tool.get("fixtures") or {}).items()
              if k not in off]
     over = [(f"fixture_overrides.{k}", v)
             for k, v in (tool.get("fixture_overrides") or {}).items()]
-    return named + over
+    # a tool-error answer is not data: the output contract does not apply to it
+    return [(label, v) for label, v in named + over if tool_error_text(v) is None]
 
 
 #: Optional server-level list of the header(s) that carry the skill owner's credential
@@ -112,6 +135,51 @@ def missing_credential(declared: tuple[str, ...], headers: Any) -> str | None:
             return None
     return ("Thiếu thông tin xác thực của chủ kỹ năng (cần một trong: "
             + ", ".join(declared) + ").")
+
+
+#: HTTP status an aegis/Higress gateway answers when the declared PAT header is missing.
+GATEWAY_FORBIDDEN_STATUS = 403
+
+
+def expired_bearer(token: str, *, now: float | None = None) -> bool:
+    """``True`` when ``token`` is a JWT whose UNVERIFIED ``exp`` has passed — a real gateway
+    refuses such a bearer with HTTP 401 (spec mcp-aegis-jira-confluence R-14, review P1-1),
+    so the mock must too, or a stale-session bug passes on kind. The mock still NEVER
+    verifies a signature; a token without a readable ``exp`` (``test-token``) is accepted.
+    Same for every server: generic, not per fixture."""
+    import base64
+    import binascii
+    import json
+    import time
+
+    parts = str(token or "").split(".")
+    if len(parts) != 3:
+        return False
+    try:
+        claims = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except (ValueError, binascii.Error, UnicodeError):
+        return False
+    exp = claims.get("exp") if isinstance(claims, dict) else None
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool):
+        return False
+    return float(exp) <= (time.time() if now is None else now)
+
+
+def gateway_credential_refusal(data: dict[str, Any], headers: Any) -> dict[str, str] | None:
+    """The HTTP 403 body an aegis-wrapped server answers when the caller sent none of the
+    declared ``credential_headers``. Returns ``None`` when the call may proceed.
+
+    aegis (Higress) refuses at the gateway, before MCP, on EVERY ``/mcp`` request, including
+    ``tools/list`` (probe 2026-10-26, spec mcp-aegis-jira-confluence R-7). It does this while
+    exchanging the token, so the body names the first declared header in lower case. A server
+    on the agentos-mcps contract (``wire.annotations`` true) refuses per ``tools/call`` instead
+    (tool error ``upstream_unauthorized``, :func:`missing_credential`), so it gets ``None``
+    here. The same holds for a server that declares no credential header."""
+    declared = credential_headers(data)
+    if wire_of(data)["annotations"] or missing_credential(declared, headers) is None:
+        return None
+    return {"error": "forbidden",
+            "reason": f"token exchange failed: client_pat_missing: {declared[0].lower()}"}
 
 
 #: What a server publishes on the wire unless its fixture's ``wire`` block says otherwise
@@ -273,8 +341,9 @@ def declares_audit_ref(tool: dict[str, Any]) -> bool:
 
 __all__ = [
     "CREDENTIAL_ERROR_CODE", "CREDENTIAL_HEADERS_KEY", "credential_headers",
-    "missing_credential",
-    "DELEGATION_META_KEY", "DRY_RUN_PREFIX", "FixtureContractError", "declares_audit_ref",
+    "missing_credential", "GATEWAY_FORBIDDEN_STATUS", "gateway_credential_refusal",
+    "DELEGATION_META_KEY", "DRY_RUN_PREFIX", "FixtureContractError", "MockToolError", "TOOL_ERROR_KEY",
+    "declares_audit_ref", "tool_error_text",
     "expected_annotations", "tool_annotations", "tool_meta",
     "WIRE_DEFAULTS", "validate_fixture", "wire_of", "wire_tool",
 ]

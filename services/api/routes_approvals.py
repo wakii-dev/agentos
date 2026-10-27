@@ -9,10 +9,15 @@ in routes_streams.py.
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
-from .auth import Principal, current_principal, require_permission, tenant_of
+from .auth import Principal, bearer, current_principal, require_permission, tenant_of
+
+logger = logging.getLogger("agentos.api.routes_approvals")
 
 router = APIRouter(tags=["approvals"])
 
@@ -125,7 +130,8 @@ def _assert_assigned_approver(store, run_id: str, p: Principal,
 
 @router.post("/approvals/{approval_id}/decide")
 async def decide(approval_id: str, body: ApprovalDecision,
-    p: Principal = Depends(require_permission("approvals.decide"))) -> dict:
+    p: Principal = Depends(require_permission("approvals.decide")),
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
     from .app import _deliver_approval_signal
     store = _get_store()
     appr = store.get_approval(approval_id)
@@ -185,6 +191,25 @@ async def decide(approval_id: str, body: ApprovalDecision,
             "required": result.get("required", 1),
             "escalated": bool(result.get("escalated")),
         }
+    if result.get("status") == "approved" and appr.get("run_id"):
+        _vault_approver_bearer(store, appr["run_id"], approval_id, creds, p.username)
     return await _deliver_approval_signal(
         approval_id, appr, result.get("status"), p.username, combined_comment,
         body.reason_category, body.reason_note, result=result)
+
+
+def _vault_approver_bearer(store, run_id: str, approval_id: str, creds, actor: str) -> None:
+    """Spec mcp-aegis-jira-confluence R-11: an ``approver_pat`` step of this run acts as
+    its APPROVER, so the approver's bearer is kept (run-scoped, TTL, vault) BEFORE the run
+    is signalled. Best-effort: the decision is already durable; a missing bearer makes
+    that step stop with a readable reason (``mcp_person_pat``), never borrow another's."""
+    from ..runtime.tools.mcp_person_pat import vault_approver_bearer
+    from .routes_sessions import _get_vault
+
+    try:
+        with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+            vault_approver_bearer(conn, _get_vault(), run_id=run_id, approval_id=approval_id,
+                                  token=getattr(creds, "credentials", None), actor=actor)
+    except Exception as exc:  # noqa: BLE001 - see docstring: never undo a recorded decision
+        logger.warning("approver bearer not vaulted (run=%s approval=%s): %s",
+                       run_id, approval_id, type(exc).__name__)

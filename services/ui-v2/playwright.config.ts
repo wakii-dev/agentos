@@ -157,5 +157,8 @@ export default defineConfig({
     // lane `external` (spec mcp-external-gateway T-12): "Kết nối" hãng ngoài trên Portal, do scripts/e2e/external_e2e.py gọi
     { name: "external", testMatch: /vendor-connect\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
     { name: "team-guide-sample", testMatch: /team-guide-sample\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
+    // SR-10.1 qua Jira/Confluence của aegis (spec mcp-aegis-jira-confluence R-8a · R-13d): đúng các bước
+    // mục SR-10.1 của hướng dẫn kiểm thử; mock aegis trên kind. Tự đăng nhập (2 vai).
+    { name: "aegis-access-grant", testMatch: /aegis-access-grant\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
   ],
 });

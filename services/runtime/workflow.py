@@ -49,6 +49,7 @@ with workflow.unsafe.imports_passed_through():
     from .specs.guard import (eval_guard as _shared_eval_guard, select_guard as _select_guard,
                               barrier_skip as _shared_barrier_skip)
     from .specs.run_terminal import DEGRADE_PATCH, terminal_run_status  # F-2 writer
+    from .specs.text_render import resolve_display  # an approval card's text
     from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
 
 logger = logging.getLogger("agentos.workflow")
@@ -160,7 +161,8 @@ async def load_workflow_def(workflow_def_id: str) -> dict:
 async def record_approval_step(
     run_id: str, step_id: str, role: str, summary: str, auto_skip: bool
 ) -> dict:
-    """Create an approval row + step row for the run. Auto-skip means decided=approved by system.
+    """Create an approval row + step row for the run. Auto-skip creates NO approval row
+    (``approval_skip``: the step is skipped, audited ``approval.skipped``).
 
     MR-F / P1-8 idempotency: this activity runs AT LEAST ONCE. ``step_started`` is
     UPSERT-idempotent (reuses the row), and we REUSE an existing pending approval
@@ -171,6 +173,10 @@ async def record_approval_step(
 
     store = Store()
     sid = store.step_started(run_id, step_id, "approval")
+    if auto_skip:  # not a decision: no approvals row, the step is skipped (approval_skip)
+        from .approval_skip import record_skipped_approval
+        record_skipped_approval(store, sid=sid, run_id=run_id, step_id=step_id, role=role)
+        return {"approval_id": None, "step_id": step_id, "auto_skipped": True}
     payload = {"summary": summary, "auto_skipped": auto_skip}
     # Reuse an existing approval for this step on a retry instead of minting a
     # duplicate. The auto-skip path decides the approval terminal in THIS same
@@ -182,13 +188,6 @@ async def record_approval_step(
         if existing
         else store.create_approval(run_id, step_id, role, payload)
     )
-    if auto_skip:
-        # decide_approval is a hard no-op on an already-terminal row (compute_decision
-        # current_status guard), so re-deciding the reused approval is safe.
-        store.decide_approval(
-            appr_id, status="approved", decided_by="system", comment="guard_false"
-        )
-        store.step_finished(sid, "succeeded", outputs={"approval": "auto_approved"})
     return {"approval_id": appr_id, "step_id": step_id, "auto_skipped": auto_skip}
 
 
@@ -209,8 +208,9 @@ async def record_governed_approval_step(
     workflow body and passed in. Evaluates the platform policy here (store I/O
     belongs in an activity), then:
 
-      * ``auto_skip`` (guard false) → behaves exactly as the legacy auto-skip:
-        approve by ``system``, finish the step. Returns ``auto_skip=True``.
+      * ``auto_skip`` (guard false) → NOT a decision: no approvals row, the step row
+        ``skipped`` + an ``approval.skipped`` audit (``approval_skip``). Returns
+        ``auto_skip=True``.
       * policy auto-approve below threshold → create (required=1) + decide
         ``system:policy`` approved (terminal) + audit. Returns ``auto_approved=True``.
       * else → create with the policy's ``required_approvers``/``escalated``/
@@ -224,6 +224,11 @@ async def record_governed_approval_step(
 
     store = Store()
     sid = store.step_started(run_id, step_id, "approval")
+    if auto_skip:  # not a decision: no approvals row, the step is skipped (approval_skip)
+        from .approval_skip import record_skipped_approval
+        record_skipped_approval(store, sid=sid, run_id=run_id, step_id=step_id, role=role)
+        return {"approval_id": None, "auto_skip": True, "auto_approved": False,
+                "required_approvers": 1, "escalated": False}
     payload = dict(payload or {})
     candidates = payload.pop(CANDIDATES_KEY, None)
     # T-13 A2: ``egress_bindings`` is written ONLY from ``bindings_for`` — an authored one
@@ -247,26 +252,6 @@ async def record_governed_approval_step(
     # approval terminal in THIS invocation (→ match any status on retry); the
     # human-wait branch reuses the outstanding pending request.
 
-    if auto_skip:
-        existing = store.find_open_approval(run_id, step_id, include_terminal=True)
-        appr_id = (
-            existing["approval_id"]
-            if existing
-            else store.create_approval(
-                run_id, step_id, role, {**base_payload, "auto_skipped": True}, required_approvers=1
-            )
-        )
-        store.decide_approval(
-            appr_id, status="approved", decided_by="system", comment="guard_false"
-        )
-        store.step_finished(sid, "succeeded", outputs={"approval": "auto_approved"})
-        return {
-            "approval_id": appr_id,
-            "auto_skip": True,
-            "auto_approved": False,
-            "required_approvers": 1,
-            "escalated": False,
-        }
 
     eff = evaluate(store, amount)
     if eff.auto_approve and not eff.escalate:
@@ -1278,7 +1263,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             guard_expr = step.get("guard")  # TD-0159 fail-closed in ``_barrier_skip``
             auto_skip = _barrier_skip(guard_expr, vars_, guard)  # no guard ⇒ human (TD-1216)
             role = step.get("approver_role") or step.get("role", "approver")
-            payload = _resolve(step.get("payload", {}), vars_)
+            payload = resolve_display(step.get("payload", {}), vars_, _resolve)  # card text
             summary = payload.get("summary") or step.get("summary", f"Approve {step_id}")
 
             # Governance-policy enforcement (Temporal). Gated by
@@ -1985,7 +1970,7 @@ class RunWorkflow(FrontierSchedulerMixin):
 
             await workflow.execute_activity(
                 "set_run_status",
-                args=[run_id, *map_terminal_status(terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH)), steps)],
+                args=[run_id, *map_terminal_status(terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH), vars_=vars_), steps)],
                 start_to_close_timeout=timedelta(seconds=30),
             )
             return outputs

@@ -102,8 +102,16 @@ def test_every_bound_tool_has_a_fixture(server_key, tool):
 
 
 #: Fixture tools that are deliberately NOT in the factory catalog: the mcp_onboarding E2E
-#: lane's own tools (spec mcp-enablement T-8). Exact set — a new uncatalogued tool is red.
-NOT_IN_CATALOG = {("inside", "new_hires"), ("inside", "onboarding_update")}
+#: lane's own tools (spec mcp-enablement T-8), and the tools aegis also offers on the
+#: Jira/Confluence servers that no workflow uses yet (the fixtures mirror aegis's full
+#: tools/list, spec mcp-aegis-jira-confluence R-2). Exact set — a new uncatalogued tool is red.
+NOT_IN_CATALOG = {("inside", "new_hires"), ("inside", "onboarding_update"),
+                  *(("jira", t) for t in ("jira_get_project_role", "jira_get_transitions",
+                                          "jira_list_create_fields", "jira_list_issue_types",
+                                          "jira_search")),
+                  ("confluence", "confluence_get_page"), ("confluence", "confluence_search"),
+                  *(("jira-write", t) for t in ("jira_create_issue", "jira_transition",
+                                                "jira_update_issue"))}
 
 
 def _catalog_annotations(effects: str, level: str) -> dict[str, bool]:
@@ -129,6 +137,8 @@ def test_every_catalog_tool_is_served_with_the_catalog_governance(server_key):
         assert tool["delegation_level"] == f"L{_level(level)}", (
             f"{server_key}.{name}: {tool['delegation_level']} != catalog {level}")
         assert tool["idempotency"] in ("none", "run_step"), f"{server_key}.{name}"
+        if not mcp_mock.wire_config(server_key)["annotations"]:
+            continue  # aegis-shaped: the wire publishes no hints; the platform contract sets level
         want = _catalog_annotations(effects, level)
         assert tool["annotations"] == want, f"{server_key}.{name}: annotations"
         if not mcp_mock.wire_of(mcp_mock.load_fixture(server_key))["annotations"]:
@@ -276,9 +286,10 @@ def test_the_internal_gateway_registers_no_external_zone_server():
     assert check_internal_gateway(values, CATALOG) == []
 
 
-def test_only_the_aegis_shaped_mock_is_outside_the_contract():
+def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     """``contract_server_keys`` drops exactly the fixtures whose wire publishes no
     annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
-    assert outside == {"lc-leave", "lc-leave-request"}
+    assert outside == {"lc-leave", "lc-leave-request", "jira", "confluence", "jira-write",
+                       "jira-admin", "confluence-admin"}
     assert not any(mcp_mock.wire_config(k)["annotations"] for k in outside)

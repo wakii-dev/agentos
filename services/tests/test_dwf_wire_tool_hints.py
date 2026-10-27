@@ -25,7 +25,8 @@ def _pack(tool: str) -> dict:
     pack = copy.deepcopy(load_pack("hr-leave-request"))
     pack["schema"] = 2
     for server in pack["mcp_servers"]:
-        server.pop("base_url")
+        if server.get("transport") != "aegis":  # a v2 aegis server keeps its own URL (D-4)
+            server.pop("base_url")
         server.pop("tools")
     pack["mcp_servers"].append({"server_key": JIRA, "token_strategy": "user",
                                 "allow_tools": [tool]})

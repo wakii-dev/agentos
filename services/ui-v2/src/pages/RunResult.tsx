@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { Card, PageHeader, Spinner, ErrorNote, Badge } from "@/components/ui";
 import { fmtDateTime, fmtBytes } from "@/lib/format";
-import { runStatusLabel } from "@/lib/labels";
+import { readableRunMessage, runProgressNote, runStatusLabel } from "@/lib/labels";
 import { TrustReconciliation } from "@/components/trust/TrustReconciliation";
 import { TrustQuestions } from "@/components/trust/TrustQuestions";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
@@ -13,6 +13,9 @@ import { useRunLive } from "@/components/runs/useRunLive";
 
 /** Trạng thái đã kết thúc (`RunStatus`): `awaiting_*` là ĐANG ĐỖ chờ người, không phải xong. */
 const TERMINAL = new Set(["succeeded", "partially_failed", "failed", "degraded", "cancelled"]);
+/** Trạng thái mà `error` của ca làm là câu nói cho NGƯỜI DÙNG cần làm gì (backend viết:
+ * chờ đăng ký PAT/đăng nhập, hay lý do dừng) — hiện nguyên văn, không chỉ trong nhật ký. */
+const EXPLAINED = new Set(["awaiting_login", "degraded"]);
 
 export function RunResultPage() {
   const { id = "" } = useParams();
@@ -35,13 +38,15 @@ export function RunResultPage() {
 
   const st = runStatusLabel(data.status);
   const failed = data.status === "failed";
+  const statusText = data.outcome === "rejected" ? "Bị từ chối duyệt" : st.text;
+  const message = readableRunMessage(data.error);
 
   return (
     <div>
       <PageHeader
         title={data.workflow_name || "Kết quả chạy"}
         desc={`Bắt đầu ${fmtDateTime(data.started_at)}`}
-        actions={<Badge className={st.cls}>{data.outcome === "rejected" ? "Bị từ chối duyệt" : st.text}</Badge>}
+        actions={<Badge className={st.cls}>{statusText}</Badge>}
       />
 
       {data.outcome === "rejected" && (
@@ -55,12 +60,20 @@ export function RunResultPage() {
 
       {failed && (
         <div className="mb-4 rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err" role="alert">
-          Ca làm này bị lỗi{data.error ? `: ${data.error}` : "."} Chưa có kết quả tin cậy.
+          Ca làm này bị lỗi{message ? `: ${message}` : "."} Chưa có kết quả tin cậy.
+        </div>
+      )}
+
+      {EXPLAINED.has(data.status ?? "") && message && (
+        <div className="mb-4 whitespace-pre-line rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn"
+          role="status">
+          {message}
         </div>
       )}
 
       <RunLiveView live={live} connection={connection} workflowId={data.workflow_id} />
-      <RunSummaryCard runId={id} ready={terminal || live.result !== null} />
+      <RunSummaryCard runId={id} ready={terminal || live.result !== null}
+        emptyNote={runProgressNote(statusText, data.steps)} />
 
       {/* Trust surface — chỉ hiện phần có dữ liệu (component tự ẩn nếu không áp dụng). */}
       <div className="mb-4 flex flex-col gap-4">

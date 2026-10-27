@@ -87,6 +87,32 @@ describe("Kết nối của tôi", () => {
     expect(document.body.textContent).not.toContain(PAT);
   });
 
+  it("?system= (nút 'Đăng ký PAT …' của việc chờ) chọn sẵn hệ thống đó và đưa con trỏ vào ô PAT", async () => {
+    api.listMine.mockResolvedValue({
+      ...MINE,
+      servers: [
+        { server_key: "jira", display_name: "Jira", enabled: true, credential_system: "jira" },
+        { server_key: "confluence", display_name: "Confluence", enabled: true, credential_system: "confluence" },
+      ],
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/my-connections?system=confluence"]}><MyConnectionsPage /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const secret = await screen.findByLabelText("Mã truy cập cá nhân (PAT)");
+    expect((screen.getByLabelText("Hệ thống") as HTMLSelectElement).value).toBe("confluence");
+    await waitFor(() => expect(document.activeElement).toBe(secret));
+  });
+
+  it("không có ?system= ⇒ hệ thống đầu tiên, không cướp con trỏ", async () => {
+    wrap(<MyConnectionsPage />);
+    const secret = await screen.findByLabelText("Mã truy cập cá nhân (PAT)");
+    expect((screen.getByLabelText("Hệ thống") as HTMLSelectElement).value).toBe("jira-confluence");
+    expect(document.activeElement).not.toBe(secret);
+  });
+
   it("thu hồi cần bấm xác nhận lần hai", async () => {
     api.revoke.mockResolvedValue({ status: "revoked", credential_id: "mcpc_1", bindings_revoked: 2 });
     wrap(<MyConnectionsPage />);

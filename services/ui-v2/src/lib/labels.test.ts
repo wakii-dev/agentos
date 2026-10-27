@@ -15,9 +15,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  fieldLabel,
   PARKED_RUN_STATUSES,
   WAITING_RUN_STATUSES,
   isWaitingRunStatus,
+  readableRunMessage,
+  runProgressNote,
   runStatusLabel,
 } from "@/lib/labels";
 
@@ -85,5 +88,49 @@ describe("tập trạng thái ĐỖ chờ người", () => {
       expect(isWaitingRunStatus(status), status).toBe(false);
     }
     expect(isWaitingRunStatus(null)).toBe(false);
+  });
+});
+
+describe("readableRunMessage — bỏ tiền tố máy, giữ nguyên câu", () => {
+  const SENTENCE = "Anh/chị finance.lead chưa đăng ký PAT Jira. Vào Kết nối của tôi → Jira để đăng ký.";
+
+  it("bỏ `[<op>:<kind>] ` (operation_errors) và tên lớp ngoại lệ, kể cả khi chồng nhau", () => {
+    expect(readableRunMessage(`[?:fetch] ${SENTENCE}`)).toBe(SENTENCE);
+    expect(readableRunMessage(`McpCallActivityError: ${SENTENCE}`)).toBe(SENTENCE);
+    expect(readableRunMessage(`[s01:fetch] McpCallActivityError: ${SENTENCE}`)).toBe(SENTENCE);
+  });
+
+  it("câu không có tiền tố máy giữ nguyên văn; rỗng/null ⇒ chuỗi rỗng", () => {
+    expect(readableRunMessage(SENTENCE)).toBe(SENTENCE);
+    expect(readableRunMessage("Lỗi: thiếu cột [Mã KH]")).toBe("Lỗi: thiếu cột [Mã KH]");
+    expect(readableRunMessage(null)).toBe("");
+  });
+
+  it("chỉ có tiền tố ⇒ trả lại nguyên văn (không nuốt thông điệp)", () => {
+    expect(readableRunMessage("ValueError:")).toBe("ValueError:");
+  });
+});
+
+describe("runProgressNote — câu cho tóm tắt rỗng", () => {
+  it("đếm bước đã xong từ chính steps của ca làm", () => {
+    const note = runProgressNote("Hoàn thành", [
+      { status: "succeeded" }, { status: "succeeded" }, { status: "failed" },
+    ]);
+    expect(note).toContain("Hoàn thành — 2/3 bước đã xong.");
+    expect(note).toContain("Nhật ký");
+  });
+
+  it("không có bước ⇒ chỉ nói trạng thái", () => {
+    expect(runProgressNote("Dừng có lý do", [])).toMatch(/^Dừng có lý do\. /);
+  });
+});
+
+describe("fieldLabel — nhãn ô nhập, không bao giờ 'undefined'", () => {
+  it("label → name → chuỗi rỗng", () => {
+    expect(fieldLabel({ name: "otp", label: "Mã OTP" })).toBe("Mã OTP");
+    expect(fieldLabel({ name: "otp", label: "  " })).toBe("otp");
+    expect(fieldLabel({ name: "otp" })).toBe("otp");
+    expect(fieldLabel({ label: 3, name: null })).toBe("");
+    expect(fieldLabel({})).toBe("");
   });
 });

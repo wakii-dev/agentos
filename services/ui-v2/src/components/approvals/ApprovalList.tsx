@@ -2,25 +2,18 @@
  * Danh sách phiếu duyệt — thuần trình bày (parity v2 `pages-next/Approvals.tsx`
  * ApprovalRowV2 + `components/composite/ApprovalCard.tsx`).
  *
- * Dữ liệu do trang `pages/Approvals.tsx` nạp qua TanStack Query; ở đây không gọi
- * API (rules.md §3.7). Mỗi dòng là một `<button>` để mở hộp quyết định — bấm
+ * Dữ liệu do trang `pages/Approvals.tsx` nạp qua TanStack Query. Ngoại lệ duy nhất: phiếu
+ * không tự có tiêu đề thì `useApprovalTitle` đọc tên quy trình của ca làm (typed `api` +
+ * TanStack Query — rules.md §3.7). Mỗi dòng là một `<button>` để mở hộp quyết định — bấm
  * được bằng bàn phím, có `aria-label` nói rõ mở phiếu nào.
  */
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui";
 import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
+import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { approvalStatusLabel, egressBindingsOf, RISK_LABELS, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
-
-/** Tiêu đề người đọc được: ưu tiên payload.title, rồi bước đã làm đẹp chữ. */
-export function approvalTitle(approval: Approval): string {
-  const fromPayload = approval.payload?.title;
-  if (typeof fromPayload === "string" && fromPayload.trim()) return fromPayload;
-  const step = approval.step_id || "";
-  if (!step) return "Phiếu duyệt";
-  return step.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-}
 
 function StatusIcon({ status }: { status: string }) {
   if (status === "approved") {
@@ -33,7 +26,7 @@ function StatusIcon({ status }: { status: string }) {
 }
 
 function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => void }) {
-  const title = approvalTitle(approval);
+  const title = useApprovalTitle(approval);
   const st = approvalStatusLabel(approval.status);
   const risk = approval.payload?.risk ? RISK_LABELS[approval.payload.risk] : undefined;
   const submittedBy = approval.payload?.submittedBy;

@@ -88,6 +88,7 @@ from starlette.routing import Route
 from . import (
     MockFixtureError,
     MockState,
+    MockToolError,
     credential_refusal,
     load_fixture,
     run_call,
@@ -95,7 +96,8 @@ from . import (
     tool_descriptors,
     wire_config,
 )
-from .contract import CREDENTIAL_ERROR_CODE
+from .contract import CREDENTIAL_ERROR_CODE, GATEWAY_FORBIDDEN_STATUS, gateway_credential_refusal
+from .contract import expired_bearer
 from .contract import tool_annotations as _wire_annotations
 from .contract import tool_meta as _wire_meta
 
@@ -156,10 +158,13 @@ def _build_routes(server_key: str) -> list[Route]:
 
     async def call_tool_http(request: Request) -> JSONResponse:
         tool_name = request.path_params["tool"]
-        if _require_bearer(request) is None:
+        token = _require_bearer(request)
+        if token is None:
             return _problem(
                 401, "missing or malformed Authorization: Bearer <token>",
                 code="unauthenticated")
+        if expired_bearer(token):  # like a real gateway: an expired JWT is refused
+            return _problem(401, "bearer token expired", code="token_expired")
         refusal = credential_refusal(server_key, request.headers)
         if refusal:
             return _problem(401, refusal, code=CREDENTIAL_ERROR_CODE)
@@ -178,6 +183,8 @@ def _build_routes(server_key: str) -> list[Route]:
             return _problem(404, str(exc), code="unknown_tool")
         except jsonschema.ValidationError as exc:
             return _problem(422, exc.message, code="schema_violation")
+        except MockToolError as exc:  # legacy wire: an upstream refusal is a 502
+            return _problem(502, exc.text, code="upstream_error")
         headers = {"X-Mock-Replayed": "1"} if outcome.replayed else {}
         if outcome.audit_ref:
             headers["X-Mock-Audit-Ref"] = outcome.audit_ref
@@ -248,25 +255,41 @@ def tool_annotations(server_key: str) -> dict[str, ToolAnnotations]:
     return out
 
 
-def require_bearer_on_mcp(app, path_prefix: str = "/mcp"):
+def require_bearer_on_mcp(app, server_key: str, path_prefix: str = "/mcp"):
     """ASGI wrapper: ``/mcp`` refuses a request without ``Authorization: Bearer``.
 
     Same contract as ``/tools/*`` (``_require_bearer``): the mock never VERIFIES the
-    token, it only makes the gateway's ``backendAuth.passthrough`` observable — a
+    token's signature — it refuses one whose unverified ``exp`` has passed (401, like a real
+    gateway, ``contract.expired_bearer``) — it only makes the gateway's
+    ``backendAuth.passthrough`` observable — a
     gateway that stripped the caller's JWT (agentgateway's default after jwtAuth)
     would get a 401 here and fail the proof instead of passing it silently.
+
+    An aegis-wrapped server (fixture ``wire`` without annotations) that declares
+    ``credential_headers`` also refuses a request without its PAT header with HTTP 403,
+    on every ``/mcp`` request including ``tools/list``, as aegis does
+    (``contract.gateway_credential_refusal``). Other servers are unchanged.
     """
 
     async def wrapped(scope, receive, send):
         if scope.get("type") == "http" and scope.get("path", "").startswith(path_prefix):
-            headers = dict(scope.get("headers") or [])
-            scheme, _, token = headers.get(b"authorization", b"").decode(
-                "latin-1").partition(" ")
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1")
+                       for k, v in scope.get("headers") or []}
+            scheme, _, token = headers.get("authorization", "").partition(" ")
             if scheme.lower() != "bearer" or not token.strip():
                 response = _problem(
                     401, "missing or malformed Authorization: Bearer <token>",
                     code="unauthenticated")
                 await response(scope, receive, send)
+                return
+            if expired_bearer(token.strip()):  # every server, before the PAT check
+                await _problem(401, "bearer token expired", code="token_expired")(
+                    scope, receive, send)
+                return
+            refusal = gateway_credential_refusal(load_fixture(server_key), headers)
+            if refusal:
+                await JSONResponse(refusal, status_code=GATEWAY_FORBIDDEN_STATUS)(
+                    scope, receive, send)
                 return
         await app(scope, receive, send)
 
@@ -315,6 +338,9 @@ def build_app(server_key: str) -> Starlette:
                 run_id=(getattr(request, "headers", None) or {}).get(RUN_HEADER_NAME))
         except jsonschema.ValidationError as exc:
             return _tool_error("invalid_arguments", f"Tham số không hợp lệ: {exc.message}")
+        except MockToolError as exc:  # the upstream's own refusal text, no contract code
+            return CallToolResult(content=[TextContent(type="text", text=exc.text)],
+                                  is_error=True)
         except MockFixtureError as exc:
             logger.error("fixture error %s.%s: %s", server_key, params.name, exc)
             return _tool_error("internal", "Lỗi nội bộ của máy chủ mock.")
@@ -359,7 +385,7 @@ def build_all_app(keys: tuple[str, ...] | None = None):
     """
     keys = keys or server_keys()
     apps = {key: build_app(key) for key in keys}
-    wrapped = {key: require_bearer_on_mcp(app) for key, app in apps.items()}
+    wrapped = {key: require_bearer_on_mcp(app, key) for key, app in apps.items()}
 
     @contextlib.asynccontextmanager
     async def lifespan(_root):
@@ -419,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
     import uvicorn
 
     app = (build_all_app() if args.server == "all"
-           else require_bearer_on_mcp(build_app(args.server)))
+           else require_bearer_on_mcp(build_app(args.server), args.server))
     logger.info("mock MCP server %r listening on %s:%d", args.server, args.host, args.port)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0

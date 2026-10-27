@@ -89,6 +89,33 @@ async def resume_shifts_awaiting_login(
     return resumed
 
 
+async def resume_session_waits(store, *, tenant_id: str | None, actor: str,
+                               token: str | None) -> list[str]:
+    """Spec mcp-aegis-jira-confluence review P1-1: ``actor`` just presented a LIVE bearer
+    (``GET /auth/me`` — the BFF calls it with the fresh token on every sign-in, the Portal on
+    load). A step parked on that person's expired session (``mcp_person_session``) gets the
+    fresh bearer in exactly the slot it reads, then resumes through
+    :func:`resume_shifts_awaiting_login` — the same post-login path, keyed on the caller.
+    Best-effort and never fatal to the caller: the sign-in stands either way."""
+    from ..runtime.tools.mcp_person_session import refill_waits
+    from .routes_sessions import _get_vault
+
+    if not actor or not token or not tenant_id:
+        return []
+    try:
+        with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+            sources = refill_waits(store, conn, _get_vault(), tenant_id=tenant_id,
+                                   person=actor, token=token)
+    except Exception as exc:  # noqa: BLE001 — see docstring: never fail the sign-in
+        logger.warning("session-wait refill failed (actor=%s): %s", actor, type(exc).__name__)
+        return []
+    resumed: list[str] = []
+    for source in sources:
+        resumed += await resume_shifts_awaiting_login(
+            store, tenant_id=tenant_id, actor=actor, source_system=source, session_key="")
+    return resumed
+
+
 async def _signal_run_login_ready(run_id: str, *, payload: dict) -> None:
     """Deliver the resume signal to ``run_id``'s durable workflow.
 
@@ -108,4 +135,4 @@ async def _signal_run_login_ready(run_id: str, *, payload: dict) -> None:
     await _signal_workflow_approve(client, run_id, payload)
 
 
-__all__ = ["resume_shifts_awaiting_login"]
+__all__ = ["resume_session_waits", "resume_shifts_awaiting_login"]

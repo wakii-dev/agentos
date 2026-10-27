@@ -11,6 +11,9 @@ Per server key it proves:
 * the fixture meets the contract (``contract.validate_fixture``);
 * every descriptor round-trips through ``mcp.types.Tool`` and its schemas are valid;
 * ``/mcp`` (the fixture's ``wire.mcp_path``) refuses a request without a bearer (401);
+* an aegis-wrapped server with ``credential_headers`` refuses ``tools/list`` without its PAT
+  header with the aegis 403 body on ``tools/list`` AND ``tools/call``
+  (``contract.gateway_credential_refusal``);
 * ``tools/list`` publishes ``annotations`` / ``outputSchema`` exactly when ``wire`` says so;
 * each tool callable with a minimal schema-derived input answers ``tools/call`` with
   ``structuredContent`` exactly when ``wire`` says so, and its text block is JSON;
@@ -36,7 +39,12 @@ from . import (
     validate_server,
     wire_config,
 )
-from .contract import FixtureContractError, credential_headers
+from .contract import (
+    GATEWAY_FORBIDDEN_STATUS,
+    FixtureContractError,
+    credential_headers,
+    gateway_credential_refusal,
+)
 from .server import build_all_app, build_app, require_bearer_on_mcp
 
 _ACCEPT = "application/json, text/event-stream"  # streamable HTTP requires both
@@ -74,12 +82,25 @@ def _check_descriptors(key: str) -> int:
     return 0
 
 
+def _credential(key: str) -> dict[str, str] | None:
+    """A stand-in value for the server's first declared credential header (the mock
+    checks presence only, never the value); ``None`` when it declares none."""
+    declared = credential_headers(load_fixture(key))
+    return {declared[0]: "selftest"} if declared else None
+
+
 def _check_list(key: str, client, wire: dict) -> tuple[int, list[dict]]:
     path = wire["mcp_path"]
     unauth = _rpc(client, path, "tools/list", bearer=False)
     if unauth.status_code != 401:
         return _fail(f"{key}: no bearer must be 401, got {unauth.status_code}"), []
-    listed = _rpc(client, path, "tools/list")
+    expected = gateway_credential_refusal(load_fixture(key), {})
+    if expected is not None:
+        no_pat = _rpc(client, path, "tools/list")
+        if no_pat.status_code != GATEWAY_FORBIDDEN_STATUS or no_pat.json() != expected:
+            return _fail(f"{key}: tools/list without the PAT header must be "
+                         f"{GATEWAY_FORBIDDEN_STATUS} {expected}, got {no_pat.status_code}"), []
+    listed = _rpc(client, path, "tools/list", extra=_credential(key))
     if listed.status_code != 200:
         return _fail(f"{key}: tools/list returned {listed.status_code}"), []
     tools = listed.json().get("result", {}).get("tools", [])
@@ -108,10 +129,14 @@ def _minimal_arguments(input_schema: dict) -> dict[str, str] | None:
 
 def _check_calls(key: str, client, wire: dict) -> int:
     path = wire["mcp_path"]
-    # A server that requires the skill owner's credential header gets a stand-in value
-    # (the mock checks presence only, never the value).
-    declared = credential_headers(load_fixture(key))
-    extra = {declared[0]: "selftest"} if declared else None
+    extra = _credential(key)
+    expected = gateway_credential_refusal(load_fixture(key), {})
+    first = load_fixture(key)["tools"][0]["name"]
+    if expected is not None:  # aegis refuses tools/call without the PAT too, before MCP
+        no_pat = _rpc(client, path, "tools/call", {"name": first, "arguments": {}})
+        if no_pat.status_code != GATEWAY_FORBIDDEN_STATUS or no_pat.json() != expected:
+            return _fail(f"{key}: tools/call without the PAT header must be "
+                         f"{GATEWAY_FORBIDDEN_STATUS} {expected}, got {no_pat.status_code}")
     for entry in load_fixture(key)["tools"]:
         args = _minimal_arguments(entry.get("input_schema") or {})
         if args is None or entry.get("serves_files") is True:  # a file tool needs a real ref
@@ -167,7 +192,7 @@ def selftest() -> int:
         wire = wire_config(key)
         # The bearer check lives in the wrapper main() serves; `with` runs the lifespan
         # that starts the SDK's streamable-HTTP session manager.
-        with TestClient(require_bearer_on_mcp(build_app(key))) as client:
+        with TestClient(require_bearer_on_mcp(build_app(key), key)) as client:
             status, tools = _check_list(key, client, wire)
             if status or _check_calls(key, client, wire):
                 return 1

@@ -28,7 +28,7 @@ async def list_pending_tasks(
     with store._conn() as c:
         rows = store._fetchall(c,
             "SELECT id, task_type, title, description, input_fields, status, "
-            "skill_id, recording_id, step_seq, created_at, expires_at "
+            "skill_id, recording_id, step_seq, source_system, created_at, expires_at "
             "FROM human_tasks WHERE tenant_id=%s AND status='pending' ORDER BY created_at DESC", (tid,))
     return [store._row(r, json_cols=["input_fields"]) for r in rows]
 

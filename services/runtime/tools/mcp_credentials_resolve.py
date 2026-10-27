@@ -321,6 +321,22 @@ def owner_secret_server_keys(conn, tenant_id: str) -> set[str]:
     return {r["server_key"] for r in rows}
 
 
+#: Strategies that present a PAT registered in "Kết nối của tôi": the owner's per usage
+#: (``skill_owner_secret``) and the acting person's own (``mcp_person_pat``, R-11).
+PAT_STRATEGIES: tuple[str, ...] = (STRATEGY, "runner_pat", "approver_pat")
+
+
+def pat_server_keys(conn, tenant_id: str) -> set[str]:
+    """Servers a person may register a PAT for: reached by at least one usage of the
+    tenant (server default OR a workflow's declaration) with a :data:`PAT_STRATEGIES`
+    strategy. :func:`owner_secret_server_keys` stays the owner-binding subset."""
+    rows = _all(conn, f"SELECT server_key FROM {TABLE_SERVERS} WHERE tenant_id = %s "
+                "AND token_strategy = ANY(%s) UNION SELECT server_key FROM "
+                f"{TABLE_USAGE_STRATEGIES} WHERE tenant_id = %s AND token_strategy = ANY(%s)",
+                (tenant_id, list(PAT_STRATEGIES), tenant_id, list(PAT_STRATEGIES)))
+    return {r["server_key"] for r in rows}
+
+
 #: Readiness scopes (orchestrator decision, stage-0c-wire). Step usages gate EVERY entry
 #: point; a trigger usage gates only the arming and firing of THAT trigger.
 SCOPE_ALL = "all"            # readiness STATUS: every usage, triggers included
@@ -388,6 +404,7 @@ def missing_credentials(
 __all__ = [
     "HEADER_VALUE_SECRET",
     "MAX_CREDENTIAL_HEADERS",
+    "PAT_STRATEGIES",
     "RESERVED_HEADERS",
     "SCOPE_ALL",
     "SCOPE_WORKFLOW",
@@ -403,6 +420,7 @@ __all__ = [
     "definition_usages",
     "missing_credentials",
     "owner_secret_server_keys",
+    "pat_server_keys",
     "resolve_owner_credential",
     "usage_strategies",
     "usage_strategy",

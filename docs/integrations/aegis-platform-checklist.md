@@ -24,6 +24,13 @@ Tới khi một mục chưa xong, các workflow phụ thuộc nó chạy trên *
   v2 thì quota và kill-switch của v2 kéo theo v3.
 - **Nghiệm thu.** Trên aegis CI, `tools/list` của một MCP server đã cấp, gọi bằng token
   `azp=agentos-bff` → 200. Cùng lời gọi với một client không đăng ký → 403.
+- **Hiện trạng (probe 2026-10-26, chỉ đọc, spec `mcp-aegis-jira-confluence`).** Realm `ain-dev` đã
+  có client `agentos-bff`, `agentos-runtime-fptshop`, `agentos-runtime-long_chau`. Token người dùng
+  test qua `agentops-web` được aegis nhận là `x-use-case: UC-AO-001`; `tools/list` của `jira`,
+  `confluence`, `jira-write`, `jira-admin`, `confluence-admin` → 200 khi có header PAT (thiếu PAT →
+  403 `client_pat_missing: x-jira-token`). **Chưa kiểm** token `azp=agentos-bff` /
+  `agentos-runtime-*` (không lấy được token các client này từ máy dev) ⇒ mục này vẫn mở, chặn smoke
+  CI của AgentOS v3 qua aegis.
 
 ## 2. Chế độ token cho lượt chạy không người
 

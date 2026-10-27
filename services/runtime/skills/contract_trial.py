@@ -17,7 +17,9 @@ ONE trial per definition kind (no use-case code, rules §3.2):
      the tool's;
   3. every argument binds a declared input; synthesized arguments satisfy the tool's
      ``input_schema`` (the mock validates them);
-  4. the answer satisfies ``output_schema`` and carries every promised output;
+  4. the answer AS THE HUB READS IT (``mcp_wire.hub_view`` + ``contract_view``) satisfies
+     ``output_schema`` and carries every promised output (a contract promising no field —
+     an open answer such as a write the system answers 204 — has none to miss);
   5. a write is de-duplicated by its idempotency key (same answer, same audit ref).
 
 * **rule-table definition** (:func:`rule_trial`) — given a synthetic rule table + facts,
@@ -128,6 +130,7 @@ def contract_trial(mock: Any, entry: dict) -> str:
     import jsonschema
 
     from ..ai.mcp_step import compile_mcp_step
+    from ..tools.mcp_wire import contract_view, hub_view
 
     spec = entry["spec"]
     where = f"{entry['skill_id']}@{entry['version']}"
@@ -157,13 +160,20 @@ def contract_trial(mock: Any, entry: dict) -> str:
     write = tool["effects"] == "write"
     key = "TRIAL-KEY-1" if write else None
     first = mock.run_call(state, call["server"], call["tool"], arguments, idempotency_key=key)
+    # the answer as the HUB reads it (bare array → items, declared map → entries)
+    seen = hub_view(first.output)
+    _check(seen is not None, where, "the tool answer is not a JSON object or array")
+    seen = contract_view(seen, tool["output_schema"])
     try:
-        jsonschema.validate(first.output, tool["output_schema"])
+        jsonschema.validate(seen, tool["output_schema"])
     except jsonschema.ValidationError as exc:
         raise ContractTrialError(f"{where}: the tool answer breaks output_schema: "
                                  f"{exc.message}") from exc
-    missing = [o["name"] for o in spec["outputs"] if o["name"] not in first.output]
-    _check(not missing, where, f"the tool answer has no {missing}")
+    # a contract promising no field (an open answer, e.g. a write the system answers 204)
+    # has nothing a definition could miss; otherwise every declared output must be there
+    if (tool["output_schema"].get("properties") or {}):
+        missing = [o["name"] for o in spec["outputs"] if o["name"] not in seen]
+        _check(not missing, where, f"the tool answer has no {missing}")
     _check(set(compiled["outputs"]) == {o["name"] for o in spec["outputs"]}, where,
            "compiled outputs differ from the declared outputs")
     if write:

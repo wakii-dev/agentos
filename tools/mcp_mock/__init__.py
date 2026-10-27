@@ -41,10 +41,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .contract import (
+from .contract import (  # noqa: F401 - MockToolError re-exported
+    MockToolError,
     credential_headers,
     declares_audit_ref,
     missing_credential,
+    tool_error_text,
     validate_fixture,
     wire_of,
     wire_tool,
@@ -382,6 +384,9 @@ def run_call(
         resolve_output(server_key, tool_name, arguments, mode=state.mode_of(qualified),
                        records=state.records()), tenant)
     state.record_call(server_key, tool_name, run_id)
+    error = tool_error_text(output)
+    if error is not None:  # the upstream refused: counted as a call, never as a write
+        raise MockToolError(error)
     if not write:
         return CallOutcome(output, False, None)
     audit_ref = state.record_write(qualified, keyed=bool(idempotency_key), arguments=arguments,
@@ -477,6 +482,7 @@ __all__ = [
     "CallOutcome",
     "MockFixtureError",
     "MockState",
+    "MockToolError",
     "credential_refusal",
     "load_fixture",
     "resolve_output",

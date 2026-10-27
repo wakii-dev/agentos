@@ -80,6 +80,22 @@ describe("AuditTimeline", () => {
     expect(within(list).queryByText(/request_id/)).toBeNull();
   });
 
+  it("sự kiện có `error` là chữ ⇒ hiện câu nguyên văn (bỏ `[?:fetch]`), không phải dòng `error=…` (R-13)", async () => {
+    const sentence = "Anh/chị finance.lead chưa đăng ký PAT Jira. Vào Kết nối của tôi → Jira để đăng ký.";
+    vi.mocked(auditApi.list).mockResolvedValue({
+      items: [EVENTS[0]!, {
+        id: 9, event_type: "step.failed", created_at: "2026-10-16T09:10:00Z", actor: null, run_id: "run_7",
+        payload: { error: `[?:fetch] ${sentence}`, step_id: "s01_jira_get_issue" },
+      }],
+      page: 1, page_size: 50, total: 2,
+    });
+    renderNode(<AuditTimeline runId="run_7" />);
+    const list = await timelineList();
+    expect(within(list).getByText("Bước chưa làm được")).toBeTruthy();
+    expect(within(list).getByText(sentence)).toBeTruthy();
+    expect(within(list).queryByText(/\[\?:fetch\]|error=/)).toBeNull();
+  });
+
   it("KHÔNG truyền runId ⇒ gọi /audit không có run_id", async () => {
     renderNode(<AuditTimeline />);
     await timelineList();

@@ -10,9 +10,13 @@
  *
  * Khối "Hãng ngoài" (spec mcp-external-gateway T-8): kết nối tài khoản Facebook / TikTok /
  * Zalo … bằng OAuth của hãng — `VendorConnectionsSection`.
+ *
+ * `?system=<hệ thống>` (vd `jira` — nút "Đăng ký PAT …" của một việc chờ trong "Việc chờ
+ * tôi") chọn sẵn hệ thống đó ở form đăng ký và đưa con trỏ vào ô PAT.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { Card, EmptyState, ErrorNote, Field, PageHeader, Spinner } from "@/components/ui";
 import { SavedNote, SelectInput } from "@/components/admin/adminUi";
 import { CredentialList } from "@/components/connections/CredentialList";
@@ -23,6 +27,8 @@ import { connectionErrorMessage, credentialKeys, isPat, mcpCredentialsApi } from
 export function MyConnectionsPage() {
   const [saved, setSaved] = useState("");
   const [tenant, setTenant] = useState("");
+  const [params] = useSearchParams();
+  const system = params.get("system") ?? "";
   const q = useQuery({
     queryKey: credentialKeys.mine(tenant),
     queryFn: () => mcpCredentialsApi.listMine(tenant || undefined),
@@ -52,7 +58,7 @@ export function MyConnectionsPage() {
             <h2 className="text-base font-semibold text-ink">Hệ thống công ty (mã truy cập cá nhân)</h2>
             <Card>
               <h3 className="mb-3 font-semibold text-ink">Đăng ký kết nối mới</h3>
-              <CredentialRegisterForm key={pats.tenant_id} data={pats} onDone={setSaved} />
+              <CredentialRegisterForm key={pats.tenant_id} data={pats} onDone={setSaved} initialSystem={system} />
             </Card>
             {pats.items.length === 0
               ? <EmptyState title="Bạn chưa có kết nối nào" hint="Đăng ký mã truy cập ở trên, rồi gắn vào các bước của quy trình." />

@@ -89,7 +89,10 @@ def test_servers_are_cut_to_the_tools_the_pilot_calls():
     called = {(s["inputs"]["server"], s["inputs"]["tool"]) for s in definition["steps"]
               if s.get("activity") == "mcp_call"}
     assert called <= {(srv, t) for srv, tools in allowed.items() for t in tools}
-    assert {s["token_strategy"] for s in _pack()["mcp_servers"]} == {"skill_owner_secret"}
+    # skill owner's secret, plus each person's own PAT on the aegis Jira/Confluence servers
+    # SR-10.1 uses (spec mcp-aegis-jira-confluence R-11: runner_pat / approver_pat)
+    assert {s["token_strategy"] for s in _pack()["mcp_servers"]} == {
+        "skill_owner_secret", "runner_pat", "approver_pat"}
 
 
 def test_the_iam_write_follows_two_approvals_that_never_auto_skip():
@@ -169,7 +172,8 @@ def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vau
 
     install_libraries(("library-iam", "library-jira-confluence", "library-workflow",
                        "library-epayment", "library-uservices", "library-dsms",
-                       "library-doc-library", "library-outside", "library-mrp"))
+                       "library-doc-library", "library-outside", "library-mrp",
+                       "library-atlassian-aegis", "library-table"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     for tenant in TENANTS:

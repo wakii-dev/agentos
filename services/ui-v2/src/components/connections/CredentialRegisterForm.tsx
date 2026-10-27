@@ -8,8 +8,11 @@
  * hệ thống. Mỗi đơn vị vẫn giữ kết nối riêng (kết nối và bản ghi gắn thuộc đúng một đơn vị).
  *
  * Mã chỉ nằm trong state của form tới khi gửi, rồi bị xoá; server không bao giờ trả lại.
+ *
+ * `initialSystem` (từ `?system=` của trang): chọn sẵn hệ thống khớp `credential_system` hoặc
+ * `server_key`, và đưa con trỏ vào ô PAT — người tới từ một việc chờ chỉ còn dán mã.
  */
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { CheckboxField, SelectInput } from "@/components/admin/adminUi";
@@ -25,11 +28,20 @@ export function dateInDays(days: number, from: Date = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export function CredentialRegisterForm({ data, onDone }: { data: MyCredentials; onDone: (m: string) => void }) {
+export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
+  data: MyCredentials; onDone: (m: string) => void; initialSystem?: string;
+}) {
   const qc = useQueryClient();
   // hãng ngoài kết nối bằng OAuth ở khối "Hãng ngoài" (mcp-external-gateway T-8)
   const servers = data.servers.filter((s) => s.enabled && s.zone !== "external");
-  const [server, setServer] = useState(servers[0]?.server_key ?? "");
+  const preset = initialSystem
+    ? servers.find((s) => s.credential_system === initialSystem || s.server_key === initialSystem)?.server_key
+    : undefined;
+  const [server, setServer] = useState(preset ?? servers[0]?.server_key ?? "");
+  // Chỉ khi mở form theo một hệ thống chọn sẵn; ô PAT là việc còn lại duy nhất của người dùng.
+  useEffect(() => {
+    if (preset) document.getElementById("cred-secret")?.focus();
+  }, [preset]);
   const [label, setLabel] = useState("");
   const [secret, setSecret] = useState("");
   const [expiry, setExpiry] = useState(dateInDays(90));

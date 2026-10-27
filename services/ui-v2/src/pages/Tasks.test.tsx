@@ -1,14 +1,39 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TasksPage } from "@/pages/Tasks";
 import { humanTasksApi, type HumanTask } from "@/lib/approvalsApi";
+import { mcpCredentialsApi, type MyCredentials } from "@/lib/mcpCredentialsApi";
 
 vi.mock("@/lib/approvalsApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/approvalsApi")>();
   return { ...actual, humanTasksApi: { listPending: vi.fn(), complete: vi.fn() } };
 });
+vi.mock("@/lib/mcpCredentialsApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/mcpCredentialsApi")>();
+  return { ...actual, mcpCredentialsApi: { ...actual.mcpCredentialsApi, listMine: vi.fn() } };
+});
+
+/** Việc chờ đăng ký PAT đúng shape `session_resume.park_login_wait` + `mcp_person_pat`. */
+const PAT_TASK: HumanTask = {
+  id: "htask_pat",
+  task_type: "login_required",
+  title: "Cần đăng ký PAT Jira",
+  description: "Anh/chị finance.lead chưa đăng ký PAT Jira. Vào Kết nối của tôi → Jira để đăng ký; quy trình sẽ tự chạy tiếp từ bước này.",
+  status: "pending",
+  created_at: "2026-10-27T08:00:00Z",
+  expires_at: null,
+  source_system: "mcp-pat:jira",
+  input_fields: [
+    { name: "login", label: "Đăng nhập hệ thống", type: "session_login", required: true, target_url: "/my-connections" },
+  ],
+};
+
+function Where() {
+  const loc = useLocation();
+  return <p data-testid="where">{`${loc.pathname}${loc.search}`}</p>;
+}
 
 const OTP_TASK: HumanTask = {
   id: "ht_1",
@@ -31,8 +56,11 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <TasksPage />
+      <MemoryRouter initialEntries={["/tasks"]}>
+        <Routes>
+          <Route path="/tasks" element={<TasksPage />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -40,6 +68,11 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(mcpCredentialsApi.listMine).mockResolvedValue({
+    tenant_id: "fptshop", tenants: ["fptshop"], items: [], max_days: 365,
+    consent: { version: "v1", text: "{server}" },
+    servers: [{ server_key: "jira", display_name: "Jira", enabled: true, credential_system: "jira" }],
+  } satisfies MyCredentials);
   vi.mocked(humanTasksApi.listPending).mockResolvedValue([OTP_TASK]);
   vi.mocked(humanTasksApi.complete).mockResolvedValue({ ok: true, task_id: "ht_1" });
 });
@@ -85,6 +118,43 @@ describe("TasksPage — việc chờ tôi", () => {
     await screen.findByText("Xác nhận đã kiểm tra");
     fireEvent.click(screen.getByRole("button", { name: /Gửi/ }));
     await waitFor(() => expect(humanTasksApi.complete).toHaveBeenCalledWith("ht_2", {}));
+  });
+
+  it("chat_confirm: phần tử input_fields KHÔNG có name là dữ liệu ⇒ không dựng ô, không in 'undefined'", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([
+      {
+        ...OTP_TASK,
+        id: "htask_cc",
+        task_type: "chat_confirm",
+        title: "Chạy quy trình Cấp quyền?",
+        description: "Xác nhận trước khi chạy việc (Cổng ý định)",
+        // Đúng shape `runtime/ai/chat_confirm._payload` — kế hoạch đã cất, không phải ô nhập.
+        input_fields: [
+          { plan_hash: "h1", turn_id: "t1", kind: "run_workflow", target: "wf_1", params: {}, principal_sub: "u1" },
+        ] as unknown as HumanTask["input_fields"],
+      },
+    ]);
+    renderPage();
+    await screen.findByText("Chạy quy trình Cấp quyền?");
+    expect(screen.queryByText(/undefined/)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    // Nhãn loại việc tiếng Việt, không phải mã `chat_confirm`.
+    expect(screen.getByText("Xác nhận trong trò chuyện")).toBeTruthy();
+    expect(screen.queryByText("chat_confirm")).toBeNull();
+  });
+
+  it("ô có name nhưng label rỗng/không phải chuỗi ⇒ nhãn lùi về name", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([
+      {
+        ...OTP_TASK,
+        id: "ht_lbl",
+        title: "Nhập mã",
+        input_fields: [{ name: "otp_code", label: "  ", required: true }],
+      },
+    ]);
+    renderPage();
+    await screen.findByText("Nhập mã");
+    expect(screen.getByLabelText("otp_code *")).toBeTruthy();
   });
 
   it("trường con trỏ `{name,type:'string',value}` (issues/notify.py) hiện NHÃN theo name và điền sẵn value", async () => {
@@ -139,5 +209,55 @@ describe("TasksPage — việc chờ tôi", () => {
     vi.spyOn(cap, "useCapability").mockReturnValue({ allowed: false, resolved: true, loading: false });
     renderPage();
     expect(await screen.findByText(/chưa được cấp quyền xử lý việc chờ/)).toBeTruthy();
+  });
+});
+
+describe("TasksPage — việc chỉ cần một hành động (chờ đăng ký PAT, R-13)", () => {
+  it("thẻ hành động: câu giải thích + một nút 'Đăng ký PAT Jira', không ô nhập, không mã máy", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([PAT_TASK]);
+    renderPage();
+    expect(await screen.findByText("Cần đăng ký PAT Jira")).toBeTruthy();
+    expect(screen.getByText(/chưa đăng ký PAT Jira/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Đăng ký PAT Jira/ })).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByLabelText(/Đăng nhập hệ thống/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Gửi/ })).toBeNull();
+    expect(screen.queryByText("login_required")).toBeNull();
+    expect(screen.getByText("Cần đăng nhập / kết nối")).toBeTruthy();
+  });
+
+  it("bấm nút ⇒ sang Kết nối của tôi với hệ thống chọn sẵn, không hoàn thành việc", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([PAT_TASK]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Đăng ký PAT Jira/ }));
+    expect((await screen.findByTestId("where")).textContent).toBe("/my-connections?system=jira");
+    expect(humanTasksApi.complete).not.toHaveBeenCalled();
+  });
+
+  it("mọi hệ thống đi cùng một đường: tên lấy từ danh sách hệ thống, thiếu thì dùng mã hệ thống", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([
+      { ...PAT_TASK, id: "htask_c", title: "Cần đăng ký PAT Confluence", source_system: "mcp-pat:confluence" },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Đăng ký PAT confluence/ }));
+    expect((await screen.findByTestId("where")).textContent).toBe("/my-connections?system=confluence");
+  });
+
+  it("thiếu source_system ⇒ vẫn một nút dẫn tới đúng trang (theo nhãn mục nav)", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([{ ...PAT_TASK, source_system: null }]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Mở Kết nối của tôi/ }));
+    expect((await screen.findByTestId("where")).textContent).toBe("/my-connections");
+    expect(mcpCredentialsApi.listMine).not.toHaveBeenCalled();
+  });
+
+  it("đích là cổng ngoài (không phải trang Portal) ⇒ giữ form như cũ", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([{
+      ...PAT_TASK, id: "htask_portal", title: "Cần đăng nhập cổng thuế", source_system: "thue.gov.vn",
+      input_fields: [{ name: "login", label: "Đăng nhập hệ thống", type: "session_login", target_url: "https://thue.gov.vn" }],
+    }]);
+    renderPage();
+    await screen.findByText("Cần đăng nhập cổng thuế");
+    expect(screen.getByRole("button", { name: /Gửi/ })).toBeTruthy();
   });
 });

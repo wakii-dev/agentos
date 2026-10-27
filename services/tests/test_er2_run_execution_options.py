@@ -51,9 +51,10 @@ def test_build_run_inputs_keeps_projection_option_in_runtime_and_record_snapshot
 async def test_v2_run_forces_trust_capabilities_without_accepting_client_option(monkeypatch):
     captured = {}
 
-    async def fake_start_run(req, principal):
+    async def fake_start_run(req, principal, creds=None):
         captured["request"] = req
         captured["principal"] = principal
+        captured["creds"] = creds
         return {"run_id": "run-1"}
 
     import services.api.routes_runs as routes_runs
@@ -65,10 +66,15 @@ async def test_v2_run_forces_trust_capabilities_without_accepting_client_option(
 
     monkeypatch.setattr(routes_workflows, "get_workflow", fake_get_workflow)
     principal = object()
-    result = await v2_run_workflow("wf-1", V2RunBody(inputs={"amount": 7}), principal)
+    bearer_creds = object()
+    result = await v2_run_workflow("wf-1", V2RunBody(inputs={"amount": 7}), principal,
+                                   bearer_creds)
 
     assert result == {"run_id": "run-1"}
     assert captured["principal"] is principal
+    # mcp-aegis-jira-confluence stage 3: the requester's bearer reaches POST /runs, which
+    # vaults it for the run and stamps the workflow's worker_id (runner_pat / user tools).
+    assert captured["creds"] is bearer_creds
     assert captured["request"].inputs == {"amount": 7}
     # Portal v2 exposes BOTH trust surfaces (ER-2 reconciliation + ER-3
     # questions/answers), and ER-3 only projects questions when the run snapshot
