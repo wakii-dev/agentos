@@ -134,6 +134,10 @@
     },
     {
       "name": "jira_get_issue",
+      "records": {
+        "by_argument": "issue_key",
+        "field": "key"
+      },
       "description": "Đọc một issue Jira theo mã (ví dụ AMS-123): tiêu đề, mô tả, trạng thái, người xử lý, các comment, danh sách file đính kèm (chỉ tên và id) và issue liên kết.",
       "effects": "read",
       "delegation_level": "L0",

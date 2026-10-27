@@ -533,7 +533,15 @@
     "key_column": "use_case",
     "value_column": "workflow_id",
     "suffix": "route",
-    "description": "Use case (mã sub của template) → workflow xử lý — sinh từ template, chỉ các workflow bắt đầu từ ticket"
+    "description": "Use case (mã sub của template) → workflow xử lý — sinh từ template, chỉ các workflow bắt đầu từ ticket",
+    "derive": {
+      "_comment": "spec ams-w1-01-aegis OQ-1 (A′-1): mã project = tiền tố mã ticket (aegis jira_get_issue không trả project) — tính tất định trước bước tra route, mọi đích chuyển giao đọc ${<bước>.rows_derived.0.project_key}.",
+      "definition": "column_derive",
+      "suffix": "project_key",
+      "row": {"key": "${ticket.key}"},
+      "derivations": [{"as": "project_key", "expr": "regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)"}],
+      "column_formats": {}
+    }
   },
   "duplicates": {
     "definition": "key_duplicate_count",

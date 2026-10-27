@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WF-W1-01 trên aegis Jira — spec ams-w1-01-aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 118px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 11.5px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 18px; padding: 0 7px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WF-W1-01 chạy Jira thật qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-w1-01-aegis</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-10-27 · <span class="gate">CHỜ APPROVE</span></div>
+
+  <!-- ═══════════════════════════ CHANGELOG ═══════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-27</td><td>Initial draft. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ <code>approve spec ams-w1-01-aegis</code></span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ CONTEXT ═══════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Vấn đề.</strong> Flow <code>wf_ams_w1_01</code> (Tiếp nhận &amp; phân loại ticket AMS, pack <code>ams-w1-ticket-coordination</code>) hiện gọi Jira qua server MCP cũ <code>jira-confluence</code> — trên CI trỏ vào <em>mock</em>. Onboarding AMS (ngày W1) đòi W1-01 đọc/ghi Jira <em>thật</em> qua 2 server aegis <code>jira</code> (đọc) + <code>jira-write</code> (ghi), PAT theo từng người. Chỉ W1-01 đợt này; W1-02/03/04 giữ nguyên <code>jira-confluence</code>.</p>
+    <p><strong>Nguyên nhân gốc (Harness §0).</strong> Việc này thuộc component <strong>Tool</strong> (registry server/tool) + <strong>Security</strong> (PAT cá nhân qua <code>mcp_person_pat</code>) + <strong>Context</strong> (binding output aegis phẳng vào các bước sau). Không phải "làm LLM đúng hơn"; độ tin cậy đến từ validation deterministic (<code>rule_check_summary</code>) + grant-gate (approval) + degrade-to-resolvable. Chuyển transport là <strong>cấu hình của một hàng binding + overlay pack</strong>, không phải code per-case.</p>
+    <p><strong>Khuôn đã có (SR-10.1, verified).</strong> DatNM đã chuyển SR-10.1 (W6) sang 5 server aegis ở commit <code>41f52987</code> + <code>7cf3087c</code>. Spec này <em>lặp lại đúng khuôn đó</em> cho W1-01, hẹp hơn (chỉ read + comment + update = <code>jira</code> đọc, <code>jira-write</code> ghi; không admin, không PAT người duyệt).</p>
+    <p><strong>Đã verify trên code (2026-10-27).</strong> Library aegis <code>library-atlassian-aegis.json</code> đã có 8 skill (thiếu <code>jira_search</code>, <code>jira_update_issue</code> — G-1). Mock kind <code>infra/kind/mcp-mocks.yaml</code> đã có pod <code>mcp-mock-jira</code>, <code>mcp-mock-jira-write</code> (transport aegis). Fixture <code>tools/mcp_mock/fixtures/{jira,jira-write}.json</code> đã có mọi tool W1-01 cần trừ đọc đính kèm (G-2). <code>mcp_person_pat.py</code> có <code>runner_pat</code>/<code>awaiting_login</code>; <code>handoff.py</code> raise <code>HandoffInputInvalid</code>; <code>extraction_contract.py</code> không hỗ trợ enum.</p>
+  </section>
+
+  <!-- ═══════════════════════════ REQUIREMENTS ═══════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td>
+        <td>W1-01 đọc/ghi Jira qua aegis: đọc ticket + search qua server <code>jira</code>; ghi comment + update issue qua <code>jira-write</code>. Transport = <code>aegis</code>, PAT = <code>runner_pat</code> (người chạy dùng PAT của chính mình).</td>
+        <td>Pack sinh ra cho W1-01 không còn gọi <code>jira-confluence</code>; các bước đọc trỏ <code>jira</code>, bước ghi trỏ <code>jira-write</code>; overlay <code>pack.mcp_servers</code> khai <code>jira</code>+<code>jira-write</code> (transport aegis, credential_system jira). Golden kỳ vọng <code>calls.jira.*</code> / <code>calls.jira-write.*</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td>
+        <td>Chỉ W1-01 chuyển; W1-02/03/04 giữ nguyên <code>jira-confluence</code>. Không đụng <code>SYSTEM_MAP</code> toàn cục.</td>
+        <td>Chỉ đổi hàng binding <code>WF-W1-01#1/#5/#6</code>. <code>dwf_catalog.py::SYSTEM_MAP</code> không đổi. Pack W1-02/03/04 không đổi server.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td>
+        <td>Thêm 2 skill library aegis còn thiếu: <code>jira.jira_search</code> (đọc), <code>jira-write.jira_update_issue</code> (ghi), theo khuôn một skill = một tool.</td>
+        <td><code>library-atlassian-aegis.json</code> có <code>mcp_jira_jira_search</code> + <code>mcp_jira_write_jira_update_issue</code>; <code>test_atlassian_aegis_library_defs.py</code> xanh với 10 skill; contract trial trên mock pass.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td>
+        <td>Binding bước đọc output aegis <em>phẳng</em> (không wrapper <code>fields</code>) vào các bước sau — không silent-wrong (§0): tham chiếu <code>${s01a_jira_get_issue.summary}</code> / <code>.description</code> / <code>.issuetype</code> thay vì <code>.fields.*</code>.</td>
+        <td>Overlay sửa mọi tham chiếu <code>.fields.*</code> của W1-01 sang trường phẳng; golden records dùng shape phẳng của <code>fixtures/jira.json</code>; E2E kind chạy không lỗi template-resolve.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td>
+        <td>Bỏ đọc đính kèm: aegis không có tool đọc tệp. Bước <code>s01b_jira_get_attachment</code> không được sinh; <code>s01c_jira_search</code> hết phụ thuộc <code>s01b</code> (chuyển sang <code>s01a</code>).</td>
+        <td>Pack sinh ra không có <code>s01b</code>; <code>depends_on</code> của <code>s01c</code> trỏ <code>s01a</code>; không bước nào đọc <code>${s01b...}</code> hay <code>attachments.0.id</code> còn ràng buộc cứng.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td>
+        <td>Degrade-to-resolvable khi không suy được <code>project_key</code>/định tuyến (G-4, G-7): <code>s07b_action</code> chỉ handoff khi có đích hợp lệ; thiếu ⇒ <code>degrade_when_skipped</code> lý do "AMS chọn tay", KHÔNG <code>HandoffInputInvalid</code> cứng.</td>
+        <td>Golden có ca "không nhận diện được quy trình" ⇒ <code>run.status=degraded</code>, <code>s07b.status=skipped</code>, 0 ghi sai. Không lượt nào crash <code>HandoffInputInvalid</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td>
+        <td>Đợt này W1-01 chỉ trigger <code>chat</code> (bỏ trigger <code>ticket</code> tự động quét Jira). Quét tự động qua aegis + PAT cá nhân = OQ.</td>
+        <td>Overlay <code>triggers</code> của W1-01 chỉ còn <code>{"kind":"chat"}</code>. Không còn trigger <code>ticket</code> trỏ <code>jira-confluence</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td>
+        <td>Test ghim W1 + golden được cập nhật đúng thực tế mới, vẫn xanh. Đồng bộ tracker/README (§1.10). Không commit <code>TECHDEBT.md</code>.</td>
+        <td>Exit gate ở §Verification xanh; tracker + README module cập nhật trong cùng commit code.</td>
+        <td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-9</td>
+        <td>E2E thật qua kind (§5.8): deploy, apply mock, chạy W1-01 qua chat với PAT mock, duyệt, kiểm 0 ghi trước duyệt.</td>
+        <td>Run W1-01 trên <code>https://agentos.test:8443</code> succeeded; <code>writes_before_approval=0</code>; comment/update xuất hiện ở mock <code>__stats</code> sau duyệt.</td>
+        <td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ DESIGN ═══════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>W1-01 sau khi chuyển (flow)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">s01a get_issue</span><span class="d">jira (aegis, đọc)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode err"><span class="t">s01b get_attachment</span><span class="d">BỎ (G-2: aegis không có)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s01c search</span><span class="d">jira · dep→s01a</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s02 detect</span><span class="d">document_field_extract · doc phẳng</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t">s03 evaluator</span><span class="d">rule_check_summary</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s04 approval</span><span class="d">platform.admin</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s05 add_comment</span><span class="d">jira-write · guard blocked&gt;0</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s06 update_issue</span><span class="d">jira-write · summary phẳng</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t">s07a route</span><span class="d">table_lookup ams_use_case_routes</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s07b action</span><span class="d">workflow_handoff + guard "có đích" + degrade</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Đổi server → aegis</span>
+        <span class="l-ok">Thêm guard/degrade</span>
+        <span class="l-err">Bỏ</span>
+      </div>
+    </div>
+
+    <h3>4 chỗ chuyển (khuôn SR-10.1, verified trên commit 41f52987/7cf3087c)</h3>
+    <ol>
+      <li><strong>Binding theo hàng</strong> — <code>docs/specs/_tools/dwf-tool-bindings.json</code>, chỉ 3 hàng của W1-01:
+        <pre>WF-W1-01#1  tools: { "jira": ["jira_get_issue", "jira_search"] }        // bỏ jira_get_attachment (G-2)
+WF-W1-01#5  tools: { "jira-write": ["jira_add_comment"] }
+WF-W1-01#6  tools: { "jira-write": ["jira_update_issue"] }</pre>
+        KHÔNG đụng <code>dwf_catalog.py::SYSTEM_MAP</code> (đổi map sẽ kéo cả W1-02..04 — R-2). Binding là theo từng hàng (verified: SR-10.1 chỉ đổi hàng <code>SR-10.1#n</code>).</li>
+      <li><strong>Library aegis +2 skill</strong> — <code>library-atlassian-aegis.json</code>, khuôn: một skill = một tool; <code>skill_id = mcp_&lt;server&gt;_&lt;tool&gt;</code> (dấu <code>-</code>→<code>_</code>); <code>provenance.library_key = "mcp:&lt;server&gt;.&lt;tool&gt;"</code>; outputs = contract trong <code>fixtures/&lt;server&gt;.json</code>:
+        <ul>
+          <li><code>mcp_jira_jira_search</code> (server <code>jira</code>, fetch, L0) — inputs <code>jql</code>(req)+<code>max_results</code>; outputs <code>total, issues[]</code> (theo <code>jira_search</code> trong <code>fixtures/jira.json</code>).</li>
+          <li><code>mcp_jira_write_jira_update_issue</code> (server <code>jira-write</code>, action, L3) — inputs <code>issue_key, fields</code>; outputs <code>{}</code> (object trống, <code>additionalProperties:true</code> — G-5).</li>
+        </ul>
+        Contract test <code>test_atlassian_aegis_library_defs.py</code> ép <code>{mcp_server}</code>==set 5 server + mọi arg là input khai + trial trên mock.</li>
+      <li><strong>Overlay</strong> — <code>packs/authoring/ams-w1-ticket-coordination.json</code>:
+        <ul>
+          <li><code>pack.mcp_servers</code> (merge theo <code>server_key</code>): <code>jira</code> + <code>jira-write</code> (token_strategy <code>runner_pat</code>, credential_system <code>jira</code>, credential_headers <code>["X-Jira-Token"]</code>, transport <code>aegis</code>, base_url mock kind). KHÔNG khai admin (W1-01 không cấp quyền).</li>
+          <li>Sửa binding phẳng (G-3/G-4): <code>s02_detect.inputs.document</code> → <code>${s01a_jira_get_issue.summary}\n${s01a_jira_get_issue.description}</code>; <code>s06.fields.summary</code> → <code>[${...use_case_keyword}] ${s01a_jira_get_issue.summary}</code>; <code>s07b.handoff_inputs.issue_type</code> → <code>${s01a_jira_get_issue.issuetype}</code>; bỏ <code>attachment_id</code> khỏi handoff (nguồn <code>attachments.0.id</code> không còn chắc).</li>
+          <li><strong>project_key (OQ-1=A)</strong>: thêm bước <code>column_derive</code> generic trên bảng 1 dòng từ <code>${ticket.key}</code>, cột <code>project_key = regex_extract(col['key'],'^([A-Z0-9_]+)-',1)</code>; <code>s07b.handoff_inputs.project_key</code> trỏ output bước này. Khuôn bảng-1-dòng tái dùng từ W1-02 <code>rows:[{...}]</code>.</li>
+          <li><code>s07b_action</code> (G-7): thêm guard "có đích" (đích <code>${s07a_route.rows_mapped.0.workflow_id}</code> không rỗng) + mở rộng <code>degrade_when_skipped.reason</code> "chưa nhận diện được quy trình, AMS chọn tay".</li>
+          <li><code>triggers</code> (R-7): chỉ <code>[{"kind":"chat"}]</code>.</li>
+          <li>Tăng <code>version</code> W1-01 từ <code>1.2.0</code>.</li>
+        </ul></li>
+      <li><strong>Sinh lại</strong> — <code>pack_from_template.py --template ams=&lt;xlsx&gt; … --finish</code> (cần đủ xlsx mọi team; xlsx local gitignored). KHÔNG sửa tay <code>packs/&lt;stem&gt;.json</code>/<code>drafts/</code>. Kiểm <code>--check</code>. Verify: pack sinh ra không có <code>s01b</code>, <code>s01c.depends_on=[s01a]</code>, bước đọc trỏ skill <code>mcp_jira_*</code>, bước ghi <code>mcp_jira_write_*</code>.</li>
+    </ol>
+
+    <h3>Bảng điểm lệch so với bản gốc W1-01 (1.2.0 trên jira-confluence)</h3>
+    <p class="muted">§1.11: mọi hành vi người dùng thấy đổi so với bản gốc phải có căn cứ (rule v3 bắt buộc hoặc B ký).</p>
+    <table>
+      <tr><th>Hành vi</th><th>Gốc (jira-confluence)</th><th>Mới (aegis)</th><th>Căn cứ</th></tr>
+      <tr><td>Đọc đính kèm ticket</td><td>Có <code>s01b</code> (for_each attachments)</td><td>Bỏ</td><td>G-2 bắt buộc: aegis không có tool đọc tệp (<code>fixtures/jira.json</code>). AMS xem đính kèm khi duyệt.</td></tr>
+      <tr><td>Quét Jira tự động 180s</td><td>Trigger <code>ticket</code> trỏ jira-confluence</td><td>Chỉ <code>chat</code></td><td>G-6: poll dùng owner binding, hành vi <code>runner_pat</code> trong poll chưa verify ⇒ OQ-2. Bật lại sau khi verify.</td></tr>
+      <tr><td>Định tuyến khi ticket không ghi mã</td><td><code>s07b</code> có thể nhận đích rỗng ⇒ <code>HandoffInputInvalid</code> (crash)</td><td>Degrade "AMS chọn tay"</td><td>§0 degrade-to-resolvable: lỗi cứng trên ticket thật là silent-wrong về UX. Phân loại theo từ khoá = OQ-3.</td></tr>
+      <tr><td>Nguồn <code>project_key</code> cho handoff</td><td><code>${s01a...fields.project_key}</code></td><td>Suy từ <code>${ticket.key}</code> (bước derive generic)</td><td>G-4 / OQ-1 (B chốt A): output aegis phẳng, không có <code>project_key</code>; 6/8 flow đích required + không tự đọc ticket ⇒ phải suy tại W1-01.</td></tr>
+    </table>
+
+    <h3>Data model / API changes</h3>
+    <p>Không đổi schema DB, không đổi API. Chỉ dữ liệu pack (JSON) + binding (JSON) + library skill (JSON) + golden fixture + test. Server aegis <code>jira</code>/<code>jira-write</code> ghi vào <code>mcp_servers</code> khi seed pack (đã có migration, transport aegis). PAT theo người qua <code>mcp_person_pat</code> (đã có, không đổi).</p>
+
+    <h3>Autonomous Decisions (ghi khi implement)</h3>
+    <ul>
+      <li><strong>AD-1 Draft dựng lại không cần xlsx</strong> (OQ-5: máy không có xlsx đủ sheet <code>Digital worker</code>/<code>Worker-Workflow-Skill</code>, HR xlsx không có). Cùng cách SR-10.1 (handoff <code>mcp-aegis-jira-confluence-stage-2-done.md</code> §"Generator could not be run end-to-end"): chạy <em>code generator thật</em> (<code>_pack_from_template_build._steps</code>) trên các hàng W1-01 #1/#5/#6/#7 dựng lại từ draft + binding; bước 1 chứng minh dựng lại đúng (binding/config HEAD ⇒ khớp byte draft HEAD cả 4 hàng), bước 2 chạy với binding/config mới rồi ghép vào draft. Pack hoàn thiện = finish chung (<code>_dwf_finish_support</code>, như <code>--finish</code>): <strong>chỉ <code>ams-w1-ticket-coordination.json</code> đổi</strong>. B (có xlsx) chạy <code>pack_from_template.py … --check</code> để xác nhận.</li>
+      <li><strong>AD-2 Id bước</strong> do generator đặt (không tự chọn): bỏ đính kèm ⇒ <code>s01b_jira_search</code> (thay <code>s01c</code>); bước derive chèn trước route ⇒ <code>s07a_project_key</code> → <code>s07b_route</code> → <code>s07c_action</code>. Overlay đổi khoá theo.</li>
+      <li><strong>AD-3 project_key (A′-1)</strong>: config <code>dispatch.derive</code> (data) + 1 nhánh generic trong <code>_pack_from_template_parts</code> (part trước route của MỌI dispatcher; chỉ W1-01 là dispatcher — verified grep drafts). Regex chặt <code>^([A-Z][A-Z0-9_]*)-[0-9]+$</code>: mã ticket lạ ⇒ <code>""</code> ⇒ đích từ chối ở enum (fail-loud), không đoán.</li>
+      <li><strong>AD-4 Catalog</strong>: thêm 2 dòng tool vào <code>dwf_catalog.py::SERVERS</code> (<code>jira.jira_search</code> L0, <code>jira-write.jira_update_issue</code> L3) — binding đòi (server, tool) có trong catalog. <code>SYSTEM_MAP</code> không đổi.</li>
+      <li><strong>AD-5 Mock</strong>: <code>fixtures/jira.json::jira_get_issue</code> thêm <code>records: {by_argument: issue_key, field: key}</code> (đúng khuôn <code>jira-confluence.json</code>) để golden trả ticket theo từng ca.</li>
+      <li><strong>AD-6 Route khi không có mã</strong>: <code>s07b_route.rows.use_case</code> = <code>${…use_case || ''}</code> (ref bắt buộc thiếu làm run <em>failed</em> — đã tái hiện); <code>s07c_action</code> guard <code>… and s07b_route.rows_mapped.0.workflow_id</code> + <code>degrade_when_skipped.cases</code> nêu đúng lý do (thiếu thông tin / không nhận diện được quy trình).</li>
+      <li><strong>AD-7 jql "ticket khác của người tạo"</strong> đọc <code>${s01a_jira_get_issue.reporter}</code> thay <code>${ticket.reporter}</code>: chạy qua chat <code>ticket</code> có thể chỉ có <code>key</code>.</li>
+      <li><strong>AD-8 attachment_id</strong>: bỏ khỏi handoff tác giả viết; <code>derive_dispatch</code> (generic) vẫn sinh <code>${s02_detect.extraction.data.attachment_id?}</code> (tuỳ chọn, rỗng) — không còn tham chiếu output đính kèm.</li>
+      <li><strong>AD-9 OQ-4 đã verify</strong>: W1-01 chỉ gọi server <code>runner_pat</code> ⇒ seed <strong>publish luôn</strong> (không cần credential chủ sở hữu; PAT kiểm lúc chạy, thiếu ⇒ <code>awaiting_login</code>); W1-02..04 vẫn <code>tested</code> tới khi chủ gắn PAT (<code>test_s1_w1_seed</code>).</li>
+      <li><strong>AD-10 Runbook CI</strong>: <code>ci-factory-test-handoff.md</code> S-1a thêm <code>library-atlassian-aegis</code> — thiếu thì seed W1 bị REFUSED (đã tái hiện trong test).</li>
+    </ul>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Hạng mục</th><th>Nguồn verify</th><th>Status</th></tr>
+      <tr><td>Khuôn chuyển aegis (binding/overlay/library/finish)</td><td>Commit SR-10.1 <code>41f52987</code>+<code>7cf3087c</code> (đọc diff)</td><td><span class="ok">OK — nội bộ repo</span></td></tr>
+      <tr><td>Library aegis skill shape + contract test</td><td><code>library-atlassian-aegis.json</code>, <code>test_atlassian_aegis_library_defs.py</code> (đọc)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Fixtures jira/jira-write output phẳng</td><td><code>tools/mcp_mock/fixtures/{jira,jira-write}.json</code> (đọc)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>PAT cá nhân / handoff / extraction enum</td><td><code>mcp_person_pat.py</code>, <code>activities/handoff.py</code>, <code>ai/extraction_contract.py</code> (đọc)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Thư viện ngoài mới</td><td>Không thêm dep ngoài (chỉ sửa data/pack/test nội bộ)</td><td><span class="muted">N/A</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Thêm 2 skill aegis (<code>mcp_jira_jira_search</code>, <code>mcp_jira_write_jira_update_issue</code>) vào <code>library-atlassian-aegis.json</code> + cập nhật <code>test_atlassian_aegis_library_defs.py</code> cho 10 skill.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Đổi 3 hàng binding <code>WF-W1-01#1/#5/#6</code> sang server aegis (bỏ <code>jira_get_attachment</code>). KHÔNG đụng SYSTEM_MAP.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Sửa overlay <code>authoring/ams-w1-ticket-coordination.json</code>: <code>mcp_servers</code> jira+jira-write; binding phẳng (G-3/G-4); guard+degrade <code>s07b</code> (G-7); trigger chỉ chat (R-7); bump version.</td><td>M</td><td>T-1,T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Sinh lại pack (<code>--finish</code>) + <code>--check</code>; verify không còn <code>s01b</code>, <code>s01c.depends_on=[s01a]</code>, skill đọc=jira / ghi=jira-write.</td><td>M</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Viết lại golden <code>wf_ams_w1_01.jsonl</code>: <code>mock_servers</code> aegis (không hậu tố <code>/mcp/&lt;server&gt;</code>), records shape phẳng, <code>calls.jira.*</code>/<code>calls.jira-write.*</code>; 5 ca (đủ+có mã→handoff · thiếu thông tin→comment · không có mã→dừng có lý do · AMS từ chối→0 ghi · [PAT] ghi chú không đo offline).</td><td>M</td><td>T-4</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Cập nhật <code>test_s1_w1_pack.py</code> (lint sạch, structure, golden offline) + <code>test_s1_w1_seed.py</code> (ghim <code>SERVER</code> — pack giờ có 3 server; publish gate W1-01 cần credential jira+jira-write).</td><td>M</td><td>T-5</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>E2E kind (R-9): <code>deploy-fast.sh api worker</code> + apply mock → chạy W1-01 qua chat với PAT mock → duyệt → kiểm 0 ghi trước duyệt.</td><td>M</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Đồng bộ tracker + README module (§1.10). Senior review loop (§8). Scan bảo mật (§9).</td><td>M</td><td>T-7</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. DAG: T-1‖T-2 (song song, khác file) → T-3 → T-4 → T-5 → T-6 → T-7 → T-8.</p>
+  </section>
+
+  <!-- ═══════════════════════════ VERIFICATION ═══════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-1/R-2/R-5</strong> — <code>pack_from_template.py … --check</code> exit 0; grep pack sinh ra: bước đọc trỏ <code>mcp_jira_*</code>, ghi <code>mcp_jira_write_*</code>, không có <code>s01b</code>, <code>s01c.depends_on=[s01a]</code>; pack W1-02/03/04 không đổi server; <code>SYSTEM_MAP</code> không đổi (git diff).</li>
+      <li><strong>R-3</strong> — <code>pytest services/tests/test_atlassian_aegis_library_defs.py -n 0</code> xanh (10 skill, trial trên mock).</li>
+      <li><strong>R-4/R-6</strong> — <code>pytest services/tests/test_s1_w1_pack.py -n 0</code> xanh (golden offline 5 ca, decision_strict=1.0, unapproved_writes=0).</li>
+      <li><strong>R-8</strong> — <code>pytest services/tests/test_s1_w1_seed.py -n 0</code> xanh (cần <code>AGENTOS_TEST_PG_URL</code>); <code>pack_lint.py ams-w1-ticket-coordination.json</code> chỉ còn <code>rai</code> (nếu có).</li>
+      <li><strong>R-9</strong> — E2E kind: run W1-01 qua chat succeeded, <code>writes_before_approval=0</code>, comment+update ở mock <code>__stats</code> sau duyệt; ca không-có-mã ⇒ degraded, 0 handoff crash.</li>
+    </ul>
+    <h3>So với bản gốc (port W1-01 jira-confluence → aegis)</h3>
+    <table>
+      <tr><th>R</th><th>Phép so đo được với bản gốc</th><th>Kết quả</th></tr>
+      <tr><td>R-1/R-4</td><td>Chạy cùng 5 ca golden trên bản gốc (jira-confluence, shape <code>fields</code>) và bản mới (aegis, phẳng); so <code>run.status</code>, <code>s03.verdict.blocked</code>, <code>s07b.target_workflow</code> từng ca — phải khớp (trừ điểm lệch đã khai).</td><td>—</td></tr>
+      <tr><td>R-5</td><td>Bản gốc gọi <code>jira_get_attachment</code> N lần; bản mới 0 — khai trong bảng điểm lệch (G-2).</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ OPEN QUESTIONS ═══════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất của M</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td>
+        <td><strong>(G-4) Nguồn <code>project_key</code> cho handoff.</strong> Output aegis <code>jira_get_issue</code> phẳng và KHÔNG có <code>project_key</code>; nhưng <code>s07b.handoff_inputs.project_key</code> cần (đích khai enum FADS/TADS/VADS/LADS/ADS247).</td>
+        <td>Suy từ tiền tố mã ticket bằng cơ chế generic đã có: <code>regex_extract(key,'^([A-Z0-9_]+)-',1)</code> (hàm thật trong <code>specs/expr_text.py</code>, dùng trong <code>column_derive</code>/<code>entry_link_id</code>). <strong>Lưu ý:</strong> <code>regex_extract</code> chạy trong <em>expr engine</em> (derive_column trên bảng), KHÔNG chạy trong template <code>${...}</code> — đã verify. Ban đầu đề xuất B (đích tự đọc ticket); nhưng verify loại B.</td>
+        <td><strong class="ok">A — B 2026-10-27.</strong> Verify (probe 8 flow đích): <code>project_key</code> + <code>issue_type</code> đều là input <strong>required</strong> ở cả 8 đích; 6/8 đích (W3 inc_01_1/05_1/16_1/16_2, W6 sr_09_1) <strong>KHÔNG</strong> tự đọc lại ticket ⇒ bỏ khỏi handoff sẽ vỡ đích. ⇒ chọn A: suy <code>project_key</code> tại W1-01 bằng bước <code>column_derive</code> generic trên bảng 1 dòng từ <code>${ticket.key}</code> (<code>regex_extract(key,'^([A-Z0-9_]+)-',1)</code>). <code>issue_type</code> KHÔNG cần suy — aegis trả phẳng <code>issuetype</code> ⇒ chỉ đổi <code>.fields.issue_type</code>→<code>.issuetype</code> (G-3).</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-2</td>
+        <td><strong>(G-6) Bật lại trigger quét Jira 180s qua aegis.</strong> Poll dùng <code>owner_sub</code> binding (<code>ticket_poll.poll_once</code>), aegis đòi PAT cá nhân; hành vi <code>runner_pat</code> khi <code>run_id=NULL</code> trong poll chưa verify.</td>
+        <td>Đợt này tắt (chỉ chat). Trước khi bật: verify <code>mcp_person_pat</code> resolve PAT với <code>usage_id=trigger:&lt;tid&gt;</code> + <code>principal_sub=owner</code> (không rơi <code>awaiting_login</code> vô hạn trong activity không người). Làm ở spec riêng.</td>
+        <td><strong class="ok">Tắt trigger, chỉ chat — B 2026-10-27.</strong> Bật lại = spec riêng sau khi verify runner_pat trong poll.</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-3</td>
+        <td><strong>(G-7) Phân loại use_case theo từ khoá (ticket thật không ghi mã).</strong> Route hiện chỉ khớp khi ticket ghi nguyên văn mã; <code>document_field_extract</code> không hỗ trợ enum (verified <code>extraction_contract.py</code>).</td>
+        <td>Deterministic, không thêm prompt: bảng từ khoá → use_case (dữ liệu cột "Từ khoá nhận diện trên ticket" của <code>AMS-Top20-usecase-v02-template.xlsx</code>), khớp chuỗi trong <code>table_lookup</code>/rule. Đợt này chỉ degrade an toàn (R-6); bảng từ khoá làm sau, cần B duyệt cách khớp.</td>
+        <td><strong class="ok">Degrade ngay, bảng từ khoá để sau — B 2026-10-27.</strong> Đợt này: <code>s07b</code> guard "có đích" + degrade "AMS chọn tay", hết crash <code>HandoffInputInvalid</code>. Bảng từ khoá = OQ mở (spec sau), B sẽ duyệt cách khớp (chính xác/chứa/ưu tiên).</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-4</td>
+        <td><strong>Publish gate W1-01 cần credential cho mấy server?</strong> W1-01 giờ dùng <code>jira</code>+<code>jira-write</code>; publish gate đòi credential mỗi server có bước. Cần xác nhận hành vi gate khi 1 trong 2 chưa bind (W1-04 chỉ cần jira-confluence).</td>
+        <td>Verify ở T-6/T-7 bằng <code>test_s1_w1_seed</code> + E2E; nếu gate đòi cả 2 → tài liệu hoá trong README module.</td>
+        <td><strong class="ok">Verify + tài liệu hoá — B 2026-10-27.</strong></td><td>2026-10-27</td></tr>
+      <tr><td>OQ-5</td>
+        <td><strong><code>--check</code> cần đủ xlsx mọi team (gitignored).</strong> Exit gate pack generator cần xlsx local của mọi team trong <code>_pack_from_template_config.json</code>.</td>
+        <td>Dùng xlsx local DiepPNN có sẵn; nếu thiếu team nào → báo B. Không commit xlsx.</td>
+        <td><strong class="ok">Dùng xlsx local — B 2026-10-27.</strong> Thiếu team nào sẽ báo B.</td><td>2026-10-27</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ REFERENCES ═══════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Khuôn gốc: commit SR-10.1 <code>41f52987</code>, <code>7cf3087c</code> (DatNM) · spec <code>docs/specs/mcp-aegis-jira-confluence.html</code> (ADR-0095)</li>
+      <li>Library aegis: <code>services/runtime/workforce_seed/packs/library-atlassian-aegis.json</code> · test <code>services/tests/test_atlassian_aegis_library_defs.py</code></li>
+      <li>Binding: <code>docs/specs/_tools/dwf-tool-bindings.json</code> (hàng WF-W1-01) · catalog <code>docs/specs/_tools/dwf_catalog.py</code> (SYSTEM_MAP — KHÔNG đụng)</li>
+      <li>Pack: <code>authoring/ams-w1-ticket-coordination.json</code> → sinh ra <code>packs/ams-w1-ticket-coordination.json</code> + <code>drafts/</code> · generator <code>scripts/pack_from_template.py</code> · config <code>scripts/_pack_from_template_config.json</code></li>
+      <li>Golden: <code>services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl</code> · tham chiếu golden SR-10.1 <code>wf_ams_sr_10_1.jsonl</code></li>
+      <li>Fixtures mock: <code>tools/mcp_mock/fixtures/{jira,jira-write}.json</code> · kind <code>infra/kind/mcp-mocks.yaml</code></li>
+      <li>PAT/handoff/extract: <code>services/runtime/tools/mcp_person_pat.py</code> · <code>services/runtime/activities/handoff.py</code> · <code>services/runtime/triggers/ticket_poll.py</code> · <code>services/runtime/ai/extraction_contract.py</code></li>
+      <li>Bối cảnh AMS: <code>review/note/ams-onboarding-handoff.md</code> · rules <code>.kiro/steering/rules.md</code> §0/§1/§3/§13</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ REVIEWER LOG ═══════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-27</h3>
+    <p>Draft đầu. Mọi fact đã verify trên code 2026-10-27 (đọc diff SR-10.1, library aegis, fixtures, overlay W1, bindings, mcp_person_pat, handoff, extraction_contract, mcp-mocks.yaml, drafts W1-01). Chờ <code>approve spec ams-w1-01-aegis</code>.</p>
+    <h3>Pass 2 — 2026-10-27 (chốt OQ, B DiepPNN)</h3>
+    <p>B duyệt hướng 5 OQ. OQ-1: probe 8 flow đích ⇒ <code>project_key</code>/<code>issue_type</code> required ở cả 8, 6/8 không tự đọc ticket ⇒ loại B, chọn <strong>A</strong> (suy project_key tại W1-01 bằng <code>column_derive</code>; issue_type chỉ đổi sang trường phẳng). OQ-2 tắt trigger chỉ chat. OQ-3 degrade ngay, bảng từ khoá để sau. OQ-4/5 verify + xlsx local. Decision đã ghi vào bảng OQ. Vẫn chờ cổng chính thức <code>approve spec ams-w1-01-aegis</code> trước khi implement.</p>
+    <h3>Pass 3 — 2026-10-28 (implement T-1…T-6, M)</h3>
+    <p>Lỗi phát hiện khi tiếp quản: T-2 ghi "verified" nhưng catalog từ chối 2 tool mới (<code>unknown server/tool [('WF-W1-01#1','jira','jira_search'), ('WF-W1-01#6','jira-write','jira_update_issue')]</code>) ⇒ thêm vào <code>SERVERS</code> (AD-4). Golden: mock aegis <code>jira</code> không khai <code>records</code> ⇒ thêm (AD-5). Ca "không có mã" ban đầu run <em>failed</em> (<code>UnresolvedReferenceError … use_case</code>) ⇒ AD-6, test đỏ khi gỡ. Seed CI thiếu thư viện aegis ⇒ AD-10.</p>
+    <p>Kết quả (lệnh thật): <code>pack_lint.py</code> W1 + library aegis — 0 finding; <code>test_s1_w1_pack.py</code> 22 passed (golden 6 ca, decision_strict=1.0, unapproved_writes=0); <code>test_s1_w1_seed.py</code> 3 passed; <code>test_mcp_mock_catalog.py</code> + <code>test_s1d_gen.py</code> xanh. Chưa làm: T-7 E2E kind, T-8 review/scan/tracker.</p>
+  </section>
+
+</div>
+</body>
+</html>

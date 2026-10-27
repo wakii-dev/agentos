@@ -18,8 +18,8 @@ from services.runtime.workforce_seed import seed_worker_pack
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
-LIBRARIES = ("library-jira-confluence", "library-text", "library-rules", "library-table",
-             "library-workflow")
+LIBRARIES = ("library-jira-confluence", "library-atlassian-aegis", "library-text",
+             "library-rules", "library-table", "library-workflow")
 MAINTAINER = "maint.sub-s1w1"
 TENANTS = ("fptshop", "long_chau")
 SERVER = "jira-confluence"
@@ -98,7 +98,11 @@ def _owner() -> str:
 def test_installs_in_both_tenants_and_stays_tested(db):
     _install(db)
     for tenant in TENANTS:
-        for n in range(1, 5):
+        # spec ams-w1-01-aegis OQ-4: W1-01 calls only the aegis servers, whose token is the
+        # RUNNER's own PAT (runner_pat, checked per run — awaiting_login when missing), so no
+        # owner credential gates its publish; W1-02..04 still need the owner's binding.
+        assert _status(db, f"wf_ams_w1_01.{tenant}") == "published"
+        for n in range(2, 5):
             assert _status(db, f"wf_ams_w1_0{n}.{tenant}") == "tested"
     with db._conn() as conn:
         row = db._fetchone(conn, "SELECT owner_sub FROM workers WHERE worker_id = %s",

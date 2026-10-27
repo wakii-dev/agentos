@@ -116,12 +116,14 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
         ("jira_get_issue", R, "L0", "issue_key", "key, summary, status, …, comments[], attachments[], links[]"),
         ("jira_get_user_access", R, "L0", "username", "name, display_name, active, groups[] ({} = chưa có tài khoản)"),
         ("jira_list_project_roles", R, "L0", "project_key", "items[{key: tên vai trò, value: liên kết …/role/<id>}]"),
+        ("jira_search", R, "L0", "jql, max_results?", "total, issues[{key, summary, status, priority, assignee, reporter, updated, duedate}]"),
     ]),
     ("confluence", "Confluence (aegis, đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
         ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),
     ]),
     ("jira-write", "Jira (aegis, ghi)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
         ("jira_add_comment", W, "L3", "issue_key, comment_body", "id, created"),
+        ("jira_update_issue", W, "L3", "issue_key, fields{id trường: giá trị}", "(trống — 204)"),
     ]),
     ("jira-admin", "Jira (aegis, quản trị quyền)", "cả hai", "approver_pat (PAT Jira của người duyệt — BYOT)", [
         ("jira_add_user_to_project_role", W, "L3", "project_key, role_id, username", "id, name, actors[]"),

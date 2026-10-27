@@ -334,7 +334,7 @@ mkdir -p tmp/ci-factory      # log local (tmp/ gitignored)
 
 **S-1a. Thư viện — 39 pack, mỗi pack: cài (owner) → trial trên mock → publish (maintainer).** Thứ tự = thứ tự đã nạp trên kind (factory spec §Design "Thứ tự nạp thư viện lên CI"); các pack thư viện không tham chiếu lẫn nhau (`skill_ref` = 0 trong `library-*.json`), nhưng giữ thứ tự cho dễ đối chiếu log.
 ```bash
-LIBS="data-warehouse fund-report jira-confluence mail promotion ptt-notify rsa rules ssc \
+LIBS="data-warehouse fund-report jira-confluence atlassian-aegis mail promotion ptt-notify rsa rules ssc \
 bravo iam table text workflow reconcile inside payroll report long-chill \
 ar bapp cms doc-library dsms econtract eho epayment hr mrp omni outbound-fsell outside pim pos \
 sharepoint survey-tool uservices \
