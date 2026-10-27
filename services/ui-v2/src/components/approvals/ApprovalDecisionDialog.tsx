@@ -14,6 +14,7 @@
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote, Field } from "@/components/ui";
+import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { approvalTitle } from "@/components/approvals/ApprovalList";
 import {
@@ -106,6 +107,8 @@ export function ApprovalDecisionDialog({
             <p className="text-sm leading-6 text-muted">{approval.payload.ai_summary.text}</p>
           </section>
         )}
+
+        <EgressBindingsPanel approval={approval} />
 
         {settled && (
           <p className="rounded-xl bg-status-info-bg px-4 py-3 text-sm text-status-info" role="status">

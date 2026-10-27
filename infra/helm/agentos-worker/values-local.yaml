@@ -58,10 +58,17 @@ env:
   # have no gateway yet. The URL also backs the admin catalog refresh.
   AGENTOS_MCP_TRANSPORT: "gateway"
   AGENTOS_MCP_GATEWAY_URL: "http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp"
+  # External zone (spec mcp-external-gateway R-1/R-8, T-10): vendor SaaS tools, vendor
+  # OAuth and the external catalog refresh are reached ONLY through this gateway, and only
+  # from the worker (R-4 / AD-ORCH-1). Missing ⇒ a zone=external call fails loud.
+  AGENTOS_MCP_EXTERNAL_GATEWAY_URL: "http://agentos-mcp-external-gateway.agentos-external.svc.cluster.local/mcp"
   # FRT environment of this deployment (B 2026-10-25): kind calls the CI systems, so
   # each MCP server's active endpoint is its `ci` row in the registry (mcp_endpoints).
   # Required — no code default (a missing value must never fall through to prod).
   AGENTOS_PLATFORM_ENVIRONMENT: "ci"
+  # Public origin of the Portal (vendor OAuth redirect URI, spec mcp-external-gateway T-8):
+  # "Kết nối" runs in the worker (AD-ORCH-1), so the worker builds the redirect URI too.
+  AGENTOS_PORTAL_PUBLIC_URL: "https://agentos.test:8443"
   # ── Presigned object-store host: the kind ingress, WITH its hostPort ───────
   # Byte-identical to infra/helm/agentos-api/values-local.yaml on purpose, and
   # this is the copy that actually matters for a machine step: the WORKER mints
@@ -221,3 +228,13 @@ networkPolicy:
       ports:
         - protocol: TCP
           port: 8081
+    # External MCP gateway (spec mcp-external-gateway R-4, T-3 IR-1): the worker is its ONLY
+    # client — pod :4000 of ns agentos-external, role gateway. Same rule in env.ci / prod.
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: agentos-external}
+          podSelector:
+            matchLabels: {agentos.io/ext-role: gateway}
+      ports:
+        - protocol: TCP
+          port: 4000

@@ -272,34 +272,37 @@ def test_onboarding_tools_validate_their_fixtures_against_their_own_schemas(mock
     mock_pkg.validate_arguments(server_key, tool_name, lane_inputs)
 
 
-# ── lc-inside-service (aegis) shape: no outputSchema, text results, JSON array return ────
+# ── Inside leave (aegis) shape: no outputSchema, text results, JSON array return ────
+#: aegis kong-routes f59d436 offers the lc-inside-service tools as two servers by capability.
+AEGIS_LEAVE = {"lc-leave": ["getLeaveRequests", "getLeaveTypes"],
+               "lc-leave-request": ["createLeaveRequest", "getEmployeeWarehouses",
+                                    "getSubstituteEmployees"]}
+
 
 def test_lc_inside_service_mock_serves_exactly_five_tools(mock_pkg):
-    """Aegis lc-inside-service shape: 5 tools (3 spec + 2 mở OQ-6a)."""
-    descriptors = mock_pkg.tool_descriptors("lc-inside-service")
-    names = [d["name"] for d in descriptors]
-    assert sorted(names) == ["createLeaveRequest", "getEmployeeWarehouses", "getLeaveRequests", "getLeaveTypes", "getSubstituteEmployees"]
-    assert len(descriptors) == 5
+    """The 5 aegis leave tools (3 spec + 2 mở OQ-6a), split read / write as aegis does."""
+    for server, names in AEGIS_LEAVE.items():
+        assert sorted(d["name"] for d in mock_pkg.tool_descriptors(server)) == names
 
 def test_lc_inside_service_tools_have_empty_output_schema(mock_pkg):
     """Aegis contract: tools do NOT publish outputSchema (Higress publishes none)."""
-    for descriptor in mock_pkg.tool_descriptors("lc-inside-service"):
+    for descriptor in (d for s in AEGIS_LEAVE for d in mock_pkg.tool_descriptors(s)):
         # output_schema must be ABSENT per aegis wire contract (not present at all)
         assert "output_schema" not in descriptor, (
             f"{descriptor['name']} should not have output_schema key (aegis contract)")
 
 def test_lc_inside_service_get_leave_types_no_args(mock_pkg):
     """getLeaveTypes accepts no required arguments."""
-    mock_pkg.validate_arguments("lc-inside-service", "getLeaveTypes", {})
+    mock_pkg.validate_arguments("lc-leave", "getLeaveTypes", {})
     # Should NOT accept random arguments either
     import jsonschema
     with pytest.raises(jsonschema.ValidationError):
-        mock_pkg.validate_arguments("lc-inside-service", "getLeaveTypes",
+        mock_pkg.validate_arguments("lc-leave", "getLeaveTypes",
                                     {"employee_id": "NV-TEST-0001"})
 
 def test_lc_inside_service_get_leave_requests_no_args(mock_pkg):
     """getLeaveRequests accepts no required arguments."""
-    mock_pkg.validate_arguments("lc-inside-service", "getLeaveRequests", {})
+    mock_pkg.validate_arguments("lc-leave", "getLeaveRequests", {})
 
 def test_lc_inside_service_create_leave_request_requires_fields(mock_pkg):
     """createLeaveRequest requires leaveTypeCode, startDate, endDate, reasonOff."""
@@ -311,22 +314,22 @@ def test_lc_inside_service_create_leave_request_requires_fields(mock_pkg):
         "endDate": "03/11/2026",
         "reasonOff": "Nghỉ lễ"
     }
-    mock_pkg.validate_arguments("lc-inside-service", "createLeaveRequest", valid)
+    mock_pkg.validate_arguments("lc-leave-request", "createLeaveRequest", valid)
 
     # With optional substituteEmployeeCode
     with_substitute = {**valid, "substituteEmployeeCode": "NV-TEST-0002"}
-    mock_pkg.validate_arguments("lc-inside-service", "createLeaveRequest", with_substitute)
+    mock_pkg.validate_arguments("lc-leave-request", "createLeaveRequest", with_substitute)
 
     # Missing required field
     for field in ["leaveTypeCode", "startDate", "endDate", "reasonOff"]:
         invalid = {k: v for k, v in valid.items() if k != field}
         with pytest.raises(jsonschema.ValidationError):
-            mock_pkg.validate_arguments("lc-inside-service", "createLeaveRequest", invalid)
+            mock_pkg.validate_arguments("lc-leave-request", "createLeaveRequest", invalid)
 
 def test_lc_inside_service_create_leave_request_default_returns_json_array(mock_pkg):
     """createLeaveRequest returns a JSON array with {result, mess}, success case."""
     result = mock_pkg.resolve_output(
-        "lc-inside-service", "createLeaveRequest",
+        "lc-leave-request", "createLeaveRequest",
         {
             "leaveTypeCode": "ODY",
             "startDate": "01/11/2026",
@@ -342,7 +345,7 @@ def test_lc_inside_service_create_leave_request_default_returns_json_array(mock_
 def test_lc_inside_service_create_leave_request_rejected_fixture(mock_pkg):
     """createLeaveRequest __rejected__ mode returns result: false."""
     result = mock_pkg.resolve_output(
-        "lc-inside-service", "createLeaveRequest",
+        "lc-leave-request", "createLeaveRequest",
         {"leaveTypeCode": "ODY", "startDate": "01/11/2026", "endDate": "03/11/2026", "reasonOff": "test"},
         mode="__rejected__"
     )
@@ -354,10 +357,10 @@ def test_lc_inside_service_create_leave_request_rejected_fixture(mock_pkg):
 def test_lc_inside_service_fixture_modes_exist(mock_pkg):
     """Verify __invalid_date__ and __rejected__ modes exist for negative branches."""
     state = mock_pkg.MockState()
-    state.set_mode("lc-inside-service.createLeaveRequest", "__invalid_date__")
-    state.set_mode("lc-inside-service.createLeaveRequest", "__rejected__")
+    state.set_mode("lc-leave-request.createLeaveRequest", "__invalid_date__")
+    state.set_mode("lc-leave-request.createLeaveRequest", "__rejected__")
     # Should not raise
-    assert state.mode_of("lc-inside-service.createLeaveRequest") == "__rejected__"
+    assert state.mode_of("lc-leave-request.createLeaveRequest") == "__rejected__"
 
 def test_existing_inside_ssc_servers_still_work(mock_pkg):
     """Regression: inside and ssc continue to work with the optional output_schema change."""

@@ -133,7 +133,7 @@ def server_keys() -> tuple[str, ...]:
 def contract_server_keys() -> tuple[str, ...]:
     """The mock servers built on the agentos-mcps contract — the factory catalog's type-2
     servers behind the internal gateway. A fixture whose ``wire`` publishes no annotations
-    stands in for an upstream wrapped by aegis/Higress (``lc-inside-service``), dialled
+    stands in for an upstream wrapped by aegis/Higress (``lc-leave`` / ``lc-leave-request``), dialled
     at its own ``base_url`` (``transport='aegis'``) and held to none of that contract."""
     return tuple(k for k in server_keys() if wire_of(load_fixture(k))["annotations"])
 
@@ -148,7 +148,7 @@ def _tool_entry(server_key: str, tool_name: str) -> dict[str, Any]:
 def wire_config(server_key: str) -> dict[str, Any]:
     """What this server publishes on the wire (``contract.wire_of``): standard MCP at
     ``/mcp`` with annotations + outputSchema + structuredContent unless the fixture's
-    ``wire`` block turns them off (the aegis-shaped ``lc-inside-service``)."""
+    ``wire`` block turns them off (the aegis-shaped ``lc-leave`` / ``lc-leave-request``)."""
     return wire_of(load_fixture(server_key))
 
 

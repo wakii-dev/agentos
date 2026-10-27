@@ -1,0 +1,19 @@
+{{- /*
+Alerts of the external zone (spec mcp-external-gateway R-9/R-10, T-11). The rules are data in
+files/prometheus-rules.yaml (promtool-tested as they are, files/prometheus-rules.test.yaml).
+Rendered only where the Prometheus operator CRD is served, so a cluster without it (kind
+before infra/observability is installed) still installs the chart. Same discovery labels as
+infra/observability/rules/*.yaml.
+*/ -}}
+{{- if .Capabilities.APIVersions.Has "monitoring.coreos.com/v1/PrometheusRule" }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: agentos-mcp-external-alerts
+  namespace: {{ include "ext.ns" . }}
+  labels:
+    release: kube-prometheus-stack
+    {{- include "ext.labels" . | nindent 4 }}
+spec:
+  {{- required "files/prometheus-rules.yaml is missing" (.Files.Get "files/prometheus-rules.yaml") | nindent 2 }}
+{{- end }}

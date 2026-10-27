@@ -142,7 +142,9 @@ class Principal:
     departments: list[str] = field(default_factory=list)
     # Alias of the brokered IdP this session signed in through (spec v3-sso-login R-5):
     # the Keycloak session note ``identity_provider`` mapped into the access token.
-    # None for password / service / dev tokens. Informational only — never an authz input.
+    # None for password / service / dev tokens. Never an authz input; its one gate use is
+    # readiness — a run that forwards the bearer to a company system needs an SSO sign-in
+    # (``runtime/tools/mcp_requester_identity``), refused with the fix named.
     identity_provider: str | None = None
 
     def has_any(self, roles: list[str]) -> bool:

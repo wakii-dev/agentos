@@ -155,6 +155,7 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
         for step in definition["steps"]:
             pack_checks.check_degrade_declaration(step)
         pack_checks.check_ticket_triggers(definition, tools)
+        pack_checks.check_option_sources(definition, tools)  # R-4
     except ValueError as exc:
         raise PackValidationError(str(exc)) from exc
     for step in definition["steps"]:
@@ -182,6 +183,13 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
         assert_mcp_gate(definition, tool_lookup=_pack_tool)
     except ValueError as exc:
         raise PackValidationError(str(exc)) from exc
+    # mcp-external-gateway R-7: a write fed by external data needs a person after the read.
+    from ..tools.mcp_provenance import untrusted_write_findings
+    from .pack_tools import contract_zone
+
+    untrusted = untrusted_write_findings(definition, contract_zone)
+    if untrusted:
+        raise PackValidationError("; ".join(f.message for f in untrusted))
 
 
 def _resolve_steps(store, conn, workflow: dict, tenant_id: str) -> tuple[list, list, list]:

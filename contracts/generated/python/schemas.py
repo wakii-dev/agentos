@@ -2223,6 +2223,343 @@ class TeachSkillLoopWiringSource(StrEnum):
     tim = 'tim'
 
 
+VarsAdditionalProperty = TypeAliasType(
+    "VarsAdditionalProperty", Annotated[str, Field(pattern='^[A-Za-z0-9._-]{1,64}$')]
+)
+
+
+class VendorProfileAccountKind(StrEnum):
+    page = 'page'
+    ig_account = 'ig_account'
+    waba_phone = 'waba_phone'
+    oa = 'oa'
+    shop = 'shop'
+    ad_account = 'ad_account'
+
+
+class VendorProfileAppRefByEnv(BaseModel):
+    """
+    vault:mcp-ext/<server_key>/app/<env> — one app per environment; ci/uat may never reference the prod app (R-11).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ci: Annotated[str | None, Field(pattern='^vault:mcp-ext/[a-z0-9-]+/app/ci$')] = None
+    uat: Annotated[str | None, Field(pattern='^vault:mcp-ext/[a-z0-9-]+/app/uat$')] = None
+    prod: Annotated[str | None, Field(pattern='^vault:mcp-ext/[a-z0-9-]+/app/prod$')] = None
+
+
+class VendorProfileAudience(StrEnum):
+    public = 'public'
+    direct = 'direct'
+    none = 'none'
+
+
+class VendorProfileAuthScheme(StrEnum):
+    oauth2_bearer = 'oauth2_bearer'
+    oauth2_query_token = 'oauth2_query_token'
+    hmac_sha256_signed = 'hmac_sha256_signed'
+    static_header = 'static_header'
+
+
+class VendorProfileEnvironment(StrEnum):
+    ci = 'ci'
+    uat = 'uat'
+    prod = 'prod'
+
+
+MapAdditionalProperty = TypeAliasType(
+    "MapAdditionalProperty", Annotated[str, Field(pattern='^[a-z_]{1,40}$')]
+)
+
+
+class VendorProfileErrors(BaseModel):
+    """
+    How the adapter reads a vendor error body and maps vendor codes to its closed reason set.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    code_path: Annotated[str | None, Field(pattern='^\\$(\\.[A-Za-z0-9_]+)+$')] = None
+    map: dict[constr(pattern=r'^[A-Za-z0-9_.-]{1,32}$'), MapAdditionalProperty] | None = None
+    success_codes: list[int | str] | None = None
+
+
+class VendorProfileHttpMethod(StrEnum):
+    GET = 'GET'
+    POST = 'POST'
+    PUT = 'PUT'
+    PATCH = 'PATCH'
+    DELETE = 'DELETE'
+
+
+class VendorProfileIdempotency(StrEnum):
+    required = 'required'
+    none = 'none'
+
+
+class VendorProfileKind(StrEnum):
+    vendor_rest = 'vendor_rest'
+    vendor_mcp = 'vendor_mcp'
+
+
+class VendorProfileLimitScope(StrEnum):
+    server = 'server'
+    account = 'account'
+
+
+class Scope1(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[A-Za-z0-9_.:/-]{1,128}$')]
+
+
+class ScopeSeparator(StrEnum):
+    """
+    How the scopes are joined into the authorize URL's scope parameter.
+    """
+
+    space = 'space'
+    comma = 'comma'
+
+
+class CallbackParam(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,31}$')]
+
+
+class From(StrEnum):
+    request = 'request'
+    token_answer = 'token_answer'
+    callback = 'callback'
+
+
+class Map(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    account_ref: Annotated[str, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')]
+    display_name: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+    access_token: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+
+
+class UrlFrom(StrEnum):
+    """
+    Host of the request: the environment's token_url_by_env or base_url_by_env (no other URL).
+    """
+
+    token_url = 'token_url'
+    base_url = 'base_url'
+
+
+class Method(StrEnum):
+    GET = 'GET'
+    POST = 'POST'
+    DELETE = 'DELETE'
+
+
+class Encoding(StrEnum):
+    """
+    Where params go. Default: query for GET/DELETE, form for POST.
+    """
+
+    query = 'query'
+    form = 'form'
+    json = 'json'
+
+
+HeadersAdditionalProperty = TypeAliasType(
+    "HeadersAdditionalProperty",
+    Annotated[str, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')],
+)
+
+
+class VendorProfileOauthReturns(BaseModel):
+    """
+    Where each token field sits in the vendor answer. *_expires_at = epoch seconds; *_expires_in = seconds from now.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    access_token: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+    refresh_token: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+    expires_in: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+    expires_at: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+    refresh_expires_in: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+    refresh_expires_at: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+    scope: Annotated[str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')] = (
+        None
+    )
+    account_ref: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+    display_name: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+
+
+class Tool(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+
+
+class VendorProfilePerRecipient(BaseModel):
+    """
+    At least min_interval_s between two calls of these tools to the same recipient (value of argument arg) of one account.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tools: Annotated[list[Tool], Field(min_length=1)]
+    arg: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    min_interval_s: Annotated[float, Field(gt=0.0, le=3600.0)]
+
+
+class VendorProfileQuotaClass(StrEnum):
+    read = 'read'
+    write = 'write'
+    all = 'all'
+
+
+class VendorProfileQuotaScope(StrEnum):
+    tenant = 'tenant'
+    account = 'account'
+
+
+class QuotaErrorCode(RootModel[str]):
+    root: Annotated[str, Field(max_length=64, min_length=1)]
+
+
+class VendorProfileRefresh(StrEnum):
+    rotating = 'rotating'
+    reusable = 'reusable'
+    none = 'none'
+
+
+class Algorithm(StrEnum):
+    hmac_sha256_hex = 'hmac_sha256_hex'
+
+
+class ExcludeParam(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[A-Za-z0-9_-]{1,64}$')]
+
+
+class StringToSignEnum(StrEnum):
+    path = 'path'
+    sorted_params = 'sorted_params'
+    body = 'body'
+
+
+class VendorProfileSigning(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    algorithm: Algorithm
+    sign_param: Annotated[str | None, Field(pattern='^[A-Za-z0-9_-]{1,64}$')] = None
+    app_key_param: Annotated[str | None, Field(pattern='^[A-Za-z0-9_-]{1,64}$')] = None
+    timestamp_param: Annotated[str | None, Field(pattern='^[A-Za-z0-9_-]{1,64}$')] = None
+    exclude_params: list[ExcludeParam] | None = None
+    string_to_sign: list[StringToSignEnum] | None = None
+    wrap_with_secret: bool | None = None
+
+
+class VendorProfileTemplate(RootModel[dict[str, Any]]):
+    """
+    Mapping template (vr_mapping language: "$.ref", {"$const": v}, {"$json": …}, nested objects).
+    """
+
+    root: Annotated[dict[str, Any], Field(max_length=32)]
+
+
+class In(StrEnum):
+    header = 'header'
+    query = 'query'
+
+
+class VendorProfileTokenPlacement(BaseModel):
+    """
+    Where the adapter puts the vendor token on each request (T-5 IR-2, T-1: four styles).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    in_: Annotated[In, Field(alias='in')]
+    name: Annotated[str, Field(pattern='^[A-Za-z0-9_-]{1,64}$')]
+    prefix: Annotated[str | None, Field(max_length=32)] = None
+
+
+class Query(RootModel[str]):
+    root: Annotated[str, Field(max_length=200)]
+
+
+class EgressClass(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+
+
+class VendorProfileTool(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    method: VendorProfileHttpMethod
+    path: Annotated[str, Field(pattern='^/[A-Za-z0-9_.{}/-]{0,300}$')]
+    """
+    Path template; {name} placeholders only; no host, query or '..'.
+    """
+    query: dict[constr(pattern=r'^[A-Za-z0-9_.-]{1,64}$'), Query | dict[str, Any]] | None = None
+    body: dict[str, Any] | None = None
+    returns: dict[str, Any] | None = None
+    audience: VendorProfileAudience
+    recipient_arg: Annotated[str | None, Field(pattern='^[a-z_][a-z0-9_]{0,63}$')] = None
+    """
+    Name of the input argument that identifies who receives the message. Required when audience is direct (validated: it must be an argument the tool's path/query/body reads); the egress guard binds the recipient's own personal data to it.
+    """
+    egress_classes: list[EgressClass] | None = None
+    """
+    Data classes allowed out; default []. A write with audience public/direct must declare ≥1.
+    """
+    idempotency: VendorProfileIdempotency | None = None
+    """
+    Default none; a tool with audience public/direct or method PUT/PATCH/DELETE must say required (read/write itself comes from the catalog readOnlyHint; conformance --strict covers the rest).
+    """
+    idempotency_header: Annotated[str | None, Field(pattern='^[A-Za-z0-9-]{1,64}$')] = None
+    untrusted_content: bool | None = None
+    """
+    Output carries user-generated vendor content ⇒ provenance external_untrusted (R-7).
+    """
+    requires_consent: bool | None = None
+
+
+class VendorProfileUrlByEnv(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ci: Annotated[str | None, Field(max_length=500, min_length=1)] = None
+    uat: Annotated[str | None, Field(max_length=500, min_length=1)] = None
+    prod: Annotated[str | None, Field(max_length=500, min_length=1)] = None
+
+
+class VendorProfileWaitUnit(StrEnum):
+    s = 's'
+    min = 'min'
+
+
 class WorkerPackComment(RootModel[list[str]]):
     """
     Free-text notes for the person reading the pack. Ignored by the loader.
@@ -2405,6 +2742,20 @@ class Idempotency(StrEnum):
     none = 'none'
 
 
+class Annotations(BaseModel):
+    """
+    MCP tool hints, as the server publishes them. destructiveHint=false is what lets a declared L0-L2 write keep its level (mcp_catalog_levels.derived_level); absent means destructive.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    readOnlyHint: bool | None = None
+    destructiveHint: bool | None = None
+    idempotentHint: bool | None = None
+    openWorldHint: bool | None = None
+
+
 class WorkerPackMcpTool(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2416,6 +2767,10 @@ class WorkerPackMcpTool(BaseModel):
     idempotency: Idempotency | None = None
     input_schema: dict[str, Any] | None = None
     output_schema: dict[str, Any] | None = None
+    annotations: Annotations | None = None
+    """
+    MCP tool hints, as the server publishes them. destructiveHint=false is what lets a declared L0-L2 write keep its level (mcp_catalog_levels.derived_level); absent means destructive.
+    """
 
 
 class Type2(StrEnum):
@@ -2451,7 +2806,7 @@ class Status(StrEnum):
     deprecated = 'deprecated'
 
 
-class Tool(RootModel[str]):
+class Tool1(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
 
@@ -3461,6 +3816,113 @@ class TeachSkillLoopWiringProposal(BaseModel):
     checks: list[TeachSkillLoopWiringCheck]
 
 
+class VendorProfileClassBucket(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    requests_per_s: Annotated[float, Field(gt=0.0, le=1000.0)]
+    burst: Annotated[int, Field(ge=1, le=10000)]
+    scope: VendorProfileLimitScope | None = None
+
+
+class Request(BaseModel):
+    """
+    GET on base_url with the granted token placed + signed like a tool call.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    path: Annotated[str, Field(pattern='^(/[A-Za-z0-9_~{}-][A-Za-z0-9_.~{}-]*)+/?$')]
+    query: VendorProfileTemplate | None = None
+
+
+class VendorProfileOauthAccounts(BaseModel):
+    """
+    How one OAuth grant becomes one connection per vendor account (page, shop, OA…).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    from_: Annotated[From, Field(alias='from')]
+    request: Request | None = None
+    """
+    GET on base_url with the granted token placed + signed like a tool call.
+    """
+    list: Annotated[str, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')]
+    """
+    A list (or one object) of accounts.
+    """
+    map: Map
+    account_kind: VendorProfileAccountKind | None = None
+
+
+class VendorProfileOauthRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    url_from: UrlFrom | None = 'token_url'
+    """
+    Host of the request: the environment's token_url_by_env or base_url_by_env (no other URL).
+    """
+    path: Annotated[str | None, Field(pattern='^(/[A-Za-z0-9_~{}-][A-Za-z0-9_.~{}-]*)+/?$')] = None
+    """
+    Replaces the token URL path / is appended to the base URL. No '..'.
+    """
+    method: Method
+    encoding: Encoding | None = None
+    """
+    Where params go. Default: query for GET/DELETE, form for POST.
+    """
+    params: VendorProfileTemplate | None = None
+    headers: Annotated[
+        dict[constr(pattern=r'^[A-Za-z0-9_-]{1,64}$'), HeadersAdditionalProperty] | None,
+        Field(max_length=8),
+    ] = None
+    returns: VendorProfileOauthReturns | None = None
+    error_code_path: Annotated[
+        str | None, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')
+    ] = None
+    success_codes: Annotated[list[str | int] | None, Field(max_length=8)] = None
+
+
+class VendorProfileQuota(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    scope: VendorProfileQuotaScope
+    class_: Annotated[VendorProfileQuotaClass, Field(alias='class')]
+    limit: Annotated[int, Field(ge=1, le=10000000)]
+    window_s: Annotated[int, Field(ge=1, le=2592000)]
+
+
+class Classes(BaseModel):
+    """
+    Extra token bucket per tool class (read = catalog readOnly, write = the rest); scope server = one per profile, account = one per vendor account (account header).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    read: VendorProfileClassBucket | None = None
+    write: VendorProfileClassBucket | None = None
+
+
+class VendorProfileUsageHeader(BaseModel):
+    """
+    A response header holding JSON; every numeric wait_field anywhere in it is a time to regain access.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    header: Annotated[str, Field(pattern='^[A-Za-z0-9-]{1,64}$')]
+    wait_field: Annotated[str, Field(pattern='^[A-Za-z_][A-Za-z0-9_]{0,63}$')]
+    wait_unit: VendorProfileWaitUnit
+
+
 class WorkerPackDefinition(BaseModel):
     """
     Workflow definition in the spec_workflow shape. Only `steps` is pinned here; inputs, next_steps, tenant_timezone… stay owned by the definition compiler.
@@ -3931,6 +4393,75 @@ class TeachSkillLoopLessonWiring(BaseModel):
     pending: TeachSkillLoopWiringPending | None = None
 
 
+class VendorProfileOauth(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    authorize_url_by_env: VendorProfileUrlByEnv
+    token_url_by_env: VendorProfileUrlByEnv
+    pkce: bool | None = True
+    scopes: list[Scope1]
+    refresh: VendorProfileRefresh
+    token_ttl_hint_s: Annotated[int | None, Field(ge=0, le=31536000)] = None
+    """
+    Seconds; 0 = the vendor issues non-expiring tokens.
+    """
+    scope_separator: ScopeSeparator | None = 'space'
+    """
+    How the scopes are joined into the authorize URL's scope parameter.
+    """
+    authorize_params: VendorProfileTemplate | None = None
+    """
+    Query parameters of the authorize URL. Refs: $.client_id, $.redirect_uri, $.state, $.scope, $.code_challenge, $.code_challenge_method. Absent = standard OAuth 2.0 (RFC 6749 + RFC 7636).
+    """
+    callback_params: Annotated[list[CallbackParam] | None, Field(max_length=5)] = None
+    """
+    Extra query parameters the vendor adds to the redirect (e.g. an account id); exposed to templates as $.callback.<name>.
+    """
+    exchange: VendorProfileOauthRequest | None = None
+    """
+    Authorization code → token. Absent = standard form POST to token_url.
+    """
+    upgrade: VendorProfileOauthRequest | None = None
+    """
+    Optional second step on the exchanged token (e.g. short → long-lived).
+    """
+    refresh_request: VendorProfileOauthRequest | None = None
+    """
+    Refresh token → new token pair. Absent = standard form POST to token_url (when refresh ≠ none).
+    """
+    revoke: VendorProfileOauthRequest | None = None
+    """
+    Optional vendor-side revocation of a token on disconnect.
+    """
+    accounts: VendorProfileOauthAccounts | None = None
+
+
+class VendorProfileRateLimit(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    requests_per_s: Annotated[float, Field(gt=0.0, le=1000.0)]
+    burst: Annotated[int, Field(ge=1, le=10000)]
+    retry_after_header: Annotated[str | None, Field(pattern='^[A-Za-z0-9-]{1,64}$')] = None
+    quota_error_codes: list[QuotaErrorCode] | None = None
+    max_retries: Annotated[int | None, Field(ge=0, le=10)] = None
+    max_wait_s: Annotated[float | None, Field(ge=0.0, le=300.0)] = None
+    classes: Classes | None = None
+    """
+    Extra token bucket per tool class (read = catalog readOnly, write = the rest); scope server = one per profile, account = one per vendor account (account header).
+    """
+    per_recipient: VendorProfilePerRecipient | None = None
+    usage_headers: Annotated[list[VendorProfileUsageHeader] | None, Field(max_length=4)] = None
+    """
+    Vendor usage headers read as retry/backoff hints for READS only (writes are never delayed into a retry or repeated).
+    """
+    quotas: Annotated[list[VendorProfileQuota] | None, Field(max_length=8)] = None
+    """
+    Platform-side request budgets per tenant or per account over a sliding window; over budget = upstream_rate_limited before any request.
+    """
+
+
 class WorkerPackSkillDefinition(BaseModel):
     """
     One shared library definition (R-19 layer 1), stored as skill_versions.spec_json. Same skill_id@version ⇒ same definition_hash in every tenant. Carries `credential: required` but never a credential.
@@ -3947,7 +4478,7 @@ class WorkerPackSkillDefinition(BaseModel):
     Library team that maintains the definition.
     """
     mcp_server: WorkerPackSlug | None = None
-    tools: list[Tool] | None = None
+    tools: list[Tool1] | None = None
     credential: Credential | None = None
     """
     `required` ⇒ every usage needs an owner credential binding before publish/run.
@@ -4081,6 +4612,29 @@ class TeachSkillLoopLessonState(BaseModel):
     resume: TeachSkillLoopResume
 
 
+class VendorProfileAuth(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    scheme: VendorProfileAuthScheme
+    oauth: VendorProfileOauth | None = None
+    app_ref_by_env: VendorProfileAppRefByEnv
+    token_header: Annotated[str | None, Field(pattern='^[A-Za-z0-9_-]{1,64}$')] = None
+    """
+    Header (named in mcp_servers.credential_headers) on which the hub hands the adapter the vendor token.
+    """
+    account_header: Annotated[str | None, Field(pattern='^[A-Za-z0-9_-]{1,64}$')] = None
+    """
+    Header carrying the connected account_ref.
+    """
+    header_name: Annotated[str | None, Field(pattern='^[A-Za-z0-9_-]{1,64}$')] = None
+    """
+    static_header / hmac_sha256_signed: the vendor's own header or parameter that carries the token.
+    """
+    signing: VendorProfileSigning | None = None
+    token_placement: VendorProfileTokenPlacement | None = None
+
+
 class WorkerPackLibrary(BaseModel):
     """
     Library pack (packs/library-<system>.json): shared skill definitions only, no worker.
@@ -4124,6 +4678,57 @@ class EdgeFrame(
     """
 
 
+class VendorProfile(BaseModel):
+    """
+    One vendor plugged into the external MCP gateway as DATA (spec mcp-external-gateway R-13). Stored platform-level in vendor_profiles.profile (services/runtime/tools/vendor_profiles.py validates against this file, then applies the semantic rules the schema cannot express: every *_by_env URL passes the R-12 URL guard, app_ref_by_env.<env> names exactly that environment's app in vault scope mcp-ext, path templates carry no host or '..', egress_classes respect the data-class egress policy, no secret-shaped value). No secret ever lives here — app id/secret are vault references, tokens live in mcp_credentials.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: Annotated[str, Field(pattern='^[a-z0-9][a-z0-9-]{0,62}$')]
+    """
+    Lowercase kebab-case, no '_' (the gateway's target prefix separator). Same key as mcp_servers / mcp_endpoints / the catalog fixture.
+    """
+    display_name: Annotated[str | None, Field(max_length=80, min_length=1)] = None
+    """
+    Label of the 'Kết nối' button in the Portal.
+    """
+    kind: VendorProfileKind
+    api_version: Annotated[str | None, Field(pattern='^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$')] = None
+    """
+    Value of the {api_version} placeholder in tool paths.
+    """
+    auth: VendorProfileAuth
+    account_kinds: Annotated[list[VendorProfileAccountKind], Field(min_length=1)]
+    rate_limit: VendorProfileRateLimit | None = None
+    mcp_url_by_env: VendorProfileUrlByEnv | None = None
+    """
+    vendor_mcp only: the vendor's MCP endpoint per environment (relay mode).
+    """
+    tools: Annotated[
+        dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), VendorProfileTool] | None,
+        Field(min_length=1),
+    ] = None
+    """
+    vendor_rest only: tool name -> HTTP mapping.
+    """
+    synthetic: bool | None = None
+    """
+    A fictitious vendor used only by tests/E2E (R-13 proof).
+    """
+    base_url_by_env: VendorProfileUrlByEnv | None = None
+    """
+    vendor_rest: API base per environment; its host must be in that environment's mcp_endpoints.allowed_hosts (vendor_profiles.profile_host_gaps).
+    """
+    vars: dict[constr(pattern=r'^[a-z_][a-z0-9_]{0,63}$'), VarsAdditionalProperty] | None = None
+    """
+    Values of path/query placeholders that are constant per vendor (e.g. api_version).
+    """
+    timeout_s: Annotated[int | None, Field(ge=1, le=120)] = None
+    errors: VendorProfileErrors | None = None
+
+
 class WorkerPack(RootModel[WorkerPackV1 | WorkerPackV2 | WorkerPackLibrary]):
     root: Annotated[WorkerPackV1 | WorkerPackV2 | WorkerPackLibrary, Field(title='WorkerPack')]
     """
@@ -4149,6 +4754,7 @@ class AgentosContracts(BaseModel):
     rule_ir: RuleIr | None = None
     skill_spec: SkillSpec | None = None
     teach_skill_loop: TeachSkillLoop | None = None
+    vendor_profile: VendorProfile | None = None
     worker_pack: WorkerPack | None = None
 
 

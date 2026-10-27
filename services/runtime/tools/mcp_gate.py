@@ -15,6 +15,7 @@ has at hand:
 
 * ``ai/spec_workflow.build_workflow_definition`` — no catalog (static: the op kind says
   read or write) — covers activate, Dạy việc, intent ad-hoc plans, cross-domain, intake;
+  the chat tool plan passes the tenant's resolved views as ``tool_lookup`` (ADR-0096);
 * ``ai/activate_flow.activate_workflow`` — :func:`activation_block_reason` (DB catalog);
 * ``workflow_versions.publish_version`` — the one ``workflow_versions`` writer (DB);
 * ``workforce_seed/loader`` — the pack's own tool declarations (offline).
@@ -93,7 +94,8 @@ ERR_APPROVAL_REQUIRED = "ERR_MCP_APPROVAL_REQUIRED"
 ERR_BINDING = "ERR_MCP_BINDING"
 ERR_UNRESOLVED = "ERR_MCP_POLICY_UNRESOLVED"
 
-#: ``(server_key, tool_name)`` → ``{"effects", "delegation_level"}`` or ``None``.
+#: ``(server_key, tool_name)`` → ``{"effects", "delegation_level", "destructive"?}`` or
+#: ``None`` (``destructive`` absent ⇒ ``True``).
 ToolLookup = Callable[[str, str], "dict[str, Any] | None"]
 
 
@@ -274,16 +276,18 @@ def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
                 f"may auto-approve, so the write could run un-approved")
 
 
-def govern_mcp_writes(definition: dict) -> None:
+def govern_mcp_writes(definition: dict, *, tool_lookup: ToolLookup | None = None) -> None:
     """Build seam (``spec_workflow``): give every guardless approval upstream of a
     governed write the always-true guard, IN PLACE, then run :func:`assert_mcp_gate`.
-    A guarded approval keeps its own guard (its condition is the author's)."""
+    A guarded approval keeps its own guard (its condition is the author's).
+    ``tool_lookup`` — a caller that already holds the tenant's resolved tools (the chat
+    plan, ADR-0096); ``None`` ⇒ the strict static resolution (a write is L3)."""
     steps = list(definition.get("steps") or [])
     for write in mcp_steps(definition):
         for approval in _gating_approvals(steps, str(write.get("id"))):
             if not approval.get("guard"):
                 approval["guard"] = ENFORCED_APPROVAL_GUARD
-    assert_mcp_gate(definition)
+    assert_mcp_gate(definition, tool_lookup=tool_lookup)
 
 
 def _cell(row: Any, key: str, index: int) -> Any:

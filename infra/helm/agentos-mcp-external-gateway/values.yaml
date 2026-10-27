@@ -1,0 +1,165 @@
+# agentos-mcp-external-gateway — BASE values (spec mcp-external-gateway T-3).
+#
+# Ships NO environment data: no vendor URL, no allow-listed host, no issuer, no target, no
+# credential. Everything per environment is an overlay: values-local.yaml (kind → ci) or the
+# values rendered by scripts/render_external_gateway_values.py from the registry
+# (mcp_endpoints zone=external, render_gateway_values) on CI/UAT/prod.
+# templates/guard.yaml refuses to render while any required piece is missing (fail loud).
+#
+# Release + namespace are fixed: `helm upgrade --install agentos-mcp-external-gateway
+#   infra/helm/agentos-mcp-external-gateway -n agentos-external --create-namespace ...`
+
+# ci | uat | prod — selects each profile's base_url_by_env (required, no default).
+environment: ""
+
+# The IdP's PUBLIC signing keys (JWKS JSON) for jwtAuth. The gateway has no egress to the
+# IdP (R-3: nothing in this zone reaches agentos-infra), so the deploy step fetches the
+# realm's certs endpoint and passes it: --set-file gatewayJwks=<file>. Key rotation = re-run
+# the deploy step. Mounted at /var/run/ext-gateway/jwks/jwks.json.
+gatewayJwks: ""
+
+# Who may call the gateway (R-4): pods with this label in this namespace only.
+callers:
+  namespace: agentos
+  podLabels: { app: agentos-worker }
+
+# ── vendor-rest adapter (T-5; connectors/agentos-mcps-template/servers/vendor-rest) ──
+adapter:
+  image:
+    repository: ""          # overlay: the built vendor-rest image
+    tag: ""
+    pullPolicy: IfNotPresent
+  # server_keys this environment serves: each needs data/profiles/<key>.json (or
+  # data/profiles/synthetic/<key>.json) and data/catalogs/<key>.json, and a gateway target
+  # of the same name. Rendered from the registry (external targets that resolve).
+  servers: []
+  # Optional per-server base URL override (<key>: <url>), e.g. the in-zone mock on kind.
+  # Every host must be in egressProxy.allowList or be the in-zone mock (the adapter
+  # re-checks at start-up and on every request).
+  baseUrls: {}
+  # App credentials for signing profiles (hmac_sha256_signed): an existing Secret with keys
+  # `<server_key>.app_key` / `<server_key>.app_secret` (GitOps secret; never in values).
+  appCredentials:
+    existingSecret: ""
+    servers: []             # keys that have app credentials in that Secret
+    # keys (⊆ servers) whose Secret also holds "<key>.client_id" (an OAuth client id that
+    # differs from app_key, e.g. a Service ID); mounted as <key>/client_id.
+    clientIdServers: []
+    # kind/ci ONLY: placeholder values rendered into a Secret by the chart. The guard
+    # refuses it outside environment=ci or with a value not starting with SAMPLE-.
+    sampleValues: {}
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+# ── egress proxy (T-2 AD-T2-1: agentgateway CONNECT route mode) ──
+egressProxy:
+  # Exact Internet FQDNs this environment may CONNECT to — render_gateway_values(env)
+  # ["egress_allow_list"]. Empty ⇒ the render refuses (no default egress).
+  allowList: []
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { cpu: 300m, memory: 128Mi }
+
+# ── in-zone vendor mock (kind/ci only; T-5 integration request 4) ──
+vendorMock:
+  enabled: false
+
+# Pull secrets of the adapter, egress proxy and vendor-mock pods (TD-2081), same shape as
+# the gateway subchart's `agentgateway-standalone.imagePullSecrets` — set BOTH when the
+# registry needs auth (CI harbor `frt`: [{name: harbor-frt}], a dockerconfigjson Secret that
+# must already exist in agentos-external). Empty = anonymous pulls (kind).
+imagePullSecrets: []
+
+# Cluster DNS the zone's default-deny may reach (TD-2082). Pods resolve names through the
+# kube-dns Service; how that traffic lands depends on the cluster:
+#  * kube-dns pods directly (kind) — kubeDns.ports = the pods' container port(s): policy is
+#    evaluated after the Service DNAT, so a CoreDNS listening on 8053 needs 8053 here;
+#  * a hostNetwork node-local DNS cache that binds the Service IP itself (NOTRACK, no DNAT) —
+#    list its listen addresses in nodeLocal.addresses (single IPv4 addresses, port 53 only).
+# CI (Gardener, measured 2026-10-26): ports [53, 8053]; addresses [169.254.20.10, 100.64.0.10].
+dns:
+  kubeDns:
+    namespace: kube-system
+    podLabels: { k8s-app: kube-dns }
+    ports: [53]
+  nodeLocal:
+    addresses: []
+
+# Shared by the proxy + adapter + mock pods (gateway: agentgateway-standalone.*).
+image:
+  agentgateway:
+    repository: cr.agentgateway.dev/agentgateway
+    tag: v1.6.0
+podSecurity:
+  runAsUserAgentgateway: 65532   # the agentgateway image's own non-root uid
+  runAsUserPython: 1000          # USER of the vendor-rest image
+
+# ── the MCP gateway (agentgateway standalone subchart) ──
+# Prometheus scrape of the adapter's metrics (T-11 IR-2, T-10; templates/monitoring.yaml). Rendered — PodMonitor +
+# the ONE extra ingress rule (from the Prometheus pods of this namespace, adapter :8000) —
+# only where monitoring.coreos.com/v1 PodMonitor is served (infra/observability installed).
+# The pod label is the one prometheus-operator reserves on every Prometheus server pod.
+monitoring:
+  namespace: agentos-obs
+  prometheusPodLabels:
+    app.kubernetes.io/name: prometheus
+
+agentgateway-standalone:
+  fullnameOverride: agentos-mcp-external-gateway
+  replicaCount: 1
+  image:
+    registry: cr.agentgateway.dev
+    repository: agentgateway
+    tag: v1.6.0
+  mode: readonly
+  # The chart-owned ServiceAccount (templates/serviceaccounts.yaml) has
+  # automountServiceAccountToken: false; the upstream one does not (T-2 gap, AD-T2-2).
+  serviceAccount:
+    create: false
+    name: agentos-mcp-ext-gateway
+  podLabels:
+    agentos.io/ext-role: gateway
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile: { type: RuntimeDefault }
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  # The gateway → adapter bearer (static, per target: backendAuth.key from this file).
+  extraVolumes:
+    - name: adapter-key
+      secret:
+        secretName: agentos-mcp-ext-adapter-key
+        items: [{ key: key, path: key }]
+    - name: jwks
+      configMap:
+        name: agentos-mcp-ext-gateway-jwks
+  extraVolumeMounts:
+    - name: adapter-key
+      mountPath: /var/run/ext-gateway/adapter-key
+      readOnly: true
+    - name: jwks
+      mountPath: /var/run/ext-gateway/jwks
+      readOnly: true
+  gateway:
+    service:
+      type: ClusterIP       # in-cluster only; no Ingress, no LoadBalancer, admin UI never exposed
+      ports:
+        - { name: http, port: 80, targetPort: 4000, protocol: TCP }
+  config:
+    mcp:
+      port: 4000
+      statefulMode: stateless
+      prefixMode: always
+      policies:
+        jwtAuth:
+          mode: strict
+        localRateLimit:
+          - maxTokens: 60
+            tokensPerFill: 10
+            fillInterval: 1s
+            type: requests
+        # mcpAuthorization.rules — set by the overlay (guard.yaml requires them).
+      targets: []

@@ -740,6 +740,17 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Dùng tab <b>Đã duyệt</b>, <b>Bị từ chối</b>, hoặc <b>Tất cả</b> để theo dõi các yêu cầu đã xử lý.</li>
 </ol>
 
+<h3 id="approvals-vendor-egress">Phiếu cho phép gửi ra hãng ngoài (đăng bài, trả lời, nhắn tin)</h3>
+<p>Khi quy trình sắp <b>ghi ra một hãng ngoài</b> — đăng bài Fanpage, trả lời bình luận, nhắn tin Zalo OA… (xem <a href="#my-connections-vendor">Kết nối hãng ngoài</a>) — phiếu duyệt gắn với <b>đúng nội dung sẽ gửi</b>. Mở phiếu, khối <b>Nội dung sẽ gửi ra hãng ngoài</b> hiện cho từng lần gửi:</p>
+<ul>
+  <li><b>Gửi tới</b>: hệ thống và thao tác (dạng <code>hệ-thống.thao-tác</code>).</li>
+  <li><b>Người nhận</b>: <b>Công khai</b> (ai cũng đọc được, vd bài đăng, trả lời bình luận) hoặc <b>Tin nhắn tới một người</b>. Thao tác không có người đọc bên ngoài thì không hiện dòng này.</li>
+  <li><b>Nội dung</b>: từng tham số và giá trị sẽ gửi, hiện nguyên văn dưới dạng chữ (kể cả ký tự lạ như <code>&lt;script&gt;</code> — không bao giờ được chạy). Nội dung quá dài được cắt và ghi <b>(đã rút gọn)</b>. Phiếu tạo trước khi có tính năng này chỉ ghi “không kèm bản xem nội dung”.</li>
+  <li><b>Mã nội dung</b>: 12 ký tự đầu của mã băm nội dung, để đối chiếu với nhật ký.</li>
+</ul>
+<p>Nhãn đỏ <b>Nội dung từ bên ngoài</b> (hiện cả ở dòng danh sách lẫn trong phiếu) nghĩa là bài/trả lời này dựa trên dữ liệu đọc từ hãng ngoài (bình luận, tin nhắn của khách) — dữ liệu <b>không tin cậy</b>, có thể chứa câu cố tình điều khiển nhân viên số. Đọc kỹ trước khi duyệt.</p>
+<div class="callout warn"><b>Duyệt là duyệt đúng nội dung này.</b> Nếu nội dung đổi sau khi duyệt (dù một ký tự), lần gửi bị chặn và phải xin duyệt lại.</div>
+
 <h3>Hoàn thành tác vụ chờ xử lý (Human Tasks)</h3>
 <ol class="steps">
   <li>Mở danh sách tác vụ (thường từ thông báo hoặc trong quy trình công việc).</li>
@@ -981,6 +992,9 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <h3 id="cowork-task-blocks">Cowork · Khối việc trong khung chat</h3>
 <p>Mỗi việc anh chị nhờ (ví dụ cập nhật một file link) hiện thành <b>một khối</b> ngay dưới câu trả lời đã bắt đầu nó, không bị đẩy xuống cuối. Đầu khối có tên việc, giờ và trạng thái. Phần đã xong (xem file, kế hoạch, cho phép) thu lại thành một dòng — bấm để xem lại; phần đang diễn ra luôn mở. Khi xong, khối chỉ còn phần tóm tắt kết quả, nút tải và <b>Xem chi tiết</b> (mở <b>Lượt chạy</b>). Mã kỹ thuật chỉ có trong <b>Chi tiết</b> của khối. Việc chạy xong khi anh chị đang ở hội thoại khác vẫn cập nhật vào đúng khối của nó.</p>
 <p>Khi anh chị đang đọc phía trên, tin mới đến <b>không kéo</b> khung chat xuống; nút <b>Tin mới ↓</b> hiện ra — bấm để xuống tin mới nhất. Tin anh chị tự gửi luôn đưa khung chat xuống cuối.</p>
+<h3 id="cowork-leave-request">Cowork · Xem và nộp đơn nghỉ phép</h3>
+<p>Trong khung chat, anh chị hỏi như nói chuyện: <b>“Cho em xem các loại phép”</b>, <b>“Cho em xem đơn nghỉ phép của em”</b>, hoặc bấm chip <b>Xem đơn nghỉ phép</b> · <b>Xem các loại phép</b>. Câu trả lời lấy thẳng từ Inside bằng chính tài khoản của anh chị, hiện thành từng dòng (loại phép, trạng thái, từ ngày, đến ngày, số ngày).</p>
+<p>Để nộp đơn, nói <b>“Em xin nghỉ phép năm từ thứ 3 tuần sau đến thứ 4, lý do việc gia đình”</b> hoặc bấm chip <b>Xin nghỉ phép</b>. Hệ thống điền sẵn form: <b>Loại phép</b> (chọn trong danh sách loại phép thật của anh chị), <b>Từ ngày</b>, <b>Đến ngày</b>, <b>Lý do</b>. Ngày như “thứ 3 tuần sau” do hệ thống tự tính. Anh chị kiểm lại rồi bấm <b>Đồng ý</b> (hoặc <b>Thôi</b> để huỷ) — đơn chỉ được gửi sau khi anh chị xác nhận; không cần người khác duyệt trong AgentOS. Đơn vào Inside và đi theo luồng duyệt của Inside như khi anh chị tự nộp. Nếu Inside từ chối (ví dụ thiếu ngày phép), khung chat hiện đúng lời nhắn của Inside.</p>
 <h3 id="cowork-my-work">Cowork · Việc của tôi</h3>
 <p>Thẻ <b>Việc của tôi</b> ở khung bên phải liệt kê các lượt chạy và phiên dạy việc của chính anh chị, mới nhất ở trên, kèm giờ bắt đầu hoặc giờ xong. Lọc bằng các nút <b>Đang chạy</b> · <b>Cần tôi</b> · <b>Xong</b> · <b>Lỗi</b> (bấm lại nút đang chọn để xem tất cả). Mỗi dòng có nút <b>Xem lượt chạy</b> hoặc <b>Mở phiên dạy</b>, và <b>Mở hội thoại</b> khi việc đó bắt đầu từ một hội thoại.</p>
 <div class="callout role"><b>Quyền.</b> Ai đã đăng nhập cũng liên kết được máy của chính mình (<code>devices.link</code>) — đây là tự phục vụ, không phải việc của IT. Xem máy của cả đơn vị cần quyền <code>devices.manage</code>.</div></section><section id="my-connections" class="feature"><h2>Kết nối của tôi — mã truy cập cá nhân cho nhân viên số</h2>
@@ -1013,6 +1027,17 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Ở hồ sơ nhân viên số, khối <b>Kết nối hệ thống</b> chia theo <b>Đơn vị</b>: mỗi đơn vị có nút <b>Gắn cho mọi bước</b> riêng; với bản ở đơn vị khác, bấm <b>Gắn từng bước</b> cạnh quy trình để gắn/gỡ từng bước.</li>
 </ol>
 <div class="callout role"><b>Quyền.</b> Chỉ <b>chủ sở hữu</b> của chính nhân viên số dùng chung đó (hoặc quản trị <code>mcp.credential.admin</code>) mới thao tác được ở đơn vị khác; người khác — kể cả người cùng đơn vị — không thấy gì. Nhật ký ghi ở đơn vị nhận thay đổi, kèm đơn vị của người thao tác.</div>
+<h3 id="my-connections-vendor">Kết nối hãng ngoài (Facebook, TikTok, Zalo …)</h3>
+<p>Khối <b>Hãng ngoài</b> cùng trang dùng để kết nối <b>tài khoản của hãng</b> — Fanpage, tài khoản Instagram, số WhatsApp Business, Zalo OA, TikTok Shop, tài khoản quảng cáo — để nhân viên số đọc dữ liệu và (sau khi người duyệt đồng ý) đăng/nhắn thay bạn. Danh sách hãng là những hãng quản trị đã bật hồ sơ (xem <a href="#admin-vendor-profiles">Hồ sơ hãng ngoài</a>); không có hãng nào được viết cứng.</p>
+<ol class="steps">
+  <li>Ở <b>Kết nối hãng mới</b>, chọn <b>Hãng</b>, đặt <b>Tên gợi nhớ</b> (tuỳ chọn), đọc và tick văn bản ủy quyền, rồi bấm <b>Kết nối với …</b>.</li>
+  <li>Trình duyệt chuyển sang trang cấp quyền của hãng: đăng nhập tài khoản có quyền quản trị trang/OA/shop và <b>chọn đúng các tài khoản</b> cho phép.</li>
+  <li>Hãng đưa bạn về <b>Kết nối của tôi</b>; trang tự hoàn tất (thông báo "Đã kết nối N tài khoản"). Mỗi tài khoản được cấp quyền thành <b>một kết nối</b> trong bảng <b>Kết nối hãng ngoài của tôi</b> (tài khoản, trạng thái, hạn dùng; nhãn <b>Tự làm mới</b> khi nền tảng tự gia hạn token).</li>
+  <li>Gắn kết nối vào các bước như kết nối cá nhân (trang cài đặt quy trình hoặc hồ sơ nhân viên số).</li>
+  <li>Hãng không có OAuth cho nhà phát triển trực tiếp (vd WhatsApp dùng token người dùng hệ thống): form hiện ô <b>Mã tài khoản của hãng</b> (id do hãng cấp, không phải tên hay số điện thoại), <b>Token hệ thống</b> (Ban công nghệ cấp) và <b>Hạn dùng</b>, rồi bấm <b>Lưu kết nối</b>.</li>
+  <li><b>Kết nối lại</b> = bấm "Kết nối" cùng hãng: cùng tài khoản thì cập nhật đúng kết nối cũ, các bước đã gắn vẫn chạy. <b>Ngắt kết nối</b> → <b>Xác nhận ngắt</b>: thu hồi ở hãng (nếu hãng hỗ trợ) và gỡ khỏi mọi bước; kết nối luôn bị ngắt phía nền tảng kể cả khi hãng không phản hồi.</li>
+</ol>
+<div class="callout warn"><b>Bảo mật.</b> Token của hãng chỉ đi từ hãng vào kho bảo mật qua cổng ngoài — không bao giờ hiển thị trên Portal, không vào nhật ký, không vào mô hình AI. Nếu nền tảng không tự làm mới được token, chủ sở hữu nhận e-mail "hãy bấm Kết nối lại". Bạn huỷ ở trang của hãng hoặc phiên quá 10 phút ⇒ trang báo và không tạo kết nối nào.</div>
 <div class="callout role"><b>Quyền.</b> Ai đã đăng nhập cũng đăng ký được kết nối của chính mình; chỉ <b>chủ sở hữu</b> quy trình/nhân viên số (hoặc quản trị) mới thấy và gắn kết nối của các bước. Quản trị (<code>mcp.credential.admin</code>) xem thông tin kết nối và thu hồi kèm lý do — không ai xem được giá trị mã.</div></section></div><div class="group" id="grp-build"><div class="group-band">Xây dựng đội nhóm AI</div><section id="teams" class="feature"><h2>Đội nhóm AI (Teams) — danh sách & quản lý</h2>
 
 <p class="meta">Vị trí: <b>Đội nhóm AI</b> · Đường dẫn <code>/teams</code> · Vai trò: <b>Người xây dựng (builder)</b></p>
@@ -2829,6 +2854,14 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <li>Khi checklist chuyển sang hệ thống thật đã đạt ở môi trường đó (kiểm tra hợp đồng, chạy lại golden, đo độ trễ, chủ hệ thống xác nhận), bấm <b>Xác minh</b> rồi nhập lý do. Nếu sau đó đổi URL, cách xác thực, header hoặc môi trường dùng chung, ô sẽ quay về <b>Đã khai, chưa xác minh</b> và cần xác minh lại.</li>
 </ol>
 <p>Hệ thống từ chối URL nội bộ/loopback/metadata hoặc URL http. Hệ thống cũng từ chối mọi ô trông giống mật khẩu hay mã truy cập: ô <b>tài khoản thử chỉ ghi tên đăng nhập</b>, không bao giờ ghi mật khẩu. Nếu bản triển khai chưa cấu hình môi trường, trang báo lỗi <b>Thiếu cấu hình môi trường</b> và không tự chọn Production. Có thể nạp cả bảng từ sheet <b>Môi trường</b> của workbook yêu cầu bằng <code>scripts/import_mcp_endpoints.py</code>. Mặc định lệnh chỉ chạy thử và in phần thay đổi; thêm <code>--apply --actor &lt;tên&gt;</code> thì mới ghi, kèm kiểm toán.</p>
+<p>Hệ thống của <b>hãng ngoài</b>: ở form <b>Sửa</b> chọn <b>Vùng</b> = <b>Hãng ngoài (qua cổng ngoài)</b> rồi khai <b>Host hãng được phép gọi</b> (tên miền chính xác, vd <code>graph.facebook.com</code>, cách nhau dấu phẩy). Đây là danh sách cổng ngoài được phép ra Internet ở môi trường đó; một hệ thống chỉ thuộc một vùng ở mọi môi trường.</p>
+<h3 id="admin-vendor-profiles">Hồ sơ hãng ngoài</h3>
+<p>Bảng <b>Hồ sơ hãng ngoài</b> (cùng trang, quyền <code>mcp.admin</code>) liệt kê mỗi hãng một dòng: tên, kiểu (<code>vendor_rest</code> / <code>vendor_mcp</code>), trạng thái, phiên bản. Cắm một hãng mới là <b>dữ liệu</b>, không sửa code.</p>
+<ol class="steps">
+  <li><b>+ Thêm hồ sơ hãng</b> hoặc <b>Sửa</b>: dán/sửa hồ sơ JSON (host theo môi trường, cách cấp quyền OAuth, giới hạn gọi, công cụ), nhập lý do, bấm <b>Lưu hồ sơ</b>. Hệ thống kiểm theo JSON Schema và luật an toàn — sai thì báo đúng ô sai, không lưu gì.</li>
+  <li>Không bao giờ dán bí mật: app secret là tham chiếu vault (<code>vault:mcp-ext/&lt;hãng&gt;/app/&lt;môi trường&gt;</code>); hồ sơ chứa giá trị trông như mật khẩu/token bị từ chối.</li>
+  <li><b>Ngưng</b> (kèm lý do): hãng không còn hiện ở nút "Kết nối"; kết nối đã có giữ tới khi chủ sở hữu ngắt. <b>Bật lại</b> kiểm lại toàn bộ luật. <b>Lịch sử</b> hiện mọi phiên bản (ai, khi nào, lý do).</li>
+</ol>
 </section><section id="admin-capabilities" class="feature"><h2>Quản trị · Năng lực &amp; thẻ mô tả</h2>
 <p class="meta">Vị trí: <b>Quản trị hệ thống → Năng lực &amp; thẻ mô tả</b> · Đường dẫn <code>/admin/capabilities</code> · Vai trò: <b>Quản trị viên nền tảng</b> (cần quyền <code>capabilities.admin</code>)</p>
 <p class="lead">Mỗi quy trình đã phát hành (và mỗi việc hệ thống như hỏi đáp quy định, tra trạng thái, dạy việc) có một <b>thẻ mô tả song ngữ</b>: tên, mục đích, từ khoá, câu ví dụ và câu "không phải việc này". Router chỉ dùng thẻ <b>đã duyệt</b> để hiểu người dùng muốn giao việc gì. Màn này cho bạn duyệt, sửa, từ chối thẻ và chọn câu người dùng đã xác nhận làm ví dụ chung.</p>

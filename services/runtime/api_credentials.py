@@ -14,7 +14,10 @@ collide; the vault's own tenant gate + worker-binding are second/third lines of 
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+logger = logging.getLogger("agentos.runtime.api_credentials")
 
 # Long-lived secrets the user supplies once.
 _SECRET_KINDS = ("token", "basic_password", "client_secret", "login_password")
@@ -106,7 +109,11 @@ def load_cached_token(
     key = api_secret_key(tenant_id, op_ref, _cache_kind(variant))
     try:
         blob = vault.get(key, tenant_id=tenant_id, **access)
-    except PermissionError:
+    except PermissionError as exc:
+        # Still "re-acquire" for the caller, but say WHY: a silent denial surfaced only
+        # as "missing credential" downstream (run_647a081c…: "session not bound to this
+        # worker"). The key + reason carry no secret.
+        logger.info("cached token %s unreadable: %s", key, exc)
         return None
     if not blob:
         return None

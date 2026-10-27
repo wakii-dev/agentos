@@ -19,6 +19,9 @@ public/
 
 # Runtime / cache directories (agent type proposals JSON store, finetuning artifacts)
 data/
+# …except the external MCP zone chart's committed data copy (TD-2080; written only by
+# scripts/sync_external_gateway_chart_data.py, drift-checked by test_ext_chart_data.py)
+!infra/helm/agentos-mcp-external-gateway/data/
 
 # Local Helm overrides — contain secrets, never commit
 infra/helm/**/values.local.yaml

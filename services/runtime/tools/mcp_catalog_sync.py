@@ -52,6 +52,9 @@ from .mcp_catalog_levels import (  # noqa: F401 - re-exported (public names of t
     is_destructive,
     label_from_annotations,
 )
+from .mcp_catalog_zone import (EXTERNAL_ZONE, INTERNAL_ZONE, check_zone, disable_missing,
+                               ensure_server)
+from .mcp_contract_keys import refreshed_contract_schema
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS, TABLE_SERVERS
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_catalog_sync")
@@ -148,16 +151,6 @@ def _row_from_tool(tool: dict[str, Any], server: str, tname: str
     }, None
 
 
-def _ensure_server(cur, tenant_id: str, server_key: str, endpoint: str, actor: str) -> None:
-    """Create the server row a refreshed tool hangs off (FK); an existing one is kept."""
-    cur.execute(
-        f"INSERT INTO {TABLE_SERVERS} (id, tenant_id, server_key, display_name, base_url, "
-        " token_strategy, delegation_level, source, updated_by) "
-        "VALUES (%s, %s, %s, %s, %s, 'user', 'L3', 'gateway', %s) "
-        "ON CONFLICT (tenant_id, server_key) DO NOTHING",
-        (f"mcps_{tenant_id}_{server_key}", tenant_id, server_key, server_key, endpoint, actor))
-
-
 def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
     """Upsert one source row. EFFECTIVE label = the admin override when present, else
     the freshly derived one — EXCEPT that a refresh never relabels a known write tool
@@ -168,13 +161,15 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
     a seed pack declared, nor does an absent outputSchema erase the seeded one. A seeded
     row keeps ``source='seed'`` (a refresh never disables it). A write always carries
     ``run_step`` idempotency."""
-    cur.execute(f"SELECT effects, source, delegation_level, override_effects, label_source "
+    cur.execute(f"SELECT effects, source, delegation_level, override_effects, label_source, input_schema "
                 f"FROM {TABLE_SERVER_TOOLS} WHERE tenant_id = %s AND server_key = %s AND "
                 "tool_name = %s", (tenant_id, row["server_key"], row["tool_name"]))
     old = cur.fetchone()
     old = dict(old) if isinstance(old, dict) else (
         dict(zip(("effects", "source", "delegation_level", "override_effects",
-                  "label_source"), old)) if old else {})
+                  "label_source", "input_schema"), old)) if old else {})
+    row["input_schema"] = refreshed_contract_schema(old.get("input_schema") or {}, row)
+    row["schema_hash"] = _schema_hash(row["input_schema"], row["output_schema"])
     keep_seed = old.get("label_source") == "seed" and row["label_source"] == "default"
     if keep_seed:
         eff = old.get("override_effects") or old["effects"]
@@ -208,7 +203,8 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
             input_schema = EXCLUDED.input_schema,
             output_schema = CASE WHEN EXCLUDED.output_schema = '{{}}'::jsonb
                                  THEN t.output_schema ELSE EXCLUDED.output_schema END,
-            annotations = EXCLUDED.annotations,
+            annotations = CASE WHEN {seeded} AND COALESCE(EXCLUDED.annotations, '{{}}'::jsonb)
+                               = '{{}}'::jsonb THEN t.annotations ELSE EXCLUDED.annotations END,
             upstream_effects = EXCLUDED.upstream_effects,
             schema_hash = EXCLUDED.schema_hash,
             source = CASE WHEN t.source = 'seed' THEN 'seed' ELSE 'gateway' END,
@@ -239,10 +235,13 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
 
 
 def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint: str,
-                  actor: str, server_key: str | None = None) -> RefreshReport:
-    """Write one ``tools/list`` answer into the source (one transaction). ``server_key``
-    None = the gateway's prefixed list (its sweep skips aegis servers, which it does not
-    list); set = that aegis server's own unprefixed list (sweep scoped to it)."""
+                  actor: str, zone: str = INTERNAL_ZONE,
+                  server_key: str | None = None) -> RefreshReport:
+    """Write one ``tools/list`` answer of the ``zone`` gateway into the source (one
+    transaction). Zone rules: ``mcp_catalog_zone``. ``server_key`` None = the gateway's
+    prefixed list (its sweep skips aegis servers, which it does not list); set = that
+    aegis server's own unprefixed list (sweep scoped to it)."""
+    check_zone(zone)
     report = RefreshReport(tenant_id=tenant_id, seen=len(tools))
     rows: list[dict[str, Any]] = []
     for tool in tools:
@@ -253,49 +252,55 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
         else:
             rows.append(row)
     with conn.cursor() as cur:
+        kept = []
         for row in rows:
-            _ensure_server(cur, tenant_id, row["server_key"], endpoint, actor)
+            why = ensure_server(cur, tenant_id, row["server_key"], endpoint, actor, zone)
+            if why:
+                report.skipped.append({"name": catalog_name(row["server_key"],
+                                                            row["tool_name"]), "reason": why})
+                continue
+            kept.append(row)
             if _upsert_tool(cur, tenant_id, row, actor):
                 report.label_drift.append(catalog_name(row["server_key"], row["tool_name"]))
             report.upserted.append(catalog_name(row["server_key"], row["tool_name"]))
-        if rows:
-            keep = [f"{r['server_key']}\x1f{r['tool_name']}" for r in rows]
-            scope = ("server_key = %s" if server_key is not None else
-                     f"server_key NOT IN (SELECT s.server_key FROM {TABLE_SERVERS} s "
-                     " WHERE s.tenant_id = %s AND s.transport = 'aegis')")
-            cur.execute(
-                f"UPDATE {TABLE_SERVER_TOOLS} SET enabled = FALSE, updated_at = NOW(), "
-                " updated_by = %s WHERE tenant_id = %s AND source = 'gateway' AND enabled "
-                f" AND {scope} AND (server_key || chr(31) || tool_name) <> ALL(%s) "
-                "RETURNING server_key, tool_name",
-                (actor, tenant_id, server_key if server_key is not None else tenant_id, keep))
+        if kept:
+            keep = [f"{r['server_key']}\x1f{r['tool_name']}" for r in kept]
             report.disabled = [catalog_name(r["server_key"], r["tool_name"])
-                               for r in cur.fetchall()]
+                               for r in disable_missing(cur, tenant_id, keep, actor, zone,
+                                                         server_key=server_key)]
     conn.commit()
     invalidate_catalog()
     return report
 
 
-async def refresh_catalog(conn, *, tenant_id: str, token: str, actor: str) -> RefreshReport:
-    """Pull the gateway's ``tools/list`` AS ``token`` (one the gateway shows the whole
-    catalog to — CEL RBAC filters per caller) and write it into the source; then each
-    ``transport='aegis'`` server's own ``tools/list`` (spec mcp-aegis-inside R-4). Either
-    source may be absent; both absent is a configuration error."""
+async def refresh_catalog(conn, *, tenant_id: str, token: str, actor: str,
+                          zone: str = INTERNAL_ZONE) -> RefreshReport:
+    """Pull the ``zone`` gateway's ``tools/list`` AS ``token`` and write it into the source.
+
+    ``token`` must be one the gateway shows the whole catalog to (CEL RBAC filters
+    ``tools/list`` per caller). ``internal``: then each ``transport='aegis'`` server's own
+    ``tools/list`` (spec mcp-aegis-inside R-4); either source may be absent, both absent is
+    a configuration error. ``external`` runs only in the worker (AD-ORCH-1) with the
+    external-audience runtime identity; its URL missing ⇒ fail loud, never internal, and
+    it never lists aegis servers (ADR-0095: the external zone is not affected)."""
     from services.api.config_integrations import get_mcp_gateway_url
 
     from . import mcp_wire
     from .mcp_catalog_aegis import aegis_servers, refresh_aegis_servers
     from .mcp_client_hub import MCP_TIMEOUT_DEFAULT_S, McpCallError
+    from .mcp_external_identity import external_endpoint
 
-    endpoint = get_mcp_gateway_url()
-    servers = aegis_servers(conn, tenant_id=tenant_id)
+    if check_zone(zone) == EXTERNAL_ZONE:
+        endpoint, servers = external_endpoint(), []
+    else:
+        endpoint, servers = get_mcp_gateway_url(), aegis_servers(conn, tenant_id=tenant_id)
     if not endpoint and not servers:
         raise McpCallError("Chưa cấu hình cổng MCP (AGENTOS_MCP_GATEWAY_URL).", reason="policy")
     report = RefreshReport(tenant_id=tenant_id)
     if endpoint:
         tools = await mcp_wire.list_tools(endpoint, token=token, timeout_s=MCP_TIMEOUT_DEFAULT_S)
         report = apply_refresh(conn, tenant_id=tenant_id, tools=tools, endpoint=endpoint,
-                               actor=actor)
+                               actor=actor, zone=zone)
     report.merge(await refresh_aegis_servers(conn, servers, tenant_id=tenant_id,
                                              token=token, actor=actor))
     return report

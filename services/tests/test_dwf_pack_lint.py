@@ -24,6 +24,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 import pack_lint  # noqa: E402
 from _pack_lint_context import build_context  # noqa: E402
+from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH
 
 
 def _load(path: Path) -> dict:
@@ -148,7 +149,7 @@ def test_embedded_skill_in_v2_red(ctx, worker, library):
 
 
 def test_v1_step_duplicating_a_published_definition_red(ctx, library):
-    pack = _load(PACKS / "hr-leave-request.json")
+    pack = _load(LEGACY_LEAVE_PACK_PATH)
     spec = pack["workflow"]["definition"]["steps"][0]["config"]["skill_spec"]
     library["skills"][0]["spec"]["operations"] = copy.deepcopy(spec["operations"])
     assert "duplicate_definition" in _codes(pack, _with_library(ctx, library))
@@ -181,7 +182,7 @@ def _hr_ticket_tool(pack: dict) -> dict:
 
 @pytest.mark.parametrize("breakage", ["weaker_level", "effect_mismatch"])
 def test_v1_inline_declaration_red(ctx, breakage):
-    pack = _load(PACKS / "hr-leave-request.json")
+    pack = _load(LEGACY_LEAVE_PACK_PATH)
     tool = _hr_ticket_tool(pack)
     if breakage == "weaker_level":
         tool["delegation_level"] = "L1"
@@ -202,7 +203,7 @@ def test_catalog_write_disguised_as_a_read_red(ctx):
     # A v1 pack (author-controlled inline declarations) relabels a catalog L3 WRITE as an
     # L0 read and calls it through a fetch with no approval upstream: the seed's own gate
     # trusts the pack and passes; the catalog (dwf_catalog.gated_writes) does not.
-    pack = _load(PACKS / "hr-leave-request.json")
+    pack = _load(LEGACY_LEAVE_PACK_PATH)
     _hr_ticket_tool(pack).update(effects="read", delegation_level="L0", idempotency="none")
     step = pack["workflow"]["definition"]["steps"][2]
     step["depends_on"] = ["check_balance"]

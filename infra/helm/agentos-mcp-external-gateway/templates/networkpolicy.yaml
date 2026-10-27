@@ -1,0 +1,153 @@
+{{- /*
+Layer 2 of the spec's three egress layers (§Design "Ba lớp chặn egress"), proven on kind by
+the T-2 spike. Plain networking.k8s.io/v1 — the same objects on kind (kindnet), CI and prod
+(Calico/Cilium). Default-deny everything; then exactly:
+  worker (ns agentos) → gateway :4000 → adapter :8000 → proxy :3128 → public IPs :443
+plus DNS (kube-dns pods, + the node-local cache addresses where the cluster has one), and (ci only) adapter → in-zone vendor mock :8000.
+Known kind-only gap (AD-T2-2): node-local hostNetwork targets (k8s API) are not policed —
+compensated by automountServiceAccountToken: false and no RBAC.
+*/ -}}
+{{- $ns := include "ext.ns" . -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-all, namespace: {{ $ns }} }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-dns-kube-dns-only, namespace: {{ $ns }} }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.dns.kubeDns.namespace }} }
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.dns.kubeDns.podLabels | nindent 14 }}
+      ports:
+        {{- range .Values.dns.kubeDns.ports }}
+        - { protocol: UDP, port: {{ . }} }
+        - { protocol: TCP, port: {{ . }} }
+        {{- end }}
+    {{- with .Values.dns.nodeLocal.addresses }}
+    # node-local DNS cache (hostNetwork, binds these addresses; no DNAT): port 53 only
+    - to:
+        {{- range . }}
+        - ipBlock: { cidr: {{ printf "%s/32" . }} }
+        {{- end }}
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    {{- end }}
+---
+# gateway: ingress ONLY from the AgentOS worker; egress ONLY to the adapter.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: gateway, namespace: {{ $ns }} }
+spec:
+  podSelector:
+    matchLabels: { agentos.io/ext-role: gateway }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.callers.namespace }} }
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.callers.podLabels | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: {{ include "ext.gatewayPort" . }} }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { agentos.io/ext-role: adapter }
+      ports:
+        - { protocol: TCP, port: {{ include "ext.adapterPort" . }} }
+---
+# adapter: ingress ONLY from the gateway; egress ONLY to the egress proxy (+ ci mock).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: adapter, namespace: {{ $ns }} }
+spec:
+  podSelector:
+    matchLabels: { agentos.io/ext-role: adapter }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { agentos.io/ext-role: gateway }
+      ports:
+        - { protocol: TCP, port: {{ include "ext.adapterPort" . }} }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { agentos.io/ext-role: egress-proxy }
+      ports:
+        - { protocol: TCP, port: {{ include "ext.proxyPort" . }} }
+    {{- if .Values.vendorMock.enabled }}
+    - to:
+        - podSelector:
+            matchLabels: { agentos.io/ext-role: vendor-mock }
+      ports:
+        - { protocol: TCP, port: {{ include "ext.mockPort" . }} }
+    {{- end }}
+---
+# proxy: ingress ONLY from adapters; egress ONLY TCP 443 to public IPs (the except-set of
+# infra/helm/agentos-worker/templates/networkpolicy.yaml + CGNAT, "this network", benchmark,
+# reserved, IPv4-mapped and NAT64 ranges — a public-looking DNS answer must not reach in).
+# FQDNs are layer 3 (route hostnames).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: egress-proxy, namespace: {{ $ns }} }
+spec:
+  podSelector:
+    matchLabels: { agentos.io/ext-role: egress-proxy }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { agentos.io/ext-role: adapter }
+      ports:
+        - { protocol: TCP, port: {{ include "ext.proxyPort" . }} }
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+              - 100.64.0.0/10
+              - 0.0.0.0/8
+              - 198.18.0.0/15
+              - 240.0.0.0/4
+        - ipBlock:
+            cidr: "::/0"
+            # no ::ffff:0:0/96: k8s parses IPv4-mapped as IPv4 (not a subset of ::/0);
+            # mapped addresses are refused by the adapter (private-IP check) instead.
+            except: ["::1/128", "fc00::/7", "fe80::/10", "64:ff9b::/96"]
+      ports:
+        - { protocol: TCP, port: 443 }
+{{- if .Values.vendorMock.enabled }}
+---
+# in-zone vendor mock (ci): ingress ONLY from the adapter; no egress at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: vendor-mock, namespace: {{ $ns }} }
+spec:
+  podSelector:
+    matchLabels: { agentos.io/ext-role: vendor-mock }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { agentos.io/ext-role: adapter }
+      ports:
+        - { protocol: TCP, port: {{ include "ext.mockPort" . }} }
+{{- end }}

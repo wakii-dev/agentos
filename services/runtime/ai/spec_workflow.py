@@ -584,7 +584,7 @@ def build_workflow_definition(
     workflow_id: str,
     name: str,
     domain: str = "",
-    recording_bindings: dict[str, str] | None = None,
+    recording_bindings: dict[str, str] | None = None, tool_lookup: Any = None,
 ) -> dict:
     """Build a runnable WorkflowDefinition dict from a team graph + skill_specs.
 
@@ -593,7 +593,8 @@ def build_workflow_definition(
     When provided, a node whose recording-fetch op still carries the ``rec_pending_*``
     sentinel is resolved to the real recording so the PUBLISHED definition stores it (a
     later run replays the taught recording, and the run form no longer shows a false
-    "cần dạy"). Build it with ``recording_bindings_from_proposal(team_proposal.skills)``."""
+    "cần dạy"). Build it with ``recording_bindings_from_proposal(team_proposal.skills)``.
+    ``tool_lookup``: ``mcp_gate.ToolLookup`` for the MCP gate (None ⇒ strict; ADR-0096)."""
     raw_specs = [s for s in (skill_specs or []) if s.get("skill_id")]
     # Exact-id index first; slug-normalized index as a fallback so a node id that
     # diverges from the slugged skill_id (e.g. node "An Khoa" ↔ spec "an_khoa")
@@ -789,9 +790,8 @@ def build_workflow_definition(
     # the gate→step edge cannot publish and silently run un-gated under parallel.
     # Runs AFTER the topo-sort so "ordered after" reflects the real linearization.
     _assert_barriers_are_ancestors(steps, deps, workflow_id)
-    # R-5: an MCP write needs an approval ancestor — static half (op kind) of the ONE gate.
-    from services.runtime.tools.mcp_gate import govern_mcp_writes
-    govern_mcp_writes({"steps": steps})  # + enforced guard on the gating approval
+    from services.runtime.tools.mcp_gate import govern_mcp_writes  # R-5: the ONE MCP gate
+    govern_mcp_writes({"steps": steps}, tool_lookup=tool_lookup)  # + enforced approval guard
 
     # R-10 (Lane G1): AUTHORING WARN — two parallel siblings emitting the SAME flat
     # ``${key}`` silently shadow each other under the frontier's setdefault-flatten.

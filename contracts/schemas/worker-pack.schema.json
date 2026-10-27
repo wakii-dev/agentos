@@ -152,6 +152,25 @@
         },
         "output_schema": {
           "type": "object"
+        },
+        "annotations": {
+          "type": "object",
+          "description": "MCP tool hints, as the server publishes them. destructiveHint=false is what lets a declared L0-L2 write keep its level (mcp_catalog_levels.derived_level); absent means destructive.",
+          "additionalProperties": false,
+          "properties": {
+            "readOnlyHint": {
+              "type": "boolean"
+            },
+            "destructiveHint": {
+              "type": "boolean"
+            },
+            "idempotentHint": {
+              "type": "boolean"
+            },
+            "openWorldHint": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -187,7 +206,9 @@
         "transport": {
           "description": "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.",
           "type": "string",
-          "enum": ["aegis"]
+          "enum": [
+            "aegis"
+          ]
         },
         "allow_tools": {
           "type": "array",

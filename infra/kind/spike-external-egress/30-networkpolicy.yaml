@@ -1,0 +1,73 @@
+# Layer 2 of the spec's three egress layers. Standard networking.k8s.io/v1 only
+# (portable: kindnet locally, Calico/Cilium on CI/prod). Applied AFTER the baseline
+# run so the before/after diff proves enforcement.
+# 1) default-deny everything in the namespace (ingress + egress).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-all, namespace: ext-spike-egress }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# 2) DNS for every pod: kube-dns only (not "anywhere:53").
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-dns, namespace: ext-spike-egress }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels: { kubernetes.io/metadata.name: kube-system }
+      podSelector:
+        matchLabels: { k8s-app: kube-dns }
+    ports:
+    - { protocol: UDP, port: 53 }
+    - { protocol: TCP, port: 53 }
+---
+# 3) adapter: egress ONLY to the egress proxy :3128.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: adapter-egress-proxy-only, namespace: ext-spike-egress }
+spec:
+  podSelector:
+    matchLabels: { ext-spike/role: adapter }
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels: { ext-spike/role: egress-proxy }
+    ports:
+    - { protocol: TCP, port: 3128 }
+---
+# 4) proxy: ingress only from adapters on :3128; egress only TCP 443 to PUBLIC IPs
+#    (same except-set as infra/helm/agentos-worker/templates/networkpolicy.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: egress-proxy, namespace: ext-spike-egress }
+spec:
+  podSelector:
+    matchLabels: { ext-spike/role: egress-proxy }
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels: { ext-spike/role: adapter }
+    ports:
+    - { protocol: TCP, port: 3128 }
+  egress:
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+        - 127.0.0.0/8
+    - ipBlock:
+        cidr: "::/0"
+        except: ["::1/128", "fc00::/7", "fe80::/10"]
+    ports:
+    - { protocol: TCP, port: 443 }

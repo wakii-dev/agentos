@@ -1,0 +1,85 @@
+# FQDN allow-list egress proxy = agentgateway standalone v1.6.0 (same product + image as
+# agentos-mcp-gateway), "route mode" CONNECT proxy: the CONNECT authority is matched
+# against route hostnames; a host with no route gets a 404 to the CONNECT request
+# (refused AT the proxy, before any byte leaves). Docs: agentgateway.dev standalone
+# "Egress proxy" (tunnel mode vs route mode), feature since v1.5.0.
+# The allow-list below is the ONLY place a host is named; in T-3 it is rendered from
+# mcp_endpoints (zone=external, allowed_hosts) per environment.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ext-egress-proxy-config
+  namespace: ext-spike-egress
+data:
+  config.yaml: |
+    # yaml-language-server: $schema=https://agentgateway.dev/schema/config
+    frontendPolicies:
+      connect:
+        mode: route
+    binds:
+    - port: 3128
+      listeners:
+      - name: connect
+        protocol: HTTP
+        routes:
+        - name: vendor-allowlist
+          hostnames:
+          - api.github.com      # spike stand-in for a vendor host (e.g. graph.facebook.com)
+          backends:
+          - dynamic: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ext-egress-proxy
+  namespace: ext-spike-egress
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ext-egress-proxy }
+  template:
+    metadata:
+      labels:
+        app: ext-egress-proxy
+        ext-spike/role: egress-proxy
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+      - name: agentgateway
+        image: cr.agentgateway.dev/agentgateway:v1.6.0
+        imagePullPolicy: IfNotPresent
+        args: ["-f", "/config/config.yaml"]
+        ports:
+        - { name: connect, containerPort: 3128 }
+        readinessProbe:
+          httpGet: { path: /healthz/ready, port: 15021 }
+          periodSeconds: 5
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: ["ALL"] }
+        resources:
+          requests: { cpu: 20m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        volumeMounts:
+        - { name: config, mountPath: /config, readOnly: true }
+        - { name: tmp, mountPath: /tmp }
+      volumes:
+      - name: config
+        configMap: { name: ext-egress-proxy-config }
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ext-egress-proxy
+  namespace: ext-spike-egress
+spec:
+  selector: { app: ext-egress-proxy }
+  ports:
+  - { name: connect, port: 3128, targetPort: 3128 }

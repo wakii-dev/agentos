@@ -31,7 +31,7 @@ from typing import Any, Mapping, Sequence
 
 from . import config as intent_config
 from . import decision as t1
-from . import router, slots, stage_a, stage_a_decide, stage_b
+from . import router, slot_options, slots, stage_a, stage_a_decide, stage_b
 from .context import AllowedLabels, allowed_labels
 from .gate import GateDecision, effect_and_level, policy_gate
 from .labels import FALLBACK_LABEL, is_effectful_prefix, kind_of, split
@@ -207,6 +207,7 @@ def gateway_turn(
     policy_decision: Mapping[str, Any] | None = None,
     include_tools: bool = True, transport: Any = None,
     audit: bool = True, context: TurnContext | None = None,
+    principal_token: str | None = None,
 ) -> GatewayOutcome:
     """Run S0–S5 (+S7) for one turn. Dispatch (S6) is the caller's step.
 
@@ -325,7 +326,11 @@ def gateway_turn(
 
     # S4 — fill typed inputs from the turn (code first, never a guess), compile in code.
     schema = target_schema(conn, label, tenant_id=tenant_id)
-    filled = slots.fill(schema.fields, redacted, tenant_id=tenant_id, given=inputs,
+    # R-4: choices declared `x-agentos-options-from` are loaded as the requester (once).
+    fields, inputs, option_refs = slot_options.prepare(
+        conn, schema.fields, label=label, tenant_id=tenant_id, given=inputs,
+        principal_token=principal_token, principal_sub=sub)
+    filled = slots.fill(fields, redacted, tenant_id=tenant_id, given=inputs,
                         model_fill=settings.slot_model_fill)
     effects, level = effect_and_level(label, kind=kind_of(label))
     plan = compile_plan(
@@ -333,7 +338,7 @@ def gateway_turn(
         confidence=verdict_t0.score if label_source != "t1"
         else max((t1_payload or {}).get("probs", {}).values(), default=0.0),
         schema=schema, inputs=filled.params, effects=effects, delegation_level=level,
-        context_refs=filled.context_refs() if schema.fields else None)
+        context_refs={**filled.context_refs(), **option_refs} if fields else None)
 
     # S5 — gate.
     gate = policy_gate(plan, allowed=allowed, policy_decision=policy_decision)
@@ -353,7 +358,7 @@ def gateway_turn(
         INTENT_CLARIFY.labels(reason="missing_params").inc()
         return _finish(conn, GatewayOutcome(
             OUTCOME_CLARIFY, plan=plan, gate=gate, reason="missing_params",
-            turn_id=turn, question="Em cần thêm thông tin để chạy việc này.",
+            turn_id=turn, question=slot_options.question(plan),
             options=(), label=label, label_source=label_source, t0_top=t0_top,
             t1=t1_payload, decision="missing", allowed=allowed.labels),
             tenant_id=tenant_id, principal_sub=sub, surface=surface,

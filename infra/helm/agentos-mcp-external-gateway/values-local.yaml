@@ -1,0 +1,179 @@
+# agentos-mcp-external-gateway — kind overlay (cluster `agentos`, environment ci).
+#
+# Install / redeploy (also infra/helm/bootstrap/install-all.sh and
+# `./scripts/deploy-fast.sh mcp-external-gateway`):
+#   curl -sk --resolve agentos.test:8443:127.0.0.1 \
+#     https://agentos.test:8443/auth/realms/agentos/protocol/openid-connect/certs > jwks.json
+#   helm --kube-context kind-agentos upgrade --install agentos-mcp-external-gateway \
+#     infra/helm/agentos-mcp-external-gateway -n agentos-external --create-namespace \
+#     -f infra/helm/agentos-mcp-external-gateway/values.yaml \
+#     -f infra/helm/agentos-mcp-external-gateway/values-local.yaml \
+#     --set-file gatewayJwks=jwks.json
+#
+# Two halves:
+#  1. DATA (environment, egressProxy.allowList, adapter.servers/baseUrls, gateway targets) =
+#     scripts/render_external_gateway_values.py --env ci over registry-local.json (the kind
+#     mcp_endpoints rows). Pinned (equal) by services/tests/test_mcp_external_chart.py —
+#     edit registry-local.json and re-render, never this half by hand.
+#  2. ENVIRONMENT (issuer, audience, RBAC, images, kind-only mock + SAMPLE app credentials).
+#
+# AgentOS reaches it at http://agentos-mcp-external-gateway.agentos-external.svc.cluster.local/mcp
+# from the worker only (NetworkPolicy). No real vendor is called from kind: every URL a ci
+# profile dials is the in-zone vendor mock; the allow-list holds only .test placeholders.
+
+# ── 1. DATA (rendered) ──
+# rendered by scripts/render_external_gateway_values.py --env ci
+environment: ci
+egressProxy:
+  allowList:
+  - api.acme-social.test
+  - api.meta-instagram.test
+  - api.meta-pages.test
+  - api.meta-whatsapp.test
+  - api.tiktok-ads.test
+  - api.tiktok-shop.test
+  - api.zalo-oa.test
+adapter:
+  servers:
+  - acme-social
+  - meta-instagram
+  - meta-pages
+  - meta-whatsapp
+  - tiktok-ads
+  - tiktok-shop
+  - zalo-oa
+  baseUrls:
+    acme-social: http://vendor-mock.agentos-external.svc.cluster.local:8000/acme-social
+    meta-instagram: http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-instagram
+    meta-pages: http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-pages
+    meta-whatsapp: http://vendor-mock.agentos-external.svc.cluster.local:8000/meta-whatsapp
+    tiktok-ads: http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-ads
+    tiktok-shop: http://vendor-mock.agentos-external.svc.cluster.local:8000/tiktok-shop
+    zalo-oa: http://vendor-mock.agentos-external.svc.cluster.local:8000/zalo-oa
+  # ── 2. ENVIRONMENT ──
+  image:
+    repository: agentos-mcp-vendor-rest
+    tag: dev
+    pullPolicy: Never      # built + `kind load`ed by deploy-fast / install-all
+  # tiktok-shop signs every request (hmac_sha256_signed): placeholders only (never real).
+  appCredentials:
+    # Every ci OAuth URL is the in-zone mock; zalo-oa runs the T-12 "Kết nối" +
+    # direct-message E2E. Vendors without a row here have no app on kind.
+    servers: [acme-social, tiktok-shop, zalo-oa]
+    sampleValues:
+      acme-social.app_key: SAMPLE-APP-KEY
+      acme-social.app_secret: SAMPLE-APP-SECRET-NOT-REAL
+      zalo-oa.app_key: SAMPLE-APP-KEY
+      zalo-oa.app_secret: SAMPLE-APP-SECRET-NOT-REAL
+      tiktok-shop.app_key: SAMPLE-APP-KEY
+      tiktok-shop.app_secret: SAMPLE-APP-SECRET-NOT-REAL
+vendorMock:
+  enabled: true
+agentgateway-standalone:
+  config:
+    frontendPolicies:
+      # Audit fields on every MCP access-log line: WHO called WHICH tool. (No OTel exporter:
+      # the gateway has no egress to agentos-infra, R-3.)
+      accessLog:
+        add:
+          user: 'jwt.preferred_username'
+          client: 'jwt.azp'
+    mcp:
+      policies:
+        jwtAuth:
+          mode: strict
+          # MUST equal AGENTOS_KEYCLOAK_ISSUER of the worker overlay (as agentos-mcp-gateway).
+          issuer: https://agentos.test:8443/auth/realms/agentos
+          # A token minted for the external zone only — never agentos-api (guard). Keycloak
+          # must add this audience to the runtime clients' tokens (T-10 / T-12 request).
+          audiences: [agentos-mcp-external-gateway]
+          jwks:
+            file: /var/run/ext-gateway/jwks/jwks.json
+        mcpAuthorization:
+          rules:
+            # Every rule names ONE target and its tools (guard). Catalog refresh (R-8) runs in
+            # the worker as the runtime identity (AD-ORCH-1, mcp_catalog_sync.refresh_catalog
+            # zone=external + external_bearer), so the per-target rules below are all it
+            # needs: no caller-only rule (e.g. "platform.admin") is admitted.
+            # The runtime service identity, per target AND per catalog tool (an allow-list =
+            # tools/mcp_mock/fixtures/<key>.json, pinned by test_mcp_external_chart): a tool
+            # outside the catalog — e.g. the adapter's hidden oauth_* admin tools — is never
+            # visible to the runtime. The hub already checked assignment, binding, owner,
+            # approval and the egress guard.
+            - 'mcp.tool.target == "acme-social" && mcp.tool.name in ["list_mentions", "reply_mention"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "meta-instagram" && mcp.tool.name in ["list_media", "list_comments", "reply_comment"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "meta-pages" && mcp.tool.name in ["list_posts", "list_comments", "get_comment", "reply_comment", "publish_post"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "meta-whatsapp" && mcp.tool.name in ["list_templates", "send_template", "send_text"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "tiktok-ads" && mcp.tool.name in ["list_campaigns", "get_report", "update_campaign_status"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "tiktok-shop" && mcp.tool.name in ["list_orders", "get_order_detail", "send_cs_message"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "zalo-oa" && mcp.tool.name in ["list_followers", "get_follower", "send_cs_message"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            # The adapter's HIDDEN OAuth tools (T-8): never in a vendor catalog, never visible
+            # to a vendor target. "Kết nối" exchange/refresh/revoke run in the WORKER
+            # (AD-ORCH-1: api pods have no route here, R-4), which holds only the runtime
+            # identities — so this ONE per-target rule admits them, and only them (T-10 AD a).
+            - 'mcp.tool.target == "vendor-oauth" && mcp.tool.name in ["oauth_authorize_url", "oauth_exchange_code", "oauth_refresh", "oauth_revoke"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+      targets:
+      - name: acme-social
+        mcp:
+          host: http://agentos-mcp-ext-adapter.agentos-external.svc.cluster.local:8000/acme-social/mcp
+        policies:
+          backendAuth:
+            key:
+              value:
+                file: /var/run/ext-gateway/adapter-key/key
+      - name: meta-instagram
+        mcp:
+          host: http://agentos-mcp-ext-adapter.agentos-external.svc.cluster.local:8000/meta-instagram/mcp
+        policies:
+          backendAuth:
+            key:
+              value:
+                file: /var/run/ext-gateway/adapter-key/key
+      - name: meta-pages
+        mcp:
+          host: http://agentos-mcp-ext-adapter.agentos-external.svc.cluster.local:8000/meta-pages/mcp
+        policies:
+          backendAuth:
+            key:
+              value:
+                file: /var/run/ext-gateway/adapter-key/key
+      - name: meta-whatsapp
+        mcp:
+          host: http://agentos-mcp-ext-adapter.agentos-external.svc.cluster.local:8000/meta-whatsapp/mcp
+        policies:
+          backendAuth:
+            key:
+              value:
+                file: /var/run/ext-gateway/adapter-key/key
+      - name: tiktok-ads
+        mcp:
+          host: http://agentos-mcp-ext-adapter.agentos-external.svc.cluster.local:8000/tiktok-ads/mcp
+        policies:
+          backendAuth:
+            key:
+              value:
+                file: /var/run/ext-gateway/adapter-key/key
+      - name: tiktok-shop
+        mcp:
+          host: http://agentos-mcp-ext-adapter.agentos-external.svc.cluster.local:8000/tiktok-shop/mcp
+        policies:
+          backendAuth:
+            key:
+              value:
+                file: /var/run/ext-gateway/adapter-key/key
+      - name: zalo-oa
+        mcp:
+          host: http://agentos-mcp-ext-adapter.agentos-external.svc.cluster.local:8000/zalo-oa/mcp
+        policies:
+          backendAuth:
+            key:
+              value:
+                file: /var/run/ext-gateway/adapter-key/key
+      - name: vendor-oauth
+        mcp:
+          host: http://agentos-mcp-ext-adapter.agentos-external.svc.cluster.local:8000/vendor-oauth/mcp
+        policies:
+          backendAuth:
+            key:
+              value:
+                file: /var/run/ext-gateway/adapter-key/key

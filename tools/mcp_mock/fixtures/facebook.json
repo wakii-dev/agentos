@@ -1,6 +1,7 @@
 {
   "server_key": "facebook",
   "display_name": "Facebook (mock — qua MCP gateway ngoài, planned)",
+  "zone": "external",
   "_comment": "SYNTHETIC. PLANNED contract (S3i-gen, B 2026-10-25): Facebook is called through its OFFICIAL API behind the separate EXTERNAL MCP gateway (spec mcp-external-gateway, not approved; dwf_catalog.ZONE = external) — never through the internal MCP gateway, never an ask to an internal team. Comments carry no author name or profile. No real post, page or person.",
   "tools": [
     {

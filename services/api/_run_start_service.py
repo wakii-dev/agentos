@@ -75,13 +75,14 @@ def resolve_workflow_for_run(store, workflow_id: str, tenant_id: str,
 
 
 def assert_credentials_ready(store, wf_data: dict, defn: Any, tenant_id: str,
-                             workflow_id: str) -> None:
+                             workflow_id: str, *, idp: str | None = None) -> None:
     """R-13 at ``POST /runs``: the run-door credential gate (as chat/schedule/handoff) —
     refused BEFORE the run row exists (409 naming skill + system). Review 2026-10-25."""
-    from ..runtime.tools.mcp_credential_gate import CredentialNotReady, assert_run_ready
+    from ..runtime.tools.mcp_credential_gate import CredentialNotReady
+    from ..runtime.tools.mcp_requester_identity import assert_person_run_ready as ready
     try:
-        assert_run_ready(store, tenant_id=tenant_id, workflow_id=workflow_id,
-                         definition=defn if defn is not None else wf_data.get("definition_json"))
+        ready(store, tenant_id=tenant_id, workflow_id=workflow_id, definition=defn
+              if defn is not None else wf_data.get("definition_json"), identity_provider=idp)
     except CredentialNotReady as exc:
         raise workflow_problem(
             "RESOURCE_CONFLICT", detail=str(exc), detail_en=str(exc), scope="run",

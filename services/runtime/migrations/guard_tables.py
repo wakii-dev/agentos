@@ -122,45 +122,56 @@ def _rls_ddl() -> list[str]:
     return ddl
 
 
-def _seed(conn) -> None:
-    """Seed the platform default policy (``tenant_id NULL, surface '*'``) from the
-    tracked fixture. ``WHERE NOT EXISTS`` so a re-run (or an admin edit of the
-    default) is never clobbered — the single fixture source is shared with
-    ``policy_store.load_default_policy_fixture`` so DB seed and code fallback agree.
-    """
+def _seed_row(cur, surface: str, pol: dict) -> int:
+    """Insert the platform row ``(NULL, surface)`` from ``pol`` if absent, and refresh it
+    while it is still OWNED BY THE SEED. Returns the refreshed row count."""
     from psycopg.types.json import Json
 
-    from services.runtime.ai.guard.policy_store import load_default_policy_fixture
+    values = (Json(pol.get("categories") or {}), Json(pol.get("allow_examples") or []),
+              bool(pol.get("fail_closed", True)), str(pol.get("support_contact", "AIX")))
+    cur.execute(
+        "INSERT INTO guard_policy "
+        "(tenant_id, surface, version, categories, allow_examples, fail_closed, "
+        " support_contact, updated_by) "
+        "SELECT NULL, %s, 1, %s, %s, %s, %s, 'seed' "
+        "WHERE NOT EXISTS "
+        "  (SELECT 1 FROM guard_policy WHERE tenant_id IS NULL AND surface = %s)",
+        (surface, *values, surface),
+    )
+    # A row still OWNED BY THE SEED follows the tracked fixture: when the fixture changes
+    # (a reviewed policy edit in git) the row is refreshed and its version bumped, which
+    # also rotates every cached guard verdict. A row an admin has edited
+    # (updated_by <> 'seed') is never touched.
+    cur.execute(
+        "UPDATE guard_policy SET categories = %s, allow_examples = %s, "
+        "  fail_closed = %s, support_contact = %s, version = version + 1, "
+        "  updated_at = NOW() "
+        "WHERE tenant_id IS NULL AND surface = %s AND updated_by = 'seed' "
+        "  AND (categories IS DISTINCT FROM %s::jsonb OR allow_examples IS DISTINCT FROM %s::jsonb "
+        "       OR fail_closed IS DISTINCT FROM %s OR support_contact IS DISTINCT FROM %s)",
+        (*values, surface, *values),
+    )
+    return cur.rowcount
 
-    pol = load_default_policy_fixture()
+
+def _seed(conn) -> None:
+    """Seed the platform default policy (``tenant_id NULL, surface '*'``) from the
+    tracked fixture, plus one ``(NULL, surface)`` row per layer in
+    ``surface_policies.json`` (that surface's stricter policy, e.g. ``external_publish``
+    — mcp-external-gateway R-6). ``WHERE NOT EXISTS`` so a re-run (or an admin edit) is
+    never clobbered — the fixtures are shared with ``policy_store`` so DB seed and code
+    fallback agree.
+    """
+    from services.runtime.ai.guard.policy_store import (
+        layered_policy_fixture,
+        load_default_policy_fixture,
+        surface_policy_layers,
+    )
+
     with conn.cursor() as cur:
-        cur.execute(
-            "INSERT INTO guard_policy "
-            "(tenant_id, surface, version, categories, allow_examples, fail_closed, "
-            " support_contact, updated_by) "
-            "SELECT NULL, '*', 1, %s, %s, %s, %s, 'seed' "
-            "WHERE NOT EXISTS "
-            "  (SELECT 1 FROM guard_policy WHERE tenant_id IS NULL AND surface = '*')",
-            (Json(pol.get("categories") or {}), Json(pol.get("allow_examples") or []),
-             bool(pol.get("fail_closed", True)), str(pol.get("support_contact", "AIX"))),
-        )
-        # A default row still OWNED BY THE SEED follows the tracked fixture: when the
-        # fixture changes (a reviewed policy edit in git) the row is refreshed and its
-        # version bumped, which also rotates every cached guard verdict. A row an
-        # admin has edited (updated_by <> 'seed') is never touched.
-        cur.execute(
-            "UPDATE guard_policy SET categories = %s, allow_examples = %s, "
-            "  fail_closed = %s, support_contact = %s, version = version + 1, "
-            "  updated_at = NOW() "
-            "WHERE tenant_id IS NULL AND surface = '*' AND updated_by = 'seed' "
-            "  AND (categories IS DISTINCT FROM %s::jsonb OR allow_examples IS DISTINCT FROM %s::jsonb "
-            "       OR fail_closed IS DISTINCT FROM %s OR support_contact IS DISTINCT FROM %s)",
-            (Json(pol.get("categories") or {}), Json(pol.get("allow_examples") or []),
-             bool(pol.get("fail_closed", True)), str(pol.get("support_contact", "AIX")),
-             Json(pol.get("categories") or {}), Json(pol.get("allow_examples") or []),
-             bool(pol.get("fail_closed", True)), str(pol.get("support_contact", "AIX"))),
-        )
-        refreshed = cur.rowcount
+        refreshed = _seed_row(cur, "*", load_default_policy_fixture())
+        for surface in sorted(surface_policy_layers()):
+            refreshed += _seed_row(cur, surface, layered_policy_fixture(surface))
     conn.commit()
     if refreshed:
         # Effective policy is read through sot_cache — drop it so every replica

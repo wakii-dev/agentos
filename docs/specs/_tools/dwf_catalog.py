@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import json
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 BINDINGS = Path(__file__).resolve().parent / "dwf-tool-bindings.json"
+#: Repo root (docs/specs/_tools → repo): where the platform contract helpers live.
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # channel: mcp = internal company system via an MCP server (mcp-enabler)
 #          ext = external system via the Cowork browser extension (record/replay)
@@ -269,11 +272,25 @@ SERVERS += [
     ("facebook", "Facebook (bài viết, comment — API chính thức qua MCP gateway ngoài, đang lên kế hoạch)", "cả hai", "client_credentials (ứng dụng của FRT trên MCP gateway ngoài)", [
         ("get_post_comments", R, "L0", "post_link, since?, until?", "comments[{comment_id, text, created_at}]"),
     ]),
+    # Inside leave v2 behind aegis (ADR-0095, spec mcp-aegis-inside): upstream tool names are
+    # aegis's, not ours. aegis offers them as two servers by capability (kong-routes f59d436).
+    # createLeaveRequest is L2 non-destructive (ADR-0096 — the requester's own confirmation;
+    # Inside runs its own approval).
+    ("lc-leave", "Inside — xem nghỉ phép (qua aegis, chỉ đọc)", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [
+        ("getLeaveTypes", R, "L0", "(không có)", "employeeCode, leaves[{leaveTypeCode, leaveTypeName, leaveBenefitName, description, maxLeaveDays}]"),
+        ("getLeaveRequests", R, "L0 (PII)", "(không có)", "employeeCode, leaves[{leaveTypeName, status, leaveDays, startDate, endDate, ReasonOff, substituteEmployeeCode, substituteEmployeeName}]"),
+    ]),
+    ("lc-leave-request", "Inside — gửi đơn nghỉ phép (qua aegis)", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [
+        ("createLeaveRequest", W, "L2", "leaveTypeCode, startDate, endDate (dd/MM/yyyy), reasonOff, substituteEmployeeCode?", "[{result, mess}]"),
+        ("getEmployeeWarehouses", R, "L0", "(không có)", "kho nhân viên quản lý (aegis chưa công bố schema, OQ-6)"),
+        ("getSubstituteEmployees", R, "L0 (PII)", "(không có)", "nhân viên có thể làm thay (aegis chưa công bố schema, OQ-6)"),
+    ]),
 ]
 
 #: Network zone of a server (default "internal" = the internal MCP gateway). "external" =
-#: the separate external MCP gateway (spec mcp-external-gateway, not approved yet).
-ZONE = {"facebook": "external"}
+#: the separate external MCP gateway (spec mcp-external-gateway R-8): vendor SaaS reached
+#: only through ``agentos-mcp-external-gateway``. Vocabulary = ``mcp_schema_ddl.ZONES``.
+ZONE: dict[str, str] = {"facebook": "external"}
 #: Servers whose MCP does not exist yet → reason a workflow calling one stays ``tested``
 #: (pack_lint ``planned_tool`` refuses ``published``; mapping report + MCP requirements).
 PLANNED = {
@@ -283,7 +300,6 @@ PLANNED = {
 }
 #: Servers whose contract is designed ahead of a real endpoint (Wave L: survey-tool).
 PLANNED_SERVERS = frozenset(PLANNED)
-
 #: Owner/provider of a server when it is NOT an external team (default: the system's team).
 #: An AgentOS-provided server is never asked of an external team (MCP requirements list).
 PROVIDERS = {"survey-tool": "AgentOS (planned sub-system)"}
@@ -303,9 +319,8 @@ SERVER_INDEX = {s[0]: s for s in SERVERS}
 TOOL_EFFECT = {(s[0], t[0]): t[1] for s in SERVERS for t in s[4]}
 TOOL_LEVEL = {(s[0], t[0]): t[2] for s in SERVERS for t in s[4]}
 # Tools used by workflows that already ship as seed packs (not in the xlsx templates).
-PACK_TOOL_USE = {("inside", "leave_balance"): "wf_leave_request (pack có sẵn)",
-                 ("inside", "manager_of"): "wf_leave_request (pack có sẵn)",
-                 ("ssc", "ticket_create"): "wf_leave_request (pack có sẵn)"}
+PACK_TOOL_USE = {("lc-leave-request", "createLeaveRequest"): "wf_leave_request (pack có sẵn)",
+                 ("lc-leave", "getLeaveRequests"): "wf_leave_request (pack có sẵn)"}
 
 _BINDINGS: dict | None = None
 
@@ -354,22 +369,82 @@ def check_coverage(skills: list[dict]) -> None:
 AFTER_APPROVAL = "Agent sau duyệt"
 
 
+INTERNAL_ZONE, EXTERNAL_ZONE = "internal", "external"
+
+
+def zone_of(server: str) -> str:
+    """Zone of a catalog server (:data:`ZONE`; absent = ``internal``)."""
+    return ZONE.get(server, INTERNAL_ZONE)
+
+
+@lru_cache(maxsize=None)
+def contract_row(server: str, tool: str) -> tuple[str, str] | None:
+    """``(effect, level)`` of a tool declared ONLY by an external-zone tool contract
+    (``tools/mcp_mock/fixtures/<server>.json`` with ``"zone": "external"``, read through
+    the loader's ``workforce_seed.pack_tools``), ``None`` otherwise. Effect = the MCP
+    ``readOnlyHint`` rule and level = THE level function (``mcp_catalog_levels``), the
+    same derivation the gateway refresh applies — so a vendor server needs no
+    hand-written row here (spec mcp-external-gateway R-8). An internal contract never
+    stands in for a catalog row. Imported lazily: only an unknown tool pays for it."""
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.append(str(REPO_ROOT))
+    from services.runtime.tools.mcp_catalog_levels import (
+        derived_level, is_destructive, label_from_annotations,
+    )
+    from services.runtime.workforce_seed.pack_tools import contract_tools, contract_zone
+
+    if contract_zone(server) != EXTERNAL_ZONE:
+        return None
+    decl = contract_tools(server).get(tool)
+    if decl is None:
+        return None
+    annotations = decl.get("annotations")
+    effect, _ = label_from_annotations(annotations)
+    level = derived_level(effect, declared=decl.get("delegation_level"),
+                          destructive=is_destructive(annotations))
+    return effect, level
+
+
+def tool_row(server: str, tool: str) -> tuple[str, str] | None:
+    """``(effect, level "Lx")`` of a tool: its catalog row (authoritative) when present,
+    else the external-zone contract (:func:`contract_row`), else ``None`` (unknown)."""
+    if (server, tool) in TOOL_EFFECT:
+        return TOOL_EFFECT[(server, tool)], str(TOOL_LEVEL[(server, tool)])[:2]
+    return contract_row(server, tool)
+
+
+def gate_level(server: str, tool: str) -> str:
+    """The level the approval gate judges a tool at (:func:`tool_row`), floored at L3 for
+    a WRITE on an external-zone server (every write that leaves FRT for a vendor SaaS
+    needs a human first — spec mcp-external-gateway R-8/§Governance). A contract-derived
+    row is external by construction. Unknown tool ⇒ ``KeyError``."""
+    row = tool_row(server, tool)
+    if row is None:
+        raise KeyError((server, tool))
+    effect, level = row
+    external = zone_of(server) == EXTERNAL_ZONE or (server, tool) not in TOOL_EFFECT
+    if effect == W and external and level < "L3":
+        return "L3"
+    return level
+
+
 #: Level of a templated notice (comment, mail, message, attachment, new ticket): gated
 #: only when the workflow carries personal data (Changelog 2026-10-24, TD-2035).
 NOTICE_LEVEL = "L2"
 
 
 def gated_writes(tools: dict[str, list[str]], *, personal: bool = False) -> list[str]:
-    """``server.tool`` of every catalog L3/L4 WRITE among ``tools`` ({server: [tool]}) —
-    the calls that need an approval of the same workflow before them; with ``personal``
+    """``server.tool`` of every catalog WRITE gated at L3/L4 (:func:`gate_level`) among
+    ``tools`` ({server: [tool]}) — the calls that need an approval of the same workflow before them; with ``personal``
     (the workflow declares personal / sensitive data) also every L2 notice write
     ("thông báo theo mẫu — có PII thì workflow phải có duyệt"). Shared by
     :func:`check_approvals` (template rows), ``scripts/pack_lint.py`` (pack steps) and
     the pack generator's ``--finish``, so they can never disagree. A tool unknown to the
-    catalog is not gated here (callers report unknown tools on their own)."""
+    catalog (nor an external-zone contract, :func:`tool_row`) is not gated here (callers
+    report unknown tools on their own)."""
     levels = ("L3", "L4", NOTICE_LEVEL) if personal else ("L3", "L4")
     return [f"{k}.{t}" for k, ts in tools.items() for t in ts
-            if TOOL_EFFECT.get((k, t)) == W and TOOL_LEVEL[(k, t)][:2] in levels]
+            if (tool_row(k, t) or ("", ""))[0] == W and gate_level(k, t) in levels]
 
 
 def check_approvals(skills: list[dict]) -> None:

@@ -288,6 +288,8 @@ async def main() -> None:
     # skipped derivation while it sat in `ocr_review`, and nothing else ever
     # re-ran it (scanned documents stayed at zero FAQ forever).
     from .kb_derive_workflow import KB_DERIVE_WORKFLOWS
+    from .vendor_oauth_workflow import VENDOR_OAUTH_WORKFLOWS  # AD-ORCH-1: ext-zone steps
+    from .tools.vendor_oauth_worker import VENDOR_OAUTH_ACTIVITIES
     # Digital-worker factory T-5/T-6: ticket-trigger poll workflow + the activities that
     # mint spawned runs (ticket, handoff) exactly once and mark them dispatched.
     from .activities.handoff import start_handoff_run
@@ -373,7 +375,7 @@ async def main() -> None:
         workflows=[RunWorkflow, ScheduledRunWorkflow, *RESOLUTION_WORKFLOWS,
                    *KB_INGEST_WORKFLOWS, *KB_SYNC_WORKFLOWS,
                    *KB_DERIVE_WORKFLOWS, *TRIGGER_WORKFLOWS, *COVERAGE_WORKFLOWS,
-                   *REEVAL_WORKFLOWS],
+                   *REEVAL_WORKFLOWS, *VENDOR_OAUTH_WORKFLOWS],
         activities=all_activities(store=worker_store) + [
             load_workflow_def,
             record_approval_step,
@@ -391,7 +393,7 @@ async def main() -> None:
             *DAILY_JOB_ACTIVITIES,
             *COVERAGE_ACTIVITIES,
             *REEVAL_ACTIVITIES,
-            *RESOLUTION_ACTIVITIES,
+            *RESOLUTION_ACTIVITIES, *VENDOR_OAUTH_ACTIVITIES,
         ],
         max_concurrent_activities=max_acts,
         max_concurrent_workflow_tasks=max_wf_tasks,

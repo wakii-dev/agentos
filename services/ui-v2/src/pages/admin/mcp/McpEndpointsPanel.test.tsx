@@ -20,7 +20,8 @@ function row(over: Partial<McpEndpointRow>): McpEndpointRow {
   return {
     server_key: "jira-confluence", environment: "uat", base_url: "", auth_method: "pat",
     credential_headers: [], gateway_target: "", test_account: "", rate_limit: "", notes: "",
-    cross_env_of: null, status: "ready", source: "admin", verified_at: null, verified_by: null,
+    cross_env_of: null, zone: "internal", allowed_hosts: [],
+    status: "ready", source: "admin", verified_at: null, verified_by: null,
     updated_by: "admin.platform", created_at: "2026-10-25T00:00:00Z", updated_at: "2026-10-25T00:00:00Z",
     ...over,
   };
@@ -28,7 +29,7 @@ function row(over: Partial<McpEndpointRow>): McpEndpointRow {
 
 const LIST: McpEndpointList = {
   environments: ["ci", "uat", "prod"], auth_methods: ["pat", "service_account"],
-  statuses: ["planned", "ready", "verified"], active_environment: "ci", active_environment_error: "",
+  zones: ["internal", "external"], statuses: ["planned", "ready", "verified"], active_environment: "ci", active_environment_error: "",
   servers: [{
     server_key: "jira-confluence",
     environments: {
@@ -91,6 +92,20 @@ describe("McpEndpointsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lưu địa chỉ" }));
     await waitFor(() => expect(vi.mocked(mcpEndpointsApi.put).mock.calls[0][2]).toMatchObject({ cross_env_of: "uat" }));
     expect(vi.mocked(mcpEndpointsApi.put).mock.calls[0][2]).not.toHaveProperty("base_url");
+  });
+
+  it("vùng hãng ngoài: gửi zone + danh sách host (chữ thường, bỏ trùng)", async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa jira-confluence ở Production" }));
+    expect(screen.queryByLabelText("Host hãng được phép gọi")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Vùng"), { target: { value: "external" } });
+    fireEvent.change(screen.getByLabelText("Host hãng được phép gọi"),
+      { target: { value: "Graph.Facebook.com, graph.facebook.com auth.example.com" } });
+    fireEvent.change(screen.getByLabelText("Lý do (ghi vào nhật ký kiểm toán)"), { target: { value: REASON } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu địa chỉ" }));
+    await waitFor(() => expect(vi.mocked(mcpEndpointsApi.put).mock.calls[0][2]).toMatchObject({
+      zone: "external", allowed_hosts: ["graph.facebook.com", "auth.example.com"],
+    }));
   });
 
   it("xác minh một môi trường đã khai, kèm lý do", async () => {
