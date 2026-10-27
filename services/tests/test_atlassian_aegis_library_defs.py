@@ -94,7 +94,8 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     bound = {k: v for k, v in rows.items() if "jira_get_project_role" in json.dumps(v.get("tools"))}
     assert list(bound) == ["SR-10.1#4"]  # the grant row, after every write
     assert bound["SR-10.1#4"]["tools"]["jira"] == ["jira_get_project_role", "jira_get_user_access"]
-    assert load_pack(PACK_ID)["pack_version"] == "1.2.0"  # 1.1.0 W1-01 search/update, 1.2.0 R-21
+    # 1.1.0 W1-01 search/update, 1.2.0 R-21, 1.3.0 W1-02 transitions (ams-w1-02-aegis)
+    assert load_pack(PACK_ID)["pack_version"] == "1.3.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
