@@ -54,6 +54,7 @@ spec:
     spec:
       serviceAccountName: {{ include "ext.proxy" . }}
       automountServiceAccountToken: false
+      {{- include "ext.imagePullSecrets" . | nindent 6 }}
       securityContext:
         {{- include "ext.podSecurity" .Values.podSecurity.runAsUserAgentgateway | nindent 8 }}
       containers:

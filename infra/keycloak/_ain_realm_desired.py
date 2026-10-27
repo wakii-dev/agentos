@@ -153,14 +153,16 @@ def _mapper_key(mapper: dict) -> tuple:
             cfg.get("claim.name") or cfg.get("included.client.audience"))
 
 
-def reconcile_mappers(kc, uuid: str | None, client_id: str, mappers: list[dict]) -> None:
+def reconcile_mappers(kc, uuid: str | None, client_id: str, mappers: list[dict],
+                      owner: str = "/clients") -> None:
     """Match by name, else by (type, claim/audience) so a hand-made equivalent (e.g. a
-    v2 ``groups`` mapper) counts as present; drifted config is merged, never replaced."""
+    v2 ``groups`` mapper) counts as present; drifted config is merged, never replaced.
+    ``owner`` = ``/clients`` or ``/client-scopes`` (same protocol-mapper sub-resource)."""
     if uuid is None:   # client itself is only planned
         for want in mappers:
             kc.report("+", "mapper %s on %s" % (want["name"], client_id))
         return
-    path = "/clients/%s/protocol-mappers/models" % uuid
+    path = "%s/%s/protocol-mappers/models" % (owner, uuid)
     have = kc.get(path) or []
     for want in mappers:
         what = "mapper %s on %s" % (want["name"], client_id)

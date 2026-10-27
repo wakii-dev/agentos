@@ -1,0 +1,196 @@
+{
+  "server_key": "zalo-oa",
+  "display_name": "Zalo Official Account",
+  "kind": "vendor_rest",
+  "_comment": "Vendor profile (spec mcp-external-gateway R-13): HOW the generic vendor-rest adapter reaches this vendor. Data only — no code path names a vendor. Tool contract (schemas/effects) = tools/mcp_mock/fixtures/<server_key>.json. Hosts, scopes, limits and codes reconciled with T-1 (docs/integrations/external-vendors/<server_key>.md, official sources). _unverified lists what T-1 could not confirm, with its reason.",
+  "_unverified": [
+    "get_follower path /v3.0/oa/user/detail (T-1: SDK method only)"
+  ],
+  "base_url_by_env": {
+    "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/zalo-oa",
+    "uat": "https://openapi.zalo.me",
+    "prod": "https://openapi.zalo.me"
+  },
+  "vars": {},
+  "auth": {
+    "scheme": "static_header",
+    "token_header": "X-Vendor-Token",
+    "header_name": "access_token",
+    "token_placement": {
+      "in": "header",
+      "name": "access_token",
+      "prefix": ""
+    },
+    "oauth": {
+      "authorize_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/zalo-oa/oauth/permission",
+        "uat": "https://oauth.zaloapp.com/v4/oa/permission",
+        "prod": "https://oauth.zaloapp.com/v4/oa/permission"
+      },
+      "token_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/zalo-oa/oauth/access_token",
+        "uat": "https://oauth.zaloapp.com/v4/oa/access_token",
+        "prod": "https://oauth.zaloapp.com/v4/oa/access_token"
+      },
+      "pkce": true,
+      "scopes": [],
+      "refresh": "rotating",
+      "token_ttl_hint_s": 90000,
+      "authorize_params": {
+        "app_id": "$.client_id",
+        "redirect_uri": "$.redirect_uri",
+        "code_challenge": "$.code_challenge",
+        "state": "$.state"
+      },
+      "callback_params": [
+        "oa_id"
+      ],
+      "exchange": {
+        "method": "POST",
+        "encoding": "form",
+        "headers": {
+          "secret_key": "$.client_secret"
+        },
+        "params": {
+          "code": "$.code",
+          "app_id": "$.client_id",
+          "grant_type": {
+            "$const": "authorization_code"
+          },
+          "code_verifier": "$.code_verifier"
+        },
+        "returns": {
+          "access_token": "$.access_token",
+          "refresh_token": "$.refresh_token",
+          "expires_in": "$.expires_in"
+        }
+      },
+      "refresh_request": {
+        "method": "POST",
+        "encoding": "form",
+        "headers": {
+          "secret_key": "$.client_secret"
+        },
+        "params": {
+          "refresh_token": "$.refresh_token",
+          "app_id": "$.client_id",
+          "grant_type": {
+            "$const": "refresh_token"
+          }
+        },
+        "returns": {
+          "access_token": "$.access_token",
+          "refresh_token": "$.refresh_token",
+          "expires_in": "$.expires_in"
+        }
+      },
+      "accounts": {
+        "from": "callback",
+        "list": "$.callback",
+        "map": {
+          "account_ref": "$.oa_id"
+        },
+        "account_kind": "oa"
+      }
+    },
+    "app_ref_by_env": {
+      "ci": "vault:mcp-ext/zalo-oa/app/ci",
+      "uat": "vault:mcp-ext/zalo-oa/app/uat",
+      "prod": "vault:mcp-ext/zalo-oa/app/prod"
+    }
+  },
+  "account_kinds": [
+    "oa"
+  ],
+  "rate_limit": {
+    "requests_per_s": 1,
+    "burst": 5,
+    "retry_after_header": "Retry-After",
+    "max_retries": 2,
+    "max_wait_s": 10,
+    "quota_error_codes": [
+      "-32",
+      "-144",
+      "-147",
+      "-1441"
+    ]
+  },
+  "errors": {
+    "code_path": "$.error",
+    "success_codes": [
+      0
+    ],
+    "map": {
+      "-124": "upstream_unauthorized",
+      "-120": "upstream_forbidden",
+      "-135": "upstream_forbidden",
+      "-136": "upstream_forbidden",
+      "-138": "upstream_forbidden"
+    }
+  },
+  "timeout_s": 15,
+  "tools": {
+    "list_followers": {
+      "method": "GET",
+      "path": "/v3.0/oa/user/getlist",
+      "query": {
+        "data": {
+          "$json": {
+            "offset": "$.offset",
+            "count": "$.count",
+            "tag_name": "$.tag"
+          }
+        }
+      },
+      "returns": {
+        "followers": {
+          "$each": "$.data.users",
+          "map": {
+            "user_id": "$.user_id"
+          }
+        },
+        "total": "$.data.total"
+      },
+      "audience": "none"
+    },
+    "get_follower": {
+      "method": "GET",
+      "path": "/v3.0/oa/user/detail",
+      "query": {
+        "data": {
+          "$json": {
+            "user_id": "$.user_id"
+          }
+        }
+      },
+      "returns": {
+        "user_id": "$.data.user_id",
+        "display_name": "$.data.display_name",
+        "is_follower": "$.data.user_is_follower"
+      },
+      "audience": "none",
+      "untrusted_content": true
+    },
+    "send_cs_message": {
+      "method": "POST",
+      "path": "/v3.0/oa/message/cs",
+      "body": {
+        "recipient": {
+          "user_id": "$.user_id"
+        },
+        "message": {
+          "text": "$.text"
+        }
+      },
+      "returns": {
+        "message_id": "$.data.message_id"
+      },
+      "audience": "direct",
+      "recipient_arg": "user_id",
+      "egress_classes": [
+        "marketing_public"
+      ],
+      "idempotency": "required"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-26** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
+> Cập nhật lần cuối: **2026-10-27** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -178,6 +178,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-26 | **Gateway MCP ngoài — sửa 4 việc chặn deploy CI** (TD-2080..2083): `data/` của chart thành bản sao commit (`scripts/sync_external_gateway_chart_data.py`, test chặn lệch) ⇒ render được từ clone sạch; `imagePullSecrets` cho pod adapter/proxy/mock; DNS theo `dns.*` (CI đo chỉ-đọc: node-local-dns `169.254.20.10`/`100.64.0.10` + CoreDNS 8053); `provision-mcp-external-scope.py` chạy mọi realm và **đã áp lên `ain-dev`** (plan 4 create → apply verify OK → plan 0 thay đổi); `values-ci.example.yaml`; runbook bỏ bước console, bỏ stage *Chart data*. | nhánh `fix/mcp-external-ci-deploy` · `test_ext_chart_data.py`, `test_ext_scope_provision.py` |
 | 2026-10-27 | **Nghỉ phép qua aegis — khớp server tách của aegis**: `lc-inside-service` → `lc-leave` (đọc) + `lc-leave-request` (ghi) theo aegis `kong-routes f59d436`; pack/mock/kind/catalog/test/runbook đổi theo. 95 file test liên quan: các lỗi còn lại (`test_mcp_external_chart`, `test_ext_t10_infra_wiring`, `test_mcp_tool_contracts_doc::…committed_file_is_current`) đỏ sẵn trên `ci` (kiểm worktree). | MR !64 |
 | 2026-10-26 | **Kiểm tra + tạo đơn nghỉ phép qua aegis — phần 3 (pack 1.3.0)**: `wf_leave_request` chạy trên `createLeaveRequest` (L2, không destructive) → `getLeaveRequests`; chip "Xem đơn nghỉ phép"/"Xem các loại phép" gọi thẳng tool; bỏ mock `inside`/`ssc` khỏi pack. Sửa refresh làm mất `destructiveHint` của seed; hợp đồng pack thêm `annotations` (TS/Py/Rust sinh lại); `lc-inside-service` vào `dwf_catalog`. Hướng dẫn VN/EN + runbook CI. Nợ mới TD-2084/2085/2086. | [`leave-request-aegis-stage-3-done.md`](../_handoff/leave-request-aegis-stage-3-done.md); [`ci-leave-request-aegis-steps.md`](../devops-deployment/ci-leave-request-aegis-steps.md); MR !64 |
 | 2026-10-26 | **Kiểm tra + tạo đơn nghỉ phép qua aegis — phần 2**: T-4 chọn giá trị slot từ một tool đọc (`x-agentos-options-from`, token người dùng, lỗi ⇒ hỏi lại có lý do). Cổng Stage 2 xanh: 165 + 830 test PG; 1 đỏ sẵn trên `ci` (TD-0639, kiểm bằng worktree). Còn: pack 1.3.0, smoke CI. | [`leave-request-aegis-stage-2-done.md`](../_handoff/leave-request-aegis-stage-2-done.md); MR !64 |

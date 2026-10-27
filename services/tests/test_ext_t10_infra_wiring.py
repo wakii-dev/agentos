@@ -138,29 +138,9 @@ def test_scope_script_keeps_the_audience_opt_in():
     assert mapper["config"]["access.token.claim"] == "true"
     assert mapper["config"]["id.token.claim"] == "false"
 
-    class FakeKC:
-        """Admin REST double: the scope is already a DEFAULT scope of one client."""
-
-        def __init__(self):
-            self.calls: list[tuple[str, str]] = []
-
-        def get(self, path):
-            if "clients?clientId=" in path:
-                return [{"id": "uuid-" + path.rsplit("=", 1)[1]}]
-            if path.endswith("/default-client-scopes"):
-                return [{"name": EXTERNAL_SCOPE}] if "fptshop" in path else []
-            return []
-
-        def req(self, method, path, body=None):
-            self.calls.append((method, path))
-
-    kc = FakeKC()
-    module.attach_optional(kc, "agentos", "sid-1", apply=True)
-    assert ("DELETE", "/admin/realms/agentos/clients/uuid-agentos-runtime-fptshop/"
-            "default-client-scopes/sid-1") in kc.calls
-    assert {p for m, p in kc.calls if m == "PUT"} == {
-        f"/admin/realms/agentos/clients/uuid-{c}/optional-client-scopes/sid-1"
-        for c in module.RUNTIME_CLIENTS}
+    # OPTIONAL attachment, DEFAULT refused (never auto-removed), any realm: TD-2083,
+    # services/tests/test_ext_scope_provision.py.
+    assert module.RUNTIME_CLIENTS == ("agentos-runtime-fptshop", "agentos-runtime-long_chau")
     realm = json.loads((ROOT / "infra/keycloak/agentos-realm.template.json").read_text("utf-8"))
     # a realm import that lists clientScopes would drop Keycloak's built-in scopes (roles!)
     assert "clientScopes" not in realm
