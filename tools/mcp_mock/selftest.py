@@ -45,6 +45,7 @@ from .contract import (
     credential_headers,
     gateway_credential_refusal,
 )
+from .multi import wire_paths
 from .server import build_all_app, build_app, require_bearer_on_mcp
 
 _ACCEPT = "application/json, text/event-stream"  # streamable HTTP requires both
@@ -177,6 +178,23 @@ def _check_files() -> int:
     return 0
 
 
+def _check_co_hosted() -> int:
+    """``--server a,b,c``: every key with its own wire path (aegis ``/mcp/<key>``) answers
+    ``tools/list`` there from ONE process byte-for-byte as its own pod does (AD-11)."""
+    from starlette.testclient import TestClient
+
+    keys = tuple(wire_paths(server_keys()).values())
+    with TestClient(build_all_app(keys)) as shared:
+        for key in keys:
+            path, extra = wire_config(key)["mcp_path"], _credential(key)
+            with TestClient(require_bearer_on_mcp(build_app(key), key)) as own:
+                if (_rpc(shared, path, "tools/list", extra=extra).content
+                        != _rpc(own, path, "tools/list", extra=extra).content):
+                    return _fail(f"{key}: co-hosted tools/list differs from its own pod")
+    print(f"selftest OK: co-hosted — {len(keys)} servers on their own wire paths, one process")
+    return 0
+
+
 def selftest() -> int:
     from starlette.testclient import TestClient
 
@@ -200,4 +218,4 @@ def selftest() -> int:
               "wire contract verified")
     build_all_app()
     print(f"selftest OK: all — {len(server_keys())} servers in one process")
-    return 0
+    return _check_co_hosted()

@@ -523,6 +523,35 @@
           }
         ]
       }
+    },
+    {
+      "skill_id": "entry_by_name",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "entries": [
+          {
+            "type": "atlassian-user-role-actor",
+            "name": "90002",
+            "display_name": "Nhân viên Mẫu 02"
+          },
+          {
+            "type": "atlassian-group-role-actor",
+            "name": "tads-developers",
+            "display_name": "tads-developers"
+          }
+        ],
+        "name": "90002"
+      },
+      "expect": {
+        "matched": [
+          {
+            "type": "atlassian-user-role-actor",
+            "name": "90002",
+            "display_name": "Nhân viên Mẫu 02"
+          }
+        ]
+      }
     }
   ]
 }

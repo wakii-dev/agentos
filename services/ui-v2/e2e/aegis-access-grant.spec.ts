@@ -11,10 +11,16 @@
  *      người duyệt).
  *   3. Người xin quyền gõ chat ở Hỏi đáp quy định → mở quy trình → điền form → Chạy.
  *   4. AMS mở Phiếu duyệt, xem bằng chứng, duyệt ⇒ Hoàn thành; mock ghi 1 thêm vai trò Jira,
- *      1 thêm group Confluence, 1 bình luận.
+ *      1 thêm group Confluence, 1 bình luận. Jira cũng cấp được theo GROUP (R-19, cùng form):
+ *      chỉ group ⇒ 1 thêm group Jira + 1 bình luận. Sau mỗi lần cấp, nhân viên số ĐỌC LẠI để xác
+ *      nhận (R-21): Hoàn thành = đã thấy quyền trên hệ thống (mock phản ánh lần ghi của chính
+ *      lượt chạy vào lần đọc sau — các mock aegis phải cùng một tiến trình, xem handoff stage 6).
  *   Vế âm: AMS từ chối ⇒ 0 ghi · mã nhân viên chưa có trên Jira/Confluence (90099 — aegis trả
  *   lỗi 404 thật) ⇒ KHÔNG có phiếu duyệt, "Dừng có lý do" nêu mã + hệ thống · vai trò Jira
- *   không có trong project ⇒ không có phiếu, câu báo liệt kê vai trò có sẵn · chỉ Jira, bỏ trống
+ *   không có trong project ⇒ không có phiếu, câu báo liệt kê vai trò có sẵn · đã thuộc group Jira
+ *   được xin ⇒ không có phiếu, câu báo nêu group (R-19) · không xin hệ thống nào ⇒ không có
+ *   phiếu, "Chưa cấp quyền nào…" (R-20) · cấp xong nhưng đọc lại chưa thấy (mock
+ *   `not_reflected`) ⇒ 1 lần ghi, 0 bình luận, "Dừng có lý do" với câu R-21 · chỉ Jira, bỏ trống
  *   Group ⇒ chạy được · Tailieu chưa nối ở môi trường này (sổ kết nối hệ thống: `planned`) ⇒
  *   chưa chạy, câu báo bảo bỏ trống ô Group Tailieu · người xin quyền thu hồi PAT Jira ⇒ lượt
  *   chạy chờ, việc chờ có nút "Đăng ký PAT Jira"; đăng ký lại ⇒ tự chạy tiếp · AMS duyệt sau khi
@@ -22,7 +28,7 @@
  *   phải "không có quyền"); đăng nhập lại ⇒ tự chạy tiếp.
  *
  * Cần (B dựng sẵn trên kind, xem handoff stage 3 / 3b): thư viện + pack W1/W6 đã nạp, SR-10.1
- * 1.3.2 đã phát hành ở fptshop, mock aegis đang chạy. PAT trong lane là chuỗi giả rõ ràng
+ * 1.6.0 đã phát hành ở fptshop, mock aegis đang chạy. PAT trong lane là chuỗi giả rõ ràng
  * (`mock-pat-not-real-…`), KHÔNG BAO GIỜ là mã thật. Ảnh chụp (viewport 1440×900) vào
  * docs/guide/assets/aegis-access-grant/ khi đặt `E2E_GUIDE_SHOTS=1`.
  *
@@ -60,16 +66,27 @@ const FORM: Record<string, string> = {
 };
 const USER = "Mã nhân viên (tên đăng nhập Jira/Confluence)";
 const ROLE = "Vai trò trong project Jira (vd: Users, Developers)";
+const JIRA_PROJECT = "Project Jira cần cấp quyền";
+const JIRA_GROUP = "Group Jira cần add";
 /** Ca "chỉ Jira": bỏ trống mọi ô Confluence (Group nay chỉ bắt buộc khi có Space — R-15). */
 const JIRA_ONLY: Record<string, string> = Object.fromEntries(Object.entries(FORM).filter(([k]) =>
   !["Group cần add (Confluence)", "Space Confluence cần phân quyền"].includes(k)));
 /** Ca "AMS chủ động cấp, không ticket" (R-18): bỏ trống 3 ô của ticket. */
 const NO_TICKET: Record<string, string> = Object.fromEntries(Object.entries(FORM).filter(([k]) =>
   ![TICKET, "Project Jira", "Loại ticket"].includes(k)));
+/** Ca "không xin gì" (R-20): ticket + mã nhân viên + mô tả; không Jira, Confluence, Tailieu. */
+const NOTHING_ASKED: Record<string, string> = Object.fromEntries(Object.entries(JIRA_ONLY).filter(([k]) =>
+  ![JIRA_PROJECT, ROLE].includes(k)));
+/** Ca "Jira theo group" (R-19): chỉ Group Jira — group mà 90001 của mock CHƯA thuộc. */
+const GROUP_ONLY: Record<string, string> = { ...NOTHING_ASKED, [JIRA_GROUP]: "dx-members" };
 const CHAT = "phân quyền Confluence space cho user mới";
 const PAT_MISSING = "chưa đăng ký PAT Jira";
 const NOT_FOUND = "Không tìm thấy tài khoản 90099 trên Jira. Người này cần đăng nhập Jira một lần rồi gửi lại yêu cầu.";
 const NO_ROLE = "Project TADS không có vai trò 'Testers'. Các vai trò có sẵn: Administrators, Developers, Users.";
+const ALREADY_IN = "Tài khoản 90001 đã thuộc group Jira 'tads-members'.";
+const NOTHING = "Chưa cấp quyền nào: yêu cầu chưa nêu group Jira, project Jira, space Confluence hay group Tailieu.";
+/** R-21: the grant was sent but the read-back did not see it (pack `cases[].reason`, group path). */
+const NOT_SEEN = "Đã gửi lệnh cấp quyền nhưng chưa thấy group 'dx-members' trên Jira; nhờ AMS kiểm trực tiếp.";
 const SESSION_EXPIRED = `Phiên đăng nhập của anh/chị ${RUNNER} đã hết hạn. Đăng nhập lại Portal/Cowork để quy trình chạy tiếp từ bước này.`;
 /** Lâu hơn tuổi phiên của người chạy trên kind (Keycloak `accessTokenLifespan` 300 s). */
 const SESSION_OUTLIVED_MS = 330_000;
@@ -212,6 +229,7 @@ async function decide(approver: Page, runId: string, decision: "approve" | "reje
 
 const writes = (runId: string) => ({
   role: mockCalls("jira-admin", runId, "jira_add_user_to_project_role"),
+  jiraGroup: mockCalls("jira-admin", runId, "jira_add_user_to_group"),
   group: mockCalls("confluence-admin", runId, "confluence_add_user_to_group"),
   comment: mockCalls("jira-write", runId, "jira_add_comment"),
 });
@@ -261,14 +279,14 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     await runner.reload();
     await expect(runner.getByText("Chờ duyệt").first()).toBeVisible();
     await shot(runner, "05-run-awaiting-approval");
-    expect(writes(runId)).toEqual({ role: 0, group: 0, comment: 0 });
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
     await decide(approver, runId, "approve", true);
     expect(await waitStatus(runner, runId, (s) => !["running", "queued", "awaiting_approval"].includes(s)))
       .toBe("succeeded");
     await runner.goto(`/runs/${runId}`);
     await expect(runner.getByText("Hoàn thành").first()).toBeVisible();
     await shot(runner, "07-run-done");
-    expect(writes(runId)).toEqual({ role: 1, group: 1, comment: 1 });
+    expect(writes(runId)).toEqual({ role: 1, jiraGroup: 0, group: 1, comment: 1 });
     const comment = mockControl("jira-write", "/__stats").writes
       .find((w) => w.run_id === runId || JSON.stringify(w).includes(runId));
     console.log(`[guide] happy run=${runId} writes=${JSON.stringify(writes(runId))} comment=${JSON.stringify(comment)?.slice(0, 300)}`);
@@ -285,7 +303,7 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     expect(run.outcome).toBe("rejected");
     await runner.goto(`/runs/${runId}`);
     await expect(runner.getByText("Bị từ chối duyệt").first()).toBeVisible();
-    expect(writes(runId)).toEqual({ role: 0, group: 0, comment: 0 });
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
   });
 
   test("vế âm: mã nhân viên chưa có trên Jira/Confluence (90099) ⇒ không phiếu duyệt, Dừng có lý do", async () => {
@@ -298,7 +316,7 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     await expect(runner.getByRole("status").filter({ hasText: NOT_FOUND })).toBeVisible();
     await shot(runner, "09-run-stopped-user-not-found");
     console.log(`[guide] user-missing run=${runId} error=${(await runOf(runner, runId)).error}`);
-    expect(writes(runId)).toEqual({ role: 0, group: 0, comment: 0 });
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
   });
 
   test("vế âm: vai trò Jira không có trong project ⇒ không phiếu duyệt, câu báo liệt kê vai trò", async () => {
@@ -309,7 +327,64 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     await runner.goto(`/runs/${runId}`);
     await expect(runner.getByRole("status").filter({ hasText: NO_ROLE })).toBeVisible();
     await shot(runner, "10-run-stopped-role-not-found");
-    expect(writes(runId)).toEqual({ role: 0, group: 0, comment: 0 });
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
+  });
+
+  test("Jira theo group (R-19) ⇒ AMS duyệt ⇒ add group Jira + bình luận, không cấp vai trò", async () => {
+    const runId = await runFromMenu(runner, GROUP_ONLY);
+    expect(await waitStatus(runner, runId, (s) => !["running", "queued", "pending"].includes(s)))
+      .toBe("awaiting_approval");
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
+    await decide(approver, runId, "approve");
+    expect(await waitStatus(runner, runId, (s) => !["running", "queued", "awaiting_approval"].includes(s)))
+      .toBe("succeeded");
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 1, group: 0, comment: 1 });
+  });
+
+  test("vế âm (R-21): cấp group Jira xong nhưng đọc lại chưa thấy ⇒ 1 lần ghi, 0 bình luận, Dừng có lý do", async () => {
+    // the mock ACCEPTS the write (answered, counted, ledgered) but never shows it to a later read
+    mockControl("jira-admin", "/__fixture", { "jira-admin.jira_add_user_to_group": "not_reflected" });
+    try {
+      const runId = await runFromMenu(runner, GROUP_ONLY);
+      expect(await waitStatus(runner, runId, (s) => !["running", "queued", "pending"].includes(s)))
+        .toBe("awaiting_approval");
+      await decide(approver, runId, "approve");
+      expect(await waitStatus(runner, runId, (s) => !["running", "queued", "awaiting_approval"].includes(s)))
+        .toBe("degraded");
+      await runner.goto(`/runs/${runId}`);
+      await expect(runner.getByText("Dừng có lý do").first()).toBeVisible();
+      await expect(runner.getByRole("status").filter({ hasText: NOT_SEEN })).toBeVisible();
+      await shot(runner, "10d-run-stopped-grant-not-seen");
+      // the grant went out, the read-back ran, the ticket got NO "đã phân quyền" comment
+      expect(writes(runId)).toEqual({ role: 0, jiraGroup: 1, group: 0, comment: 0 });
+      expect(mockCalls("jira", runId, "jira_get_user_access")).toBe(2);
+    } finally {
+      mockControl("jira-admin", "/__reset");  // back to the reflecting default for the next cases
+    }
+  });
+
+  test("vế âm: đã thuộc group Jira được xin ⇒ không phiếu duyệt, câu báo nêu group", async () => {
+    const runId = await runFromMenu(runner, { ...GROUP_ONLY, [JIRA_GROUP]: "tads-members" });
+    expect(await waitStatus(runner, runId, (s) => !["running", "queued", "pending"].includes(s)))
+      .toBe("degraded");
+    expect(await pendingApprovals(approver, runId)).toBe(0);
+    await runner.goto(`/runs/${runId}`);
+    await expect(runner.getByText("Dừng có lý do").first()).toBeVisible();
+    await expect(runner.getByRole("status").filter({ hasText: ALREADY_IN })).toBeVisible();
+    await shot(runner, "10b-run-stopped-already-in-group");
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
+  });
+
+  test("vế âm: không xin hệ thống nào ⇒ không phiếu duyệt, Chưa cấp quyền nào", async () => {
+    const runId = await runFromMenu(runner, NOTHING_ASKED);
+    expect(await waitStatus(runner, runId, (s) => !["running", "queued", "pending"].includes(s)))
+      .toBe("degraded");
+    expect(await pendingApprovals(approver, runId)).toBe(0);
+    await runner.goto(`/runs/${runId}`);
+    await expect(runner.getByText("Dừng có lý do").first()).toBeVisible();
+    await expect(runner.getByRole("status").filter({ hasText: NOTHING })).toBeVisible();
+    await shot(runner, "10c-run-stopped-nothing-requested");
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
   });
 
   test("chỉ Jira, bỏ trống Group ⇒ chạy được; AMS duyệt ⇒ cấp vai trò + bình luận", async () => {
@@ -319,20 +394,20 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     await decide(approver, runId, "approve");
     expect(await waitStatus(runner, runId, (s) => !["running", "queued", "awaiting_approval"].includes(s)))
       .toBe("succeeded");
-    expect(writes(runId)).toEqual({ role: 1, group: 0, comment: 1 });
+    expect(writes(runId)).toEqual({ role: 1, jiraGroup: 0, group: 0, comment: 1 });
   });
 
   test("AMS chủ động cấp, không ticket ⇒ AMS khác duyệt ⇒ cấp vai trò + group, không bình luận, Hoàn thành", async () => {
     const runId = await runFromMenu(runner, NO_TICKET);
     expect(await waitStatus(runner, runId, (s) => !["running", "queued", "pending"].includes(s)))
       .toBe("awaiting_approval");
-    expect(writes(runId)).toEqual({ role: 0, group: 0, comment: 0 });
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
     await decide(approver, runId, "approve");
     expect(await waitStatus(runner, runId, (s) => !["running", "queued", "awaiting_approval"].includes(s)))
       .toBe("succeeded");
     await runner.goto(`/runs/${runId}`);
     await expect(runner.getByText("Hoàn thành").first()).toBeVisible();
-    expect(writes(runId)).toEqual({ role: 1, group: 1, comment: 0 });
+    expect(writes(runId)).toEqual({ role: 1, jiraGroup: 0, group: 1, comment: 0 });
   });
 
   test("vế âm: Tailieu chưa nối ở môi trường này ⇒ chưa chạy, câu báo bảo bỏ trống Group Tailieu", async ({ browser }) => {
@@ -370,12 +445,12 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     expect(await waitStatus(runner, runId, (s) => !["running", "queued", "awaiting_approval"].includes(s)))
       .toBe("awaiting_login");
     expect((await runOf(runner, runId)).error ?? "").toContain(`${APPROVER} ${PAT_MISSING}`);
-    expect(writes(runId)).toEqual({ role: 0, group: 0, comment: 0 });
+    expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
     await openMyConnections(approver);
     await registerPat(approver, "Jira", "approver");
     expect(await waitStatus(runner, runId, (s) => s !== "awaiting_login" && s !== "running"))
       .toBe("succeeded");
-    expect(writes(runId)).toEqual({ role: 1, group: 1, comment: 1 });
+    expect(writes(runId)).toEqual({ role: 1, jiraGroup: 0, group: 1, comment: 1 });
   });
 
   test("vế âm: thu hồi PAT Jira ⇒ lượt chạy chờ với câu hướng dẫn; đăng ký lại ⇒ chạy tiếp", async () => {
@@ -417,7 +492,7 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     const waiting = await runOf(runner, runId);
     expect(waiting.error ?? "").toContain(SESSION_EXPIRED);
     expect(waiting.error ?? "").not.toContain("không có quyền");
-    expect(writes(runId)).toEqual({ role: 1, group: 1, comment: 0 });
+    expect(writes(runId)).toEqual({ role: 1, jiraGroup: 0, group: 1, comment: 0 });
     // the Việc chờ tôi task (read without opening a Portal page: any Portal load is a sign-in
     // moment and would already resume it): ONE action, to the sign-in page, back to the run
     const tasks = async () => ((await apiCall<SessionTask[]>(runner, "/tasks/pending")).body ?? [])
@@ -432,7 +507,7 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     await expect(runner).toHaveURL(new RegExp(`/runs/${runId}$`));
     expect(await waitStatus(runner, runId, (s) => s !== "awaiting_login" && s !== "running"))
       .toBe("succeeded");
-    expect(writes(runId)).toEqual({ role: 1, group: 1, comment: 1 });
+    expect(writes(runId)).toEqual({ role: 1, jiraGroup: 0, group: 1, comment: 1 });
     expect(await tasks()).toEqual([]);
   });
 });

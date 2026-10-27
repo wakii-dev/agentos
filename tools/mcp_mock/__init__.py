@@ -52,7 +52,6 @@ from .contract import (  # noqa: F401 - MockToolError re-exported
     wire_tool,
 )
 from .records import RecordError, check_records
-from .records import answer as record_answer
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 
@@ -74,6 +73,7 @@ _POLICY_FIELDS = ("effects", "delegation_level", "idempotency")
 _lock = threading.RLock()
 
 
+
 class MockFixtureError(Exception):
     """A malformed/unknown fixture — raised loudly so a broken mock cannot pass
     itself off as a working upstream (which would make a golden run green for the
@@ -88,6 +88,17 @@ from .file_refs import (  # noqa: E402,F401 - re-exported; needs MockFixtureErro
     render_tenant,
     served_file,
 )
+# R-21 reflected writes of a run (own module, size budget).
+from .reflects import (  # noqa: E402 - needs _lock + MockFixtureError above
+    REFLECTS_KEY,
+    UNREFLECTED_MODES_KEY,
+    check_reflect_targets,
+    forget_servers,
+    remember_write,
+    run_writes,
+)
+# Which canned answer a call gets: mode / record / override / default + reflected writes.
+from .answers import resolve_output  # noqa: E402 - needs DEFAULT_MODE + MockFixtureError above
 
 
 def _fixture_path(server_key: str) -> Path:
@@ -245,6 +256,10 @@ class MockState:
 
     def reset(self) -> None:
         with _lock:
+            # this server's reflected writes go with its ledger; other servers' stay
+            # (an unscoped state owns the servers it wrote to)
+            forget_servers({self.server_key} if self.server_key is not None
+                           else {w["tool"].partition(".")[0] for w in self._writes})
             self._calls.clear()
             self._calls_by_run.clear()
             self._modes.clear()
@@ -273,18 +288,25 @@ class MockState:
     # ── write ledger ─────────────────────────────────────────────────────────
     def record_write(self, qualified_tool: str, *, keyed: bool,
                      arguments: dict[str, Any] | None = None,
-                     run_id: str | None = None) -> str:
+                     run_id: str | None = None, reflect: bool = True) -> str:
         """Append one mutation and return its ``audit_ref`` (deterministic per process).
 
         Only a WRITE tool that really ran reaches this: a replay and every read —
         including a ``check_*`` dry run — never does, so ``stats()["writes"]`` is
         exactly the list of side effects the mock would have caused upstream.
+
+        With a ``run_id`` and ``reflect`` the write is also remembered for the reads of
+        that run that declare :data:`REFLECTS_KEY` (across servers); a write under one
+        of the tool's :data:`UNREFLECTED_MODES_KEY` passes ``reflect=False`` and is
+        ledgered like any other but never seen again.
         """
         with _lock:
             ref = f"AUD-MOCK-{qualified_tool.replace('.', '-')}-{len(self._writes) + 1:06d}"
             self._writes.append({"tool": qualified_tool, "audit_ref": ref,
                                  "idempotency_key": keyed, "run_id": run_id or "",
-                                 "arguments": dict(arguments or {})})
+                                 "arguments": dict(arguments or {}), "reflected": reflect})
+            if run_id and reflect:
+                remember_write(run_id, qualified_tool, arguments)
             return ref
 
     # ── fixture mode ─────────────────────────────────────────────────────────
@@ -380,9 +402,10 @@ def run_call(
         replayed = state.replay(idempotency_key, tool=qualified)
         if replayed is not None:
             return CallOutcome(replayed, True, state.audit_ref_of(idempotency_key, qualified))
+    mode = state.mode_of(qualified)
     output = render_tenant(
-        resolve_output(server_key, tool_name, arguments, mode=state.mode_of(qualified),
-                       records=state.records()), tenant)
+        resolve_output(server_key, tool_name, arguments, mode=mode, records=state.records(),
+                       writes=run_writes(run_id)), tenant)
     state.record_call(server_key, tool_name, run_id)
     error = tool_error_text(output)
     if error is not None:  # the upstream refused: counted as a call, never as a write
@@ -390,7 +413,8 @@ def run_call(
     if not write:
         return CallOutcome(output, False, None)
     audit_ref = state.record_write(qualified, keyed=bool(idempotency_key), arguments=arguments,
-                                   run_id=run_id)
+                                   run_id=run_id,
+                                   reflect=mode not in (entry.get(UNREFLECTED_MODES_KEY) or ()))
     if declares_audit_ref(entry) and isinstance(output, dict):
         output["audit_ref"] = audit_ref
     state.remember(idempotency_key, output, tool=qualified, audit_ref=audit_ref)
@@ -406,60 +430,10 @@ def wire_tools(server_key: str) -> list[dict[str, Any]]:
 
 
 def validate_server(server_key: str) -> None:
-    """Fail loud (``contract.FixtureContractError``) on any contract break of one fixture."""
+    """Fail loud (``contract.FixtureContractError`` / :class:`MockFixtureError`) on any
+    contract break of one fixture, including what its ``reflects`` point at."""
     validate_fixture(load_fixture(server_key), expected_key=server_key)
-
-
-def resolve_output(
-    server_key: str, tool_name: str, arguments: dict[str, Any], *, mode: str = DEFAULT_MODE,
-    records: list[dict[str, Any]] | None = None,
-) -> dict[str, Any] | list[dict[str, Any]]:
-    """The canned output for one call.
-
-    Precedence, most specific first:
-
-    1. an explicitly set fixture ``mode`` (``/__fixture``) — the operator asked for
-       this branch, so it wins over any argument-derived answer;
-    2. a seeded record (``records.py``) that answers this call;
-    2b. ``fixture_overrides[arguments[fixture_by_argument]]`` — per-employee answers;
-    3. ``fixtures['default']``.
-
-    A tool whose fixture declares neither a matching mode nor a default is an
-    error, not an empty object: returning ``{}`` would fail the caller's
-    ``output_schema`` validation with a confusing message instead of naming the
-    real problem (an incomplete fixture).
-
-    Note: aegis createLeaveRequest returns a JSON array, so we preserve list fixtures as-is.
-    """
-    entry = _tool_entry(server_key, tool_name)
-    fixtures = entry.get("fixtures") or {}
-    if mode != DEFAULT_MODE:
-        if mode not in fixtures:
-            raise MockFixtureError(
-                f"tool {server_key}.{tool_name} has no fixture mode {mode!r}")
-        return _copy(fixtures[mode])
-    try:  # 2. seeded records (records.py) — nothing seeded ⇒ None, unchanged behaviour
-        seeded = record_answer(entry, arguments, records or [])
-    except RecordError as exc:
-        raise MockFixtureError(str(exc)) from exc
-    if seeded is not None:
-        return seeded
-    by_argument = entry.get("fixture_by_argument")
-    if by_argument:
-        selector = arguments.get(by_argument)
-        override = (entry.get("fixture_overrides") or {}).get(selector)
-        if override is not None:
-            return _copy(override)
-    if DEFAULT_MODE not in fixtures:
-        raise MockFixtureError(
-            f"tool {server_key}.{tool_name} has no 'default' fixture")
-    return _copy(fixtures[DEFAULT_MODE])
-
-
-def _copy(output: Any) -> Any:
-    """A deep copy of a canned answer — an object, or a JSON ARRAY (aegis
-    ``createLeaveRequest`` answers ``[{result, mess}]``), never the fixture itself."""
-    return copy.deepcopy(output)
+    check_reflect_targets(server_key)
 
 
 def validate_arguments(server_key: str, tool_name: str, arguments: dict[str, Any]) -> None:
@@ -479,14 +453,18 @@ def validate_arguments(server_key: str, tool_name: str, arguments: dict[str, Any
 __all__ = [
     "DEFAULT_MODE",
     "FIXTURE_DIR",
+    "REFLECTS_KEY",
+    "UNREFLECTED_MODES_KEY",
     "CallOutcome",
     "MockFixtureError",
     "MockState",
     "MockToolError",
+    "check_reflect_targets",
     "credential_refusal",
     "load_fixture",
     "resolve_output",
     "run_call",
+    "run_writes",
     "seed_rows",
     "contract_server_keys",
     "server_keys",

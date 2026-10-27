@@ -50,6 +50,7 @@ L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms", "upsert_shop"),
              ("doc-library", "grant_user_access"),
              # aegis (spec mcp-aegis-jira-confluence): grants + the ticket comment are L3
              ("jira-admin", "jira_add_user_to_project_role"),
+             ("jira-admin", "jira_add_user_to_group"),  # R-19: Jira by group
              ("confluence-admin", "confluence_add_user_to_group"),
              ("jira-write", "jira_add_comment")}
 
@@ -192,30 +193,81 @@ def test_declared_degrade_branches():
     assert s05["s06_create_warehouses"]["params"]["sub_warehouses"] == [
         "010", "020", "030", "040", "050", "060", "073", "077", "090"]  # template 4.2.3
     s10 = _steps(_pack(), "wf_ams_sr_10_1")
-    found = ("(not jira_project or s02a_jira_get_user_access.name) and "
+    asked = "(jira_group or jira_project or space_key or doc_group)"  # R-20: something asked
+    found = ("(not (jira_group or jira_project) or s02a_jira_get_user_access.name) and "
              "(not space_key or s02d_confluence_get_user_groups.found) and "
-             "(not jira_project or s02c_role_id.matched.0.id)")
-    assert s10["s03_approval"]["guard"] == found  # R-5/R-16: no phiếu when it is false
-    assert s10["s04a_jira_add_user_to_project_role"]["guard"] == f"jira_project and {found}"
-    assert s10["s04b_confluence_add_user_to_group"]["guard"] == f"space_key and {found}"
-    assert s10["s04c_grant_user_access"]["guard"] == f"doc_group and {found}"
+             "(not jira_project or s02c_role_id.matched.0.id) and "
+             # R-19: not already in the requested Jira group (no duplicate write)
+             "(not jira_group or not s02a_jira_get_user_access.name or "
+             "jira_group not in s02a_jira_get_user_access.groups)")
+    ok = f"{asked} and {found}"
+    assert s10["s03_approval"]["guard"] == ok  # R-5/R-16/R-19/R-20: no phiếu when it is false
+    assert s10["s02a_jira_get_user_access"]["guard"] == "(jira_group or jira_project)"
+    assert s10["s04a_jira_add_user_to_project_role"]["guard"] == f"jira_project and {ok}"
+    # R-19: both Jira methods on one form, each its own write after the SAME approval
+    assert s10["s04b_jira_add_user_to_group"]["guard"] == f"jira_group and {ok}"
+    assert s10["s04b_jira_add_user_to_group"]["params"] == {"group": "${jira_group}",
+                                                            "username": "${username}"}
+    assert s10["s04c_confluence_add_user_to_group"]["guard"] == f"space_key and {ok}"
+    assert s10["s04d_grant_user_access"]["guard"] == f"doc_group and {ok}"
+    # R-21: after the writes, every requested grant is READ BACK by an independent read step
+    # guarded exactly like the write it checks (the role read's follow-up keeps the actor
+    # whose name is the employee code; generated from library data, bound by the author)
+    assert s10["s04e_jira_get_project_role"]["guard"] == f"jira_project and {ok}"
+    assert s10["s04e_jira_get_project_role"]["params"] == {
+        "project_key": "${jira_project}", "role_id": "${s02c_role_id.matched.0.id}"}
+    assert s10["s04f_role_actor"]["skill_ref"] == {"skill_id": "entry_by_name", "version": "1.0.0"}
+    assert s10["s04f_role_actor"]["guard"] == s10["s04e_jira_get_project_role"]["guard"]
+    assert s10["s04f_role_actor"]["inputs"] == {
+        "entries": "${s04e_jira_get_project_role.actors}", "name": "${username}"}
+    assert s10["s04g_jira_get_user_access"]["guard"] == f"jira_group and {ok}"
+    assert s10["s04h_confluence_get_user_groups"]["guard"] == f"space_key and {ok}"
+    for sid in ("s04g_jira_get_user_access", "s04h_confluence_get_user_groups"):
+        assert s10[sid]["params"] == {"username": "${username}"}
+    seen = ("(not jira_project or s04f_role_actor.matched.0.name) and "
+            "(not jira_group or jira_group in s04g_jira_get_user_access.groups) and "
+            "(not space_key or group in s04h_confluence_get_user_groups.items)")
     comment = s10["s05a_jira_add_comment"]
-    asked = "(jira_project or space_key or doc_group)"
-    assert comment["guard"] == f"issue_key and {asked} and {found}"  # R-18: a ticket to comment
-    # R-18: no ticket (AMS on their own initiative) + granted ⇒ the skip is expected
-    assert comment["degrade_when_skipped"]["unless"] == f"not issue_key and {asked} and {found}"
+    # R-18: a ticket to comment on; R-21: and every grant was seen on its system
+    assert comment["guard"] == f"issue_key and {ok} and {seen}"
+    # R-18: no ticket (AMS on their own initiative) + granted AND seen ⇒ the skip is expected
+    assert comment["degrade_when_skipped"]["unless"] == f"not issue_key and {ok} and {seen}"
+    assert comment["degrade_when_skipped"]["reason"] == (
+        "Chưa cấp quyền nào: yêu cầu chưa nêu group Jira, project Jira, space Confluence hay "
+        "group Tailieu.")
     assert s10["s01_jira_get_issue"]["guard"] == "issue_key"
     assert "s05b_handoff" not in s10  # R-17: AMS approves → grant → comment → end (no W1-04)
+    assert list(s10) == [
+        "s01_jira_get_issue", "s02a_jira_get_user_access", "s02b_jira_list_project_roles",
+        "s02c_role_id", "s02d_confluence_get_user_groups", "s02e_get_user_access", "s03_approval",
+        "s04a_jira_add_user_to_project_role", "s04b_jira_add_user_to_group",
+        "s04c_confluence_add_user_to_group", "s04d_grant_user_access",
+        "s04e_jira_get_project_role", "s04f_role_actor", "s04g_jira_get_user_access",
+        "s04h_confluence_get_user_groups", "s05a_jira_add_comment"]
     cases = comment["degrade_when_skipped"]["cases"]
     assert [c["reason"].split(".")[0] for c in cases] == [
         "Không tìm thấy tài khoản ${username} trên Jira",
         "Không tìm thấy tài khoản ${username} trên Confluence",
         "Project ${jira_project} không có vai trò '${jira_role}'",
-        "Chưa nêu vai trò cần cấp trong project ${jira_project}"]
+        "Chưa nêu vai trò cần cấp trong project ${jira_project}",
+        "Tài khoản ${username} đã thuộc group Jira '${jira_group}'",
+        # R-21: one sentence per system whose grant went out but was not seen
+        "Đã gửi lệnh cấp quyền nhưng chưa thấy vai trò '${jira_role}' của project "
+        "${jira_project} trên Jira; nhờ AMS kiểm trực tiếp",
+        "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group}' trên Jira; nhờ AMS kiểm "
+        "trực tiếp",
+        "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${group}' trên Confluence; nhờ AMS kiểm "
+        "trực tiếp"]
+    assert [c["when"] for c in cases[5:]] == [
+        "jira_project and s04e_jira_get_project_role.name and not s04f_role_actor.matched.0.name",
+        "jira_group and s04g_jira_get_user_access.found and "
+        "jira_group not in s04g_jira_get_user_access.groups",
+        "space_key and s04h_confluence_get_user_groups.found and "
+        "group not in s04h_confluence_get_user_groups.items"]
 
 
 def test_guards_evaluate_on_the_shared_evaluator():
-    from services.runtime.specs.guard import eval_guard_strict
+    from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
 
     def ev(expr, vars_):
         return eval_guard_strict(expr, vars_, raise_with=lambda m, **_: RuntimeError(m))
@@ -225,26 +277,74 @@ def test_guards_evaluate_on_the_shared_evaluator():
     assert ev("approval_group_mail in s01_list_user_groups.group_mails",
               {"approval_group_mail": "a@x", "s01_list_user_groups": {"group_mails": ["a@x"]}})
     s10 = _steps(_pack(), "wf_ams_sr_10_1")
-    jira, conf, tailieu = (s10[k]["guard"] for k in ("s04a_jira_add_user_to_project_role",
-                                                     "s04b_confluence_add_user_to_group",
-                                                     "s04c_grant_user_access"))
+    jira, group, conf, tailieu = (s10[k]["guard"] for k in (
+        "s04a_jira_add_user_to_project_role", "s04b_jira_add_user_to_group",
+        "s04c_confluence_add_user_to_group", "s04d_grant_user_access"))
+    approval = s10["s03_approval"]["guard"]
     tailieu_only = {"doc_group": "doc-x", "s02a_jira_get_user_access": {"skipped": True},
                     "s02d_confluence_get_user_groups": {"skipped": True}}
-    assert (ev(jira, tailieu_only), ev(conf, tailieu_only), ev(tailieu, tailieu_only)) == \
-        (False, False, True)
-    missing = {"jira_project": "TADS", "space_key": "SP", "doc_group": "doc-x",
+    assert (ev(jira, tailieu_only), ev(group, tailieu_only), ev(conf, tailieu_only),
+            ev(tailieu, tailieu_only)) == (False, False, False, True)
+    missing = {"jira_project": "TADS", "jira_group": "dx-members", "space_key": "SP",
+               "doc_group": "doc-x",
                "s02a_jira_get_user_access": {"found": False},
                "s02d_confluence_get_user_groups": {"items": [], "found": False}}
-    assert not any(ev(g, missing) for g in (jira, conf, tailieu))  # no grant at all
-    found = {**missing, "s02a_jira_get_user_access": {"name": "90001", "found": True},
+    assert not any(ev(g, missing) for g in (jira, group, conf, tailieu))  # no grant at all
+    found = {**missing, "s02a_jira_get_user_access": {"name": "90001", "found": True,
+                                                      "groups": ["tads-members"]},
              "s02d_confluence_get_user_groups": {"items": ["confluence-users"], "found": True},
              "s02c_role_id": {"matched": [{"name": "Developers", "id": "10001"}]}}
-    assert all(ev(g, found) for g in (jira, conf, tailieu))
+    assert all(ev(g, found) for g in (jira, group, conf, tailieu))
     # 1.3.2: an existing Confluence account with NO group is found (x-agentos-presence)
     no_group = {**found, "s02d_confluence_get_user_groups": {"items": [], "found": True}}
-    assert all(ev(g, no_group) for g in (jira, conf, tailieu))
+    assert all(ev(g, no_group) for g in (jira, group, conf, tailieu))
     no_role = {**found, "s02c_role_id": {"matched": []}}
-    assert not any(ev(g, no_role) for g in (jira, conf, tailieu))  # R-16: no grant at all
+    assert not any(ev(g, no_role) for g in (jira, group, conf, tailieu))  # R-16: no grant
+    # R-19: already in the requested Jira group ⇒ no phiếu, no grant at all
+    member = {**found, "jira_group": "tads-members"}
+    assert not any(ev(g, member) for g in (approval, jira, group, conf, tailieu))
+    # R-19: group only (no project) ⇒ the group write alone; project only ⇒ the role write alone
+    group_only = {k: v for k, v in found.items() if k not in ("jira_project", "s02c_role_id")}
+    assert (ev(jira, group_only), ev(group, group_only)) == (False, True)
+    project_only = {k: v for k, v in found.items() if k != "jira_group"}
+    assert (ev(jira, project_only), ev(group, project_only)) == (True, False)
+    # R-20: nothing requested ⇒ no phiếu (and so no grant)
+    assert ev(approval, {"issue_key": "AMS-1", "username": "90001"}) is False
+    # R-21: the comment (and the no-ticket `unless`) need every requested grant SEEN by its
+    # read-back; the read-backs themselves are guarded like the write they check
+    comment = s10["s05a_jira_add_comment"]
+    unless = comment["degrade_when_skipped"]["unless"]
+    cases = comment["degrade_when_skipped"]["cases"][5:]
+    for sid, write in (("s04e_jira_get_project_role", jira), ("s04f_role_actor", jira),
+                       ("s04g_jira_get_user_access", group),
+                       ("s04h_confluence_get_user_groups", conf)):
+        assert s10[sid]["guard"] == write, sid
+    granted = {**found, "issue_key": "AMS-1", "group": "g1",
+               "s04e_jira_get_project_role": {"id": 10001, "name": "Developers",
+                                              "actors": [{"name": "90001"}]},
+               "s04f_role_actor": {"matched": [{"name": "90001", "display_name": None}]},
+               "s04g_jira_get_user_access": {"name": "90001", "found": True,
+                                             "groups": ["tads-members", "dx-members"]},
+               "s04h_confluence_get_user_groups": {"items": ["confluence-users", "g1"],
+                                                   "found": True}}
+    assert ev(comment["guard"], granted) is True
+    assert [eval_guard_tristate(c["when"], granted) for c in cases] == [False, False, False]
+    not_seen = (
+        ("role", {**granted, "s04f_role_actor": {"matched": []}}),
+        ("group", {**granted, "s04g_jira_get_user_access": {"name": "90001", "found": True,
+                                                           "groups": ["tads-members"]}}),
+        ("conf", {**granted, "s04h_confluence_get_user_groups": {"items": [], "found": True}}))
+    for i, (_label, vars_) in enumerate(not_seen):
+        assert ev(comment["guard"], vars_) is False  # no "đã phân quyền" comment
+        assert [eval_guard_tristate(c["when"], vars_) for c in cases] == [i == n for n in range(3)]
+        assert eval_guard_tristate(unless, {**vars_, "issue_key": None}) is False  # degrades
+    assert eval_guard_tristate(unless, {**granted, "issue_key": None}) is True  # no ticket, seen
+    # a run that stopped before the approval (read-backs skipped) raises no R-21 sentence
+    stopped = {**missing, "issue_key": "AMS-1", "group": "g1",
+               **{k: {"skipped": True, "guard": "x"} for k in (
+                   "s04e_jira_get_project_role", "s04f_role_actor", "s04g_jira_get_user_access",
+                   "s04h_confluence_get_user_groups")}}
+    assert [eval_guard_tristate(c["when"], stopped) for c in cases] == [False, False, False]
 
 
 # ── PG: install → publish refused → bind → published ────────────────────────

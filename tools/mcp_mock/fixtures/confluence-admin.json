@@ -1,7 +1,7 @@
 {
   "server_key": "confluence-admin",
   "display_name": "Confluence — cấp quyền (aegis, mock)",
-  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'confluence-admin' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Confluence-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer.",
+  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'confluence-admin' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Confluence-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer. R-21 (spec mcp-aegis-jira-confluence, 2026-10-27): a READ tool declares `reflects` — the writes of the SAME platform run (X-AgentOS-Run) it shows afterwards, across servers (a grant made on jira-admin / confluence-admin is seen by the next read of jira / confluence in that run, so a verifying workflow can confirm it); a WRITE tool declares `unreflected_modes` — fixture modes under which the write is accepted (answered, counted, ledgered) but NEVER visible to a later read: the 'written but not visible' branch. Nothing is reflected across runs or without a run.",
   "credential_headers": [
     "X-Confluence-Token"
   ],
@@ -41,8 +41,12 @@
         "x-agentos-note": "TODO T-0 (spec mcp-aegis-jira-confluence): aegis Nacos KHÔNG có responseTemplate (upstream PUT /user/{username}/group/{group} trả 204 không body — chưa biết aegis trả text gì). Mock trả {}; xác nhận ở T-0."
       },
       "fixtures": {
-        "default": {}
-      }
+        "default": {},
+        "not_reflected": {}
+      },
+      "unreflected_modes": [
+        "not_reflected"
+      ]
     }
   ],
   "wire": {

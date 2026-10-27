@@ -61,6 +61,11 @@ class ConditionError(ValueError):
 
 def _series(df: pd.DataFrame, column: str) -> pd.Series:
     if column not in df.columns:
+        if len(df.index) == 0:
+            # Parity: the per-row engine evaluates NO row of a 0-row frame, so an absent
+            # column there keeps nothing instead of raising. An empty upstream JSON list
+            # (``[]`` — e.g. a tool answer with no members) arrives as a 0-column frame.
+            return pd.Series([], index=df.index, dtype=object)
         raise ConditionError(f"column {column!r} not found")
     return df[column]
 

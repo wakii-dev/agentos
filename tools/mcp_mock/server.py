@@ -23,8 +23,13 @@ ROUTES
 ``ANY  /mcp``                the REAL MCP streamable-HTTP app, built with the SDK's
                              lowlevel ``Server`` (``on_list_tools`` / ``on_call_tool``).
 
-In ``--server all`` every route above sits under ``/<key>``; ``GET /healthz`` and
-``GET /__stats`` at the root cover all servers.
+``--server all`` (every fixture) or ``--server a,b,c`` (exactly those) serves several keys
+from ONE process (``multi.py``): every route above sits under ``/<key>``, a key with its own
+wire path (aegis ``/mcp/<key>``) also answers there unchanged, and a request that dialled the
+key's Service (Host ``mcp-mock-<key>``) gets that key's root routes — so a pod co-hosting a
+family answers each per-key Service like its own pod while writes and reads share the
+process (R-21 ``reflects``). ``GET /healthz`` and ``GET /__stats`` at the root (any other
+Host, e.g. a probe on the pod IP) cover all served servers.
 
 Writes: a write tool honours ``Idempotency-Key`` (header on ``/tools``, ``_meta`` key on
 ``/mcp``) and every write that runs gets an ``audit_ref`` — in the output when the tool's
@@ -100,6 +105,7 @@ from .contract import CREDENTIAL_ERROR_CODE, GATEWAY_FORBIDDEN_STATUS, gateway_c
 from .contract import expired_bearer
 from .contract import tool_annotations as _wire_annotations
 from .contract import tool_meta as _wire_meta
+from .multi import checked_keys, parse_servers, route, wire_paths
 
 logger = logging.getLogger("mcp_mock.server")
 
@@ -375,15 +381,18 @@ def build_app(server_key: str) -> Starlette:
 
 
 def build_all_app(keys: tuple[str, ...] | None = None):
-    """``--server all``: every fixture behind ``/<key>/…`` in ONE process.
+    """``--server all`` (``keys=None``) / ``--server a,b,c``: those fixtures in ONE process.
 
-    Each server keeps its own SDK app (own ``tools/list``) and its own ``MockState``.
-    A small dispatcher strips the ``/<key>`` prefix, so each sub-app sees the same
-    paths as in single-server mode (``/mcp``, ``/__stats`` …) and the bearer wrapper
+    Each server keeps its own SDK app (own ``tools/list``) and its own ``MockState``; the
+    R-21 write ledger is the process's, so a read on one key reflects a write on another.
+    A small dispatcher picks the key (``multi.route``: own wire path, ``/<key>`` prefix,
+    dialled Service) and hands its app the path single-server mode would receive
+    (``/mcp/<key>`` unchanged; ``/<key>/__stats`` → ``/__stats``), so the bearer wrapper
     applies unchanged. The sub-apps' lifespans (the SDK session manager's task group,
     required even when stateless) all run inside the root app's lifespan.
     """
-    keys = keys or server_keys()
+    keys = server_keys() if keys is None else checked_keys(keys)
+    paths = wire_paths(keys)
     apps = {key: build_app(key) for key in keys}
     wrapped = {key: require_bearer_on_mcp(app, key) for key, app in apps.items()}
 
@@ -406,11 +415,12 @@ def build_all_app(keys: tuple[str, ...] | None = None):
 
     async def dispatch(scope, receive, send):
         if scope.get("type") in ("http", "websocket"):
-            path = scope.get("path", "")
-            key, sep, rest = path.lstrip("/").partition("/")
-            if key in wrapped:
-                rest_path = "/" + rest if sep else "/"
-                sub = dict(scope, path=rest_path, raw_path=rest_path.encode("latin-1"))
+            host = next((v.decode("latin-1") for k, v in scope.get("headers") or []
+                         if k.lower() == b"host"), None)
+            hit = route(scope.get("path", ""), host, wrapped, paths)
+            if hit is not None:
+                key, sub_path = hit
+                sub = dict(scope, path=sub_path, raw_path=sub_path.encode("latin-1"))
                 await wrapped[key](sub, receive, send)
                 return
         await root(scope, receive, send)
@@ -423,7 +433,8 @@ def main(argv: list[str] | None = None) -> int:
     # CLI rather than env on purpose: an explicit `args:` in the manifest is
     # easier to read than an env var, and it keeps this file clear of the
     # os.environ reads the code-health guardrail blocks outside config modules.
-    parser.add_argument("--server", help="fixture key to serve (e.g. inside, ssc), or 'all'")
+    parser.add_argument("--server", help="fixture key to serve (e.g. inside, ssc), 'all', or "
+                        "a comma-separated list served by one process (e.g. jira,jira-admin)")
     parser.add_argument("--host", default="0.0.0.0")  # noqa: S104 - in-cluster mock
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--selftest", action="store_true",
@@ -437,15 +448,17 @@ def main(argv: list[str] | None = None) -> int:
 
         return selftest()
     if not args.server:
-        parser.error("--server is required (all, or one of: " + ", ".join(server_keys()) + ")")
-    if args.server != "all" and args.server not in server_keys():
-        parser.error(
-            f"unknown server {args.server!r}; have: all, {', '.join(server_keys())}")
+        parser.error("--server is required (all, a,b,c, or one of: "
+                     + ", ".join(server_keys()) + ")")
+    try:
+        keys = parse_servers(args.server)
+    except MockFixtureError as exc:
+        parser.error(str(exc))
 
     import uvicorn
 
-    app = (build_all_app() if args.server == "all"
-           else require_bearer_on_mcp(build_app(args.server), args.server))
+    app = (require_bearer_on_mcp(build_app(args.server), args.server) if keys is None
+           else build_all_app(keys))
     logger.info("mock MCP server %r listening on %s:%d", args.server, args.host, args.port)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0

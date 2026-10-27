@@ -154,7 +154,8 @@ def test_an_overlay_authors_how_a_generated_server_is_reached(library):
     jira = {s["server_key"]: s for s in _finish(stem, overlay, library)["mcp_servers"]}["jira"]
     assert (jira["token_strategy"], jira["transport"], jira["credential_system"],
             jira["display_name"]) == ("runner_pat", "aegis", "jira", "Jira")
-    assert jira["allow_tools"] == ["jira_get_issue", "jira_get_user_access",
+    assert jira["allow_tools"] == ["jira_get_issue", "jira_get_project_role",
+                                   "jira_get_user_access",
                                    "jira_list_project_roles"]  # generated, not authored
     for mutate, match in (
             (lambda o: o["pack"]["mcp_servers"].update(iam2={"display_name": "x"}),
