@@ -9,7 +9,7 @@ Mọi key thêm vào repo DevOps `ci-configuration/bo/<service>.git` (`env.ci`).
 
 | Key | Giá trị | Service | Vì sao |
 |---|---|---|---|
-| `AGENTOS_MCP_AEGIS_BASE_URL` | `https://ci-aegis.frt.local` (xem lưu ý http bên dưới) | api, worker | Seed đổi `base_url` của hai server `lc-leave` / `lc-leave-request` thành `<giá trị>/mcp/<server>` (`workforce_seed/writers._aegis_base_url`) |
+| `AGENTOS_MCP_AEGIS_BASE_URL` | CI: `http://ci-aegis.frt.local` (`frt.local` là mạng nội bộ, chỉ phục vụ `http`; `https` trả cert tự ký của ingress, không dùng) | api, worker | Seed đổi `base_url` của hai server `lc-leave` / `lc-leave-request` thành `<giá trị>/mcp/<server>` (`workforce_seed/writers._aegis_base_url`). Đổi giá trị ⇒ pack sync cài lại pack ở lần deploy kế (URL nằm trong fingerprint); refresh danh mục và lời gọi tool luôn dùng giá trị env, không dùng URL cũ trong dòng |
 | `AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES` (chỉ khi gọi aegis bằng `http`) | `.frt.local` | api, worker | Cho phép `http://ci-aegis.frt.local` qua luật `assert_safe_mcp_base_url` (ADR-0097). Prod không đặt |
 | `AGENTOS_MCP_CA_BUNDLE` (chỉ khi aegis là `https` với cert tự ký) | đường dẫn PEM CA nội bộ đã mount, vd `/etc/agentos/ca/frt-internal-ca.pem` | api, worker | Cert của `ci-aegis.frt.local` tự ký (TD-1894). Không có CA ⇒ lỗi kết nối `http`. Đường dẫn khai mà không tồn tại ⇒ lỗi `policy` |
 

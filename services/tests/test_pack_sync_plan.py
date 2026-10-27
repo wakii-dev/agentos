@@ -85,6 +85,18 @@ def test_a_tool_contract_edit_changes_every_pack_using_that_server(tmp_path, mon
     assert pack_sync.fingerprint_document(library) != before[0]
 
 
+def test_a_new_aegis_base_changes_a_pack_with_an_aegis_server(monkeypatch):
+    """The install writes ``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<key>`` onto an aegis row, so
+    a new base (https → http) must re-install the pack; a pack without one is unchanged."""
+    aegis = {"pack_id": "p-aegis", "mcp_servers": [{"server_key": "lc", "transport": "aegis"}]}
+    plain = {"pack_id": "p-plain", "mcp_servers": [{"server_key": "lc"}]}
+    monkeypatch.setenv("AGENTOS_MCP_AEGIS_BASE_URL", "https://aegis.test")
+    before = (pack_sync.fingerprint_document(aegis), pack_sync.fingerprint_document(plain))
+    monkeypatch.setenv("AGENTOS_MCP_AEGIS_BASE_URL", "http://aegis.test")
+    assert pack_sync.fingerprint_document(aegis) != before[0]
+    assert pack_sync.fingerprint_document(plain) == before[1]
+
+
 def test_a_shipped_trial_case_is_part_of_a_library_fingerprint(monkeypatch):
     """Library entries without MCP are trialled from ``packs/trials`` — that case counts."""
     from services.runtime.skills import contract_trial_cases as cases
