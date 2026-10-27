@@ -187,6 +187,32 @@ done
 
 ---
 
+## D-3b. Tự nạp pack sau deploy (spec `pack-sync-after-deploy`)
+
+**Làm:** thêm 2 dòng cuối của `ci-factory-config-diffs/agentos-api.env.ci.add.yaml` vào `env.ci` của **api** (chỉ api — luồng nạp chạy trong tiến trình api):
+`AGENTOS_PACK_SYNC_MODE: 'auto'` và `AGENTOS_PACK_SYNC_MAINTAINER: '<chủ sở hữu dòng thư viện trên CI>'` (xem kiểm dưới). UAT giống CI; prod đặt `approve` (cài + chạy thử, dừng trước phát hành).
+
+**Trước khi bật — chọn đúng MAINTAINER.** Chạy thử thư viện chỉ chấp nhận đúng người đang sở hữu dòng thư viện trong DB (`mark_tested`). Trên CI các dòng này đứng tên người đã chạy S-1a (`$M`). Kiểm:
+```bash
+kubectl -n agentos exec deploy/agentos-api -c python -- python -c "
+import os,psycopg; c=psycopg.connect(os.environ['AGENTOS_DB_URL'])
+[print(r) for r in c.execute(\"select owner_sub,count(*) from skills where visibility='ho' group by 1\")]"
+```
+Một tên duy nhất ⇒ đặt `AGENTOS_PACK_SYNC_MAINTAINER` bằng tên đó (vd `khoipd`). Muốn đứng tên tài khoản dịch vụ `svc.pack-sync` (OQ-1) thì phải chuyển quyền sở hữu các dòng đó một lần trước (B/DevOps quyết; chưa có lệnh sẵn). Đặt sai ⇒ thư viện đổi nội dung báo `failed` "owned by someone else", thư viện không đổi vẫn `synced`.
+
+**Từ đó:** mỗi lần deploy api, pack nào đổi nội dung được nạp tự động theo `services/runtime/workforce_seed/packs/sync/manifest.json` (thư viện trước, nhân viên số sau). S-1a/S-1b dưới đây chỉ còn dùng khi cần ép nạp tay; lệnh tay ghi cùng dấu vân tay nên lần boot sau không nạp lại.
+
+**Kiểm** (sau khi pod api Running vài phút — nạp chạy nền, mỗi pack vài chục giây):
+```bash
+kubectl -n agentos logs deploy/agentos-api -c python | grep -i "pack sync"
+kubectl -n agentos exec deploy/agentos-api -c python -- python -c "
+import os,psycopg; c=psycopg.connect(os.environ['AGENTOS_DB_URL'])
+[print(r) for r in c.execute('select pack_id,status,left(coalesce(detail,\'\'),120) from pack_sync_state order by pack_id')]"
+```
+**Kết quả đúng:** mọi pack `synced`. Pack `failed` ⇒ cột thứ ba nêu lý do (vd định nghĩa đã phát hành bị sửa mà không tăng version) — sửa pack rồi deploy lại. Quy trình còn `tested` vì chủ sở hữu chưa gắn kết nối là bình thường (S-2).
+
+---
+
 ## D-4. Secret runtime client cho worker (DevOps + Keycloak admin)
 
 Chi tiết: `ci-factory-config-diffs/agentos-worker.secret-keys.md`. Tóm tắt: thêm `AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP` và `AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU` (client secret của `agentos-runtime-fptshop` / `agentos-runtime-long_chau` trên `ain-dev`) vào Secret `agentos-worker-secret` qua Vault. **Không** vào `env.ci`.

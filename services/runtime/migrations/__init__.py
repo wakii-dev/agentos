@@ -120,6 +120,7 @@ from .vendor_oauth import apply_postgres as _apply_vendor_oauth_postgres
 from .trigger_cursor import apply_postgres as _apply_trigger_cursor_postgres
 from .capability_cards import apply_postgres as _apply_capability_cards_postgres
 from .pack_tables import apply_postgres as _apply_pack_tables_postgres
+from .pack_sync_state import apply_postgres as _apply_pack_sync_state_postgres
 from .workflow_data_classes import apply_postgres as _apply_workflow_data_classes
 from .run_outcome import apply_postgres as _apply_run_outcome
 from .worker_persona_per_tenant import apply_postgres as _apply_worker_persona_per_tenant_postgres
@@ -436,8 +437,8 @@ def _apply_all(conn) -> None:
     _apply_trigger_cursor_postgres(conn)
     # capability-registry T-4b: capability cards (stub until Stage R1 lands).
     _apply_capability_cards_postgres(conn)
-    # digital-worker-factory S1c-data: named reference tables of worker packs.
-    _apply_pack_tables_postgres(conn)
+    _apply_pack_tables_postgres(conn)  # digital-worker-factory S1c-data: pack tables
+    _apply_pack_sync_state_postgres(conn)  # pack-sync-after-deploy T-2: per-pack state
     _apply_workflow_data_classes(conn)  # factory GOV2: declared data classes
     _apply_run_outcome(conn)  # AD-S5-4: business outcome of a succeeded run
     # digital-worker-factory OQ-1b: persona names unique per tenant (stub until B-lib2).

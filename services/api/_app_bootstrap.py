@@ -187,8 +187,8 @@ def seed_registries(store) -> None:
     # rows by accident, and FAIL-SAFE like every other seeder above: a bad pack
     # logs and boot continues.
     from .config_flags import seed_demo_packs_enabled
-    if seed_demo_packs_enabled():
-        start_demo_pack_seed(store)
+    demo = start_demo_pack_seed(store) if seed_demo_packs_enabled() else None
+    start_pack_sync(store, after=demo)  # pack-sync-after-deploy: shipped packs that changed
 
     run_kb_governance_checks(store)
 
@@ -252,6 +252,23 @@ def start_demo_pack_seed(store) -> threading.Thread:
                               daemon=True)
     thread.start()
     return thread
+
+
+def start_pack_sync(store, after: threading.Thread | None = None) -> threading.Thread | None:
+    """pack-sync-after-deploy R-1..R-5: shipped packs whose content changed, in a thread after
+    the demo seed (``pack_sync.start_background``). ``off`` ⇒ nothing; bad mode ⇒ ERROR (R-4)."""
+    from ..runtime.workforce_seed import pack_sync
+    from .config_flags_extra import pack_sync_maintainer, pack_sync_mode
+
+    try:
+        mode = pack_sync_mode()
+    except ValueError as exc:
+        logger.error("pack sync NOT started: %s", exc)
+        return None
+    if mode == pack_sync.MODE_OFF:
+        return None
+    return pack_sync.start_background(store, mode=mode, after=after,
+                                      maintainer_sub=pack_sync_maintainer())
 
 
 def run_kb_governance_checks(store) -> None:
