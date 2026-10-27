@@ -1,4 +1,4 @@
-"""The SHIPPED ``hr-leave-request`` pack (1.3.0, spec leave-request-aegis): the leave
+"""The SHIPPED ``hr-leave-request`` pack (1.3.1, spec leave-request-aegis): the leave
 process runs on the Inside tools behind aegis, the write is L2 non-destructive (ADR-0096)
 and the tool contract carries the date format and the leave-type source as data.
 
@@ -46,7 +46,7 @@ def _rows(store) -> dict[str, dict]:
 def test_the_pack_only_installs_the_two_aegis_leave_servers():
     """Read and write live on separate aegis servers (granted separately on the Console)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.3.0"
+    assert pack["pack_version"] == "1.3.1"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert set(servers) == {READS, WRITES}
     assert all(s["transport"] == "aegis" and s["token_strategy"] == "user"
