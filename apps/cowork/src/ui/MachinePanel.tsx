@@ -43,6 +43,7 @@ import {
   readWaitingJobs,
 } from "../machine";
 import type { RecordRequest } from "../recordRequest";
+import { ExtensionSetupCard } from "./ExtensionSetupCard";
 import { RecordCard } from "./RecordCard";
 import { SiteGrantsSection } from "./SiteGrantsSection";
 import { useRecording } from "./useRecording";
@@ -159,6 +160,8 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
         )}
       </Card>
 
+      {/* Gone by itself once the loaded extension connects (extension = true). */}
+      {status.local_runtime && !status.extension && <ExtensionSetupCard />}
       {status.linked && status.local_runtime && (
         <RecordCard rec={rec} busy={busy} request={request} onDismiss={onRequestDone} />
       )}

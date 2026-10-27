@@ -85,6 +85,8 @@ policy `ExtensionDeveloperModeSettings = 1` (Disallow; Chrome — đã kiểm t�
 Chrome Enterprise). Edge: cùng tên policy — unverified, kiểm trong tài liệu Edge trước
 khi áp.
 
+**Pilot (chưa có ID store) — cài từ app:** bản release Cowork nhúng `dist/` (`apps/cowork/src-tauri/build_extension.rs`; release thiếu dist ⇒ build fail). Tab **Máy này** → **Cài tiện ích** đặt tiện ích vào `~/RAI/Extension` (Windows `%USERPROFILE%\RAI\Extension`), mở `chrome://extensions`; người dùng bật Developer mode + Load unpacked thư mục đó. Mỗi lần mở app, thư mục được kiểm và chép lại nếu lệch (spec `cowork-extension-assist`).
+
 **Dự phòng khi không có IT:** bộ cài Cowork (`--register-native-host`, T-8) ghi khoá
 external-extension `HKCU\Software\Google\Chrome\Extensions\<id_chrome>` và
 `HKCU\Software\Microsoft\Edge\Extensions\<id_edge>` với `update_url` = URL store ở bảng

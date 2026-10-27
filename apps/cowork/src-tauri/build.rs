@@ -29,6 +29,9 @@ use std::path::PathBuf;
 use base64::Engine as _;
 use serde_json::{Map, Value};
 
+#[path = "build_extension.rs"]
+mod build_extension;
+
 const CHANNELS: &[&str] = &["local", "ci", "uat", "prod"];
 const CHANNEL_ENV: &str = "COWORK_RELEASE_CHANNEL";
 const INGRESS_ENV: &str = "COWORK_SANDBOX_INGRESS";
@@ -59,6 +62,7 @@ fn main() {
             "record_save",
             "record_request_take",
             "portal_open",
+            "extension_setup",
             "teach_pick_files",
             "teach_start",
             "teach_attach",
@@ -148,6 +152,7 @@ fn release_channel() {
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it"));
     std::fs::write(out.join("release_channel_gen.rs"), generated)
         .expect("write release_channel_gen.rs");
+    build_extension::bundle(&manifest_dir, &out, &profile);
     if name == "local" {
         println!("cargo:rustc-cfg=cowork_sandbox");
     }

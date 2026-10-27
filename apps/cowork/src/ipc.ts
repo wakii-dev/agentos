@@ -93,16 +93,6 @@ export type TeachWorker = {
   readonly status: string;
 };
 
-/** Mirror of `cowork::updater::UpdateStatus`. Carries no URL and no signature. */
-export type UpdateStatus = {
-  readonly stage: "idle" | "checking" | "available" | "installing" | "ready" | "error";
-  readonly current_version: string;
-  readonly available_version: string | null;
-  readonly notes: string | null;
-  readonly detail: string | null;
-  readonly checked: boolean;
-};
-
 /** Handle returned when a stream opens; correlates the events below. */
 export type StreamHandle = { readonly stream_id: string };
 
@@ -117,8 +107,6 @@ export const STREAM_CHUNK_EVENT = "cowork://stream-chunk";
 export const STREAM_END_EVENT = "cowork://stream-end";
 /** Host → decision window: the row fetched by the host, for display. */
 export const REVIEW_EVENT = "cowork://review";
-/** Host → main window: update stage changed. */
-export const UPDATE_EVENT = "cowork://update";
 /** Host → main window: this machine's link/channel state changed. */
 export const DEVICE_EVENT = "cowork://device";
 /** Host → main window: a shift is waiting for a person ("cần đăng nhập …"). */
@@ -153,6 +141,7 @@ export const IPC_COMMANDS = [
   "record_save",
   "record_request_take",
   "portal_open",
+  "extension_setup",
   "teach_pick_files",
   "teach_start",
   "teach_attach",
@@ -487,31 +476,4 @@ export async function onReviewPayload(
   handler: (row: unknown) => void,
 ): Promise<UnlistenFn> {
   return await listen<unknown>(REVIEW_EVENT, (event) => handler(event.payload));
-}
-
-/** Read-only update state. */
-export async function updateStatus(): Promise<UpdateStatus> {
-  return await invoke<UpdateStatus>("update_status");
-}
-
-/**
- * Downloads and installs the release the host already found.
- *
- * Resolves with the installed version. Does NOT restart — that is
- * [`updateRelaunch`], so an update never interrupts work in progress.
- */
-export async function updateInstall(): Promise<string> {
-  return await invoke<string>("update_install");
-}
-
-/** Restarts into the version just installed. */
-export async function updateRelaunch(): Promise<void> {
-  await invoke<null>("update_relaunch");
-}
-
-/** Update stage changes pushed by the host's 15-minute check. */
-export async function onUpdateEvent(
-  handler: (status: UpdateStatus) => void,
-): Promise<UnlistenFn> {
-  return await listen<UpdateStatus>(UPDATE_EVENT, (event) => handler(event.payload));
 }

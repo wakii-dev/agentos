@@ -48,6 +48,7 @@ pub mod device;
 pub mod downloads;
 pub mod edge;
 pub mod enforcer;
+pub mod extension_setup;
 pub mod files;
 pub mod http;
 mod http_problem;
@@ -463,6 +464,7 @@ pub fn run() {
             ipc_device::record_save,
             ipc_links::record_request_take,
             ipc_links::portal_open,
+            extension_setup::extension_setup,
             ipc_teach::teach_pick_files,
             ipc_teach::teach_start,
             ipc_teach::teach_attach,

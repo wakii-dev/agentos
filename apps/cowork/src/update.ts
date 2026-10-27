@@ -16,7 +16,7 @@
  * `textContent`, never as markup — the host already bounds and strips them, and
  * this is the second half of that posture.
  */
-import type { UpdateStatus } from "./ipc";
+import type { UpdateStatus } from "./ipcUpdate";
 
 /** What the banner should say, and whether it should be visible at all. */
 export interface UpdateCopy {

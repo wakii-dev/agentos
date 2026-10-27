@@ -4,7 +4,7 @@ import { Download } from "lucide-react";
 
 import { Button } from "@/components/ui";
 
-import { type UpdateStatus, onUpdateEvent, updateInstall, updateRelaunch, updateStatus } from "../ipc";
+import { type UpdateStatus, onUpdateEvent, updateInstall, updateRelaunch, updateStatus } from "../ipcUpdate";
 import { describeUpdate } from "../update";
 
 export function UpdateBanner() {
