@@ -51,6 +51,29 @@ def test_guard_allows(url):
     assert assert_safe_mcp_base_url(f"  {url} ") == url
 
 
+def test_http_internal_suffix_is_opt_in(monkeypatch):
+    """ADR-0097: plain http to ``*.frt.local`` is refused by default and allowed only
+    when the operator lists the suffix; a public host stays https-only either way."""
+    monkeypatch.delenv("AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES", raising=False)
+    with pytest.raises(UnsafeMcpUrl) as exc:
+        assert_safe_mcp_base_url("http://ci-aegis.frt.local/mcp/lc-leave")
+    assert exc.value.code == "insecure_scheme"
+
+    monkeypatch.setenv("AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES", " .frt.local , ")
+    assert (assert_safe_mcp_base_url("http://ci-aegis.frt.local/mcp/lc-leave")
+            == "http://ci-aegis.frt.local/mcp/lc-leave")
+    for url in ("http://jira.example.test/mcp", "http://evilfrt.local/mcp"):
+        with pytest.raises(UnsafeMcpUrl):
+            assert_safe_mcp_base_url(url)
+
+
+@pytest.mark.parametrize("bad", [".local", "frt.local", ".frt..local"])
+def test_http_internal_suffix_must_be_specific(monkeypatch, bad):
+    monkeypatch.setenv("AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES", bad)
+    with pytest.raises(ValueError):
+        assert_safe_mcp_base_url("http://ci-aegis.frt.local/")
+
+
 @pytest.mark.parametrize("url", DANGEROUS[:6])
 def test_admin_door_refuses_dangerous_urls(url, monkeypatch):
     """The operator door (route → 422) runs the guard (gateway transport unlocks it)."""

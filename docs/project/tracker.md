@@ -180,6 +180,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-27 | **MCP `http` với hậu tố nội bộ (ADR-0097)**: `AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES` (mặc định rỗng) cho `assert_safe_mcp_base_url` nhận `http://*.frt.local` — pack-sync CI `ci-38370` từ chối `lc-leave` vì `AGENTOS_MCP_AEGIS_BASE_URL=http://ci-aegis.frt.local` (`insecure_scheme`). Cần thêm key vào `env.ci` api + worker | nhánh `fix/mcp-http-internal-suffixes`; test thuần chạy tay, PG chưa chạy |
 | 2026-10-27 | **Pack `hr-leave-request` tự đồng bộ**: không phải demo ⇒ chuyển từ `excluded` sang `workers` trong `packs/sync/manifest.json`; `tenant_id` `fptshop`→`long_chau` (server Inside LC + người dùng ở `long_chau`; ho_shared bị loại vì trùng tên worker "An Phép" đã seed ở `long_chau`). Pack-sync CI 05:57Z đã bỏ qua pack vì `excluded` | nhánh `fix/leave-pack-auto-sync`; verify trên CI sau deploy |
 | 2026-10-27 | **Pack `hr-leave-request` 1.3.1**: bump `pack_version` + `workflow.version` — `e3d2f0c9` đổi `lc-inside-service`→`lc-leave` mà giữ 1.3.0 nên loader từ chối (published version bất biến) ⇒ CI không có server `lc-leave`, plan cũ gọi `/mcp/lc-inside-service` bị aegis 403 (`run_17a791e88bfb4ac6`) | nhánh `fix/leave-pack-version-bump`; test chưa chạy local, verify trên CI sau deploy |
 | 2026-10-27 | **RAI Cowork 0.1.20** (nâng version để phát hành nút **Cài tiện ích** của !69 — `~/RAI/Extension`) cho Mac + Windows trên feed CI | MR nâng version |

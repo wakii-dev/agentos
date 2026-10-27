@@ -145,6 +145,27 @@ def get_mcp_aegis_base_url() -> str | None:
     return value or None
 
 
+def get_mcp_http_internal_suffixes() -> tuple[str, ...]:
+    """Extra host suffixes an MCP ``base_url`` may reach over plain ``http``
+    (``AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES``, comma-separated, ADR-0097), e.g.
+    ``.frt.local`` on CI where aegis is served over http. Empty (default) = only
+    ``*.svc.cluster.local``. Each entry must start with ``.`` and name at least two
+    labels (``.frt.local``, not ``.local``) — a malformed entry raises (fail loud)."""
+    raw = os.environ.get("AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES", "")
+    out: list[str] = []
+    for item in raw.split(","):
+        suffix = item.strip().lower().rstrip(".")
+        if not suffix:
+            continue
+        labels = suffix.lstrip(".").split(".")
+        if not suffix.startswith(".") or len(labels) < 2 or not all(labels):
+            raise ValueError(
+                f"AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES entry {item.strip()!r} must look like "
+                "'.frt.local' (leading dot, at least two labels)")
+        out.append(suffix)
+    return tuple(out)
+
+
 def get_mcp_ca_bundle() -> str:
     """CA bundle (PEM path) the MCP wire trusts for TLS (``AGENTOS_MCP_CA_BUNDLE``,
     spec mcp-aegis-inside R-10) — e.g. the internal CA behind ``ci-aegis.frt.local``,
