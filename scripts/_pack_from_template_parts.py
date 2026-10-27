@@ -25,6 +25,7 @@ import json
 import _pack_from_template_flow as FLOW
 
 DISPATCH = "dispatch"
+DISPATCH_DERIVE = "dispatch_derive"
 FOLLOW_UP = "follow_up"
 LIST_TABLE, PROJECTION = "list_to_table", "projection"  # S3i-gen
 
@@ -76,6 +77,13 @@ def extend(parts: list, row: dict, flow: FLOW.Flow, wf_ctx: dict, library: list,
             route = _definition(library, dispatch["route_definition"], error)
             out[at] = (*out[at][:3], (DISPATCH, None))
             out.insert(at, (mapped, route, [], (FLOW.ROUTE, None)))
+            # config ``dispatch.derive``: values every target needs that no read returns
+            # (e.g. a project key = the ticket key's prefix), computed deterministically
+            # by a derive part before the route — data in config, not code.
+            if dispatch.get("derive"):
+                spec = dispatch["derive"]
+                out.insert(at, (mapped, _definition(library, spec["definition"], error), [],
+                                (DISPATCH_DERIVE, None)))
     # comparison after the read phase
     if wf_ctx.get("compare_tt") == tt:
         for kind, skill_id, index in FLOW.comparison_plan(wf_ctx.get("sources", 0), flow):
@@ -275,6 +283,8 @@ def after_step(step: dict, d, flow: FLOW.Flow, wf_ctx: dict) -> None:
 def suffix(special, flow: FLOW.Flow) -> str | None:
     if special is None or special[0] in (DISPATCH, FLOW.FOLD_TARGET):
         return None
+    if special[0] == DISPATCH_DERIVE:
+        return str(flow.section(DISPATCH)["derive"]["suffix"])
     if special[0] == FOLLOW_UP:
         return str(json.loads(special[1][1])["steps"][special[1][0]]["suffix"])
     if special[0] == FLOW.FOLD:
@@ -307,6 +317,11 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
         wf_ctx["uses_routes"] = True
     elif kind == DISPATCH:
         params["target_workflow"] = FLOW.route_binding(flow, wf_ctx["route_id"])
+    elif kind == DISPATCH_DERIVE:
+        spec = flow.section(DISPATCH)["derive"]
+        step["inputs"] = {"rows": [dict(spec["row"])]}
+        params.update(derivations=[dict(d) for d in spec["derivations"]],
+                      column_formats=dict(spec.get("column_formats") or {}))
     elif kind == FLOW.CONCLUSION:
         keys = list(flow.section(FLOW.CONCLUSION + "s").get("key_columns") or [])
         params.update(left_on=keys, right_on=keys)
@@ -369,4 +384,4 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
         step["inputs"] = {flow.section(FLOW.CONTINUITY)["input"]: wf_ctx["last_table"]}
 
 
-__all__ = ["DISPATCH", "FOLLOW_UP", "LIST_TABLE", "PROJECTION", "after_step", "extend", "fill", "forget_ref", "suffix"]
+__all__ = ["DISPATCH", "DISPATCH_DERIVE", "FOLLOW_UP", "LIST_TABLE", "PROJECTION", "after_step", "extend", "fill", "forget_ref", "suffix"]
