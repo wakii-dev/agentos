@@ -83,13 +83,19 @@ def _table(pack: dict, name: str) -> list[dict]:
     return next(t["rows"] for t in pack["tables"] if t["name"] == name)
 
 
-def test_masterdata_carries_roles_never_person_names():
+def test_masterdata_carries_roles_and_only_verified_single_usernames():
+    """spec ams-w1-02-aegis (B 2026-10-28, option A): the AMS Masterdata Assignee usernames
+    enter the pack ONLY when checked on Jira (exists + active) and the PL names ONE person;
+    several roles on a PL ⇒ no username (AMS assigns by hand). Never a display name."""
     import re
 
     rows = _table(_pack(), "ams_assignee_by_pl")
     assert len(rows) == 28 and {frozenset(r) for r in rows} == \
-        {frozenset({"project", "pl", "assignee_role"})}
+        {frozenset({"project", "pl", "assignee_role", "assignee"})}
     assert all(re.match(r"^(Dev )?[Pp]hụ trách", r["assignee_role"]) for r in rows)
+    named = [r for r in rows if r["assignee"]]
+    assert all(re.fullmatch(r"[a-z][a-z0-9]{2,31}", r["assignee"]) for r in named)
+    assert all(";" not in r["assignee_role"] for r in named)  # one person per PL only
 
 
 # ── author params on the real binder + interpreter ───────────────────────────

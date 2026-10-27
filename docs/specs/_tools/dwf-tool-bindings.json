@@ -39,6 +39,16 @@
    "verdict_pass1": "ok",
    "note": "Tool khớp dữ liệu bước nguồn: jira_update_issue · aegis (R-1): jira-write.jira_update_issue."
   },
+  "WF-W1-02#2": {
+   "skill": "Tính Due date theo Priority",
+   "tools": {
+    "jira": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "aegis (spec ams-w1-02-aegis D-1): đọc ticket để có ngày tạo + priority + trạng thái; công thức hạn (column_derive) theo logic_rows.transform."
+  },
   "WF-W1-02#5": {
    "skill": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)",
    "tools": {},
@@ -48,25 +58,27 @@
   "WF-W1-02#6": {
    "skill": "Cập nhật 7 trường + comment lên ticket",
    "tools": {
-    "jira-confluence": [
+    "jira-write": [
      "jira_add_comment",
-     "jira_update_issue",
-     "jira_list_project_fields"
+     "jira_update_issue"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, jira_update_issue; map id custom field Monitor/Chuỗi",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, jira_update_issue · aegis (spec ams-w1-02-aegis R-1): jira-write; bỏ jira_list_project_fields (aegis không có; id custom field là hằng của pack, đọc từ jira_list_create_fields 2026-10-28).",
    "verdict_pass2": "fixed"
   },
   "WF-W1-02#7": {
    "skill": "Chuyển trạng thái ticket sang team dự án",
    "tools": {
-    "jira-confluence": [
+    "jira": [
+     "jira_get_transitions"
+    ],
+    "jira-write": [
      "jira_transition"
     ]
    },
    "verdict_pass1": "added",
-   "note": "Chuyển ticket sang team dự án = transition trạng thái Jira"
+   "note": "Chuyển ticket sang team dự án = transition trạng thái Jira · aegis (spec ams-w1-02-aegis D-3): đọc bước chuyển, lấy id theo tên (follow-up entry_by_name), chuyển theo id."
   },
   "WF-W1-03#1": {
    "skill": "Quét ticket sắp/quá Due date",

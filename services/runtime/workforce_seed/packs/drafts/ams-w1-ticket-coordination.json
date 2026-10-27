@@ -22,6 +22,7 @@
     {
       "allow_tools": [
         "jira_get_issue",
+        "jira_get_transitions",
         "jira_search"
       ],
       "delegation_level": "L0",
@@ -33,12 +34,9 @@
       "allow_tools": [
         "jira_add_comment",
         "jira_get_issue",
-        "jira_list_project_fields",
-        "jira_search",
-        "jira_transition",
-        "jira_update_issue"
+        "jira_search"
       ],
-      "delegation_level": "L3",
+      "delegation_level": "L2",
       "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
@@ -46,6 +44,7 @@
     {
       "allow_tools": [
         "jira_add_comment",
+        "jira_transition",
         "jira_update_issue"
       ],
       "delegation_level": "L3",
@@ -513,22 +512,38 @@
             "depends_on": [
               "s01_mapping"
             ],
-            "id": "s02_transform",
+            "id": "s02a_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.1",
+            "title": "Tính Due date theo Priority (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_get_issue"
+            ],
+            "id": "s02b_transform",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "column_derive",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2",
-            "title": "Tính Due date theo Priority",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.2",
+            "title": "Tính Due date theo Priority (2.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_transform"
+              "s02b_transform"
             ],
             "id": "s03_mapping",
             "params": {
@@ -584,7 +599,7 @@
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.1",
@@ -595,13 +610,13 @@
             "depends_on": [
               "s06a_jira_add_comment"
             ],
-            "id": "s06b_jira_list_project_fields",
+            "id": "s06b_jira_update_issue",
             "params": {
-              "issue_type": "TODO_AUTHOR",
-              "project_key": "TODO_AUTHOR"
+              "fields": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_list_project_fields",
+              "skill_id": "mcp_jira_write_jira_update_issue",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
@@ -610,36 +625,53 @@
           },
           {
             "depends_on": [
-              "s06b_jira_list_project_fields"
+              "s06b_jira_update_issue"
             ],
-            "id": "s06c_jira_update_issue",
+            "id": "s07a_jira_get_transitions",
             "params": {
-              "fields": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_update_issue",
+              "skill_id": "mcp_jira_jira_get_transitions",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.3",
-            "title": "Cập nhật 7 trường + comment lên ticket (6.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.1",
+            "title": "Chuyển trạng thái ticket sang team dự án (7.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s06c_jira_update_issue"
+              "s07a_jira_get_transitions"
             ],
-            "id": "s07_jira_transition",
-            "params": {
-              "issue_key": "TODO_AUTHOR",
-              "transition_name": "TODO_AUTHOR"
+            "id": "s07b_transition",
+            "inputs": {
+              "entries": "${s07a_jira_get_transitions.items}",
+              "name": "TODO_AUTHOR"
             },
+            "params": {},
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_transition",
+              "skill_id": "entry_by_name",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7",
-            "title": "Chuyển trạng thái ticket sang team dự án",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.2",
+            "title": "Lấy bước chuyển trạng thái theo tên",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07b_transition"
+            ],
+            "id": "s07c_jira_transition",
+            "params": {
+              "issue_key": "TODO_AUTHOR",
+              "transition_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_transition",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.3",
+            "title": "Chuyển trạng thái ticket sang team dự án (7.3)",
             "type": "ai_generated"
           }
         ],

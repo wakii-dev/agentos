@@ -30,6 +30,7 @@
     {
       "allow_tools": [
         "jira_get_issue",
+        "jira_get_transitions",
         "jira_search"
       ],
       "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
@@ -47,12 +48,9 @@
       "allow_tools": [
         "jira_add_comment",
         "jira_get_issue",
-        "jira_list_project_fields",
-        "jira_search",
-        "jira_transition",
-        "jira_update_issue"
+        "jira_search"
       ],
-      "delegation_level": "L3",
+      "delegation_level": "L2",
       "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
@@ -60,6 +58,7 @@
     {
       "allow_tools": [
         "jira_add_comment",
+        "jira_transition",
         "jira_update_issue"
       ],
       "base_url": "http://mcp-mock-jira-write.agentos.svc.cluster.local:8000/mcp/jira-write",
@@ -291,6 +290,10 @@
     {
       "columns": [
         {
+          "name": "assignee",
+          "type": "string"
+        },
+        {
           "name": "assignee_role",
           "type": "string"
         },
@@ -303,151 +306,179 @@
           "type": "string"
         }
       ],
-      "description": "PL → vai trò phụ trách (masterdata AMS, chỉ vai trò)",
+      "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động, chỉ PL một người) + vai trò (masterdata AMS)",
       "name": "ams_assignee_by_pl",
       "rows": [
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách Shipment – TADS; Dev phụ trách RSA Offline – TADS; Dev phụ trách Payment – TADS",
           "pl": "PL1.1",
           "project": "TADS"
         },
         {
+          "assignee": "trungtm7",
           "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
           "pl": "PL1.2",
           "project": "TADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách Web/App KHLC (chuỗi DS) – TADS",
           "pl": "PL2.1",
           "project": "TADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách Promotion – TADS; Dev phụ trách Callcenter, BApp/PTT – TADS",
           "pl": "PL2.2",
           "project": "TADS"
         },
         {
+          "assignee": "viethq3",
           "assignee_role": "Dev phụ trách Loyalty, OmniSupport, Notification, Core customer – TADS",
           "pl": "PL2.3",
           "project": "TADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách ESM/EHO – TADS",
           "pl": "PL5.1",
           "project": "TADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách IMS (tồn kho) – TADS",
           "pl": "PL5.2",
           "project": "TADS"
         },
         {
+          "assignee": "trantnn",
           "assignee_role": "Dev phụ trách PIM – TADS",
           "pl": "PL5.3",
           "project": "TADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách RWA – TADS; Dev phụ trách POMS MRP – TADS",
           "pl": "WMS",
           "project": "TADS"
         },
         {
+          "assignee": "linhnh15",
           "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, EDUX, One App, DSMS) – TADS",
           "pl": "BO1",
           "project": "TADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách Inside, SSO, IAM – TADS",
           "pl": "BO2",
           "project": "TADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Phụ trách Data (Bravo, BCQ, giá vốn, phiếu thu/chi…) – TADS",
           "pl": "Data",
           "project": "TADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Phụ trách Report/BI/MRP cũ (Goric) – TADS",
           "pl": "Goric",
           "project": "TADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion – FADS; Dev phụ trách Callcenter – FADS",
           "pl": "ICT1",
           "project": "FADS"
         },
         {
+          "assignee": "doannt19",
           "assignee_role": "Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS",
           "pl": "ICT2.1",
           "project": "FADS"
         },
         {
+          "assignee": "viethq3",
           "assignee_role": "Dev phụ trách Loyalty, Noti, PTT – FADS",
           "pl": "ICT2.2",
           "project": "FADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
           "pl": "ICT5",
           "project": "FADS"
         },
         {
+          "assignee": "linhnh15",
           "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, Oneapp, DSMS) – FADS",
           "pl": "BO1",
           "project": "FADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách Inside, SSO, IAM – FADS",
           "pl": "BO2",
           "project": "FADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Phụ trách Data (Report, BI, MRP, Outside) – FADS",
           "pl": "Data",
           "project": "FADS"
         },
         {
+          "assignee": "linhnh15",
           "assignee_role": "Dev phụ trách FPTChat, ePurchase, ePayment – FADS",
           "pl": "Hệ thống khác",
           "project": "FADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS; Dev phụ trách Web/App (chuỗi DS) – VADS; Dev phụ trách Callcenter/Omni Vaccine – VADS; Dev phụ trách PTT/BApp – VADS",
           "pl": "Vaccine",
           "project": "VADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Phụ trách Data vaccine/Report (Goric) – VADS",
           "pl": "Goric",
           "project": "VADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Phụ trách Data (Bravo, BCQ, giá vốn) – VADS",
           "pl": "Data",
           "project": "VADS"
         },
         {
+          "assignee": "thuanbtm",
           "assignee_role": "Dev phụ trách LAB – LADS",
           "pl": "LAB",
           "project": "LADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Phụ trách Bravo, BCQ, giá vốn (Goric) – LADS",
           "pl": "Goric",
           "project": "LADS"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách LC247 trên app KHLC – ADS247",
           "pl": "PL 247.1",
           "project": "ADS247"
         },
         {
+          "assignee": "",
           "assignee_role": "Dev phụ trách Portal LC247 – ADS247",
           "pl": "PL 247.2",
           "project": "ADS247"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "columns": [
@@ -1313,7 +1344,7 @@
               "handoff_inputs": {
                 "access_request": "${s02_detect.extraction.data.access_request?}",
                 "approval_group_mail": "${s02_detect.extraction.data.approval_group_mail?}",
-                "attachment_id": "${s02_detect.extraction.data.attachment_id?}",
+                "attachment_id": "${s01a_jira_get_issue.attachments.0.id?}",
                 "channel": "${s02_detect.extraction.data.channel?}",
                 "connector_code": "${s02_detect.extraction.data.connector_code?}",
                 "customer_code": "${s02_detect.extraction.data.customer_code?}",
@@ -1404,7 +1435,7 @@
       "data_classes": [
         "ticket_content"
       ],
-      "data_purpose": "Gắn trường monitor (PL, Epic, Assignee theo vai trò, Due date, Chuỗi, Label) và tóm tắt yêu cầu để chuyển ticket cho team dự án.",
+      "data_purpose": "Đọc ticket (ngày tạo, priority, trạng thái), gắn hạn xử lý, người phụ trách, label theo masterdata và tóm tắt yêu cầu để chuyển ticket cho team dự án.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -1456,14 +1487,6 @@
             "type": "array"
           },
           {
-            "advanced": false,
-            "label": "Bước chuyển trạng thái sang team dự án",
-            "name": "transition_name",
-            "note": "Tên transition Jira của project (template chưa nêu — AMS khai).",
-            "required": false,
-            "type": "string"
-          },
-          {
             "label": "Due date",
             "name": "duedate",
             "required": false,
@@ -1479,7 +1502,6 @@
               "reference": "${table.ams_assignee_by_pl}",
               "rows": [
                 {
-                  "duedate": "${duedate?}",
                   "issue_key": "${issue_key}",
                   "pl": "${pl}",
                   "project_key": "${project_key}"
@@ -1508,37 +1530,82 @@
             "depends_on": [
               "s01_mapping"
             ],
-            "id": "s02_transform",
+            "id": "s02a_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.1",
+            "title": "Tính Due date theo Priority (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_get_issue"
+            ],
+            "id": "s02b_transform",
             "inputs": {
-              "rows": "${s01_mapping.rows_mapped}"
+              "rows": [
+                {
+                  "assignee": "${s01_mapping.rows_mapped.0.assignee || ''}",
+                  "created": "${s02a_jira_get_issue.created}",
+                  "duedate_override": "${duedate || ''}",
+                  "labels": "${labels?}",
+                  "priority": "${s02a_jira_get_issue.priority || ''}"
+                }
+              ]
             },
             "params": {
-              "column_formats": {},
+              "column_formats": {
+                "created": "%Y-%m-%dT%H:%M:%S.%f%z"
+              },
               "derivations": [
                 {
-                  "as": "due_date_proposed",
-                  "expr": "col['duedate']"
+                  "as": "sla_days",
+                  "expr": "map_value(col['priority'], {'Critical': 0, 'High': 7, 'Medium': 14, 'Low': 20})"
+                },
+                {
+                  "as": "base_date",
+                  "expr": "dt_add_days(col['created'], col['sla_days'])"
+                },
+                {
+                  "as": "train_days",
+                  "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium'] else 0"
+                },
+                {
+                  "as": "due_date_rule",
+                  "expr": "dt_text(dt_add_days(col['base_date'], col['train_days']), 'yyyy-MM-dd')"
+                },
+                {
+                  "as": "due_date",
+                  "expr": "col['duedate_override'] or col['due_date_rule']"
+                },
+                {
+                  "as": "fields",
+                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['assignee']} if col['assignee'] else None)]] if v}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "column_derive",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2",
-            "title": "Tính Due date theo Priority",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.2",
+            "title": "Tính Due date theo Priority (2.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_transform"
+              "s02b_transform"
             ],
             "id": "s03_mapping",
             "inputs": {
               "reference": "${table.ams_pl_tenant}",
               "rows": [
                 {
-                  "duedate": "${duedate?}",
                   "issue_key": "${issue_key}",
                   "pl": "${pl}",
                   "project_key": "${project_key}"
@@ -1571,9 +1638,13 @@
             "inputs": {
               "context": {
                 "assignee": "${s01_mapping.rows_mapped}",
-                "due": "${s02_transform.rows_derived}",
+                "description": "${s02a_jira_get_issue.description}",
+                "due": "${s02b_transform.rows_derived}",
                 "issue_key": "${issue_key}",
-                "scope": "${s03_mapping.rows_mapped}"
+                "labels": "${labels?}",
+                "pl": "${pl}",
+                "scope": "${s03_mapping.rows_mapped}",
+                "summary": "${s02a_jira_get_issue.summary}"
               }
             },
             "params": {
@@ -1608,11 +1679,11 @@
             ],
             "id": "s06a_jira_add_comment",
             "params": {
-              "comment_body": "${s04_narrative.text}",
+              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02b_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn.",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.1",
@@ -1620,16 +1691,20 @@
             "type": "ai_generated"
           },
           {
+            "degrade_when_skipped": {
+              "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label) — AMS cập nhật trên Jira."
+            },
             "depends_on": [
               "s06a_jira_add_comment"
             ],
-            "id": "s06b_jira_list_project_fields",
+            "guard": "s02b_transform.rows_derived.0.fields",
+            "id": "s06b_jira_update_issue",
             "params": {
-              "issue_type": "${issue_type}",
-              "project_key": "${project_key}"
+              "fields": "${s02b_transform.rows_derived.0.fields}",
+              "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_list_project_fields",
+              "skill_id": "mcp_jira_write_jira_update_issue",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
@@ -1638,42 +1713,69 @@
           },
           {
             "depends_on": [
-              "s06b_jira_list_project_fields"
+              "s06b_jira_update_issue"
             ],
-            "id": "s06c_jira_update_issue",
+            "guard": "s02a_jira_get_issue.status == '0. OPEN'",
+            "id": "s07a_jira_get_transitions",
             "params": {
-              "fields": {
-                "labels": "${labels}"
-              },
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_update_issue",
+              "skill_id": "mcp_jira_jira_get_transitions",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.3",
-            "title": "Cập nhật 7 trường + comment lên ticket (6.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.1",
+            "title": "Chuyển trạng thái ticket sang team dự án (7.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_jira_get_transitions"
+            ],
+            "guard": "s02a_jira_get_issue.status == '0. OPEN'",
+            "id": "s07b_transition",
+            "inputs": {
+              "entries": "${s07a_jira_get_transitions.items}",
+              "name": "1. Confirm"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "entry_by_name",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.2",
+            "title": "Lấy bước chuyển trạng thái theo tên",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
-              "reason": "Chưa có tên bước chuyển trạng thái của project (AMS khai) — AMS chuyển ticket trên Jira."
+              "cases": [
+                {
+                  "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open) — giữ nguyên trạng thái.",
+                  "when": "s02a_jira_get_issue.status != '0. OPEN'"
+                },
+                {
+                  "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
+                  "when": "s02a_jira_get_issue.status == '0. OPEN' and not s07b_transition.matched.0.id"
+                }
+              ],
+              "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira."
             },
             "depends_on": [
-              "s06c_jira_update_issue"
+              "s07b_transition"
             ],
-            "guard": "transition_name",
-            "id": "s07_jira_transition",
+            "guard": "s02a_jira_get_issue.status == '0. OPEN' and s07b_transition.matched.0.id",
+            "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${issue_key}",
-              "transition_name": "${transition_name}"
+              "transition_id": "${s07b_transition.matched.0.id}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_transition",
+              "skill_id": "mcp_jira_write_jira_transition",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7",
-            "title": "Chuyển trạng thái ticket sang team dự án",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.3",
+            "title": "Chuyển trạng thái ticket sang team dự án (7.3)",
             "type": "ai_generated"
           }
         ],
@@ -1710,7 +1812,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "data_classes": [

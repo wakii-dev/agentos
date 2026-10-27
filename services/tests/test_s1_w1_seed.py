@@ -98,11 +98,13 @@ def _owner() -> str:
 def test_installs_in_both_tenants_and_stays_tested(db):
     _install(db)
     for tenant in TENANTS:
-        # spec ams-w1-01-aegis OQ-4: W1-01 calls only the aegis servers, whose token is the
-        # RUNNER's own PAT (runner_pat, checked per run — awaiting_login when missing), so no
-        # owner credential gates its publish; W1-02..04 still need the owner's binding.
-        assert _status(db, f"wf_ams_w1_01.{tenant}") == "published"
-        for n in range(2, 5):
+        # spec ams-w1-01-aegis OQ-4 (+ ams-w1-02-aegis): W1-01 and W1-02 call only the aegis
+        # servers, whose token is the RUNNER's own PAT (runner_pat, checked per run —
+        # awaiting_login when missing), so no owner credential gates their publish;
+        # W1-03..04 still need the owner's binding.
+        for n in (1, 2):
+            assert _status(db, f"wf_ams_w1_0{n}.{tenant}") == "published"
+        for n in (3, 4):
             assert _status(db, f"wf_ams_w1_0{n}.{tenant}") == "tested"
     with db._conn() as conn:
         row = db._fetchone(conn, "SELECT owner_sub FROM workers WHERE worker_id = %s",
@@ -113,7 +115,7 @@ def test_installs_in_both_tenants_and_stays_tested(db):
 def test_reinstall_is_idempotent(db):
     _install(db)
     assert _seed_cli()(["--pack", str(PACK)]) == 0
-    assert _status(db, "wf_ams_w1_02.fptshop") == "tested"
+    assert _status(db, "wf_ams_w1_03.fptshop") == "tested"
 
 
 def test_publish_is_refused_until_bound_then_publishes(db, vault):
