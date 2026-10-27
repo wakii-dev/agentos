@@ -165,7 +165,7 @@ def test_the_manifest_lists_every_shipped_pack_exactly_once():
         assert pack_v2.pack_kind(pack_sync.read_pack(pack_id)) == pack_v2.KIND_LIBRARY
     for pack_id in manifest["workers"]:
         assert pack_v2.pack_kind(pack_sync.read_pack(pack_id)) == pack_v2.KIND_WORKER
-    assert set(manifest["excluded"]) == {"hr-leave-request", "device-sample"}
+    assert set(manifest["excluded"]) == {"device-sample"}  # hr-leave-request is a real worker
     assert manifest["libraries"][:3] == ["library-data-warehouse", "library-fund-report",
                                          "library-jira-confluence"]  # runbook S-1a order
     assert manifest["workers"][0] == "ams-w1-ticket-coordination"  # S-1b: W1 first

@@ -350,7 +350,7 @@ Kiểm: không `INVALID PACK` / `REFUSED` / `ERROR` trong log; mỗi pack in JSO
 grep -cE 'INVALID PACK|REFUSED|ERROR' tmp/ci-factory/seed-libs.log   # đúng: 0
 ```
 
-**S-1b. Pack worker — 14 pack** (không nạp `hr-leave-request`, `device-sample`: pack demo). Pilot trước (W1 là đích hand-off của W2–W7):
+**S-1b. Pack worker — 14 pack** (không nạp `device-sample`: pack demo; `hr-leave-request` tự nạp vào `long_chau` qua pack-sync). Pilot trước (W1 là đích hand-off của W2–W7):
 ```bash
 WORKERS="ams-w1-ticket-coordination ams-w3-finance-reconciliation ams-w6-access-config-admin \
 ams-w7-data-export hr-h4-payroll-data-control hr-h6-social-insurance \
