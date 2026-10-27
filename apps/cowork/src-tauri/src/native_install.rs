@@ -465,6 +465,7 @@ pub fn cli(args: &[String]) -> Option<i32> {
 /// Startup self-heal (release builds of an installed copy only). Drift of the
 /// machine scope goes to `DeviceStatus.last_error`; nothing elevates.
 pub fn self_heal(device: &crate::runtime::DeviceRuntime) {
+    crate::extension_setup::heal_on_start(); // ~/RAI/Extension (spec cowork-extension-assist D-6)
     #[cfg(not(debug_assertions))]
     {
         let installer = match this_machine() {

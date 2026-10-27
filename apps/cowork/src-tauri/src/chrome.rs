@@ -125,6 +125,46 @@ fn path_arg(dir: &Path) -> Result<String, &'static str> {
     Ok(text.to_string())
 }
 
+/// The program and arguments that open `browser`'s own extensions page (spec
+/// cowork-extension-assist D-2). The page is a constant of this host, never a
+/// URL a caller names — which is why it does not go through [`command_line`],
+/// whose rule (web schemes only) stays as it is.
+///
+/// macOS: `open -a <app> chrome://extensions` (checked 2026-10-27: Chrome opens
+/// the page). Windows: the browser's executable with the page as its argument
+/// (unverified; a failure leaves the in-app steps to the person).
+pub fn extensions_page_command(browser: Browser) -> (String, Vec<String>) {
+    let page = match browser {
+        Browser::Chrome => "chrome://extensions",
+        Browser::Edge => "edge://extensions",
+    };
+    if cfg!(target_os = "macos") {
+        let app = match browser {
+            Browser::Chrome => "Google Chrome",
+            Browser::Edge => "Microsoft Edge",
+        };
+        ("open".into(), vec!["-a".into(), app.into(), page.into()])
+    } else if cfg!(target_os = "windows") {
+        let exe = match browser {
+            Browser::Chrome => "chrome.exe",
+            Browser::Edge => "msedge.exe",
+        };
+        (exe.into(), vec![page.into()])
+    } else {
+        let launcher = match browser {
+            Browser::Chrome => "google-chrome",
+            Browser::Edge => "microsoft-edge",
+        };
+        (launcher.into(), vec![page.into()])
+    }
+}
+
+/// Opens `browser`'s extensions page through the one launcher ([`spawn`]).
+pub fn open_extensions_page(browser: Browser) -> Result<(), LaunchError> {
+    let (program, args) = extensions_page_command(browser);
+    spawn(&program, &args)
+}
+
 /// Launches Chrome as `launch` says (the profile callers). Not installed ⇒
 /// [`BROWSER_NOT_INSTALLED`].
 pub async fn launch(launch: Launch) -> Result<(), String> {
@@ -291,6 +331,27 @@ mod tests {
             "--user-data-dir=/Users/an/Library/Application Support/x/p"
         );
         assert!(args[..flags].contains(&"https://portal.test/login".to_string()));
+    }
+
+    #[test]
+    fn the_extensions_page_is_each_browser_s_own_constant() {
+        // RED when the page drifts from the browser: Edge would be asked for a
+        // chrome:// page it does not serve.
+        let (_, chrome) = extensions_page_command(Browser::Chrome);
+        let (_, edge) = extensions_page_command(Browser::Edge);
+        assert_eq!(
+            chrome.last().map(String::as_str),
+            Some("chrome://extensions")
+        );
+        assert_eq!(edge.last().map(String::as_str), Some("edge://extensions"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_extensions_page_opens_in_the_running_browser_on_macos() {
+        let (program, args) = extensions_page_command(Browser::Edge);
+        assert_eq!(program, "open");
+        assert_eq!(args, ["-a", "Microsoft Edge", "edge://extensions"]);
     }
 
     #[cfg(target_os = "macos")]

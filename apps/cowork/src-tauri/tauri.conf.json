@@ -5,7 +5,7 @@
   "identifier": "vn.frt.raicowork",
   "build": {
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && npm --prefix ../cowork-extension run build",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },

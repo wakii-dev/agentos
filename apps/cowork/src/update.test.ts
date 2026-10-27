@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { describeUpdate } from "./update";
-import type { UpdateStatus } from "./ipc";
+import type { UpdateStatus } from "./ipcUpdate";
 
 function status(patch: Partial<UpdateStatus> = {}): UpdateStatus {
   return {

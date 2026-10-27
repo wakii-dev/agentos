@@ -478,6 +478,10 @@ build_app() {
   export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
   say "Building RAI Cowork (release, signed with: $APPLE_SIGNING_IDENTITY)"
   [ -d "$APP_DIR/node_modules" ] || (cd "$APP_DIR" && npm install --no-audit --no-fund)
+  # The app embeds the built extension (spec cowork-extension-assist R-1); its
+  # beforeBuildCommand builds it, which needs the extension's own dependencies.
+  [ -d "$APP_DIR/../cowork-extension/node_modules" ] \
+    || (cd "$APP_DIR/../cowork-extension" && npm ci --no-audit --no-fund)
   # The channel's public key goes in through --config (tauri.conf.json carries
   # none): the CLI then refuses a signing key that does not match the channel.
   local overlay rc=0
