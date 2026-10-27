@@ -26,12 +26,13 @@ for d in agentos-api agentos-worker; do
 done
 ```
 
-## Việc 2 — seed pack `hr-leave-request` 1.3.0
+## Việc 2 — seed pack `hr-leave-request` (tự động từ 1.3.1)
 
 ```bash
 kubectl -n agentos exec deploy/agentos-api -c python -- \
-  python scripts/seed_worker_pack.py --pack hr-leave-request --tenant fptshop
+  python scripts/seed_worker_pack.py --pack hr-leave-request --tenant long_chau
 ```
+Từ 1.3.1 pack nằm trong `packs/sync/manifest.json` (`workers`) và khai `tenant_id=long_chau`, nên pack-sync tự nạp sau deploy (`AGENTOS_PACK_SYNC_MODE=auto`); lệnh trên chỉ để nạp tay khi sync tắt.
 Chạy lại lần 2 phải không lỗi (idempotent). Kết quả mong đợi: hai server `lc-leave` (`getLeaveTypes`, `getLeaveRequests`) và `lc-leave-request` (`createLeaveRequest`, `getEmployeeWarehouses`, `getSubstituteEmployees`), cả hai `transport=aegis`, `base_url=<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<server>`; `createLeaveRequest` = write, **L2**, không destructive.
 
 ## Việc 3 — refresh catalog từ aegis

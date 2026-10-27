@@ -1,7 +1,7 @@
 {
   "pack_id": "hr-leave-request",
   "pack_version": "1.3.1",
-  "tenant_id": "fptshop",
+  "tenant_id": "long_chau",
   "_comment": [
     "DATA, not code. rules.md §3.2 forbids a production file or function named after a use case,",
     "so 'Xin nghỉ phép' exists ONLY here (a pack) and in test fixtures. The loader that installs it",

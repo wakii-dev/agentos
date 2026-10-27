@@ -56,10 +56,10 @@
     "hr-h2-candidate-screening",
     "hr-h5-labor-contract-review",
     "hr-h7-employee-support",
-    "hr-h8-hr-analytics"
+    "hr-h8-hr-analytics",
+    "hr-leave-request"
   ],
   "excluded": [
-    "hr-leave-request",
     "device-sample"
   ]
 }
