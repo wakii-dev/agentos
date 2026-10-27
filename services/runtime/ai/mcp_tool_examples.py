@@ -22,12 +22,15 @@ from .mcp_tool_choice import McpToolView
 logger = logging.getLogger("agentos.runtime.ai.mcp_tool_examples")
 
 #: Phrasing classes. ``{d}`` is the tool description's first sentence, lower-cased.
+#: The read side carries the listing verbs too: without them "liệt kê đơn … đã gửi" sat
+#: nearer a write tool's "nộp đơn …" than the read tool that lists those records.
 READ_TEMPLATES: tuple[str, ...] = (
     "{d}", "xem {d}", "tra cứu {d}", "cho em xem {d}", "kiểm tra {d}", "em muốn biết {d}",
+    "liệt kê {d}", "cho em danh sách {d}",
 )
 WRITE_TEMPLATES: tuple[str, ...] = ("{d}", "{d} giúp em", "em muốn {d}", "làm giúp em: {d}")
 FOLDED_TEMPLATES: dict[str, tuple[str, ...]] = {
-    "read": ("{f}", "xem {f}", "tra cuu {f}"), "write": ("{f}", "{f} giup em"),
+    "read": ("{f}", "xem {f}", "tra cuu {f}", "liet ke {f}"), "write": ("{f}", "{f} giup em"),
 }
 _SOURCE_PREFIX = "tool:"
 
