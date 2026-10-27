@@ -245,6 +245,8 @@ def test_tool_examples_come_from_the_description_per_side():
 
     texts = tool_example_texts(BALANCE)
     assert "xem số ngày phép còn lại của một nhân viên" in texts
+    # a listing turn ("liệt kê …") must find the read tool, not a write one nearby
+    assert "liệt kê số ngày phép còn lại của một nhân viên" in texts
     assert tool_example_texts(McpToolView("mcp:a.b", "a", "b", "", "read", "L0")) == ()
 
 
