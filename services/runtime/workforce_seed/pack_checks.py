@@ -143,6 +143,48 @@ def check_tenant_scoped_triggers(pack: dict, workflows: list[dict],
                 raise ValueError(problem)
 
 
-__all__ = ["TENANT_SCOPE_KEY", "check_degrade_declaration", "check_skill_steps",
-           "check_tenant_scoped_triggers", "check_ticket_triggers", "poll_arguments",
-           "scope_arguments", "tenant_scope_problem"]
+# ── choices from a read tool (spec leave-request-aegis R-4) ─────────────────
+
+def _option_sources(definition: dict, tools: dict[tuple[str, str], dict]):
+    """``(where, raw source, default server)`` of every ``x-agentos-options-from``:
+    on a workflow input item and on a property of each tool this pack declares."""
+    from ..tools.mcp_options import OPTIONS_FROM_KEY
+
+    for item in definition.get("inputs") or []:
+        if isinstance(item, dict) and OPTIONS_FROM_KEY in item:
+            yield f"input {item.get('name')!r}", item[OPTIONS_FROM_KEY], None
+    for (server, tool), decl in tools.items():
+        props = ((decl or {}).get("input_schema") or {}).get("properties") or {}
+        for name, prop in props.items():
+            if isinstance(prop, dict) and OPTIONS_FROM_KEY in prop:
+                yield f"{server}.{tool} input {name!r}", prop[OPTIONS_FROM_KEY], server
+
+
+def check_option_sources(definition: dict, tools: dict[tuple[str, str], dict]) -> None:
+    """Each choices source is a tool THIS pack declares, a read whose level needs no
+    approval (the ONE rule ``mcp_options.source_tool_problem`` also applies at call
+    time) — a write as a source would run with no approval while a form is drawn."""
+    from ..tools.mcp_catalog_levels import derived_level, is_destructive
+    from ..tools.mcp_options import OptionsSourceError, parse_source, source_tool_problem
+
+    for where, raw, default_server in _option_sources(definition, tools):
+        try:
+            source = parse_source(raw, default_server=default_server)
+        except OptionsSourceError as exc:
+            raise ValueError(f"{where}: {exc}") from exc
+        decl = tools.get((source.server, source.tool))
+        if decl is None:
+            raise ValueError(f"{where}: choices from {source.server}.{source.tool} which "
+                             "this pack does not declare")
+        effects = str(decl.get("effects") or "write")
+        level = derived_level(effects, declared=decl.get("delegation_level"),
+                              destructive=is_destructive(decl.get("annotations")))
+        problem = source_tool_problem(effects, level)
+        if problem:
+            raise ValueError(f"{where}: choices source {source.server}.{source.tool} "
+                             f"{problem} — a source must be a read at a no-approval level")
+
+
+__all__ = ["TENANT_SCOPE_KEY", "check_degrade_declaration", "check_option_sources",
+           "check_skill_steps", "check_tenant_scoped_triggers", "check_ticket_triggers",
+           "poll_arguments", "scope_arguments", "tenant_scope_problem"]

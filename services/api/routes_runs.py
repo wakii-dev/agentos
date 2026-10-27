@@ -137,7 +137,8 @@ async def start_run(
 
     # R-2 fail-loud gate: refuse to run a workflow that has NO executable steps.
     start_service.assert_workflow_runnable(_defn, req.workflow_id)
-    start_service.assert_credentials_ready(store, wf_data, _defn, _tid, req.workflow_id)
+    start_service.assert_credentials_ready(store, wf_data, _defn, _tid, req.workflow_id,
+                                           idp=p.identity_provider)
 
     start_service.assert_input_date_ranges(req.inputs or {}, req.workflow_id)
     _clock = start_service.assert_recording_params(store, _defn, req.inputs, _tid,

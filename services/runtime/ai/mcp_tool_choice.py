@@ -73,6 +73,24 @@ class McpToolView:
     effects: str
     delegation_level: str
     input_schema: dict[str, Any] = field(default_factory=dict)
+    #: The tenant's resolved ``destructiveHint`` (absent ⇒ ``True``, strict).
+    destructive: bool = True
+    #: The catalog's output schema — its ``title``s label the chat reply.
+    output_schema: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def needs_approval(self) -> bool:
+        """THE rule of ``tools/mcp_gate`` (ADR-0096): a human approval step only at an
+        effective L3+ (``mcp_policy.effective_level`` → ``requires_approval``)."""
+        from ..tools.mcp_policy import effective_level, requires_approval
+
+        return requires_approval(effective_level(
+            self.delegation_level, effects=self.effects, destructive=self.destructive))
+
+    def gate_entry(self) -> dict[str, Any]:
+        """This view as a ``mcp_gate.ToolLookup`` entry (same keys ``db_tool_lookup``)."""
+        return {"effects": self.effects, "delegation_level": self.delegation_level,
+                "destructive": self.destructive}
 
     @property
     def properties(self) -> dict[str, Any]:
@@ -90,7 +108,8 @@ class McpToolView:
 
     def usage(self) -> str:
         """Side + arguments a person can supply (required starred) — the grounding facts."""
-        side = "đọc" if self.effects == "read" else "ghi, cần duyệt"
+        side = "đọc" if self.effects == "read" else (
+            "ghi, cần duyệt" if self.needs_approval else "ghi, người gửi xác nhận")
         args = ", ".join(f"{k}*" if k in self.required else k for k in self.properties
                          if k not in self.principal_bound) or "không có"
         return f"{side}; tham số: {args}"
@@ -152,14 +171,28 @@ def tenant_mcp_tools(
             policy = resolve(*split)
         except McpPolicyDenied:
             continue
-        schema = entry.get("input_schema")
+        schema, out_schema = entry.get("input_schema"), entry.get("output_schema")
         allowed[name] = McpToolView(
             name=name, server=split[0], tool=split[1],
             description=str(entry.get("description") or "")[:300],
             effects="read" if getattr(policy, "effects", "write") == "read" else "write",
             delegation_level=str(getattr(policy, "delegation_level", "L3")),
-            input_schema=dict(schema) if isinstance(schema, Mapping) else {})
+            input_schema=dict(schema) if isinstance(schema, Mapping) else {},
+            destructive=getattr(policy, "destructive", True) is not False,
+            output_schema=dict(out_schema) if isinstance(out_schema, Mapping) else {})
     return allowed
+
+
+def views_tool_lookup(views: Mapping[str, McpToolView]) -> Callable[[str, str], Any]:
+    """A ``mcp_gate.ToolLookup`` over already-resolved views (no second catalog read).
+    A tool not among ``views`` ⇒ ``None`` (the gate's strict resolution)."""
+    by_ref = {(v.server, v.tool): v for v in views.values()}
+
+    def lookup(server: str, tool: str) -> dict[str, Any] | None:
+        view = by_ref.get((server, tool))
+        return view.gate_entry() if view is not None else None
+
+    return lookup
 
 
 def load_tenant_mcp_tools(tenant_id: str) -> dict[str, McpToolView]:
@@ -247,5 +280,5 @@ __all__ = [
     "BIND_INITIATOR", "BIND_KEYWORD", "CATALOG_PREFIX", "ERR_TOOL_NOT_ALLOWED",
     "ERR_TOOL_SIDE", "INITIATOR_REF", "McpToolView", "ToolChoiceError", "bind_arguments",
     "catalog_prompt_lines", "check_tool_choice", "load_tenant_mcp_tools", "principal_bound",
-    "split_catalog_name", "tenant_mcp_tools", "tool_catalog_for_tenant",
+    "split_catalog_name", "tenant_mcp_tools", "tool_catalog_for_tenant", "views_tool_lookup",
 ]

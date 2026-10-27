@@ -195,3 +195,53 @@ def test_post_runs_start_run_wires_the_token_into_the_workflow_inputs():
 
     src = inspect.getsource(routes_runs.start_run)
     assert "vault_requester_token(" in src and "Depends(bearer)" in src
+
+
+# ── A run with NO owning worker (chat MCP tool plan) must still read its slot ──
+# ``FakeVault`` above ignores the worker binding, which is how run_647a081c… escaped:
+# chat ``compile_tool_plan`` stamps ``worker_id=None``, the slot was stored UNBOUND and
+# the activity's service read was refused "session not bound to this worker" → the
+# tool failed ``reason=auth``. These use the policy-faithful double (production
+# ``service_read_denied``), so they go red if the fallback identity is removed.
+
+def _policy_vault():
+    from services.tests._session_vault_double import TestSessionVault
+
+    return TestSessionVault()
+
+
+def test_a_run_without_a_worker_reads_its_slot_as_the_requester_service():
+    vault = _policy_vault()
+    mcp_user_token.store_user_token(vault, tenant_id=TENANT, run_id="run_chat",
+                                    token=RUN_TOKEN, worker_id=None)
+    assert mcp_user_token.load_user_token(
+        vault, tenant_id=TENANT, run_id="run_chat", worker_id=None) == RUN_TOKEN
+
+
+def test_a_worker_owned_slot_is_still_bound_to_that_worker_only():
+    vault = _policy_vault()
+    mcp_user_token.store_user_token(vault, tenant_id=TENANT, run_id="run_wk",
+                                    token=RUN_TOKEN, worker_id="wk_hr")
+    assert mcp_user_token.load_user_token(
+        vault, tenant_id=TENANT, run_id="run_wk", worker_id="wk_hr") == RUN_TOKEN
+    # Neither another worker nor the no-worker identity may read a worker's slot.
+    assert mcp_user_token.load_user_token(
+        vault, tenant_id=TENANT, run_id="run_wk", worker_id="wk_other") is None
+    assert mcp_user_token.load_user_token(
+        vault, tenant_id=TENANT, run_id="run_wk", worker_id=None) is None
+
+
+def test_the_slot_stays_tenant_scoped():
+    vault = _policy_vault()
+    mcp_user_token.store_user_token(vault, tenant_id=TENANT, run_id="run_t",
+                                    token=RUN_TOKEN)
+    assert mcp_user_token.load_user_token(
+        vault, tenant_id="long_chau", run_id="run_t") is None
+
+
+def test_chat_dispatch_without_a_worker_round_trips_through_the_real_policy(monkeypatch):
+    store, client, vault = FakeStore(), FakeClient(), _policy_vault()
+    run_id = _start(store, client, vault, monkeypatch)   # start_run(worker_id=None)
+    assert "worker_id" not in store.created[-1]["inputs"]
+    assert mcp_user_token.load_user_token(
+        vault, tenant_id=TENANT, run_id=run_id, worker_id=None) == RUN_TOKEN

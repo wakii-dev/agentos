@@ -23,9 +23,11 @@ the caller (form / clarify answer) always win and are never re-read from the tex
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any, Mapping, Sequence
+
+from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY
 
 from .slot_values import Candidates, extract, fold
 
@@ -55,6 +57,11 @@ class SlotSpec:
     fmt: str = ""
     max_length: int | None = None
     description: str = ""
+    #: ``x-agentos-options-from`` as declared (spec leave-request-aegis R-4): the choices
+    #: come from a read tool at turn time (:mod:`.slot_options`), never from the text.
+    options_from: Mapping[str, Any] | None = field(default=None, compare=False)
+    #: Display label of each ``choices`` member (same order); ``()`` = the value is shown.
+    labels: tuple[str, ...] = ()
 
     @property
     def kind(self) -> str:
@@ -63,6 +70,8 @@ class SlotSpec:
             return KIND_DATE
         if self.choices:
             return KIND_ENUM
+        if self.options_from is not None:
+            return KIND_NONE  # its choices were not loaded: asked, never read nor taken
         if t in ("month",) or f in _MONTH_FORMATS:
             return KIND_PATTERN
         if t in ("integer", "number"):
@@ -78,6 +87,26 @@ class SlotSpec:
         if self.type.lower() == "month" or self.fmt.lower() in _MONTH_FORMATS:
             return r"^[0-9]{4}-(0[1-9]|1[0-2])$"
         return ""
+
+    def with_options(self, pairs: Sequence[tuple[str, str]]) -> "SlotSpec":
+        """This slot with loaded ``(value, label)`` choices (an enum from now on)."""
+        return replace(self, choices=tuple(v for v, _ in pairs),
+                       labels=tuple(lbl for _, lbl in pairs))
+
+    def choice_for(self, given: Any) -> str | None:
+        """The VALUE a caller's answer names — a value as is, or a label (accent- and
+        case-insensitive) — or ``None`` when it names no loaded choice."""
+        text = str(given).strip()
+        if text in self.choices:
+            return text
+        folded = fold(text)
+        return next((c for c, lbl in zip(self.choices, self.labels)
+                     if fold(lbl) == folded), None)
+
+
+def _options_from(raw: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    value = raw.get(OPTIONS_FROM_KEY)
+    return dict(value) if isinstance(value, Mapping) else None
 
 
 def spec_from_input(item: Any) -> SlotSpec | None:
@@ -98,7 +127,8 @@ def spec_from_input(item: Any) -> SlotSpec | None:
         choices=tuple(str(c) for c in choices if isinstance(c, (str, int, float))),
         fmt=str(item.get("format") or ""),
         max_length=int(max_length) if isinstance(max_length, int) else None,
-        description=str(item.get("label") or item.get("description") or ""))
+        description=str(item.get("label") or item.get("description") or ""),
+        options_from=_options_from(item))
 
 
 def spec_from_property(name: str, prop: Any, *, required: bool) -> SlotSpec:
@@ -112,7 +142,8 @@ def spec_from_property(name: str, prop: Any, *, required: bool) -> SlotSpec:
         choices=tuple(str(c) for c in prop.get("enum") or () if c is not None),
         fmt=str(prop.get("format") or ""),
         max_length=prop.get("maxLength") if isinstance(prop.get("maxLength"), int) else None,
-        description=str(prop.get("title") or prop.get("description") or ""))
+        description=str(prop.get("title") or prop.get("description") or ""),
+        options_from=_options_from(prop))
 
 
 @dataclass(frozen=True)
@@ -154,8 +185,10 @@ def candidate_values(spec: SlotSpec, found: Candidates) -> list[Any]:
     elif kind == KIND_PATTERN:
         raw = [f.value for f in (*found.months, *found.dates, *found.tokens, *found.quoted)]
         values = [v for v in raw if _pattern_ok(spec, str(v))]
-    elif kind == KIND_ENUM:
-        values = [c for c in spec.choices if _mentions(found.folded, c)]
+    elif kind == KIND_ENUM:  # named by its value or (loaded choices) by its label
+        labels = spec.labels or ("",) * len(spec.choices)
+        values = [c for c, lbl in zip(spec.choices, labels)
+                  if _mentions(found.folded, c) or (lbl and _mentions(found.folded, lbl))]
     elif kind == KIND_NUMBER:
         values = [f.value for f in found.numbers]
     elif kind == KIND_TEXT:

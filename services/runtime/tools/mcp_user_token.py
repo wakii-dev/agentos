@@ -43,6 +43,20 @@ TOKEN_VARIANT = "principal"
 #: forgotten token expires on its own. The vault enforces it, not a sweeper.
 DEFAULT_TTL_SECONDS = 24 * 60 * 60
 
+#: The service identity the slot is bound to and read as when the run has NO owning
+#: digital worker — a chat MCP tool plan (``ai/mcp_chat_plan.compile_tool_plan``) or a
+#: portal run of a workflow with no worker both carry ``worker_id=None``. The vault only
+#: lets a service caller read a slot BOUND to its worker id, so an unbound slot was
+#: unreadable and every ``user``-strategy call failed ``reason=auth`` (run_647a081c…,
+#: 2026-10-27). Same pattern as ``session_vault._VENDOR_SERVICE_ID``; the key stays
+#: run-scoped and tenant-gated, so this widens nothing beyond the run that stored it.
+REQUESTER_SERVICE_ID = "system-mcp-requester"
+
+
+def _slot_identity(worker_id: str | None) -> str:
+    """The worker id the slot is bound to / read as — one rule for both sides."""
+    return (worker_id or "").strip() or REQUESTER_SERVICE_ID
+
 
 def token_op_ref(run_id: str) -> str:
     """Vault ``op_ref`` for a run's requester token (one definition, two sides)."""
@@ -60,7 +74,8 @@ def store_user_token(
     """Put the requester's token in the vault for ``run_id``. Returns the key.
 
     ``worker_id`` BINDS the slot to the digital worker that owns the run, which
-    is what lets the activity read it as a service caller.
+    is what lets the activity read it as a service caller; a run with no owning
+    worker binds :data:`REQUESTER_SERVICE_ID` instead (never an unbound slot).
 
     Raises on an empty token or a vault failure: a run that is going to need the
     person's credential must fail NOW, where the caller can report it, rather
@@ -69,7 +84,7 @@ def store_user_token(
     return cache_access_token(
         vault, tenant_id=tenant_id, op_ref=token_op_ref(run_id), token=token,
         ttl_seconds=ttl_seconds, actor=actor, variant=TOKEN_VARIANT,
-        worker_id=worker_id,
+        worker_id=_slot_identity(worker_id),
     )
 
 
@@ -91,7 +106,7 @@ def load_user_token(vault: Any, *, tenant_id: str, run_id: str,
             # worker↔session binding written above plus the tenant scope, not a
             # human role (``session_vault.get``). Without this the read is
             # judged as a human whose actor does not match the owner → denied.
-            caller_kind="service", caller_worker_id=worker_id)
+            caller_kind="service", caller_worker_id=_slot_identity(worker_id))
     except Exception as exc:  # noqa: BLE001 - absence is a normal answer here
         logger.warning("requester token lookup failed (run=%s): %s", run_id, exc)
         return None
@@ -99,6 +114,7 @@ def load_user_token(vault: Any, *, tenant_id: str, run_id: str,
 
 __all__ = [
     "DEFAULT_TTL_SECONDS",
+    "REQUESTER_SERVICE_ID",
     "TOKEN_OWNER",
     "TOKEN_VARIANT",
     "load_user_token",

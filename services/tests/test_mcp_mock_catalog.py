@@ -131,6 +131,10 @@ def test_every_catalog_tool_is_served_with_the_catalog_governance(server_key):
         assert tool["idempotency"] in ("none", "run_step"), f"{server_key}.{name}"
         want = _catalog_annotations(effects, level)
         assert tool["annotations"] == want, f"{server_key}.{name}: annotations"
+        if not mcp_mock.wire_of(mcp_mock.load_fixture(server_key))["annotations"]:
+            # aegis-shaped (Higress publishes no hints): the DECLARED label above is what the
+            # seed installs, and a hint-less refresh keeps it (test_mcp_catalog_aegis).
+            continue
         wire = next(w for w in mcp_mock.wire_tools(server_key) if w["name"] == name)
         assert wire["annotations"] == want, f"{server_key}.{name}: served annotations"
         # What the gateway refresh will store for it (E2E-1: without the declared level
@@ -140,12 +144,21 @@ def test_every_catalog_tool_is_served_with_the_catalog_governance(server_key):
         assert refreshed == f"L{_level(level)}", f"{server_key}.{name}: refresh → {refreshed}"
 
 
+def _aegis_keys() -> tuple[str, ...]:
+    """Internal mock servers shaped like aegis (no wire annotations): dialled direct, but
+    their tools are catalogued like any other (spec leave-request-aegis)."""
+    return tuple(k for k in mcp_mock.server_keys()
+                 if not mcp_mock.wire_of(mcp_mock.load_fixture(k))["annotations"]
+                 and mcp_mock.load_fixture(k).get("zone", "internal") == "internal")
+
+
 def test_every_fixture_tool_is_in_the_catalog():
     catalog = {(s[0], t[0]) for s in CATALOG.SERVERS for t in s[4]}
-    served = {(k, n) for k in _internal_keys() for n in _served(k)}
+    keys = (*_internal_keys(), *_aegis_keys())
+    served = {(k, n) for k in keys for n in _served(k)}
     assert served - catalog == NOT_IN_CATALOG
     internal = {s[0] for s in CATALOG.SERVERS if CATALOG.zone_of(s[0]) == "internal"}
-    assert internal == set(_internal_keys())
+    assert internal == set(keys)
 
 
 def test_rsa_servers_share_the_rsa_common_contract():
@@ -267,5 +280,5 @@ def test_only_the_aegis_shaped_mock_is_outside_the_contract():
     """``contract_server_keys`` drops exactly the fixtures whose wire publishes no
     annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
-    assert outside == {"lc-inside-service"}
-    assert not mcp_mock.wire_config("lc-inside-service")["annotations"]
+    assert outside == {"lc-leave", "lc-leave-request"}
+    assert not any(mcp_mock.wire_config(k)["annotations"] for k in outside)

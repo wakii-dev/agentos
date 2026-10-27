@@ -27,10 +27,11 @@ from services.tests._golden_fake_engine import (
     set_header_names,
     workflow_row,
 )
+from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH
 
 TENANT = "fptshop"
 HR_PACK, HR_WF = "hr-h5-labor-contract-review", f"wf_hr_07.{TENANT}"
-LEAVE_PACK, LEAVE_WF = "hr-leave-request", "wf_leave_request"
+LEAVE_PACK, LEAVE_WF = str(LEGACY_LEAVE_PACK_PATH), "wf_leave_request"
 HR_LIBRARIES = ("library-inside", "library-econtract", "library-long-chill",
                 "library-table", "library-rules", "library-report")
 

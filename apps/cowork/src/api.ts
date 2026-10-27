@@ -17,7 +17,7 @@
  * No token is ever persisted. The web transport keeps the bearer in a module
  * variable that dies with the page; nothing here writes to browser storage.
  */
-import { ApiError } from "./apiError";
+import { ApiError, problemError } from "./apiError";
 import { type DecisionStatus, isPortalPath } from "./cards";
 import {
   type ConversationsTransport,
@@ -437,7 +437,8 @@ export function webTransport(): Transport {
         body: JSON.stringify(body),
       });
       if (!response.ok) {
-        throw new ApiError(response.status, `Lượt chat bị từ chối (${response.status}).`);
+        // A refusal names its own fix (e.g. "sign in with the company SSO") — show it.
+        throw await problemError(response, `Lượt chat bị từ chối (${response.status}).`);
       }
       await readStream(response, onFrame);
     },

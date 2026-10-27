@@ -225,19 +225,19 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: mcp-mock-lc-inside-service
+  name: mcp-mock-lc-leave
   namespace: agentos
-  labels: { app: mcp-mock, server: lc-inside-service, role: mock-only }
+  labels: { app: mcp-mock, server: lc-leave, role: mock-only }
 spec:
   # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
   # aegis URL shape the hr-leave-request pack's base_url points at (mcp-aegis-inside).
   replicas: 1
   selector:
-    matchLabels: { app: mcp-mock, server: lc-inside-service }
+    matchLabels: { app: mcp-mock, server: lc-leave }
   template:
     metadata:
       # mcp-transport: the api's kind egress rule for aegis servers selects it.
-      labels: { app: mcp-mock, server: lc-inside-service, role: mock-only, mcp-transport: aegis }
+      labels: { app: mcp-mock, server: lc-leave, role: mock-only, mcp-transport: aegis }
     spec:
       securityContext:
         runAsNonRoot: true
@@ -247,7 +247,7 @@ spec:
         - name: mcp-mock
           image: mcp-mock:dev
           imagePullPolicy: Never
-          args: ["--server", "lc-inside-service", "--host", "0.0.0.0", "--port", "8000"]
+          args: ["--server", "lc-leave", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - { name: http, containerPort: 8000 }
           readinessProbe:
@@ -274,11 +274,73 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: mcp-mock-lc-inside-service
+  name: mcp-mock-lc-leave
   namespace: agentos
-  labels: { app: mcp-mock, server: lc-inside-service, role: mock-only }
+  labels: { app: mcp-mock, server: lc-leave, role: mock-only }
 spec:
   type: ClusterIP
-  selector: { app: mcp-mock, server: lc-inside-service }
+  selector: { app: mcp-mock, server: lc-leave }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-lc-leave-request
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-leave-request, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the hr-leave-request pack's base_url points at (mcp-aegis-inside).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: lc-leave-request }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: lc-leave-request, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "lc-leave-request", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-lc-leave-request
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-leave-request, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-leave-request }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }

@@ -403,8 +403,10 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             # re-run would only repeat a vendor call — a write a second time (T-12).
             from ..tools.mcp_external_call import zone_lookup
             external = zone_lookup(connection, tenant_id)(server_key) == "external"
+            # A password sign-in stays a password sign-in: re-running cannot fix it.
             raise McpCallActivityError(str(shown), reason=exc.reason,
-                                       non_retryable=external) from exc
+                                       non_retryable=external
+                                       or exc.reason == "sso_required") from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",

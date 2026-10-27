@@ -6,8 +6,10 @@ Harness mapping (rules §0):
 * **Governance** — the tool never runs from the turn itself. The gateway's plan for an
   ``action:mcp:<server>.<tool>`` label is parked behind ``plan_hash``
   (``surface_cowork.park_confirmation`` → ``chat_confirm``), exactly like a workflow; a
-  WRITE additionally runs behind a human approval step, which ``tools/mcp_gate`` proves
-  when the definition is built (no approval ⇒ no definition).
+  WRITE at an effective L3+ additionally runs behind a human approval step, which
+  ``tools/mcp_gate`` proves when the definition is built (no approval ⇒ no definition).
+  An L2 non-destructive write (ADR-0096) runs on the requester's confirmation alone —
+  the same rule, resolved from the tenant's views (``views_tool_lookup``).
 * **Orchestration** — ONE executor. The plan compiles to an ephemeral workflow through the
   same builders Dạy việc uses (``_skill_factory.op_to_skill`` → ``spec_workflow.
   build_workflow_definition`` → ``mcp_step`` → the ``mcp_call`` activity) and is started by
@@ -36,6 +38,7 @@ from .mcp_tool_choice import (
     bind_arguments,
     check_tool_choice,
     tenant_mcp_tools,
+    views_tool_lookup,
 )
 
 logger = logging.getLogger("agentos.runtime.ai.mcp_chat_plan")
@@ -79,8 +82,10 @@ def _tool_op(view: McpToolView, kind: str, arguments: dict[str, Any]) -> dict[st
 
 
 def tool_graph(view: McpToolView, param_keys: Iterable[str]) -> tuple[dict, list[dict]]:
-    """``(graph, specs)`` of a tool plan: a read is one ``fetch`` skill; a write is an
-    approval followed by one ``action`` skill (the approval is what lets it build)."""
+    """``(graph, specs)`` of a tool plan: a read is one ``fetch`` skill; a write is one
+    ``action`` skill, behind an approval only when ``mcp_gate``'s rule demands one
+    (``view.needs_approval``: effective L3+, ADR-0096). An L2 non-destructive write has
+    no approval step — the requester's own ``plan_hash`` confirmation is its HITL."""
     arguments = bind_arguments(view, None, runtime_keys=param_keys)
     title = (view.description or view.tool)[:120]
     if view.effects == "read":
@@ -93,6 +98,8 @@ def tool_graph(view: McpToolView, param_keys: Iterable[str]) -> tuple[dict, list
         STEP_WRITE, _tool_op(view, "tool_call", arguments), skill_type="action",
         op_label="tool_call", mission=title, node_desc=title, input_refs=[],
         out_name="result", node_type="action")
+    if not view.needs_approval:
+        return {"nodes": [node], "edges": []}, [spec]
     approval = {"id": STEP_APPROVAL, "type": "approval",
                 "data": {"label": "Duyệt trước khi ghi vào hệ thống", "desc": title}}
     return ({"nodes": [approval, node],
@@ -115,16 +122,54 @@ def compile_tool_plan(conn: Any, *, plan: Any, principal: Any, tenant_id: str,
     graph, specs = tool_graph(view, dict(getattr(plan, "params", {}) or {}))
     workflow_id = "wf_eph_" + secrets.token_hex(5)
     name = (view.description or f"{view.server} · {view.tool}")[:80]
-    try:
+    try:  # the gate resolves the write's level from THIS tenant's views (ADR-0096)
         definition = build_workflow_definition(
             graph, specs, workflow_id=workflow_id, name=name,
-            domain=str(getattr(principal, "domain", "") or ""))
+            domain=str(getattr(principal, "domain", "") or ""),
+            tool_lookup=views_tool_lookup(allowed))
     except ValueError as exc:  # incl. McpGateError: a write the gate refuses never runs
         raise ToolPlanError(f"tool plan cannot be compiled: {exc}") from exc
+    _carry_reply_schema(definition, view)
     insert_ephemeral_workflow(conn, principal=principal, workflow_id=workflow_id,
                               name=name, definition=definition)
     return {"workflow_id": workflow_id, "name": name, "worker_id": None,
             "definition": definition}
+
+
+#: Step input carrying the reply's field labels (read back by :func:`tool_reply` from the
+#: step's recorded inputs; ``mcp_call`` reads only its own keys, so it never reaches the
+#: tool). Only titles + the ``properties``/``items`` shape: the engine substitutes
+#: ``${…}`` in every step input, so free upstream text is not carried.
+REPLY_SCHEMA_KEY = "output_schema"
+MAX_TITLE_CHARS = 120
+_TEMPLATE_MARKERS = ("${", "{{")
+
+
+def _reply_labels(schema: Any, depth: int = 0) -> dict[str, Any]:
+    if not isinstance(schema, Mapping) or depth > 4:  # object → list → item fields
+        return {}
+    out: dict[str, Any] = {}
+    title = schema.get("title")
+    if isinstance(title, str) and title.strip() and not any(
+            m in title for m in _TEMPLATE_MARKERS):
+        out["title"] = title.strip()[:MAX_TITLE_CHARS]
+    props = schema.get("properties")
+    if isinstance(props, Mapping):
+        labelled = {str(k): sub for k, v in props.items() if (sub := _reply_labels(v, depth + 1))}
+        if labelled:
+            out["properties"] = labelled
+    items = _reply_labels(schema.get("items"), depth + 1)
+    if items:
+        out["items"] = items
+    return out
+
+
+def _carry_reply_schema(definition: dict[str, Any], view: McpToolView) -> None:
+    """Put the catalog output schema's labels on the tool step, IN PLACE (stage-1 T-2)."""
+    labels = _reply_labels(view.output_schema)
+    for step in definition.get("steps") or []:
+        if labels and isinstance(step, dict) and str(step.get("id")) in _TOOL_STEPS:
+            step.setdefault("inputs", {})[REPLY_SCHEMA_KEY] = labels
 
 
 def _as_dict(value: Any) -> dict[str, Any]:
@@ -152,16 +197,74 @@ def tool_output(steps: Iterable[Mapping[str, Any]]) -> dict[str, Any] | None:
     return None
 
 
-def reply_text(output: Mapping[str, Any], *, tool: str) -> str:
+MAX_REPLY_ROWS = 10
+MAX_REPLY_CHARS = 4000
+_REPLY_SCALARS = (str, int, float, bool)
+
+
+def _reply_label(key: str, properties: Mapping[str, Any]) -> str:
+    field = properties.get(key)
+    title = field.get("title") if isinstance(field, Mapping) else None
+    return title if isinstance(title, str) and title.strip() else str(key)
+
+
+def _reply_list(value: list, schema: Mapping[str, Any]) -> list[str]:
+    if not value:
+        return [" (không có)"]
+    if not any(isinstance(item, Mapping) for item in value):
+        parts = []
+        size = 0
+        for item in value:
+            if isinstance(item, _REPLY_SCALARS):
+                shown = str(item)[:MAX_VALUE_CHARS]
+                parts.append(shown)
+                size += len(shown) + 2
+                if size >= MAX_VALUE_CHARS:
+                    break
+        return [" " + ", ".join(parts)[:MAX_VALUE_CHARS]]
+    items = schema.get("items")
+    properties = _as_dict(items.get("properties")) if isinstance(items, Mapping) else {}
+    lines = [""]
+    for item in value[:MAX_REPLY_ROWS]:
+        if isinstance(item, Mapping):
+            fields = [f"{_reply_label(k, properties)}: {str(v)[:MAX_VALUE_CHARS]}"
+                      for k, v in item.items() if isinstance(v, _REPLY_SCALARS)]
+            lines.append("  " + " · ".join(fields))
+        elif isinstance(item, _REPLY_SCALARS):
+            lines.append("  " + str(item)[:MAX_VALUE_CHARS])
+    if len(value) > MAX_REPLY_ROWS:
+        lines.append(f"  … và {len(value) - MAX_REPLY_ROWS} mục nữa")
+    return lines
+
+
+def _bound_reply(text: str) -> str:
+    return text if len(text) <= MAX_REPLY_CHARS else text[:MAX_REPLY_CHARS - 1] + "…"
+
+
+def reply_text(output: Mapping[str, Any], *, tool: str,
+               output_schema: Mapping[str, Any] | None = None) -> str:
     """Templated reply quoting the system's answer, field by field (no model prose)."""
     if not output:
-        return f"Dạ, hệ thống đã thực hiện xong ({tool}) và không trả thêm thông tin."
+        return _bound_reply(
+            f"Dạ, hệ thống đã thực hiện xong ({tool}) và không trả thêm thông tin.")
+    properties = _as_dict((output_schema or {}).get("properties"))
     lines = []
-    for key, value in list(output.items())[:MAX_REPLY_FIELDS]:
-        shown = value if isinstance(value, (str, int, float, bool)) else json.dumps(
-            value, ensure_ascii=False, default=str)
-        lines.append(f"• {key}: {str(shown)[:MAX_VALUE_CHARS]}")
-    return f"Dạ, kết quả từ hệ thống ({tool}):\n" + "\n".join(lines)
+    count = 0
+    for key, value in output.items():
+        if value is None:
+            continue
+        if count >= MAX_REPLY_FIELDS:
+            break
+        count += 1
+        label = _reply_label(key, properties)
+        if isinstance(value, list):
+            shown = _reply_list(value, _as_dict(properties.get(key)))
+            lines.append(f"• {label}:" + "\n".join(shown))
+        else:
+            shown = value if isinstance(value, _REPLY_SCALARS) else json.dumps(
+                value, ensure_ascii=False, default=str)
+            lines.append(f"• {label}: {str(shown)[:MAX_VALUE_CHARS]}")
+    return _bound_reply(f"Dạ, kết quả từ hệ thống ({tool}):\n" + "\n".join(lines))
 
 
 def tool_reply(steps: Iterable[Mapping[str, Any]], *, run: Mapping[str, Any] | None,
@@ -177,7 +280,9 @@ def tool_reply(steps: Iterable[Mapping[str, Any]], *, run: Mapping[str, Any] | N
                       else step.get("inputs_json"))
     tool = ".".join(str(inputs.get(k) or "") for k in ("server", "tool")).strip(".") \
         or str((run or {}).get("workflow_id") or "")
-    text = reply_text(output, tool=tool)
+    schema = inputs.get(REPLY_SCHEMA_KEY)
+    text = reply_text(output, tool=tool,
+                      output_schema=schema if isinstance(schema, Mapping) else None)
     refusal = guard(text)
     return refusal or text
 

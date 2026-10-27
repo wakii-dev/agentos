@@ -3371,6 +3371,15 @@ export interface WorkerPackMcpTool {
   idempotency?: "run_step" | "none";
   input_schema?: {};
   output_schema?: {};
+  /**
+   * MCP tool hints, as the server publishes them. destructiveHint=false is what lets a declared L0-L2 write keep its level (mcp_catalog_levels.derived_level); absent means destructive.
+   */
+  annotations?: {
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  };
 }
 /**
  * This interface was referenced by `AgentosContracts`'s JSON-Schema

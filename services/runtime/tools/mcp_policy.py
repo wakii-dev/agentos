@@ -127,6 +127,10 @@ class McpToolPolicy:
     #: Per-server wire path (``mcp_servers.transport``): ``None`` = the global
     #: ``AGENTOS_MCP_TRANSPORT``; ``'aegis'`` = ``tools/call`` at ``base_url``.
     transport: str | None = None
+    #: The tool's ``destructiveHint`` (``is_destructive``; absent ⇒ ``True``, strict) —
+    #: the input ``effective_level`` used, carried so a caller re-resolving the level
+    #: (``ai/mcp_tool_choice.McpToolView.level``, ADR-0096) uses the same facts.
+    destructive: bool = True
 
     @property
     def needs_approval(self) -> bool:
@@ -209,6 +213,7 @@ def _resolve(conn, tenant_id: str, server_key: str, tool_name: str) -> McpToolPo
 
     declared = str(tool["delegation_level"])
     effects = str(tool["effects"])
+    destructive = is_destructive(tool.get("annotations"))
     return McpToolPolicy(
         tenant_id=tenant_id,
         server_key=server_key,
@@ -219,13 +224,13 @@ def _resolve(conn, tenant_id: str, server_key: str, tool_name: str) -> McpToolPo
         input_schema=dict(tool["input_schema"] or {}),
         output_schema=dict(tool["output_schema"] or {}),
         effects=effects,
-        delegation_level=effective_level(
-            declared, effects=effects, destructive=is_destructive(tool.get("annotations"))),
+        delegation_level=effective_level(declared, effects=effects, destructive=destructive),
         tool_delegation_level=declared,
         idempotency=str(tool["idempotency"]),
         policy_revision=max(_as_iso(server["updated_at"]), _as_iso(tool["updated_at"])),
         zone=str(server.get("zone") or "internal"),
         transport=server["transport"],
+        destructive=destructive,
     )
 
 

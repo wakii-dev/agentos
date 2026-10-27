@@ -155,6 +155,7 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
         for step in definition["steps"]:
             pack_checks.check_degrade_declaration(step)
         pack_checks.check_ticket_triggers(definition, tools)
+        pack_checks.check_option_sources(definition, tools)  # R-4
     except ValueError as exc:
         raise PackValidationError(str(exc)) from exc
     for step in definition["steps"]:

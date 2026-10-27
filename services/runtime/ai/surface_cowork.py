@@ -76,7 +76,7 @@ def route_turn(
     conn: Any, *, principal: Any, text: str, tenant_id: str,
     turn_id: str | None = None, chosen_label: str | None = None,
     inputs: Mapping[str, Any] | None = None, allowed: Any = None,
-    context: Any = None,
+    context: Any = None, principal_token: str | None = None,
 ) -> Any:
     """One Cowork turn into the Intent Gateway (S0–S5 + S7).
 
@@ -93,7 +93,7 @@ def route_turn(
     return gateway_turn(
         conn, principal=principal, surface=SURFACE_COWORK, text=text,
         tenant_id=tenant_id, turn_id=turn_id, chosen_label=chosen_label,
-        inputs=inputs, allowed=allowed, context=context)
+        inputs=inputs, allowed=allowed, context=context, principal_token=principal_token)
 
 
 def guard_form_values(
@@ -263,7 +263,7 @@ def run_turn(
     today: date, turn_id: str | None = None,
     open_teach: Callable[[str], str] | None = None,
     turn_context: Any = None, on_context: Callable[[Any], TurnResult] | None = None,
-    conversation_id: str | None = None,
+    conversation_id: str | None = None, principal_token: str | None = None,
 ) -> TurnResult:
     """One Cowork turn → the text and cards the stream should emit.
 
@@ -322,7 +322,8 @@ def run_turn(
     outcome = route_turn(
         conn, principal=principal, text=text or allowed.title_of(label or ""),
         tenant_id=tenant_id, turn_id=turn, chosen_label=label,
-        inputs=dict(values or {}) or None, allowed=allowed, context=turn_context)
+        inputs=dict(values or {}) or None, allowed=allowed, context=turn_context,
+        principal_token=principal_token)  # R-4: read-tool choices load as the requester
     plan = outcome.plan
 
     # The definition must come from the plan the ROUTER produced, not only from a
@@ -354,11 +355,13 @@ def run_turn(
 
     if outcome.outcome == OUTCOME_CLARIFY:
         if outcome.reason == "missing_params" and plan is not None and definition:
+            from services.runtime.intent.slot_options import shown_params, with_choices
+
             form = cards.form_from_definition(
-                definition, form_id=plan.target, turn_id=outcome.turn_id,
-                plan_hash=plan.plan_hash,
+                with_choices(definition, plan), form_id=plan.target,
+                turn_id=outcome.turn_id, plan_hash=plan.plan_hash,
                 title=str(context.get("name") or plan.target),
-                params=plan.params, text=text, today=today)
+                params=shown_params(plan), text=text, today=today)
             return TurnResult(outcome.turn_id, text=outcome.question,
                               cards=(form,))
         return TurnResult(outcome.turn_id, text=outcome.question, cards=(

@@ -269,7 +269,8 @@ async def start_run(
             "refusing to start a run without a tenant: the caller has no chain")
     row = _assert_assigned(store, principal, workflow_id, tenant_id, conn)
     _assert_credentials_ready(store, row, tenant_id=tenant_id, workflow_id=workflow_id,
-                              conn=conn)
+                              conn=conn,
+                              identity_provider=getattr(principal, "identity_provider", None))
     inputs = {**dict(plan.params), "chain": tenant_id, "initiator": initiator,
               "plan_hash": plan.plan_hash}
     inputs.pop(PARAM_CLOCK_KEY, None)               # server-owned, never from a client
@@ -316,21 +317,27 @@ async def start_run(
 
 
 def _assert_credentials_ready(store: Any, row: dict, *, tenant_id: str, workflow_id: str,
-                              conn: Any = None) -> None:
+                              conn: Any = None, identity_provider: str | None = None) -> None:
     """mcp-enabler R-7 / T-6: a chat run never starts while a ``skill_owner_secret``
     usage of the workflow lacks a live binding. Refused BEFORE the run row exists, so the
     person sees the sentence naming skill + system instead of a run that fails at the
     tool. Re-raised as the gate's ``CredentialNotReady`` (not a :class:`DispatchError`):
-    "the owner must connect X" is a 409 for the surface, not "the queue is down"."""
+    "the owner must connect X" is a 409 for the surface, not "the queue is down".
+
+    Same door, same refusal: a requester signed in by password (no ``identity_provider``)
+    whose run would forward that bearer to a company system (``mcp_requester_identity``)."""
     from ..factory_metrics import record_run
-    from ..tools.mcp_credential_gate import CredentialNotReady, assert_run_ready
+    from ..tools.mcp_credential_gate import CredentialNotReady
+    from ..tools.mcp_requester_identity import assert_person_run_ready
 
     # The row ``_assert_assigned`` just read IS the definition this run starts (same
     # decision, same row) — never a second read that could see another definition.
     row = row or {}
     try:
-        assert_run_ready(conn if conn is not None else store, tenant_id=tenant_id,
-                         workflow_id=workflow_id, definition=row.get("definition_json") or {})
+        assert_person_run_ready(conn if conn is not None else store, tenant_id=tenant_id,
+                                workflow_id=workflow_id,
+                                definition=row.get("definition_json") or {},
+                                identity_provider=identity_provider)
     except CredentialNotReady:
         record_run(worker=row.get("worker_id"), workflow=workflow_id, trigger="chat",
                    outcome="refused")
