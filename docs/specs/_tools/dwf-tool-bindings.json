@@ -4,14 +4,13 @@
   "WF-W1-01#1": {
    "skill": "Đọc ticket mới (tiêu đề, mô tả, đính kèm)",
    "tools": {
-    "jira-confluence": [
+    "jira": [
      "jira_get_issue",
-     "jira_get_attachment",
      "jira_search"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_get_issue, jira_get_attachment; JQL tìm ticket mới (nếu chưa có webhook)",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_get_issue, jira_get_attachment; JQL tìm ticket mới (nếu chưa có webhook) · aegis (spec ams-w1-01-aegis R-1): server jira đọc. jira_get_attachment bỏ — aegis không có tool đọc tệp (G-2), AMS xem đính kèm khi duyệt.",
    "verdict_pass2": "fixed"
   },
   "WF-W1-01#4": {
@@ -23,22 +22,22 @@
   "WF-W1-01#5": {
    "skill": "Hỏi lại requester khi thiếu thông tin",
    "tools": {
-    "jira-confluence": [
+    "jira-write": [
      "jira_add_comment"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment · aegis (R-1): jira-write.jira_add_comment."
   },
   "WF-W1-01#6": {
    "skill": "Chuẩn hoá tiêu đề, mô tả ticket",
    "tools": {
-    "jira-confluence": [
+    "jira-write": [
      "jira_update_issue"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_update_issue"
+   "note": "Tool khớp dữ liệu bước nguồn: jira_update_issue · aegis (R-1): jira-write.jira_update_issue."
   },
   "WF-W1-02#5": {
    "skill": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)",

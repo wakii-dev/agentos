@@ -29,8 +29,23 @@
   "mcp_servers": [
     {
       "allow_tools": [
+        "jira_get_issue",
+        "jira_search"
+      ],
+      "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L0",
+      "display_name": "Jira",
+      "server_key": "jira",
+      "token_strategy": "runner_pat",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
         "jira_add_comment",
-        "jira_get_attachment",
         "jira_get_issue",
         "jira_list_project_fields",
         "jira_search",
@@ -41,6 +56,22 @@
       "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "jira_add_comment",
+        "jira_update_issue"
+      ],
+      "base_url": "http://mcp-mock-jira-write.agentos.svc.cluster.local:8000/mcp/jira-write",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L3",
+      "display_name": "Jira (aegis, ghi)",
+      "server_key": "jira-write",
+      "token_strategy": "runner_pat",
+      "transport": "aegis"
     }
   ],
   "pack_id": "ams-w1-ticket-coordination",
@@ -614,7 +645,7 @@
               "issue_key": "${ticket.key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "skill_id": "mcp_jira_jira_get_issue",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#1.1",
@@ -625,18 +656,12 @@
             "depends_on": [
               "s01a_jira_get_issue"
             ],
-            "for_each": {
-              "as": "attachment",
-              "max_items": 10,
-              "over": "${s01a_jira_get_issue.attachments}"
-            },
-            "id": "s01b_jira_get_attachment",
+            "id": "s01b_jira_search",
             "params": {
-              "attachment_id": "${attachment.id}",
-              "issue_key": "${ticket.key}"
+              "jql": "reporter = \"${s01a_jira_get_issue.reporter}\" AND statusCategory != Done ORDER BY created DESC"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_get_attachment",
+              "skill_id": "mcp_jira_jira_search",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#1.2",
@@ -645,27 +670,11 @@
           },
           {
             "depends_on": [
-              "s01b_jira_get_attachment"
-            ],
-            "id": "s01c_jira_search",
-            "params": {
-              "jql": "reporter = \"${ticket.reporter}\" AND statusCategory != Done ORDER BY created DESC"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_search",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#1.3",
-            "title": "Đọc ticket mới (tiêu đề, mô tả, đính kèm) (1.3)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01c_jira_search"
+              "s01b_jira_search"
             ],
             "id": "s02_detect",
             "inputs": {
-              "document": "${s01a_jira_get_issue.fields.summary}\n${s01a_jira_get_issue.fields.description}"
+              "document": "${s01a_jira_get_issue.summary}\n${s01a_jira_get_issue.description}"
             },
             "params": {
               "fields": [
@@ -1151,7 +1160,7 @@
               "issue_key": "${ticket.key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#5",
@@ -1165,12 +1174,12 @@
             "id": "s06_jira_update_issue",
             "params": {
               "fields": {
-                "summary": "[${s02_detect.extraction.data.use_case_keyword}] ${s01a_jira_get_issue.fields.summary}"
+                "summary": "[${s02_detect.extraction.data.use_case_keyword}] ${s01a_jira_get_issue.summary}"
               },
               "issue_key": "${ticket.key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_update_issue",
+              "skill_id": "mcp_jira_write_jira_update_issue",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#6",
@@ -1182,12 +1191,42 @@
               "s06_jira_update_issue"
             ],
             "guard": "s03_evaluator.verdict.blocked == 0",
-            "id": "s07a_route",
+            "id": "s07a_project_key",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${ticket.key}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "project_key",
+                  "expr": "regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.1",
+            "title": "Chuyển sang workflow use case tương ứng (7.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_project_key"
+            ],
+            "guard": "s03_evaluator.verdict.blocked == 0",
+            "id": "s07b_route",
             "inputs": {
               "reference": "${table.ams_use_case_routes}",
               "rows": [
                 {
-                  "use_case": "${s02_detect.extraction.data.use_case}"
+                  "use_case": "${s02_detect.extraction.data.use_case || ''}"
                 }
               ]
             },
@@ -1203,19 +1242,29 @@
               "skill_id": "table_lookup",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.1",
-            "title": "Chuyển sang workflow use case tương ứng (7.1)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.2",
+            "title": "Chuyển sang workflow use case tương ứng (7.2)",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
-              "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case."
+              "cases": [
+                {
+                  "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
+                  "when": "s03_evaluator.verdict.blocked > 0"
+                },
+                {
+                  "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (ticket không ghi mã use case) — AMS chọn quy trình và chạy tay.",
+                  "when": "not s07b_route.rows_mapped.0.workflow_id"
+                }
+              ],
+              "reason": "Chưa chuyển sang quy trình xử lý."
             },
             "depends_on": [
-              "s07a_route"
+              "s07b_route"
             ],
-            "guard": "s03_evaluator.verdict.blocked == 0",
-            "id": "s07b_action",
+            "guard": "s03_evaluator.verdict.blocked == 0 and s07b_route.rows_mapped.0.workflow_id",
+            "id": "s07c_action",
             "params": {
               "allowed_targets": [
                 "wf_ams_inc_01_1",
@@ -1264,7 +1313,7 @@
               "handoff_inputs": {
                 "access_request": "${s02_detect.extraction.data.access_request?}",
                 "approval_group_mail": "${s02_detect.extraction.data.approval_group_mail?}",
-                "attachment_id": "${s01a_jira_get_issue.attachments.0.id?}",
+                "attachment_id": "${s02_detect.extraction.data.attachment_id?}",
                 "channel": "${s02_detect.extraction.data.channel?}",
                 "connector_code": "${s02_detect.extraction.data.connector_code?}",
                 "customer_code": "${s02_detect.extraction.data.customer_code?}",
@@ -1278,7 +1327,7 @@
                 "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
                 "group": "${s02_detect.extraction.data.group?}",
                 "issue_key": "${ticket.key}",
-                "issue_type": "${s01a_jira_get_issue.fields.issue_type}",
+                "issue_type": "${s01a_jira_get_issue.issuetype}",
                 "message_content": "${s02_detect.extraction.data.message_content?}",
                 "message_date": "${s02_detect.extraction.data.message_date?}",
                 "new_region": "${s02_detect.extraction.data.new_region?}",
@@ -1286,7 +1335,7 @@
                 "payment_method": "${s02_detect.extraction.data.payment_method?}",
                 "period": "${s02_detect.extraction.data.export_period?}",
                 "po_no": "${s02_detect.extraction.data.po_no?}",
-                "project_key": "${s01a_jira_get_issue.fields.project_key}",
+                "project_key": "${s07a_project_key.rows_derived.0.project_key}",
                 "promotion_code": "${s02_detect.extraction.data.promotion_code?}",
                 "requester_email": "${s02_detect.extraction.data.requester_email?}",
                 "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
@@ -1303,14 +1352,14 @@
                 "username": "${s02_detect.extraction.data.target_user?}",
                 "voucher_code": "${s02_detect.extraction.data.voucher_code?}"
               },
-              "target_workflow": "${s07a_route.rows_mapped.0.workflow_id}"
+              "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.2",
-            "title": "Chuyển sang workflow use case tương ứng (7.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.3",
+            "title": "Chuyển sang workflow use case tương ứng (7.3)",
             "type": "ai_generated"
           }
         ],
@@ -1347,16 +1396,9 @@
       "triggers": [
         {
           "kind": "chat"
-        },
-        {
-          "interval_s": 180,
-          "kind": "ticket",
-          "query": "project in (${tenant.ams_projects}) AND statusCategory = \"To Do\" ORDER BY created ASC",
-          "server": "jira-confluence",
-          "tool": "jira_search"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "data_classes": [
