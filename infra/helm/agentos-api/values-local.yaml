@@ -136,6 +136,12 @@ env:
   # knowledge/packs). Both loaders are generic and idempotent; a production
   # overlay leaves this unset so no tenant grows demo rows by accident.
   AGENTOS_SEED_DEMO_PACKS: "1"
+  # ── pack sync after deploy (spec pack-sync-after-deploy) ──────────────────
+  # Boot re-installs only the packs whose content changed (library: install →
+  # trial on mock → publish). Maintainer = the owner of the library rows on kind
+  # (runbook S-1a installed them as admin.platform); CI/UAT set theirs in env.ci.
+  AGENTOS_PACK_SYNC_MODE: "auto"
+  AGENTOS_PACK_SYNC_MAINTAINER: "admin.platform"
   # ── LLM tiers → self-hosted open-weight models (ADR-0057) ──────────────────
   # Endpoint = the company H100 vLLM (B 2026-10-21; same as CI env.ci, no FPT Cloud),
   # reached via the networkPolicy.extraEgress rule at the bottom of this file. No API key.

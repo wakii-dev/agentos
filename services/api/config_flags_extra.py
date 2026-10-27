@@ -469,3 +469,25 @@ def kb_connector_trusted_hosts_source() -> str:
     ``"default"`` (empty). Surfaced on the admin screen so an operator can see that
     a connector is reaching an internal address by explicit configuration."""
     return "env" if (os.environ.get("AGENTOS_KB_CONNECTOR_TRUSTED_HOSTS") or "").strip() else "default"
+
+
+#: Pack sync after deploy (spec pack-sync-after-deploy R-2): the modes, ``off`` first.
+PACK_SYNC_MODES = ("off", "auto", "approve")
+
+
+def pack_sync_mode() -> str:
+    """``AGENTOS_PACK_SYNC_MODE``: ``off`` (default — nothing), ``auto`` (CI/UAT: install →
+    trial → publish) or ``approve`` (prod: install + trial, a person publishes). No chart
+    default; the environment's ``env.*`` sets it. Any other value raises ``ValueError``
+    (the boot logs it at ERROR and does not start the sync)."""
+    raw = (os.environ.get("AGENTOS_PACK_SYNC_MODE") or "off").strip().lower()
+    if raw not in PACK_SYNC_MODES:
+        raise ValueError(f"AGENTOS_PACK_SYNC_MODE={raw!r} — expected one of {PACK_SYNC_MODES}")
+    return raw
+
+
+def pack_sync_maintainer() -> str:
+    """``AGENTOS_PACK_SYNC_MAINTAINER``: the subject that owns + trials + (``auto``)
+    publishes the library rows (OQ-1: the service account ``svc.pack-sync``); ``""``
+    when unset — the sync then refuses loud (R-2), never installs ownerless rows."""
+    return (os.environ.get("AGENTOS_PACK_SYNC_MAINTAINER") or "").strip()
