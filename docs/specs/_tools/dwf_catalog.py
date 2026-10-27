@@ -110,13 +110,15 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
     ]),
     # spec mcp-aegis-jira-confluence (ADR-0095): Jira/Confluence served by aegis as five
     # servers split read / write / admin; contracts tools/mcp_mock/fixtures/<server>.json.
-    # Only the tools a workflow binds are listed (jira_get_project_role is left out: it
-    # lists every member of a role — data minimisation).
+    # Only the tools a workflow binds are listed. jira_get_project_role lists every member
+    # of a role, so it is bound ONLY to read back a grant the workflow itself just made
+    # (R-21: verify after the write), never to look people up before one.
     ("jira", "Jira (aegis, đọc)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
         ("jira_get_issue", R, "L0", "issue_key", "key, summary, status, …, comments[], attachments[], links[]"),
         ("jira_get_user_access", R, "L0", "username", "name, display_name, active, groups[] ({} = chưa có tài khoản)"),
         ("jira_list_project_roles", R, "L0", "project_key", "items[{key: tên vai trò, value: liên kết …/role/<id>}]"),
         ("jira_search", R, "L0", "jql, max_results?", "total, issues[{key, summary, status, priority, assignee, reporter, updated, duedate}]"),
+        ("jira_get_project_role", R, "L0", "project_key, role_id", "id, name, actors[{type, name, display_name}] — chỉ đọc lại sau khi cấp (R-21)"),
     ]),
     ("confluence", "Confluence (aegis, đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
         ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),

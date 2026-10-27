@@ -3,14 +3,17 @@
 Pinned (red when the property is broken):
   * ``library-atlassian-aegis``: one definition = one tool = one job on the five aegis
     servers, ``mcp_<server>_<tool>``, the platform contract's labels (read L0 / write L3),
-    every tool argument a declared input; no definition for ``jira_get_project_role``
-    (it lists every member of a role — data minimisation); each passes the contract trial
+    every tool argument a declared input; ``jira_get_project_role`` (it lists every member
+    of a role — data minimisation) is defined ONLY to read a grant back after the workflow
+    made it (R-21), never bound before a grant; each passes the contract trial
     on the mock (the answer read AS THE HUB reads it: a bare array → items, a declared
     name → value map → entries, a 204 write promising no field);
   * ``entry_link_id`` (library-table): the role id is taken by NAME, deterministically; an
-    unknown name gives an empty table, never a guess;
-  * the role-id follow-up: every usage of ``jira_list_project_roles`` is followed by
-    ``entry_link_id`` reading its ``items`` (generator, from library DATA); lint accepts the
+    unknown name gives an empty table, never a guess; ``entry_by_name`` (R-21): the actor
+    whose name is the employee code just granted, the same way;
+  * the follow-ups: every usage of ``jira_list_project_roles`` is followed by
+    ``entry_link_id`` reading its ``items``, every usage of ``jira_get_project_role`` by
+    ``entry_by_name`` reading its ``actors`` (generator, from library DATA); lint accepts a
     follow-up guarded exactly like the read it follows and refuses any other guard.
 """
 from __future__ import annotations
@@ -77,8 +80,21 @@ def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
         assert {i["name"] for i in e["spec"]["inputs"] if i["required"]} == must, e["skill_id"]
 
 
-def test_no_definition_lists_the_members_of_a_role():
-    assert "jira_get_project_role" not in {t for e in _entries() for t in e["tools"]}
+def test_the_role_members_read_exists_only_to_read_a_grant_back():
+    """R-21: ``jira_get_project_role`` lists every member of a role, so SR-10.1 binds it
+    ONLY after its own grant (the bindings row #4, never the look-up row #2), and the
+    definition declares the follow-up that keeps just the employee code granted."""
+    entry = next(e for e in _entries() if e["tools"] == ["jira_get_project_role"])
+    assert entry["skill_id"] == "mcp_jira_jira_get_project_role"
+    follow = entry["spec"]["provenance"]["follow_up"]["steps"]
+    assert [(s["definition"], s["suffix"], s["inputs"], s["author_inputs"]) for s in follow] == [
+        ("entry_by_name", "role_actor", {"entries": "${@self.actors}"}, ["name"])]
+    bindings = ROOT / "docs" / "specs" / "_tools" / "dwf-tool-bindings.json"
+    rows = json.loads(bindings.read_text(encoding="utf-8"))["rows"]
+    bound = {k: v for k, v in rows.items() if "jira_get_project_role" in json.dumps(v.get("tools"))}
+    assert list(bound) == ["SR-10.1#4"]  # the grant row, after every write
+    assert bound["SR-10.1#4"]["tools"]["jira"] == ["jira_get_project_role", "jira_get_user_access"]
+    assert load_pack(PACK_ID)["pack_version"] == "1.2.0"  # 1.1.0 W1-01 search/update, 1.2.0 R-21
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
@@ -167,3 +183,67 @@ def test_a_follow_up_guarded_like_its_read_lints_and_any_other_guard_is_refused(
     assert "guarded" in _lint(pack)[0].message
     steps["s02c_role_id"].pop("guard")  # never skipped: still fine
     assert _lint(pack) == []
+
+
+# ── R-21: entry_by_name — the actor named by the employee code, after the grant ───────
+
+
+def _entry_by_name() -> dict:
+    return next(e for e in load_pack("library-table")["skills"]
+                if e["skill_id"] == "entry_by_name")
+
+
+def _actors(name: str) -> list[dict]:
+    import pandas as pd
+
+    from services.runtime.specs.interpreter import Interpreter
+
+    actors = _tool("jira", "jira_get_project_role")["fixtures"]["default"]["actors"]
+    spec = bind_usage(_entry_by_name(), {})
+    result = asyncio.run(Interpreter().run_skill_spec(
+        spec, {"entries": pd.DataFrame(actors), "name": name},
+        extra={"run_id": "r1", "step_id": "s1"}))
+    return result.outputs["matched"].to_dict(orient="records")
+
+
+def test_the_granted_actor_is_found_by_name_never_guessed(mock):
+    assert trial(mock, _entry_by_name())
+    assert [a["name"] for a in _actors("90002")] == ["90002"]
+    assert [a["type"] for a in _actors("tads-developers")] == ["atlassian-group-role-actor"]
+    assert _actors("9000") == [] and _actors("") == []  # a prefix is not a match
+
+
+def test_an_empty_role_read_back_yields_no_actor_never_an_error():
+    """R-21 (review Pass 4): ``actors: []`` reaches the follow-up as a 0-column table; the
+    lookup answers "nobody" (so the workflow says the grant is not seen) — no failed run."""
+    import pandas as pd
+
+    from services.runtime.specs.interpreter import Interpreter
+
+    result = asyncio.run(Interpreter().run_skill_spec(
+        bind_usage(_entry_by_name(), {}), {"entries": pd.DataFrame([]), "name": "90001"},
+        extra={"run_id": "r1", "step_id": "s1"}))
+    assert len(result.outputs["matched"]) == 0
+
+
+def test_the_generated_draft_follows_the_role_read_back_with_the_actor_lookup():
+    """R-21: the generator inserts the follow-up after the read-back (library DATA), its
+    ``entries`` bound to the read's ``actors``; the author binds ``name``."""
+    steps = _sr10(json.loads((PACK_DIR / "drafts" / W6.name).read_text("utf-8")))
+    follow = steps["s04f_role_actor"]
+    assert follow["skill_ref"] == {"skill_id": "entry_by_name", "version": "1.0.0"}
+    assert follow["depends_on"] == ["s04e_jira_get_project_role"]
+    assert follow["inputs"] == {"entries": "${s04e_jira_get_project_role.actors}",
+                                "name": "TODO_AUTHOR"}
+    assert list(steps).index("s04e_jira_get_project_role") > list(steps).index(
+        "s04d_grant_user_access")  # only AFTER every write
+
+
+def test_the_read_back_follow_up_is_guarded_like_the_read_it_follows():
+    pack = json.loads(W6.read_text(encoding="utf-8"))
+    steps = _sr10(pack)
+    assert steps["s04f_role_actor"]["guard"] == steps["s04e_jira_get_project_role"]["guard"]
+    assert steps["s04f_role_actor"]["inputs"]["name"] == "${username}"
+    assert _lint(pack) == []
+    steps["s04f_role_actor"]["guard"] = "jira_role"
+    assert "guarded" in _lint(pack)[0].message

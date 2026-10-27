@@ -146,6 +146,21 @@ def test_missing_column_still_fails_closed():
         ))
 
 
+@pytest.mark.parametrize("df", [pd.DataFrame(), pd.DataFrame({"a": []})])
+def test_an_absent_column_on_a_zero_row_frame_keeps_nothing_like_the_perrow_engine(df):
+    """Parity at 0 rows: the per-row engine evaluates no row, so it never raises for an
+    absent column; an empty upstream list (``[]`` → a 0-column frame, e.g. a Jira role with
+    no member read back, spec mcp-aegis-jira-confluence R-21) filters to an empty table."""
+    conditions = [{"column": "name", "op": "==", "value": "90001"}]
+    assert list(_perrow_mask(df, conditions, "all")) == []
+    assert list(conditions_mask(df, conditions, "all")) == []
+    out = asyncio.run(transform.execute(
+        {"rules": [{"type": "keep_rows", "match": "all", "conditions": conditions}]},
+        df, OpContext(expr=ExprEngine()),
+    ))
+    assert len(out) == 0
+
+
 # ── locale-number ORDERING compare fails LOUD (no silent-drop of a matching row) ──────
 
 def test_ordering_on_locale_string_column_fails_loud_not_silent_drop():

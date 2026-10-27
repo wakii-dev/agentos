@@ -5,9 +5,14 @@
 #                     Adding a system = one fixture file + one gateway target, no new pod.
 #   mcp-mock-inside   Golden 2 ("Xin nghỉ phép") keeps its own Inside + SSC Deployments
 #   mcp-mock-ssc      until golden2 moves to the shared mock (spec Design §Mock chung).
-#   mcp-mock-<aegis>  aegis-wired servers, one pod each at /mcp/<server_key>:
-#                     lc-leave, lc-leave-request, jira, confluence, jira-write, jira-admin,
-#                     confluence-admin (the last five need X-Jira-Token / X-Confluence-Token).
+#   mcp-mock-<aegis>  aegis-wired servers at /mcp/<server_key>, one pod each:
+#                     lc-leave, lc-leave-request.
+#   mcp-mock-atlassian  ONE pod, `--server jira,jira-write,jira-admin,confluence,confluence-admin`
+#                     (need X-Jira-Token / X-Confluence-Token): one process so a read-back
+#                     reflects the grant of the same run (R-21, AD-11). Each key keeps its
+#                     Service mcp-mock-<key> (selector server: atlassian) and /mcp/<key>, so
+#                     no base_url changes; the root controls on that Service host (/__stats,
+#                     /__reset, /__fixture) act on that key only, exactly like its own pod.
 #
 # ⚠️ MOCKS, and in-cluster ONLY. ClusterIP with NO Ingress, reachable only from the
 # api/worker pods — the same containment tools/llm_sim uses. They are deliberately
@@ -19,7 +24,7 @@
 # decision B-b 2026-10-16): the CONTRACT is real (tracked JSON Schemas, idempotency
 # by header, call counters) while the upstream systems are stand-ins.
 #
-# ONE image serves all three; `args: --server <key|all>` picks the fixture(s). No env config.
+# ONE image serves them all; `args: --server <key|all|a,b,c>` picks the fixture(s). No env config.
 #
 # Apply (after building + loading the image):
 #   docker build -f tools/mcp_mock/Dockerfile -t mcp-mock:dev .
@@ -43,6 +48,12 @@
 #   curl -s -X POST http://mcp-mock-inside:8000/__fixture \
 #        -H 'Content-Type: application/json' \
 #        -d '{"inside.leave_balance":"__negative__"}'    # balance = 0 branch
+#
+# Atlassian controls (co-hosted pod, per key on its own Service — same as a per-key pod):
+#   curl -s http://mcp-mock-jira-admin:8000/__stats            # jira-admin only
+#   curl -s http://mcp-mock-jira-admin:8000/jira/__stats       # any co-hosted key by prefix
+# The five per-key Deployments this pod replaced (mcp-mock-jira, -jira-write, -jira-admin,
+# -confluence, -confluence-admin) are not pruned by `apply`; delete them once after applying.
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -351,20 +362,24 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: mcp-mock-jira
+  name: mcp-mock-atlassian
   namespace: agentos
-  labels: { app: mcp-mock, server: jira, role: mock-only }
+  labels: { app: mcp-mock, server: atlassian, role: mock-only }
 spec:
-  # The aegis Jira/Confluence servers (spec mcp-aegis-jira-confluence R-7), one pod each
-  # like lc-leave: wire path /mcp/<server_key>, bearer AND the PAT header
-  # (X-Jira-Token / X-Confluence-Token) required — missing PAT ⇒ 403, as aegis.
+  # The aegis Jira/Confluence servers (spec mcp-aegis-jira-confluence R-7) in ONE process
+  # (AD-11): R-21's read-back on jira/confluence reflects the grant written on
+  # jira-admin/confluence-admin only inside one mock process (tools/mcp_mock/multi.py). Each
+  # key keeps its own Service below (mcp-mock-<key>, the Host the mock routes root controls
+  # by) and its wire path /mcp/<key>; bearer AND the PAT header (X-Jira-Token /
+  # X-Confluence-Token) required — missing PAT ⇒ 403, as aegis. ONE replica: the ledger,
+  # counters and modes are per process.
   replicas: 1
   selector:
-    matchLabels: { app: mcp-mock, server: jira }
+    matchLabels: { app: mcp-mock, server: atlassian }
   template:
     metadata:
       # mcp-transport: the api's kind egress rule for aegis servers selects it.
-      labels: { app: mcp-mock, server: jira, role: mock-only, mcp-transport: aegis }
+      labels: { app: mcp-mock, server: atlassian, role: mock-only, mcp-transport: aegis }
     spec:
       securityContext:
         runAsNonRoot: true
@@ -374,7 +389,8 @@ spec:
         - name: mcp-mock
           image: mcp-mock:dev
           imagePullPolicy: Never
-          args: ["--server", "jira", "--host", "0.0.0.0", "--port", "8000"]
+          args: ["--server", "jira,jira-write,jira-admin,confluence,confluence-admin",
+                 "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - { name: http, containerPort: 8000 }
           readinessProbe:
@@ -406,115 +422,9 @@ metadata:
   labels: { app: mcp-mock, server: jira, role: mock-only }
 spec:
   type: ClusterIP
-  selector: { app: mcp-mock, server: jira }
+  selector: { app: mcp-mock, server: atlassian }  # the co-hosting pod above
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: mcp-mock-confluence
-  namespace: agentos
-  labels: { app: mcp-mock, server: confluence, role: mock-only }
-spec:
-  replicas: 1
-  selector:
-    matchLabels: { app: mcp-mock, server: confluence }
-  template:
-    metadata:
-      # mcp-transport: the api's kind egress rule for aegis servers selects it.
-      labels: { app: mcp-mock, server: confluence, role: mock-only, mcp-transport: aegis }
-    spec:
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        seccompProfile: { type: RuntimeDefault }
-      containers:
-        - name: mcp-mock
-          image: mcp-mock:dev
-          imagePullPolicy: Never
-          args: ["--server", "confluence", "--host", "0.0.0.0", "--port", "8000"]
-          ports:
-            - { name: http, containerPort: 8000 }
-          readinessProbe:
-            httpGet: { path: /healthz, port: 8000 }
-            initialDelaySeconds: 2
-            periodSeconds: 5
-          livenessProbe:
-            httpGet: { path: /healthz, port: 8000 }
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          resources:
-            requests: { cpu: "25m", memory: "64Mi" }
-            limits: { cpu: "500m", memory: "256Mi" }
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - { name: tmp, mountPath: /tmp }
-      volumes:
-        - name: tmp
-          emptyDir: {}
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: mcp-mock-confluence
-  namespace: agentos
-  labels: { app: mcp-mock, server: confluence, role: mock-only }
-spec:
-  type: ClusterIP
-  selector: { app: mcp-mock, server: confluence }
-  ports:
-    - { name: http, port: 8000, targetPort: 8000 }
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: mcp-mock-jira-write
-  namespace: agentos
-  labels: { app: mcp-mock, server: jira-write, role: mock-only }
-spec:
-  replicas: 1
-  selector:
-    matchLabels: { app: mcp-mock, server: jira-write }
-  template:
-    metadata:
-      # mcp-transport: the api's kind egress rule for aegis servers selects it.
-      labels: { app: mcp-mock, server: jira-write, role: mock-only, mcp-transport: aegis }
-    spec:
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        seccompProfile: { type: RuntimeDefault }
-      containers:
-        - name: mcp-mock
-          image: mcp-mock:dev
-          imagePullPolicy: Never
-          args: ["--server", "jira-write", "--host", "0.0.0.0", "--port", "8000"]
-          ports:
-            - { name: http, containerPort: 8000 }
-          readinessProbe:
-            httpGet: { path: /healthz, port: 8000 }
-            initialDelaySeconds: 2
-            periodSeconds: 5
-          livenessProbe:
-            httpGet: { path: /healthz, port: 8000 }
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          resources:
-            requests: { cpu: "25m", memory: "64Mi" }
-            limits: { cpu: "500m", memory: "256Mi" }
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - { name: tmp, mountPath: /tmp }
-      volumes:
-        - name: tmp
-          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
@@ -524,56 +434,9 @@ metadata:
   labels: { app: mcp-mock, server: jira-write, role: mock-only }
 spec:
   type: ClusterIP
-  selector: { app: mcp-mock, server: jira-write }
+  selector: { app: mcp-mock, server: atlassian }  # the co-hosting pod above
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: mcp-mock-jira-admin
-  namespace: agentos
-  labels: { app: mcp-mock, server: jira-admin, role: mock-only }
-spec:
-  replicas: 1
-  selector:
-    matchLabels: { app: mcp-mock, server: jira-admin }
-  template:
-    metadata:
-      # mcp-transport: the api's kind egress rule for aegis servers selects it.
-      labels: { app: mcp-mock, server: jira-admin, role: mock-only, mcp-transport: aegis }
-    spec:
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        seccompProfile: { type: RuntimeDefault }
-      containers:
-        - name: mcp-mock
-          image: mcp-mock:dev
-          imagePullPolicy: Never
-          args: ["--server", "jira-admin", "--host", "0.0.0.0", "--port", "8000"]
-          ports:
-            - { name: http, containerPort: 8000 }
-          readinessProbe:
-            httpGet: { path: /healthz, port: 8000 }
-            initialDelaySeconds: 2
-            periodSeconds: 5
-          livenessProbe:
-            httpGet: { path: /healthz, port: 8000 }
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          resources:
-            requests: { cpu: "25m", memory: "64Mi" }
-            limits: { cpu: "500m", memory: "256Mi" }
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - { name: tmp, mountPath: /tmp }
-      volumes:
-        - name: tmp
-          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
@@ -583,56 +446,21 @@ metadata:
   labels: { app: mcp-mock, server: jira-admin, role: mock-only }
 spec:
   type: ClusterIP
-  selector: { app: mcp-mock, server: jira-admin }
+  selector: { app: mcp-mock, server: atlassian }  # the co-hosting pod above
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: v1
+kind: Service
 metadata:
-  name: mcp-mock-confluence-admin
+  name: mcp-mock-confluence
   namespace: agentos
-  labels: { app: mcp-mock, server: confluence-admin, role: mock-only }
+  labels: { app: mcp-mock, server: confluence, role: mock-only }
 spec:
-  replicas: 1
-  selector:
-    matchLabels: { app: mcp-mock, server: confluence-admin }
-  template:
-    metadata:
-      # mcp-transport: the api's kind egress rule for aegis servers selects it.
-      labels: { app: mcp-mock, server: confluence-admin, role: mock-only, mcp-transport: aegis }
-    spec:
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        seccompProfile: { type: RuntimeDefault }
-      containers:
-        - name: mcp-mock
-          image: mcp-mock:dev
-          imagePullPolicy: Never
-          args: ["--server", "confluence-admin", "--host", "0.0.0.0", "--port", "8000"]
-          ports:
-            - { name: http, containerPort: 8000 }
-          readinessProbe:
-            httpGet: { path: /healthz, port: 8000 }
-            initialDelaySeconds: 2
-            periodSeconds: 5
-          livenessProbe:
-            httpGet: { path: /healthz, port: 8000 }
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          resources:
-            requests: { cpu: "25m", memory: "64Mi" }
-            limits: { cpu: "500m", memory: "256Mi" }
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: { drop: ["ALL"] }
-          volumeMounts:
-            - { name: tmp, mountPath: /tmp }
-      volumes:
-        - name: tmp
-          emptyDir: {}
+  type: ClusterIP
+  selector: { app: mcp-mock, server: atlassian }  # the co-hosting pod above
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
 ---
 apiVersion: v1
 kind: Service
@@ -642,6 +470,6 @@ metadata:
   labels: { app: mcp-mock, server: confluence-admin, role: mock-only }
 spec:
   type: ClusterIP
-  selector: { app: mcp-mock, server: confluence-admin }
+  selector: { app: mcp-mock, server: atlassian }  # the co-hosting pod above
   ports:
     - { name: http, port: 8000, targetPort: 8000 }

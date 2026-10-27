@@ -90,6 +90,78 @@ def _canned_outputs(tool: dict[str, Any]) -> list[tuple[str, Any]]:
     return [(label, v) for label, v in named + over if tool_error_text(v) is None]
 
 
+#: A READ tool's declaration of the WRITES it reflects within one platform run
+#: (semantics: ``tools.mcp_mock.reflects``). Structural contract here; that the
+#: named write exists is checked with the fixtures loaded (``check_reflect_targets``).
+REFLECTS_KEY = "reflects"
+_REFLECT_KEYS = frozenset({"write", "match", "append"})
+_QUALIFIED_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}\.[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+#: A WRITE tool's fixture modes under which the write is accepted but NOT reflected
+#: (``tools.mcp_mock.reflects``): declared, existing non-default modes.
+UNREFLECTED_MODES_KEY = "unreflected_modes"
+#: The list name of a bare-array answer, as the hub names it (``mcp_wire.hub_view``).
+ARRAY_FIELD = "items"
+
+
+def _list_fields(schema: dict[str, Any]) -> set[str]:
+    """Output fields whose declared type admits an array."""
+    out = set()
+    for name, prop in ((schema or {}).get("properties") or {}).items():
+        kind = (prop or {}).get("type")
+        kinds = kind if isinstance(kind, list) else [kind]
+        if "array" in kinds:
+            out.add(name)
+    return out
+
+
+def check_reflects(tool: dict[str, Any], where: str) -> None:
+    """Fixture contract of a tool's :data:`REFLECTS_KEY` block (``validate_fixture``)."""
+    declared = tool.get(REFLECTS_KEY)
+    if declared is None:
+        return
+    if tool.get("effects") != "read":
+        raise FixtureContractError(f"{where}: only a read tool may declare {REFLECTS_KEY}")
+    if not isinstance(declared, list) or not declared:
+        raise FixtureContractError(f"{where}.{REFLECTS_KEY}: must be a non-empty list")
+    inputs = set((tool.get("input_schema") or {}).get("properties") or {})
+    array_answer = isinstance((tool.get("fixtures") or {}).get("default"), list)
+    fields = {ARRAY_FIELD} if array_answer else _list_fields(tool.get("output_schema") or {})
+    for i, decl in enumerate(declared):
+        at = f"{where}.{REFLECTS_KEY}[{i}]"
+        if not isinstance(decl, dict) or set(decl) != _REFLECT_KEYS:
+            raise FixtureContractError(f"{at}: keys must be {sorted(_REFLECT_KEYS)}")
+        if not isinstance(decl["write"], str) or not _QUALIFIED_RE.match(decl["write"]):
+            raise FixtureContractError(f"{at}.write: must be <server>.<tool>")
+        match = decl["match"]
+        if (not isinstance(match, dict) or not match
+                or not all(isinstance(v, str) and v.strip() for v in match.values())):
+            raise FixtureContractError(f"{at}.match: must be {{<read argument>: <write argument>}}")
+        unknown = sorted(set(match) - inputs)
+        if unknown:
+            raise FixtureContractError(f"{at}.match: {unknown} are not inputs of this tool")
+        append = decl["append"]
+        if not isinstance(append, dict) or not append:
+            raise FixtureContractError(f"{at}.append: must be {{<list field>: <template>}}")
+        bad = sorted(set(append) - fields)
+        if bad:
+            raise FixtureContractError(
+                f"{at}.append: {bad} are not list fields of the answer (have {sorted(fields)})")
+
+
+def check_unreflected_modes(tool: dict[str, Any], where: str) -> None:
+    """Fixture contract of :data:`UNREFLECTED_MODES_KEY` (``validate_fixture``)."""
+    modes = tool.get(UNREFLECTED_MODES_KEY)
+    if modes is None:
+        return
+    if tool.get("effects") != "write":
+        raise FixtureContractError(
+            f"{where}: only a write tool may declare {UNREFLECTED_MODES_KEY}")
+    if (not isinstance(modes, list) or not modes or "default" in modes
+            or not set(modes) <= set(tool.get("fixtures") or {})):
+        raise FixtureContractError(
+            f"{where}: {UNREFLECTED_MODES_KEY} must name existing non-default modes")
+
+
 #: Optional server-level list of the header(s) that carry the skill owner's credential
 #: (token_strategy ``skill_owner_secret``) — the same names the platform registers as
 #: ``mcp_servers.credential_headers`` and the gateway target forwards. A server that
@@ -263,6 +335,8 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
         if "default" in off or not set(off) <= set(tool["fixtures"]):
             raise FixtureContractError(
                 f"{where}: {OFF_CONTRACT_KEY} must name existing non-default modes")
+        check_reflects(tool, where)
+        check_unreflected_modes(tool, where)
         for label, output in (_canned_outputs(tool) if wire["output_schema"] else ()):
             try:
                 jsonschema.validate(output, tool["output_schema"])
@@ -343,6 +417,7 @@ __all__ = [
     "CREDENTIAL_ERROR_CODE", "CREDENTIAL_HEADERS_KEY", "credential_headers",
     "missing_credential", "GATEWAY_FORBIDDEN_STATUS", "gateway_credential_refusal",
     "DELEGATION_META_KEY", "DRY_RUN_PREFIX", "FixtureContractError", "MockToolError", "TOOL_ERROR_KEY",
+    "REFLECTS_KEY", "UNREFLECTED_MODES_KEY", "check_reflects", "check_unreflected_modes",
     "declares_audit_ref", "tool_error_text",
     "expected_annotations", "tool_annotations", "tool_meta",
     "WIRE_DEFAULTS", "validate_fixture", "wire_of", "wire_tool",
