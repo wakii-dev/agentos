@@ -159,6 +159,7 @@ def _missing_inputs(plan: Any, *, conn: Any, tenant_id: str) -> tuple[str, list[
 def portal_turn(
     conn: Any, principal: Principal, tenant_id: str, *, text: str,
     turn_id: str, conversation_id: str | None, chosen_label: str | None = None,
+    principal_token: str | None = None,
 ) -> list[dict[str, Any]] | None:
     """Route one Portal turn. ``None`` ⇒ run the KB cascade exactly as before.
 
@@ -172,7 +173,8 @@ def portal_turn(
         return None
     try:
         routed = _route(conn, principal, tenant_id, text=text, turn_id=turn_id,
-                        conversation_id=conversation_id, chosen_label=chosen_label)
+                        conversation_id=conversation_id, chosen_label=chosen_label,
+                        principal_token=principal_token)
     except Exception as exc:  # noqa: BLE001 — degrade to the KB cascade, metered
         logger.error("kb chat %s: intent gateway failed, answering from KB: %s",
                      turn_id, exc)
@@ -189,6 +191,7 @@ def portal_turn(
 def _route(
     conn: Any, principal: Principal, tenant_id: str, *, text: str,
     turn_id: str, conversation_id: str | None, chosen_label: str | None,
+    principal_token: str | None = None,
 ) -> list[dict[str, Any]] | None:
     from services.runtime.ai import chat_cards as cards
     from services.runtime.ai import chat_confirm
@@ -203,7 +206,7 @@ def _route(
     outcome = gateway_turn(
         conn, principal=principal, surface="kb_chat", text=text,
         tenant_id=tenant_id, turn_id=turn_id, chosen_label=chosen_label,
-        allowed=allowed)
+        allowed=allowed, principal_token=principal_token)
     plan = outcome.plan
     if outcome.outcome == OUTCOME_BLOCKED and plan is None:
         return None  # guard refusal: the KB cascade owns the copy + guard_event

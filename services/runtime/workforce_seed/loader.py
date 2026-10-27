@@ -425,7 +425,8 @@ def _seed_instance(store, document: dict, tenant: str) -> dict:
 
 def _after_commit(store, document: dict, tenant: str, workflows: list[dict],
                   results: list[dict]) -> None:
-    """Post-commit corpus writes (both degrade-to-resolvable, never undo the install)."""
+    """Post-commit corpus writes (all degrade-to-resolvable, never undo the install)."""
+    from ..ai.mcp_tool_examples import refresh_tool_examples_safely
     from ..workflow_versions import Published, refresh_published_examples
     from .pack_intent import write_pack_examples_safely
 
@@ -441,6 +442,11 @@ def _after_commit(store, document: dict, tenant: str, workflows: list[dict],
     if any(pack_v2.intent_examples(w) for w in workflows):
         write_pack_examples_safely(store._conn, pack_id=str(document["pack_id"]),
                                    tenant_id=tenant, workflows=workflows)
+    if document.get("mcp_servers"):
+        # The pack wrote catalog rows like an admin write does: the same post-write hook
+        # (mcp_server_admin.after_admin_write) makes its tools reachable from chat —
+        # without it a pack-synced server had no ``action:mcp:*`` examples (CI 2026-10-27).
+        refresh_tool_examples_safely(tenant_id=tenant, connection=store._conn)
 
 
 __all__ = [

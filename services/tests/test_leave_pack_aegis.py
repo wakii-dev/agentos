@@ -126,3 +126,16 @@ def test_the_hub_sends_the_pack_dates_in_insides_format_and_they_pass_the_schema
                              "endDate": "2026-11-04", "reasonOff": "việc gia đình"}, schema)
     assert (sent["startDate"], sent["endDate"]) == ("03/11/2026", "04/11/2026")
     _validate(sent, schema, what="Tham số đầu vào")  # no raise
+
+
+def test_install_makes_the_pack_tools_reachable_from_chat(store, monkeypatch):
+    """A pack writes catalog rows, so it fires the admin post-write hook for the tenant
+    it installed into. RED when the loader skips it: on CI ``lc-leave`` was synced but
+    "cho em xem các loại phép" never offered ``action:mcp:lc-leave.getLeaveTypes``."""
+    from services.runtime.ai import mcp_tool_examples
+
+    calls: list[str] = []
+    monkeypatch.setattr(mcp_tool_examples, "refresh_tool_examples_safely",
+                        lambda *, tenant_id, connection: calls.append(tenant_id))
+    seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
+    assert calls == [TENANT]
