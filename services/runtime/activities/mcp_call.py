@@ -254,6 +254,10 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             "Tham số 'arguments' phải là một đối tượng.", reason="policy")
     run_id = inputs.get("run_id") or ctx.get("run_id")
     step_id = inputs.get("step_id")
+    # The SKILL USAGE is the activity's OWN step (a for_each item ``<id>[i]`` keeps ``<id>``),
+    # never a caller-supplied ``usage_id``: it picks whose approval / owner PAT the call uses
+    # (review P1-2; ``mcp_gate`` pins ``step_id`` to the step's own id).
+    usage_id = str(step_id).split("[", 1)[0] if step_id else None
     # The RUN's tenant (the chain the engine stamped) wins; an input naming another tenant
     # is refused, never followed — it would resolve another tenant's server/credential
     # (senior review 2026-10-25; the activation gate refuses authored keys too).
@@ -357,7 +361,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
 
             egress = egress_context_for(
                 connection, tenant_id=tenant_id, run_id=run_id,
-                step_id=inputs.get("usage_id") or step_id, audit=_egress_audit)
+                step_id=usage_id, audit=_egress_audit)
         if durable_claim:
             # T-13 A1: the claim outlives this attempt. Whatever happens after the dial (a
             # non-McpCallError fault, an activity timeout, a worker crash ⇒ rollback), the
@@ -372,7 +376,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 compiled_effects=inputs.get("compiled_effects"),
                 # skill_owner_secret: the SKILL USAGE whose owner credential is used
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
-                run_id=run_id, usage_id=inputs.get("usage_id") or step_id, egress=egress,
+                run_id=run_id, usage_id=usage_id, egress=egress,
             )
         except McpCallError as exc:
             unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
@@ -382,7 +386,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             # identity was resolved, so record whom the call WOULD act as (no secret).
             from ..tools.mcp_credential_gate import acting_identity
             acting = acting_identity(connection, tenant_id=tenant_id, server_key=server_key,
-                                     run_id=run_id, requester=principal_sub)
+                                     run_id=run_id, requester=principal_sub, step_id=usage_id)
             activity_audit(
                 ctx, store, connection=connection, run_id=run_id,
                 actor=principal_sub, event_type="tool.call.failed",
@@ -394,6 +398,9 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                          "token_strategy": acting["token_strategy"]},
             )
             connection.commit()
+            from ..tools.mcp_person_pat import park_if_person_wait  # PAT / session: wait
+            await park_if_person_wait(exc, store, run_id=run_id, tenant_id=tenant_id,
+                                      step_id=step_id, worker_id=worker_id)
             # The message may quote upstream text (a JSON-RPC error, an isError block):
             # it reaches the step error the Portal shows, so it is redacted like the
             # response (review Pass 2), fail-closed to a fixed text.
@@ -403,10 +410,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             # re-run would only repeat a vendor call — a write a second time (T-12).
             from ..tools.mcp_external_call import zone_lookup
             external = zone_lookup(connection, tenant_id)(server_key) == "external"
-            # A password sign-in stays a password sign-in: re-running cannot fix it.
+            # A password sign-in stays a password sign-in, and a refused personal PAT is
+            # final (R-11 b): re-running cannot fix either.
             raise McpCallActivityError(str(shown), reason=exc.reason,
                                        non_retryable=external
-                                       or exc.reason == "sso_required") from exc
+                                       or exc.reason == "sso_required"
+                                       or getattr(exc, "final", False)) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",

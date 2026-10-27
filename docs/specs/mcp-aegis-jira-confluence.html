@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Jira &amp; Confluence qua aegis — SR-10.1</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+  .node.new { border-color: var(--ok); }
+  .node.chg { border-color: var(--accent); }
+  .node.ext { border-style: dashed; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Jira &amp; Confluence qua aegis — chạy thật SR-10.1 "Phân quyền Confluence, Jira, tailieu"</h1>
+  <div class="sub">Spec slug <code>mcp-aegis-jira-confluence</code> · Owner: kỹ sư tích hợp MCP (M) · B: KhoiPD · Born 2026-10-26 · Nhánh <code>docs/mcp-aegis-jira-confluence</code> (từ <code>ci</code>)</div>
+
+  <!-- ═══════════════════ CHANGELOG ═══════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-28</td><td><strong>Stage 3b xong</strong> (<code>docs/_handoff/mcp-aegis-jira-confluence-stage-3b-done.md</code>, <code>…-stage-3b-fe-done.md</code>): 404 thật ⇒ "không tìm thấy" qua khai báo hợp đồng <code>x-agentos-absent-on</code> (<code>mcp_aegis_result.py</code>); <code>mcp_gate._enforces</code> hiểu guard hội (<code>specs/guard_algebra.py</code>); duyệt bị bỏ qua ghi <code>skipped</code> + audit <code>approval.skipped</code> (<strong>đổi hành vi toàn nền tảng</strong>: không còn "hệ thống tự duyệt" — đưa ra senior review + B); cổng kiểm trước khi chạy theo đầu vào (<code>mcp_run_readiness.py</code>, dùng <code>mcp_endpoints</code> + <code>AGENTOS_PLATFORM_ENVIRONMENT</code>); URL aegis tính lúc gọi (không cần seed lại); <code>group</code> <code>required_with: [space_key]</code> (chỉ W6 đổi phiên bản); SR-10.1 1.3.1. Orchestrator chạy lại: Playwright 10/10, pytest hẹp 203 pass (1 lỗi có sẵn trên <code>ci</code>: <code>test_intent_chat_golden…t0…</code> — sentence_transformers, đã chứng minh trên worktree <code>ci</code> sạch ⇒ ghi sổ nợ). Việc cho DevOps: thêm <code>AGENTOS_PLATFORM_ENVIRONMENT</code> vào <code>env.ci</code> (api + worker). Còn mở cho B: W1 không chuyển <code>space_key</code>/<code>jira_project</code>/<code>jira_role</code>/<code>doc_group</code> khi bàn giao (có từ trước).</td></tr>
+      <tr><td>2026-10-27</td><td><strong>T-0 bổ sung:</strong> tên đăng nhập Jira/Confluence ở FRT là <strong>mã nhân viên dạng số</strong> (vd <code>12345</code>), không phải tên/email. Đọc thật 1 tài khoản tồn tại: <code>jira_get_user_access</code> → <code>{name, display_name, active, groups[]}</code>, <code>confluence_get_user_groups</code> → mảng, hub chuẩn hoá <code>{items}</code>; <strong>cả hai khớp output_schema của fixture hợp đồng</strong> (jsonschema validate). Nhãn ô <code>username</code> + hướng dẫn phải nói "mã nhân viên" (Stage 3b/T-5).</td></tr>
+      <tr><td>2026-10-27</td><td><strong>T-0 (một phần) — probe đọc thật qua chính <code>mcp_wire.call_tool</code> của hub</strong>, PAT cá nhân của owner, bearer user test <code>ain-dev</code>: (1) Higress nhận header + <code>_meta</code> của hub ⇒ <strong>OQ-8 đóng</strong> (gọi tay thiếu <code>_meta</code> bị 400 <code>-32020 "MCP header does not match request body"</code>); (2) PAT Jira + Confluence hợp lệ (<code>jira_search</code> currentUser, <code>confluence_search</code> trả dữ liệu); (3) <strong>OQ-3 đóng</strong>: username không tồn tại ⇒ <code>isError: true</code>, text <code>call failed, status: 404, response: {…}</code> ⇒ hub ra <code>McpCallError reason=http</code> — giả định mock (<code>{}</code> / <code>[]</code>) SAI ⇒ Stage 3b sửa mock + chuẩn hoá "404 của tool đọc = không tìm thấy" ở tầng transport aegis; (4) kết quả Jira chỉ có <code>displayName</code>, không có username ⇒ username phải nhập đúng tên đăng nhập Jira/Confluence. Chưa probe: ticket/project/space test, vai trò project, tài khoản đích (chờ owner).</td></tr>
+      <tr><td>2026-10-27</td><td><span class="lock">Owner duyệt đổi phạm vi</span> (Stage 3b, sau Stage 3): R-5 làm bằng mở rộng an toàn của <code>mcp_gate._enforces</code> (guard dạng hội <code>X and G</code>); R-6 bằng cổng kiểm trước khi chạy có sẵn + trạng thái <code>mcp_endpoints</code>; thêm R-15 (Group Confluence tuỳ chọn có điều kiện, lên phiên bản 6 quy trình qua generator), R-16 (sai tên vai trò Jira ⇒ dừng có lý do trước duyệt).</td></tr>
+      <tr><td>2026-10-26</td><td><span class="lock">Spec duyệt</span> bởi owner tích hợp (thay B tại chỗ; B KhoiPD xác nhận lại nếu cần). OQ-4 chốt: Jira cấp theo <strong>vai trò project</strong>. Bắt đầu thi hành theo <code>docs/_handoff/mcp-aegis-jira-confluence.md</code>.</td></tr>
+      <tr><td>2026-10-26</td><td>Owner trả lời OQ-2 (PAT theo từng người — BYOT), OQ-5 (PAT Jira riêng, PAT Confluence riêng), OQ-7 (hoãn). Thêm R-11 (BYOT cho PAT), R-12 (một kết nối mỗi hệ thống); R-1 đổi chế độ token; R-9 hoãn. OQ-4: đề xuất vai trò project, chờ xác nhận.</td></tr>
+      <tr><td>2026-10-26</td><td>Bản nháp đầu, dựa trên probe chỉ đọc aegis CI + Nacos + Keycloak <code>ain-dev</code> cùng ngày. <span class="gate">Chờ <code>approve spec mcp-aegis-jira-confluence</code></span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════ CONTEXT ═══════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Use case.</strong> Một người (trưởng nhóm, người tạo ticket) xin cấp quyền cho <em>người khác</em> — thường là nhân viên
+      mới onboard — vào space Confluence, project Jira hoặc Tailieu. AMS xác nhận rồi nhân viên số add người đó vào group/vai trò.
+      Workflow chỉ đọc trạng thái và group của <strong>đúng tài khoản được yêu cầu</strong> (tối thiểu hoá dữ liệu theo NĐ 13/2023).
+      Workflow: <code>wf_ams_sr_10_1</code>, pack <code>ams-w6-access-config-admin</code>, nhân viên số W6, L3, lịch onboarding
+      2026-11-17 (<a href="../project/factory-onboarding-plan.html">kế hoạch</a>).</p>
+
+    <p><strong>Vấn đề.</strong> Theo ADR-0095, ở FRT mọi MCP tới hệ thống nội bộ phải đi qua aegis. Pack SR-10.1 hiện trỏ server
+      <code>jira-confluence</code> — server MCP của AgentOS (port từ AIN), đi agentgateway, hợp đồng 12 tool. aegis lại phát Jira/Confluence
+      thành <strong>5 server</strong> với tên tool và hình dạng kết quả khác. Ngoài ra server tham chiếu
+      (<code>connectors/agentos-mcps-template/servers/jira-confluence/confluence_handlers.py</code>) <strong>từ chối grant Confluence</strong>
+      (<code>upstream_forbidden</code>), còn <code>first_login_at</code> luôn <code>null</code> ⇒ hôm nay bước cấp quyền chỉ chạy được trên mock.</p>
+
+    <h3>Probe 2026-10-26 (chỉ đọc, không gọi tool ghi)</h3>
+    <table>
+      <tr><th>Kiểm</th><th>Kết quả</th></tr>
+      <tr><td>Mạng tới aegis CI</td><td><span class="ok">OK</span> — <code>http://ci-aegis.frt.local</code> (giá trị đang có trong <code>env.ci</code> <code>AGENTOS_MCP_AEGIS_BASE_URL</code>), <code>https://ci-aegis.frt.local</code>, <code>http://ci-aegis-gw.frt.local</code> đều trả <code>tools/list</code> 200.</td></tr>
+      <tr><td>Server trên Nacos (namespace <code>aegis</code>)</td><td>13 server; liên quan: <code>jira</code>, <code>confluence</code> (đọc), <code>jira-write</code>, <code>confluence-write</code> (ghi), <code>jira-admin</code>, <code>confluence-admin</code> (cấp quyền, phát hành 2026-10-26 15:04 UTC). Không annotation, không outputSchema; kết quả là JSON trong text (như Higress đã biết ở <code>mcp-aegis-inside</code> R-4/R-5).</td></tr>
+      <tr><td>Xác thực</td><td>Bearer Keycloak <code>ain-dev</code> + header PAT. Thiếu PAT ⇒ 403 <code>token exchange failed: client_pat_missing: x-jira-token</code> (kể cả <code>tools/list</code>). Token user test qua <code>agentops-web</code> ⇒ <code>x-use-case: UC-AO-001</code>, được phép 5 server Jira/Confluence.</td></tr>
+      <tr><td>Client v3</td><td>Realm <code>ain-dev</code> đã có <code>agentos-bff</code>, <code>agentos-runtime-fptshop</code>, <code>agentos-runtime-long_chau</code>. <strong>Chưa kiểm</strong> aegis có nhận <code>azp=agentos-bff</code> không (checklist aegis §1, OQ-1).</td></tr>
+      <tr><td>Hệ thống đích</td><td><code>reqs.frt.vn</code> (Jira), <code>confluence.frt.vn</code> — <strong>hệ thống thật</strong>. Mọi lời gọi ghi trên CI là ghi thật ⇒ chỉ dùng project/space/tài khoản test.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════ REQUIREMENTS ═══════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Năm server aegis là server AgentOS.</strong> Khai <code>jira</code>, <code>confluence</code>, <code>jira-write</code>, <code>jira-admin</code>, <code>confluence-admin</code> với <code>transport='aegis'</code>, chế độ token BYOT theo R-11 (không dùng PAT chung của chủ nhân viên số), <code>credential_headers</code> = <code>X-Jira-Token</code> (3 server Jira) / <code>X-Confluence-Token</code> (2 server Confluence). Kind: <code>base_url</code> = mock; CI/prod: <code>&lt;AGENTOS_MCP_AEGIS_BASE_URL&gt;/mcp/&lt;server&gt;</code> qua <code>writers._aegis_base_url</code> có sẵn.</td><td>Seed 2 lần idempotent; 5 dòng <code>mcp_servers</code> đúng transport/headers/zone <code>internal</code>; server <code>jira-confluence</code> cũ không đổi (các workflow khác vẫn chạy như trước).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><strong>Hợp đồng tool do nền tảng giữ.</strong> Fixture hợp đồng cho tool aegis mà SR-10.1 dùng: <code>jira_get_issue</code>, <code>jira_get_user_access</code>, <code>jira_list_project_roles</code>, <code>confluence_get_user_groups</code>, <code>jira_add_comment</code>, <code>jira_add_user_to_project_role</code>, <code>jira_add_user_to_group</code>, <code>confluence_add_user_to_group</code>. Nhãn đọc/ghi + L do nền tảng đặt (aegis không phát annotation). Input schema khớp Nacos; output schema theo <code>responseTemplate</code> đã đọc, xác nhận lại ở T-0.</td><td>Tool đọc = read/L0; <code>jira_add_comment</code> = write/L3 (theo pack W6); 3 tool cấp quyền = write/L3. <code>jira_get_project_role</code> <strong>không</strong> nằm trong <code>allow_tools</code> (liệt kê mọi người trong vai trò ⇒ trái tối thiểu hoá). Tool ngoài hợp đồng vào catalog qua refresh vẫn write/L3 và không gọi được.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Kỹ năng thư viện cho tool aegis</strong>, theo khuôn <code>library-jira-confluence.json</code> (một kỹ năng = một tool = một việc).</td><td>Catalog kỹ năng có đủ kỹ năng cho các tool ở R-2; <code>pack_lint</code> sạch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><strong>SR-10.1 gắn lại theo tool aegis</strong> qua bản authoring + generator (<code>scripts/pack_from_template.py</code>), không sửa tay pack sinh ra. Jira cấp theo <strong>vai trò project</strong> (OQ-4; tên vai trò nhập ở form, id tra bằng <code>jira_list_project_roles</code>); Confluence add group; Tailieu giữ <code>doc-library</code>. Mẫu bình luận chỉ tham chiếu trường thật sự có trong kết quả.</td><td>Golden SR-10.1 xanh: chỉ Confluence · chỉ Jira · cả hai + Tailieu · AMS từ chối (0 ghi). <code>writes_before_approval = 0</code> ở mọi ca.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><strong>Tài khoản đích chưa tồn tại / chưa đăng nhập lần đầu</strong> (ca chính của người mới onboard) ⇒ lượt chạy dừng có lý do <em>trước</em> bước duyệt, không gọi tool cấp quyền. Làm ở tầng generic (kết quả "không tìm thấy" của tool đọc thành dữ liệu đọc được), không vá riêng SR-10.1.</td><td>Ca golden "user mới": 0 lời gọi cấp quyền, trạng thái <em>Dừng có lý do</em>, câu báo nêu "người này cần đăng nhập Jira/Confluence một lần rồi chạy lại". Hình dạng lỗi thật của aegis xác nhận ở T-0 (OQ-3).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Không trộn ghi mock và ghi thật.</strong> Trên CI, nhánh Tailieu (chưa lên aegis) không được chạy kèm bình luận thật "đã phân quyền". Dùng cổng sẵn sàng (readiness gate) có sẵn của <code>agentos-mcp-gateway</code> (ADR-0095), không thêm cờ mới.</td><td>Trên môi trường mà <code>doc-library</code> chưa sẵn sàng: yêu cầu có <code>doc_group</code> ⇒ dừng có lý do, 0 ghi thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><strong>Mock aegis trên kind</strong> cho 5 server: wire aegis (không annotation, không outputSchema, text JSON, <code>mcp_path=/mcp/&lt;server&gt;</code>), đòi bearer <em>và</em> header PAT như aegis thật (thiếu PAT ⇒ 403, kể cả <code>tools/list</code>).</td><td><code>test_mcp_mock_contract.py</code> + selftest xanh; ca "thiếu PAT" ra <code>reason=auth</code> ở hub.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><strong>E2E</strong>: (a) kind qua ingress với mock aegis — chat → duyệt → cấp quyền → bình luận → chuyển W1-04; vế âm thiếu PAT, AMS từ chối, user mới. (b) smoke CI: đọc thật (ticket, user/group) rồi một lượt ghi thật trên <strong>project/space/ticket test</strong>, qua duyệt.</td><td>(a) lane E2E kind xanh. (b) log mã trạng thái + số tool, không in PII/token, ghi vào handoff. (b) chỉ chạy khi OQ-1 đóng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><strong>Kiểm người được cấp khớp ticket</strong>: <code>username</code> nhập tay phải xuất hiện trong ticket đã đọc ở s01, nếu không ⇒ dừng có lý do trước duyệt; phiếu duyệt hiện cạnh nhau "người trong ticket ↔ người sắp được cấp".</td><td>Ca golden "sai user" ⇒ 0 ghi.</td><td><span class="pill p3">Hoãn</span> (OQ-7, ghi sổ nợ)</td></tr>
+      <tr><td>R-10</td><td><strong>Tài liệu</strong>: hướng dẫn kiểm thử (mục W6), <code>mcp-tool-contracts</code>, checklist aegis, tracker, sổ nợ.</td><td>File đã sửa, có link chéo.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-15</td><td><strong>Group Confluence tuỳ chọn có điều kiện.</strong> <code>group</code> chỉ bắt buộc khi có <code>space_key</code> (quy tắc chuẩn JSON Schema <code>dependentRequired</code> nếu lớp kiểm đầu vào hỗ trợ, nếu không thì cổng kiểm trước khi chạy của R-6). Không dùng giá trị giữ chỗ kiểu <code>-</code>. Các quy trình nhận bàn giao từ W1 lên phiên bản mới qua generator (thay đổi cộng thêm).</td><td>Yêu cầu chỉ Jira chạy được khi bỏ trống Group; có Space mà thiếu Group ⇒ báo ngay, chưa chạy. Golden 6 quy trình bị ảnh hưởng vẫn xanh (chạy hẹp).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><strong>Sai tên vai trò Jira</strong> ⇒ không gửi phiếu duyệt, dừng có lý do kèm danh sách vai trò có sẵn của project (cùng cơ chế R-5), thay cho lỗi kỹ thuật hiện tại.</td><td>Golden "vai trò không tồn tại": 0 phiếu duyệt, 0 ghi, câu báo nêu tên vai trò + các vai trò có sẵn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><strong>Người dùng không rành kỹ thuật dùng được trọn vẹn trên Portal.</strong> (a) "Kết nối của tôi" hiện tên hệ thống ("Jira", "Confluence"), không hiện mã server; (b) mọi câu chặn/dừng là tiếng Việt, nói rõ cần làm gì tiếp; (c) hướng dẫn từng bước cho 3 vai (người xin quyền · AMS duyệt · người kiểm thử) trong <code>docs/guide/</code> VN/EN; (d) E2E Playwright trên Portal qua ingress đi đúng các bước của hướng dẫn.</td><td>Playwright: đăng ký PAT → gõ chat xin quyền → AMS duyệt → thấy kết quả + bình luận; vế âm thiếu PAT / thiếu quyền hiện đúng câu hướng dẫn. Hướng dẫn có ảnh chụp từ môi trường thử.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><strong>Prod-like: từ mock sang thật chỉ đổi cấu hình.</strong> Mock aegis trên kind hành xử như aegis (bearer + PAT, 403, kết quả text JSON). Chuyển sang aegis thật = <code>AGENTOS_MCP_AEGIS_BASE_URL</code> + PAT thật của người dùng; không có nhánh code chỉ chạy với mock.</td><td>Cùng image, cùng pack chạy trên kind (mock) và CI (aegis); grep không có nhánh theo tên mock trong code production.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><strong>BYOT cho PAT</strong> (OQ-2): mỗi bước gọi Jira/Confluence bằng PAT <em>của chính người đang hành động</em> ở bước đó — bước đọc + bình luận: người chạy quy trình; bước cấp quyền sau duyệt: <strong>người duyệt</strong>. Mở rộng cơ chế BYOT có sẵn (<code>v3-teach-byot</code> O-5, <code>awaiting_login</code>) sang PAT; không dùng PAT chung.</td><td>(a) Người đó chưa đăng ký PAT ⇒ lượt chạy chờ (<code>awaiting_login</code>), thông báo Portal/Cowork "đăng ký PAT Jira ở Kết nối của tôi", đăng ký xong chạy tiếp. (b) Có PAT nhưng hệ thống trả 403 ⇒ dừng có lý do, câu báo nêu hệ thống + project/space mà người đó thiếu quyền. (c) Không bao giờ dùng PAT của người khác thay thế (test).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><strong>Một kết nối mỗi hệ thống</strong> (OQ-5): người dùng đăng ký 1 PAT Jira + 1 PAT Confluence; ba server Jira (<code>jira</code>, <code>jira-write</code>, <code>jira-admin</code>) dùng chung kết nối Jira, hai server Confluence dùng chung kết nối Confluence. Sửa generic ở tầng Security, áp cho mọi hệ thống sau.</td><td>Đăng ký 1 PAT Jira ⇒ cả 3 server Jira gọi được; thu hồi kết nối ⇒ cả 3 dừng. Server khác (không khai hệ thống chung) hành xử như cũ.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════ DESIGN ═══════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <p><strong>Harness (§0):</strong> Tool (#2) — server, hợp đồng, catalog; Governance (#5) — nhãn ghi L3, duyệt gắn <code>plan_hash</code>;
+      Security (#4) — PAT chỉ đi trong <code>CallIdentity.headers</code> từ vault; Validation (#3) — R-5/R-9 là kiểm deterministic, không nhờ LLM.
+      <strong>Không mở đường thứ hai</strong>: mọi lời gọi đi <code>mcp_client_hub.call_tool</code> → <code>_dial</code> nhánh <code>transport='aegis'</code> có sẵn.</p>
+
+    <h3>Đường gọi</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Chat / Chạy quy trình</span><span class="d">Portal · Cowork (token người dùng, ain-dev)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">RunWorkflow SR-10.1</span><span class="d">Temporal · bước đọc → duyệt AMS → ghi</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">mcp_client_hub</span><span class="d">policy → schema → credential (PAT owner từ vault) → 1 lời gọi; ghi không retry</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">aegis /mcp/&lt;server&gt;</span><span class="d">Bearer + X-Jira-Token / X-Confluence-Token · use case</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Jira / Confluence</span><span class="d">quyền theo chính PAT</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Có sẵn, cấu hình thêm</span><span class="l-ok">Mới khai báo (5 server)</span></div>
+    </div>
+
+    <h3>Config nằm ở đâu (5 tầng)</h3>
+    <table>
+      <tr><th>Tầng</th><th>Nơi</th><th>Nội dung</th><th>Trạng thái</th></tr>
+      <tr><td>1 · Env</td><td>repo DevOps <code>ci-configuration/bo/{api,worker}</code> → <code>env.ci</code></td><td><code>AGENTOS_MCP_AEGIS_BASE_URL='http://ci-aegis.frt.local'</code>. http ⇒ không cần <code>AGENTOS_MCP_CA_BUNDLE</code>.</td><td><span class="ok">Đã có</span> (owner xác nhận 2026-10-26; URL đã probe 200)</td></tr>
+      <tr><td>2 · Pack</td><td><code>services/runtime/workforce_seed/packs/</code></td><td>5 server + kỹ năng + SR-10.1 gắn lại (R-1, R-3, R-4)</td><td>Spec này</td></tr>
+      <tr><td>3 · Catalog</td><td>DB <code>mcp_servers</code> / <code>mcp_server_tools</code></td><td>Seed từ fixture hợp đồng (R-2). Không dựa vào refresh: refresh aegis dùng bearer admin và không có PAT ⇒ aegis trả 403.</td><td>Spec này</td></tr>
+      <tr><td>4 · PAT</td><td>Portal <code>/my-connections</code> → vault → "Gắn cho mọi bước" trên hồ sơ nhân viên số</td><td>Mỗi người đăng ký PAT của chính mình: 1 PAT Jira + 1 PAT Confluence (R-11, R-12)</td><td>Người dùng, lúc chạy</td></tr>
+      <tr><td>5 · aegis</td><td>Nacos + use case (team nền tảng)</td><td>Client v3 vào use case; quyền theo tool</td><td><span class="bad">Mở</span> — checklist aegis §1 (OQ-1)</td></tr>
+    </table>
+
+    <h3>Đối chiếu bước SR-10.1 ↔ tool aegis</h3>
+    <table>
+      <tr><th>Bước</th><th>Hiện tại (<code>jira-confluence</code>)</th><th>Mới (aegis)</th><th>Ghi chú</th></tr>
+      <tr><td>Đọc ticket</td><td><code>jira_get_issue</code></td><td><code>jira.jira_get_issue</code></td><td>Cùng tên; output khác ⇒ fixture mới</td></tr>
+      <tr><td>Đọc tài khoản Jira</td><td><code>get_user_access</code> (project_key)</td><td><code>jira.jira_get_user_access</code> → <code>{name, display_name, active, groups[]}</code></td><td>Chỉ một username</td></tr>
+      <tr><td>Đọc group Confluence</td><td><code>get_user_access</code> (space_key)</td><td><code>confluence.confluence_get_user_groups</code> → mảng tên ⇒ hub chuẩn hoá <code>{items: [...]}</code></td><td>Không có trạng thái tài khoản ⇒ R-5 dựa vào "không tìm thấy"</td></tr>
+      <tr><td>Tra id vai trò</td><td>—</td><td><code>jira.jira_list_project_roles</code></td><td>Chỉ dùng khi cấp theo vai trò (OQ-4)</td></tr>
+      <tr><td>Duyệt AMS</td><td>approval</td><td>approval (giữ)</td><td>Vai tạm <code>finance.approver</code> tới khi có AM-01</td></tr>
+      <tr><td>Cấp quyền Jira</td><td>— (AMS làm tay)</td><td><code>jira-admin.jira_add_user_to_project_role</code> hoặc <code>jira_add_user_to_group</code></td><td>Cần PAT quản trị (OQ-2)</td></tr>
+      <tr><td>Cấp quyền Confluence</td><td><code>grant_user_access</code> (server tham chiếu từ chối)</td><td><code>confluence-admin.confluence_add_user_to_group</code></td><td>PUT, không trả body ⇒ output xác nhận ở T-0</td></tr>
+      <tr><td>Cấp quyền Tailieu</td><td><code>doc-library.grant_user_access</code></td><td>giữ <code>doc-library</code></td><td>Chưa lên aegis (hạn 2026-11-13) ⇒ R-6</td></tr>
+      <tr><td>Bình luận kết quả</td><td><code>jira_add_comment</code></td><td><code>jira-write.jira_add_comment</code> → <code>{id, created}</code></td><td>Không còn <code>audit_ref</code>, <code>account_status</code>, <code>first_login_at</code> ⇒ sửa mẫu bình luận</td></tr>
+      <tr><td>Chuyển W1-04</td><td>handoff</td><td>handoff (giữ)</td><td>—</td></tr>
+    </table>
+
+    <h3>Bảng lệch hợp đồng (aegis ↔ hợp đồng AgentOS <code>jira-confluence</code>)</h3>
+    <table>
+      <tr><th>Điểm</th><th>AgentOS</th><th>aegis</th><th>Cách xử lý</th></tr>
+      <tr><td>Số server</td><td>1 (<code>jira-confluence</code>, 12 tool)</td><td>5 server theo đọc / ghi / quản trị</td><td>Khai 5 server mới (R-1), giữ server cũ cho workflow khác</td></tr>
+      <tr><td>Annotation, outputSchema</td><td>Có</td><td>Không</td><td>Nhãn + output schema ở fixture nền tảng (R-2), cơ chế R-4/R-5 của <code>mcp-aegis-inside</code></td></tr>
+      <tr><td>Idempotency key</td><td><code>_meta["io.agentos/idempotency-key"]</code></td><td>Chưa thấy hỗ trợ; aegis dặn "đừng tự retry tool ghi"</td><td>Hub không retry ghi (có sẵn); sổ <code>tool_invocations</code> giữ at-most-once. Xác nhận ở T-0 (OQ-8)</td></tr>
+      <tr><td>PAT cho tool quản trị</td><td>PAT chủ nhân viên số</td><td>Mô tả <code>jira-admin</code>: "PAT của người duyệt"</td><td>Đã chốt OQ-2 ⇒ BYOT, bước cấp quyền dùng PAT người duyệt (R-11)</td></tr>
+    </table>
+
+    <h3>Hợp đồng ở biên (đọc cả hai phía trước khi đổi)</h3>
+    <ul>
+      <li>Fixture hợp đồng <code>tools/mcp_mock/fixtures/&lt;server&gt;.json</code> ↔ <code>pack_tools.contract_tools</code> ↔ mock server.</li>
+      <li>Output tool ↔ tham chiếu <code>${sNN.field}</code> trong bước SR-10.1 (mẫu bình luận, guard).</li>
+      <li>Header hub gửi (<code>Authorization</code>, <code>X-Jira-Token</code>/<code>X-Confluence-Token</code>, <code>MCP-Protocol-Version</code>, <code>X-AgentOS-*</code>) ↔ aegis (T-0 kiểm Higress nhận đủ).</li>
+    </ul>
+
+    <h3>File sẽ tạo / sửa (kiểm conflict §2)</h3>
+    <table>
+      <tr><th>Task</th><th>File</th><th>Khuôn</th></tr>
+      <tr><td>T-1</td><td><code>tools/mcp_mock/fixtures/{jira,confluence,jira-write,jira-admin,confluence-admin}.json</code> (mới) · <code>tools/mcp_mock/server.py</code> (đòi header PAT theo <code>credential_headers</code> của fixture) · <code>infra/kind/mcp-mocks.yaml</code> · <code>services/tests/test_mcp_mock_contract.py</code></td><td><code>lc-inside-service.json</code> (wire aegis), <code>jira-confluence.json</code> (<code>credential_headers</code>)</td></tr>
+      <tr><td>T-2</td><td><code>services/runtime/workforce_seed/packs/library-atlassian-aegis.json</code> (mới) + test cạnh test library hiện có</td><td><code>library-jira-confluence.json</code></td></tr>
+      <tr><td>T-3</td><td><code>packs/authoring/ams-w6-access-config-admin.json</code> → sinh lại <code>packs/ams-w6-access-config-admin.json</code> + <code>packs/drafts/…</code> · <code>services/tests/fixtures/workflow_golden/wf_ams_sr_10_1*.jsonl</code> · <code>test_s3_w6_pack.py</code>, <code>test_s3_w6_golden.py</code></td><td>pack W6 hiện tại, generator <code>pack_from_template.py</code></td></tr>
+      <tr><td>T-4</td><td>R-5, R-6, R-9 — tầng generic. File chính xác chốt khi đọc code (§13.1): ứng viên <code>services/runtime/tools/mcp_client_hub.py</code> (kết quả "không tìm thấy"), readiness gate của gateway, kiểm deterministic có sẵn trong <code>library-rules.json</code></td><td>Sẽ ghi vào handoff T-4 trước khi code</td></tr>
+      <tr><td>T-5</td><td><code>docs/guide/digital-worker-team-test-guide.html</code>, <code>docs/integrations/mcp-tool-contracts.html</code>, <code>docs/integrations/aegis-platform-checklist.md</code>, <code>docs/project/tracker.md</code>, <code>docs/techdebt/TECHDEBT.md</code></td><td>—</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1 (2026-10-26): Không dựa vào catalog refresh cho server aegis Jira/Confluence — refresh không có PAT nên aegis trả 403; catalog seed từ fixture hợp đồng (đúng thứ tự nguồn của <code>pack_tools</code>).</li>
+      <li>AD-3 (2026-10-28, orchestrator, §10/§13.3): regression của nhánh — 4 lỗi <code>test_routes_mcp_credentials_triggers</code> (xanh trên <code>ci</code> sạch). Gốc: nhánh pack v2 aegis (Stage 2) đi tắt quy tắc v2 "row đã đăng ký thì giữ" và fixture <code>_dwf_wire_support.wire_pack</code> gỡ <code>base_url</code> của cả server aegis (trước đây server aegis không URL bị âm thầm ghi URL agentgateway — silent-wrong). Sửa: writer giữ row đã đăng ký khi không có URL nào, còn không ⇒ fail loud (khớp <code>mcp-aegis-inside</code>); fixture giữ <code>base_url</code> của server aegis (hợp đồng D-4). 144 test dùng fixture xanh. 36 lỗi khác trong cùng lô (<code>test_mcp_external_chart</code>, <code>test_ext_t10_infra_wiring</code>) đỏ y hệt trên <code>ci</code> sạch ⇒ có sẵn, ghi sổ nợ.</li>
+      <li>AD-2 (2026-10-26): Giữ server <code>jira-confluence</code> cho 30+ workflow khác; spec này chỉ chuyển SR-10.1. Chuyển phần còn lại là spec sau (OQ-6).</li>
+    </ul>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện. Dùng <code>mcp</code> SDK + <code>httpx</code> đang có trong repo.</td><td>—</td><td>—</td><td><span class="muted">unverified (không có dependency mới)</span></td></tr>
+      <tr><td>Jira Server/DC REST <code>/rest/api/2/user?expand=groups</code>, <code>/project/{key}/role/{id}</code>, <code>/group/user</code>; Confluence <code>/rest/api/user/memberof</code>, <code>PUT /rest/api/user/{u}/group/{g}</code></td><td>theo <code>requestTemplate</code> aegis trên Nacos</td><td>—</td><td><span class="muted">unverified — kiểm Context7 ở T-0 trước khi chốt output schema</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════ TASKS ═══════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Probe đọc thật với PAT test: <code>jira_get_issue</code> (ticket test), <code>jira_get_user_access</code> + <code>confluence_get_user_groups</code> cho 2 tài khoản (đã đăng nhập / chưa từng đăng nhập), <code>jira_list_project_roles</code> (project test). Ghi hình dạng kết quả + lỗi. Không gọi tool ghi.</td><td>M + người có PAT</td><td>PAT test</td><td>🔄 PAT, header, không-tìm-thấy, tài khoản tồn tại ✅ (Changelog 2026-10-27); còn project/space test</td></tr>
+      <tr><td>T-1</td><td>R-2, R-7: fixture hợp đồng 5 server + mock đòi PAT + kind mocks + test</td><td>M</td><td>T-0</td><td>✅ stage-1a (384 pass)</td></tr>
+      <tr><td>T-2</td><td>R-1, R-3: khai 5 server + kỹ năng thư viện</td><td>M</td><td>T-1</td><td>✅ stage-2</td></tr>
+      <tr><td>T-3</td><td>R-4: SR-10.1 gắn lại qua authoring + generator, golden 4 ca</td><td>M</td><td>T-2</td><td>✅ stage-2 (golden 5 ca; quyết định D-1…D-5 trong handoff stage-2)</td></tr>
+      <tr><td>T-4</td><td>R-5, R-6, R-9 ở tầng generic + golden "user mới", "sai user", "Tailieu chưa sẵn sàng"</td><td>M</td><td>T-3, OQ-3, OQ-7</td><td>✅ stage-3b (R-5, R-6 qua <code>mcp_run_readiness</code>; R-9 hoãn — TD-2097)</td></tr>
+      <tr><td>T-4b</td><td>R-11, R-12: BYOT cho PAT + một kết nối mỗi hệ thống (tầng Security: <code>mcp_client_hub._resolve_token</code>, <code>mcp_credentials*</code>, trang Kết nối của tôi). File chính xác chốt khi đọc code (§13.1)</td><td>M</td><td>T-2</td><td>✅ stage-1b (<code>runner_pat</code>/<code>approver_pat</code>, <code>credential_system</code>; 692 pass) — review P1-1/P1-2 đã vá ở stage-4-fix</td></tr>
+      <tr><td>T-5</td><td>R-10 tài liệu</td><td>M</td><td>T-3</td><td>✅ team-test guide §4b + user-guide VN/EN mục PAT; EN 3 vai còn nợ (TD-2096)</td></tr>
+      <tr><td>T-9</td><td>Stage 3b — R-5 (mở rộng <code>mcp_gate._enforces</code>: guard hội <code>X and G</code> được bảo vệ bởi duyệt có guard <code>G</code>; duyệt bị bỏ qua ghi audit "bỏ qua", không ghi "đã duyệt"), R-6 (cổng kiểm trước khi chạy đọc trạng thái <code>mcp_endpoints</code> theo môi trường), R-15, R-16 + golden + chạy lại E2E Portal các ca này</td><td>M</td><td>T-6</td><td>✅ stage-3b + stage-4-fix (review-early P1 đã vá)</td></tr>
+      <tr><td>T-6</td><td>R-8a E2E kind (deploy-fast trước, qua ingress)</td><td>M</td><td>T-4</td><td>✅ stage-3: Playwright <code>aegis-access-grant</code> 7/7 (orchestrator chạy lại xanh); chạy lại sau 3b + review-final: 11/11 (2026-10-27)</td></tr>
+      <tr><td>T-7</td><td>Senior review (§8) tới khi 0 P0–P1</td><td>M</td><td>T-6</td><td>🔄 review-final Pass 2: 0 P0; P1 còn lại = văn bản đồng ý (TD-2089, chờ B)</td></tr>
+      <tr><td>T-8</td><td>R-8b smoke CI trên project/space test</td><td>M + người có tài khoản</td><td>T-7, OQ-1, CI deploy</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══════════════════ VERIFICATION ═══════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>PG pytest (chỉ module đổi): <code>-k "mcp or workforce_seed or w6"</code> — test hiện có xanh (server <code>jira-confluence</code> không đổi) + test mới đỏ khi gỡ bản sửa.</li>
+      <li>Mock: <code>python -m tools.mcp_mock.server --selftest</code> + <code>test_mcp_mock_contract.py</code>; ca thiếu PAT ⇒ 403.</li>
+      <li>Golden SR-10.1: 4 ca R-4 + 3 ca R-5/R-6/R-9.</li>
+      <li>Kind: <code>./scripts/deploy-fast.sh api worker</code>, apply mock, chạy kịch bản R-8a qua <code>https://agentos.test</code>.</li>
+      <li>CI (R-8b): chỉ trên project/space/ticket test; kết quả vào <code>docs/_handoff/mcp-aegis-jira-confluence-stage-N-done.md</code>, không in PII/token.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════ OPEN QUESTIONS ═══════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>(Tầng 5 · team aegis) Thêm <code>agentos-bff</code>, <code>agentos-runtime-fptshop</code>, <code>agentos-runtime-long_chau</code> vào use case (nên là use case riêng của v3) và cấp 5 server Jira/Confluence. Chặn R-8b.</td><td>— (đã ghi vào checklist aegis §1)</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Tool cấp quyền chạy bằng PAT của ai: chủ nhân viên số (pack hiện tại) hay người duyệt (mô tả aegis)? PAT đó cần quyền quản trị project/space test.</td><td><strong>PAT theo từng người (BYOT)</strong>: ai có quyền thì làm được, không có quyền ⇒ chặn + thông báo. Áp dụng: đọc/bình luận = người chạy; cấp quyền = người duyệt ⇒ R-11.</td><td>2026-10-26</td></tr>
+      <tr><td>OQ-3</td><td>aegis trả gì khi username không tồn tại trên Jira/Confluence (404 thành lỗi tool, hay kết quả rỗng)? Quyết định cách R-5 nhận biết.</td><td>Tool error <code>isError</code> + text <code>call failed, status: 404, response: …</code> (Jira: "The user named 'x' does not exist"; Confluence: "No user found"). R-5 nhận biết bằng mã 404 của tool đọc, chuẩn hoá ở transport aegis (Stage 3b).</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-4</td><td>Jira cấp theo vai trò project (đề xuất — hẹp hơn) hay theo group toàn hệ thống? Tên vai trò lấy từ đâu (input form hay tham số pack)?</td><td>Đề xuất: <strong>vai trò project</strong> (chỉ 1 project; người duyệt chỉ cần Project Admin thay vì Jira System Admin — hợp BYOT + tối thiểu hoá); tên vai trò nhập ở form, tra id bằng <code>jira_list_project_roles</code>. Confluence: group (aegis chỉ có tool add group). <strong>Chốt: vai trò project.</strong> <code>jira_add_user_to_group</code> không nằm trong <code>allow_tools</code> của SR-10.1.</td><td>2026-10-26</td></tr>
+      <tr><td>OQ-5</td><td>Kết nối theo <code>server_key</code> ⇒ chủ nhân viên số đăng ký PAT 5 lần (3 Jira, 2 Confluence). Chấp nhận cho đợt này + ghi sổ nợ, hay cần gộp theo hệ thống?</td><td>PAT Jira riêng, PAT Confluence riêng ⇒ <strong>một kết nối mỗi hệ thống</strong> (R-12): người dùng nhập 2 PAT thay vì 5. Không xin aegis gộp server (aegis tách đọc/ghi/quản trị để phân quyền theo use case — checklist §3).</td><td>2026-10-26</td></tr>
+      <tr><td>OQ-6</td><td>W1 (ngày 1 onboarding 2026-10-28) và các workflow khác dùng <code>jira_get_issue</code>/<code>jira_add_comment</code> chuyển sang <code>jira</code>/<code>jira-write</code> của aegis: spec kế tiếp dùng lại 5 server này?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Thêm bước kiểm username ↔ ticket (R-9) vào SR-10.1?</td><td>Nên có nhưng <strong>chưa làm đợt này</strong> ⇒ R-9 hoãn, ghi sổ nợ khi commit.</td><td>2026-10-26</td></tr>
+      <tr><td>OQ-8</td><td>Higress có nhận <code>MCP-Protocol-Version</code>, <code>Mcp-Method</code>/<code>Mcp-Name</code>, <code>_meta</code> idempotency của hub không?</td><td><strong>Có</strong> — gọi qua <code>mcp_wire.call_tool</code> thật được chấp nhận; gọi thiếu <code>_meta</code> thì Higress từ chối 400 <code>-32020</code> (nó đối chiếu header với body).</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-10</td><td>(Review P1-3) Văn bản đồng ý cho PAT cá nhân (<code>runner_pat</code>/<code>approver_pat</code>) thay cho <code>mcp-owner-consent-v1</code> — cần B duyệt câu chữ + phiên bản mới.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>AgentOS v3 trên CI phát token người dùng ở realm <code>ain-dev</code> (cùng realm aegis tin)?</td><td><strong>Có.</strong> <code>docs/devops-deployment/ci-factory-test-handoff.md</code>: CI <code>https://ci-agentos.frt.vn</code> dùng Keycloak <code>ci-keycloak.frt.vn</code> realm <code>ain-dev</code>; portal + <code>/api/healthz</code> trả 200 (kiểm 2026-10-27).</td><td>2026-10-27</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════ REFERENCES ═══════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><a href="../roadmap/decisions/0095-frt-internal-mcp-via-aegis.md">ADR-0095</a> — MCP nội bộ qua aegis · ADR-0061 · ADR-0053 (5 bước HITL)</li>
+      <li><a href="mcp-aegis-inside.html">mcp-aegis-inside</a> — transport <code>aegis</code>, chuẩn hoá kết quả Higress (khuôn của spec này)</li>
+      <li><a href="mcp-enabler.html">mcp-enabler</a> — <code>skill_owner_secret</code>, <code>credential_headers</code></li>
+      <li><a href="../integrations/aegis-platform-checklist.md">Checklist aegis</a> · <a href="../integrations/mcp-tool-contracts.html">mcp-tool-contracts</a> · <a href="../integrations/open-questions-hr-ams.md">open-questions-hr-ams</a> (AM-01)</li>
+      <li><a href="../project/factory-onboarding-plan.html">Kế hoạch onboarding</a> · <a href="../guide/digital-worker-team-test-guide.html">Hướng dẫn kiểm thử</a></li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════ REVIEWER LOG ═══════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-27 (review sớm, chỉ đọc, Stage 1–3)</h3>
+    <p>Báo cáo: <code>docs/_handoff/mcp-aegis-jira-confluence-review-early.md</code>. 0 P0 · 4 P1 · 6 P2 · 9 P3. Orchestrator đã kiểm lại P1-1, P1-2 trên code.</p>
+    <ul>
+      <li><span class="pill p1">P1-1</span> Bearer lưu lúc bắt đầu / lúc duyệt không được kiểm hạn; 401 bị báo nhầm thành "không có quyền"; mock không kiểm hạn token (che lỗi, trái R-14). Hướng vá: kiểm <code>exp</code> trước khi gọi ⇒ chờ người đó đăng nhập lại (đường BYOT <code>awaiting_login</code> có sẵn); tách 401 (phiên) khỏi 403 (quyền); mock từ chối token hết hạn.</li>
+      <li><span class="pill p1">P1-2</span> <code>usage_id</code> không thuộc <code>RESERVED_CALL_INPUTS</code> mà quyết định duyệt nào (⇒ PAT của ai) — tác giả quy trình chọn được PAT người duyệt khác. Hướng vá: khoá <code>usage_id</code>; suy ra người duyệt từ chính step id của activity.</li>
+      <li><span class="pill p1">P1-3</span> Văn bản đồng ý (<code>mcp-owner-consent-v1</code>) không còn đúng với PAT cá nhân ⇒ cần B duyệt văn bản mới (OQ-10).</li>
+      <li><span class="pill p1">P1-4</span> Phiếu duyệt thiếu bằng chứng ⇒ đã nằm trong Stage 3b mục 6.</li>
+      <li>P2: lưu bearer người duyệt cho mọi phiếu duyệt trong tenant; tự cấp binding vault trước khi đọc; admin xoay được giá trị PAT cá nhân của người khác; hai cách suy ra worker của run (F2 vá triệu chứng, <code>POST /runs</code> chưa ghi <code>runs.worker_id</code>); audit thiếu <code>acting_as</code> cho <code>approver_pat</code>; spec chậm hơn code.</li>
+    </ul>
+    <p>Kế hoạch: vá P1-1, P1-2 và các P2 ở Stage 4 (sau Stage 3b, vì cùng file <code>mcp_gate.py</code> / mock); P1-3 chờ B; review lại tới khi 0 P0–P1.</p>
+  </section>
+
+  <section class="card">
+    <h3>Pass 2 — 2026-10-28 (review cuối, toàn nhánh, reviewer tự vá)</h3>
+    <p>Báo cáo: <code>docs/_handoff/mcp-aegis-jira-confluence-review-final.md</code>. Sau lượt này: <b>0 P0 · 1 P1 còn mở (OQ-10, chờ B) · 2 P1 tìm thấy và đã vá · 6 P2 · 10 P3</b>. Các vá Pass 1 (P1-1, P1-2, P2 a–e) kiểm lại trên code: đúng và đủ.</p>
+    <table>
+      <tr><th>Sev</th><th>file:line</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td><span class="pill p1">P1</span></td><td><code>specs/guard_algebra.py:31-62</code></td><td>Đại số guard viết lại cả chữ trong chuỗi: <code>'a || b'</code> và <code>'a||b'</code> thành cùng một vế, trong khi bộ đánh giá đọc là hai giá trị khác ⇒ cổng nhận một bước ghi L3 chạy sau phiếu duyệt bị bỏ qua (đã thử: cổng CHẤP NHẬN).</td><td><span class="ok">Đã vá</span>: một lượt quét, chuỗi trước (giữ nguyên). Test <code>test_a_string_literal_is_never_rewritten_into_another</code> (đỏ khi gỡ).</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td><code>tools/mcp_gate.py:210-238</code></td><td>Quy tắc "cùng guard" (có từ trước trên <code>ci</code>) không xét guard được đọc LÚC NÀO: guard đọc một bước chạy SAU phiếu duyệt ⇒ lúc duyệt là false (bỏ qua, không người), lúc ghi là true ⇒ ghi không qua người (đã thử: cổng CHẤP NHẬN).</td><td><span class="ok">Đã vá</span>: cả hai quy tắc (cùng guard, guard kéo theo) đều đòi <code>_decided_before</code>. 25 cặp cùng guard trong mọi pack: 0 bị ảnh hưởng; pack_lint sạch. Test <code>test_the_same_guard_reading_a_step_after_the_approval_never_gates</code>.</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td><code>api/_mcp_credentials_view.py:21-23</code></td><td>Văn bản đồng ý <code>mcp-owner-consent-v1</code> không đúng với PAT cá nhân (OQ-10). <b>P1 duy nhất còn mở.</b></td><td>Chờ B duyệt câu chữ; reviewer không sửa.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td><code>tests/test_mcp_catalog_aegis.py:314</code></td><td>Test của nhánh đỏ sau AD-3 (truyền <code>store=None</code>).</td><td><span class="ok">Đã vá</span> test (store giả, ghim cả hai nhánh AD-3).</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>§Tasks · tracker · TECHDEBT</td><td>Chưa đồng bộ (§1.10).</td><td>Orchestrator, cùng commit.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td><code>tools/mcp_run_readiness.py:111-131</code></td><td>R-6 mở (fail-open) khi thiếu <code>AGENTOS_PLATFORM_ENVIRONMENT</code> hoặc thiếu dòng <code>mcp_endpoints</code> của doc-library.</td><td>Điều kiện trước R-8b (env.ci + <code>planned</code>); ghi sổ nợ.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td><code>approval_skip.py</code> (D-3b-1)</td><td>Đổi hành vi toàn nền tảng: đã soát mọi nơi đọc <code>status='approved'</code> (pre_action, risky precondition, egress evidence, approver_of, reconciler, dev executor, golden, FE) — không nơi nào bị nới lỏng; risky worker sau phiếu bị bỏ qua nay bị chặn (chưa pack nào có dạng đó).</td><td>B ký D-3b-1.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>bearer người chạy · blackboard <code>auto_approved</code> · hướng dẫn EN</td><td>Bearer lúc chạy còn ~60 s ⇒ hay chờ đăng nhập lại; phiếu bị bỏ qua vẫn ghi <code>auto_approved</code> trên blackboard; R-13 c thiếu bản EN.</td><td>Ghi sổ nợ / B.</td></tr>
+      <tr><td><span class="pill p3">P3</span></td><td>xem báo cáo</td><td>Bộ trung hoà của readiness không an toàn với chuỗi; 1 test Temporal chập chờn; xoay PAT chỉ chủ sở hữu áp cả <code>skill_owner_secret</code>; binding PAT cá nhân vĩnh viễn; nhãn thẻ chờ đăng nhập + mã thô trong nhật ký; các P3 của Pass 1 chưa xử lý.</td><td>Ghi sổ nợ.</td></tr>
+    </table>
+    <p><b>Biên (§8.5)</b>: pack ↔ schema ↔ writer ↔ hub ✅ · kết quả hub ↔ guard/mẫu SR-10.1 1.3.2 ✅ · fixture ↔ mock ↔ aegis thật ✅ (401/403 và thân ghi 204 trên aegis thật chưa kiểm) · <code>GET /tasks</code> ↔ ui-v2 (<code>source_system</code>, <code>target_url</code>) ✅ · tiêu đề phiếu ✅ · <code>credential_system</code> ✅ · câu báo run ✅ · worker của run khi duyệt ↔ khi gọi (một nguồn) ✅.</p>
+    <p><b>Phạm vi</b>: R-1 ✅ · R-2 ✅ · R-3 ✅ · R-4 ✅ · R-5 ✅ · R-6 ✅ (điều kiện P2) · R-7 ✅ · R-8 a ✅ / b ❌ (chặn bởi OQ-1) · R-9 hoãn · R-10 ❌ một phần (tracker, sổ nợ) · R-11 ✅ · R-12 ✅ · R-13 ✅ (c thiếu EN) · R-14 ✅ · R-15 ✅ · R-16 ✅.</p>
+    <p><b>Kiểm</b>: pytest hẹp 908 pass (2 lỗi: 1 hồi quy của nhánh đã vá, 1 chập chờn) + sau vá 171 + 74 + 325 pass; đột biến 2/2 đỏ; pack_lint mọi pack sạch; vitest 93 pass, check:ts, eslint sạch; secret-scan CLEAN; không thêm thư viện. Kind: deploy-fast api worker, Playwright <code>aegis-access-grant</code> — <b>11/11 pass (7.4 phút)</b>, gồm ca phiên người chạy hết hạn.</p>
+    <p><b>Kết luận: CHƯA SẴN SÀNG</b> — chỉ vì P1-3 / OQ-10 (B). Khi B duyệt câu đồng ý và commit đồng bộ tracker / sổ nợ / §Tasks thì sẵn sàng.</p>
+  </section>
+
+</div>
+</body>
+</html>

@@ -9,7 +9,8 @@ Pinned (red when the property is broken):
   * every L3 write runs after an approval whose guard is ``"True"`` (never auto-skips),
     approved by a realm role; read-only workflows have no L3 write; no Tool 87333;
   * the declared degrade branches: INC-17.1 FIM only with a Manager, INC-17.2 FIM only in the
-    approval group; SR-05.1 update XOR create; SR-10.1 Confluence / Tailieu by request;
+    approval group; SR-05.1 update XOR create; SR-10.1 Jira / Confluence / Tailieu by request,
+    no grant (run 'degraded') when the target account is missing (mcp-aegis-jira-confluence);
   * PG: installs per template tenant, publish refuses until the owner binds credentials.
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
     realm_roles, seed_cli, set_header_names, workflow_row,
 )
+from services.runtime.tools.mcp_gate import enforced_approval_upstream
 from services.tests._dwf_finish_support import without_notice_gates
 
 PACK_ID = "ams-w6-access-config-admin"
@@ -41,10 +43,15 @@ SR09_PIN = "61b603ec4cf03f46929a6cdc13791df5b8fec0e74708208e7ec28bb835210ff3"
 TENANTS = {"wf_ams_inc_17_1": ("long_chau",), "wf_ams_inc_17_2": ("long_chau",),
            "wf_ams_sr_05_1": ("fptshop", "long_chau"), "wf_ams_sr_10_1": ("fptshop", "long_chau"),
            "wf_ams_sr_12_1": ("fptshop",), "wf_ams_sr_17_1": ("fptshop", "long_chau")}
-AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
+AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each",
+               "payload"}
 L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms", "upsert_shop"),
              ("dsms", "create_warehouses"), ("jira-confluence", "grant_user_access"),
-             ("doc-library", "grant_user_access")}
+             ("doc-library", "grant_user_access"),
+             # aegis (spec mcp-aegis-jira-confluence): grants + the ticket comment are L3
+             ("jira-admin", "jira_add_user_to_project_role"),
+             ("confluence-admin", "confluence_add_user_to_group"),
+             ("jira-write", "jira_add_comment")}
 
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -166,7 +173,9 @@ def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
             todo += steps[cur]["depends_on"]
         approvals = [steps[a] for a in ancestors if steps[a]["type"] == "approval"]
         assert approvals, sid
-        assert all(a["guard"] == "True" and a["approver_role"] in roles for a in approvals)
+        assert all(a["approver_role"] in roles for a in approvals)
+        # "True", or (SR-10.1 R-5) a guard the write's own guard implies — mcp_gate's rule
+        assert enforced_approval_upstream(list(steps.values()), steps[sid]), sid
 
 
 def test_declared_degrade_branches():
@@ -182,8 +191,21 @@ def test_declared_degrade_branches():
     assert s05["s06_create_warehouses"]["params"]["sub_warehouses"] == [
         "010", "020", "030", "040", "050", "060", "073", "077", "090"]  # template 4.2.3
     s10 = _steps(_pack(), "wf_ams_sr_10_1")
-    assert s10["s04b_grant_user_access"]["guard"] == "doc_group"
-    assert s10["s04a_grant_user_access"]["guard"] == "space_key or not doc_group"
+    found = ("(not jira_project or s02a_jira_get_user_access.name) and "
+             "(not space_key or s02d_confluence_get_user_groups.found) and "
+             "(not jira_project or s02c_role_id.matched.0.id)")
+    assert s10["s03_approval"]["guard"] == found  # R-5/R-16: no phiếu when it is false
+    assert s10["s04a_jira_add_user_to_project_role"]["guard"] == f"jira_project and {found}"
+    assert s10["s04b_confluence_add_user_to_group"]["guard"] == f"space_key and {found}"
+    assert s10["s04c_grant_user_access"]["guard"] == f"doc_group and {found}"
+    comment = s10["s05a_jira_add_comment"]
+    assert comment["guard"] == f"(jira_project or space_key or doc_group) and {found}"
+    cases = comment["degrade_when_skipped"]["cases"]
+    assert [c["reason"].split(".")[0] for c in cases] == [
+        "Không tìm thấy tài khoản ${username} trên Jira",
+        "Không tìm thấy tài khoản ${username} trên Confluence",
+        "Project ${jira_project} không có vai trò '${jira_role}'",
+        "Chưa nêu vai trò cần cấp trong project ${jira_project}"]
 
 
 def test_guards_evaluate_on_the_shared_evaluator():
@@ -196,10 +218,27 @@ def test_guards_evaluate_on_the_shared_evaluator():
         is False
     assert ev("approval_group_mail in s01_list_user_groups.group_mails",
               {"approval_group_mail": "a@x", "s01_list_user_groups": {"group_mails": ["a@x"]}})
-    tailieu_only = {"doc_group": "doc-x"}
-    assert ev("space_key or not doc_group", tailieu_only) is False
-    assert ev("doc_group", tailieu_only)
-    assert ev("space_key or not doc_group", {"space_key": "SP"})
+    s10 = _steps(_pack(), "wf_ams_sr_10_1")
+    jira, conf, tailieu = (s10[k]["guard"] for k in ("s04a_jira_add_user_to_project_role",
+                                                     "s04b_confluence_add_user_to_group",
+                                                     "s04c_grant_user_access"))
+    tailieu_only = {"doc_group": "doc-x", "s02a_jira_get_user_access": {"skipped": True},
+                    "s02d_confluence_get_user_groups": {"skipped": True}}
+    assert (ev(jira, tailieu_only), ev(conf, tailieu_only), ev(tailieu, tailieu_only)) == \
+        (False, False, True)
+    missing = {"jira_project": "TADS", "space_key": "SP", "doc_group": "doc-x",
+               "s02a_jira_get_user_access": {"found": False},
+               "s02d_confluence_get_user_groups": {"items": [], "found": False}}
+    assert not any(ev(g, missing) for g in (jira, conf, tailieu))  # no grant at all
+    found = {**missing, "s02a_jira_get_user_access": {"name": "90001", "found": True},
+             "s02d_confluence_get_user_groups": {"items": ["confluence-users"], "found": True},
+             "s02c_role_id": {"matched": [{"name": "Developers", "id": "10001"}]}}
+    assert all(ev(g, found) for g in (jira, conf, tailieu))
+    # 1.3.2: an existing Confluence account with NO group is found (x-agentos-presence)
+    no_group = {**found, "s02d_confluence_get_user_groups": {"items": [], "found": True}}
+    assert all(ev(g, no_group) for g in (jira, conf, tailieu))
+    no_role = {**found, "s02c_role_id": {"matched": []}}
+    assert not any(ev(g, no_role) for g in (jira, conf, tailieu))  # R-16: no grant at all
 
 
 # ── PG: install → publish refused → bind → published ────────────────────────
@@ -224,7 +263,7 @@ def vault():
 
 
 SERVERS = ["iam", "jira-confluence", "epayment", "uservices", "dsms", "doc-library",
-           "outside", "mrp"]
+           "outside", "mrp"]  # the aegis servers carry their own PAT header names (pack)
 
 
 def test_installs_per_tenant_and_publishes_only_once_bound(db, pg_conn, vault):
@@ -232,7 +271,8 @@ def test_installs_per_tenant_and_publishes_only_once_bound(db, pg_conn, vault):
 
     install_libraries(("library-iam", "library-jira-confluence", "library-workflow",
                        "library-epayment", "library-uservices", "library-dsms",
-                       "library-doc-library", "library-outside", "library-mrp"))
+                       "library-doc-library", "library-outside", "library-mrp",
+                       "library-atlassian-aegis", "library-table"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0
     for tenant in ("fptshop", "long_chau"):

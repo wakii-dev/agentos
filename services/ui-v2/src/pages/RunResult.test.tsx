@@ -64,4 +64,29 @@ describe("RunResultPage — outcome", () => {
     expect(screen.queryByText("Bị từ chối duyệt")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  it.each([
+    ["awaiting_login", "Anh/chị finance.lead chưa đăng ký PAT Jira. Vào Kết nối của tôi → Jira để đăng ký."],
+    ["degraded", "Chưa cấp quyền nào: không tìm thấy tài khoản cần cấp quyền trên Jira/Confluence."],
+  ])("shows the run's own sentence for %s, not only in the log", async (status, error) => {
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ status, error }));
+    renderPage();
+    expect((await screen.findByText(error)).getAttribute("role")).toBe("status");
+  });
+
+  it("drops the machine prefix of the run's message (`[?:fetch]`, exception class)", async () => {
+    const sentence = "Không còn phiên đăng nhập của finance.approver để gọi jira-admin — chạy lại quy trình.";
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ status: "failed", error: `McpCallActivityError: ${sentence}` }));
+    renderPage();
+    const note = await screen.findByRole("alert");
+    expect(note.textContent).toContain(sentence);
+    expect(note.textContent).not.toContain("McpCallActivityError");
+  });
+
+  it("keeps a running run free of an explanation note", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ status: "running", error: "x" }));
+    renderPage();
+    await screen.findByText("Tăng/giảm BHXH");
+    expect(screen.queryByText("x")).toBeNull();
+  });
 });

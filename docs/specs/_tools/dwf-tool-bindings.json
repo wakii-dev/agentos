@@ -1632,25 +1632,29 @@
   "SR-10.1#1": {
    "skill": "Tra Jira/conflu/Tailieu: User, link, space, project",
    "tools": {
-    "jira-confluence": [
+    "jira": [
      "jira_get_issue"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Chỉ kiểm ticket đủ user/link/space/project; chưa cần get_user_access"
+   "note": "Chỉ kiểm ticket đủ user/link/space/project; chưa cần get_user_access · aegis (spec mcp-aegis-jira-confluence R-4): server jira."
   },
   "SR-10.1#2": {
    "skill": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user",
    "tools": {
-    "jira-confluence": [
-     "get_user_access"
+    "jira": [
+     "jira_get_user_access",
+     "jira_list_project_roles"
+    ],
+    "confluence": [
+     "confluence_get_user_groups"
     ],
     "doc-library": [
      "get_user_access"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Trạng thái đăng nhập lấy từ hệ thống đích; jira_get_issue thừa"
+   "note": "Trạng thái đăng nhập lấy từ hệ thống đích; jira_get_issue thừa · aegis (R-4): đọc ĐÚNG tài khoản được yêu cầu trên Jira (jira_get_user_access) / Confluence (confluence_get_user_groups); id vai trò project tra theo tên (jira_list_project_roles, OQ-4). jira_get_project_role không dùng (liệt kê mọi người — tối thiểu hoá)."
   },
   "SR-10.1#3": {
    "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
@@ -1661,26 +1665,28 @@
   "SR-10.1#4": {
    "skill": "Thực hiện: Group; Space/Project",
    "tools": {
-    "jira-confluence": [
-     "grant_user_access"
+    "jira-admin": [
+     "jira_add_user_to_project_role"
+    ],
+    "confluence-admin": [
+     "confluence_add_user_to_group"
     ],
     "doc-library": [
      "grant_user_access"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Add group vào space/project; comment kết quả ở bước sau"
+   "note": "Add group vào space/project; comment kết quả ở bước sau · aegis (R-4, OQ-4): Jira cấp theo vai trò project, Confluence add group; Tailieu giữ doc-library. jira_add_user_to_group không dùng."
   },
   "SR-10.1#5": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
    "tools": {
-    "jira-confluence": [
-     "jira_add_comment",
-     "add_attachment"
+    "jira-write": [
+     "jira_add_comment"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment · aegis (R-4): jira-write.jira_add_comment (server ghi không có add_attachment)."
   },
   "SR-12.1#1": {
    "skill": "Tra Outside: Account NCC; nhóm quyền; ngành/loại/nhãn",

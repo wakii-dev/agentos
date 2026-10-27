@@ -155,6 +155,83 @@ def test_an_author_guard_shared_by_the_write_is_kept_and_gates_it():
     mcp_gate.assert_mcp_gate(definition)  # the write is skipped exactly when the gate is
 
 
+def _gated_write(approval_guard: str, write_guard: str) -> dict:
+    definition = _with_gate(guard=approval_guard)
+    next(s for s in definition["steps"] if s["id"] == "write_rows")["guard"] = write_guard
+    return definition
+
+
+@pytest.mark.parametrize("write_guard", [
+    "live and read_rows.people != None",
+    "(read_rows.people != None) and live",
+    "live and (other and read_rows.people != None)",  # nested ``and`` flattens
+])
+def test_a_write_whose_guard_implies_the_approval_guard_is_gated(write_guard):
+    """mcp-aegis-jira-confluence R-5: ``write = X and G`` behind approval ``G`` — a skipped
+    approval (G false) makes the write's guard false, so the write cannot run un-approved."""
+    mcp_gate.assert_mcp_gate(_gated_write("read_rows.people != None", write_guard))
+
+
+@pytest.mark.parametrize("write_guard", [
+    "live or read_rows.people != None",           # ``X or G`` does not imply G
+    "live and read_rows.people == None",          # another condition
+    "live and not (read_rows.people != None)",
+    "live",
+])
+def test_a_write_whose_guard_does_not_imply_the_approval_guard_is_refused(write_guard):
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        mcp_gate.assert_mcp_gate(_gated_write("read_rows.people != None", write_guard))
+
+
+def test_an_approval_guard_on_a_step_decided_after_it_never_gates():
+    """The approval decides on what it can see: a guard reading a step that runs AFTER
+    the approval would be false then and true at the write — refused."""
+    definition = _gated_write("write_rows.result", "live and write_rows.result")
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        mcp_gate.assert_mcp_gate(definition)
+
+
+def test_the_same_guard_reading_a_step_after_the_approval_never_gates():
+    """Final review Pass 2: approval and write share the guard ``later.ok``, but ``later``
+    runs AFTER the approval — unset at the barrier (cleanly false ⇒ skipped, no human),
+    set at the write. Sharing the text proves nothing then; refused like the implied rule."""
+    definition = _gated_write("later.ok", "later.ok")
+    write = next(s for s in definition["steps"] if s["id"] == "write_rows")
+    definition["steps"].insert(definition["steps"].index(write), {
+        "id": "later", "type": "activity", "activity": "noop", "depends_on": ["ok"],
+        "inputs": {}})
+    write["depends_on"] = ["later"]
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        mcp_gate.assert_mcp_gate(definition)
+
+
+def test_two_index_paths_are_never_the_same_conjunct():
+    from services.runtime.specs.guard_algebra import implied_by
+
+    assert implied_by("read_rows.people.0.id", "live and read_rows.people.0.id")
+    assert not implied_by("read_rows.people.1.id", "live and read_rows.people.0.id")
+    assert not implied_by("a || b", "live and a || c")
+    assert implied_by("a || b", "live and a||b")
+
+
+@pytest.mark.parametrize("approval_guard, write_guard", [
+    ("read_rows.kind == 'a || b'", "read_rows.kind == 'a||b'"),
+    ('read_rows.kind == "a ||b"', 'read_rows.kind == "a|| b"'),
+])
+def test_a_string_literal_is_never_rewritten_into_another(approval_guard, write_guard):
+    """Final review Pass 2 (P1): a ``||`` or index path INSIDE a quoted string is text.
+    Rewriting it made two different literals one conjunct, so an approval whose guard is
+    FALSE (skipped, no human) "gated" a write whose guard is TRUE for the same input."""
+    from services.runtime.specs.guard import eval_guard
+
+    literal = write_guard.split("== ", 1)[1][1:-1]
+    values = {"read_rows": {"kind": literal}}  # the evaluator reads two different values
+    assert eval_guard(approval_guard, values, default=None) is False
+    assert eval_guard(write_guard, values, default=None) is True
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        mcp_gate.assert_mcp_gate(_gated_write(approval_guard, write_guard))
+
+
 def test_a_false_guard_on_the_only_gating_approval_is_refused():
     with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
         mcp_gate.assert_mcp_gate(_with_gate(guard="False"))

@@ -117,7 +117,10 @@ def check_tenants(pack: dict, ctx) -> list[Finding]:
 
 
 def check_secrets(pack: dict, ctx) -> list[Finding]:
-    """(7b) no secret in a pack; v2 declares ``server_key`` only (no ``base_url``)."""
+    """(7b) no secret in a pack; v2 declares ``server_key`` only (no ``base_url``) — except
+    a ``transport: aegis`` server, dialled at its own URL (the deployment's aegis base
+    overrides the pack's kind mock; schema ``dependentRequired``, spec
+    mcp-aegis-jira-confluence R-1)."""
     out = []
     for path, key, value in walk(pack):
         if isinstance(key, str) and key.lower() in SECRET_KEYS and value not in (None, ""):
@@ -127,7 +130,8 @@ def check_secrets(pack: dict, ctx) -> list[Finding]:
             out.append(Finding("secrets", path, "value looks like a credential"))
     if is_v2(pack):
         for i, server in enumerate(pack.get("mcp_servers") or []):
-            if isinstance(server, dict) and "base_url" in server:
+            if (isinstance(server, dict) and "base_url" in server
+                    and server.get("transport") != "aegis"):
                 out.append(Finding("secrets", f"$.mcp_servers[{i}].base_url",
                                    "a v2 pack names the server by server_key only; the "
                                    "endpoint is tenant config (mock → real swap)"))

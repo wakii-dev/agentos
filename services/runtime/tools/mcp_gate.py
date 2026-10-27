@@ -187,36 +187,65 @@ def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
 
 
 #: Step-input keys only the platform stamps on a governed call (tenant, identity, level,
-#: run) — the compiler never writes them (``ai.mcp_step._MCP_INPUT_KEYS``), so an
+#: run, usage) — the compiler never writes them (``ai.mcp_step._MCP_INPUT_KEYS``), so an
 #: authored one (PUT /workflows, pack data) could re-point the call at another tenant's
-#: server/credential or relabel who acts. Refused on every governed step.
+#: server/credential or relabel who acts. ``usage_id`` names WHOSE approval / owner PAT a
+#: call uses (spec mcp-aegis-jira-confluence review P1-2); only ``step_for_each`` stamps it,
+#: at run time, after this gate. Refused on every governed step.
 RESERVED_CALL_INPUTS = frozenset({"tenant_id", "_tenant_id", "worker_id", "principal_token",
-                                  "delegation_level", "run_id"})
+                                  "delegation_level", "run_id", "usage_id"})
 #: Activities a governed side effect dispatches (never allowed in an approval branch).
 _GOVERNED_ACTIVITIES = frozenset({MCP_ACTIVITY, DEVICE_SUBMIT_SHAPE["activity"]})
 
 
-def _enforces(approval: dict, write: dict) -> bool:
+def _decided_before(approval: dict, guard: str, steps: list[dict]) -> bool:
+    """Every step the approval's ``guard`` reads is an ANCESTOR of the approval — so the
+    value it decided on is the value the write later sees (a step runs once and its
+    blackboard entry is never rewritten). A name that is no step id is a run input."""
+    step_ids = {str(s.get("id")) for s in steps if isinstance(s, dict)}
+    ancestors = _ancestors(steps, str(approval.get("id")))
+    from ..specs.guard_algebra import referenced_roots
+
+    return all(root in ancestors for root in referenced_roots(guard) if root in step_ids)
+
+
+def _enforces(approval: dict, write: dict, steps: list[dict] | None = None) -> bool:
     """Does this approval ancestor really put a human in front of ``write``?
 
-    * a guard that may be cleanly FALSE at run time auto-approves the barrier (decided by
-      ``system``, ``specs.guard.barrier_skip``) — so it only counts when it is the
-      always-true :data:`ENFORCED_APPROVAL_GUARD`, or the SAME expression as the write's
-      own guard (the write is skipped exactly when the approval is);
+    * a guard that may be cleanly FALSE at run time SKIPS the barrier (no human,
+      ``specs.guard.barrier_skip``) — so it only counts when it is the always-true
+      :data:`ENFORCED_APPROVAL_GUARD`, the SAME expression as the write's own guard (the
+      write is skipped exactly when the approval is), or — R-5, mcp-aegis-jira-confluence
+      — a condition the write's guard IMPLIES (``write.guard = X and G``, approval ``G``:
+      every conjunct of ``G`` is one of the write's, parsed by ``specs.guard_algebra``).
+      Both guard rules hold only when the guard reads run inputs and steps decided BEFORE
+      the approval (final review Pass 2: the SAME guard reading a step that runs after the
+      approval is false at the barrier — skipped — and true at the write). ``X or G``
+      proves nothing and stays refused;
     * an ``amount_expr`` lets the governance policy auto-approve below a threshold
       (``executor_governance.evaluate_and_maybe_auto_approve``) — never a gate."""
     if approval.get("amount_expr"):
         return False
     guard = str(approval.get("guard") or "").strip()
-    return bool(guard) and (guard == ENFORCED_APPROVAL_GUARD
-                            or guard == str(write.get("guard") or "").strip())
+    write_guard = str(write.get("guard") or "").strip()
+    if not guard:
+        return False
+    if guard == ENFORCED_APPROVAL_GUARD:
+        return True
+    if steps is None:  # no definition to read the order from: the identical guard only
+        return guard == write_guard
+    from ..specs.guard_algebra import implied_by
+
+    return ((guard == write_guard or implied_by(guard, write_guard))
+            and _decided_before(approval, guard, steps))
 
 
 def enforced_approval_upstream(steps: list[dict], write: dict) -> bool:
     """Is at least one approval ancestor of ``write`` ENFORCED (:func:`_enforces`)? Pure
     over ``depends_on`` — the one rule shared by the gate below, the pack lint and the
     pack generator (a personal-data notice, factory TD-2035)."""
-    return any(_enforces(a, write) for a in _gating_approvals(steps, str(write.get("id"))))
+    return any(_enforces(a, write, steps)
+               for a in _gating_approvals(steps, str(write.get("id"))))
 
 
 def _assert_no_hidden_governed_calls(definition: dict) -> None:
@@ -243,13 +272,19 @@ def _assert_no_reserved_inputs(definition: dict) -> None:
             raise McpGateError(
                 ERR_BINDING, f"step {step.get('id')!r}: input(s) {clash} are stamped by the "
                 "platform (tenant / identity / level) and may not be authored")
+        # The call's own key (``mcp_step`` writes the step's id): another step's id would
+        # borrow that step's approval, approver PAT and idempotency slot.
+        if "step_id" in inputs and str(inputs["step_id"]) != str(step.get("id")):
+            raise McpGateError(
+                ERR_BINDING, f"step {step.get('id')!r}: input 'step_id' must be the step's "
+                "own id")
 
 
 def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
                     external_writes: dict[str, str] | None = None) -> None:
     """Resolve every MCP step's level and prove an ENFORCED ``approval`` ancestor gates
-    each L3+ one (:func:`_enforces`: always-true guard or the write's own guard, no
-    policy auto-approve). ``external_writes`` adds other governed steps with their level
+    each L3+ one (:func:`_enforces`: always-true guard, the write's own guard or a
+    condition the write's guard implies; no policy auto-approve). ``external_writes`` adds other governed steps with their level
     (R-15: a notify step with extra recipients). Also refuses governed calls hidden in an
     approval branch and authored platform keys. Raises :class:`McpGateError`; a
     definition with nothing to govern is a no-op."""

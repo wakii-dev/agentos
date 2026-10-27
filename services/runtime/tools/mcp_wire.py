@@ -238,9 +238,10 @@ async def rpc(endpoint: str, method: str, params: dict[str, Any], *, token: str,
               extra_headers: dict[str, str] | None = None) -> dict[str, Any]:
     """One JSON-RPC request through the shared door; returns ``result``.
 
-    401/403 from the gateway ⇒ ``reason="auth"`` (token missing/invalid/expired —
-    the activity parks for re-login on that, it never falls back to another
-    identity). Other HTTP errors ⇒ ``"http"``."""
+    401/403 from the gateway ⇒ ``reason="auth"``, never a fall back to another identity;
+    ``code`` keeps them apart (review P1-1): 401 :data:`GATEWAY_UNAUTHENTICATED` = the
+    caller's BEARER was refused (expired/invalid session — resolvable by logging in),
+    403 :data:`GATEWAY_FORBIDDEN` = refused for this caller. Other HTTP errors ⇒ ``"http"``."""
     request_id = random.randint(1, 2**31 - 1)  # noqa: S311 - correlation id, not a secret
     body, headers = build_request(method, params, request_id=request_id, token=token,
                                   extra_headers=extra_headers)
@@ -261,7 +262,8 @@ async def rpc(endpoint: str, method: str, params: dict[str, Any], *, token: str,
             if status in (401, 403):
                 outcome = "auth"
                 raise McpCallError(
-                    f"Cổng MCP từ chối thông tin đăng nhập (HTTP {status}).", reason="auth")
+                    f"Cổng MCP từ chối thông tin đăng nhập (HTTP {status}).", reason="auth",
+                    code=GATEWAY_UNAUTHENTICATED if status == 401 else GATEWAY_FORBIDDEN)
             if status in _RETRYABLE_STATUS and not last:
                 await asyncio.sleep(_backoff(attempt))
                 continue
@@ -294,6 +296,9 @@ async def list_tools(endpoint: str, *, token: str, timeout_s: float) -> list[dic
             return tools
     raise McpCallError(f"tools/list vượt {MAX_LIST_PAGES} trang.", reason="schema")
 
+
+#: ``McpCallError.code`` of a gateway HTTP 401 (the bearer) / 403 (the caller), see :func:`rpc`.
+GATEWAY_UNAUTHENTICATED, GATEWAY_FORBIDDEN = "unauthenticated", "forbidden"
 
 #: ``_meta`` key of a contract-shaped tool error (``{code, retryable}``) — the SAME key
 #: as the connector SDK's ``contract.ERROR_META_KEY`` (spec mcp-enablement R-9).
@@ -330,19 +335,74 @@ def _tool_error_meta(result: dict[str, Any]) -> tuple[str, bool, str]:
     return TOOL_ERROR_REASONS.get(code, "http"), err.get("retryable") is True, code
 
 
-def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
+#: Platform contract key (a tool's stored ``output_schema``) of a tool that answers a
+#: NAME → VALUE map (Jira's project roles, ``{"Developers": ".../role/10001"}``): the hub
+#: reads it as rows ``{"items": [{"key": <name>, "value": <value>}, …]}`` so a table step
+#: can pick one entry by name (spec mcp-aegis-jira-confluence R-4). Data, never a tool name.
+ENTRIES_KEY = "x-agentos-entries"
+
+
+def hub_view(parsed: Any) -> dict[str, Any] | None:
+    """The object the hub works on: an object as-is, an ARRAY as ``{"items": [...]}``
+    (spec mcp-aegis-inside R-5 — Higress returns list endpoints as a bare array), anything
+    else ``None``. The ONE rule :func:`tool_output`, the contract trial and the offline
+    golden engine share, so they can never read an answer differently."""
+    if isinstance(parsed, dict):
+        return parsed
+    if isinstance(parsed, list):
+        return {"items": parsed}
+    return None
+
+
+def accepts_empty(schema: dict | None) -> bool:
+    """Does the stored output contract accept an empty object (no schema = accepts)?"""
+    if not schema:
+        return True
+    import jsonschema
+
+    try:
+        return jsonschema.validators.validator_for(schema)(schema).is_valid({})
+    except jsonschema.SchemaError:
+        return False
+
+
+def contract_view(output: dict[str, Any], schema: dict | None) -> dict[str, Any]:
+    """``output`` as the platform contract (``schema``) declares it: a contract carrying
+    :data:`ENTRIES_KEY` reads a flat name → scalar map as ``{"items": [{key, value}]}`` (map
+    order kept); a declared presence field is set (``mcp_aegis_result.presence_view``). Any
+    other shape is returned unchanged — the schema check then fails loud."""
+    from .mcp_aegis_result import presence_view
+
+    if not (isinstance(schema, dict) and schema.get(ENTRIES_KEY) is True):
+        return presence_view(output, schema)
+    if "items" in output or not all(isinstance(v, (str, int, float)) and not isinstance(v, bool)
+                                    for v in output.values()):
+        return presence_view(output, schema)
+    return presence_view({"items": [{"key": str(k), "value": v} for k, v in output.items()]},
+                         schema)
+
+
+def tool_output(result: dict[str, Any], *, qualified: str, empty_ok: bool = False,
+                tool_error: Any = None) -> dict[str, Any]:
     """The tool's JSON object from a ``tools/call`` result.
 
     ``isError: true`` (a tool failure, or a gateway rate-limit denial, both HTTP 200)
     raises with the tool's own text, the reason mapped from the contract's
     ``_meta["io.agentos/error"].code`` and its ``retryable`` verdict carried on the
     error (:func:`_tool_error_meta`). Otherwise prefer ``structuredContent``; fall back
-    to the first text block that parses as JSON: an object as-is, an ARRAY normalised to
-    ``{"items": [...]}`` (spec mcp-aegis-inside R-5 — Higress returns list endpoints as
-    a bare array in ``content[0].text``) so ``output_schema`` always sees an object."""
+    to the first text block that parses as JSON (:func:`hub_view`) so ``output_schema``
+    always sees an object. ``empty_ok`` (the hub sets it only for a WRITE whose contract
+    accepts ``{}``): a success with NO content at all — the upstream answered 204 and the
+    gateway passed an empty text through — is ``{}``; non-empty text that is not JSON
+    still fails loud, and a read never gets this leniency. ``tool_error`` (the transport's
+    own reading of an ``isError`` result, ``mcp_aegis_result.tool_error_hook``) may answer
+    it (a declared "not found") or raise its own reason; ``None`` ⇒ the generic error."""
     texts = [c.get("text", "") for c in (result.get("content") or [])
              if isinstance(c, dict) and c.get("type") == "text"]
     if result.get("isError"):
+        answered = tool_error(result) if tool_error is not None else None
+        if answered is not None:
+            return answered
         detail = (texts[0] if texts else "")[:300]
         reason, retryable, code = _tool_error_meta(result)
         raise McpCallError(f"{qualified} báo lỗi: {detail}", reason=reason,
@@ -355,25 +415,29 @@ def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
             parsed = json.loads(text)
         except ValueError:
             continue
-        if isinstance(parsed, dict):
-            return parsed
-        if isinstance(parsed, list):
-            return {"items": parsed}
+        view = hub_view(parsed)
+        if view is not None:
+            return view
+    if empty_ok and not any(str(t).strip() for t in texts):
+        return {}
     raise McpCallError(f"{qualified} không trả về một đối tượng JSON.", reason="schema")
 
 
 async def call_tool(endpoint: str, gateway_name: str, arguments: dict[str, Any], *,
                     token: str, timeout_s: float, repeatable: bool,
                     idempotency_key: str | None = None,
-                    extra_headers: dict[str, str] | None = None) -> dict[str, Any]:
+                    extra_headers: dict[str, str] | None = None,
+                    empty_ok: bool = False, tool_error: Any = None) -> dict[str, Any]:
     """``tools/call`` for the gateway-qualified name (``<target>_<tool>``). A write's
-    ``idempotency_key`` travels as ``params._meta[IDEMPOTENCY_META_KEY]``."""
+    ``idempotency_key`` travels as ``params._meta[IDEMPOTENCY_META_KEY]``; ``empty_ok`` /
+    ``tool_error`` see :func:`tool_output`."""
     params: dict[str, Any] = {"name": gateway_name, "arguments": arguments}
     if idempotency_key:
         params["_meta"] = {IDEMPOTENCY_META_KEY: idempotency_key}
     result = await rpc(endpoint, "tools/call", params, token=token, timeout_s=timeout_s,
                        repeatable=repeatable, extra_headers=extra_headers)
-    return tool_output(result, qualified=gateway_name)
+    return tool_output(result, qualified=gateway_name, empty_ok=empty_ok,
+                       tool_error=tool_error)
 
 
 def gateway_tool_name(server_key: str, tool_name: str) -> str:
@@ -408,6 +472,7 @@ def error_text(payload: Any, pointer: Any) -> str:
 __all__ = [
     "GATEWAY_REQUESTS",
     "GATEWAY_SECONDS",
+    "ENTRIES_KEY",
     "ERROR_META_KEY",
     "IDEMPOTENCY_META_KEY",
     "MAX_RETRIES",
@@ -415,7 +480,9 @@ __all__ = [
     "build_request",
     "error_text",
     "call_tool",
+    "contract_view",
     "gateway_tool_name",
+    "hub_view",
     "list_tools",
     "parse_rpc_body",
     "rpc",

@@ -32,7 +32,7 @@ from .mcp_credentials_resolve import (
     STRATEGY,
     credential_headers,
     definition_usages,
-    owner_secret_server_keys,
+    pat_server_keys,
 )
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_credentials")
@@ -122,9 +122,10 @@ def register_credential(
         raise CredentialRefused("consent_required",
                                 "Chủ sở hữu phải đồng ý văn bản ủy quyền trước khi lưu.")
     value, expires_at = _check_secret(secret), _check_expiry(expires_at)
-    # AD-S5-1: a server takes owner credentials when ANY usage of the tenant reaches it
-    # with ``skill_owner_secret`` (its default, or one workflow's declaration).
-    if server_key not in owner_secret_server_keys(conn, tenant_id):
+    # AD-S5-1: a server takes a PAT when ANY usage of the tenant reaches it with
+    # ``skill_owner_secret`` or a personal-PAT strategy (R-11; its default, or one
+    # workflow's declaration).
+    if server_key not in pat_server_keys(conn, tenant_id):
         raise CredentialRefused(
             "server_not_owner_secret",
             f"Máy chủ {server_key!r} không nhận kết nối của chủ sở hữu ({STRATEGY}).")
@@ -183,11 +184,19 @@ def rotate_credential(
     expires_at: datetime, actor: str, is_admin: bool = False,
     acting_tenant: str | None = None,
 ) -> dict[str, Any]:
-    """Replace the value (same id ⇒ every binding keeps working). Not for a revoked row."""
+    """Replace the value (same id ⇒ every binding keeps working). Not for a revoked row.
+
+    OWNER ONLY, admin included (review P2, spec R-11 c): a person's PAT is presented as THAT
+    person (``runner_pat`` / ``approver_pat``, ledger ``identity_sub``), so a value someone
+    else typed would act under their name. An admin may revoke (``revoke_credential``),
+    never supply the value. ``is_admin`` is kept for the call shape only."""
+    del is_admin  # rotation is never delegated — see docstring
     value, expires_at = _check_secret(secret), _check_expiry(expires_at)
     with conn.cursor() as cur:
         row = _owned_live(cur, tenant_id=tenant_id, credential_id=credential_id)
-        _require_actor(actor, row["owner_sub"], is_admin=is_admin)
+        if not (actor or "").strip() or actor != row["owner_sub"]:
+            raise CredentialRefused("forbidden", "Chỉ chủ sở hữu được thay mã của kết nối "
+                                    "này; quản trị chỉ thu hồi được.")
         if row["status"] == "revoked":
             raise CredentialRefused("credential_revoked",
                                     "Kết nối đã thu hồi — hãy đăng ký kết nối mới.")

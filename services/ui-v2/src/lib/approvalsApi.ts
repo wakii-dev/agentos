@@ -139,6 +139,29 @@ export interface Approval {
   terminal?: boolean;
 }
 
+/** Đuôi câu của tiêu đề dự phòng — phiếu không tự đặt tiêu đề. */
+export const APPROVAL_NEEDS_YOU = "cần anh/chị duyệt";
+
+/** Chữ do chính phiếu mang (`payload.title`, rồi `payload.summary`); `null` khi không có. */
+export function approvalOwnTitle(approval: Approval): string | null {
+  for (const v of [approval.payload?.title, approval.payload?.summary]) {
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return null;
+}
+
+/**
+ * Tiêu đề người đọc được của MỌI phiếu (spec mcp-aegis-jira-confluence R-13): chữ của phiếu,
+ * else tên quy trình (`workflowName`, do nơi gọi nạp từ ca làm) + "— cần anh/chị duyệt",
+ * else một câu chung. KHÔNG BAO GIỜ là mã bước (`s03_approval`) — đó là mã máy.
+ */
+export function approvalTitle(approval: Approval, workflowName?: string | null): string {
+  const own = approvalOwnTitle(approval);
+  if (own) return own;
+  const name = (workflowName ?? "").trim();
+  return name ? `${name} — ${APPROVAL_NEEDS_YOU}` : `Một ca làm ${APPROVAL_NEEDS_YOU}`;
+}
+
 /** Nhóm lý do bắt buộc khi quyết định (ADR-0002 — giữ snake_case cho đúng backend). */
 export const REASON_CATEGORIES = [
   "compliance",
@@ -328,6 +351,11 @@ export interface HumanTaskField {
   required?: boolean;
   /** Giá trị producer gửi kèm (con trỏ ngữ cảnh) — dùng làm giá trị ban đầu. */
   value?: string | number | null;
+  /**
+   * `type:"session_login"` (`runtime/session_resume._login_task_fields`): KHÔNG phải ô nhập
+   * mà là đích của việc cần làm — vd `/my-connections` cho một lần chờ đăng ký PAT.
+   */
+  target_url?: string | null;
 }
 
 /**
@@ -347,6 +375,12 @@ export interface HumanTask {
   step_seq?: number | null;
   created_at?: string | null;
   expires_at?: string | null;
+  /**
+   * Hệ thống nguồn của việc (`human_tasks.source_system`); lần chờ đăng ký PAT mang
+   * `mcp-pat:<hệ thống>` (`runtime/tools/mcp_person_pat.WAIT_SOURCE_PREFIX`). Tuỳ chọn:
+   * thiếu ⇒ nút vẫn dẫn tới đúng trang, chỉ không chọn sẵn hệ thống.
+   */
+  source_system?: string | null;
 }
 
 const TASK_TYPE_LABELS: Record<string, string> = {
@@ -355,7 +389,56 @@ const TASK_TYPE_LABELS: Record<string, string> = {
   captcha: "Giải captcha",
   confirm: "Xác nhận",
   input: "Nhập dữ liệu",
+  // `runtime/session_resume.LOGIN_TASK_TYPE`: chờ đăng nhập cổng nguồn HOẶC đăng ký PAT.
+  login_required: "Cần đăng nhập / kết nối",
+  // `runtime/ai/chat_confirm.TASK_TYPE`: kế hoạch chờ người dùng bấm xác nhận trong trò chuyện.
+  chat_confirm: "Xác nhận trong trò chuyện",
 };
+
+/**
+ * Các ô người dùng nhập của một việc: chỉ phần tử có `name` (khoá của `response_data`).
+ * Phần tử không có `name` là DỮ LIỆU của producer, không phải ô nhập — vd `chat_confirm`
+ * cất cả kế hoạch `{plan_hash, turn_id, kind, target, params}` trong `input_fields`
+ * (`runtime/ai/chat_confirm._payload`); dựng ô cho nó là ô nhãn "undefined".
+ */
+export function taskInputFields(task: HumanTask): HumanTaskField[] {
+  const raw: unknown = task.input_fields;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (f): f is HumanTaskField => isPlainObject(f) && typeof f.name === "string" && f.name.trim() !== "",
+  );
+}
+
+/** Tiền tố `source_system` của một lần chờ đăng ký PAT (`mcp_person_pat.WAIT_SOURCE_PREFIX`). */
+export const PAT_WAIT_PREFIX = "mcp-pat:";
+
+/** Việc chỉ cần MỘT hành động trong Portal (không có gì để gõ): đi tới `to`. */
+export interface TaskAction {
+  /** Đường dẫn trong app (đã kèm `?system=` khi là chờ đăng ký PAT). */
+  to: string;
+  /** Hệ thống cần đăng ký PAT (`jira`, `confluence` …), `null` khi không phải chờ PAT. */
+  system: string | null;
+}
+
+/**
+ * Việc có trường `session_login` trỏ tới một trang TRONG Portal (đường dẫn `/...`) là một
+ * việc-hành-động, không phải form: người dùng làm ở trang đó (vd đăng ký PAT ở "Kết nối
+ * của tôi") và ca làm tự chạy tiếp. Suy ra từ DỮ LIỆU của việc (trường + `source_system`),
+ * không theo tên hệ thống — mọi `mcp-pat:<hệ thống>` đi cùng một đường.
+ * `null` ⇒ giữ form như cũ (vd đích là cổng ngoài, hoặc việc OTP/nhập liệu).
+ */
+export function taskAction(task: HumanTask): TaskAction | null {
+  const field = (task.input_fields ?? []).find((f) => f.type === "session_login");
+  const target = (field?.target_url ?? "").trim();
+  if (!target.startsWith("/") || target.startsWith("//")) return null;
+  const source = task.source_system ?? "";
+  const system = source.startsWith(PAT_WAIT_PREFIX) ? source.slice(PAT_WAIT_PREFIX.length).trim() || null : null;
+  if (!system) return { to: target, system: null };
+  const [path, query = ""] = target.split("?", 2);
+  const params = new URLSearchParams(query);
+  params.set("system", system);
+  return { to: `${path}?${params.toString()}`, system };
+}
 
 /** Nhãn tiếng Việt của loại việc; loại lạ thì hiện nguyên key (không bịa nghĩa). */
 export function taskTypeLabel(taskType: string | null | undefined): string {

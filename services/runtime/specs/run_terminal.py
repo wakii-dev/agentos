@@ -33,6 +33,11 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
+# Module level (never inside a function): this runs in the Temporal workflow sandbox,
+# where a call-time import is a trapdoor (``specs/guard.py`` docstring).
+from .guard import eval_guard_tristate
+from .text_render import render_text
+
 #: ``workflow.patched`` id guarding the new terminal decision.
 DEGRADE_PATCH = "run-degraded-on-declared-skip-v1"
 
@@ -45,6 +50,28 @@ DECLARE_KEY = "degrade_when_skipped"
 #: Ceiling on the assembled reason: it lands in ``runs.error`` and is shown in a
 #: chat card, so it must stay a sentence, not a transcript.
 MAX_REASON_CHARS = 500
+
+#: Optional ``degrade_when_skipped.cases`` (spec mcp-aegis-jira-confluence R-5/R-16):
+#: ``[{"when": "<guard expression>", "reason": "<sentence with ${ref}s>"}]``. When the step
+#: is skipped, every case whose ``when`` is cleanly TRUE on the run's blackboard gives its
+#: rendered reason (in order, joined); none ⇒ the plain ``reason``. So one declaration can
+#: say WHICH precondition failed ("không tìm thấy tài khoản 90099 trên Jira") instead of
+#: listing every possibility. ``${a.rows.*.name}`` renders a list as ``a, b, c``.
+CASES_KEY = "cases"
+
+
+def _case_reasons(declared: Mapping[str, Any], vars_: Mapping[str, Any] | None) -> list[str]:
+    if vars_ is None:
+        return []
+    out: list[str] = []
+    for case in declared.get(CASES_KEY) or ():
+        if not isinstance(case, Mapping):
+            continue
+        if eval_guard_tristate(str(case.get("when") or ""), dict(vars_)) is True:
+            text = render_text(str(case.get("reason") or ""), vars_).strip()
+            if text:
+                out.append(text)
+    return out
 
 
 def declared_degrade_reason(step: Mapping[str, Any]) -> str | None:
@@ -66,6 +93,7 @@ def terminal_run_status(
     outputs: Any,
     *,
     degrade_enabled: bool,
+    vars_: Mapping[str, Any] | None = None,
 ) -> tuple[str, Any, str | None]:
     """``(status, outputs, error)`` for the run that just drained its steps.
 
@@ -77,6 +105,9 @@ def terminal_run_status(
     the marker the engine writes for a guard that evaluated false
     (``workflow.py``: ``vars_[step_id] = {"skipped": True, "guard": ...}``), in
     both the frontier and the legacy linear loop, and for barrier steps too.
+
+    ``vars_`` (the run's blackboard: inputs + step results) lets a declaration's
+    :data:`CASES_KEY` pick and fill the sentence; without it only ``reason`` is used.
     """
     if not degrade_enabled:
         return STATUS_SUCCEEDED, outputs, None
@@ -91,13 +122,15 @@ def terminal_run_status(
         step_id = str(step.get("id") or "")
         result = results.get(step_id)
         if isinstance(result, Mapping) and result.get("skipped"):
-            reasons.append(reason or f"bước '{step_id}' không chạy")
+            cases = _case_reasons(step.get(DECLARE_KEY) or {}, vars_)
+            reasons.extend(cases or [reason or f"bước '{step_id}' không chạy"])
     if not reasons:
         return STATUS_SUCCEEDED, outputs, None
     return STATUS_DEGRADED, outputs, " · ".join(reasons)[:MAX_REASON_CHARS]
 
 
 __all__ = [
+    "CASES_KEY",
     "DECLARE_KEY",
     "DEGRADE_PATCH",
     "MAX_REASON_CHARS",

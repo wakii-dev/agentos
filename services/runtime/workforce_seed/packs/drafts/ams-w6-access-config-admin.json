@@ -38,6 +38,24 @@
   "mcp_servers": [
     {
       "allow_tools": [
+        "confluence_get_user_groups"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Confluence (aegis, đọc)",
+      "server_key": "confluence",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "confluence_add_user_to_group"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Confluence (aegis, quản trị quyền)",
+      "server_key": "confluence-admin",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "get_user_access",
         "grant_user_access"
       ],
@@ -80,15 +98,42 @@
     },
     {
       "allow_tools": [
-        "get_user_access",
-        "grant_user_access",
+        "jira_get_issue",
+        "jira_get_user_access",
+        "jira_list_project_roles"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Jira (aegis, đọc)",
+      "server_key": "jira",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "jira_add_user_to_project_role"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Jira (aegis, quản trị quyền)",
+      "server_key": "jira-admin",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "jira_add_comment",
         "jira_get_attachment",
         "jira_get_issue"
       ],
-      "delegation_level": "L3",
+      "delegation_level": "L2",
       "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
       "server_key": "jira-confluence",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "jira_add_comment"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Jira (aegis, ghi)",
+      "server_key": "jira-write",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -826,7 +871,7 @@
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "skill_id": "mcp_jira_jira_get_issue",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#1",
@@ -837,12 +882,12 @@
             "depends_on": [
               "s01_jira_get_issue"
             ],
-            "id": "s02a_get_user_access",
+            "id": "s02a_jira_get_user_access",
             "params": {
               "username": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_get_user_access",
+              "skill_id": "mcp_jira_jira_get_user_access",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.1",
@@ -851,14 +896,14 @@
           },
           {
             "depends_on": [
-              "s02a_get_user_access"
+              "s02a_jira_get_user_access"
             ],
-            "id": "s02b_get_user_access",
+            "id": "s02b_jira_list_project_roles",
             "params": {
-              "username": "TODO_AUTHOR"
+              "project_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_doc_library_get_user_access",
+              "skill_id": "mcp_jira_jira_list_project_roles",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.2",
@@ -866,9 +911,59 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s02b_jira_list_project_roles"
+            ],
+            "id": "s02c_role_id",
+            "inputs": {
+              "entries": "${s02b_jira_list_project_roles.items}",
+              "key": "TODO_AUTHOR"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "entry_link_id",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.3",
+            "title": "Lấy id vai trò Jira theo tên",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_role_id"
+            ],
+            "id": "s02d_confluence_get_user_groups",
+            "params": {
+              "username": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_confluence_confluence_get_user_groups",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.4",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.4)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_confluence_get_user_groups"
+            ],
+            "id": "s02e_get_user_access",
+            "params": {
+              "username": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_doc_library_get_user_access",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.5",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.5)",
+            "type": "ai_generated"
+          },
+          {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s02b_get_user_access"
+              "s02e_get_user_access"
             ],
             "guard": "True",
             "id": "s03_approval",
@@ -884,13 +979,14 @@
             "depends_on": [
               "s03_approval"
             ],
-            "id": "s04a_grant_user_access",
+            "id": "s04a_jira_add_user_to_project_role",
             "params": {
-              "group": "TODO_AUTHOR",
+              "project_key": "TODO_AUTHOR",
+              "role_id": "TODO_AUTHOR",
               "username": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_grant_user_access",
+              "skill_id": "mcp_jira_admin_jira_add_user_to_project_role",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4.1",
@@ -899,15 +995,15 @@
           },
           {
             "depends_on": [
-              "s04a_grant_user_access"
+              "s04a_jira_add_user_to_project_role"
             ],
-            "id": "s04b_grant_user_access",
+            "id": "s04b_confluence_add_user_to_group",
             "params": {
               "group": "TODO_AUTHOR",
               "username": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_doc_library_grant_user_access",
+              "skill_id": "mcp_confluence_admin_confluence_add_user_to_group",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4.2",
@@ -916,7 +1012,24 @@
           },
           {
             "depends_on": [
-              "s04b_grant_user_access"
+              "s04b_confluence_add_user_to_group"
+            ],
+            "id": "s04c_grant_user_access",
+            "params": {
+              "group": "TODO_AUTHOR",
+              "username": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_doc_library_grant_user_access",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4.3",
+            "title": "Thực hiện: Group; Space/Project (4.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_grant_user_access"
             ],
             "id": "s05a_jira_add_comment",
             "params": {
@@ -924,7 +1037,7 @@
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.1",

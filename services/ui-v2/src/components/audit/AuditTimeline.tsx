@@ -20,6 +20,7 @@ import {
   auditErrorMessage,
   auditEventLabel,
   auditEventSeverity,
+  payloadSentence,
   summarizePayload,
   type AuditEvent,
 } from "@/lib/auditApi";
@@ -91,7 +92,8 @@ function TimelineItem({ event }: { event: AuditEvent }) {
   const severity = auditEventSeverity(event.event_type);
   const label = auditEventLabel(event.event_type);
   const who = event.actor || "Hệ thống";
-  const payloadLine = summarizePayload(event.payload);
+  const sentence = payloadSentence(event.payload);
+  const payloadLine = sentence ? "" : summarizePayload(event.payload);
 
   return (
     <li className="relative">
@@ -108,6 +110,7 @@ function TimelineItem({ event }: { event: AuditEvent }) {
         {who}
         {event.run_id ? ` · Ca làm ${event.run_id}` : ""}
       </p>
+      {sentence && <p className="mt-0.5 text-xs leading-5 text-ink">{sentence}</p>}
       {payloadLine && <p className="mt-0.5 truncate font-mono text-xs text-muted">{payloadLine}</p>}
     </li>
   );

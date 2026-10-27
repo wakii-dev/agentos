@@ -10,7 +10,10 @@ The declaration of a skill applies to EVERY version of that skill (the newest de
 version is read): an older version cannot be used to slip past it. Wiring is exact: each
 follow-up step is a usage of the declared definition whose declared inputs are bound to
 ``${<the step before>.<output>}`` / ``${<the declaring step>.<output>}``, and it has no
-guard. Knows no skill id (R-3) — the rule is the library's data.
+guard — or exactly the declaring step's own guard (it is then skipped exactly when the
+declaring step is, never on its own: a branch-only read keeps its follow-up on the same
+branch, spec mcp-aegis-jira-confluence R-4). Knows no skill id (R-3) — the rule is the
+library's data.
 """
 from __future__ import annotations
 
@@ -59,7 +62,8 @@ def check_follow_ups(workflow: dict, ctx, where: str) -> list[Finding]:
             found = next((s for s in steps
                           if (s.get("skill_ref") or {}).get("skill_id") == spec.get("definition")
                           and _bound(s, spec, own, prev)), None)
-            if found is None or found.get("guard"):
+            own_guard = str(step.get("guard") or "").strip()
+            if found is None or str(found.get("guard") or "").strip() not in ("", own_guard):
                 why = "is guarded (may be skipped)" if found else "is missing or not wired"
                 out.append(Finding(CHECK, f"{where}.steps[{i}]",
                                    f"{step.get('id')!r} must be followed by "

@@ -112,12 +112,57 @@ def load_user_token(vault: Any, *, tenant_id: str, run_id: str,
         return None
 
 
+#: Variant prefix of an APPROVER's bearer for one approval of the run (spec
+#: mcp-aegis-jira-confluence R-11: an ``approver_pat`` step acts as its approver). Same
+#: run-scoped key, a different slot per approval — never the requester's slot.
+APPROVER_VARIANT_PREFIX = "approver:"
+
+
+def approver_variant(approval_id: str) -> str:
+    ref = (approval_id or "").strip()
+    if not ref:
+        raise ValueError("an approval id is required to key the approver's token")
+    return f"{APPROVER_VARIANT_PREFIX}{ref}"
+
+
+def store_approver_token(
+    vault: Any, *, tenant_id: str, run_id: str, approval_id: str, token: str,
+    actor: str | None = None, worker_id: str | None = None,
+    ttl_seconds: int = DEFAULT_TTL_SECONDS,
+) -> str:
+    """Vault the approver's bearer for ``(run_id, approval_id)``; worker-bound like the
+    requester's slot. Raises on an empty token / vault failure (caller decides)."""
+    return cache_access_token(
+        vault, tenant_id=tenant_id, op_ref=token_op_ref(run_id), token=token,
+        ttl_seconds=ttl_seconds, actor=actor, variant=approver_variant(approval_id),
+        worker_id=worker_id)
+
+
+def load_approver_token(vault: Any, *, tenant_id: str, run_id: str, approval_id: str,
+                        worker_id: str | None = None) -> str | None:
+    """The approver's bearer for ``(run_id, approval_id)``, or ``None`` (absent/expired)."""
+    if vault is None or not run_id or not approval_id:
+        return None
+    try:
+        return load_cached_token(
+            vault, tenant_id=tenant_id, op_ref=token_op_ref(run_id),
+            variant=approver_variant(approval_id), caller_kind="service",
+            caller_worker_id=worker_id)
+    except Exception as exc:  # noqa: BLE001 - absence is a normal answer here
+        logger.warning("approver token lookup failed (run=%s): %s", run_id, exc)
+        return None
+
+
 __all__ = [
+    "APPROVER_VARIANT_PREFIX",
     "DEFAULT_TTL_SECONDS",
     "REQUESTER_SERVICE_ID",
     "TOKEN_OWNER",
     "TOKEN_VARIANT",
+    "approver_variant",
+    "load_approver_token",
     "load_user_token",
+    "store_approver_token",
     "store_user_token",
     "token_op_ref",
 ]

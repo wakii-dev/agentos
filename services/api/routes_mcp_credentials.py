@@ -99,7 +99,7 @@ async def list_my_credentials(
     with _store()._conn() as conn:
         tenant_id, _ = _tenant(conn, p, tenant)
         rows = list_credentials(conn, tenant_id=tenant_id, owner_sub=p.username)
-        servers = view.owner_secret_servers(conn, tenant_id)
+        servers = view.registrable_servers(conn, tenant_id)  # one entry per system (R-12)
         tenants = manageable_tenants(conn, owner_sub=p.username, home_tenant=tenant_of(p))
     return {"tenant_id": tenant_id, "tenants": tenants,
             "items": [view.credential_out(r) for r in rows],
@@ -129,7 +129,7 @@ async def register_my_credential(
             raise view.refusal_problem(exc) from exc
         except CredentialUnavailable as exc:
             raise view.unavailable_problem(exc) from exc
-    return view.credential_out(row)
+    return await view.registered(row)  # resumes runs waiting for this PAT (R-11)
 
 
 @router.put("/mcp/credentials/{credential_id}")
@@ -151,7 +151,7 @@ async def rotate_my_credential(
                 actor=p.username, is_admin=p.is_admin, acting_tenant=acting)
         except CredentialRefused as exc:
             raise view.refusal_problem(exc) from exc
-    return view.credential_out(row)
+    return await view.registered(row)
 
 
 @router.delete("/mcp/credentials/{credential_id}")

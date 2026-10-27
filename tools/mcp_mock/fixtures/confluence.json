@@ -1,0 +1,238 @@
+{
+  "server_key": "confluence",
+  "display_name": "Confluence — đọc (aegis, mock)",
+  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'confluence' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Confluence-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer.",
+  "credential_headers": [
+    "X-Confluence-Token"
+  ],
+  "tools": [
+    {
+      "name": "confluence_search",
+      "description": "Tìm trang Confluence bằng CQL, ví dụ type = page AND space = AMS AND text ~ \"đối soát\". Trả id, tiêu đề, space và đường dẫn của tối đa limit trang.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "cql"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cql": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Câu CQL"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Số kết quả tối đa (mặc định 25)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "results": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "space": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "size": 1,
+          "results": [
+            {
+              "id": "900101",
+              "title": "Quy trình phân quyền (mẫu)",
+              "type": "page",
+              "space": "TADS",
+              "url": "/display/TADS/Quy+trinh+phan+quyen+mau"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "confluence_get_page",
+      "description": "Đọc một trang Confluence theo id: tiêu đề, space, số version hiện tại và nội dung (định dạng storage, XHTML). Dùng trước confluence_update_page để lấy số version.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "page_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "description": "Id trang Confluence"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "id": "900101",
+          "title": "Quy trình phân quyền (mẫu)",
+          "space": "TADS",
+          "version": 3,
+          "body": "<p>Nội dung trang mẫu.</p>"
+        }
+      }
+    },
+    {
+      "name": "confluence_get_user_groups",
+      "description": "Các group Confluence của một người theo username (để xem quyền truy cập).",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._@-]{1,128}$",
+            "description": "Username Confluence"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Tài khoản có trên hệ thống không (false chỉ ở câu trả lời 'không có', x-agentos-absent-on)."
+          }
+        },
+        "x-agentos-absent-on": [
+          404
+        ],
+        "x-agentos-presence": "found",
+        "x-agentos-note": "Probe 2026-10-27: an existing user answers a JSON array of group names (hub ⇒ {items}); an unknown one is the tool error 'call failed, status: 404' (No user found) ⇒ absent = {\"items\": []}. A found-but-empty answer and the absent one are told apart by x-agentos-presence: 'found' is true on every answer and false only on the absent one (review 2026-10-27)."
+      },
+      "fixtures": {
+        "default": [
+          "confluence-users",
+          "tads-space-readers"
+        ],
+        "no_groups": []
+      },
+      "fixture_by_argument": "username",
+      "fixture_overrides": {
+        "90099": {
+          "$tool_error": "call failed, status: 404, response: {\"statusCode\":404,\"message\":\"No user found with key : null.\"}"
+        }
+      }
+    }
+  ],
+  "wire": {
+    "mcp_path": "/mcp/confluence",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  }
+}

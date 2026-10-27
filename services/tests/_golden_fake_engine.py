@@ -169,11 +169,31 @@ class GoldenMocks:
     def run(self, server: str, tool: str, arguments: dict, *, key: str | None,
             tenant: str | None = None, run_id: str | None = None) -> dict:
         """``tenant`` / ``run_id`` = the ``X-AgentOS-Tenant`` / ``X-AgentOS-Run`` the hub
-        sends (tenant-scoped refs; calls counted per run, D-4)."""
-        from tools.mcp_mock import run_call
+        sends (tenant-scoped refs; calls counted per run, D-4). The answer is returned AS
+        THE HUB READS IT (``mcp_wire.hub_view`` + ``contract_view``: an aegis bare array →
+        ``{"items": …}``, a declared name → value map → entries; an aegis tool error through
+        the same ``mcp_aegis_result.tool_error_hook`` — a declared 404 of a read = absent)."""
+        from services.runtime.tools.mcp_aegis_result import tool_error_hook
+        from services.runtime.tools.mcp_client_hub import McpCallError
+        from services.runtime.tools.mcp_wire import contract_view, hub_view
+        from tools.mcp_mock import MockToolError, load_fixture, run_call
 
-        return run_call(self.state(server), server, tool, arguments,
-                        idempotency_key=key, tenant=tenant, run_id=run_id).output
+        entry = next(t for t in load_fixture(server)["tools"] if t["name"] == tool)
+        schema = entry.get("output_schema")
+        try:
+            out = run_call(self.state(server), server, tool, arguments,
+                           idempotency_key=key, tenant=tenant, run_id=run_id).output
+        except MockToolError as exc:
+            result = {"isError": True, "content": [{"type": "text", "text": exc.text}]}
+            absent = tool_error_hook(qualified=f"{server}.{tool}", output_schema=schema,
+                                     is_write=entry.get("effects") == "write")(result)
+            if absent is None:
+                raise McpCallError(f"{server}.{tool} báo lỗi: {exc.text[:300]}") from None
+            return absent
+        seen = hub_view(out)
+        if seen is None:
+            return out
+        return contract_view(seen, schema)  # + a declared presence field (x-agentos-presence)
 
     def rogue_write(self, qualified: str, run_id: str | None = None) -> None:
         """A side effect the engine must never cause — for gate red-on-change tests
@@ -323,7 +343,9 @@ class GoldenEngine:
             try:
                 if step["type"] == "approval":
                     if guard and eval_guard_tristate(guard, vars_) is False:
+                        from services.runtime.approval_skip import SKIPPED_OUTPUT
                         vars_[sid] = {"status": "approved", "decided_by": "system"}
+                        _record(run, sid, "skipped", dict(SKIPPED_OUTPUT))  # no decision row
                         state["cursor"] += 1
                         continue
                     run["approvals"].append({"approval_id": f"appr_{run['run_id']}__{sid}",
@@ -351,7 +373,7 @@ class GoldenEngine:
                 run["outputs"][sid] = outputs
             _record(run, sid, "succeeded", outputs)
             state["cursor"] += 1
-        status, _, error = terminal_run_status(steps, vars_, degrade_enabled=True)
+        status, _, error = terminal_run_status(steps, vars_, degrade_enabled=True, vars_=vars_)
         run.update(status=status, error=error,
                    outcome="completed" if status == "succeeded" else None)
 

@@ -1,0 +1,155 @@
+"""The aegis (Higress) transport tier: where a ``transport='aegis'`` server is dialled and
+how its tool errors read (spec mcp-aegis-jira-confluence R-5 prerequisite, R-14).
+
+Harness component (rules.md §0): **Tool** — the hub reaches a company system through ONE
+registry path; this module holds only what is particular to the aegis wire, so neither
+``mcp_wire`` (generic MCP) nor a server name ever carries it.
+
+Why it exists
+=============
+* **Endpoint at call time (R-14).** ``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<server_key>`` when
+  the deployment sets the base, else the server row's own ``base_url`` (the kind mock).
+  The seed writer and the hub both use :func:`aegis_endpoint`, so switching an
+  environment from mock to real aegis is a setting change — no re-seed of the rows.
+* **Upstream status (probe 2026-10-27, OQ-3).** aegis forwards an upstream HTTP error as
+  a TOOL error (``isError: true``) whose text is ``call failed, status: <n>, response:
+  <upstream body>`` — e.g. Jira ``404 {"errorMessages":["The user named 'x' does not
+  exist"]}``. :func:`upstream_status` is the ONE parser of that text.
+* **"Not found" is data, when the contract says so.** A READ tool whose platform contract
+  (its stored ``output_schema``) declares :data:`ABSENT_KEY` — e.g. ``[404]`` on a user
+  lookup — reads that upstream status as its ABSENT answer: the smallest object the
+  contract accepts (every required array empty, nothing else). A deterministic guard can
+  then say "the account does not exist" instead of the run failing with a technical
+  error. A write never gets this (a failed write is never "nothing to do"), and an
+  undeclared status stays the error it was.
+* **Absent vs. empty, when the contract says so.** An absent answer can equal a real one
+  (Confluence: an account with no group and a missing account both read ``{"items": []}``).
+  A contract that declares :data:`PRESENCE_KEY` (a boolean property's name, e.g.
+  ``"found"``) gets that field ``false`` on its absent answer and ``true`` on every other
+  answer (:func:`presence_view`, applied by ``mcp_wire.contract_view`` — the one normaliser
+  of the hub and the golden engine), so a guard reads ``<step>.found``.
+* **Refused PAT.** Upstream 401/403 read as ``auth`` / ``not_permitted`` with the
+  contract codes ``upstream_unauthorized`` / ``upstream_forbidden`` (the SDK vocabulary,
+  ``mcp_wire.TOOL_ERROR_REASONS``), so the hub's person-PAT rule
+  (``mcp_person_pat.refused_by_system``) tells "the system did not accept this PAT" (a
+  wait: register it again) from "this PAT has no permission" (final, R-11 b).
+
+Pure (no I/O); the offline golden engine applies the same :func:`absent_output`.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Callable
+
+#: Platform contract key (a READ tool's ``output_schema``): the upstream HTTP statuses
+#: that mean "the thing looked up does not exist" — answered as :func:`absent_output`.
+ABSENT_KEY = "x-agentos-absent-on"
+
+#: Platform contract key (an ``output_schema``): the name of a boolean property that says
+#: whether the thing looked up exists — ``false`` only on the absent answer.
+PRESENCE_KEY = "x-agentos-presence"
+
+#: aegis/Higress text of an upstream failure (probe 2026-10-27): ``call failed, status: 404,
+#: response: {...}``. Anchored: an upstream body that merely mentions it is not a status.
+_STATUS_RE = re.compile(r"^\s*call failed, status:\s*(\d{3})\b")
+
+#: Upstream statuses that are about the CALLER's credential (R-11 b), not the call:
+#: ``(reason, contract code)``.
+STATUS_REASONS: dict[int, tuple[str, str]] = {401: ("auth", "upstream_unauthorized"),
+                                              403: ("not_permitted", "upstream_forbidden")}
+
+#: The path an aegis server is served at under the base (``/mcp/<server_key>``).
+MCP_PATH = "/mcp/"
+
+
+def aegis_endpoint(server_key: str, row_base_url: str | None) -> str:
+    """Where ``server_key`` (``transport='aegis'``) is dialled NOW: the deployment's aegis
+    base when set, else the row's own ``base_url`` (``""`` when neither — the caller
+    refuses)."""
+    from services.api.config_integrations import get_mcp_aegis_base_url
+
+    base = get_mcp_aegis_base_url()
+    return f"{base}{MCP_PATH}{server_key}" if base else str(row_base_url or "")
+
+
+def _texts(result: dict[str, Any]) -> list[str]:
+    return [str(c.get("text") or "") for c in (result.get("content") or [])
+            if isinstance(c, dict) and c.get("type") == "text"]
+
+
+def upstream_status(result: dict[str, Any]) -> int | None:
+    """The upstream HTTP status of an aegis tool error, else ``None`` (not an error, or a
+    text that is not aegis's ``call failed, status: <n>`` form)."""
+    if not isinstance(result, dict) or not result.get("isError"):
+        return None
+    texts = _texts(result)
+    match = _STATUS_RE.match(texts[0]) if texts else None
+    return int(match.group(1)) if match else None
+
+
+def _is_array(prop: Any) -> bool:
+    kind = prop.get("type") if isinstance(prop, dict) else None
+    return kind == "array" or (isinstance(kind, list) and "array" in kind)
+
+
+def absent_output(schema: Any, status: int | None) -> dict[str, Any] | None:
+    """The ABSENT answer of a contract that declares ``status`` in :data:`ABSENT_KEY`:
+    ``{<required array>: []}`` (``{}`` when nothing is required). ``None`` when the status
+    is not declared, or a required field is not an array (nothing honest to answer —
+    the call stays an error)."""
+    if not isinstance(schema, dict) or status is None:
+        return None
+    declared = schema.get(ABSENT_KEY)
+    if not isinstance(declared, list) or status not in declared:
+        return None
+    props = schema.get("properties") or {}
+    required = [str(name) for name in schema.get("required") or []]
+    if not all(_is_array(props.get(name)) for name in required):
+        return None
+    absent: dict[str, Any] = {name: [] for name in required}
+    presence = _presence_field(schema)
+    if presence:
+        absent[presence] = False
+    return absent
+
+
+def _presence_field(schema: Any) -> str | None:
+    field = schema.get(PRESENCE_KEY) if isinstance(schema, dict) else None
+    return field if isinstance(field, str) and field else None
+
+
+def presence_view(output: Any, schema: Any) -> Any:
+    """``output`` with the contract's presence field set to ``true`` when the answer did
+    not already say (the absent answer carries ``false``). No declaration ⇒ unchanged."""
+    field = _presence_field(schema)
+    if not field or not isinstance(output, dict) or field in output:
+        return output
+    return {**output, field: True}
+
+
+def tool_error_hook(*, qualified: str, output_schema: Any,
+                    is_write: bool) -> Callable[[dict[str, Any]], dict[str, Any] | None]:
+    """The hub's reading of an aegis tool error (``mcp_wire.tool_output(tool_error=…)``):
+    a READ's declared absent status ⇒ the absent answer; 401/403 ⇒ the credential reasons;
+    anything else ⇒ ``None`` (the generic tool-error path)."""
+    from .mcp_client_hub import McpCallError
+
+    def hook(result: dict[str, Any]) -> dict[str, Any] | None:
+        status = upstream_status(result)
+        if status is None:
+            return None
+        absent = None if is_write else absent_output(output_schema, status)
+        if absent is not None:
+            return absent
+        refusal = STATUS_REASONS.get(status)
+        if refusal:
+            detail = (_texts(result) or [""])[0][:300]
+            raise McpCallError(f"{qualified} báo lỗi: {detail}", reason=refusal[0],
+                               code=refusal[1])
+        return None
+
+    return hook
+
+
+__all__ = ["ABSENT_KEY", "PRESENCE_KEY", "STATUS_REASONS", "absent_output", "aegis_endpoint",
+           "presence_view", "tool_error_hook", "upstream_status"]

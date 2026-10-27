@@ -349,15 +349,17 @@ def browser_recording_bindings(
                 except Exception:
                     pass  # fall through to legacy
 
-            # Priority 3: legacy global lookup (fallback).
+            # Priority 3: legacy global lookup (fallback) — login sessions only.
+            from .session_vault import MACHINE_KEY_PREFIXES, PERSONAL_SESSION_KEY_SQL
             row = store._fetchone(
                 c,
                 "SELECT b.session_key FROM session_worker_binding b "
                 "JOIN sessions s ON s.key = b.session_key "
                 "WHERE b.worker_id = ? AND s.tenant_id = ? "
                 "AND COALESCE(s.revoked, FALSE) = FALSE "
+                f"AND {PERSONAL_SESSION_KEY_SQL} "
                 "ORDER BY b.bound_at DESC LIMIT 1",
-                (worker_id, tenant_id),
+                (worker_id, tenant_id, MACHINE_KEY_PREFIXES),
             )
             if row and row["session_key"]:
                 out[row["session_key"]] = worker_id

@@ -7,7 +7,10 @@ an id, a skill) goes to the generator. Shape::
 
     {"_comment": [...],
      "pack": {"pack_version", "requested_by", "_comment", "worker": {"owner_sub"},
-              "tenant_params", "tables"},
+              "tenant_params", "tables",
+              "mcp_servers": {"<server_key>": {how the server is reached + whose token:
+                              "display_name", "token_strategy", "transport", "base_url",
+                              "credential_system", "credential_headers"}}},
      "workflows": {"<id>": {"deploy": false | absent, "status", "data_purpose",
                             "data_classes", "intent", "golden", "triggers",
                             "approver_role" (of the generated notice approvals),
@@ -15,7 +18,8 @@ an id, a skill) goes to the generator. Shape::
                             "steps": {"<step id>": {"params" (merged by key),
                                       "config" (merged by key, an activity step's
                                       config), "approver_role", "guard",
-                                      "degrade_when_skipped", "inputs", "for_each"}}}}}
+                                      "degrade_when_skipped", "inputs", "for_each",
+                                      "payload" (merged by key, an approval card)}}}}}
 
 Rules (all fail loud, ``FinishError``): an unknown key, workflow or step id is refused;
 a ``TODO_AUTHOR`` / ``TODO_NEW_SKILL`` left anywhere is refused. Generic consequences
@@ -37,12 +41,17 @@ from pathlib import Path
 
 import _pack_from_template_notice as NOTICE
 
-PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_params", "tables"}
+PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_params", "tables",
+             "mcp_servers"}
+#: Authored values of a generated server entry (merged by ``server_key``; the tools and the
+#: level stay the generator's): identity + wire (spec mcp-aegis-jira-confluence R-1).
+SERVER_KEYS = {"display_name", "token_strategy", "transport", "base_url", "credential_system",
+               "credential_headers"}
 WORKER_KEYS = {"owner_sub"}
 WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
            "triggers", "inputs", "steps", "version", NOTICE.APPROVER_ROLE}
 STEP_KEYS = {"params", "config", "approver_role", "guard", "degrade_when_skipped",
-             "inputs", "for_each", "derive"}
+             "inputs", "for_each", "derive", "payload"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
 PUBLISHED_ROUTES = "published_routes"
@@ -87,7 +96,8 @@ def _apply_steps(steps: list, authored: dict, where: str) -> None:
         _unknown(values, STEP_KEYS, f"{where}.{sid}")
         step = by_id[sid]
         for key, value in values.items():
-            if key in ("params", "config"):  # merged by key (config: an activity step)
+            # merged by key (config: an activity step; payload: an approval card's text)
+            if key in ("params", "config", "payload"):
                 step.setdefault(key, {}).update(copy.deepcopy(value))
             elif key == "inputs":
                 step["inputs"] = {**(step.get("inputs") or {}), **copy.deepcopy(value)}
@@ -163,6 +173,8 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> di
             if clash:
                 raise FinishError(f"{stem}.pack.tables: {clash} is a generated table")
             pack["tables"] = [*(pack.get("tables") or []), *copy.deepcopy(value)]
+        elif key == "mcp_servers":
+            continue  # merged onto the servers the deployed steps still call (below)
         else:
             pack[key] = copy.deepcopy(value)
     authored = overlay.get("workflows") or {}
@@ -193,14 +205,31 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> di
     ids = {wf["id"] for wf in kept}
     pack["intent_labels"] = [lb for lb in pack.get("intent_labels") or []
                              if lb.split(":", 1)[-1] in ids]
-    pack["mcp_servers"] = _servers(pack, library, level_of)
+    pack["mcp_servers"] = _author_servers(_servers(pack, library, level_of),
+                                          top.get("mcp_servers") or {}, stem)
     _narrow_deployment(pack)
     return pack
 
 
+def _author_servers(servers: list, authored: dict, stem: str) -> list:
+    """The generated servers with the author's identity/wire values (``SERVER_KEYS``) merged
+    by ``server_key``; a server no deployed step calls, or an unknown key, is refused."""
+    by_key = {s["server_key"]: s for s in servers}
+    for key, values in sorted(authored.items()):
+        where = f"{stem}.pack.mcp_servers.{key}"
+        if key not in by_key:
+            raise FinishError(f"{where}: no deployed step calls this server")
+        _unknown(values, SERVER_KEYS, where)
+        by_key[key].update(copy.deepcopy(values))
+    return servers
+
+
 def _required(wf: dict) -> list[dict]:
+    """The inputs a hand-off must be able to carry: required (no default) or required
+    together with another input (``required_with``, spec mcp-aegis-jira-confluence R-15 —
+    the run-start gate asks for it whenever its partner is given)."""
     return [i for i in wf["definition"].get("inputs") or []
-            if i.get("required") and i.get("default") is None]
+            if (i.get("required") or i.get("required_with")) and i.get("default") is None]
 
 
 def widen_contracts(packs: dict[str, dict]) -> None:

@@ -303,10 +303,11 @@ class PgStore:
             self._exec(
                 c,
                 "INSERT INTO runs (run_id, workflow_id, workflow_version, workflow_version_id,"
-                " status, started_at, inputs_json, workspace, initiator, tenant_id)"
-                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " status, started_at, inputs_json, workspace, initiator, tenant_id, worker_id)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,"  # the owning worker AT START (one
+                " (SELECT worker_id FROM workflows WHERE id = %s))",  # answer, every door)
                 (run_id, workflow_id, ver, ver_id, "running", self._now(),
-                 self._json(inputs), workspace, initiator, tenant_id),
+                 self._json(inputs), workspace, initiator, tenant_id, workflow_id),
             )
         self.audit(run_id=run_id, actor=initiator, event_type="run.created", payload={
             "workflow_id": workflow_id, "version": ver, "workflow_version_id": ver_id})

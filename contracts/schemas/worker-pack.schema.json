@@ -60,9 +60,11 @@
       "enum": [
         "user",
         "client_credentials",
-        "skill_owner_secret"
+        "skill_owner_secret",
+        "runner_pat",
+        "approver_pat"
       ],
-      "description": "How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value."
+      "description": "How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES."
     },
     "WorkerPackWorker": {
       "title": "WorkerPackWorker",
@@ -203,6 +205,11 @@
           "type": "integer",
           "minimum": 1
         },
+        "credential_system": {
+          "description": "Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
         "transport": {
           "description": "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.",
           "type": "string",
@@ -234,7 +241,7 @@
     },
     "WorkerPackV2McpServer": {
       "title": "WorkerPackV2McpServer",
-      "description": "An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.",
+      "description": "An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4) — except a `transport: aegis` server (mcp-aegis-jira-confluence R-1), dialled at its own URL: the deployment's AGENTOS_MCP_AEGIS_BASE_URL/mcp/<server_key> when set, else the pack's `base_url` (the kind mock), exactly as a v1 aegis server (mcp-aegis-inside R-6). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.",
       "type": "object",
       "required": [
         "server_key"
@@ -246,6 +253,18 @@
         },
         "display_name": {
           "type": "string"
+        },
+        "transport": {
+          "description": "Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.",
+          "type": "string",
+          "enum": [
+            "aegis"
+          ]
+        },
+        "base_url": {
+          "description": "Only with transport 'aegis' (dependentRequired): the kind mock URL; AGENTOS_MCP_AEGIS_BASE_URL overrides it at seed.",
+          "type": "string",
+          "format": "uri"
         },
         "token_strategy": {
           "$ref": "#/$defs/WorkerPackTokenStrategy"
@@ -271,6 +290,11 @@
             "$ref": "#/$defs/WorkerPackMcpTool"
           }
         },
+        "credential_system": {
+          "description": "Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
         "credential_headers": {
           "type": "array",
           "minItems": 1,
@@ -281,6 +305,11 @@
           },
           "description": "Header names that receive the owner's secret. Mirrors services/runtime/tools/mcp_credentials_resolve.py::credential_header_rules (pattern + max); the reserved-name check stays in check_credential_headers, which the seed writer calls."
         }
+      },
+      "dependentRequired": {
+        "base_url": [
+          "transport"
+        ]
       }
     },
     "WorkerPackManagerOverride": {
@@ -474,6 +503,29 @@
         "reason": {
           "type": "string",
           "minLength": 1
+        },
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Which precondition failed (spec mcp-aegis-jira-confluence R-5/R-16): when the step is skipped, every case whose `when` guard is true on the run's blackboard gives its `reason` (a sentence with `${ref}`s; a list reads `a, b`) instead of the plain `reason` (specs/run_terminal.py).",
+          "items": {
+            "type": "object",
+            "required": [
+              "when",
+              "reason"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "when": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       }
     },

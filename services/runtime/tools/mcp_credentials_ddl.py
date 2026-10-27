@@ -232,6 +232,13 @@ def statements() -> tuple[str, ...]:
             PRIMARY KEY (tenant_id, workflow_id, server_key)
         )
         """,
+        # Widen the strategy CHECK on an EXISTING table (spec mcp-aegis-jira-confluence
+        # R-11 adds runner_pat / approver_pat); the inline CHECK above only shapes a fresh one.
+        f"ALTER TABLE {TABLE_USAGE_STRATEGIES} DROP CONSTRAINT IF EXISTS "
+        "chk_mcp_usage_strategies_token_strategy",
+        f"ALTER TABLE {TABLE_USAGE_STRATEGIES} ADD CONSTRAINT "
+        "chk_mcp_usage_strategies_token_strategy "
+        f"CHECK (token_strategy IN ({_in_list(TOKEN_STRATEGIES)}))",
         f"CREATE INDEX IF NOT EXISTS idx_mcp_usage_strategies_server ON "
         f"{TABLE_USAGE_STRATEGIES} (tenant_id, server_key, token_strategy)",
         *tenant_rls_statements(TABLE_USAGE_STRATEGIES),

@@ -204,7 +204,11 @@ def test_every_w6_system_step_resolves_and_writes_follow_an_approval():
                     (wf_id, sid, "an L3 write must run after an approval")
     assert unresolved == []
     assert set(WL_IDS) - used == {"mcp_cms_get_product_config",  # W4 (INC-02.x)
-                                  "mcp_jira_confluence_update_page"}  # no W6 row yet
+                                  "mcp_jira_confluence_update_page",  # no W6 row yet
+                                  # SR-10.1 moved to the aegis servers (spec
+                                  # mcp-aegis-jira-confluence R-4); kept for other users
+                                  "mcp_jira_confluence_get_user_access",
+                                  "mcp_jira_confluence_grant_user_access"}
 
 
 def test_the_w4_cms_read_resolves():

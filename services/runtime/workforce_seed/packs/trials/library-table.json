@@ -496,6 +496,33 @@
           "match": "operations/0/params/allowed_gap_days"
         }
       ]
+    },
+    {
+      "skill_id": "entry_link_id",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "entries": [
+          {
+            "key": "Administrators",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10002"
+          },
+          {
+            "key": "Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10001"
+          }
+        ],
+        "key": "Developers"
+      },
+      "expect": {
+        "matched": [
+          {
+            "key": "Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10001",
+            "id": "10001"
+          }
+        ]
+      }
     }
   ]
 }

@@ -338,8 +338,10 @@
 <h4 id="s5-live">Live view: loop items, sign-in waits &amp; summary</h4>
 <ul>
   <li><strong>Loop steps</strong>: progress per item <em>i/N</em> with the row label (e.g. <em>Đà Nẵng</em>) and status (running, done, failed, wrong account, waiting for sign-in). Portal and Cowork show the same state live; a dropped connection resumes without losing events.</li>
+  <li><strong>The run's own sentence</strong>: a run <em>Chờ đăng nhập</em> (waiting) because a personal access token (PAT) is missing, or <em>Dừng có lý do</em> (stopped with a reason), shows the exact sentence the platform wrote for you in an orange note under the title — e.g. <em>"Anh/chị … chưa đăng ký PAT Jira … Vào Kết nối của tôi → Jira để đăng ký; quy trình sẽ tự chạy tiếp từ bước này."</em> (you have not registered a Jira PAT; register it under My connections and the run continues from this step). Follow it; no need to read the log lines.</li>
   <li><strong>Waiting for sign-in</strong>: when a web session expired the run waits (it does not fail) and shows <em>Đăng nhập cho: …</em>, naming your normal Chrome window or the row's own browser profile. The machine owner clicks <em>Mở trang đăng nhập trên máy</em>, signs in (captcha included), then <em>Tôi đã đăng nhập</em> — the run continues. Either door works; the other updates.</li>
-  <li><strong>Summary</strong> (<em>Tóm tắt kết quả</em>): deterministic numbers, plus the written summary only when verified.</li>
+  <li><strong>Summary</strong> (<em>Tóm tắt kết quả</em>): deterministic numbers, plus the written summary only when verified. A workflow with no numbers (e.g. a Jira/Confluence access request) shows the status and how many steps finished instead, e.g. <em>"Hoàn thành — 9/9 bước đã xong."</em></li>
+  <li><strong>Run log</strong> (<em>Nhật ký</em>): every line has a Vietnamese label (<em>Bước hoàn thành</em> step done, <em>Bước chưa làm được</em> step not done, <em>Chờ đăng nhập / đăng ký PAT</em> waiting for sign-in / PAT…). A line that carries a sentence for the user shows that sentence, without the technical code in front.</li>
   <li><strong>Partly done</strong> (<em>Xong một phần</em>, amber): the run finished but some rows could not be done (e.g. a dead link). The other rows keep their results; each failed row has its reason. It is not a failed run and is not in the <em>Đang chờ</em> (waiting) tab.</li>
 </ul>
 <h4 id="s5-typed-form">Typed run form</h4>
@@ -348,6 +350,7 @@
 <h3 id="s5-approvals">Luồng phê duyệt (<code>/approvals</code>)</h3>
 <div class="who"><b>Ai dùng được</b> · Stream phê duyệt (<code>sse.approvals</code>): <span class="role">finance.approver</span> <span class="role">finance.tax_lead</span> <span class="role admin">platform.admin</span>.</div>
 <p>Khi một run chạm điểm cần con người quyết định, nó tạo một <em>yêu cầu phê duyệt</em>. Trang Phê duyệt liệt kê các yêu cầu đang chờ; số chờ duyệt hiện ở badge cạnh menu và ở chuông thông báo (làm mới mỗi 30s). Mở một mục → xem ngữ cảnh → <strong>Duyệt</strong> hoặc <strong>Từ chối</strong>. Run tiếp tục theo quyết định của bạn.</p>
+<p>Each approval is titled by the workflow. An approval without a title shows its own summary, or <b>&lt;workflow name&gt; — cần anh/chị duyệt</b> (needs your approval), e.g. <em>"Cấp quyền Jira — cần anh/chị duyệt"</em>; if you cannot open that run, the title is <em>"Một ca làm cần anh/chị duyệt"</em> (a run needs your approval). A technical step id (such as <code>S03 approval</code>) is never shown.</p>
 <h4 id="s5-approvals-vendor-egress">Approvals that allow a write to an external vendor</h4>
 <p>When a workflow is about to <b>write to an external vendor</b> — post on a Page, reply to a comment, send a Zalo OA message… (see <a href="#s6b-connections-vendor">External vendor accounts</a>) — the approval is bound to <b>the exact content that will be sent</b>. Open the approval: the block <b>Nội dung sẽ gửi ra hãng ngoài</b> (content to be sent to the vendor) shows, for each write:</p>
 <ul>
@@ -362,6 +365,8 @@
 <h3 id="s5-inbox">Hộp thư công việc — Tasks (<code>/tasks</code>)</h3>
 <div class="who"><b>Ai dùng được (đọc)</b> · nhóm finance read. <b>Ghi/claim/hoàn tất</b> (<code>inbox.write</code>): <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role">finance.approver</span> <span class="role admin">platform.admin</span> — <em>không</em> gồm auditor.</div>
 <p>Hộp thư là nơi các công việc cần con người (do agent giao) được nhận và hoàn tất. Bạn có thể <strong>claim</strong> (nhận việc), thực hiện, rồi <strong>hoàn tất</strong>. Kiểm toán viên (<code>finance.auditor</code>) chỉ xem, không thao tác.</p>
+<p>In the Portal's <b>Việc chờ tôi</b> (my tasks, <code>/tasks</code>), a <em>"Cần đăng ký PAT …"</em> task (register a PAT) has no input field: it shows the platform's sentence and one button, <b>Đăng ký PAT &lt;system&gt;</b>, which opens <b>Kết nối của tôi</b> (my connections) with that system preselected. There is nothing to submit on the task itself — registering the PAT resumes the run and closes the task.</p>
+<p>Every input on a task is labelled with the workflow's own Vietnamese label, or the field's name when it has none. A <b>Xác nhận trong trò chuyện</b> task (a plan waiting for you to confirm in chat) has no input field — confirm it in the chat conversation that created it.</p>
 
 <!-- ════════════════════ 6. AGENTS ════════════════════ -->
 <h2 id="s6">Agents</h2>
@@ -445,6 +450,13 @@
   <li><b>Bind for the whole worker</b> — on a digital worker's profile, <b>Kết nối hệ thống</b> → <b>Gắn cho mọi bước</b> binds one connection to every step calling that system (still recorded step by step).</li>
 </ul>
 <div class="callout warn"><b>Note.</b> Each step has its own binding: the same skill used in two workflows (or two steps) is bound separately, never borrowed, and never falls back to the token of the person who asked for the run. A workflow with a missing connection <b>cannot be published or run</b>; its run page shows <b>Kết nối hệ thống: Thiếu kết nối</b>. Changing a worker's owner unbinds every step — the new owner binds their own connection.</div>
+<h4 id="s6b-connections-personal">Systems that use the runner's / approver's own PAT (Jira, Confluence via aegis)</h4>
+<p>Some workflows call Jira/Confluence with the <b>PAT of the person acting at that step</b>, not the owner's: reading and commenting use the <b>runner's</b> PAT, the grant steps after an approval use the <b>approver's</b> PAT. No step ever borrows another person's PAT.</p>
+<ul class="steps">
+  <li><b>One entry per system</b> — <b>Hệ thống</b> lists <b>Jira</b> and <b>Confluence</b> once each; one Jira PAT serves every Jira step (read, write, permission admin). Nothing to bind: the workflow takes the right person's PAT.</li>
+  <li><b>Missing / expired / revoked PAT</b> — the run waits (<em>Chờ đăng nhập</em>) with a sentence naming the system, and you get a <em>"Cần đăng ký PAT …"</em> task in <b>Việc chờ tôi</b>. Its button <b>Đăng ký PAT &lt;system&gt;</b> opens this page with the system preselected and the cursor in the PAT field — paste the token, pick the expiry, tick the consent and click <b>Lưu kết nối</b>. Registering the PAT <b>resumes the run</b> from that step and closes the task.</li>
+  <li><b>Refused PAT</b> (your account lacks the right) — the step stops naming the system and person; ask that system's admin for the right, then run again.</li>
+</ul>
 <h4 id="s6b-connections-shared">Digital workers shared across chains (HO)</h4>
 <p>A digital worker shared by HO (e.g. HR) has <b>one instance per chain</b> (FPTShop, Long Châu…). Connections and bindings always belong to <b>exactly one chain</b>, so the owner manages each instance:</p>
 <ul class="steps">

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from uuid import uuid4
 
 
@@ -63,6 +64,8 @@ def _server_base_url(store, conn, pack: dict, server: dict, tenant_id: str) -> s
       of the tenant (operator-written) is kept as is (``None``); a new row gets the ONE
       MCP gateway endpoint (``AGENTOS_MCP_GATEWAY_URL``), as ``mcp_catalog_sync``
       creates rows. Neither ⇒ fail loud (no row pointing nowhere).
+    * v2 ``transport: aegis`` server: as a v1 aegis server (below) — the aegis base
+      (``AGENTOS_MCP_AEGIS_BASE_URL``) when set, else the pack's mock ``base_url``.
     * v1 pack (legacy ``legacy_http`` seed path): ``base_url`` is required.
     Every URL written passes ``assert_safe_mcp_base_url`` (same guard as the admin door).
     """
@@ -70,7 +73,23 @@ def _server_base_url(store, conn, pack: dict, server: dict, tenant_id: str) -> s
     from .pack_v2 import SCHEMA_V2
 
     key = str(server["server_key"])
-    if pack.get("schema") == SCHEMA_V2:
+    if pack.get("schema") == SCHEMA_V2 and server.get("transport") == "aegis":
+        # mcp-aegis-jira-confluence R-1: a v2 aegis server is dialled at its OWN URL, never
+        # through the gateway — exactly the v1 rule (mcp-aegis-inside R-6): the deployment's
+        # AGENTOS_MCP_AEGIS_BASE_URL/mcp/<key> when set, else the pack's kind mock URL.
+        url = _aegis_base_url(server) or str(server.get("base_url") or "")
+        if not url:
+            # No URL from deploy or pack: an operator-registered row is kept, as for any v2
+            # server (the hub resolves the aegis base at call time, R-14); none ⇒ fail loud.
+            existing = store._fetchone(
+                conn, "SELECT base_url FROM mcp_servers WHERE tenant_id = ? AND server_key = ?",
+                (tenant_id, key))
+            if existing is not None:
+                return None
+            raise _pack_error(
+                f"pack {pack.get('pack_id')!r}: aegis server {key!r} has no base_url and "
+                "AGENTOS_MCP_AEGIS_BASE_URL is not set")
+    elif pack.get("schema") == SCHEMA_V2:
         if "base_url" in server:
             raise _pack_error(
                 f"pack {pack.get('pack_id')!r}: server {key!r} declares base_url — a v2 pack "
@@ -149,11 +168,14 @@ def _default_headers(conn, server_key: str) -> dict[str, str] | None:
 def _aegis_base_url(server: dict) -> str | None:
     """``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<server_key>`` for a ``transport='aegis'``
     server when that base is set (spec mcp-aegis-inside R-6 — kind keeps the pack's mock
-    URL, CI/prod point at aegis); else ``None`` (the pack's own value)."""
-    from services.api.config_integrations import get_mcp_aegis_base_url
+    URL, CI/prod point at aegis); else ``None`` (the pack's own value). The hub dials the
+    SAME formula at call time (``mcp_aegis_result.aegis_endpoint``, R-14), so the row
+    only matters where the deployment sets no base."""
+    from ..tools.mcp_aegis_result import aegis_endpoint
 
-    aegis = get_mcp_aegis_base_url() if server.get("transport") == "aegis" else None
-    return f"{aegis}/mcp/{server['server_key']}" if aegis else None
+    if server.get("transport") != "aegis":
+        return None
+    return aegis_endpoint(str(server["server_key"]), None) or None
 
 
 def _check_credential_headers(store, conn, server_key: str, tenant_id: str) -> None:
@@ -181,6 +203,19 @@ def _stored_headers(server_key: str, names) -> dict[str, str] | None:
         raise _pack_error(f"server {server_key!r}: credential_headers must be a non-empty "
                           'array of distinct header names, e.g. ["X-Jira-Token"]')
     return {n.strip(): HEADER_VALUE_SECRET for n in names}
+
+
+def _credential_system(pack: dict, server: dict) -> str | None:
+    """The pack's ``credential_system`` (spec mcp-aegis-jira-confluence R-12: servers that
+    name one system share ONE personal connection) — a slug, or absent."""
+    from ..tools.mcp_schema_ddl import CREDENTIAL_SYSTEM_PATTERN
+
+    value = server.get("credential_system")
+    if value is not None and not (isinstance(value, str)
+                                  and re.match(CREDENTIAL_SYSTEM_PATTERN, value)):
+        raise _pack_error(f"pack {pack.get('pack_id')!r}: server {server.get('server_key')!r}"
+                          f" credential_system must match {CREDENTIAL_SYSTEM_PATTERN}")
+    return value
 
 
 def _seed_servers(store, conn, pack: dict, tenant_id: str,
@@ -211,8 +246,8 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             conn,
             "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, "
             " base_url, token_strategy, delegation_level, allow_tools, timeout_s, "
-            " credential_headers, transport, enabled, updated_by, zone) "
-            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),?,TRUE,'seed',?) "
+            " credential_headers, transport, enabled, updated_by, zone, credential_system) "
+            "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),?,TRUE,'seed',?,?) "
             "ON CONFLICT (tenant_id, server_key) DO UPDATE SET "
             " display_name = EXCLUDED.display_name, "
             " base_url = CASE WHEN ?::text IS NULL THEN mcp_servers.base_url "
@@ -243,6 +278,9 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             # that is silent keeps the operator's.
             " transport = CASE WHEN ?::boolean THEN EXCLUDED.transport "
             "                 ELSE mcp_servers.transport END, "
+            # R-12: the pack's system when it states one; a silent pack keeps the row's.
+            " credential_system = COALESCE(EXCLUDED.credential_system, "
+            "                              mcp_servers.credential_system), "
             # An admin's disable is a decision, not drift: a re-seed (every api boot with
             # demo packs) never re-enables a server or a tool (senior review 2026-10-25).
             " updated_by = 'seed', updated_at = NOW()",
@@ -253,7 +291,7 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
              store._json(server.get("allow_tools")) if server.get("allow_tools")
              is not None else None,
              int(server.get("timeout_s") or 30), written_json, server.get("transport"),
-             _zone(server_key), base_url, headers_json,
+             _zone(server_key), _credential_system(pack, server), base_url, headers_json,
              "transport" in server or pack.get("schema") != SCHEMA_V2),
         )
         _check_zone(store, conn, server_key, tenant_id)

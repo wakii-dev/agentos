@@ -135,6 +135,22 @@ def test_rotate_keeps_id_and_replaces_value(cred_db, vault):
     assert got == PAT_2.encode()
 
 
+def test_an_admin_revokes_but_never_rotates_another_persons_value(cred_db, vault):
+    """Review P2 (R-11 c): a PAT acts as its owner, so only the owner supplies its value."""
+    cred = _register(cred_db, vault)
+    with pytest.raises(mc.CredentialRefused, match="forbidden"):
+        mc.rotate_credential(cred_db, vault, tenant_id=TENANT, credential_id=cred["id"],
+                             secret=PAT_2, expires_at=future(60), actor="tenant.admin",
+                             is_admin=True)
+    cred_db.rollback()
+    key = f"api_cred:{TENANT}:{mc.vault_op_ref(cred['id'])}:token"
+    vault.bind_worker(key, WORKER)
+    got = vault.get(key, tenant_id=TENANT, caller_kind="service", caller_worker_id=WORKER)
+    assert got != PAT_2.encode()
+    assert mc.revoke_credential(cred_db, vault, tenant_id=TENANT, credential_id=cred["id"],
+                                actor="tenant.admin", is_admin=True) is not None
+
+
 # ── bindings ─────────────────────────────────────────────────────────────────
 
 def _bind(conn, vault, cred_id, usage="s_search_a", **kw):

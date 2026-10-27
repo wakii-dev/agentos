@@ -12,10 +12,12 @@ own tenant isolation runs unchanged.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from .auth import Principal, current_principal, require_permission
+from .auth import Principal, bearer, current_principal, require_permission
 from . import _v2_shapes as shapes
 
 router = APIRouter(prefix="/v2", tags=["portal-v2"])
@@ -86,8 +88,15 @@ async def v2_run_workflow(
     wf_id: str,
     body: V2RunBody,
     p: Principal = Depends(require_permission("runs.trigger")),
+    creds: Any = Depends(bearer),
 ) -> dict:
     """Trigger a run — composes ``POST /runs`` with the workflow id from the path.
+
+    The requester's bearer is forwarded as ``POST /runs`` receives it: a direct call
+    does not resolve ``start_run``'s own ``Depends(bearer)``, so without it a Portal run
+    never vaults the requester's token nor stamps the workflow's ``worker_id`` — every
+    ``user`` / ``runner_pat`` / ``approver_pat`` tool of that run then fails (spec
+    mcp-aegis-jira-confluence stage 3, found on kind).
 
     Opts the run into BOTH engine trust capabilities, because the v2 experience layer
     exposes both as first-class surfaces (spec §(d)): ``reconciliation_projection`` backs
@@ -114,4 +123,5 @@ async def v2_run_workflow(
             ),
         ),
         p,
+        creds=creds,
     )

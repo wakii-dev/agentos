@@ -132,7 +132,7 @@ async def park_login_wait(
     store: Any, *, run_id: str, tenant_id: str, step_id: str | None,
     on_behalf_of: str | None, source_system: str | None, target_url: str | None,
     session_key: str | None = None, worker_id: str | None = None,
-    workflow_id: str | None = None, message: str = "",
+    workflow_id: str | None = None, message: str = "", title: str | None = None,
 ) -> str | None:
     """Park ``run_id``: one inbox task + the ``awaiting_login`` run status.
 
@@ -154,7 +154,7 @@ async def park_login_wait(
             from .human_inbox import create_task
             task_id = await create_task(
                 task_type=LOGIN_TASK_TYPE,
-                title=login_task_title(source_system),
+                title=title or login_task_title(source_system),
                 description=message or "",
                 input_fields=_login_task_fields(target_url, session_key),
                 # The task must outlive the workflow's own wait, or the inbox would
@@ -203,28 +203,31 @@ async def park_and_raise_awaiting_login(
     target_url: str | None = None, session_key: str | None = None,
     worker_id: str | None = None, recording_id: str | None = None,
     op_id: str | None = None, workflow_id: str | None = None,
+    message: str | None = None, title: str | None = None,
 ) -> None:
-    """The ONE call a fetch activity makes when the runner has no usable session.
+    """The ONE call an activity makes when the person it acts for must act first.
 
     Parks the shift (inbox + status) and THEN raises — in that order, so a run is
     never left failed-without-a-notice. The raise itself stays in
     ``session_runner_gate`` (one owner of the error type and its message), this
-    function only guarantees the resolvable half happens first.
+    function only guarantees the resolvable half happens first. ``message`` / ``title``
+    replace the portal-login wording when the one action is another (e.g. registering a
+    personal access token — ``tools/mcp_person_pat``); default = today's login text.
     """
     from .session_runner_gate import awaiting_login_message, raise_awaiting_login
 
-    message = awaiting_login_message(on_behalf_of=on_behalf_of,
-                                     source_system=source_system, target_url=target_url)
+    message = message or awaiting_login_message(
+        on_behalf_of=on_behalf_of, source_system=source_system, target_url=target_url)
     await park_login_wait(
         store, run_id=run_id, tenant_id=tenant_id, step_id=step_id,
         on_behalf_of=on_behalf_of, source_system=source_system, target_url=target_url,
         session_key=session_key, worker_id=worker_id, workflow_id=workflow_id,
-        message=message,
+        message=message, title=title,
     )
     raise_awaiting_login(
         on_behalf_of=on_behalf_of, source_system=source_system, target_url=target_url,
         worker_id=worker_id, recording_id=recording_id, op_id=op_id,
-        session_key=session_key,
+        session_key=session_key, message=message,
     )
 
 

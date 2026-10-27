@@ -5,11 +5,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApprovalsPage } from "@/pages/Approvals";
 import { approvalsApi, type Approval } from "@/lib/approvalsApi";
 import { deviceWriteApi } from "@/lib/deviceWriteApi";
+import { api } from "@/lib/api";
+import type { RunDetail } from "@/lib/types";
 
 // Giữ nguyên nhãn + bộ bóc lỗi thật (muốn test CẢ chúng); chỉ chặn phần mạng.
 vi.mock("@/lib/approvalsApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/approvalsApi")>();
   return { ...actual, approvalsApi: { list: vi.fn(), decide: vi.fn() } };
+});
+
+// Tên quy trình cho tiêu đề dự phòng (phiếu không có title/summary) — chỉ chặn mạng.
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return { ...actual, api: { ...actual.api, getRun: vi.fn() } };
 });
 
 // Khu R-13 trên cùng trang (xác nhận gửi biểu mẫu / tự duyệt) có test riêng ở
@@ -260,5 +268,37 @@ describe("ApprovalsPage — lần gửi ra hãng ngoài (mcp-external-gateway R-
     expect(within(dialog).getByText("Lệch 3 dòng")).toBeTruthy();
     expect(within(dialog).queryByText("Nội dung sẽ gửi ra hãng ngoài")).toBeNull();
     expect(screen.queryByText("Nội dung từ bên ngoài")).toBeNull();
+  });
+});
+
+describe("ApprovalsPage — tiêu đề phiếu không tự đặt tên (R-13)", () => {
+  const BARE: Approval = { ...PENDING, approval_id: "ap_bare", step_id: "s03_approval", payload: {} };
+  const RUN = { run_id: "run_7", workflow_name: "Cấp quyền Jira", steps: [], artifacts: [] } as unknown as RunDetail;
+
+  it("có summary ⇒ dùng summary làm tiêu đề, không lặp lại trong hộp", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([{ ...BARE, payload: { summary: "Cấp quyền cho 90001" } }]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Mở phiếu duyệt: Cấp quyền cho 90001" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getAllByText("Cấp quyền cho 90001")).toHaveLength(1);
+    expect(api.getRun).not.toHaveBeenCalled();
+  });
+
+  it("không title/summary ⇒ tên quy trình + '— cần anh/chị duyệt', không bao giờ mã bước", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([BARE]);
+    vi.mocked(api.getRun).mockResolvedValue(RUN);
+    renderPage();
+    expect(await screen.findByText("Cấp quyền Jira — cần anh/chị duyệt")).toBeTruthy();
+    expect(api.getRun).toHaveBeenCalledWith("run_7");
+    expect(screen.queryByText(/S03|s03_approval/)).toBeNull();
+  });
+
+  it("không đọc được ca làm ⇒ câu chung, không mã bước", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([BARE]);
+    vi.mocked(api.getRun).mockRejectedValue(new Error("403"));
+    renderPage();
+    expect(await screen.findByText("Một ca làm cần anh/chị duyệt")).toBeTruthy();
+    await waitFor(() => expect(api.getRun).toHaveBeenCalled());
+    expect(screen.queryByText(/S03|s03_approval/)).toBeNull();
   });
 });

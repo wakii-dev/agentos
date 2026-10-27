@@ -24,6 +24,11 @@ TENANT = "longchau"
 GW = "http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp"
 AEGIS = "https://ci-aegis.frt.local/mcp/lc-inside-service"
 AEGIS_HOST = "ci-aegis.frt.local"
+#: a platform contract reading a NAME → VALUE map as rows (mcp-aegis-jira-confluence R-4)
+ENTRIES_SCHEMA = {"type": "object", "required": ["items"], "x-agentos-entries": True,
+                  "properties": {"items": {"type": "array", "items": {
+                      "type": "object", "required": ["key", "value"],
+                      "properties": {"key": {"type": "string"}, "value": {"type": "string"}}}}}}
 
 
 def _seed(conn) -> None:
@@ -42,10 +47,16 @@ def _seed(conn) -> None:
             "('t2', %s, 'lcinside', 'getLeaveTypes', '{\"type\":\"object\"}'::jsonb, "
             " %s::jsonb, 'read', 'L0', 'none'),"
             "('t3', %s, 'lcinside', 'createLeaveRequest', '{\"type\":\"object\"}'::jsonb, "
-            " '{}'::jsonb, 'write', 'L3', 'run_step')",
+            " '{}'::jsonb, 'write', 'L3', 'run_step'),"
+            "('t4', %s, 'lcinside', 'submitStrict', '{\"type\":\"object\"}'::jsonb, "
+            " %s::jsonb, 'write', 'L3', 'run_step'),"
+            "('t5', %s, 'lcinside', 'listRoles', '{\"type\":\"object\"}'::jsonb, "
+            " %s::jsonb, 'read', 'L0', 'none')",
             (TENANT, TENANT,
              json.dumps({"type": "object", "required": ["items"],
-                         "properties": {"items": {"type": "array"}}}), TENANT))
+                         "properties": {"items": {"type": "array"}}}), TENANT,
+             TENANT, json.dumps({"type": "object", "required": ["id"]}),
+             TENANT, json.dumps(ENTRIES_SCHEMA)))
     conn.commit()
 
 
@@ -79,6 +90,7 @@ def wire(monkeypatch):
     monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
     monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GW)
     monkeypatch.delenv("AGENTOS_MCP_CA_BUNDLE", raising=False)
+    monkeypatch.delenv("AGENTOS_MCP_AEGIS_BASE_URL", raising=False)
     return calls, script
 
 
@@ -279,6 +291,70 @@ def test_non_json_text_is_still_a_schema_error():
     assert err.value.reason == "schema"
 
 
+# ── mcp-aegis-jira-confluence: a 204 write answers empty text; a name → value map ──
+
+
+def _empty(req):
+    msg = {"jsonrpc": "2.0", "id": req["body"]["id"],
+           "result": {"content": [{"type": "text", "text": ""}], "isError": False}}
+    return HttpFetchResult(200, json.dumps(msg).encode(), content_type="application/json")
+
+
+@pytest.mark.parametrize("content", [[{"type": "text", "text": ""}],
+                                     [{"type": "text", "text": "  "}], []])
+def test_empty_success_is_an_empty_object_only_when_allowed(content):
+    result = {"content": content, "isError": False}
+    assert mcp_wire.tool_output(result, qualified="w", empty_ok=True) == {}
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        mcp_wire.tool_output(result, qualified="w")
+    assert err.value.reason == "schema"
+
+
+def test_non_json_text_stays_a_schema_error_even_when_empty_is_allowed():
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        mcp_wire.tool_output({"content": [{"type": "text", "text": "OK"}]}, qualified="w",
+                             empty_ok=True)
+    assert err.value.reason == "schema"
+
+
+@pytest.mark.asyncio
+async def test_a_write_answered_204_succeeds_when_its_contract_accepts_empty(hub_db, wire):
+    calls, script = wire
+    script.append(_empty)
+    outcome = await _call(hub_db, tool_name="createLeaveRequest", idempotency_key="k204")
+    assert outcome.output == {} and len(calls) == 1
+
+
+@pytest.mark.parametrize("tool", ["getLeaveTypes", "submitStrict"])
+@pytest.mark.asyncio
+async def test_empty_answer_stays_loud_for_a_read_or_a_write_promising_fields(hub_db, wire,
+                                                                               tool):
+    _, script = wire
+    script.extend([_empty, _empty, _empty])  # a read is retried on nothing here: one call
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        await _call(hub_db, tool_name=tool, idempotency_key="k-empty")
+    assert err.value.reason == "schema"
+
+
+def test_contract_view_reads_a_map_as_entries_and_leaves_the_rest():
+    roles = {"Administrators": "https://j/role/10002", "Developers": "https://j/role/10001"}
+    assert mcp_wire.contract_view(roles, ENTRIES_SCHEMA) == {"items": [
+        {"key": "Administrators", "value": "https://j/role/10002"},
+        {"key": "Developers", "value": "https://j/role/10001"}]}
+    assert mcp_wire.contract_view(roles, {"type": "object"}) == roles  # not declared
+    nested = {"a": {"b": 1}}
+    assert mcp_wire.contract_view(nested, ENTRIES_SCHEMA) == nested  # not a flat map
+    assert mcp_wire.contract_view({}, ENTRIES_SCHEMA) == {"items": []}
+
+
+@pytest.mark.asyncio
+async def test_the_hub_validates_the_entries_view(hub_db, wire):
+    _, script = wire
+    script.append(_ok_text('{"Users": "https://j/role/10000"}'))
+    outcome = await _call(hub_db, tool_name="listRoles")
+    assert outcome.output == {"items": [{"key": "Users", "value": "https://j/role/10000"}]}
+
+
 # ── R-10: CA bundle, never verify=False ──────────────────────────────────────
 
 
@@ -469,3 +545,127 @@ def test_ca_bundle_adds_to_the_default_roots_instead_of_replacing_them(tmp_path,
     ca_path, _, _ = _private_ca_and_server_cert(tmp_path)
     monkeypatch.setenv("AGENTOS_MCP_CA_BUNDLE", str(ca_path))
     assert mcp_wire.tls_verify().cert_store_stats()["x509_ca"] > 1
+
+
+# ── mcp-aegis-jira-confluence R-14: the aegis endpoint is resolved at CALL time ──
+
+
+@pytest.mark.asyncio
+async def test_aegis_base_setting_wins_over_the_seeded_row(hub_db, wire, monkeypatch):
+    """The deployment's ``AGENTOS_MCP_AEGIS_BASE_URL`` moves every aegis server at call
+    time — the row still holds the kind-mock URL it was seeded with (no re-seed)."""
+    monkeypatch.setenv("AGENTOS_MCP_AEGIS_BASE_URL", "http://ci-aegis.frt.local/")
+    calls, _ = wire
+    await _call(hub_db)
+    assert [c["url"] for c in calls] == ["http://ci-aegis.frt.local/mcp/lcinside"]
+
+
+@pytest.mark.asyncio
+async def test_aegis_base_setting_also_serves_a_row_without_base_url(hub_db, wire, monkeypatch):
+    with hub_db.cursor() as cur:
+        cur.execute("UPDATE mcp_servers SET base_url = '' WHERE server_key = 'lcinside'")
+    hub_db.commit()
+    from services.runtime.tools import mcp_policy
+
+    mcp_policy.invalidate_policy_cache()
+    monkeypatch.setenv("AGENTOS_MCP_AEGIS_BASE_URL", "http://ci-aegis.frt.local")
+    calls, _ = wire
+    await _call(hub_db)
+    assert [c["url"] for c in calls] == ["http://ci-aegis.frt.local/mcp/lcinside"]
+
+
+def test_seed_writer_uses_the_same_endpoint_formula(monkeypatch):
+    from services.runtime.workforce_seed.writers import _aegis_base_url
+
+    monkeypatch.setenv("AGENTOS_MCP_AEGIS_BASE_URL", "http://ci-aegis.frt.local/")
+    assert _aegis_base_url({"server_key": "jira", "transport": "aegis"}) == \
+        "http://ci-aegis.frt.local/mcp/jira"
+    assert _aegis_base_url({"server_key": "jira", "transport": None}) is None
+    monkeypatch.delenv("AGENTOS_MCP_AEGIS_BASE_URL")
+    assert _aegis_base_url({"server_key": "jira", "transport": "aegis"}) is None
+
+
+# ── R-5 prerequisite: aegis's "call failed, status: 404" of a READ = absent ────
+
+#: The REAL aegis answer for an unknown Jira user (probe 2026-10-27, OQ-3).
+_JIRA_404 = ('call failed, status: 404, response: {"errorMessages":["The user named '
+             "'90099' does not exist\"],\"errors\":{}}")
+
+
+def _tool_error(text: str):
+    def responder(req):
+        msg = {"jsonrpc": "2.0", "id": req["body"]["id"],
+               "result": {"content": [{"type": "text", "text": text}], "isError": True}}
+        return HttpFetchResult(200, json.dumps(msg).encode(), content_type="application/json")
+    return responder
+
+
+def _declare_absent(conn, tool: str, statuses) -> None:
+    with conn.cursor() as cur:
+        cur.execute("UPDATE mcp_server_tools SET output_schema = output_schema || %s::jsonb "
+                    "WHERE server_key = 'lcinside' AND tool_name = %s",
+                    (json.dumps({"x-agentos-absent-on": statuses}), tool))
+    conn.commit()
+    from services.runtime.tools import mcp_policy
+
+    mcp_policy.invalidate_policy_cache()
+
+
+@pytest.mark.asyncio
+async def test_declared_404_of_a_read_is_the_absent_answer(hub_db, wire):
+    _declare_absent(hub_db, "getLeaveTypes", [404])
+    calls, script = wire
+    script.append(_tool_error(_JIRA_404))
+    outcome = await _call(hub_db)
+    assert outcome.output == {"items": []}  # every required array empty — schema-valid
+    assert len(calls) == 1  # an answer, not a retried failure
+
+
+@pytest.mark.asyncio
+async def test_undeclared_404_stays_a_tool_error(hub_db, wire):
+    calls, script = wire
+    script.append(_tool_error(_JIRA_404))
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        await _call(hub_db)
+    assert err.value.reason == "http"
+
+
+@pytest.mark.asyncio
+async def test_a_write_never_reads_404_as_absent(hub_db, wire):
+    _declare_absent(hub_db, "createLeaveRequest", [404])
+    calls, script = wire
+    script.append(_tool_error(_JIRA_404))
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        await _call(hub_db, tool_name="createLeaveRequest", idempotency_key="k1")
+    assert err.value.reason == "http"
+
+
+@pytest.mark.parametrize(("status", "reason"), [(401, "auth"), (403, "not_permitted")])
+@pytest.mark.asyncio
+async def test_upstream_credential_status_maps_to_the_credential_reason(
+        hub_db, wire, status, reason):
+    calls, script = wire
+    script.append(_tool_error(f"call failed, status: {status}, response: {{}}"))
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        await _call(hub_db)
+    assert err.value.reason == reason
+
+
+def test_absent_output_is_the_smallest_valid_answer():
+    import jsonschema
+
+    from services.runtime.tools.mcp_aegis_result import absent_output, upstream_status
+
+    user = {"type": "object", "additionalProperties": False, "x-agentos-absent-on": [404],
+            "properties": {"name": {"type": ["string", "null"]}}}
+    groups = {"type": "object", "required": ["items"], "x-agentos-absent-on": [404],
+              "properties": {"items": {"type": "array", "items": {"type": "string"}}}}
+    assert absent_output(user, 404) == {}
+    assert absent_output(groups, 404) == {"items": []}
+    jsonschema.validate({"items": []}, groups)
+    assert absent_output(groups, 500) is None
+    assert absent_output({**groups, "required": ["items", "id"]}, 404) is None
+    assert upstream_status({"isError": True, "content": [
+        {"type": "text", "text": "No user: call failed, status: 404"}]}) is None
+    assert upstream_status({"isError": False, "content": [
+        {"type": "text", "text": "call failed, status: 404"}]}) is None

@@ -123,3 +123,72 @@ def test_the_loader_refuses_a_declaration_with_no_guard(tmp_path):
     with pytest.raises(PackValidationError) as err:
         load_pack(str(target))
     assert "guard" in str(err.value)
+
+
+# ── mcp-aegis-jira-confluence R-5/R-16: the declaration says WHICH precondition failed ──
+
+CASE_STEPS = [
+    {"id": "who", "type": "activity", "activity": "mcp_call"},
+    {"id": "roles", "type": "activity", "activity": "mcp_call"},
+    {"id": "grant", "type": "activity", "activity": "mcp_call", "guard": "who.name",
+     DECLARE_KEY: {"reason": "Chưa cấp quyền nào.", "cases": [
+         {"when": "project and not who.name",
+          "reason": "Không tìm thấy tài khoản ${username} trên Jira."},
+         {"when": "project and who.name and not role_id",
+          "reason": "Project ${project} không có vai trò '${role}'. "
+                    "Các vai trò có sẵn: ${roles.items.*.key}."}]}},
+]
+
+
+def _blackboard(**extra):
+    return {"username": "90099", "project": "TADS", "role": "Dev",
+            "roles": {"items": [{"key": "Users"}, {"key": "Developers"}]},
+            "grant": {"skipped": True}, **extra}
+
+
+def test_a_matching_case_names_the_failed_precondition_with_its_values():
+    vars_ = _blackboard(who={})
+    status, _, error = terminal_run_status(CASE_STEPS, vars_, degrade_enabled=True,
+                                           vars_=vars_)
+    assert (status, error) == (STATUS_DEGRADED, "Không tìm thấy tài khoản 90099 trên Jira.")
+
+
+def test_a_list_reference_renders_as_a_readable_list():
+    vars_ = _blackboard(who={"name": "90099"})
+    _, _, error = terminal_run_status(CASE_STEPS, vars_, degrade_enabled=True, vars_=vars_)
+    assert error == ("Project TADS không có vai trò 'Dev'. "
+                     "Các vai trò có sẵn: Users, Developers.")
+
+
+def test_no_matching_case_falls_back_to_the_plain_reason():
+    vars_ = _blackboard(who={"name": "x"}, role_id="1")
+    _, _, error = terminal_run_status(CASE_STEPS, vars_, degrade_enabled=True, vars_=vars_)
+    assert error == "Chưa cấp quyền nào."
+    # without the blackboard (a caller that has none) only the plain reason is used
+    _, _, error = terminal_run_status(CASE_STEPS, vars_, degrade_enabled=True)
+    assert error == "Chưa cấp quyền nào."
+
+
+def test_a_malformed_case_is_refused_where_definitions_enter():
+    from services.runtime.workforce_seed.pack_checks import check_degrade_declaration
+
+    step = {"id": "grant", "guard": "x", DECLARE_KEY: {"reason": "r", "cases": [
+        {"when": "x and", "reason": "r"}]}}
+    with pytest.raises(ValueError, match="do not parse"):
+        check_degrade_declaration(step)
+    step[DECLARE_KEY]["cases"] = [{"when": "x"}]
+    with pytest.raises(ValueError, match="cases"):
+        check_degrade_declaration(step)
+
+
+def test_an_approval_card_reads_lists_as_text_and_keeps_full_match_values():
+    from services.runtime.specs.text_render import resolve_display
+    from services.runtime.workflow_resolve import _resolve
+
+    vars_ = {"who": {"name": "90001", "groups": ["jira-users", "tads"]}, "u": "90001"}
+    out = resolve_display({"why": "Người được cấp ${u} — nhóm hiện có: ${who.groups?}; "
+                                  "Tailieu: ${doc_group || 'không yêu cầu'}.",
+                           "raw": "${who.groups}", "n": 3}, {**vars_, "doc_group": ""}, _resolve)
+    assert out == {"why": "Người được cấp 90001 — nhóm hiện có: jira-users, tads; "
+                          "Tailieu: không yêu cầu.",
+                   "raw": ["jira-users", "tads"], "n": 3}

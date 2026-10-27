@@ -10,10 +10,11 @@ import hashlib
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
 from . import auth as _auth
-from .auth import Principal, current_principal, login, refresh
+from .auth import Principal, bearer, current_principal, login, refresh
 from .config import settings
 from .config_infra import get_keycloak_idp_aliases
 from .rate_limit_redis import limiter
@@ -174,7 +175,8 @@ async def auth_providers() -> dict:
 
 
 @router.get("/auth/me")
-async def auth_me(p: Principal = Depends(current_principal)) -> dict:
+async def auth_me(p: Principal = Depends(current_principal),
+                  creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
     # role-parameterization P0 (spec R-07): `capabilities` = permission keys the
     # principal holds under the ENFORCED authz model, server-computed — the FE
     # migrates from matching role strings to can(permission). Fail-safe: an
@@ -189,6 +191,16 @@ async def auth_me(p: Principal = Depends(current_principal)) -> dict:
     # spec v3-sso-login R-5: ``tenant_id`` = the server-derived tenant (None when the
     # identity has none — the BFF maps that to "chưa được gán đơn vị"); ``identity_provider``
     # = brokered IdP alias of this session (None for password sign-in).
+    # mcp-aegis-jira-confluence P1-1: a sign-in (the BFF fetches this profile with the fresh
+    # token) resumes the steps parked on THIS person's expired session. Never fatal.
+    token = getattr(creds, "credentials", None)
+    if token and p.tenant_id:
+        from .routes_sessions_resume import resume_session_waits
+        try:
+            await resume_session_waits(_get_store(), tenant_id=p.tenant_id,
+                                       actor=p.username, token=token)
+        except Exception as exc:  # noqa: BLE001 - /me must keep working (see above)
+            logger.warning("session-wait resume skipped (%s)", type(exc).__name__)
     return {"username": p.username, "email": p.email, "name": p.name,
             "roles": p.roles, "groups": p.groups, "capabilities": capabilities,
             "tenant_id": p.tenant_id, "identity_provider": p.identity_provider}

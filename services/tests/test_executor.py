@@ -97,10 +97,11 @@ async def test_approval_skipped_when_guard_false(tmp_path, pg_store):
     ])
     run_id = await ex.run_sync(wf, inputs={})
     assert store.get_run(run_id)["status"] == "succeeded"
-    # Guard-false still records an auto-skipped approval entry for audit visibility.
-    apprs = store.list_approvals(run_id=run_id)
-    assert len(apprs) == 1
-    assert apprs[0]["status"] == "approved"
-    assert apprs[0]["decided_by"] == "system"
-    pending = store.list_approvals(run_id=run_id, status="pending")
-    assert pending == []
+    # mcp-aegis-jira-confluence R-5: a guard-false approval is NOT a decision — no
+    # approvals row ("approved by system" counted as a human approval), the step row is
+    # ``skipped`` and the audit trail says ``approval.skipped``.
+    assert store.list_approvals(run_id=run_id) == []
+    steps = [s for s in store.list_steps(run_id) if s["step_id"] == "appr"]
+    assert [s["status"] for s in steps] == ["skipped"]
+    events = [e["event_type"] for e in store.list_audit_for_run(run_id)]
+    assert "approval.skipped" in events

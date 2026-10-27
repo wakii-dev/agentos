@@ -14,6 +14,7 @@
  * — rules.md §5.6). Mọi page/component gọi qua đây (rules.md §3.7).
  */
 import { ApiError, call, qs } from "@/lib/http";
+import { readableRunMessage } from "@/lib/labels";
 
 /**
  * Một sự kiện nhật ký — khớp bảng `audit_events`
@@ -93,6 +94,26 @@ const EVENT_META: Record<string, AuditEventMeta> = {
   "inbox.task.claimed": { label: "Nhận việc", severity: "ok" },
   "inbox.task.completed": { label: "Hoàn thành việc", severity: "ok" },
   "inbox.task.cancelled": { label: "Hủy việc", severity: "warn" },
+  // Vòng đời ca làm v3 (`store.audit` ở `services/runtime` — workflow/activities/
+  // session_resume): nhật ký của một ca làm gần như chỉ gồm các loại này, nên thiếu nhãn
+  // là cả dòng thời gian hiện chuỗi máy (spec mcp-aegis-jira-confluence R-13).
+  "run.running": { label: "Ca làm chạy tiếp", severity: "ok" },
+  "run.succeeded": { label: "Ca làm hoàn thành", severity: "ok" },
+  "run.partially_failed": { label: "Ca làm xong một phần", severity: "warn" },
+  "run.degraded": { label: "Ca làm dừng có lý do", severity: "warn" },
+  "run.awaiting_approval": { label: "Chờ duyệt", severity: "warn" },
+  "run.awaiting_login": { label: "Chờ đăng nhập / đăng ký PAT", severity: "warn" },
+  "run.login_resolved": { label: "Đã đăng nhập / đăng ký — chạy tiếp", severity: "ok" },
+  "run.handoff": { label: "Chuyển việc sang quy trình khác", severity: "ok" },
+  run_result: { label: "Tổng kết ca làm", severity: "ok" },
+  "step.started": { label: "Bước bắt đầu", severity: "ok" },
+  "step.succeeded": { label: "Bước hoàn thành", severity: "ok" },
+  "step.failed": { label: "Bước chưa làm được", severity: "err" },
+  "tool.call.succeeded": { label: "Gọi hệ thống thành công", severity: "ok" },
+  "tool.call.failed": { label: "Gọi hệ thống không thành công", severity: "err" },
+  "approval.created": { label: "Tạo phiếu duyệt", severity: "ok" },
+  "artifact.created": { label: "Tạo file kết quả", severity: "ok" },
+  "artifact.downloaded": { label: "Tải file kết quả", severity: "ok" },
 };
 
 /** Danh sách loại sự kiện cho bộ lọc (sắp theo nhãn tiếng Việt). */
@@ -121,8 +142,12 @@ export const SEVERITY_TEXT: Record<AuditSeverity, string> = {
   err: "text-status-err",
 };
 
-/** Khoá payload chỉ phục vụ truy vết, không hiện cho người đọc. */
-const PAYLOAD_NOISE_KEYS = new Set(["__type", "request_id", "client_ip", "user_agent", "trace_id"]);
+/**
+ * Khoá payload chỉ phục vụ truy vết / trạng thái nội bộ, không hiện cho người đọc.
+ * `narrative_status` (của `run_result`) là trạng thái kiểm câu kể — thẻ "Tóm tắt kết quả"
+ * đã thể hiện hệ quả của nó.
+ */
+const PAYLOAD_NOISE_KEYS = new Set(["__type", "request_id", "client_ip", "user_agent", "trace_id", "narrative_status"]);
 
 /** Tóm payload thành một dòng `k=v` ngắn (bỏ khoá truy vết, tối đa `max` cặp). */
 export function summarizePayload(payload: Record<string, unknown> | null | undefined, max = 4): string {
@@ -132,6 +157,17 @@ export function summarizePayload(payload: Record<string, unknown> | null | undef
     .slice(0, max)
     .map(([k, v]) => `${k}=${v !== null && typeof v === "object" ? JSON.stringify(v) : String(v)}`)
     .join(" · ");
+}
+
+/**
+ * Câu cho người đọc của một sự kiện có `error` là chữ (bước chưa làm được, ca làm chờ đăng
+ * ký PAT / dừng có lý do …): đó là câu backend soạn cho người dùng, nên hiện nguyên văn
+ * (bỏ tiền tố máy — `readableRunMessage`) thay vì dòng `error=[?:fetch] …`. Không có
+ * ⇒ `""` và nơi gọi lùi về `summarizePayload`.
+ */
+export function payloadSentence(payload: Record<string, unknown> | null | undefined): string {
+  const error = payload?.error;
+  return typeof error === "string" ? readableRunMessage(error) : "";
 }
 
 /** Thông điệp tiếng Việt khi không đọc được nhật ký. */

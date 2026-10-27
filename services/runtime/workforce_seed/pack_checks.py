@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..specs.run_terminal import CASES_KEY as DEGRADE_CASES_KEY
 from ..specs.run_terminal import DECLARE_KEY as DEGRADE_DECLARE_KEY
 
 
@@ -46,6 +47,21 @@ def check_degrade_declaration(step: dict) -> None:
         raise ValueError(
             f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY} is meaningless "
             "without a `guard` — nothing would ever skip the step")
+    cases = declared.get(DEGRADE_CASES_KEY)
+    if cases is None:
+        return
+    if not isinstance(cases, list) or not cases or not all(
+            isinstance(c, dict) and set(c) == {"when", "reason"}
+            and str(c["when"]).strip() and str(c["reason"]).strip() for c in cases):
+        raise ValueError(
+            f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY}.{DEGRADE_CASES_KEY} must be a "
+            "non-empty list of {\"when\": \"<guard>\", \"reason\": \"<sentence>\"}")
+    from ..specs.guard_algebra import guard_conjuncts
+
+    bad = [c["when"] for c in cases if guard_conjuncts(c["when"]) is None]
+    if bad:
+        raise ValueError(f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY} case "
+                         f"condition(s) {bad} do not parse")
 
 
 def check_ticket_triggers(definition: dict, tools: dict[tuple[str, str], dict]) -> None:

@@ -296,6 +296,10 @@ class Executor:
                 outputs = await run_for_each_in_process(self, wf, step, ctx)
             elif step.type == "approval":
                 outputs = await self._handle_approval(wf, step, ctx)
+                if outputs.get("status") == "auto_skipped":  # no decision (approval_skip)
+                    from .approval_skip import SKIPPED_OUTPUT
+                    self.store.step_finished(sid, "skipped", outputs=dict(SKIPPED_OUTPUT))
+                    return outputs
             elif step.type == "governance_gate":
                 outputs = await self._handle_governance_gate(step, ctx)
             elif step.guard and not _eval_guard(step.guard, ctx.vars):

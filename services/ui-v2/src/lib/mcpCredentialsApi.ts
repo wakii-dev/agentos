@@ -54,6 +54,11 @@ export interface OwnerSecretServer {
   enabled: boolean;
   /** `external` = hãng ngoài: kết nối bằng "Kết nối" (OAuth), không dán mã. */
   zone?: "internal" | "external";
+  /**
+   * Hệ thống dùng chung một kết nối cá nhân (spec mcp-aegis-jira-confluence R-12), vd `jira`.
+   * Ở "Kết nối của tôi" server gộp các máy chủ cùng hệ thống thành MỘT mục (tên hệ thống).
+   */
+  credential_system?: string | null;
 }
 
 export interface MyCredentials {

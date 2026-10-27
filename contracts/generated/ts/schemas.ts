@@ -783,12 +783,13 @@ export type WorkerPackComment = string[];
  */
 export type WorkerPackId = string;
 /**
- * How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value.
+ * How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "WorkerPackTokenStrategy".
  */
-export type WorkerPackTokenStrategy = "user" | "client_credentials" | "skill_owner_secret";
+export type WorkerPackTokenStrategy =
+  "user" | "client_credentials" | "skill_owner_secret" | "runner_pat" | "approver_pat";
 /**
  * Mirror of services/runtime/tools/mcp_schema_ddl.py::DELEGATION_LEVELS.
  *
@@ -3353,6 +3354,10 @@ export interface WorkerPackMcpServer {
   delegation_level?: WorkerPackDelegationLevel;
   timeout_s?: number;
   /**
+   * Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN.
+   */
+  credential_system?: string;
+  /**
    * Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
    */
   transport?: "aegis";
@@ -3481,7 +3486,7 @@ export interface WorkerPackDeploymentHoShared {
   };
 }
 /**
- * An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.
+ * An MCP server used by a v2 (worker or library) pack. Closed: no field can hold a token, key or password, and no `base_url` — the endpoint comes from the mcp-enabler catalog, so swapping mock → real never edits a pack (R-4) — except a `transport: aegis` server (mcp-aegis-jira-confluence R-1), dialled at its own URL: the deployment's AGENTOS_MCP_AEGIS_BASE_URL/mcp/<server_key> when set, else the pack's `base_url` (the kind mock), exactly as a v1 aegis server (mcp-aegis-inside R-6). `credential_headers` names where the hub may put the owner's secret (`skill_owner_secret`); names only, never values.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "WorkerPackV2McpServer".
@@ -3489,11 +3494,23 @@ export interface WorkerPackDeploymentHoShared {
 export interface WorkerPackV2McpServer {
   server_key: WorkerPackSlug;
   display_name?: string;
+  /**
+   * Per-server wire path (spec mcp-aegis-inside R-1): 'aegis' = dialled at its own base_url with unprefixed tool names; absent = the global AGENTOS_MCP_TRANSPORT switch.
+   */
+  transport?: "aegis";
+  /**
+   * Only with transport 'aegis' (dependentRequired): the kind mock URL; AGENTOS_MCP_AEGIS_BASE_URL overrides it at seed.
+   */
+  base_url?: string;
   token_strategy?: WorkerPackTokenStrategy;
   delegation_level?: WorkerPackDelegationLevel;
   timeout_s?: number;
   allow_tools?: string[];
   tools?: WorkerPackMcpTool[];
+  /**
+   * Servers naming the same system share ONE personal connection (mcp-aegis-jira-confluence R-12), e.g. 'jira'. Mirror of mcp_schema_ddl.py::CREDENTIAL_SYSTEM_PATTERN.
+   */
+  credential_system?: string;
   /**
    * Header names that receive the owner's secret. Mirrors services/runtime/tools/mcp_credentials_resolve.py::credential_header_rules (pattern + max); the reserved-name check stays in check_credential_headers, which the seed writer calls.
    *
@@ -3675,6 +3692,21 @@ export interface WorkerPackSkillRef {
  */
 export interface WorkerPackDegrade {
   reason: string;
+  /**
+   * Which precondition failed (spec mcp-aegis-jira-confluence R-5/R-16): when the step is skipped, every case whose `when` guard is true on the run's blackboard gives its `reason` (a sentence with `${ref}`s; a list reads `a, b`) instead of the plain `reason` (specs/run_terminal.py).
+   *
+   * @minItems 1
+   */
+  cases?: [
+    {
+      when: string;
+      reason: string;
+    },
+    ...{
+      when: string;
+      reason: string;
+    }[]
+  ];
 }
 /**
  * Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0.

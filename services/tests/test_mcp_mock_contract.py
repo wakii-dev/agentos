@@ -463,12 +463,10 @@ def test_every_tool_answers_through_the_one_call_path(mock_pkg, server_key):
         out = mock_pkg.run_call(state, server_key, tool["name"], args, idempotency_key=None,
                                 tenant="fptshop")
         # What the PLATFORM validates: the hub reads a bare JSON array (aegis/Higress)
-        # as ``{"items": [...]}`` (``mcp_wire.tool_output``, mcp-aegis-inside R-5).
-        from services.runtime.tools.mcp_wire import tool_output
-
-        seen = tool_output({"content": [{"type": "text", "text": json.dumps(out.output)}]},
-                           qualified=f"{server_key}.{tool['name']}")
-        jsonschema.validate(seen, tool["output_schema"])
+        # as ``{"items": [...]}`` (``mcp_wire.tool_output``, mcp-aegis-inside R-5) and a
+        # declared name → value map as entries (``contract_view``).
+        jsonschema.validate(_hub_view(out.output, tool["output_schema"]),
+                            tool["output_schema"])
         assert (out.audit_ref is not None) == (tool["effects"] == "write"), tool["name"]
     assert len(state.stats()["writes"]) == sum(t["effects"] == "write" for t in tools)
 
@@ -579,3 +577,212 @@ def test_a_state_refuses_another_servers_fixture_mode(mock_pkg):
     """``--server all`` keeps one state per server: ``/ssc/__fixture`` must not flip Inside."""
     with pytest.raises(mock_pkg.MockFixtureError):
         mock_pkg.MockState("ssc").set_mode("inside.leave_balance", "__negative__")
+
+
+# ── aegis Jira/Confluence (spec mcp-aegis-jira-confluence R-2, R-7) ─────────────────────
+# Five aegis-wired servers. Tool names + required inputs are pinned to the aegis Nacos
+# definition (2026-10-26); the platform sets effects/level and the output_schema.
+
+AEGIS_ATLASSIAN = {
+    "jira": ("X-Jira-Token", {
+        "jira_search": ["jql"], "jira_get_issue": ["issue_key"],
+        "jira_list_issue_types": ["project_key"],
+        "jira_list_create_fields": ["project_key", "issue_type_id"],
+        "jira_get_transitions": ["issue_key"], "jira_get_user_access": ["username"],
+        "jira_list_project_roles": ["project_key"],
+        "jira_get_project_role": ["project_key", "role_id"]}),
+    "confluence": ("X-Confluence-Token", {
+        "confluence_search": ["cql"], "confluence_get_page": ["page_id"],
+        "confluence_get_user_groups": ["username"]}),
+    "jira-write": ("X-Jira-Token", {
+        "jira_add_comment": ["issue_key", "comment_body"],
+        "jira_create_issue": ["project_key", "issue_type", "summary"],
+        "jira_update_issue": ["issue_key", "fields"],
+        "jira_transition": ["issue_key", "transition_id"]}),
+    "jira-admin": ("X-Jira-Token", {
+        "jira_add_user_to_project_role": ["project_key", "role_id", "username"],
+        "jira_add_user_to_group": ["group", "username"]}),
+    "confluence-admin": ("X-Confluence-Token", {
+        "confluence_add_user_to_group": ["username", "group"]}),
+}
+AEGIS_WRITES = {"jira_add_comment", "jira_create_issue", "jira_update_issue", "jira_transition",
+                "jira_add_user_to_project_role", "jira_add_user_to_group",
+                "confluence_add_user_to_group"}
+#: Synthetic: ``nv.mau01`` exists upstream, ``nv.moi01`` does not (spec R-5).
+USER_OK, USER_NEW = "90001", "90099"  # synthetic numeric employee codes (probe 2026-10-27)
+
+
+def _hub_view(answer, schema=None):
+    """The answer as the hub sees it after the aegis text-JSON wire (``mcp_wire.tool_output``:
+    a JSON array becomes ``{"items": [...]}``; ``contract_view``: a declared name → value map
+    becomes entries) before ``output_schema`` validation."""
+    from services.runtime.tools.mcp_wire import contract_view, tool_output
+
+    text = json.dumps(answer, ensure_ascii=False)
+    return contract_view(tool_output({"content": [{"type": "text", "text": text}]},
+                                     qualified="t"), schema)
+
+
+@pytest.mark.parametrize("server_key", sorted(AEGIS_ATLASSIAN))
+def test_aegis_atlassian_fixture_is_the_platform_contract(mock_pkg, server_key):
+    """Every tool aegis publishes, with Nacos input names/required, closed input, the
+    platform labels, the aegis wire and the PAT header; loaded by the pack loader's
+    contract source (``pack_tools``) exactly as a v2 pack installs it."""
+    from services.runtime.workforce_seed.pack_tools import contract_tools, tool_index
+    from services.runtime.workforce_seed.pack_v2 import SCHEMA_V2
+
+    header, expected = AEGIS_ATLASSIAN[server_key]
+    mock_pkg.validate_server(server_key)
+    data = mock_pkg.load_fixture(server_key)
+    assert data["credential_headers"] == [header]
+    assert mock_pkg.wire_config(server_key) == {
+        "mcp_path": f"/mcp/{server_key}", "annotations": False, "output_schema": False,
+        "structured_content": False}
+    contract = contract_tools(server_key)
+    assert list(contract) == list(expected)
+    index = tool_index({"schema": SCHEMA_V2, "mcp_servers": [{"server_key": server_key}]})
+    for name, required in expected.items():
+        decl = index[(server_key, name)]
+        assert decl["_source"] == "contract"
+        assert decl["input_schema"]["required"] == required, name
+        assert decl["input_schema"]["additionalProperties"] is False, name
+        assert set(required) <= set(decl["input_schema"]["properties"]), name
+        want = ("write", "L3", "run_step") if name in AEGIS_WRITES else ("read", "L0", "none")
+        assert (decl["effects"], decl["delegation_level"], decl["idempotency"]) == want, name
+        assert decl["output_schema"]["type"] == "object", name
+    for descriptor in mock_pkg.tool_descriptors(server_key):  # aegis publishes none
+        assert "output_schema" not in descriptor
+
+
+@pytest.mark.parametrize("server_key", sorted(AEGIS_ATLASSIAN))
+def test_aegis_atlassian_canned_answers_meet_the_platform_output_schema(mock_pkg, server_key):
+    """``validate_fixture`` skips output checks for a wire without outputSchema, so this is
+    the guard: every canned answer, as the hub sees it, passes the contract output_schema."""
+    import jsonschema
+
+    for tool in mock_pkg.load_fixture(server_key)["tools"]:
+        answers = {**tool["fixtures"], **(tool.get("fixture_overrides") or {})}
+        for label, answer in answers.items():
+            if mock_pkg.tool_error_text(answer) is not None:
+                continue  # an upstream refusal, not data (its absent answer: next test)
+            try:
+                jsonschema.validate(_hub_view(answer, tool["output_schema"]),
+                                    tool["output_schema"])
+            except jsonschema.ValidationError as exc:
+                pytest.fail(f"{server_key}.{tool['name']}.{label}: {exc.message}")
+
+
+@pytest.mark.parametrize("server_key", sorted(AEGIS_ATLASSIAN))
+def test_aegis_server_without_its_pat_header_is_refused_403(mock_pkg, server_key):
+    """aegis refuses at the gateway before MCP — ``tools/list`` and ``tools/call`` alike —
+    with 403 and ``client_pat_missing: <header in lower case>``. The mock's ``/mcp``
+    wrapper (``server.require_bearer_on_mcp``) answers this body; the selftest drives it."""
+    from tools.mcp_mock.contract import GATEWAY_FORBIDDEN_STATUS, gateway_credential_refusal
+
+    header = AEGIS_ATLASSIAN[server_key][0]
+    data = mock_pkg.load_fixture(server_key)
+    assert GATEWAY_FORBIDDEN_STATUS == 403
+    refused = {"error": "forbidden",
+               "reason": f"token exchange failed: client_pat_missing: {header.lower()}"}
+    assert gateway_credential_refusal(data, {}) == refused
+    assert gateway_credential_refusal(data, {header.lower(): "  "}) == refused
+    other = "x-confluence-token" if header == "X-Jira-Token" else "x-jira-token"
+    assert gateway_credential_refusal(data, {other: "pat-x"}) == refused
+    assert gateway_credential_refusal(data, {header.lower(): "pat-x"}) is None
+
+
+def test_other_servers_keep_their_credential_behaviour(mock_pkg):
+    """The 403 is driven by the fixture (credential_headers + aegis wire), not by name:
+    an aegis server without credential headers and a contract server with them answer
+    exactly as before (the latter refuses per ``tools/call`` as a tool error)."""
+    from tools.mcp_mock.contract import gateway_credential_refusal
+
+    assert gateway_credential_refusal(mock_pkg.load_fixture("lc-leave"), {}) is None
+    assert gateway_credential_refusal(mock_pkg.load_fixture("jira-confluence"), {}) is None
+    assert mock_pkg.credential_refusal("jira-confluence", {})
+
+
+def test_aegis_list_tool_answers_a_json_array_as_text(mock_pkg):
+    """``confluence_get_user_groups`` answers a bare JSON array (responseTemplate
+    ``results.#.name``); the hub normalises it to ``{"items": [...]}``."""
+    out = mock_pkg.run_call(mock_pkg.MockState("confluence"), "confluence",
+                            "confluence_get_user_groups", {"username": USER_OK},
+                            idempotency_key=None).output
+    assert out == ["confluence-users", "tads-space-readers"]
+    assert json.loads(json.dumps(out)) == out  # served as text JSON (wire: no structured)
+    assert _hub_view(out) == {"items": out}
+
+
+def test_aegis_unknown_user_is_the_real_404_tool_error(mock_pkg):
+    """Spec R-5 / OQ-3 (probe 2026-10-27): aegis answers an unknown user with a TOOL
+    ERROR whose text is ``call failed, status: 404, response: <upstream body>`` — the mock
+    answers exactly that (no ``_meta`` code), counted as a call, never as a write. The
+    read contracts declare ``x-agentos-absent-on: [404]``, so the hub reads it as the
+    contract's absent answer (``{}`` / ``{"items": []}``), which the contract accepts — with
+    the declared presence field ``found: false`` (``x-agentos-presence``), while every real
+    answer reads ``found: true``, so "no group" and "no account" differ (review 2026-10-27)."""
+    import jsonschema
+
+    from services.runtime.tools.mcp_aegis_result import absent_output, upstream_status
+
+    def call(server, tool, args):
+        return mock_pkg.run_call(mock_pkg.MockState(server), server, tool, args,
+                                 idempotency_key=None).output
+
+    known = call("jira", "jira_get_user_access", {"username": USER_OK})
+    assert known["name"] == USER_OK and known["active"] is True and known["groups"]
+    from services.runtime.tools.mcp_wire import contract_view, hub_view
+
+    for server, tool, absent in (("jira", "jira_get_user_access", {"found": False}),
+                                 ("confluence", "confluence_get_user_groups",
+                                  {"items": [], "found": False})):
+        state = mock_pkg.MockState(server)
+        with pytest.raises(mock_pkg.MockToolError) as err:
+            mock_pkg.run_call(state, server, tool, {"username": USER_NEW},
+                              idempotency_key=None)
+        assert err.value.text.startswith("call failed, status: 404, response: ")
+        assert state.stats()["writes"] == []
+        result = {"isError": True, "content": [{"type": "text", "text": err.value.text}]}
+        schema = next(t["output_schema"] for t in mock_pkg.load_fixture(server)["tools"]
+                      if t["name"] == tool)
+        assert schema["x-agentos-absent-on"] == [404]
+        assert absent_output(schema, upstream_status(result)) == absent
+        jsonschema.validate(absent, schema)
+        assert contract_view(dict(absent), schema) == absent       # false stays false
+        real = contract_view(hub_view(call(server, tool, {"username": USER_OK})), schema)
+        assert real["found"] is True
+        jsonschema.validate(real, schema)
+    # an existing Confluence account with NO group is found — not absent
+    empty = contract_view(hub_view([]), next(
+        t["output_schema"] for t in mock_pkg.load_fixture("confluence")["tools"]
+        if t["name"] == "confluence_get_user_groups"))
+    assert empty == {"items": [], "found": True}
+    # Jira answers a role add for an unknown user with success (aegis description):
+    # the user is simply not among the actors.
+    role = call("jira-admin", "jira_add_user_to_project_role",
+                {"project_key": "TADS", "role_id": "10001", "username": USER_NEW})
+    assert USER_NEW not in role["actors"]
+
+
+def test_aegis_grants_are_recorded_as_writes(mock_pkg):
+    """Role add / group add are writes the mock records (with their arguments and an
+    audit ref); a read beside them records nothing."""
+    calls = [("jira-admin", "jira_add_user_to_project_role",
+              {"project_key": "TADS", "role_id": "10001", "username": USER_OK}),
+             ("jira-admin", "jira_add_user_to_group",
+              {"group": "tads-members", "username": USER_OK}),
+             ("confluence-admin", "confluence_add_user_to_group",
+              {"username": USER_OK, "group": "tads-space-readers"})]
+    for server, tool, args in calls:
+        state = mock_pkg.MockState(server)
+        outcome = mock_pkg.run_call(state, server, tool, args, idempotency_key=None)
+        assert outcome.audit_ref
+        (write,) = state.stats()["writes"]
+        assert write["tool"] == f"{server}.{tool}" and write["arguments"] == args
+    role = mock_pkg.resolve_output("jira-admin", "jira_add_user_to_project_role",
+                                   calls[0][2])
+    assert USER_OK in role["actors"]
+    reader = mock_pkg.MockState("jira")
+    mock_pkg.run_call(reader, "jira", "jira_get_issue", {"issue_key": "TADS-9001"},
+                      idempotency_key=None)
+    assert reader.stats()["writes"] == []

@@ -125,17 +125,31 @@ def missing_for(conn: Any, *, tenant_id: str, workflow_id: str,
 
 
 def assert_bindings_ready(conn: Any, *, tenant_id: str, workflow_id: str,
-                          definition: dict, scope: str = SCOPE_WORKFLOW) -> None:
-    """Raise :class:`CredentialNotReady` unless every in-scope usage is ready."""
+                          definition: dict, scope: str = SCOPE_WORKFLOW,
+                          inputs: dict | None = None) -> None:
+    """Raise :class:`CredentialNotReady` unless every in-scope usage is ready. With the
+    run's ``inputs`` (a run door), also refuse what THOSE inputs need and this
+    environment cannot give (``mcp_run_readiness``: R-6 system not connected, R-15
+    ``required_with``)."""
     missing = missing_for(conn, tenant_id=tenant_id, workflow_id=workflow_id,
                           definition=definition, scope=scope)
+    if inputs is not None:
+        from .mcp_run_readiness import input_problems, not_connected
+
+        missing = [*input_problems(definition, inputs), *missing]
+        usages = _usages_or_refuse(definition, workflow_id=workflow_id)
+        if usages:
+            missing += not_connected(conn, tenant_id=tenant_id, definition=definition,
+                                     inputs=inputs, usages=usages)
     if missing:
         raise CredentialNotReady(missing, workflow_id=workflow_id)
 
 
 def assert_run_ready(target: Any, *, tenant_id: str, workflow_id: str,
-                     definition: Any = None, scope: str = SCOPE_WORKFLOW) -> None:
+                     definition: Any = None, scope: str = SCOPE_WORKFLOW,
+                     inputs: dict | None = None) -> None:
     """Run-door form (chat, schedule, ticket, handoff). ``target`` = Store or connection.
+    ``inputs`` = this run's inputs when the door knows them (``assert_bindings_ready``).
 
     ``definition`` is the live definition the run will execute (``workflows.
     definition_json``); ``None`` ⇒ read it. A tenant-less (legacy) workflow that calls an
@@ -157,7 +171,7 @@ def assert_run_ready(target: Any, *, tenant_id: str, workflow_id: str,
                                "chọn được kết nối của chủ sở hữu."}], workflow_id=workflow_id)
             return
         assert_bindings_ready(conn, tenant_id=tenant_id, workflow_id=workflow_id,
-                              definition=parsed, scope=scope)
+                              definition=parsed, scope=scope, inputs=inputs)
 
 
 def _publish_hook(cur: Any, ctx: Any) -> None:
@@ -189,10 +203,12 @@ def _publish_hook(cur: Any, ctx: Any) -> None:
 
 
 def acting_identity(conn: Any, *, tenant_id: str, server_key: str, run_id: str | None,
-                    requester: str | None) -> dict[str, Any]:
+                    requester: str | None, step_id: str | None = None) -> dict[str, Any]:
     """WHO a call to ``server_key`` acts as — for the refusal audit, where no identity
     was resolved. ``skill_owner_secret`` ⇒ the workflow's current owner (runs act as the
-    owner); ``user`` ⇒ the requester; ``client_credentials`` ⇒ the service (``None``).
+    owner); ``user`` / ``runner_pat`` ⇒ the requester; ``approver_pat`` ⇒ the approver of
+    the approval gating ``step_id`` (``mcp_person_pat.approver_of``, review P2);
+    ``client_credentials`` ⇒ the service (``None``).
     Never reads a secret; an unreadable row degrades to ``acting_as=None``."""
     from .mcp_credentials_resolve import usage_strategy
 
@@ -201,8 +217,12 @@ def acting_identity(conn: Any, *, tenant_id: str, server_key: str, run_id: str |
                               run_id=run_id)  # AD-S5-1: the usage's, not the server's
     out["token_strategy"] = strategy
     with conn.cursor() as cur:
-        if strategy == "user":
+        if strategy in ("user", "runner_pat"):  # runner_pat: the runner's own PAT (R-11)
             out["acting_as"] = requester
+        elif strategy == "approver_pat":  # the person who approved THIS step (R-11)
+            from .mcp_person_pat import approver_of
+            out["acting_as"] = (approver_of(conn, run_id=run_id, step_id=step_id)
+                                or {}).get("decided_by")
         elif strategy == "skill_owner_secret" and run_id:
             cur.execute("SELECT COALESCE(NULLIF(wk.owner_sub, ''), NULLIF(w.owner_sub, '')) "
                         "FROM runs r JOIN workflows w ON w.id = r.workflow_id "

@@ -120,6 +120,29 @@ def test_an_overlay_may_not_carry_structure(library, mutate, match):
         _finish(PILOTS[0], overlay, library)
 
 
+def test_an_overlay_authors_how_a_generated_server_is_reached(library):
+    """spec mcp-aegis-jira-confluence R-1: identity + wire of a GENERATED server (token
+    strategy, aegis transport + mock URL, PAT system/headers) are author values merged by
+    server_key; its tools and level stay the generator's; a server no deployed step calls,
+    or a structural key, is refused."""
+    stem = "ams-w6-access-config-admin"
+    overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{stem}.json"))
+    jira = {s["server_key"]: s for s in _finish(stem, overlay, library)["mcp_servers"]}["jira"]
+    assert (jira["token_strategy"], jira["transport"], jira["credential_system"],
+            jira["display_name"]) == ("runner_pat", "aegis", "jira", "Jira")
+    assert jira["allow_tools"] == ["jira_get_issue", "jira_get_user_access",
+                                   "jira_list_project_roles"]  # generated, not authored
+    for mutate, match in (
+            (lambda o: o["pack"]["mcp_servers"].update(iam2={"display_name": "x"}),
+             "no deployed step calls"),
+            (lambda o: o["pack"]["mcp_servers"]["jira"].update(allow_tools=["x"]),
+             "not an authored value")):
+        bad = copy.deepcopy(overlay)
+        mutate(bad)
+        with pytest.raises(fin.FinishError, match=match):
+            _finish(stem, bad, library)
+
+
 def test_a_left_author_marker_is_refused(library):
     overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
     del overlay["workflows"]["wf_ams_w1_04"]["steps"]["s02_narrative"]["params"]

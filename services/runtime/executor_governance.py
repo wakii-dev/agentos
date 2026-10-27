@@ -283,22 +283,21 @@ async def handle_approval(executor, wf, step, ctx, RunStatus) -> dict:
     """Handle approval step — create approval, wait for signal, dispatch on_approve/on_reject."""
     from .activities import get as get_activity
 
-    payload = executor._resolve_value(step.payload, ctx.vars)
+    from .specs.text_render import resolve_display  # an approval card's text
+
+    payload = resolve_display(step.payload, ctx.vars, executor._resolve_value)
     approver_role = step.approver_role or (wf.approver_role or "")
 
     # TD-0159 fail-CLOSED: an approval gate auto-skips ONLY when its guard cleanly
     # evaluates to false. A guard that cannot be evaluated (verdict None) or is true
     # must NOT auto-skip — it requires a human (deny-by-default).
     if executor._guard_verdict(step.guard, ctx.vars) is False:
-        approval_id = executor.store.create_approval(
-            run_id=ctx.run_id, step_id=step.id, approver_role=approver_role,
-            payload={**payload, "_auto_skipped": True, "guard": step.guard},
-        )
-        executor.store.decide_approval(
-            approval_id, "approved", decided_by="system",
-            comment=f"guard_false: {step.guard}",
-        )
-        return {"approval_id": approval_id, "skipped": True, "guard": step.guard, "status": "auto_skipped"}
+        # not a decision: no approvals row, the step is skipped + audited (approval_skip)
+        from .approval_skip import record_skipped_approval
+
+        record_skipped_approval(executor.store, sid=None, run_id=ctx.run_id,
+                                step_id=step.id, role=approver_role, guard=step.guard)
+        return {"approval_id": None, "skipped": True, "guard": step.guard, "status": "auto_skipped"}
 
     # D1.3: AI narrative for approval context
     try:

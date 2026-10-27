@@ -10,10 +10,13 @@ the metadata ``mcp_credentials.list_credentials`` returns (``_META_COLS``).
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import Any
 
 from .errors import workflow_problem
+
+logger = logging.getLogger("agentos.api.mcp_credentials_view")
 
 #: Version of the consent sentence the owner accepts before a PAT is stored (R-6). The
 #: Portal sends the version it SHOWED; a different one is refused (stale screen).
@@ -101,6 +104,56 @@ def owner_secret_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
                               "enabled": bool(r["enabled"]),
                               # external = a vendor (connected by OAuth, not a pasted PAT)
                               "zone": r["zone"]} for r in rows}
+
+
+def registrable_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
+    """The servers "Kết nối của tôi" offers a PAT for (spec mcp-aegis-jira-confluence
+    R-12): every PAT-taking server (``pat_server_keys``), with the servers that share one
+    ``credential_system`` collapsed to ONE entry — the representative (shortest key) — so
+    a person registers one PAT per system. Same item shape as :func:`owner_secret_servers`
+    + ``credential_system``."""
+    from ..runtime.tools.mcp_credentials_resolve import pat_server_keys
+    from ..runtime.tools.mcp_schema_ddl import TABLE_SERVERS
+
+    keys = sorted(pat_server_keys(conn, tenant_id))
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT server_key, display_name, enabled, zone, credential_system "
+                    f"FROM {TABLE_SERVERS} WHERE tenant_id = %s AND server_key = ANY(%s) "
+                    "ORDER BY length(server_key), server_key", (tenant_id, keys))
+        rows = [dict(r) for r in cur.fetchall()]
+    out: dict[str, dict[str, Any]] = {}
+    seen: set[str] = set()
+    for r in rows:
+        system = r["credential_system"]
+        if system and system in seen:
+            continue
+        seen.add(system or "")
+        out[r["server_key"]] = {"server_key": r["server_key"],
+                                "display_name": r["display_name"] or r["server_key"],
+                                "enabled": bool(r["enabled"]), "zone": r["zone"],
+                                "credential_system": system}
+    return dict(sorted(out.items()))
+
+
+async def registered(row: dict) -> dict[str, Any]:
+    """After a PAT is registered/replaced: resume this person's runs parked waiting for a
+    PAT of that system (R-11 a — the EXISTING post-login resume path, keyed
+    ``mcp-pat:<system>``), then the credential's wire shape. Never fails the write."""
+    from ..runtime.tools.mcp_person_pat import system_of, wait_source
+    from .app import get_store
+    from .routes_sessions_resume import resume_shifts_awaiting_login
+
+    store = get_store()
+    try:
+        with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+            system = system_of(conn, tenant_id=row["tenant_id"], server_key=row["server_key"])
+        await resume_shifts_awaiting_login(
+            store, tenant_id=row["tenant_id"], actor=row["owner_sub"],
+            source_system=wait_source(system), session_key="")
+    except Exception as exc:  # noqa: BLE001 - the PAT is stored; a parked run stays resolvable
+        logger.warning("PAT wait resume failed (credential=%s): %s", row.get("id"),
+                       type(exc).__name__)
+    return credential_out(row)
 
 
 def workflow_row(conn, *, tenant_id: str | None, workflow_id: str) -> dict | None:
@@ -302,6 +355,8 @@ __all__ = [
     "iso",
     "owner_secret_servers",
     "refusal_problem",
+    "registered",
+    "registrable_servers",
     "resync_after_binding",
     "secret_fields",
     "unavailable_problem",

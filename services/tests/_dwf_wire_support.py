@@ -35,7 +35,8 @@ def wire_pack(*, strategy: str = "user", triggers: list | None = None,
     # (same rule as ``_dwf_lib_support``); these steps never call it.
     pack["mcp_servers"] = [s for s in pack["mcp_servers"] if not s.get("transport")]
     for server in pack["mcp_servers"]:
-        server.pop("base_url")
+        if server.get("transport") != "aegis":  # a v2 aegis server keeps its own URL (D-4)
+            server.pop("base_url")
         server.pop("tools")
     jira = {"server_key": JIRA, "token_strategy": strategy, "allow_tools": ["jira_search"]}
     if strategy == "skill_owner_secret":

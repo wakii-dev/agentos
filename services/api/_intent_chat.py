@@ -146,7 +146,12 @@ def _missing_inputs(plan: Any, *, conn: Any, tenant_id: str) -> tuple[str, list[
     path = WORKFLOW_PATH.format(workflow_id=ref_of(plan.target))
     link = cards.next_steps([{"id": path, "kind": "link",
                               "label": f"Mở «{name}» để nhập thông tin"}])
-    text = (f"Để chạy «{name}», em cần thêm: {', '.join(plan.missing)}. "
+    # the run form's own wording: each missing key as its declared ``label`` (else the name)
+    labels = {str(i.get("name")): str(i.get("label") or i.get("name"))
+              for i in (context.get("definition") or {}).get("inputs") or []
+              if isinstance(i, dict) and i.get("name")}
+    asked = ", ".join(labels.get(str(k), str(k)) for k in plan.missing)
+    text = (f"Để chạy «{name}», em cần thêm: {asked}. "
             "Anh chị mở quy trình để nhập rồi chạy giúp em nhé.")
     return text, [link] if link else []
 

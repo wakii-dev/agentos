@@ -63,6 +63,13 @@ RUNNER_NOT_OWNER_REASON = "session_not_owned_by_runner"
 #: path (rules.md §0 invariant 4).
 _MACHINE_CREDENTIAL_PREFIXES: tuple[str, ...] = ("api_cred:", "social_token:")
 
+#: SQL guard (alias ``b`` = ``session_worker_binding``) of a NEWEST-BINDING session pick: a
+#: person's login session only, never a machine credential bound to the same worker (a
+#: person's PAT, an owner secret — spec mcp-aegis-jira-confluence review P2). Its ONE
+#: placeholder takes :data:`MACHINE_KEY_PREFIXES`.
+PERSONAL_SESSION_KEY_SQL = "split_part(b.session_key, ':', 1) || ':' <> ALL(?)"
+MACHINE_KEY_PREFIXES: list[str] = list(_MACHINE_CREDENTIAL_PREFIXES)
+
 
 def is_personal_login_session(key: str) -> bool:
     """True when ``key`` holds a PERSON's captured login session (the BYOT class).

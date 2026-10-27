@@ -169,7 +169,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                            code="HandoffDepthExceeded")
     subject = acting_subject(parent)
     target = load_target(store, target_id)
-    assert_target_runnable(store, target, tenant_id=tenant_id, subject_sub=subject)
+    assert_target_runnable(store, target, tenant_id=tenant_id, subject_sub=subject,
+                           inputs=inputs)
     check_declared_inputs(target.definition, inputs)
     # Platform keys (``_*``, ``chain``) are stamped HERE, never carried from the step: a
     # child trusts ``_run_chain`` / ``_session_worker_map`` as its tenant and sessions

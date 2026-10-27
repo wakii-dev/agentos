@@ -7,10 +7,11 @@
  * Dữ liệu là ca "Đúng" của hướng dẫn (mock). Cần các pack đã nạp + kết nối chủ sở hữu đã gắn.
  * Mỗi ca ghi một dòng `[guide]` (bước nào khớp/lệch hướng dẫn) — đọc trong log của lane.
  */
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { apiCall } from "./helpers/api";
-
-const PASSWORD = process.env.E2E_PASS || "demo";
+import {
+  approvalButtonName, guideSession as session, runOf, waitStatus, type PendingApproval,
+} from "./helpers/guideRun";
 
 interface Flow {
   id: string;
@@ -59,29 +60,6 @@ const FLOWS: Flow[] = [
     expect: ["succeeded"],
   },
 ];
-
-async function session(browser: Browser, user: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto("/login");
-  await page.getByLabel("Tài khoản", { exact: true }).fill(user);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
-  return page;
-}
-
-async function runOf(page: Page, runId: string): Promise<{ status: string; error?: string }> {
-  return (await apiCall<{ status: string; error?: string }>(page, `/runs/${runId}`)).body!;
-}
-
-async function waitStatus(page: Page, runId: string, done: (s: string) => boolean): Promise<string> {
-  for (let i = 0; i < 90; i++) {
-    const s = (await runOf(page, runId)).status;
-    if (done(s)) return s;
-    await page.waitForTimeout(3000);
-  }
-  return (await runOf(page, runId)).status;
-}
 
 for (const flow of FLOWS) {
   test(`hướng dẫn: ${flow.id}`, async ({ browser }) => {
@@ -140,14 +118,12 @@ for (const flow of FLOWS) {
       const approver = await session(browser, flow.approver);
       for (let round = 0; round < 4 && status === "awaiting_approval"; round++) {
         await approver.goto("/approvals");
-        const pending = (await apiCall<{ approval_id: string; run_id: string; step_id: string;
-          payload?: { title?: string } }[]>(approver, "/approvals?status=pending")).body!
+        const pending = (await apiCall<PendingApproval[]>(approver, "/approvals?status=pending")).body!
           .filter((a) => a.run_id === runId);
         expect(pending.length, `${flow.approver} không thấy phiếu của ${runId}`).toBeGreaterThan(0);
         const a = pending[0];
-        const title = (a.payload?.title || "").trim()
-          || a.step_id.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-        await approver.getByRole("button", { name: `Mở phiếu duyệt: ${title}` }).first().click();
+        // Same title rule as the Portal (`approvalsApi.approvalTitle`), never the step id.
+        await approver.getByRole("button", { name: await approvalButtonName(approver, a) }).first().click();
         await approver.getByLabel("Nhóm lý do").selectOption({ index: 1 });
         await approver.getByLabel("Ghi chú lý do").fill("E2E-4 kiểm theo hướng dẫn đội");
         await approver.getByRole("button", { name: "Đồng ý duyệt" }).click();
