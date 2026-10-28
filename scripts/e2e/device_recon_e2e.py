@@ -140,8 +140,8 @@ def seed_analysis(session_id: str) -> None:
           f"AND tenant_id = '{TENANT}'")
 
 
-def teach_workflow(ctx: dict, report: L.Report, *, record: bool, tag: str,
-                   workflow_name: str = "") -> str:
+async def teach_workflow(ctx: dict, report: L.Report, *, record: bool, tag: str,
+                         workflow_name: str = "") -> str:
     """Chat → session → propose → (record + attach) → rule edit → activate."""
     http, s = ctx["http"], ctx["token"]
     done = kb_chat_done(http, s, "dạy em quy trình gộp 3 tệp cổng thuế rồi đối soát "
@@ -215,12 +215,30 @@ def teach_workflow(ctx: dict, report: L.Report, *, record: bool, tag: str,
     report.record(f"{tag} sửa quy tắc đối soát (khoá + dung sai) qua form Đặc tả",
                   edited.status_code == 200, f"HTTP {edited.status_code}")
 
+    if record:   # TD-1925: activate needs a passing "Chạy thử bước này" of every step
+        verdicts = {}
+        for key in [*portal, other]:
+            view = await L.step_test(
+                http, s, ctx["machine"], teach_session_id=sid, step_key=key,
+                recording_id=ids[key], sample={"mst": "MST-E2E-01"} if key in portal else {},
+                body_for=lambda job: file_bytes((job["payload"].get("dynamic_params")
+                                                 or {}).get("mst")))
+            verdicts[key] = view.get("verdict")
+        report.record(f"{tag} chạy thử từng bước máy trên máy mô phỏng ⇒ đạt cả 4",
+                      set(verdicts.values()) == {"pass"}, json.dumps(verdicts))
+
     activated = http.post(f"/teach/{sid}/activate", headers=s.headers, json={
         "worker_id": WORKER_ID, "schedule_mode": "manual",
         "workflow_name": workflow_name or f"{PREFIX}{tag}-{int(time.time())}"})
-    body = activated.json() if activated.headers.get("content-type", "").startswith(
-        "application/json") else {}
+    body = activated.json() if "json" in activated.headers.get("content-type", "") else {}
     workflow_id = str((body.get("data") or {}).get("workflow_id") or "")
+    if not record:   # TD-1925: an untaught machine step is refused AT activate (problem+json)
+        refused = {str(e.get("pointer", "")).rsplit(".", 1)[-1] for e in body.get("errors") or []
+                   if e.get("code") == "DEVICE_STEP_NOT_RECORDED"}
+        report.record(f"{tag} kích hoạt bị chặn: 4 bước máy DEVICE_STEP_NOT_RECORDED",
+                      activated.status_code == 422 and not workflow_id
+                      and refused == set(keys), f"HTTP {activated.status_code} {sorted(refused)}")
+        return workflow_id
     report.record(f"{tag} kích hoạt ⇒ quy trình published có chủ",
                   activated.status_code == 200 and workflow_id.startswith("wf_"),
                   f"HTTP {activated.status_code} {workflow_id or activated.text[:300]}")
@@ -293,13 +311,13 @@ async def serve_jobs(ctx: dict, report: L.Report, run_id: str, *, park: str | No
 
 async def scenario_teach(ctx: dict, report: L.Report) -> None:
     L.step("T — dạy bằng chat, ghi 2 bản (1 bản dùng cho 3 bước), sửa quy tắc, kích hoạt")
-    ctx["workflow_id"] = teach_workflow(ctx, report, record=True, tag="T")
     machine = L.Machine(display_name=f"{PREFIX}may")
     machine.link(ctx["http"], ctx["token"], username=USER)
     await machine.connect()
     ctx["machine"] = machine
     report.record("T máy mô phỏng liên kết + kênh lên", machine.socket is not None,
                   machine.device_id)
+    ctx["workflow_id"] = await teach_workflow(ctx, report, record=True, tag="T")
 
 
 async def scenario_run(ctx: dict, report: L.Report) -> None:
@@ -352,17 +370,12 @@ async def scenario_corrupt(ctx: dict, report: L.Report) -> None:
 
 
 async def scenario_missing(ctx: dict, report: L.Report) -> None:
-    L.step("M — bước máy không có bản ghi ⇒ recording_missing, không gửi job nào xuống máy")
-    workflow_id = teach_workflow(ctx, report, record=False, tag="M")
-    run_id = start_run(ctx, workflow_id)
-    final = wait_terminal(run_id, timeout=180)
-    rows = L.sql(f"SELECT step_id||'|'||left(coalesce(error,''),200) FROM run_steps "
-                 f"WHERE run_id='{run_id}' AND status='failed'").splitlines()
-    report.record("M run failed, bước máy báo recording_missing",
-                  final == "failed" and any("__device|" in r and "recording_missing" in r
-                                            for r in rows), " ; ".join(rows)[:300])
-    jobs = L.sql(f"SELECT count(*) FROM edge_jobs WHERE run_id='{run_id}'")
-    report.record("M không có job nào được xếp hàng cho máy", jobs == "0", f"rows={jobs}")
+    L.step("M — bước máy không có bản ghi ⇒ kích hoạt bị chặn, không quy trình nào chạy được")
+    before = L.sql("SELECT count(*) FROM edge_jobs")
+    await teach_workflow(ctx, report, record=False, tag="M")
+    jobs = L.sql("SELECT count(*) FROM edge_jobs")
+    report.record("M không có job nào được xếp hàng cho máy", jobs == before,
+                  f"rows {before}→{jobs}")
 
 
 SCENARIOS = [("T", scenario_teach), ("R", scenario_run), ("C", scenario_corrupt),

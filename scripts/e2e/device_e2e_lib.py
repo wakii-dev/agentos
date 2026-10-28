@@ -478,6 +478,40 @@ async def report_job(machine: Machine, job: dict, **changes: Any) -> None:
     await machine.send({"v": 1, "t": "job", "seq": machine.seq, "job": body})
 
 
+async def step_test(http: httpx.Client, session: "Session", machine: Machine, *,
+                    teach_session_id: str, step_key: str, recording_id: str,
+                    sample: dict | None = None, body_for: Any = None,
+                    timeout: float = 120.0) -> dict:
+    """"Chạy thử bước này" on this simulated host: ``POST /devices/test-replays``, serve
+    its ``replay_test`` job (``body_for(job)`` = the downloaded bytes; ``None`` = a write
+    recording stopped before its submit, no file), poll the verdict. Activate refuses a
+    machine step without a fresh passing test of its current recording (TD-1925), so a
+    lane that activates one runs this first, as the person does in the Portal."""
+    created = http.post("/devices/test-replays", headers=session.headers, json={
+        "teach_session_id": teach_session_id, "step_key": step_key,
+        "recording_id": recording_id, "device_id": machine.device_id,
+        "sample": sample or {}})
+    if created.status_code >= 400:
+        raise RuntimeError(f"test replay {step_key}: HTTP {created.status_code} "
+                           f"{created.text[:300]}")
+    test_id = created.json()["test_replay_id"]
+    job = None
+    while job is None:   # the wire names a runless job's test replay as its run_id
+        frame = (await machine.expect("job", timeout=timeout))["job"]
+        job = frame if frame.get("run_id") == test_id else None
+    ref = upload(job, body_for(job)) if body_for is not None else None
+    await report_job(machine, job, status="succeeded", **({"result_ref": ref} if ref else {}))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        view = http.get(f"/devices/test-replays/{test_id}", headers=session.headers)
+        view.raise_for_status()
+        data = view.json()
+        if data.get("verdict") not in (None, "pending"):
+            return data
+        await asyncio.sleep(1)
+    raise TimeoutError(f"test replay {test_id} still pending after {timeout}s")
+
+
 # ── Server-side observation (read-only SQL through kubectl) ──────────────────
 
 def sql(query: str) -> str:

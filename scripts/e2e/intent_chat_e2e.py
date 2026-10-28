@@ -37,6 +37,7 @@ Gate: strict ≥ 0.95 and false_run = 0 on both doors, else exit 1.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import sys
@@ -81,16 +82,33 @@ def clean_fixture(ctx: dict, golden: dict) -> None:
 
 def ensure_workflows(ctx: dict, golden: dict) -> dict[str, str]:
     """golden workflow id → a FRESH published id (created through the teach path)."""
+    return asyncio.run(_teach_all(ctx, golden))
+
+
+async def _teach_all(ctx: dict, golden: dict) -> dict[str, str]:
+    """Teach each golden workflow as a person does — recorded AND step-tested on a
+    machine, which activate requires (TD-1925). The simulated machine exists only for
+    this setup: it is revoked before measuring (the user owns no machine then)."""
+    machine = L.Machine(display_name="e2e-intent-may")
+    machine.link(ctx["http"], ctx["token"], username=USER)
+    await machine.connect()
+    ctx["machine"] = machine
     mapping: dict[str, str] = {}
-    for wf in golden["workflows"]:
-        report = L.Report()
-        found = R.teach_workflow(ctx, report, record=False, tag="G",
-                                 workflow_name=wf["name"])
-        if not found:
-            raise SystemExit(f"could not create workflow {wf['name']!r}: "
-                             f"{[r.detail for r in report.failed]}")
-        mapping[wf["id"]] = found
-        print(f"    {L.DIM}{wf['id']} → {found} ({wf['name']}){L.RESET}")
+    try:
+        for wf in golden["workflows"]:
+            report = L.Report()
+            found = await R.teach_workflow(ctx, report, record=True, tag="G",
+                                           workflow_name=wf["name"])
+            if not found:
+                raise SystemExit(f"could not create workflow {wf['name']!r}: "
+                                 f"{[r.detail for r in report.failed]}")
+            mapping[wf["id"]] = found
+            print(f"    {L.DIM}{wf['id']} → {found} ({wf['name']}){L.RESET}")
+    finally:
+        await machine.close()
+        ctx["http"].patch(f"/devices/{machine.device_id}", headers=ctx["token"].headers,
+                          json={"status": "revoked", "reason": "e2e-intent setup xong"})
+        ctx.pop("machine", None)
     return mapping
 
 
