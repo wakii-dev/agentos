@@ -388,7 +388,7 @@
             "project": "TADS"
           },
           {
-            "chain": "",
+            "chain": "Digital Space",
             "pl": "PL2.1",
             "project": "TADS"
           },
@@ -483,7 +483,7 @@
             "project": "FADS"
           },
           {
-            "chain": "",
+            "chain": "Digital Space",
             "pl": "Vaccine",
             "project": "VADS"
           },
@@ -503,12 +503,12 @@
             "project": "LADS"
           },
           {
-            "chain": "",
+            "chain": "Digital Space",
             "pl": "PL 247.1",
             "project": "ADS247"
           },
           {
-            "chain": "",
+            "chain": "Digital Space",
             "pl": "PL 247.2",
             "project": "ADS247"
           }
@@ -1504,7 +1504,7 @@
               },
               {
                 "as": "train_days",
-                "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium'] else 0"
+                "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
               },
               {
                 "as": "due_date_rule",
@@ -1616,28 +1616,28 @@
           }
         },
         "s07a_jira_get_transitions": {
-          "guard": "s02a_jira_get_issue.status == '0. OPEN'",
+          "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
           "params": {
             "issue_key": "${issue_key}"
           }
         },
         "s07b_transition": {
-          "guard": "s02a_jira_get_issue.status == '0. OPEN'",
+          "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
           "inputs": {
             "name": "1. Confirm"
           }
         },
         "s07c_jira_transition": {
-          "guard": "s02a_jira_get_issue.status == '0. OPEN' and s07b_transition.matched.0.id",
+          "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and s07b_transition.matched.0.id",
           "degrade_when_skipped": {
             "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
             "cases": [
               {
-                "when": "s02a_jira_get_issue.status != '0. OPEN'",
-                "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open) — giữ nguyên trạng thái."
+                "when": "s02a_jira_get_issue.status not in ['0. OPEN', '8. Re-Open']",
+                "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái."
               },
               {
-                "when": "s02a_jira_get_issue.status == '0. OPEN' and not s07b_transition.matched.0.id",
+                "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s07b_transition.matched.0.id",
                 "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira."
               }
             ]
