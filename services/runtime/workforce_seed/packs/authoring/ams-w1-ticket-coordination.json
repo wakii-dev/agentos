@@ -358,6 +358,162 @@
           }
         ],
         "version": "1.0.0"
+      },
+      {
+        "columns": [
+          {
+            "name": "chain",
+            "type": "string"
+          },
+          {
+            "name": "pl",
+            "type": "string"
+          },
+          {
+            "name": "project",
+            "type": "string"
+          }
+        ],
+        "description": "Project + PL → giá trị trường Chuỗi trên Jira (customfield_11408: ICT/LC/Vaccine/BO/IT/Data/Healthcare/Digital Space — KHÁC cột tenant của ams_pl_tenant). Ô trống = chưa có ánh xạ (chờ AMS) ⇒ WF-W1-02 không ghi Chuỗi, nêu lý do.",
+        "name": "ams_pl_chain",
+        "rows": [
+          {
+            "chain": "",
+            "pl": "PL1.1",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL1.2",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL2.1",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL2.2",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL2.3",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL5.1",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL5.2",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL5.3",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "WMS",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "BO1",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "BO2",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "Data",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "Groric",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "ICT1",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "Hệ thống khác",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "ICT2.1",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "ICT2.2",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "ICT5",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "BO1",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "BO2",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "Data",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "Vaccine",
+            "project": "VADS"
+          },
+          {
+            "chain": "",
+            "pl": "Goric",
+            "project": "VADS"
+          },
+          {
+            "chain": "",
+            "pl": "LAB",
+            "project": "LADS"
+          },
+          {
+            "chain": "",
+            "pl": "Goric",
+            "project": "LADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL 247.1",
+            "project": "ADS247"
+          },
+          {
+            "chain": "",
+            "pl": "PL 247.2",
+            "project": "ADS247"
+          }
+        ],
+        "version": "1.0.0"
       }
     ],
     "mcp_servers": {
@@ -377,6 +533,16 @@
           "X-Jira-Token"
         ],
         "credential_system": "jira",
+        "token_strategy": "skill_owner_secret",
+        "transport": "aegis"
+      },
+      "jira-files": {
+        "base_url": "http://mcp-mock-jira-files.agentos.svc.cluster.local:8000/mcp/jira-files",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "credential_system": "jira",
+        "display_name": "Jira — tệp đính kèm",
         "token_strategy": "skill_owner_secret",
         "transport": "aegis"
       }
@@ -442,9 +608,19 @@
             "jql": "reporter = \"${s01a_jira_get_issue.reporter}\" AND statusCategory != Done ORDER BY created DESC"
           }
         },
+        "s01c_jira_get_attachment": {
+          "guard": "s01a_jira_get_issue.attachments.0.mime_type in ['text/plain', 'text/csv', 'text/markdown', 'text/html', 'text/xml', 'application/json', 'application/xml']",
+          "degrade_when_skipped": {
+            "reason": "Tệp đính kèm của ticket không phải văn bản (ảnh/PDF…) — chưa đọc nội dung tệp, nhận diện theo tiêu đề + mô tả; AMS xem tệp khi duyệt.",
+            "unless": "not s01a_jira_get_issue.attachments.0.id"
+          },
+          "params": {
+            "attachment_id": "${s01a_jira_get_issue.attachments.0.id}"
+          }
+        },
         "s02_detect": {
           "inputs": {
-            "document": "${s01a_jira_get_issue.summary}\n${s01a_jira_get_issue.description}"
+            "document": "${s01a_jira_get_issue.summary}\n${s01a_jira_get_issue.description}\n${s01c_jira_get_attachment.text || ''}"
           },
           "params": {
             "fields": [
@@ -911,7 +1087,7 @@
               {
                 "key": "${ticket.key}",
                 "use_case_code": "${s02_detect.extraction.data.use_case || ''}",
-                "text": "${s01a_jira_get_issue.summary} ${s01a_jira_get_issue.description}"
+                "text": "${s01a_jira_get_issue.summary} ${s01a_jira_get_issue.description} ${s01c_jira_get_attachment.text || ''}"
               }
             ]
           },
@@ -1179,7 +1355,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.4.0",
+      "version": "1.5.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -1201,14 +1377,8 @@
           "label": "Project Jira",
           "name": "project_key",
           "required": true,
-          "type": "enum",
-          "values": [
-            "FADS",
-            "TADS",
-            "VADS",
-            "LADS",
-            "ADS247"
-          ]
+          "type": "string",
+          "note": "Mã project Jira (tiền tố mã ticket, vd TADS). Không giới hạn danh sách: project mới chưa có masterdata ⇒ không gắn người phụ trách / chuỗi, nêu lý do."
         },
         {
           "advanced": false,
@@ -1239,6 +1409,14 @@
         {
           "label": "Due date",
           "name": "duedate",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Monitor (username Jira)",
+          "name": "monitor",
+          "note": "Username Jira người monitor ticket; trống ⇒ không ghi trường Monitor.",
           "required": false,
           "type": "string"
         }
@@ -1289,7 +1467,12 @@
             "issue_key": "${issue_key}"
           }
         },
-        "s02b_transform": {
+        "s02b_jira_get_edit_fields": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02c_transform": {
           "inputs": {
             "rows": [
               {
@@ -1297,7 +1480,12 @@
                 "priority": "${s02a_jira_get_issue.priority || ''}",
                 "labels": "${labels?}",
                 "assignee": "${s01_mapping.rows_mapped.0.assignee || ''}",
-                "duedate_override": "${duedate || ''}"
+                "duedate_override": "${duedate || ''}",
+                "pl": "${pl}",
+                "project_key": "${project_key}",
+                "monitor": "${monitor || ''}",
+                "edit_fields": "${s02b_jira_get_edit_fields.items}",
+                "chain_map": "${table.ams_pl_chain}"
               }
             ]
           },
@@ -1327,8 +1515,44 @@
                 "expr": "col['duedate_override'] or col['due_date_rule']"
               },
               {
+                "as": "ef",
+                "expr": "dict([[map_value('id', f, ''), f] for f in (col['edit_fields'] or []) if f])"
+              },
+              {
+                "as": "pl_option",
+                "expr": "([v for v in (map_value('allowed_values', map_value('customfield_10530', col['ef'], {}), []) or []) if col['pl'] and cell_text(map_value('value', v, '')) == cell_text(col['pl'])] or [None])[0]"
+              },
+              {
+                "as": "chain_value",
+                "expr": "([cell_text(map_value('chain', r, '')) for r in (col['chain_map'] or []) if map_value('project', r, '') == col['project_key'] and map_value('pl', r, '') == col['pl'] and cell_text(map_value('chain', r, ''))] or [''])[0]"
+              },
+              {
+                "as": "chain_option",
+                "expr": "([v for v in (map_value('allowed_values', map_value('customfield_11408', col['ef'], {}), []) or []) if col['chain_value'] and cell_text(map_value('value', v, '')) == cell_text(col['chain_value'])] or [None])[0]"
+              },
+              {
+                "as": "monitor_ok",
+                "expr": "bool(col['monitor']) and bool(regex_match(col['monitor'], '^[A-Za-z0-9._-]{2,64}$')) and 'customfield_11114' in col['ef']"
+              },
+              {
+                "as": "note_pl",
+                "expr": "'' if bool(col['pl_option']) else 'PL ' + cell_text(col['pl']) + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL'"
+              },
+              {
+                "as": "note_chain",
+                "expr": "('' if bool(col['chain_option']) else 'Chuỗi ' + col['chain_value'] + ' không khớp giá trị cho phép trên Jira — không ghi Chuỗi') if bool(col['chain_value']) else 'chưa có ánh xạ Project+PL → Chuỗi cho ' + cell_text(col['project_key']) + '/' + cell_text(col['pl']) + ' (chờ AMS) — không ghi Chuỗi'"
+              },
+              {
+                "as": "note_monitor",
+                "expr": "'' if bool(col['monitor_ok']) else 'không có username Monitor hợp lệ — không ghi Monitor'"
+              },
+              {
+                "as": "skip_note",
+                "expr": "regex_extract((col['note_pl'] + ' · ' if bool(col['note_pl']) else '') + (col['note_chain'] + ' · ' if bool(col['note_chain']) else '') + col['note_monitor'], '^(.*?)(?: · )?$', 1)"
+              },
+              {
                 "as": "fields",
-                "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['assignee']} if col['assignee'] else None)]] if v}"
+                "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['assignee']} if col['assignee'] else None)], ['customfield_10530', ([({'id': map_value('id', col['pl_option'], None)} if map_value('id', col['pl_option'], None) else {'value': map_value('value', col['pl_option'], None)})] if bool(col['pl_option']) else None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
               }
             ]
           }
@@ -1364,7 +1588,7 @@
               "pl": "${pl}",
               "labels": "${labels?}",
               "assignee": "${s01_mapping.rows_mapped}",
-              "due": "${s02b_transform.rows_derived}",
+              "due": "${s02c_transform.rows_derived}",
               "scope": "${s03_mapping.rows_mapped}"
             }
           },
@@ -1378,17 +1602,17 @@
         "s06a_jira_add_comment": {
           "params": {
             "issue_key": "${issue_key}",
-            "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02b_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn."
+            "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02c_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn. · Trường chưa ghi lên Jira: ${s02c_transform.rows_derived.0.skip_note || 'không'}."
           }
         },
         "s06b_jira_update_issue": {
-          "guard": "s02b_transform.rows_derived.0.fields",
+          "guard": "s02c_transform.rows_derived.0.fields",
           "degrade_when_skipped": {
-            "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label) — AMS cập nhật trên Jira."
+            "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira."
           },
           "params": {
             "issue_key": "${issue_key}",
-            "fields": "${s02b_transform.rows_derived.0.fields}"
+            "fields": "${s02c_transform.rows_derived.0.fields}"
           }
         },
         "s07a_jira_get_transitions": {
@@ -1425,7 +1649,7 @@
         }
       },
       "status": "published",
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

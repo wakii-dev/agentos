@@ -596,6 +596,255 @@
       }
     },
     {
+      "name": "jira_get_edit_fields",
+      "records": {
+        "by_argument": "issue_key",
+        "field": "key"
+      },
+      "description": "Các trường sửa được trên issue lúc này: id trường (vd customfield_10530), tên, kiểu (schema_type) và giá trị cho phép (allowed_values[{id, value}]) — dùng trước jira_update_issue để chỉ ghi giá trị hợp lệ.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "issue_key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}-[1-9][0-9]{0,9}$",
+            "description": "Mã issue"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "schema_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "allowed_values": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "id": "duedate",
+            "name": "Due Date",
+            "schema_type": "date",
+            "allowed_values": []
+          },
+          {
+            "id": "labels",
+            "name": "Labels",
+            "schema_type": "array",
+            "allowed_values": []
+          },
+          {
+            "id": "assignee",
+            "name": "Assignee",
+            "schema_type": "user",
+            "allowed_values": []
+          },
+          {
+            "id": "customfield_10530",
+            "name": "PL",
+            "schema_type": "array",
+            "allowed_values": [
+              {
+                "id": "31001",
+                "value": "PL1.1"
+              },
+              {
+                "id": "31002",
+                "value": "PL1.2"
+              },
+              {
+                "id": "31003",
+                "value": "PL2.1"
+              },
+              {
+                "id": "31004",
+                "value": "PL2.2"
+              },
+              {
+                "id": "31005",
+                "value": "PL2.3"
+              },
+              {
+                "id": "31006",
+                "value": "PL5.1"
+              },
+              {
+                "id": "31007",
+                "value": "PL5.2"
+              },
+              {
+                "id": "31008",
+                "value": "PL5.3"
+              },
+              {
+                "id": "31009",
+                "value": "WMS"
+              },
+              {
+                "id": "31010",
+                "value": "BO1"
+              },
+              {
+                "id": "31011",
+                "value": "BO2"
+              },
+              {
+                "id": "31012",
+                "value": "Data"
+              },
+              {
+                "id": "31013",
+                "value": "Groric"
+              },
+              {
+                "id": "31014",
+                "value": "Goric"
+              },
+              {
+                "id": "31015",
+                "value": "ICT1"
+              },
+              {
+                "id": "31016",
+                "value": "Hệ thống khác"
+              },
+              {
+                "id": "31017",
+                "value": "ICT2.1"
+              },
+              {
+                "id": "31018",
+                "value": "ICT2.2"
+              },
+              {
+                "id": "31019",
+                "value": "ICT5"
+              },
+              {
+                "id": "31020",
+                "value": "Vaccine"
+              },
+              {
+                "id": "31021",
+                "value": "LAB"
+              },
+              {
+                "id": "31022",
+                "value": "PL 247.1"
+              },
+              {
+                "id": "31023",
+                "value": "PL 247.2"
+              }
+            ]
+          },
+          {
+            "id": "customfield_11408",
+            "name": "Chuỗi",
+            "schema_type": "array",
+            "allowed_values": [
+              {
+                "id": "32001",
+                "value": "ICT"
+              },
+              {
+                "id": "32002",
+                "value": "LC"
+              },
+              {
+                "id": "32003",
+                "value": "Vaccine"
+              },
+              {
+                "id": "32004",
+                "value": "BO"
+              },
+              {
+                "id": "32005",
+                "value": "IT"
+              },
+              {
+                "id": "32006",
+                "value": "Data"
+              },
+              {
+                "id": "32007",
+                "value": "Healthcare"
+              },
+              {
+                "id": "32008",
+                "value": "Digital Space"
+              }
+            ]
+          },
+          {
+            "id": "customfield_11114",
+            "name": "Monitor",
+            "schema_type": "user",
+            "allowed_values": []
+          }
+        ]
+      }
+    },
+    {
       "name": "jira_get_user_access",
       "description": "Tài khoản Jira của một người theo username: tên hiển thị, còn hoạt động không, các group đang thuộc.",
       "effects": "read",

@@ -221,6 +221,7 @@
       <tr><td>T-6</td><td>Docs: tracker + nhật ký; runbook CI</td><td><code>docs/project/tracker.md/.html</code></td><td>🟡 tracker ✅; runbook chưa</td></tr>
       <tr><td>T-7</td><td>E2E kind (mock) rồi CI thật TADS-65919 (sau khi aegis sửa <code>fields</code>)</td><td>—</td><td>⬜</td></tr>
       <tr><td>T-8</td><td>Senior review (§8)</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>W1-02 1.2.0 ghi PL (customfield_10530) + Chuỗi (customfield_11408) + Monitor (customfield_11114) — chỉ giá trị khớp <code>jira_get_edit_fields.allowed_values</code> (ưu tiên id); thiếu/sai ⇒ bỏ trường đó + <code>skip_note</code> trong comment; bảng mới <code>ams_pl_chain</code> (giá trị trống, chờ AMS); input <code>monitor</code> tuỳ chọn; <code>project_key</code> bỏ enum cứng. Epic vẫn OQ-3</td><td>library 1.4.0, fixtures/jira.json, bindings WF-W1-02#2, overlay, golden 12 ca</td><td>✅ golden + test ghim; Chuỗi chỉ ghi được khi AMS điền bảng</td></tr>
     </table>
   </section>
 

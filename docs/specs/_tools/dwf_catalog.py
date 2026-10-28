@@ -121,6 +121,10 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
         ("jira_get_project_role", R, "L0", "project_key, role_id", "id, name, actors[{type, name, display_name}] — chỉ đọc lại sau khi cấp (R-21)"),
         # spec ams-w1-02-aegis T-1 (WF-W1-02 Open → Confirm, id lấy theo tên bước)
         ("jira_get_transitions", R, "L0", "issue_key", "items[{id, name, to}]"),
+        ("jira_get_edit_fields", R, "L0", "issue_key", "items[{id, name, schema_type, allowed_values[{id, value}]}]"),  # WF-W1-02 PL/Chuỗi/Monitor
+    ]),
+    ("jira-files", "Jira (aegis, đọc tệp đính kèm)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [  # WF-W1-01 đọc tệp văn bản, ≤1MB
+        ("jira_get_attachment", R, "L0", "attachment_id", "attachment_id, filename, mime_type, size_bytes, encoding (text|base64), text|base64, truncated"),
     ]),
     ("confluence", "Confluence (aegis, đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
         ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),
