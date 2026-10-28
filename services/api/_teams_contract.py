@@ -60,6 +60,8 @@ _HARD_CONTRACT_CODES = frozenset({
     "SOURCE_BINDING_UNRESOLVED", "SOURCE_COVERAGE_UNDEFINED", "SOURCE_DATE_MODE_MISMATCH",
     # TD-0205/TD-0207: the persisted samples prove the chain wrong (``_intake_activate_sample_gate``).
     "JOIN_KEY_NOT_UNIQUE", "DERIVE_TEXT_ARITHMETIC", "SOURCE_SAMPLE_UNVERIFIED",
+    # TD-1925: a machine step a real run could not replay (``_activate_device_readiness``).
+    "DEVICE_STEP_NOT_RECORDED", "DEVICE_STEP_NOT_TESTED",
 })
 
 

@@ -52,6 +52,26 @@ describe("cổng bước máy", () => {
     expect(activationReadiness({ draft: DRAFT, trial: trial({ status: "pass" }), trialStale: false })).toEqual({ ready: true, reason: "" });
   });
 
+  it("bước gửi biểu mẫu ghi lại (tool_call): dòng chạy thử mang PASS ⇒ mở cổng, thiếu ⇒ khoá", () => {
+    // Shape BE gửi cho bước gửi biểu mẫu (`trial_device_evidence.device_evidence`, không file):
+    // `{status: "pass", test_replay_id}` trên dòng có `skill_id` của thẻ.
+    const submit: TeachDraft = {
+      session_id: "ts_3",
+      team_proposal: { skills: [{
+        id: "form_0", name: "Gửi biểu mẫu", skill_type: "action",
+        skill_spec: { skill_id: "form_0", operations: [{ id: "op_submit", kind: "tool_call",
+          params: { source: "recording", access_method: "device_recording" } }] },
+      }] },
+    };
+    const row = (evidence?: { status: string; test_replay_id?: string }): TeachTrialVerdict => ({
+      overall_status: "pass",
+      results: [{ skill_id: "form_0", skill_name: "Gửi biểu mẫu", status: "pass",
+        ...(evidence ? { device_evidence: evidence } : {}) }],
+    });
+    expect(deviceEvidenceProblem(submit, row({ status: "pass", test_replay_id: "etr_form00000001" }))).toBe("");
+    expect(deviceEvidenceProblem(submit, row({ status: "missing" }))).toContain("Bước “Gửi biểu mẫu” chưa chạy thử");
+  });
+
   it("quy trình không có bước máy ⇒ cổng này không áp", () => {
     const serverOnly: TeachDraft = { session_id: "ts_2", team_proposal: { skills: [DRAFT.team_proposal!.skills![1]] } };
     expect(deviceEvidenceProblem(serverOnly, trial())).toBe("");

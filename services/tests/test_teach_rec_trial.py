@@ -184,3 +184,57 @@ def test_the_trial_route_hands_the_teach_session_to_a_mode_b_trial():
              if isinstance(k, ast.Constant)}
     assert isinstance(pairs.get("teach_session_id"), ast.Name)
     assert pairs["teach_session_id"].id == "session_id"
+
+
+# ── a recorded form submit (MCP R-8): evidence through the SAME rule, no file ───
+
+def _submit_skill(step_key: str = "s_form") -> dict:
+    spec = {
+        "skill_id": step_key, "name": "Gửi biểu mẫu", "skill_type": "action",
+        "mission": "gửi biểu mẫu", "inputs": [], "outputs": [{"name": "ket_qua", "type": "json"}],
+        "operations": [{"id": "op_submit", "kind": "tool_call", "params": {
+            "source": "recording", "access_method": "device_recording",
+            "recording_id": "rec_form"}}],
+        "acceptance_criteria": [], "code_gen": dict(_NO_CODE_GEN), "version": 1,
+    }
+    return {"id": step_key, "name": spec["name"], "skill_spec": spec,
+            "config_draft": {"step_key": step_key}}
+
+
+def _submit_pass(pg_store) -> None:
+    """A write recording's test replay stops at the submit point and passes with NO file
+    (``replay_test_ingest``)."""
+    with pg_store._conn() as c:
+        pg_store._exec(
+            c, "INSERT INTO edge_test_replays (test_replay_id, tenant_id, teach_session_id, "
+            "step_key, recording_id, recording_version, verdict, object_key, param_schema_hash, "
+            "created_by) VALUES (?,?,?,?,?,?,'pass',NULL,?,?)",
+            ("etr_form00000001", TENANT, SESSION, "s_form", "rec_form", 1,
+             param_schema_hash([]), "finance.lead"))
+
+
+def test_a_form_submit_step_reports_its_pass_without_a_file(pg_store, table):
+    """Red when ``device_evidence`` reads only download ops: a submit step then has no
+    evidence at all and the Portal gate stays locked ("chưa chạy thử") after a passing
+    "Chạy thử bước này", while activate (``device_step_readiness``) accepts it."""
+    seed_recording(pg_store, recording_id="rec_form", steps=[], config=[],
+                   session=SESSION, effect="write")
+    assert device_evidence(_submit_skill(), store=pg_store, tenant_id=TENANT,
+                           teach_session_id=SESSION) == ({}, {"status": "missing"})
+    _submit_pass(pg_store)
+    assert device_evidence(_submit_skill(), store=pg_store, tenant_id=TENANT,
+                           teach_session_id=SESSION) == (
+        {}, {"status": "pass", "test_replay_id": "etr_form00000001"})
+    assert table == []  # no file to read for a submit
+
+
+def test_the_mode_b_trial_row_of_a_submit_step_carries_its_evidence(pg_store, table):
+    seed_recording(pg_store, recording_id="rec_form", steps=[], config=[],
+                   session=SESSION, effect="write")
+    _submit_pass(pg_store)
+    skill = _submit_skill()
+    data = run_real_trial({"skills": [skill]}, {"nodes": [{"id": skill["id"]}], "edges": []},
+                          mode="B", run_id=f"trial_{SESSION}", tenant_id=TENANT,
+                          store=pg_store, teach_session_id=SESSION)["data"]
+    row = next(r for r in data["results"] if r["skill_id"] == "s_form")
+    assert row["device_evidence"] == {"status": "pass", "test_replay_id": "etr_form00000001"}
