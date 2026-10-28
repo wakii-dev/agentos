@@ -42,7 +42,7 @@ Triggers giữ nguyên: chat + cron `0 8-17 * * 1-6` Asia/Ho_Chi_Minh. Write dù
 
 ## Test (PG, `-n 0`)
 `test_s1_w1_pack + test_s1_w1_seed + test_notify_send_digest + test_s1d_gen + test_mcp_mock_{contract,catalog,multi_server}` ⇒ **479 passed, 8 skipped, 5 failed**. Cả 5 ca đỏ đã có sẵn từ trước: đã `git stash -u` toàn bộ thay đổi trên nhánh (= `ci` HEAD 7d0fb3fd), chạy lại thì đỏ y hệt.
-- `test_s1_w1_seed.py` × 4 — `TRIAL FAILED: mcp_jira_files_jira_get_attachment@1.0.0: the tool answer has no ['base64']` (TD-2193). Hệ quả: **assert `wf_ams_w1_03 == tested` của seed chưa được chạy**. Cần kiểm lại khi TD-2193 được fix.
+- `test_s1_w1_seed.py` × 4 — `TRIAL FAILED: mcp_jira_files_jira_get_attachment@1.0.0: the tool answer has no ['base64']` (TD-2194). Hệ quả: **assert `wf_ams_w1_03 == tested` của seed chưa được chạy**. Cần kiểm lại khi TD-2194 được fix.
 - `test_s1d_gen.py::test_a_one_system_read_phase_gets_no_comparison` — `s01d_compare` của W1-01 (không phải W1-03; đỏ sẵn trên ci, chưa có trong ledger).
 - Pack lint + golden W1 (`test_s1_w1_pack.py` 24/24) xanh ⇒ lint W1 0 finding.
 

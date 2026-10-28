@@ -160,8 +160,8 @@
       <tr><td>T-1</td><td><code>notify_send</code> chế độ digest + lint shape + test (đơn vị, PG)</td><td>M</td><td>—</td><td>✅ <code>test_notify_send_digest.py</code> 12 test xanh (gồm test fallback owner, Pass 1)</td></tr>
       <tr><td>T-2</td><td>Mock <code>jira.json</code> + mô tả thư viện aegis; test mock/catalog xanh</td><td>M</td><td>—</td><td>✅ <code>test_mcp_mock_contract/catalog</code> xanh</td></tr>
       <tr><td>T-3</td><td>Pack W1-03 1.1.0 (drafts/authoring/bindings → <code>--finish</code>); lint 0 finding</td><td>M</td><td>T-1, T-2</td><td>✅ pack 1.1.0; <code>assert_mcp_gate</code> OK; lint digest 0 finding trên 8 workflow có notify_send</td></tr>
-      <tr><td>T-4</td><td>Golden <code>wf_ams_w1_03</code> + <code>_broken</code> (R-7); <code>test_s1_w1_pack</code>, <code>test_s1_w1_seed</code> xanh</td><td>M</td><td>T-3</td><td>✅ <code>test_s1_w1_pack</code> xanh (466 passed cả bộ); <code>test_s1_w1_seed</code> đỏ sẵn TD-2193; thiếu ca "thiếu username" (OQ Pass 1)</td></tr>
-      <tr><td>T-5</td><td>Tracker + TECHDEBT (TD-2190…2197, DiepPNN tự commit TECHDEBT)</td><td>M</td><td>T-3</td><td>✅ <code>tracker.md</code> + <code>tracker.html</code> 1 dòng; ledger ghi, chưa commit</td></tr>
+      <tr><td>T-4</td><td>Golden <code>wf_ams_w1_03</code> + <code>_broken</code> (R-7); <code>test_s1_w1_pack</code>, <code>test_s1_w1_seed</code> xanh</td><td>M</td><td>T-3</td><td>✅ <code>test_s1_w1_pack</code> xanh (466 passed cả bộ); <code>test_s1_w1_seed</code> đỏ sẵn TD-2194; thiếu ca "thiếu username" (OQ Pass 1)</td></tr>
+      <tr><td>T-5</td><td>Tracker + TECHDEBT (TD-2191…2198, DiepPNN tự commit TECHDEBT)</td><td>M</td><td>T-3</td><td>✅ <code>tracker.md</code> + <code>tracker.html</code> 1 dòng; ledger ghi, chưa commit</td></tr>
       <tr><td>T-6</td><td>Senior review + scan secret; commit từng phần (không push)</td><td>M</td><td>T-1…T-5</td><td>✅ Review Pass 1 (P1 policy domain đã vá + test); scan sạch; 3 commit</td></tr>
       <tr><td>T-7</td><td>E2E CI sau khi DiepPNN push/merge: gắn PAT thật, chạy 1 lượt trên ticket test, kiểm mention + FPTChat</td><td>DiepPNN + M</td><td>T-6</td><td>⬜</td></tr>
     </table>
@@ -183,7 +183,7 @@
     <table>
       <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
       <tr><td>OQ-1</td><td>Phạm vi quét</td><td>Quá hạn ≤ 30 ngày, tới hết hôm nay</td><td>2026-10-27</td></tr>
-      <tr><td>OQ-2</td><td>Duyệt L3</td><td>Phương án A (1 duyệt/lượt). Duyệt tự động cho các lượt sau ⇒ TD-2190</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-2</td><td>Duyệt L3</td><td>Phương án A (1 duyệt/lượt). Duyệt tự động cho các lượt sau ⇒ TD-2191</td><td>2026-10-27</td></tr>
       <tr><td>OQ-3</td><td>FPTChat</td><td>Gộp 1 tin/assignee</td><td>2026-10-27</td></tr>
       <tr><td>OQ-4</td><td>PAT trên CI</td><td>PAT của DiepPNN lúc chạy song song, sau xoay sang PAT bot (vận hành, không đổi code)</td><td>2026-10-27</td></tr>
       <tr><td>OQ-5</td><td>Ticket ngoài phạm vi (&gt; 30 ngày, không assignee) có cần báo lead không?</td><td>— (ngoài scope, hỏi AMS)</td><td>—</td></tr>
