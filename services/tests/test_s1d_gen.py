@@ -144,16 +144,11 @@ def test_g_d_a_jira_and_chat_reminder_also_notifies(library):
 
 
 def test_g_e_field_discovery_runs_before_the_update(library):
-    """G-e (config ``part_order``) is a stable reorder of a row's parts. Its only subject
-    was WF-W1-02#6 on jira-confluence; on aegis (spec ams-w1-02-aegis) that row has no
-    discovery tool, so the rule is pinned on the parts directly."""
-    keys = ["mcp:jira-confluence.jira_update_issue", "mcp:jira-confluence.jira_list_project_fields"]
-    parts = [("mapped", None, [k]) for k in keys]
-    ordered = flow_mod.order_parts(parts, _flow())
-    assert [p[2][0] for p in ordered] == list(reversed(keys))
     rows = [_row("WF-W1-02", 6, "WF-W1-02#6", "action", "Jira")]
     pack, _ = _build(rows, library, _flow())
-    assert _ids(pack, "wf_ams_w1_02") == ["s06a_jira_add_comment", "s06b_jira_update_issue"]
+    assert _ids(pack, "wf_ams_w1_02") == ["s06a_jira_add_comment",
+                                          "s06b_jira_list_project_fields",
+                                          "s06c_jira_update_issue"]
 
 
 # ── G-f / G-g ────────────────────────────────────────────────────────────────

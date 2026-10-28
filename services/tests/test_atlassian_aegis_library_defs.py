@@ -34,7 +34,7 @@ PACK_DIR = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
 sys.path[:0] = [str(ROOT / "scripts")]
 
 PACK_ID = "library-atlassian-aegis"
-SERVERS = ("jira", "confluence", "jira-write", "jira-files", "jira-admin", "confluence-admin")
+SERVERS = ("jira", "confluence", "jira-write", "jira-admin", "confluence-admin")
 W6 = PACK_DIR / "ams-w6-access-config-admin.json"
 ROLES = {"Administrators": "https://jira.mock.test/rest/api/2/project/TADS/role/10002",
          "Developers": "https://jira.mock.test/rest/api/2/project/TADS/role/10001"}
@@ -94,9 +94,7 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     bound = {k: v for k, v in rows.items() if "jira_get_project_role" in json.dumps(v.get("tools"))}
     assert list(bound) == ["SR-10.1#4"]  # the grant row, after every write
     assert bound["SR-10.1#4"]["tools"]["jira"] == ["jira_get_project_role", "jira_get_user_access"]
-    # 1.1.0 W1-01 search/update, 1.2.0 R-21, 1.3.0 W1-02 transitions (ams-w1-02-aegis),
-    # 1.4.0 W1-02 edit fields + W1-01 attachment text (jira-files)
-    assert load_pack(PACK_ID)["pack_version"] == "1.4.0"
+    assert load_pack(PACK_ID)["pack_version"] == "1.2.0"  # 1.1.0 W1-01 search/update, 1.2.0 R-21
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
