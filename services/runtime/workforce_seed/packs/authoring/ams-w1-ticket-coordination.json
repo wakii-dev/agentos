@@ -33,16 +33,16 @@
         "name": "ams_assignee_by_pl",
         "rows": [
           {
-            "assignee_role": "Dev phụ trách Shipment – TADS; Dev phụ trách RSA Offline – TADS; Dev phụ trách Payment – TADS",
+            "assignee_role": "Dev phụ trách Shipment, RSA Offline, Payment – TADS",
             "pl": "PL1.1",
             "project": "TADS",
-            "assignee": ""
+            "assignee": "DungDV18"
           },
           {
             "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
             "pl": "PL1.2",
             "project": "TADS",
-            "assignee": "trungtm7"
+            "assignee": "DungDV18"
           },
           {
             "assignee_role": "Dev phụ trách Web/App KHLC (chuỗi DS) – TADS",
@@ -51,10 +51,10 @@
             "assignee": ""
           },
           {
-            "assignee_role": "Dev phụ trách Promotion – TADS; Dev phụ trách Callcenter, BApp/PTT – TADS",
+            "assignee_role": "Dev phụ trách Promotion, Callcenter, BApp/PTT – TADS",
             "pl": "PL2.2",
             "project": "TADS",
-            "assignee": ""
+            "assignee": "DungDV18"
           },
           {
             "assignee_role": "Dev phụ trách Loyalty, OmniSupport, Notification, Core customer – TADS",
@@ -66,13 +66,13 @@
             "assignee_role": "Dev phụ trách ESM/EHO – TADS",
             "pl": "PL5.1",
             "project": "TADS",
-            "assignee": ""
+            "assignee": "AnNTV1"
           },
           {
             "assignee_role": "Dev phụ trách IMS (tồn kho) – TADS",
             "pl": "PL5.2",
             "project": "TADS",
-            "assignee": ""
+            "assignee": "AnNTV1"
           },
           {
             "assignee_role": "Dev phụ trách PIM – TADS",
@@ -81,10 +81,10 @@
             "assignee": "trantnn"
           },
           {
-            "assignee_role": "Dev phụ trách RWA – TADS; Dev phụ trách POMS MRP – TADS",
+            "assignee_role": "Dev phụ trách RWA, POMS MRP – TADS",
             "pl": "WMS",
             "project": "TADS",
-            "assignee": ""
+            "assignee": "TaiMT3"
           },
           {
             "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, EDUX, One App, DSMS) – TADS",
@@ -106,15 +106,15 @@
           },
           {
             "assignee_role": "Phụ trách Report/BI/MRP cũ (Goric) – TADS",
-            "pl": "Goric",
+            "pl": "GORIC",
             "project": "TADS",
             "assignee": ""
           },
           {
-            "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion – FADS; Dev phụ trách Callcenter – FADS",
+            "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion, Callcenter – FADS",
             "pl": "ICT1",
             "project": "FADS",
-            "assignee": ""
+            "assignee": "VanLTB8"
           },
           {
             "assignee_role": "Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS",
@@ -132,7 +132,7 @@
             "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
             "pl": "ICT5",
             "project": "FADS",
-            "assignee": ""
+            "assignee": "VanLTB8"
           },
           {
             "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, Oneapp, DSMS) – FADS",
@@ -154,7 +154,7 @@
           },
           {
             "assignee_role": "Dev phụ trách FPTChat, ePurchase, ePayment – FADS",
-            "pl": "Hệ thống khác",
+            "pl": "PL8. Hệ thống khác",
             "project": "FADS",
             "assignee": "linhnh15"
           },
@@ -166,7 +166,7 @@
           },
           {
             "assignee_role": "Phụ trách Data vaccine/Report (Goric) – VADS",
-            "pl": "Goric",
+            "pl": "GORIC",
             "project": "VADS",
             "assignee": ""
           },
@@ -184,24 +184,24 @@
           },
           {
             "assignee_role": "Phụ trách Bravo, BCQ, giá vốn (Goric) – LADS",
-            "pl": "Goric",
+            "pl": "GORIC",
             "project": "LADS",
             "assignee": ""
           },
           {
             "assignee_role": "Dev phụ trách LC247 trên app KHLC – ADS247",
-            "pl": "PL 247.1",
+            "pl": "247.1",
             "project": "ADS247",
             "assignee": ""
           },
           {
             "assignee_role": "Dev phụ trách Portal LC247 – ADS247",
-            "pl": "PL 247.2",
+            "pl": "247.2",
             "project": "ADS247",
             "assignee": ""
           }
         ],
-        "version": "1.1.0"
+        "version": "1.2.0"
       },
       {
         "columns": [
@@ -282,7 +282,7 @@
             "tenant": "long_chau"
           },
           {
-            "pl": "Groric",
+            "pl": "GORIC",
             "project": "TADS",
             "tenant": "long_chau"
           },
@@ -292,7 +292,7 @@
             "tenant": "fptshop"
           },
           {
-            "pl": "Hệ thống khác",
+            "pl": "PL8. Hệ thống khác",
             "project": "FADS",
             "tenant": "fptshop"
           },
@@ -332,7 +332,7 @@
             "tenant": "long_chau"
           },
           {
-            "pl": "Goric",
+            "pl": "GORIC",
             "project": "VADS",
             "tenant": "long_chau"
           },
@@ -342,22 +342,22 @@
             "tenant": "long_chau"
           },
           {
-            "pl": "Goric",
+            "pl": "GORIC",
             "project": "LADS",
             "tenant": "long_chau"
           },
           {
-            "pl": "PL 247.1",
+            "pl": "247.1",
             "project": "ADS247",
             "tenant": "long_chau"
           },
           {
-            "pl": "PL 247.2",
+            "pl": "247.2",
             "project": "ADS247",
             "tenant": "long_chau"
           }
         ],
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       {
         "columns": [
@@ -388,7 +388,7 @@
             "project": "TADS"
           },
           {
-            "chain": "",
+            "chain": "Digital Space",
             "pl": "PL2.1",
             "project": "TADS"
           },
@@ -439,7 +439,7 @@
           },
           {
             "chain": "",
-            "pl": "Groric",
+            "pl": "GORIC",
             "project": "TADS"
           },
           {
@@ -449,7 +449,7 @@
           },
           {
             "chain": "",
-            "pl": "Hệ thống khác",
+            "pl": "PL8. Hệ thống khác",
             "project": "FADS"
           },
           {
@@ -483,13 +483,13 @@
             "project": "FADS"
           },
           {
-            "chain": "",
+            "chain": "Digital Space",
             "pl": "Vaccine",
             "project": "VADS"
           },
           {
             "chain": "",
-            "pl": "Goric",
+            "pl": "GORIC",
             "project": "VADS"
           },
           {
@@ -499,21 +499,21 @@
           },
           {
             "chain": "",
-            "pl": "Goric",
+            "pl": "GORIC",
             "project": "LADS"
           },
           {
-            "chain": "",
-            "pl": "PL 247.1",
+            "chain": "Digital Space",
+            "pl": "247.1",
             "project": "ADS247"
           },
           {
-            "chain": "",
-            "pl": "PL 247.2",
+            "chain": "Digital Space",
+            "pl": "247.2",
             "project": "ADS247"
           }
         ],
-        "version": "1.0.0"
+        "version": "1.1.0"
       }
     ],
     "mcp_servers": {
@@ -1504,7 +1504,7 @@
               },
               {
                 "as": "train_days",
-                "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium'] else 0"
+                "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
               },
               {
                 "as": "due_date_rule",
@@ -1616,28 +1616,28 @@
           }
         },
         "s07a_jira_get_transitions": {
-          "guard": "s02a_jira_get_issue.status == '0. OPEN'",
+          "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
           "params": {
             "issue_key": "${issue_key}"
           }
         },
         "s07b_transition": {
-          "guard": "s02a_jira_get_issue.status == '0. OPEN'",
+          "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
           "inputs": {
             "name": "1. Confirm"
           }
         },
         "s07c_jira_transition": {
-          "guard": "s02a_jira_get_issue.status == '0. OPEN' and s07b_transition.matched.0.id",
+          "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and s07b_transition.matched.0.id",
           "degrade_when_skipped": {
             "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
             "cases": [
               {
-                "when": "s02a_jira_get_issue.status != '0. OPEN'",
-                "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open) — giữ nguyên trạng thái."
+                "when": "s02a_jira_get_issue.status not in ['0. OPEN', '8. Re-Open']",
+                "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái."
               },
               {
-                "when": "s02a_jira_get_issue.status == '0. OPEN' and not s07b_transition.matched.0.id",
+                "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s07b_transition.matched.0.id",
                 "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira."
               }
             ]
