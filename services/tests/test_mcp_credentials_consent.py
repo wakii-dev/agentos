@@ -107,3 +107,39 @@ def test_a_consent_of_the_other_kind_is_refused(env, server, version):
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) AS n FROM mcp_credentials")
         assert cur.fetchone()["n"] == 0
+
+
+def test_a_personal_pat_never_binds_to_a_worker_usage(cred_db_personal):
+    """TD-2089 review P1: the personal text says "only when I run or approve a step" —
+    a binding would let the digital worker present it on the owner's behalf. The writer
+    refuses it (RED when the ``consent_scope`` check in ``bind_credential`` is removed);
+    an owner-consent PAT of the same server still binds."""
+    from services.runtime.tools import mcp_credentials as mc
+
+    conn, vault = cred_db_personal
+    ids = {}
+    for version in (PERSONAL, OWNER_V):
+        row = mc.register_credential(
+            conn, vault, tenant_id=sup.TENANT, owner_sub=sup.OWNER, server_key=sup.SERVER,
+            secret=sup.PAT, expires_at=sup.future(30), consent_text_version=version,
+            actor=sup.OWNER)
+        ids[version] = row["id"]
+    bind = dict(tenant_id=sup.TENANT, workflow_id=sup.WORKFLOW, usage_id="s_search_a",
+                server_key=sup.SERVER, actor=sup.OWNER)
+    with pytest.raises(mc.CredentialRefused) as exc:
+        mc.bind_credential(conn, vault, credential_id=ids[PERSONAL], **bind)
+    assert exc.value.code == "consent_scope"
+    conn.rollback()
+    assert mc.bind_credential(conn, vault, credential_id=ids[OWNER_V], **bind)[
+        "credential_id"] == ids[OWNER_V]
+    wf = {"tenant_id": sup.TENANT, "owner": sup.OWNER}
+    offered = {c["id"] for c in view.bind_candidates(conn, wf, {sup.SERVER: {}})}
+    assert offered == {ids[OWNER_V]}            # the Portal never offers the personal one
+
+
+@pytest.fixture
+def cred_db_personal(pg_conn):
+    from services.tests.conftest import TestSessionVault
+
+    sup.seed(pg_conn)
+    return pg_conn, TestSessionVault()

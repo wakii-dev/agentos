@@ -14,6 +14,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from ..runtime.tools.mcp_credentials import PERSONAL_PAT_CONSENT_VERSION
 from .errors import workflow_problem
 
 logger = logging.getLogger("agentos.api.mcp_credentials_view")
@@ -30,7 +31,7 @@ CONSENT_TEXT = (
 )
 #: The personal-PAT consent (TD-2089, wording approved by B 2026-10-28): a PAT presented
 #: as the person who runs or approves a step (``runner_pat`` / ``approver_pat``, R-11).
-PERSONAL_CONSENT_TEXT_VERSION = "mcp-personal-pat-consent-v1"
+PERSONAL_CONSENT_TEXT_VERSION = PERSONAL_PAT_CONSENT_VERSION  # the writer owns the value
 PERSONAL_CONSENT_TEXT = (
     "Tôi cho phép AgentOS dùng mã truy cập cá nhân này để gọi hệ thống {server} thay mặt "
     "tôi, chỉ khi tôi chạy hoặc duyệt một bước quy trình. AgentOS chỉ làm được những gì "
@@ -359,7 +360,8 @@ def bind_candidates(conn, wf: dict, servers: dict) -> list[dict]:
 
     rows = list_credentials(conn, tenant_id=wf["tenant_id"], owner_sub=wf.get("owner"))
     return [credential_out(r) for r in rows
-            if r["status"] == "active" and r["server_key"] in servers]
+            if r["status"] == "active" and r["server_key"] in servers
+            and r.get("consent_text_version") != PERSONAL_CONSENT_TEXT_VERSION]
 
 
 def resync_after_binding(store, workflow_ids) -> None:

@@ -44,6 +44,10 @@ MAX_CREDENTIAL_DAYS = 365
 REMINDER_DAYS = 7
 #: Vault namespace for owner credentials: ``api_cred:<tenant>:mcp_cred.<id>:token``.
 VAULT_OP_PREFIX = "mcp_cred"
+#: Consent of a PERSONAL PAT (TD-2089): presented only as the person who runs or approves
+#: a step (``runner_pat`` / ``approver_pat``). Its wording forbids a digital worker using
+#: it on the owner's behalf, so :func:`bind_credential` refuses to bind it to a usage.
+PERSONAL_PAT_CONSENT_VERSION = "mcp-personal-pat-consent-v1"
 _VAULT_KIND = "token"
 
 _META_COLS = ("id, tenant_id, owner_sub, server_key, label, "
@@ -172,7 +176,7 @@ def list_credentials(conn, *, tenant_id: str, owner_sub: str | None = None) -> l
 
 def _owned_live(cur, *, tenant_id: str, credential_id: str) -> dict:
     row = _one(cur, f"SELECT id, owner_sub, server_key, vault_ref, status, credential_kind, "
-               f"(expires_at <= NOW()) AS expired FROM {TABLE_CREDENTIALS} "
+               f"consent_text_version, (expires_at <= NOW()) AS expired FROM {TABLE_CREDENTIALS} "
                "WHERE tenant_id = %s AND id = %s FOR UPDATE", (tenant_id, credential_id))
     if row is None:
         raise CredentialRefused("unknown_credential", "Không có kết nối này.")
@@ -285,6 +289,12 @@ def bind_credential(
         if cred["status"] != "active" or cred["expired"]:
             raise CredentialRefused("credential_not_active",
                                     "Kết nối đã hết hạn hoặc bị thu hồi.")
+        if cred.get("consent_text_version") == PERSONAL_PAT_CONSENT_VERSION:
+            # TD-2089: the person consented to "only when I run or approve a step" — a
+            # binding would let the worker present it on the owner's behalf.
+            raise CredentialRefused(
+                "consent_scope", "Mã này được đồng ý chỉ để dùng khi chính anh/chị chạy hoặc "
+                "duyệt bước — hãy đăng ký lại mã với văn bản ủy quyền cho nhân viên số.")
         cur.execute(
             f"INSERT INTO {TABLE_BINDINGS} (tenant_id, workflow_id, usage_id, server_key, "
             " credential_id, worker_id, owner_sub, skill_id, skill_version, bound_by) "
@@ -396,6 +406,7 @@ def credentials_due_for_reminder(conn, *, days: int = REMINDER_DAYS) -> list[dic
 
 __all__ = [
     "MAX_CREDENTIAL_DAYS",
+    "PERSONAL_PAT_CONSENT_VERSION",
     "REMINDER_DAYS",
     "VAULT_OP_PREFIX",
     "CredentialRefused",
