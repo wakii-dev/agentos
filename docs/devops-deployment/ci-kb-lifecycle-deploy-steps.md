@@ -110,23 +110,25 @@ python3 infra/keycloak/provision-kb-groups.py --apply \
 
 **Kiểm:** đăng nhập `https://ci-agentos.frt.vn` bằng `hr.operator`, mở **Quản trị kho văn bản → Văn bản**: thẻ **Quyền của tôi** ghi "Nhân viên soạn (Cấp 1) — hr". Với `hr.lead`: "Trưởng bộ phận (Cấp 2) — hr". Hoặc gọi `GET /kb/me/permissions` qua BFF: `source = "groups"`. User phải đăng nhập lại sau khi được gán group.
 
-### B2. Xoá sạch KB cũ bằng `kb_reset` (dry-run → apply)
+### B2. Xoá KB cũ của HR bằng `kb_reset` (dry-run → apply)
 
-Văn bản và FAQ cũ trên CI được tạo trước vòng đời mới, nên xoá hết để HR tải lại qua luồng mới (B quyết định, spec R-23). Danh mục `eval-faq-golden` **được giữ**. Script tự tìm mọi dòng phụ thuộc theo khoá ngoại và xoá cả file gốc trên MinIO. `--apply` chỉ chạy được khi môi trường là `development` hoặc `ci`.
+B chốt 2026-10-28: **chỉ xoá HR** (danh mục có phòng ban sở hữu `hr`) **cộng kho cũ chưa có danh mục** (chính sách nhân sự cũ của chatbot HR), giữ nguyên văn bản các phòng ban khác. Danh mục `eval-faq-golden` luôn được giữ. Script tự tìm mọi dòng phụ thuộc theo khoá ngoại và xoá cả file gốc trên MinIO. `--apply` chỉ chạy được khi môi trường là `development` hoặc `ci`.
 
+Image CI để code ở `/app` (không phải thư mục làm việc `/usr/src/app`), nên phải `cd /app`:
 ```bash
-API="kubectl -n agentos exec deploy/agentos-api -c python --"
+API="kubectl -n agentos exec deploy/agentos-api -c python -- sh -c"
+SCOPE="--department hr --uncategorized"
 # 1) Dry-run: chỉ đếm, không ghi
-$API python scripts/kb_reset.py
-$API python scripts/kb_reset.py --json > tmp/kb-reset-plan-ci.json   # lưu kế hoạch làm bằng chứng
+$API "cd /app && python scripts/kb_reset.py $SCOPE"
+$API "cd /app && python scripts/kb_reset.py $SCOPE --json" > tmp/kb-reset-plan-ci.json  # bằng chứng
 # 2) Apply: một transaction, ghi audit `kb.reset.apply` cho từng tenant
-$API python scripts/kb_reset.py --apply --actor KhoiPD
+$API "cd /app && python scripts/kb_reset.py $SCOPE --apply --actor KhoiPD"
 # 3) Chạy lại dry-run: phải báo không còn gì để xoá
-$API python scripts/kb_reset.py
+$API "cd /app && python scripts/kb_reset.py $SCOPE"
 ```
 Mã thoát: `0` xong · `1` lỗi cấu hình/DB · `2` từ chối (sai môi trường hoặc xung đột với dòng golden, không ghi gì) · `3` DB đã xoá nhưng một số object MinIO chưa xoá được (in danh sách, xoá tay sau).
 
-**Kiểm:** Portal → Văn bản: chỉ còn văn bản của `eval-faq-golden`. Chatbot KB trả lời "chưa có tài liệu" cho câu hỏi HR (đúng, vì chưa có văn bản phục vụ).
+**Kiểm:** Portal → Văn bản: không còn văn bản HR / chưa có danh mục; văn bản các phòng ban khác còn nguyên. Chatbot KB trả lời "chưa có tài liệu" cho câu hỏi HR (đúng, vì chưa có văn bản phục vụ).
 
 ### B3. Mở cho HR tải lại văn bản
 

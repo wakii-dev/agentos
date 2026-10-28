@@ -28,7 +28,7 @@ A second run finds nothing and writes nothing.
 
 USAGE
     .venv/bin/python scripts/kb_reset.py                      # dry run: counts only
-    .venv/bin/python scripts/kb_reset.py --tenant fptshop     # one tenant
+    .venv/bin/python scripts/kb_reset.py --tenant fptshop     # one tenant (--department hr)
     .venv/bin/python scripts/kb_reset.py --apply --actor <who>  # wipe (one transaction)
 
 The database is the app's (``services.api.config.get_db_url``, ``AGENTOS_DB_URL``).
@@ -51,6 +51,9 @@ GOLDEN_CATEGORY = "eval-faq-golden"
 #: ``config_environments.classify_environment`` tiers where ``--apply`` may run (R-23:
 #: local + CI at the deploy of this release); staging / production / unknown refuse.
 RESET_ENVIRONMENTS = ("development", "ci")
+UNCATEGORIZED = "(none)"  # --department (B 2026-10-28): owner departments + uncategorized
+_DEPARTMENT_SCOPE = ("AND (%(deps)s::text[] IS NULL OR k.owner_department_slug = ANY(%(deps)s) "
+                     f"OR ('{UNCATEGORIZED}' = ANY(%(deps)s) AND d.category_id IS NULL))")
 ROOT_TABLES = ("kb_document", "kb_faq")
 AUDIT_EVENT = "kb.reset.apply"
 _IDS = "kb_reset_ids"
@@ -98,6 +101,7 @@ class ResetRefused(RuntimeError):
 @dataclass
 class Plan:
     tenants: list[str]
+    departments: list[str] = field(default_factory=lambda: ["(all)"])
     roots: list[dict[str, Any]] = field(default_factory=list)
     counts: dict[str, dict[str, int]] = field(default_factory=dict)
     detach: dict[str, int] = field(default_factory=dict)
@@ -109,8 +113,8 @@ class Plan:
         return sum(sum(v.values()) for v in self.counts.values())
 
     def as_dict(self) -> dict[str, Any]:
-        return {"tenants": self.tenants, "roots": self.roots, "counts": self.counts,
-                "detach": self.detach, "objects": len(self.object_keys),
+        return {"tenants": self.tenants, "departments": self.departments, "roots": self.roots,
+                "counts": self.counts, "detach": self.detach, "objects": len(self.object_keys),
                 "golden_kept": self.golden, "total_rows": self.total}
 
 
@@ -195,20 +199,20 @@ def _exec(conn: Any, query: Any, params: Any = None) -> int:
         return int(cur.rowcount or 0)
 
 
-def _seed_roots(conn: Any, tenants: list[str] | None) -> None:
+def _seed_roots(conn: Any, tenants: list[str] | None, departments: list[str] | None) -> None:
     _exec(conn, f"CREATE TEMP TABLE {_IDS} (tbl TEXT NOT NULL, id BIGINT NOT NULL, "
                 "PRIMARY KEY (tbl, id)) ON COMMIT DROP")
-    params = {"tenants": tenants, "golden": GOLDEN_CATEGORY}
+    params = {"tenants": tenants, "golden": GOLDEN_CATEGORY, "deps": departments}
     _exec(conn, f"INSERT INTO {_IDS} SELECT 'kb_document', d.id FROM kb_document d "
                 "JOIN kb_collection c ON c.id = d.collection_id "
                 "LEFT JOIN kb_category k ON k.id = d.category_id "
                 "WHERE (%(tenants)s::text[] IS NULL OR c.tenant_id = ANY(%(tenants)s)) "
-                "AND coalesce(k.slug, '') <> %(golden)s", params)
+                "AND coalesce(k.slug, '') <> %(golden)s " + _DEPARTMENT_SCOPE, params)
     _exec(conn, f"INSERT INTO {_IDS} SELECT 'kb_faq', f.id FROM kb_faq f "
                 "LEFT JOIN kb_document d ON d.id = f.source_document_id "
                 "LEFT JOIN kb_category k ON k.id = d.category_id "
                 "WHERE (%(tenants)s::text[] IS NULL OR f.tenant_id = ANY(%(tenants)s)) "
-                "AND coalesce(k.slug, '') <> %(golden)s", params)
+                "AND coalesce(k.slug, '') <> %(golden)s " + _DEPARTMENT_SCOPE, params)
 
 
 def _close(conn: Any, links: list[SoftRef], columns: dict[str, dict[str, str]]) -> None:
@@ -255,14 +259,16 @@ def _leaf_where(table: str, links: list[SoftRef], columns: dict[str, dict[str, s
     return sql.SQL(" OR ").join(sql.SQL("({})").format(c) for c in conds) if conds else None
 
 
-def build(conn: Any, tenants: list[str] | None = None) -> Plan:
+def build(conn: Any, tenants: list[str] | None = None,
+          departments: list[str] | None = None) -> Plan:
     """Plan the reset inside the caller's transaction (creates a temp table)."""
     sql = _sql()
     columns = table_columns(conn)
     links = _links(fk_edges(conn), columns)
-    _seed_roots(conn, tenants)
+    _seed_roots(conn, tenants, departments)
     _close(conn, links, columns)
-    plan = Plan(tenants=sorted(tenants) if tenants else ["(all)"])
+    plan = Plan(tenants=sorted(tenants) if tenants else ["(all)"],
+                departments=sorted(departments) if departments else ["(all)"])
     for table in sorted({link.table for link in links} | set(ROOT_TABLES)):
         if _tracked(columns, table):
             where = sql.SQL("id IN (SELECT id FROM {} WHERE tbl = {})").format(
@@ -408,10 +414,11 @@ def delete_objects(keys: list[str], *, deleter: Callable[[str], None] | None = N
 
 
 def run(conn: Any, *, tenants: list[str] | None, do_apply: bool, actor: str,
-        deleter: Callable[[str], None] | None = None) -> tuple[Plan, list[tuple[str, str]]]:
+        deleter: Callable[[str], None] | None = None,
+        departments: list[str] | None = None) -> tuple[Plan, list[tuple[str, str]]]:
     """Plan (and with ``do_apply`` execute) one reset on ``conn``. Dry run rolls back."""
     try:
-        plan = build(conn, tenants)
+        plan = build(conn, tenants, departments)
         if not do_apply or plan.total == 0:
             conn.rollback()
             return plan, []
@@ -425,8 +432,8 @@ def run(conn: Any, *, tenants: list[str] | None, do_apply: bool, actor: str,
 
 def _print(plan: Plan, *, applied: bool, failed: list[tuple[str, str]]) -> None:
     mode = "ĐÃ XOÁ" if applied else "CHẠY THỬ (chưa xoá gì)"
-    print(f"[kb_reset] {mode} · tenant: {', '.join(plan.tenants)} · giữ danh mục "
-          f"{GOLDEN_CATEGORY}: {plan.golden}")
+    print(f"[kb_reset] {mode} · tenant: {', '.join(plan.tenants)} · phòng ban: "
+          f"{', '.join(plan.departments)} · giữ {GOLDEN_CATEGORY}: {plan.golden}")
     for root in plan.roots:
         print(f"  văn bản  {root['tenant_id']:<12} {root['category']:<28} "
               f"{root['documents']:>6} văn bản · {root['faqs']:>6} FAQ")
@@ -443,6 +450,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kb_reset", description=__doc__.splitlines()[0])
     parser.add_argument("--tenant", action="append", default=[],
                         help="giới hạn theo tenant (lặp lại được); mặc định mọi tenant")
+    parser.add_argument("--department", action="append", default=[], help="chỉ phòng ban này")
+    parser.add_argument("--uncategorized", action="append_const", dest="department",
+                        const=UNCATEGORIZED, help="+ văn bản chưa có danh mục")
     parser.add_argument("--apply", action="store_true",
                         help="XOÁ thật trong một transaction (mặc định chỉ chạy thử)")
     parser.add_argument("--actor", default="kb_reset", help="tên người chạy, ghi vào audit")
@@ -471,7 +481,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with psycopg.connect(url, row_factory=dict_row) as conn:
             plan, failed = run(conn, tenants=args.tenant or None, do_apply=args.apply,
-                               actor=args.actor)
+                               actor=args.actor, departments=args.department or None)
     except ResetRefused as exc:
         print(f"[kb_reset] từ chối: {exc}", file=sys.stderr)
         return 2
