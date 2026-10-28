@@ -78,7 +78,11 @@ def logic_parts(parts: list, row: dict, cfg: dict, team: str, library: list, def
     mapped, new = statuses
     spec = cfg.get(LOGIC_ROWS) or {}
     types = spec.get("row_types") or {}
-    if (row["type"] not in types or (spec.get("teams") and team.lower() not in spec["teams"])
+    rule = types.get(row["type"])
+    # A row type is either ``[definitions]`` (the section's ``teams``) or
+    # ``{"definitions": [...], "teams": [...]}`` — its own teams (spec ams-w1-02-aegis D-1).
+    teams = rule.get("teams") if isinstance(rule, dict) else spec.get("teams")
+    if (rule is None or (teams and team.lower() not in teams)
             or not parts or any(p[0] != mapped or p[1] is None or not p[1].mcp_server
                                 for p in parts)):
         return parts
@@ -86,7 +90,8 @@ def logic_parts(parts: list, row: dict, cfg: dict, team: str, library: list, def
 
     if not all(_is_mcp_read(p[1]) for p in parts):
         return parts
-    extra = [(mapped, definition(skill_id), []) for skill_id in types[row["type"]]]
+    ids = rule.get("definitions") or [] if isinstance(rule, dict) else rule
+    extra = [(mapped, definition(skill_id), []) for skill_id in ids]
     return [*parts, *(extra or [(new, None, [phrase_key(row)])])]
 
 

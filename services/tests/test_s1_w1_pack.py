@@ -83,13 +83,19 @@ def _table(pack: dict, name: str) -> list[dict]:
     return next(t["rows"] for t in pack["tables"] if t["name"] == name)
 
 
-def test_masterdata_carries_roles_never_person_names():
+def test_masterdata_carries_roles_and_only_verified_single_usernames():
+    """spec ams-w1-02-aegis (B 2026-10-28, option A): the AMS Masterdata Assignee usernames
+    enter the pack ONLY when checked on Jira (exists + active) and the PL names ONE person;
+    several roles on a PL ⇒ no username (AMS assigns by hand). Never a display name."""
     import re
 
     rows = _table(_pack(), "ams_assignee_by_pl")
     assert len(rows) == 28 and {frozenset(r) for r in rows} == \
-        {frozenset({"project", "pl", "assignee_role"})}
+        {frozenset({"project", "pl", "assignee_role", "assignee"})}
     assert all(re.match(r"^(Dev )?[Pp]hụ trách", r["assignee_role"]) for r in rows)
+    named = [r for r in rows if r["assignee"]]
+    assert all(re.fullmatch(r"[a-z][a-z0-9]{2,31}", r["assignee"]) for r in named)
+    assert all(";" not in r["assignee_role"] for r in named)  # one person per PL only
 
 
 # ── author params on the real binder + interpreter ───────────────────────────
@@ -152,6 +158,61 @@ def test_masterdata_lookup_maps_pl_to_role_and_flags_unknown_pl(ctx):
     assert out["assignee_role"].iloc[0].startswith("Dev phụ trách RSA Vaccine")
 
 
+def test_chain_masterdata_holds_no_invented_value():
+    """Project + PL → Chuỗi Jira (customfield_11408) has no source yet (template + AMS
+    answers checked 2026-10-28): every pair of the PL masterdata is listed, its value left
+    for AMS — WF-W1-02 then writes no Chuỗi and says why. Flips red when AMS fills it."""
+    pack = _pack()
+    pairs = {(r["project"], r["pl"]) for r in _table(pack, "ams_pl_tenant")}
+    rows = _table(pack, "ams_pl_chain")
+    assert {(r["project"], r["pl"]) for r in rows} == pairs and len(rows) == len(pairs)
+    assert {r["chain"] for r in rows} == {""}
+
+
+EDIT_FIELDS = [  # synthetic jira_get_edit_fields items (contract tools/mcp_mock/fixtures/jira.json)
+    {"id": "customfield_10530", "name": "PL", "schema_type": "array",
+     "allowed_values": [{"id": "41001", "value": "PL1.2"}]},
+    {"id": "customfield_11408", "name": "Chuỗi", "schema_type": "array",
+     "allowed_values": [{"id": "42001", "value": "LC"}]},
+    {"id": "customfield_11114", "name": "Monitor", "schema_type": "user", "allowed_values": []}]
+
+
+def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2") -> dict:
+    import pandas as pd
+
+    from services.runtime.skills.contract_trial import bind_usage
+    from services.runtime.specs.interpreter import Interpreter
+
+    step = _step(_pack(), "wf_ams_w1_02", "s02c_transform")
+    spec = bind_usage(_entry(ctx, step), step["params"])
+    row = {"created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
+           "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
+           "monitor": monitor, "edit_fields": EDIT_FIELDS,
+           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}]}
+    out = asyncio.run(Interpreter().run_skill_spec(
+        spec, {"rows": pd.DataFrame([row])}, extra={"run_id": "t", "step_id": "t"}))
+    return out.outputs["rows_derived"].iloc[0].to_dict()
+
+
+def test_pl_chain_monitor_are_written_only_with_allowed_values(ctx):
+    """WF-W1-02 s02c: a mapped chain + a matching PL + a username ⇒ all three fields, as
+    option ids from jira_get_edit_fields; anything unmatched is left out with its reason."""
+    full = _custom_fields(ctx, chain="LC", monitor="90001")
+    assert full["fields"] == {"duedate": "2026-10-28", "customfield_10530": [{"id": "41001"}],
+                              "customfield_11408": [{"id": "42001"}],
+                              "customfield_11114": {"name": "90001"}}
+    assert full["skip_note"] == ""
+    bad = _custom_fields(ctx, chain="ICT", monitor="", pl="PL9.9")
+    assert bad["fields"] == {"duedate": "2026-10-28"}
+    assert bad["skip_note"].split(" · ") == [
+        "PL PL9.9 không khớp giá trị cho phép của trường PL trên Jira — không ghi PL",
+        "chưa có ánh xạ Project+PL → Chuỗi cho TADS/PL9.9 (chờ AMS) — không ghi Chuỗi",
+        "không có username Monitor hợp lệ — không ghi Monitor"]
+    off = _custom_fields(ctx, chain="ICT", monitor="90001")  # mapped, not an allowed value
+    assert "customfield_11408" not in off["fields"]
+    assert off["skip_note"] == "Chuỗi ICT không khớp giá trị cho phép trên Jira — không ghi Chuỗi"
+
+
 # ── golden, offline (B-golden runner + scorer on the pack-driven fake) ───────
 
 
@@ -170,13 +231,31 @@ MODEL: dict[str, dict] = {
     "TADS-9106": {"use_case_keyword": "không hoàn tất", "order_code": "DH-MAU-0106"},
     "FADS-9105": {"use_case": "SR-06.1", "use_case_keyword": "xuất data",
                   "export_purpose": "đối chiếu doanh số", "export_period": "tháng 09/2026"},
+    # the use case is ONLY in the text attachment (s01c → s02_detect.document, s07a text)
+    "TADS-9107": {"use_case_keyword": "thiếu phiếu thu", "order_code": "DH-MAU-0107",
+                  "payment_method": "COD"},
+    # a project prefix no table lists (QADS): project_key still derived, route by code
+    "QADS-9108": {"use_case": "INC-05.1", "use_case_keyword": "không đẩy số phiếu thu",
+                  "order_code": "DH-MAU-0108"},
+    # a use case the keyword table does not cover ⇒ AMS picks the workflow by hand
+    "QADS-9109": {"use_case_keyword": "nghiệp vụ mới"},
 }
+#: Tickets whose extracted values must be quoted from the document s02_detect receives —
+#: here they exist only in the attachment, so this proves the file text reaches detection.
+GROUNDED = {"TADS-9107"}
+
+
 def _model(vars_: dict, step: dict, spec: dict) -> dict:
     """The LLM double: extraction per ticket and drafts. Every other step runs on the
     real interpreter with the pack's own bindings (S1d: no test-side wiring left)."""
     kinds = {op["kind"] for op in spec["operations"]}
     if "extract" in kinds:  # quote-grounded fields only
         got = MODEL[str(vars_["ticket"]["key"])]
+        if str(vars_["ticket"]["key"]) in GROUNDED:
+            from services.runtime.executor import _resolve_value
+
+            document = str(_resolve_value(step["inputs"]["document"], vars_)).casefold()
+            assert all(str(v).casefold() in document for v in got.values()), document
         return {"extraction": {"data": {f: got.get(f) for f in EXTRACTION_FIELDS}}}
     if "llm_generate" in kinds:
         return {"text": f"[MÔ PHỎNG] {spec['operations'][0]['params']['prompt'][:60]}"}
