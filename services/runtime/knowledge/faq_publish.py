@@ -26,7 +26,7 @@ import re
 from typing import Any, Sequence
 
 from . import (faq_approval, fact_store, faq_derived, faq_gate as gate, faq_regen,
-               faq_revise, faq_store)
+               faq_provenance, faq_revise, faq_store)
 from .kb_lifecycle_sql import UPSERT_CONFLICT
 
 logger = logging.getLogger(__name__)
@@ -206,10 +206,10 @@ def _publish_faq(
     tone = faq_clean.observe_tone(answer)
     review_reason = faq_clean.REASON_TONE_PRONOUN if tone else None
     detail = "còn đại từ sai trong thân đáp án — ghi nhận cho HR, vẫn phục vụ ở T1" if tone else ""
-    status, stage_id = faq_approval.entry_state(conn, tenant_id)
-    if existing is None:
-        faq_id = faq_store.insert_faq(
-            conn, tenant_id, question=proposal.question, answer=answer,
+    status, stage_id = faq_approval.entry_state(conn, tenant_id, document_id=doc["id"])
+    if existing is None:  # R-18: provenance + display number written once, here
+        faq_id = faq_provenance.insert_generated(
+            conn, tenant_id, proposal, question=proposal.question, answer=answer,
             answer_spans=proposal.answer_spans, paraphrases=proposal.paraphrases,
             document_id=int(doc["id"]), section_id=int(section["id"]),
             section_path=str(section.get("section_path") or ""), origin="generated",
@@ -263,8 +263,8 @@ def _reject_faq(
                              reject_reason=f"{outcome.reason}: {outcome.detail}"[:500],
                              embedding=None, bump_revision=True)
     else:
-        faq_id = faq_store.insert_faq(
-            conn, tenant_id, question=proposal.question, answer=answer,
+        faq_id = faq_provenance.insert_generated(
+            conn, tenant_id, proposal, question=proposal.question, answer=answer,
             answer_spans=proposal.answer_spans, paraphrases=proposal.paraphrases,
             document_id=int(doc["id"]), section_path=section_path, origin="generated",
             status="rejected", reject_reason=f"{outcome.reason}: {outcome.detail}"[:500])

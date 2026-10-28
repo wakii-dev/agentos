@@ -1,0 +1,125 @@
+/**
+ * MỘT dòng của danh sách văn bản phẳng (spec kb-doc-faq-lifecycle v2 R-29, R-30, R-49).
+ *
+ * Cột: Văn bản · Trạng thái · Danh mục · Phạm vi áp dụng · Hiệu lực · Quyền xem · Thao tác.
+ *  - Dưới tên văn bản: dòng ⚠ đầu tiên của `docWarnings` kèm "(+n)", và dòng ⚠ RIÊNG cho
+ *    "Xử lý một phần" (số bảng bị giữ + link sang tab Bảng bị giữ lọc theo văn bản).
+ *  - Cột Trạng thái CHỈ có trạng thái văn bản + trạng thái tra cứu ("● Đang tra cứu" và
+ *    "n FAQ" luôn ở 2 dòng riêng, hoặc "Chưa tra cứu").
+ *  - Thao tác: "Chi tiết", "Đọc nội dung để duyệt OCR" (mở tab "Nội dung đã trích"),
+ *    "Xác nhận thay thế" (Cấp 2, `allowed_actions`). KHÔNG có nút duyệt / từ chối OCR.
+ */
+import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
+import { FileSearch, ScanSearch } from "lucide-react";
+import type { KbLifecycleDocument } from "@/lib/kbDocTypes";
+import { audienceLabel, docLifecycleLabel, docStatusLabel } from "@/lib/kbLabels";
+import {
+  activeFaqCount, canReviewOcr, type DocView, docWarnings, effectText, kbQuarantineSearch,
+  partialWarningText, servingView,
+} from "@/lib/kbDocLabels";
+import { Badge, Button } from "@/components/ui";
+import { DocReplacementActions } from "@/components/kb/DocReplacementActions";
+import { useDocLifecycleRefresh } from "@/components/kb/DocLifecycleShared";
+
+const BTN = "px-2 py-1 text-xs";
+const LINK = "rounded font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
+export function DocStatusCell({ doc }: { doc: KbLifecycleDocument }) {
+  const label = doc.lifecycle_status ? docLifecycleLabel(doc.lifecycle_status) : docStatusLabel(doc.status);
+  const sv = servingView(doc);
+  return (
+    <div className="flex flex-col items-start gap-1 text-xs" data-testid={`doc-status-${doc.id}`}>
+      <Badge className={label.cls}>{label.text}</Badge>
+      {sv.kind === "off" && <p className="text-muted">Chưa tra cứu</p>}
+      {sv.kind === "on" && (
+        <div className={sv.faq === 0 ? "font-semibold text-status-err" : "text-status-ok"}>
+          <p className="whitespace-nowrap">● Đang tra cứu</p>
+          <p className="whitespace-nowrap">{sv.faq} FAQ</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function DocListRow({ doc, focused = false, onOpen }: {
+  doc: KbLifecycleDocument;
+  /** Văn bản vừa xem chi tiết — tô nổi + cuộn tới khi quay về danh sách. */
+  focused?: boolean;
+  onOpen: (view?: DocView) => void;
+}) {
+  const navigate = useNavigate();
+  const refresh = useDocLifecycleRefresh();
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (focused) rowRef.current?.scrollIntoView?.({ block: "center" });
+  }, [focused]);
+
+  const warns = docWarnings(doc);
+  const partial = partialWarningText(doc);
+  const code = doc.display_code || "Chưa có mã VB";
+  const scopes = doc.scopes ?? [];
+
+  return (
+    <tr ref={rowRef} data-testid={`doc-row-${doc.id}`} aria-current={focused ? "true" : undefined}
+      className={`border-t border-line align-top ${focused ? "bg-status-info-bg/40" : ""}`}>
+      <td className="px-3 py-3">
+        <button type="button" onClick={() => onOpen()}
+          className="text-left font-medium text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          {doc.title}
+        </button>
+        <p className="text-xs text-muted">
+          <span className="font-mono">{code}</span>
+          {doc.doc_code ? ` · ${doc.doc_code}` : ""}
+          {doc.file_revision != null ? ` · bản ${doc.file_revision}` : ""}
+          {` · ${activeFaqCount(doc.faq_counts)} FAQ còn hoạt động`}
+        </p>
+        {doc.supersedes_id != null && (
+          <p className="text-xs text-muted">Thay thế cho văn bản #{doc.supersedes_id}</p>
+        )}
+        {warns.length > 0 && (
+          <p data-testid={`doc-warning-${doc.id}`}
+            className={`text-xs font-semibold ${warns[0].tone === "err" ? "text-status-err" : "text-status-warn"}`}>
+            ⚠ {warns[0].text}{warns.length > 1 ? ` (+${warns.length - 1})` : ""}
+          </p>
+        )}
+        {partial && (
+          <p className="text-xs font-semibold text-status-warn" data-testid={`doc-partial-${doc.id}`}>
+            ⚠ {partial}
+            {(doc.processing_warning?.tables_quarantined ?? 0) > 0 && (
+              <>
+                {" · "}
+                <button type="button" className={LINK}
+                  onClick={() => navigate({ search: kbQuarantineSearch(doc.id) })}>
+                  Xem Bảng bị giữ
+                </button>
+              </>
+            )}
+          </p>
+        )}
+      </td>
+      <td className="px-3 py-3"><DocStatusCell doc={doc} /></td>
+      <td className="px-3 py-3 text-xs text-ink">{doc.category_label || "Chưa phân loại"}</td>
+      <td className="px-3 py-3 text-xs text-ink">
+        {scopes.length ? scopes.map((s) => s.label).join(", ") : <span className="text-muted">—</span>}
+      </td>
+      <td className="px-3 py-3 text-xs text-muted">{effectText(doc.effective_from, doc.effective_to)}</td>
+      <td className="px-3 py-3 text-xs text-muted">{audienceLabel(doc.audience)}</td>
+      <td className="px-3 py-3">
+        <div className="flex flex-col items-end gap-1">
+          <Button variant="ghost" className={BTN} onClick={() => onOpen()}
+            aria-label={`Xem chi tiết văn bản: ${doc.title}`}>
+            <FileSearch className="h-3.5 w-3.5" aria-hidden="true" /> Chi tiết
+          </Button>
+          {canReviewOcr(doc) && (
+            <Button variant="ghost" className={BTN} onClick={() => onOpen("content")}
+              aria-label={`Đọc nội dung để duyệt OCR: ${doc.title}`}>
+              <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" /> Đọc nội dung để duyệt OCR
+            </Button>
+          )}
+          <DocReplacementActions doc={doc} onChanged={refresh} buttonCls={BTN} confirmOnly />
+        </div>
+      </td>
+    </tr>
+  );
+}

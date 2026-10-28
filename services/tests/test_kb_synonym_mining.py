@@ -30,16 +30,13 @@ from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
 from services.api.app import app
-from services.api.auth import make_dev_token
 from services.runtime.ai import kb_query_norm, kb_shorthand_store as store
 from services.runtime.ai import kb_synonym_mining as mining
 from services.runtime.ai.llm_errors import LLMUnavailableError
 from services.runtime.ai.llm_service import LLMResponse, LLMService
 from services.runtime.knowledge.ingest import KnowledgeIngestor
 
-ADMIN = "finance.lead"
-READER = "finance.approver"
-TENANT = "fptshop"
+from ._kb_shorthand_fixtures import ADMIN, READER, TENANT, _hdr  # noqa: E402
 
 SALARY_DOC = """Quyết định QĐ-2026-030 về chế độ lương.
 
@@ -78,10 +75,6 @@ def _fresh_dictionary_cache():
     kb_query_norm.invalidate_cache()
     yield
     kb_query_norm.invalidate_cache()
-
-
-def _hdr(username: str) -> dict:
-    return {"Authorization": f"Bearer {make_dev_token(username)}"}
 
 
 def _ingest(markdown: str = SALARY_DOC, *, tenant: str = TENANT) -> dict:
@@ -161,17 +154,18 @@ GAP_QUESTION = f"cho em hỏi {GAP_TERM} đi công tác tính thế nào"
 
 
 class TestAdmission:
-    def test_a_grounded_pair_is_proposed_in_both_directions(self, monkeypatch):
+    def test_a_grounded_pair_is_proposed_as_one_set(self, monkeypatch):
         _ingest()
         _fake_model(monkeypatch)
         result = _propose()
         assert result["llm"]["available"] is True
-        pairs = {(r["term"], r["expansion"]) for r in result["proposed"]}
-        assert ("nhân viên", "người lao động") in pairs
-        assert ("người lao động", "nhân viên") in pairs, "widening needs both ways"
-        assert ("quyết định", "văn bản") in pairs
-        assert all(r["kind"] == store.KIND_SYNONYM for r in result["proposed"])
-        assert all(r["status"] == "proposed" for r in result["proposed"])
+        sets_ = {tuple(sorted(r["terms"])) for r in result["proposed"]}
+        assert ("người lao động", "nhân viên") in sets_
+        assert ("quyết định", "văn bản") in sets_
+        assert all(r["action"] == "created" for r in result["proposed"])
+        rows = _rows("WHERE source = 'mined' AND tenant_id = %s", (TENANT,))
+        assert {r["kind"] for r in rows} == {store.KIND_SYNONYM}
+        assert {r["status"] for r in rows} == {"proposed"}, "AI never writes Đang dùng"
 
     def test_a_pair_the_dictionary_already_knows_is_reported_not_dropped(
             self, monkeypatch):
@@ -180,16 +174,16 @@ class TestAdmission:
         _ingest()
         _fake_model(monkeypatch)
         result = _propose()
-        skipped = {(s["term"], s["expansion"]) for s in result["skipped"]}
-        assert ("tăng lương", "lên lương") in skipped
-        assert all(s["reason"] == "already_in_dictionary" for s in result["skipped"])
+        skipped = {tuple(sorted(s["terms"])): s["reason"] for s in result["skipped"]}
+        assert skipped[tuple(sorted(("tăng lương", "lên lương")))] == \
+            "already_in_dictionary"
 
     def test_an_ungrounded_pair_is_refused(self, monkeypatch):
         """Neither "nghỉ phép" nor "nghỉ việc" is in the salary document, so the
         model had nothing to anchor on — the pair is dropped, not stored."""
         _ingest()
         _fake_model(monkeypatch)
-        terms = {r["term"] for r in _propose()["proposed"]}
+        terms = {t for r in _propose()["proposed"] for t in r["terms"]}
         assert "nghỉ phép" not in terms and "nghỉ việc" not in terms
 
     @pytest.mark.parametrize("bad", ["12 ngày", "mười hai ngày", "nhan vien",
@@ -197,7 +191,7 @@ class TestAdmission:
     def test_numbers_duplicates_and_sentences_are_refused(self, monkeypatch, bad):
         _ingest()
         _fake_model(monkeypatch)
-        terms = {r["term"] for r in _propose()["proposed"]}
+        terms = {t for r in _propose()["proposed"] for t in r["terms"]}
         assert bad not in terms
 
     def test_the_model_only_sees_a_bounded_corpus_window(self, monkeypatch):
@@ -230,8 +224,8 @@ class TestAdmission:
         assert str(other["document_id"]) not in str(result["scanned"]["documents"])
         assert "công tác" not in seen[0]["user_prompt"]
         # provenance travels with the proposal so the review screen can show it
-        assert {r["source_document_id"] for r in result["proposed"]} == \
-            {out["document_id"]}
+        assert {r["source_document_id"] for r in _rows(
+            "WHERE source = 'mined' AND tenant_id = %s", (TENANT,))} == {out["document_id"]}
 
     def test_another_tenants_corpus_is_never_scanned(self, monkeypatch):
         _ingest(tenant="long_chau")
@@ -262,9 +256,9 @@ class TestHitl:
         _ingest()
         _fake_model(monkeypatch)
         proposed = _propose()["proposed"]
-        row = next(r for r in proposed if r["term"] == "người lao động")
-        res = client.patch(f"/kb/shorthand/{row['id']}", headers=_hdr(ADMIN),
-                           json={"status": "active"})
+        gid = next(r["group_id"] for r in proposed if "người lao động" in r["terms"])
+        res = client.post(f"/kb/shorthand/synonym-sets/{gid}/approve",
+                          headers=_hdr(ADMIN), json={})
         assert res.status_code == 200, res.text
         assert "nhân viên" in kb_query_norm.expand_query(
             "người lao động được nghỉ bao nhiêu ngày", tenant_id=TENANT)
@@ -273,9 +267,9 @@ class TestHitl:
         _ingest()
         _fake_model(monkeypatch)
         result = _propose()
-        sample = {(r["term"], r["expansion"]) for r in result["sample"]}
+        sample = {tuple(sorted(r["terms"])) for r in result["sample"]}
         for left, right in mining.SAMPLE_PAIRS:
-            assert (left, right) in sample and (right, left) in sample
+            assert tuple(sorted((left, right))) in sample
         seeded = _rows("WHERE source = 'seed' AND tenant_id = %s", (TENANT,))
         assert seeded, "the sample set must be reviewable data, not code"
         assert all(r["status"] == "proposed" for r in seeded)
@@ -292,33 +286,42 @@ class TestRerun:
     def test_a_rerun_keeps_an_accepted_term(self, monkeypatch):
         _ingest()
         _fake_model(monkeypatch)
+        from services.runtime.ai import kb_synonym_sets as sets
+
         first = _propose()["proposed"]
-        row = next(r for r in first if r["term"] == "người lao động")
+        gid = next(r["group_id"] for r in first if "người lao động" in r["terms"])
         with kb_connection() as conn:
-            store.update_shorthand(conn, TENANT, row["id"], status="active",
-                                   expansion="nhân viên, cán bộ nhân viên")
+            sets.update_set(conn, TENANT, gid, ["người lao động", "nhân viên", "cán bộ"],
+                            status="active", actor="lead")
         _propose()
-        after = _rows("WHERE term = 'người lao động'")[0]
-        assert after["status"] == "active"
-        assert after["expansion"] == "nhân viên, cán bộ nhân viên", "human wording stands"
+        after = _rows("WHERE tenant_id = %s AND group_id = %s", (TENANT, gid))
+        assert {r["status"] for r in after} == {"active"}
+        assert sorted(r["term"] for r in after) == ["cán bộ", "người lao động", "nhân viên"]
 
     def test_a_rerun_never_revives_a_rejected_term(self, monkeypatch):
         _ingest()
         _fake_model(monkeypatch)
-        row = next(r for r in _propose()["proposed"] if r["term"] == "người lao động")
+        from services.runtime.ai import kb_synonym_sets as sets
+
+        gid = next(r["group_id"] for r in _propose()["proposed"]
+                   if "người lao động" in r["terms"])
         with kb_connection() as conn:
-            store.update_shorthand(conn, TENANT, row["id"], status="rejected")
+            sets.transition(conn, TENANT, gid, "reject", actor="lead")
         result = _propose()
-        assert all(r["term"] != "người lao động" for r in result["proposed"])
+        assert all("người lao động" not in r["terms"] for r in result["proposed"])
+        assert {s["reason"] for s in result["skipped"]
+                if "người lao động" in s["terms"]} == {"rejected_by_human"}
         assert _rows("WHERE term = 'người lao động'")[0]["status"] == "rejected"
 
     def test_a_rerun_proposes_nothing_new(self, monkeypatch):
         _ingest()
         _fake_model(monkeypatch)
         first = _propose()
+        count = len(_rows("WHERE tenant_id = %s", (TENANT,)))
         second = _propose()
         assert first["proposed"] and second["proposed"] == []
         assert second["sample"] == []
+        assert len(_rows("WHERE tenant_id = %s", (TENANT,))) == count, "row count stable"
 
 
 class TestDegrade:
@@ -352,14 +355,13 @@ class TestRoutes:
         assert set(body) >= {"document_id", "scanned", "proposed", "sample", "llm"}
         assert set(body["scanned"]) == {"chunks", "chars", "documents"}
         assert body["llm"]["available"] is True and body["llm"]["model"]
-        row = body["proposed"][0]
-        assert set(row) >= {"id", "term", "expansion", "kind", "status",
-                            "source_document_id"}
-        assert row["status"] == "proposed"
+        item = body["proposed"][0]
+        assert set(item) == {"action", "group_id", "terms"}
+        assert item["action"] == "created"
 
     def test_review_uses_the_existing_endpoints(self, client, monkeypatch):
-        """No accept/reject endpoint was minted for R-27: the proposals are ordinary
-        dictionary rows, listed and decided through the doors that already exist."""
+        """The proposals are ordinary dictionary rows, listed and decided through the
+        dictionary doors (PATCH of a member decides its set, ADR-0098)."""
         _ingest()
         _fake_model(monkeypatch)
         client.post("/kb/shorthand/synonyms/mine", headers=_hdr(ADMIN))

@@ -267,7 +267,7 @@ class KnowledgeIngestor:
         from .chunk_pack import chunk_embedding_text
         from .rls import set_tenant_scope
         from .structure import split_document
-        from . import doc_quality, faq_lifecycle, table_ingest
+        from . import doc_quality, faq_lifecycle, kb_events, table_ingest
 
         scopes = normalize_scope_ids(scope_ids)
         audience_pairs = normalize_audience(audience)
@@ -315,6 +315,13 @@ class KnowledgeIngestor:
             # the SAME row (ids the job row already points at stay valid).
             doc_id = resumable["id"]
             clear_partial(self.conn, doc_id)
+            # The row keeps its id but takes THIS run's text: a re-upload (UC6) / OCR
+            # edit resumes the same row with a new file, and `content` is what the
+            # FAQ gate, section split and date extraction read (same hash rule).
+            with self.conn.cursor() as cur:
+                cur.execute("UPDATE kb_document SET content = %s, hash = %s, "
+                            "updated_at = NOW() WHERE id = %s",
+                            (content, content_hash, doc_id))
         else:
             doc_id = insert_document(
                 self.conn, collection_id, content=content, content_hash=content_hash,
@@ -409,7 +416,10 @@ class KnowledgeIngestor:
             # this module so the contract test holds the call in place.
             faq_lifecycle.sync_for_document(self.conn, doc_id,
                                             tenant_id=self.tenant_id)
+            kb_events.processing_failed(self.conn, self.tenant_id, doc_id,
+                                        type(exc).__name__)   # BR-15, same transaction
             self.conn.commit()
+            kb_events.flush_now()   # R-16: deliver the committed notice at once
             logger.exception("kb ingest failed for document %s", doc_id)
             raise
 

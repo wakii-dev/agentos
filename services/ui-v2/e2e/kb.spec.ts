@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
-  ANSWER_TIMEOUT, AUTH_STATE, CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_PENDING_LABEL,
-  FAQ_SEARCH_LABEL, GUARD_TEXT, HR_USERS, INGEST_TIMEOUT, OUT_OF_SCOPE_LABEL, REFUSAL_TEXT,
+  ANSWER_TIMEOUT, AUTH_STATE, CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_OPEN_LABEL,
+  FAQ_SEARCH_LABEL, fillUploadRequired, GUARD_TEXT, KB_CATEGORY, HR_USERS, INGEST_TIMEOUT, OUT_OF_SCOPE_LABEL, REFUSAL_TEXT,
   SCOPE, TIM_TEXT, askAndWait, askTim, lastTimBubble, loginAs, newConversation,
   openAdminTab, pickScope, scopePicker, syntheticDoc, thumbsUp, timBubbles, transcript,
   uniqueMarker, waitForFaqPublished, waitForTurn,
@@ -196,6 +196,9 @@ test.describe("Quản trị kho văn bản", () => {
     await page.getByLabel("Tiêu đề").fill(`E2E ${marker}`);
     await page.getByLabel("Mã văn bản").fill(`QD-${marker}`);
     await page.getByLabel("Đầu mối liên hệ").fill("Phòng Nhân sự (HR)");
+    // v2 R-28: hiệu lực từ + danh mục bắt buộc — danh mục của phòng ban NGƯỜI TẢI (hr.operator
+    // ⇒ HR); danh mục phòng khác ⇒ văn bản thuộc phòng đó và Cấp 1 hr không còn nút Sửa (R-4).
+    await fillUploadRequired(page, KB_CATEGORY.hr);
     await page.getByRole("checkbox", { name: SCOPE.ict }).check();
     await page.getByRole("button", { name: "Tải lên" }).click();
 
@@ -205,7 +208,8 @@ test.describe("Quản trị kho văn bản", () => {
     });
     const docRow = page.getByRole("row").filter({ hasText: `E2E ${marker}` });
     await expect(docRow).toBeVisible({ timeout: INGEST_TIMEOUT });
-    await expect(docRow.getByText("Sẵn dùng")).toBeVisible();
+    // v2 R-49: cột Trạng thái = trạng thái vòng đời (hiệu lực từ hôm nay ⇒ "Hiệu lực").
+    await expect(docRow.getByText("Hiệu lực", { exact: true })).toBeVisible();
     await expect(docRow.getByText(SCOPE.ict)).toBeVisible();
 
     // --- FAQ do cổng xuất bản sinh ra (R-24) ---
@@ -215,15 +219,21 @@ test.describe("Quản trị kho văn bản", () => {
 
     await openAdminTab(page, "FAQ");
     await page.getByLabel(FAQ_SEARCH_LABEL).fill(marker);
-    // Danh sách FAQ (không phải hàng chờ duyệt phía trên, vốn cũng có câu hỏi này).
+    // v2 R-50: tab con mặc định theo cấp người xem (Cấp 2) — FAQ AI mới ở hàng chờ Cấp 1.
+    await page.getByTestId("faq-sub-all").click();
     const faqTable = page.getByTestId("faq-table");
-    const faqRow = faqTable.getByRole("row").filter({ hasText: doc.question });
+    const faqRow = faqTable.locator('[data-testid^="faq-row-"]').filter({ hasText: doc.question });
     await expect(faqRow).toHaveCount(1);
     await expect(faqRow).toContainText(doc.answer);
-    await expect(faqRow).toContainText(`QD-${marker}`);
-    // R-19: tự sinh ⇒ CHỜ DUYỆT ở bước 1, chưa phục vụ trả lời.
-    await expect(faqRow.getByText(FAQ_PENDING_LABEL)).toBeVisible();
-    await expect(faqRow.getByText("tự sinh")).toBeVisible();
+    // FAQ nhóm theo văn bản gốc: dòng nhóm mang tiêu đề văn bản.
+    // `has` phải là locator TƯƠNG ĐỐI (bắt đầu từ page, không từ faqTable — nếu không
+    // Playwright tìm "faq-table" BÊN TRONG nhóm và không bao giờ khớp).
+    await expect(faqTable.locator('[data-testid^="faq-group-doc-"]')
+      .filter({ has: page.locator('[data-testid^="faq-row-"]').filter({ hasText: doc.question }) }))
+      .toContainText(`E2E ${marker}`);
+    // R-19 / v2 R-2: AI sinh ⇒ "Mở" (chờ Cấp 1), chưa phục vụ trả lời.
+    await expect(faqRow.locator('[data-testid^="faq-status-"]')).toContainText(FAQ_OPEN_LABEL);
+    await expect(faqRow.getByText("AI sinh")).toBeVisible();
 
     // --- Sửa FAQ (R-28): đổi câu hỏi, giữ nguyên đáp án nên số liệu vẫn khớp nguồn ---
     await faqRow.getByRole("button", { name: FAQ_EDIT_BUTTON }).click();
@@ -245,18 +255,18 @@ test.describe("Quản trị kho văn bản", () => {
     await page.getByRole("button", { name: "Lưu", exact: true }).click();
 
     await expect(dialogHeading).toHaveCount(0);
-    const editedRow = faqTable.getByRole("row").filter({ hasText: edited });
+    const editedRow = faqTable.locator('[data-testid^="faq-row-"]').filter({ hasText: edited });
     await expect(editedRow).toHaveCount(1);
     // Thay thế, KHÔNG nối thêm: câu hỏi cũ phải biến mất khỏi bảng.
-    await expect(faqTable.getByRole("row").filter({ hasText: doc.question })).toHaveCount(0);
-    // Sửa tay ⇒ origin='manual': lần sinh lại tự động sẽ không ghi đè nữa.
-    await expect(editedRow.getByText("sửa tay")).toBeVisible();
-    // Lưu bản sửa đưa FAQ về hàng chờ duyệt — không bao giờ tự xuất bản.
-    await expect(editedRow.getByText(FAQ_PENDING_LABEL)).toBeVisible();
+    await expect(faqTable.locator('[data-testid^="faq-row-"]').filter({ hasText: doc.question })).toHaveCount(0);
+    // Sửa một FAQ chưa duyệt không bao giờ tự đưa nó vào tra cứu.
+    await expect(editedRow.locator('[data-testid^="faq-status-"]')).not.toContainText("Đã duyệt");
 
     // --- Nhật ký cổng (R-25, R-27): mọi quyết định tự động đều xem được ---
     await openAdminTab(page, "Nhật ký cổng");
-    await expect(page.getByRole("tab", { name: "Xuất bản" })).toBeVisible();
+    // v2 R-52: tab con theo quyết định (Tất cả · Duyệt cấp 1 · Duyệt cấp 2 · Huỷ · Gỡ · …).
+    await expect(page.getByRole("tablist", { name: "Lọc theo quyết định" })
+      .getByRole("tab", { name: "Duyệt cấp 2" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Nhật ký cổng xuất bản" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Mâu thuẫn cần xử lý" })).toBeVisible();
   });

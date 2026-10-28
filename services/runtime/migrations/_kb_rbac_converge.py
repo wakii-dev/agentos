@@ -13,6 +13,13 @@ from typing import Any
 #: R-20 / E-27: KB rights the 3 HR roles must carry in the SOURCE.
 HR_KB_ROLES = ("hr.operator", "hr.lead", "hr.approver")
 HR_KB_PERMISSIONS = ("kb.admin", "kb.faq.edit")
+#: spec ``kb-doc-faq-lifecycle`` D-3: the two department-agnostic approval levels carry
+#: exactly the KB rights ``hr.operator`` / ``hr.lead`` carry (``kb.read`` comes from the
+#: baseline group). WHICH department they act for comes from the identity token (ADR-0097),
+#: enforced in ``knowledge.department_access`` (T-2) — not by a narrower right here.
+KB_LEVEL_ROLES = ("kb.author", "kb.lead")
+#: Roles whose KB rights this module converges (HR roles + the two levels).
+KB_RIGHTS_ROLES = (*HR_KB_ROLES, *KB_LEVEL_ROLES)
 
 
 def _cursor(conn: Any):
@@ -25,18 +32,18 @@ def _cursor(conn: Any):
 
 def _hr_target_roles(permission_key: str) -> list[str]:
     """Role set a seeded ``kb.`` row should carry: the CODE default UNIONED with
-    :data:`HR_KB_ROLES` for the two rights R-20 names. Fails loud on an unknown role —
+    :data:`KB_RIGHTS_ROLES` for the two rights R-20 names. Fails loud on an unknown role —
     ``auth.VALID_ROLES`` stays the single source of role IDENTITIES."""
     from services.api.auth import VALID_ROLES
     from services.api.permissions import PERMISSIONS
 
-    unknown = [r for r in HR_KB_ROLES if r not in VALID_ROLES]
+    unknown = [r for r in KB_RIGHTS_ROLES if r not in VALID_ROLES]
     if unknown:
         raise RuntimeError(
-            f"kb_quality_wave2: HR_KB_ROLES not in auth.VALID_ROLES: {unknown}")
+            f"kb_quality_wave2: KB_RIGHTS_ROLES not in auth.VALID_ROLES: {unknown}")
     roles = set(PERMISSIONS[permission_key].default_roles)
     if permission_key in HR_KB_PERMISSIONS:
-        roles |= set(HR_KB_ROLES)
+        roles |= set(KB_RIGHTS_ROLES)
     return sorted(roles)
 
 
@@ -80,5 +87,6 @@ def _converge_kb_permissions(conn: Any) -> int:
     return converge_additively(conn, _kb_targets(conn))
 
 
-__all__ = ["HR_KB_PERMISSIONS", "HR_KB_ROLES", "_converge_kb_permissions",
+__all__ = ["HR_KB_PERMISSIONS", "HR_KB_ROLES", "KB_LEVEL_ROLES", "KB_RIGHTS_ROLES",
+           "_converge_kb_permissions",
            "_stale_kb_permissions"]

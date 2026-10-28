@@ -31,7 +31,13 @@ export type KbVerdict =
   | "verify_failed"
   | "needs_scope"
   | "needs_clarify"
-  | "infra_error";
+  | "infra_error"
+  /**
+   * v2 R-40 / D-18 — công tắc tạm dừng chatbot đang TẮT: lượt KHÔNG vào cascade, `reply`
+   * là thông báo của quản trị, `contact` là đầu mối, `message_id` `null` (không 👍/👎).
+   * Chỉ có trên frame `done` — hàng `kb_message` lưu `verdict NULL`, `tier = "paused"`.
+   */
+  | "paused";
 
 /**
  * Ba `tier` mà `verdict` KHÔNG phân biệt được ⇒ nhãn phải đọc THÊM `tier`
@@ -54,3 +60,6 @@ export const TIER_ACTION = "T0_action";
  * hiển thị đặt trên TIER để cả hai nói đúng một điều: "thử lại".
  */
 export const TIER_BUSY = "busy";
+
+/** v2 R-40 — `tier` của lượt bị công tắc tạm dừng chặn (`kb_answer_stages.TIER_PAUSED`). */
+export const TIER_PAUSED = "paused";

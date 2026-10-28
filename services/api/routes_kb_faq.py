@@ -33,16 +33,17 @@ in :mod:`_kb_faq_http`; ``PARAPHRASE_UNAVAILABLE`` (503) is the only code raised
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from . import _kb_db as kbdb
 from . import _kb_faq_db as faqdb
-from . import routes_kb_approval, routes_kb_feedback
+from . import routes_kb_approval, routes_kb_faq_lifecycle, routes_kb_feedback
 from ._kb_faq_http import (
-    EDIT, READ, chain_conflict, chain_forbidden, invalid_transition, not_found,
-    require_faq_edit, unwrap_validation,
+    EDIT, READ, faq_errors, not_found, override_reason, require_faq_edit,
+    require_row_version, unwrap_validation,
 )
 from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
@@ -56,6 +57,8 @@ router.include_router(routes_kb_feedback.router)
 # R-19 approval chain: same FAQ surface (shared envelope + permissions), so mounting it
 # here keeps `app.py` untouched.
 router.include_router(routes_kb_approval.router)
+# spec kb-doc-faq-lifecycle R-7 / R-8: Huỷ + Gỡ, same surface and envelope.
+router.include_router(routes_kb_faq_lifecycle.router)
 
 
 class FaqCreateBody(BaseModel):
@@ -68,6 +71,9 @@ class FaqCreateBody(BaseModel):
     #: R-26b: the ``kb_unanswered`` row this FAQ answers. The backlog row is resolved
     #: only when the FAQ clears the FINAL approval stage — not here.
     source_unanswered_id: int | None = Field(default=None, gt=0)
+    #: R-10b / D-14: the final stage adds past a refused grounding gate, with a reason.
+    override_gate: bool = False
+    override_reason: str = Field(default="", max_length=500)
 
 
 class FaqPatchBody(BaseModel):
@@ -76,45 +82,42 @@ class FaqPatchBody(BaseModel):
     paraphrases: list[str] | None = Field(default=None, max_length=10)
     effective_from: str | None = None
     effective_to: str | None = None
+    #: D-12: the version the screen showed (409 ``STALE_VERSION`` when stale).
+    row_version: int | None = Field(default=None, ge=1)
+    override_gate: bool = False
+    override_reason: str = Field(default="", max_length=500)
 
 
-class RetractBody(BaseModel):
+class RowVersionBody(BaseModel):
+    """D-12 / R-17: the version the screen showed — REQUIRED on every FAQ write
+    (checked by ``require_row_version`` so a missing one answers the shared 422)."""
+
+    row_version: int | None = Field(default=None, ge=1)
+
+
+class RetractBody(RowVersionBody):
+    """Under a chain this is Gỡ (R-8): ``reason`` is then mandatory."""
+
     reason: str = Field(default="", max_length=500)
 
 
-class RequestChangesBody(BaseModel):
-    """R-6 "Yêu cầu chỉnh sửa". ``note`` is MANDATORY — the state is an instruction
-    to a colleague, and an empty one is a dead end for whoever must fix the row.
-
-    Required by the STORE, not by ``min_length`` here, so that a missing, empty or
-    whitespace-only note all answer with the one ``VALIDATION_ERROR`` +
-    ``message_vi`` envelope instead of pydantic's untranslated field report.
-    """
+class RequestChangesBody(RowVersionBody):
+    """R-6 "Yêu cầu chỉnh sửa" (no-chain tenants only, D-4). ``note`` is MANDATORY —
+    required by the STORE so a missing / blank note answers the shared envelope."""
 
     note: str = Field(default="", max_length=1000)
 
 
 def _transition(action: str, p: Principal, faq_id: int, **kwargs) -> dict:
-    """Run one lifecycle transition of :mod:`_kb_faq_db` and shape its failures into
-    the FAQ envelope — the same mapping for every door, like ``routes_kb_approval``.
+    """Run one lifecycle transition of :mod:`_kb_faq_db`; failures map to the ONE FAQ
+    envelope (``_kb_faq_http.faq_errors``) — the same mapping for every door."""
 
-    ``ChainStateError`` (e.g. ``STAGE_AMBIGUOUS`` from the row's category chain) is a
-    409 with its own code, checked before the generic ``ValueError`` → 422.
-    """
-    from services.runtime.knowledge import faq_approval
-
-    try:
+    def run() -> dict | None:
         with kbdb.kb_connection() as conn:
-            row = getattr(faqdb, action)(conn, tenant_of(p), faq_id,
-                                         actor=p.username, **kwargs)
-    except PermissionError as exc:   # faq_approval.ChainRoleError — stage role/can_edit
-        raise chain_forbidden(exc)
-    except faqdb.TransitionError as exc:
-        raise invalid_transition(exc, status=exc.status)
-    except faq_approval.ChainStateError as exc:
-        raise chain_conflict(exc)
-    except ValueError as exc:
-        raise unwrap_validation(exc)
+            return getattr(faqdb, action)(conn, tenant_of(p), faq_id,
+                                          actor=p.username, **kwargs)
+
+    row = faq_errors(run)
     if row is None:
         raise not_found()
     return row
@@ -195,16 +198,20 @@ async def list_revisions(
 async def create_faq(
     body: FaqCreateBody, p: Principal = Depends(require_faq_edit),
 ) -> dict:
-    """Add a hand-written FAQ. Numbers/dates must exist in the source section."""
-    try:
+    """Add a FAQ by hand (UC13): level 1 ⇒ Chờ duyệt, final stage ⇒ Đã duyệt through
+    the grounding gate (R-9, R-10b). ``warnings`` lists suspected duplicates."""
+    reason = override_reason(body.override_gate, body.override_reason)
+
+    def run() -> dict:
         with kbdb.kb_connection() as conn:
             return faqdb.create_manual(
                 conn, tenant_of(p), question=body.question, answer=body.answer,
                 document_id=body.source_document_id, section_id=body.section_id,
                 paraphrases=body.paraphrases, actor=p.username,
-                source_unanswered_id=body.source_unanswered_id)
-    except ValueError as exc:
-        raise unwrap_validation(exc)
+                source_unanswered_id=body.source_unanswered_id, roles=p.kb_claims,
+                override_reason=reason)
+
+    return faq_errors(run)
 
 
 @router.patch("/kb/faq/{faq_id}")
@@ -234,7 +241,10 @@ async def patch_faq(
                 changes[key] = kbdb.as_date(raw, key)
     except ValueError as exc:
         raise unwrap_validation(exc)
-    return _transition("update_manual", p, faq_id, roles=p.roles, **changes)
+    return _transition("update_manual", p, faq_id, roles=p.kb_claims,
+                       row_version=require_row_version(body.row_version),
+                       override_reason=override_reason(body.override_gate,
+                                                       body.override_reason), **changes)
 
 
 @router.post("/kb/faq/{faq_id}/request-changes")
@@ -242,16 +252,10 @@ async def request_changes(
     faq_id: int, body: RequestChangesBody,
     p: Principal = Depends(require_faq_edit),
 ) -> dict:
-    """R-6 "Yêu cầu chỉnh sửa": send an FAQ back with a MANDATORY note.
-
-    ``status → changes_requested`` + ``review_note``, journalled in
-    ``kb_gate_log``. A published row therefore leaves T1 by construction (the
-    answer router serves ``published`` only) — no second "pull it out" write that
-    could be forgotten. A row already out of service (``retracted``/``archived``)
-    answers 409 ``INVALID_TRANSITION``: the door back for those is ``restore``,
-    which re-runs the publish gate.
-    """
-    return _transition("request_changes", p, faq_id, note=body.note, roles=p.roles)
+    """R-6 "Yêu cầu chỉnh sửa" (MANDATORY note) — historical, no-chain tenants only:
+    under a chain it answers 409 ``SEND_BACK_DISABLED`` (D-4, BR-04)."""
+    return _transition("request_changes", p, faq_id, note=body.note, roles=p.kb_claims,
+                       row_version=require_row_version(body.row_version))
 
 
 @router.post("/kb/faq/{faq_id}/paraphrase-suggestions")
@@ -300,12 +304,15 @@ async def retract_faq(
     p: Principal = Depends(require_faq_edit),
 ) -> dict:
     """Pull an FAQ out of T1 (soft — T2 still answers from the source document)."""
-    return _transition("retract", p, faq_id, reason=(body.reason if body else ""))
+    body = body or RetractBody()
+    return _transition("retract", p, faq_id, reason=body.reason, roles=p.kb_claims,
+                       row_version=require_row_version(body.row_version))
 
 
 @router.post("/kb/faq/{faq_id}/restore")
 async def restore_faq(
-    faq_id: int, p: Principal = Depends(require_faq_edit),
+    faq_id: int, body: RowVersionBody | None = None,
+    p: Principal = Depends(require_faq_edit),
 ) -> dict:
     """Re-admit a retracted/rejected/sent-back FAQ — only if it still passes the gate.
 
@@ -313,15 +320,18 @@ async def restore_faq(
     fix submitted after "Yêu cầu chỉnh sửa") enters service through exactly the
     gate checks, so a human approval can never publish ungrounded text.
     """
-    return _transition("restore", p, faq_id)
+    return _transition("restore", p, faq_id, roles=p.kb_claims,
+                       row_version=require_row_version((body or RowVersionBody()).row_version))
 
 
 @router.post("/kb/faq/{faq_id}/acknowledge")
 async def acknowledge_faq(
-    faq_id: int, p: Principal = Depends(require_faq_edit),
+    faq_id: int, body: RowVersionBody | None = None,
+    p: Principal = Depends(require_faq_edit),
 ) -> dict:
     """Confirm a manual FAQ after its source changed — clears "cần xem lại"."""
-    return _transition("acknowledge", p, faq_id)
+    return _transition("acknowledge", p, faq_id, roles=p.kb_claims,
+                       row_version=require_row_version((body or RowVersionBody()).row_version))
 
 
 # ── facts · gate journal · conflicts ────────────────────────────────────────
@@ -342,15 +352,19 @@ async def list_facts(
 
 @router.get("/kb/gate-log")
 async def list_gate_log(
-    decision: str | None = None, limit: int = kbdb.LIST_LIMIT,
-    p: Principal = Depends(require_permission(READ)),
+    decision: str | None = None, origin: Literal["human", "system"] | None = None,
+    limit: int = kbdb.LIST_LIMIT, p: Principal = Depends(require_permission(READ)),
 ) -> dict:
-    """The publish-gate journal — the oversight surface that replaces an approval queue."""
+    """The publish-gate journal, in the reader's departments (R-37); ``origin`` splits a
+    person's decision from the gate's own (R-52 "Huỷ" vs "Cổng chặn")."""
     from services.runtime.knowledge import faq_store
+
+    from . import _kb_read_scope
 
     with kbdb.kb_connection() as conn:
         return {"entries": faq_store.list_gate_log(
-            conn, tenant_of(p), decision=decision, limit=kbdb.clamp_limit(limit))}
+            conn, tenant_of(p), decision=decision, origin=origin,
+            limit=kbdb.clamp_limit(limit), departments=_kb_read_scope.scope(conn, p))}
 
 
 @router.get("/kb/conflicts")

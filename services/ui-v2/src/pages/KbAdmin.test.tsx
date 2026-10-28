@@ -1,73 +1,215 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/**
+ * Vỏ 9 tab của màn Quản trị kho văn bản (spec kb-doc-faq-lifecycle v2 R-48, R-36, R-41, T-24):
+ * thứ tự tab, slug cũ chuyển hướng, `?section=` của Cấu hình, dải đỏ kill switch, và các liên
+ * kết sâu giữa tab (`?tab=documents&doc=`, `?tab=quarantine&document_id=`) qua router thật.
+ *
+ * Nội dung từng tab có test riêng cạnh component — ở đây panel là stub đọc URL, trừ Cấu hình
+ * (`LifecycleConfigTab` thật, sub-panel stub) và dải đỏ (`ChatSwitchBanner` thật).
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Link, MemoryRouter, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 import { KbAdminPage } from "@/pages/KbAdmin";
 import { kbWorklistApi } from "@/lib/kbWorklistApi";
+import { kbChatSwitchApi } from "@/lib/kbChatSwitchApi";
+import type { KbChatSwitchState } from "@/lib/kbChatSwitchTypes";
 import { useCapability } from "@/lib/useCapability";
-
-// Mỗi tab con là một bề mặt riêng (có test riêng); ở đây chỉ cần stub để trang
-// render. Factory của vi.mock bị hoist LÊN ĐẦU file, nên KHÔNG được tham chiếu
-// biến module-scope — JSX phải viết thẳng trong từng factory.
-vi.mock("@/components/kb/DocumentsTab", () => ({ DocumentsTab: () => <div data-testid="panel-documents" /> }));
-vi.mock("@/components/kb/FaqTab", () => ({ FaqTab: () => <div data-testid="panel-faq" /> }));
-vi.mock("@/components/kb/FeedbackTab", () => ({ FeedbackTab: () => <div data-testid="panel-feedback" /> }));
-vi.mock("@/components/kb/DictionaryTab", () => ({ DictionaryTab: () => <div data-testid="panel-dictionary" /> }));
-vi.mock("@/components/kb/CategoriesTab", () => ({ CategoriesTab: () => <div data-testid="panel-categories" /> }));
-vi.mock("@/components/kb/ApprovalStagesTab", () => ({ ApprovalStagesTab: () => <div data-testid="panel-approval-stages" /> }));
-vi.mock("@/components/kb/QuarantineTab", () => ({ QuarantineTab: () => <div data-testid="panel-quarantine" /> }));
-vi.mock("@/components/kb/SourcesTab", () => ({ SourcesTab: () => <div data-testid="panel-sources" /> }));
-vi.mock("@/components/kb/GateLogTab", () => ({ GateLogTab: () => <div data-testid="panel-gate" /> }));
-vi.mock("@/components/kb/ScopesTab", () => ({ ScopesTab: () => <div data-testid="panel-scopes" /> }));
-vi.mock("@/components/kb/UnansweredTab", () => ({ UnansweredTab: () => <div data-testid="panel-unanswered" /> }));
+import { kbQuarantineSearch } from "@/lib/kbDocLabels";
+import { documentHref } from "@/components/kb/QualityDocumentList";
 
 vi.mock("@/lib/useCapability", () => ({ useCapability: vi.fn() }));
 vi.mock("@/lib/kbWorklistApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbWorklistApi")>();
-  return { ...actual, kbWorklistApi: { ...actual.kbWorklistApi, counts: vi.fn(), quarantine: vi.fn() } };
+  return { ...actual, kbWorklistApi: { ...actual.kbWorklistApi, counts: vi.fn() } };
+});
+vi.mock("@/lib/kbChatSwitchApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbChatSwitchApi")>();
+  return { ...actual, kbChatSwitchApi: { ...actual.kbChatSwitchApi, getSwitch: vi.fn() } };
 });
 
-function renderPage() {
+/** Stub panel: tên + tham số URL nó đọc (để kiểm liên kết sâu đến đúng tab). */
+function stub(name: string, param?: string) {
+  return function Stub() {
+    const [p] = useSearchParams();
+    return <p>{`Panel ${name}${param ? ` ${param}=${p.get(param) ?? "-"}` : ""}`}</p>;
+  };
+}
+vi.mock("@/components/kb/DocumentsTab", () => ({
+  DocumentsTab: () => {
+    const Doc = stub("Văn bản", "doc");
+    return <><Doc /><Link to={{ search: kbQuarantineSearch(5) }}>Xem Bảng bị giữ</Link></>;
+  },
+}));
+vi.mock("@/components/kb/FaqTab", () => ({ FaqTab: stub("FAQ") }));
+vi.mock("@/components/kb/FeedbackTab", () => ({ FeedbackTab: stub("Đánh giá") }));
+vi.mock("@/components/kb/DictionaryTab", () => ({ DictionaryTab: stub("Từ điển") }));
+vi.mock("@/components/kb/UnansweredTab", () => ({ UnansweredTab: stub("Câu chưa trả lời được") }));
+vi.mock("@/components/kb/QuarantineTab", () => ({ QuarantineTab: stub("Bảng bị giữ", "document_id") }));
+vi.mock("@/components/kb/GateLogTab", () => ({ GateLogTab: stub("Nhật ký cổng") }));
+// Dashboard AI: chỉ giữ đúng liên kết nó sinh (`documentHref`, dùng thật).
+vi.mock("@/components/kb/QualityTab", () => ({
+  QualityTab: () => <Link to={documentHref(9)}>Văn bản AI kém</Link>,
+}));
+// Sub-panel của Cấu hình (vỏ `LifecycleConfigTab` là thật).
+vi.mock("@/components/kb/ChatSwitchPanel", () => ({ ChatSwitchPanel: stub("Kill switch") }));
+vi.mock("@/components/kb/CategoriesTab", () => ({ CategoriesTab: stub("Danh mục") }));
+vi.mock("@/components/kb/ScopesTab", () => ({ ScopesTab: stub("Phạm vi") }));
+vi.mock("@/components/kb/ApprovalStagesTab", () => ({ ApprovalStagesTab: stub("Chuỗi duyệt") }));
+vi.mock("@/components/kb/CancelReasonSection", () => ({ CancelReasonSection: stub("Mã lý do huỷ") }));
+vi.mock("@/components/kb/ThresholdSection", () => ({ ThresholdSection: stub("Ngưỡng") }));
+vi.mock("@/components/kb/LifecycleSettingSection", () => ({ LifecycleSettingSection: stub("SLA") }));
+
+function Probe() {
+  const loc = useLocation();
+  return <output data-testid="url">{loc.pathname + loc.search}</output>;
+}
+
+function renderAt(entry: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <KbAdminPage />
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes><Route path="/kb-admin" element={<><KbAdminPage /><Probe /></>} /></Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
+const url = () => screen.getByTestId("url").textContent;
+const selected = (prefix = "kb-tab-") =>
+  screen.getAllByRole("tab").find((t) => t.id.startsWith(prefix) && t.getAttribute("aria-selected") === "true")?.id;
+
+const SWITCH_ON: KbChatSwitchState = {
+  state: "on", message: "Tạm dừng", contact: "", reason: null, changed_by: null, changed_at: null,
+  row_version: 1, seeded: true,
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(useCapability).mockReturnValue({ allowed: true, resolved: true, loading: false });
+  vi.mocked(kbWorklistApi.counts).mockResolvedValue({});
+  vi.mocked(kbChatSwitchApi.getSwitch).mockResolvedValue(SWITCH_ON);
 });
-afterEach(() => vi.restoreAllMocks());
 
-describe("KbAdmin — R-27 badge việc-cần-làm + tab quarantine", () => {
-  it("badge mỗi tab render từ counts[t.id] (một useQuery), tab không có tín hiệu ⇒ không badge", async () => {
-    vi.mocked(kbWorklistApi.counts).mockResolvedValue({ faq: 3, quarantine: 4, documents: 0 });
-    renderPage();
+describe("R-48 — 9 tab, đúng thứ tự", () => {
+  it("Văn bản · FAQ · Đánh giá · Dashboard AI · Từ điển · Câu chưa trả lời được · Bảng bị giữ · Nhật ký cổng · Cấu hình", () => {
+    renderAt("/kb-admin");
+    const strip = screen.getByRole("tablist", { name: "Khu vực quản trị" });
+    const tabs = Array.from(strip.querySelectorAll('[role="tab"]'));
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      "Văn bản", "FAQ", "Đánh giá", "Dashboard AI", "Từ điển", "Câu chưa trả lời được",
+      "Bảng bị giữ", "Nhật ký cổng", "Cấu hình",
+    ]);
+    // R-36: slug tiếng Anh; R-48: không còn Cảnh báo / Nguồn đồng bộ / tab cấu hình rời.
+    expect(tabs.map((t) => t.id)).toEqual([
+      "kb-tab-documents", "kb-tab-faq", "kb-tab-feedback", "kb-tab-ai-dashboard", "kb-tab-dictionary",
+      "kb-tab-unanswered", "kb-tab-quarantine", "kb-tab-gate", "kb-tab-config",
+    ]);
+  });
+});
 
-    // Badge của FAQ và quarantine hiện; documents=0 ⇒ không badge.
-    await waitFor(() => expect(screen.getByLabelText("3 việc cần xử lý")).toBeTruthy());
-    expect(screen.getByLabelText("4 việc cần xử lý")).toBeTruthy();
-    // Chỉ gọi MỘT lần cho cả dải (one useQuery, R-27 a).
-    expect(vi.mocked(kbWorklistApi.counts)).toHaveBeenCalledTimes(1);
+describe("?tab= — tab nằm trên URL", () => {
+  it("không có / id lạ ⇒ Văn bản", async () => {
+    renderAt("/kb-admin?tab=khong-co");
+    await waitFor(() => expect(selected()).toBe("kb-tab-documents"));
   });
 
-  it("tab 'Bảng bị giữ' có mặt và mở được panel quarantine (AD-4: là tab, không nav mới)", async () => {
-    vi.mocked(kbWorklistApi.counts).mockResolvedValue({});
-    renderPage();
+  it("bấm tab khác ⇒ URL đổi theo (bỏ tham số của tab cũ)", async () => {
+    renderAt("/kb-admin?tab=documents&doc=5");
+    fireEvent.click(document.getElementById("kb-tab-faq") as HTMLElement);
+    await waitFor(() => expect(url()).toBe("/kb-admin?tab=faq"));
+    expect(selected()).toBe("kb-tab-faq");
+    expect(screen.getByText("Panel FAQ")).toBeTruthy();
+  });
+});
 
-    const tab = await screen.findByRole("tab", { name: /Bảng bị giữ/ });
-    fireEvent.click(tab);
-    expect(screen.getByTestId("panel-quarantine")).toBeTruthy();
+describe("slug cũ ⇒ chuyển sang tab mới (liên kết cũ không chết)", () => {
+  it.each([
+    ["quality", "/kb-admin?tab=ai-dashboard", "kb-tab-ai-dashboard"],
+    ["warnings", "/kb-admin?tab=documents", "kb-tab-documents"],
+    ["sources", "/kb-admin?tab=documents", "kb-tab-documents"],
+    ["lifecycle-config", "/kb-admin?tab=config", "kb-tab-config"],
+    ["categories", "/kb-admin?tab=config&section=categories", "kb-tab-config"],
+    ["scopes", "/kb-admin?tab=config&section=scopes", "kb-tab-config"],
+    ["approval-stages", "/kb-admin?tab=config&section=approval-chain", "kb-tab-config"],
+  ])("?tab=%s ⇒ %s", async (old, target, tabId) => {
+    renderAt(`/kb-admin?tab=${old}`);
+    expect(selected()).toBe(tabId); // ngay lần vẽ đầu, không nháy qua Văn bản
+    await waitFor(() => expect(url()).toBe(target));
   });
 
-  it("thiếu quyền ⇒ không query counts (enabled=false) và không badge", async () => {
+  it("giữ tham số khác khi chuyển (vd ?doc=)", async () => {
+    renderAt("/kb-admin?tab=warnings&doc=7");
+    await waitFor(() => expect(url()).toBe("/kb-admin?tab=documents&doc=7"));
+    expect(screen.getByText("Panel Văn bản doc=7")).toBeTruthy();
+  });
+});
+
+describe("Cấu hình — sub-tab trên ?section=", () => {
+  it("Kill switch là sub-tab đầu và mở mặc định", () => {
+    renderAt("/kb-admin?tab=config");
+    const subs = Array.from(screen.getByRole("tablist", { name: "Mục cấu hình" }).querySelectorAll('[role="tab"]'));
+    expect(subs.map((t) => t.textContent)).toEqual([
+      "⏻ Kill switch", "Danh mục", "Phạm vi", "Chuỗi duyệt", "Mã lý do huỷ", "Ngưỡng cảnh báo AI", "SLA & lịch job",
+    ]);
+    expect(selected("kb-config-tab-")).toBe("kb-config-tab-kill-switch");
+    expect(screen.getByText("Panel Kill switch")).toBeTruthy();
+  });
+
+  it("đọc ?section= khi vào; bấm sub-tab khác ⇒ URL đổi, giữ tab=config", async () => {
+    renderAt("/kb-admin?tab=config&section=scopes");
+    expect(selected("kb-config-tab-")).toBe("kb-config-tab-scopes");
+    expect(screen.getByText("Panel Phạm vi")).toBeTruthy();
+    fireEvent.click(document.getElementById("kb-config-tab-approval-chain") as HTMLElement);
+    await waitFor(() => expect(url()).toBe("/kb-admin?tab=config&section=approval-chain"));
+    expect(screen.getByText("Panel Chuỗi duyệt")).toBeTruthy();
+  });
+});
+
+describe("R-41 — dải đỏ kill switch trên mọi tab", () => {
+  const OFF: KbChatSwitchState = {
+    ...SWITCH_ON, state: "off", reason: "Sự cố", changed_by: "admin", changed_at: "2026-10-28T02:00:00Z",
+  };
+
+  it("đang bật ⇒ không có dải", async () => {
+    renderAt("/kb-admin?tab=faq");
+    await waitFor(() => expect(kbChatSwitchApi.getSwitch).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("đang tắt ⇒ dải hiện ở tab bất kỳ; nút mở Cấu hình → Kill switch", async () => {
+    vi.mocked(kbChatSwitchApi.getSwitch).mockResolvedValue(OFF);
+    renderAt("/kb-admin?tab=faq");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mở Kill switch để bật lại" }));
+    await waitFor(() => expect(url()).toBe("/kb-admin?tab=config&section=kill-switch"));
+    expect(selected()).toBe("kb-tab-config");
+    expect(screen.getByText("Panel Kill switch")).toBeTruthy();
+  });
+
+  it("không có kb.admin ⇒ không đọc công tắc (dải tắt)", async () => {
     vi.mocked(useCapability).mockReturnValue({ allowed: false, resolved: true, loading: false });
-    renderPage();
+    renderAt("/kb-admin?tab=faq");
+    expect(await screen.findByText(/chưa được cấp quyền quản trị kho văn bản/)).toBeTruthy();
+    expect(kbChatSwitchApi.getSwitch).not.toHaveBeenCalled();
+  });
+});
 
-    await screen.findByRole("tab", { name: "FAQ" });
-    expect(vi.mocked(kbWorklistApi.counts)).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText(/việc cần xử lý/)).toBeNull();
+describe("liên kết sâu giữa các tab", () => {
+  it("Dashboard AI → Văn bản (?tab=documents&doc=<id>)", async () => {
+    renderAt("/kb-admin?tab=ai-dashboard");
+    fireEvent.click(await screen.findByRole("link", { name: "Văn bản AI kém" }));
+    await waitFor(() => expect(url()).toBe("/kb-admin?tab=documents&doc=9"));
+    expect(selected()).toBe("kb-tab-documents");
+    expect(screen.getByText("Panel Văn bản doc=9")).toBeTruthy();
+  });
+
+  it("Văn bản “Xem Bảng bị giữ” → Bảng bị giữ lọc theo văn bản (?document_id=)", async () => {
+    renderAt("/kb-admin?tab=documents");
+    fireEvent.click(screen.getByRole("link", { name: "Xem Bảng bị giữ" }));
+    await waitFor(() => expect(url()).toBe("/kb-admin?tab=quarantine&document_id=5"));
+    expect(selected()).toBe("kb-tab-quarantine");
+    expect(screen.getByText("Panel Bảng bị giữ document_id=5")).toBeTruthy();
   });
 });

@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 from services.api._kb_response import KbJSONResponse, project_tenant
 from services.api.app import app
 
+from . import _kb_shorthand_fixtures as dictionary
 from ._kb_doc_fixtures import ADMIN, category, hdr
 
 CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "openapi" / "agentos-core.yaml"
@@ -113,7 +114,9 @@ def test_category_list_and_create_carry_shared_not_tenant_id(client):
 
 
 def test_scopes_and_approval_stages_carry_no_tenant_id(client):
-    for path in ("/kb/scopes", "/kb/approval/stages", "/kb/shorthand"):
-        res = client.get(path, headers=hdr(ADMIN))
+    # The dictionary needs a KB level in a department (v2 R-47): its Cấp 2 identity reads it.
+    for path, headers in (("/kb/scopes", hdr(ADMIN)), ("/kb/approval/stages", hdr(ADMIN)),
+                          ("/kb/shorthand", dictionary._hdr(dictionary.ADMIN))):
+        res = client.get(path, headers=headers)
         assert res.status_code == 200, f"{path}: {res.text}"
         assert "tenant_id" not in _keys(res.json()), path

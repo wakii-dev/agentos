@@ -278,6 +278,15 @@ say "Seed LOCAL demo users into realm '$KC_REALM' (dev password; local sandbox o
 python3 "$REPO_ROOT/infra/keycloak/seed-local-users.py" \
   --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
 
+# 7b2. KB authorization groups kb/<department>/<author|lead> (ADR-0097, T-12)
+# AgentOS holds no KB membership: Cấp 1 / Cấp 2 per department come from the token's
+# `groups` claim. Kind preset: hr.operator → kb/hr/author, hr.lead → kb/hr/lead,
+# finance.lead → kb/finance-accounting/lead (+ the full-path groups mapper). Idempotent;
+# never removes a membership.
+say "Provision KB authorization groups in realm '$KC_REALM' (kind preset)"
+python3 "$REPO_ROOT/infra/keycloak/provision-kb-groups.py" \
+  --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
 # 7c. Reconcile realm-level settings into a LIVE realm (OQ-2)
 # `--import-realm` only applies on the FIRST boot, so on an existing cluster a
 # template edit changes nothing: the realm would keep serving the old issuer and the

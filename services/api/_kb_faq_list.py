@@ -25,7 +25,7 @@ def list_faq_response(
     An unknown ``status`` filter is rejected rather than silently returning everything:
     an empty list for a typo'd filter is readable, a full list is a lie.
     """
-    from services.runtime.knowledge import faq_approval, faq_lifecycle, faq_store
+    from services.runtime.knowledge import faq_actions, faq_lifecycle, faq_store
 
     from . import _kb_db as kbdb
     from ._kb_faq_http import invalid_status
@@ -46,15 +46,10 @@ def list_faq_response(
             conn, tenant_id, status=status, origin=origin, search=q,
             needs_review=needs_review, document_id=document_id, category_id=category_id,
             needs_dup_review=needs_dup_review, limit=kbdb.clamp_limit(limit))
-        # Each row's buttons come from ITS category chain — the one the transition
-        # endpoints enforce (TD-0710). Tolerant ``load_chain``: a list is a report.
-        chains: dict = {}
-        for row in rows:
-            cat = faq_approval.category_of_row(row)
-            if cat not in chains:
-                chains[cat] = faq_approval.load_chain(conn, tenant_id, category_id=cat)
-            row["allowed_actions"] = faq_store.allowed_actions(
-                row, chains[cat], p.roles, is_editor=is_editor)
+        # Each row's buttons come from ITS category chain + department — the facts the
+        # transition endpoints enforce (TD-0710; spec kb-doc-faq-lifecycle R-4/D-4).
+        faq_actions.actions_for_rows(conn, tenant_id, rows, actor=p.username,
+                                     roles=p.kb_claims, is_editor=is_editor)
     return {"faq": rows, "retract_threshold": threshold,
             "retract_window_days": window,
             "statuses": list(faq_store.FAQ_STATUSES),

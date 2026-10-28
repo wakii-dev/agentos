@@ -60,12 +60,11 @@ from urllib.parse import urlparse
 import httpx
 
 from .kb_eval_auth import (
-    LOCAL_DEV_PASSWORD, PASSWORD_ENV,
-    login_with_retry,
-    resolve_password,
-    tls_verify_for,
+    LOCAL_DEV_PASSWORD, PASSWORD_ENV, is_local_dev_host, local_ingress_transport,
+    login_with_retry, resolve_password, tls_verify_for,
 )
 from .kb_golden_probes import GOLDEN_SINGLE_TURN, TENANT_USERS
+from .kb_golden_switch import ChatbotPaused, assert_answering
 from .kb_golden_quota import (
     DEFAULT_MIN_INTERVAL_S,
     MAX_QUOTA_RETRIES,
@@ -79,13 +78,11 @@ from .kb_golden_tiers import MODEL_TIERS, model_turns  # noqa: F401 - re-exporte
 
 DEFAULT_BASE = "https://agentos.test:8443/api"
 
-#: Deprecated alias of :data:`kb_eval_auth.LOCAL_DEV_PASSWORD` (``kb_load_test`` imports
-#: ONE name). Not an argparse default (R-11): ``resolve_password`` refuses to invent
-#: one for a non-local host; routing ``kb_load_test`` through that guard is TD-0518.
+#: Deprecated alias of ``kb_eval_auth.LOCAL_DEV_PASSWORD`` for ``kb_load_test``; not an
+#: argparse default (R-11) — routing ``kb_load_test`` through ``resolve_password`` is TD-0518.
 DEFAULT_PASSWORD = LOCAL_DEV_PASSWORD
 
-#: Cost estimate per generated turn (spec §Context: Haiku ≈ $0.006/câu). Used by
-#: the budget guard because the ``done`` frame does not report spend.
+#: Cost estimate per turn (spec §Context: Haiku ≈ $0.006/câu) — ``done`` reports no spend.
 USD_PER_TURN = 0.006
 
 _TERMINAL_EVENTS = frozenset({"done", "error"})
@@ -128,12 +125,9 @@ def parse_sse_lines(lines: Iterable[str]) -> Iterator[tuple[str, dict[str, Any]]
 
 
 def collect_turn(frames: Iterable[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
-    """Fold one turn's frames into the observed record.
-
-    ``delta`` text is concatenated as a fallback reply: a stream that dies before
-    ``done`` still shows what the user saw, which is what makes such a turn
-    diagnosable instead of just "missing".
-    """
+    """Fold one turn's frames into the observed record. ``delta`` text is concatenated
+    as a fallback reply: a stream that dies before ``done`` still shows what the user
+    saw, which makes such a turn diagnosable instead of just "missing"."""
     deltas: list[str] = []
     observed: dict[str, Any] = {"rewrite": None, "tool_calls": [], "done": None,
                                 "error": None}
@@ -156,13 +150,9 @@ def collect_turn(frames: Iterable[tuple[str, dict[str, Any]]]) -> dict[str, Any]
 
 
 class KbChatClient:
-    """Thin async client for ``/auth/login`` + ``/kb/chat`` (SSE).
-
-    ``min_interval_s`` paces requests per user under the server's per-user quota
-    (default 0 = unpaced, so every existing caller — the load test, the release
-    check — keeps its current behaviour; the golden CLI passes
-    :data:`DEFAULT_MIN_INTERVAL_S`).
-    """
+    """Thin async client for ``/auth/login`` + ``/kb/chat`` (SSE). ``min_interval_s``
+    paces requests per user under the server quota (default 0 = unpaced, as the load
+    test / release check expect; the golden CLI passes :data:`DEFAULT_MIN_INTERVAL_S`)."""
 
     def __init__(self, client: httpx.AsyncClient, base_url: str, password: str,
                  *, min_interval_s: float = 0.0):
@@ -334,9 +324,10 @@ async def run_conversation(client: KbChatClient, conv: dict[str, Any], *,
 async def execute(conversations: list[dict[str, Any]], *, base_url: str,
                   password: str, concurrency: int, max_cost_usd: float,
                   results_path: Path, timeout: float,
-                  min_interval_s: float = 0.0,
-                  user_for: dict[str, str] | None = None) -> dict[str, Any]:
-    """Run every conversation, appending to ``results.jsonl`` as they finish."""
+                  min_interval_s: float = 0.0, user_for: dict[str, str] | None = None,
+                  preflight: bool = False) -> dict[str, Any]:
+    """Run every conversation, appending to ``results.jsonl`` as they finish.
+    ``preflight`` (the CLI): refuse to start while a tenant's chatbot is paused (R-40)."""
     spent_turns = 0
     composer_turns = 0
     budget_turns = int(max_cost_usd / USD_PER_TURN) if max_cost_usd > 0 else 0
@@ -348,10 +339,15 @@ async def execute(conversations: list[dict[str, Any]], *, base_url: str,
 
     verify = tls_verify_for(base_url)
     limits = httpx.Limits(max_connections=max(4, concurrency * 2))
-    async with httpx.AsyncClient(verify=verify, timeout=timeout,
-                                 limits=limits) as http:
+    # No hosts entry for the local ingress: dial loopback, keep Host + SNI (kb_eval_auth).
+    transport = local_ingress_transport() if is_local_dev_host(base_url) else None
+    async with httpx.AsyncClient(verify=verify, timeout=timeout, limits=limits,
+                                 transport=transport) as http:
         client = KbChatClient(http, base_url, password,
                               min_interval_s=min_interval_s)
+        if preflight:
+            await assert_answering(http, base_url, {c["tenant"]: resolve_user(c, user_for)
+                                                    for c in conversations}, client.token)
         with results_path.open("a", encoding="utf-8") as sink:
 
             async def worker(conv: dict[str, Any]) -> None:
@@ -477,11 +473,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[run] TLS verification OFF for local self-signed host "
               f"{urlparse(args.base_url).hostname}", file=sys.stderr)
 
-    summary = asyncio.run(execute(
-        pending, base_url=args.base_url, password=password,
-        concurrency=args.concurrency, max_cost_usd=args.max_cost_usd,
-        results_path=results_path, timeout=args.timeout,
-        min_interval_s=args.min_interval_s, user_for=user_for))
+    try:  # R-40: a paused tenant (kill switch) stops the run before its first turn
+        summary = asyncio.run(execute(
+            pending, base_url=args.base_url, password=password,
+            concurrency=args.concurrency, max_cost_usd=args.max_cost_usd,
+            results_path=results_path, timeout=args.timeout,
+            min_interval_s=args.min_interval_s, user_for=user_for, preflight=True))
+    except ChatbotPaused as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     summary.update({"golden_file": str(golden), "base_url": args.base_url,
                     "limit": args.limit, "sample_seed": args.sample_seed,
                     "concurrency": args.concurrency,

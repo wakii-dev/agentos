@@ -4,11 +4,19 @@ Mounted as a SUB-ROUTER of ``routes_kb_admin`` (same pattern as ``routes_kb_ocr`
 one surface, one registration in ``app.py``. Registered WITHOUT the ``/api`` prefix
 (ingress rewrite, rules.md §5.6).
 
-=====================================  ========  ===================================
-``GET   /kb/categories``               kb.read   list (shared + own tenant)
-``POST  /kb/categories``               kb.admin  create / re-word as a tenant override
-``PATCH /kb/categories/{id}``          kb.admin  rename · reorder · archive
-=====================================  ========  ===================================
+=====================================  ==========  =================================
+``GET   /kb/categories``               kb.read     list (shared + own tenant)
+``POST  /kb/categories``               kb.config   create / re-word as a tenant override
+``PATCH /kb/categories/{id}``          kb.config   rename · reorder · archive
+=====================================  ==========  =================================
+
+Writes are **configuration** (spec kb-doc-faq-lifecycle v2 R-26): only ``kb.config``
+(platform.admin) writes the catalogue; Cấp 1 / Cấp 2 (``kb.admin``) read it. The owner
+department decides which department's Cấp 1 / Cấp 2 approve a category's documents and
+FAQ, so it is REQUIRED (R-25 / D-17): a write that would leave a category without a
+valid department (English kebab-case, the SSO department id) answers **422**
+``DEPARTMENT_REQUIRED`` before the DB CHECK ``kb_category_owner_department_chk`` (the
+last net) could turn it into a 500.
 
 Categories are **data, not code** (AD-3): HR/AF rename, reorder and archive them on
 the admin screen, so changing the list never needs a release. The migration seeds
@@ -16,7 +24,7 @@ ten SHARED rows (``tenant_id IS NULL``) and a tenant adds or overrides beside th
 
 ``GET`` is ``kb.read`` rather than ``kb.admin`` on purpose: the category is shown as
 a label on documents and citations an ordinary employee sees, so the screen that
-renders a document needs the catalog. Writes stay ``kb.admin``.
+renders a document needs the catalog.
 
 **There is no DELETE.** Archiving (``status='archived'``) is the soft-delete
 (rules.md §5.3) — documents already filed under a category keep a valid
@@ -25,6 +33,7 @@ renders a document needs the catalog. Writes stay ``kb.admin``.
 from __future__ import annotations
 
 import logging
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -37,6 +46,42 @@ from .auth import Principal, require_permission, tenant_of
 logger = logging.getLogger("agentos.api.routes_kb_categories")
 
 router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
+
+#: Permission that owns the catalogue (lifecycle configuration, R-26).
+CONFIG = "kb.config"
+#: 422 code of a category write without a valid owner department (R-25).
+CODE_DEPARTMENT_REQUIRED = "DEPARTMENT_REQUIRED"
+
+
+def _department_required(detail: str) -> HTTPException:
+    return HTTPException(422, {"error": CODE_DEPARTMENT_REQUIRED, "detail": detail})
+
+
+def required_department(value: str | None) -> str:
+    """The normalised owner department, or **422** ``DEPARTMENT_REQUIRED`` when it is
+    missing, blank or not an English kebab-case department id (R-25)."""
+    from services.runtime.migrations.kb_governance_wave3 import DEPARTMENT_SLUG_PATTERN
+
+    slug = (value or "").strip().lower()
+    if not slug:
+        raise _department_required(
+            "Danh mục phải có mã phòng ban sở hữu (owner_department_slug) — mã phòng ban "
+            "tiếng Anh trên SSO, vd: hr.")
+    if not re.match(DEPARTMENT_SLUG_PATTERN, slug):
+        raise _department_required(
+            f"Mã phòng ban “{value}” không hợp lệ: chỉ chữ thường a-z, số và dấu gạch "
+            "ngang (mã phòng ban trên SSO).")
+    return slug
+
+
+def _current_owner_by_slug(conn, tenant_id: str, slug: str) -> str | None:
+    """Owner department the slug resolves to today: this tenant's row, else shared."""
+    wanted = slug.strip().lower()
+    catalog = kbdb.list_categories(conn, tenant_id, include_archived=True, limit=10_000)
+    rows = [r for r in catalog if r.get("slug") == wanted]
+    own = [r for r in rows if r.get("tenant_id") == tenant_id]
+    row = (own or rows or [None])[0]
+    return row.get("owner_department_slug") if row else None
 
 
 class CategoryBody(BaseModel):
@@ -93,7 +138,7 @@ async def list_categories(
 
 @router.post("/kb/categories")
 async def create_category(
-    body: CategoryBody, p: Principal = Depends(require_permission("kb.admin")),
+    body: CategoryBody, p: Principal = Depends(require_permission(CONFIG)),
 ) -> dict:
     """Create — or re-word — a category for THIS tenant.
 
@@ -104,11 +149,17 @@ async def create_category(
     tenant_id = tenant_of(p)
     try:
         with kbdb.kb_connection() as conn:
+            # Omitted owner keeps the one the slug resolves to today: re-wording a SHARED
+            # category creates this tenant's override row, which must not be born
+            # without the owner (review pass 2). Nothing to keep ⇒ 422 (R-25).
+            owner_department = required_department(
+                body.owner_department_slug if body.owner_department_slug is not None
+                else _current_owner_by_slug(conn, tenant_id, body.slug))
             row = kbdb.create_category(
                 conn, tenant_id, slug=body.slug, label=body.label, ord=body.ord,
                 status=(body.status or "active"),
                 owner_contact=body.owner_contact,
-                owner_department_slug=body.owner_department_slug)
+                owner_department_slug=owner_department)
     except ValueError as exc:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
     kbdocs.audit_admin_write(tenant_id, p.username, "kb.category.write", dict(row))
@@ -118,7 +169,7 @@ async def create_category(
 @router.patch("/kb/categories/{category_id}")
 async def patch_category(
     category_id: int, body: CategoryPatch,
-    p: Principal = Depends(require_permission("kb.admin")),
+    p: Principal = Depends(require_permission(CONFIG)),
 ) -> dict:
     """Rename / reorder / archive a category owned by THIS tenant.
 
@@ -135,10 +186,18 @@ async def patch_category(
     tenant_id = tenant_of(p)
     try:
         with kbdb.kb_connection() as conn:
+            current = kbdb.get_category(conn, tenant_id, category_id)
+            # Every write re-checks the row (the CHECK is NOT VALID only for old rows):
+            # a patch that clears the owner, or leaves a legacy row without one, is 422.
+            owner_department = None
+            if body.owner_department_slug is not None or (
+                    current is not None and current.get("tenant_id") == tenant_id
+                    and not current.get("owner_department_slug")):
+                owner_department = required_department(body.owner_department_slug)
             row = kbdb.update_category(
                 conn, tenant_id, category_id, label=body.label, ord=body.ord,
                 status=body.status, owner_contact=body.owner_contact,
-                owner_department_slug=body.owner_department_slug)
+                owner_department_slug=owner_department)
             existing = None if row is not None else kbdb.get_category(
                 conn, tenant_id, category_id)
     except ValueError as exc:
@@ -200,4 +259,4 @@ async def suggest_category(
                            "model": suggestion.model}}
 
 
-__all__ = ["router"]
+__all__ = ["CODE_DEPARTMENT_REQUIRED", "required_department", "router"]

@@ -9,9 +9,8 @@
  *
  *  - **lấy được nội dung** ⇒ đi đúng đường ingest của tệp tải lên (poll job), nên
  *    hiện tiến trình y như upload;
- *  - **không lấy được** ⇒ chỉ còn metadata + liên kết (`status='link_only'`), và
- *    màn này nói thẳng rằng văn bản đó **không** được dùng làm căn cứ trả lời, kèm
- *    lý do `reason_text` **nguyên văn của backend** + việc cần làm tiếp.
+ *  - **không lấy được** ⇒ v2 R-33: server từ chối (422 `QMS_UNREADABLE`), không tạo văn
+ *    bản — biểu mẫu hiện lỗi đó; ở đây không còn nhánh "chỉ có liên kết".
  *
  * Presentational: không gọi API, không giữ state — biểu mẫu sở hữu job polling và
  * việc gán danh mục (rules.md §13.1: một chỗ quyết định, không mở đường thứ hai).
@@ -19,9 +18,9 @@
 import { docHoldNote, docStatusLabel, isDocOnHold } from "@/lib/kbLabels";
 import type { KbIngestJob } from "@/lib/kbTypes";
 import type { KbDocumentLinkResult } from "@/lib/kbDocTypes";
-import { Badge, ErrorNote, Spinner } from "@/components/ui";
+import { Badge, Spinner } from "@/components/ui";
 
-/** Khối "vì sao bị giữ + cần làm gì" dùng chung cho link_only và ingest thất bại. */
+/** Khối "vì sao bị giữ + cần làm gì" của văn bản bị giữ và ingest thất bại. */
 function HoldNote({ status, errorCode }: { status: string; errorCode: string | null }) {
   const note = docHoldNote({ status, error_code: errorCode });
   if (!note) return null;
@@ -54,44 +53,22 @@ function heldStatus(job?: KbIngestJob): string | null {
 }
 
 export function DocumentIngestOutcome({
-  job, link, categoryError,
+  job, link,
 }: {
   /** `GET /kb/jobs/{id}` của lần nạp đang theo dõi (tệp tải lên HOẶC nhánh (a) của link). */
   job?: KbIngestJob;
   /** Kết quả `POST /kb/documents/link` — giữ lại để nói rõ đã đi nhánh nào. */
   link?: KbDocumentLinkResult | null;
-  /** Danh mục chưa gán được ở bước 2 (R-12) — văn bản vẫn nạp xong. */
-  categoryError?: string;
 }) {
-  const linkOnly = link?.mode === "link_only";
-  const status = docStatusLabel(link?.status ?? null);
   const held = heldStatus(job);
 
   return (
     <div className="flex flex-col gap-2">
-      {/* Nhánh (a): nói rõ nội dung ĐÃ lấy được từ liên kết, phần còn lại giống upload. */}
+      {/* Liên kết đọc được: nói rõ nội dung ĐÃ lấy được, phần còn lại giống upload. */}
       {link?.mode === "ingest" && (
         <p className="text-sm text-status-ok" role="status">
           Đã lấy được nội dung từ liên kết — đang nạp như một tệp tải lên.
         </p>
-      )}
-
-      {/* Nhánh (b): KHÔNG có nội dung. Nói thẳng, không hứa văn bản sẽ trả lời được. */}
-      {linkOnly && link && (
-        <div className="rounded-xl bg-status-info-bg px-4 py-3" role="status">
-          <p className="text-sm font-semibold text-status-info">
-            <Badge className={status.cls}>{status.text}</Badge>
-            {link.document_id != null ? ` · văn bản #${link.document_id}` : ""}
-          </p>
-          {/* `reason_text` là câu của backend — hiện nguyên văn, không ghép lại ở FE. */}
-          {link.reason_text && <p className="mt-1 text-xs text-ink">{link.reason_text}</p>}
-          <p className="mt-1 text-xs text-ink">
-            Văn bản này <strong>chưa có nội dung</strong> nên Tím không dùng nó làm căn cứ trả lời.
-            Nó vẫn nằm trong kho để anh chị quản lý (lọc trạng thái “Chỉ có liên kết”).
-          </p>
-          <HoldNote status={link.status} errorCode={link.reason} />
-          <p className="mt-1 break-all text-xs text-muted">{link.external_url}</p>
-        </div>
       )}
 
       {job?.status === "processing" && <Spinner label="Đang xử lý văn bản…" />}
@@ -128,8 +105,6 @@ export function DocumentIngestOutcome({
           <HoldNote status="failed" errorCode={job.error_code} />
         </div>
       )}
-
-      {categoryError && <ErrorNote message={categoryError} />}
     </div>
   );
 }

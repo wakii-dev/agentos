@@ -105,6 +105,14 @@ describe("kbApi — đường dẫn & method khớp backend", () => {
     expect(lastCall()[0]).toBe(
       `${BASE}/kb/documents?q=quyet+dinh&status=ready&scope_id=3&category_id=7&effective=current&limit=20&offset=20`);
 
+    // spec kb-doc-faq-lifecycle R-20: lọc vòng đời phía server (boolean đi dạng chuỗi).
+    await kbApi.listDocuments({
+      lifecycle_status: "effective,pending_effective", serving: false, department: "hr",
+      needs_my_review: true, empty_faq_warning: true,
+    });
+    expect(lastCall()[0]).toBe(
+      `${BASE}/kb/documents?lifecycle_status=effective%2Cpending_effective&serving=false&department=hr&needs_my_review=true&empty_faq_warning=true`);
+
     fetchMock.mockResolvedValue(jsonResponse({ document_id: null, job_id: "job_1", status: "processing" }));
     await kbApi.uploadDocument({
       file: new File(["x"], "qd.pdf", { type: "application/pdf" }),
@@ -354,5 +362,83 @@ describe("kbApi.listConversations — tìm hội thoại (R-28)", () => {
     expect((lastCall()[1].headers as Record<string, string>)["Idempotency-Key"]).toBe("kb-turn_a-abcd");
     expect(JSON.parse(lastCall()[1].body as string)).toEqual(
       { turn_id: "turn_a", plan_hash: "sha256:abcd1234", decision: "approve" });
+  });
+});
+
+describe("kbApi — cột vòng đời văn bản (spec kb-doc-faq-lifecycle R-1, R-12, R-22, D-12)", () => {
+  it("getDocument đọc lifecycle_status/serving/row_version/display_code + duplicate_warnings", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      id: 41, title: "QĐ", lifecycle_status: "pending_effective", serving: false,
+      serving_since: null, uploader_username: "hr.operator", file_revision: 2,
+      replace_confirmed: false, row_version: 5, display_code: "VB-41", supersedes_id: 9,
+      duplicate_warnings: [{
+        document_id: 9, display_code: "VB-9", title: "QĐ cũ", doc_code: "12/QĐ",
+        lifecycle_status: "effective", match: ["same_code"], suggest_replacement: true,
+        message_vi: "Trùng số hiệu với VB-9",
+      }],
+    }));
+    const doc = await kbApi.getDocument(41);
+    expect(doc.lifecycle_status).toBe("pending_effective");
+    expect(doc.row_version).toBe(5);
+    expect(doc.replace_confirmed).toBe(false);
+    expect(doc.duplicate_warnings?.[0].match).toEqual(["same_code"]);
+  });
+
+  it("reviewOcrDocument gửi row_version (+ note) cho văn bản theo vòng đời", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      document: { id: 66 }, decision: "archived", gate_log_id: 3, superseded_ids: [],
+      self_superseded: false, lifecycle: { document_id: 66, from: "ocr_review", to: "ocr_rejected",
+        retracted_faq: [], serving: false, journal_id: 3 },
+    }));
+    const out = await kbApi.reviewOcrDocument(66, "archived", { row_version: 4, note: "mờ" });
+    expect(JSON.parse(lastCall()[1].body as string)).toEqual({ decision: "archived", row_version: 4, note: "mờ" });
+    expect(out.lifecycle?.to).toBe("ocr_rejected");
+  });
+});
+
+describe("kbShorthandApi — từ điển v2 (R-43…R-47, ADR-0098)", () => {
+  const body = (): unknown => JSON.parse(String(lastCall()[1].body));
+
+  it("bộ đồng nghĩa: list / get / create / put / approve-reject-reuse", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ sets: [], count: 0, my_level: "lead" }));
+    await kbShorthandApi.listSynonymSets({ status: "proposed", q: "phép" });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets?status=proposed&q=ph%C3%A9p`);
+
+    await kbShorthandApi.getSynonymSet(9);
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets/9`);
+
+    await kbShorthandApi.createSynonymSet({ terms: ["phép năm", "nghỉ phép"] });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets`);
+    expect(lastCall()[1].method).toBe("POST");
+    expect(body()).toEqual({ terms: ["phép năm", "nghỉ phép"] });
+
+    await kbShorthandApi.putSynonymSet(9, { terms: ["a", "b"], row_version: 5 });
+    expect(lastCall()[1].method).toBe("PUT");
+    expect(body()).toEqual({ terms: ["a", "b"], row_version: 5 });
+
+    await kbShorthandApi.transitionSynonymSet(9, "approve", 5);
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets/9/approve`);
+    expect(body()).toEqual({ row_version: 5 });
+    await kbShorthandApi.transitionSynonymSet(9, "reuse");
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets/9/reuse`);
+    expect(body()).toEqual({});
+  });
+
+  it("importDictionary gửi form `mode` (keep | overwrite), không còn `conflict`", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ filename: "t.csv", mode: "overwrite", rows: [],
+      summary: { new: 0, overwrite: 0, skip: 0, error: 0, total: 0, mode: "overwrite", would_write: 0 },
+      applied: null, dry_run: true }));
+    await kbShorthandApi.importDictionary(new File(["ksk = khám sức khoẻ"], "t.csv"), true, "overwrite");
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/import`);
+    const form = lastCall()[1].body as FormData;
+    expect(form.get("mode")).toBe("overwrite");
+    expect(form.get("dry_run")).toBe("true");
+    expect(form.has("conflict")).toBe(false);
+  });
+
+  it("suggestSynonymSets dùng cùng endpoint synonyms/mine", async () => {
+    await kbShorthandApi.suggestSynonymSets({ document_id: 3 });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonyms/mine`);
+    expect(body()).toEqual({ document_id: 3 });
   });
 });

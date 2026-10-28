@@ -35,6 +35,9 @@ import logging
 from datetime import date
 from typing import Any
 
+from services.runtime.knowledge import read_scope
+from services.runtime.knowledge.faq_review_state import faq_display_code
+
 from .kb_conversation_page import encode_cursor
 
 logger = logging.getLogger("agentos.runtime.ai.kb_feedback_store")
@@ -58,7 +61,11 @@ _LIST_COLUMNS = """
     m.id, m.conversation_id, m.content AS answer, m.citations, m.verdict, m.tier,
     m.intent, m.feedback, m.feedback_note, m.feedback_reason, m.created_at,
     m.standalone_question, m.scope_id, c.user_sub, c.title AS conversation_title,
-    coalesce(q.content, '') AS question
+    coalesce(q.content, '') AS question,
+    nullif(scat.owner_department_slug, '') AS department_slug,
+    src.faq_id AS src_faq_id, sf.display_seq AS src_faq_seq,
+    src.document_id AS src_document_id, sd.display_code AS src_document_code,
+    src.doc_code AS src_doc_code
 """
 
 #: The rated answer's own question: newest user row strictly BEFORE it in the same
@@ -73,12 +80,32 @@ _QUESTION_JOIN = """
     ) q ON TRUE
 """
 
+#: v2 R-37 / R-39: the turn's SOURCE, read from what was stored with it — never
+#: recomputed. ``src`` = the first citation (the passage the answer leads with, the
+#: same one ``kb_turn_outcome.dimensions`` files ``category_id`` under); its FAQ (T1)
+#: or document (T2) gives the "Nguồn trả lời" column, and the category (stored
+#: ``m.category_id``, else the cited document's) gives the row's department.
+_SOURCE_JOIN = """
+    LEFT JOIN LATERAL (
+        SELECT CASE WHEN jsonb_typeof(m.citations -> 0 -> 'faq_id') = 'number'
+                    THEN (m.citations -> 0 ->> 'faq_id')::bigint END AS faq_id,
+               CASE WHEN jsonb_typeof(m.citations -> 0 -> 'document_id') = 'number'
+                    THEN (m.citations -> 0 ->> 'document_id')::bigint END AS document_id,
+               nullif(m.citations -> 0 ->> 'doc_code', '') AS doc_code
+    ) src ON TRUE
+    LEFT JOIN kb_document sd ON sd.id = src.document_id
+    LEFT JOIN kb_faq sf ON sf.id = src.faq_id
+    LEFT JOIN kb_category scat ON scat.id = coalesce(m.category_id, sd.category_id)
+"""
+
 #: Shared WHERE of both reads, so the list and the summary can never disagree
 #: about which rows are "feedback in this window" (a count that does not match the
 #: rows under it is the silent-wrong this avoids). ``to`` is INCLUSIVE of the whole
 #: day: a reviewer filtering "to 2026-10-15" means through the end of the 15th.
-_FILTERS = """
+#: ``depts`` (v2 R-37) narrows to the reader's departments in SQL, before ``LIMIT``.
+_FILTERS = f"""
     WHERE m.tenant_id = %(tenant)s AND m.feedback IS NOT NULL
+      AND {read_scope.predicate("scat.owner_department_slug")}
       AND (%(value)s::smallint IS NULL OR m.feedback = %(value)s::smallint)
       AND (%(reason)s::text IS NULL OR m.feedback_reason = %(reason)s::text)
       AND (%(from)s::date IS NULL OR (m.created_at AT TIME ZONE %(tz)s)::date >= %(from)s::date)
@@ -138,10 +165,33 @@ def _reporting_tz(tenant_id: str) -> str:
     return tenant_timezone(tenant_id)
 
 
+#: ``answer_source.kind`` (v2 R-39): FAQ (T1) · "Tìm trong văn bản" (T2) · no basis.
+SOURCE_FAQ, SOURCE_DOCUMENT, SOURCE_NONE = "faq", "document", "none"
+
+
+def answer_source(row: dict[str, Any]) -> dict[str, Any]:
+    """Pop the ``src_*`` columns of one row into its ``answer_source`` (R-39).
+
+    ``faq_code`` is ``VB-…-Fnnn`` (``faq_review_state.faq_display_code``), ``None``
+    while the FAQ has no number yet; the FAQ id still travels so the screen opens it.
+    """
+    faq_id, seq = row.pop("src_faq_id", None), row.pop("src_faq_seq", None)
+    document_id = row.pop("src_document_id", None)
+    document_code = row.pop("src_document_code", None)
+    doc_code = row.pop("src_doc_code", None)
+    kind = (SOURCE_FAQ if faq_id is not None
+            else SOURCE_DOCUMENT if document_id is not None else SOURCE_NONE)
+    return {"kind": kind, "faq_id": faq_id,
+            "faq_code": faq_display_code(document_code, seq) if faq_id is not None else None,
+            "document_id": document_id, "document_code": document_code,
+            "doc_code": doc_code}
+
+
 def list_feedback(
     conn: Any, tenant_id: str, *, value: int | None = None, reason: str | None = None,
     date_from: date | None = None, date_to: date | None = None,
     limit: int = LIST_LIMIT, cursor: str | None = None,
+    departments: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """One keyset PAGE of rated turns for the KB admin, newest first (R-9).
 
@@ -162,6 +212,7 @@ def list_feedback(
     params: dict[str, Any] = {
         "tenant": tenant_id, "value": value, "reason": (reason or None),
         "from": date_from, "to": date_to, "tz": _reporting_tz(tenant_id), "limit": page + 1,
+        "depts": read_scope.bind(departments),
     }
     if after:
         params["cur_ts"], params["cur_id"] = after
@@ -169,11 +220,13 @@ def list_feedback(
         cur.execute(
             f"SELECT {_LIST_COLUMNS} FROM kb_message m "
             "JOIN kb_conversation c ON c.id = m.conversation_id "
-            f"{_QUESTION_JOIN}{_FILTERS}{keyset} "
+            f"{_QUESTION_JOIN}{_SOURCE_JOIN}{_FILTERS}{keyset} "
             "ORDER BY m.created_at DESC, m.id DESC LIMIT %(limit)s",
             params,
         )
         rows = [dict(r) for r in cur.fetchall()]
+    for row in rows:
+        row["answer_source"] = answer_source(row)
     has_more = len(rows) > page
     rows = rows[:page]
     next_cursor = (encode_cursor(rows[-1]["created_at"], rows[-1]["id"])
@@ -184,6 +237,7 @@ def list_feedback(
 def summarize_feedback(
     conn: Any, tenant_id: str, *, value: int | None = None, reason: str | None = None,
     date_from: date | None = None, date_to: date | None = None,
+    departments: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """👍/👎 + per-reason counts over the SAME window :func:`list_feedback` pages.
 
@@ -196,11 +250,12 @@ def summarize_feedback(
     params: dict[str, Any] = {
         "tenant": tenant_id, "value": value, "reason": (reason or None),
         "from": date_from, "to": date_to, "tz": _reporting_tz(tenant_id),
+        "depts": read_scope.bind(departments),
     }
     with conn.cursor() as cur:
         cur.execute(
             "SELECT m.feedback, m.feedback_reason, count(*) AS n "
-            f"FROM kb_message m {_FILTERS}"
+            f"FROM kb_message m {_SOURCE_JOIN}{_FILTERS}"
             " GROUP BY m.feedback, m.feedback_reason",
             params,
         )
@@ -222,6 +277,6 @@ def summarize_feedback(
 
 
 __all__ = [
-    "FEEDBACK_REASONS", "LIST_LIMIT", "MAX_LIST_LIMIT", "list_feedback",
-    "set_feedback", "summarize_feedback",
+    "FEEDBACK_REASONS", "LIST_LIMIT", "MAX_LIST_LIMIT", "SOURCE_DOCUMENT", "SOURCE_FAQ",
+    "SOURCE_NONE", "answer_source", "list_feedback", "set_feedback", "summarize_feedback",
 ]

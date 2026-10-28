@@ -23,6 +23,7 @@ from .auth_claims import (  # noqa: F401  (re-export — historical import path)
     TENANT_MEMBER_ROLE,
     _derive_baseline_roles,
     _derive_chain,
+    _derive_kb_level_roles,
     _extract_departments,
     _extract_roles,
     _principal_kind,
@@ -96,6 +97,15 @@ VALID_ROLES: frozenset[str] = frozenset({
     "marketing.planner",
     "marketing.publisher",
     "marketing.analyst",
+    # KB document / FAQ lifecycle (spec ``docs/specs/kb-doc-faq-lifecycle.html`` D-3/D-5):
+    # the TWO approval levels every department's KB chain uses — level 1 "Nhân viên
+    # soạn" and level 2 "Trưởng bộ phận". Department-agnostic on purpose: WHICH
+    # department a holder acts for comes from the token (ADR-0097: ``kb/<dept>/<level>``
+    # groups, else roles × the ``departments`` claim), never a role name.
+    # ``hr.operator`` / ``hr.lead`` keep their KB rights (converged equivalently).
+    # Mirrored in BOTH Keycloak realm files (drift test asserts realm == VALID_ROLES).
+    "kb.author",
+    "kb.lead",
 }) | IMPLICIT_ROLES
 # ``IMPLICIT_ROLES`` (``tenant.member``, spec v3-identity-access-layer D-1) are role
 # IDENTITIES like the rest — the matrix grants permissions to them through the same
@@ -157,6 +167,14 @@ class Principal:
     @property
     def is_admin(self) -> bool:
         return "platform.admin" in self.roles
+
+    @property
+    def kb_claims(self):
+        """This identity's token claims for the KB lifecycle doors (ADR-0097): iterates as
+        ``roles`` and carries ``groups`` + ``departments`` to ``department_access``."""
+        from services.runtime.knowledge.kb_claims import claims_of
+
+        return claims_of(self)
 
 
 def tenant_of(p: "Principal") -> str:
@@ -289,6 +307,15 @@ def _decode_keycloak(token: str) -> dict:
     )
 
 
+def _refuse_reserved_username(username: str) -> None:
+    """``seed:<name>`` is the in-process KB seed actor (``department_access.is_system_actor``
+    skips department scope) — an IdP identity may never carry it: 401, fail closed."""
+    from services.runtime.knowledge.department_access import SYSTEM_ACTOR_PREFIX
+
+    if username.startswith(SYSTEM_ACTOR_PREFIX):
+        raise HTTPException(401, "reserved username")
+
+
 def principal_from_claims(claims: dict) -> "Principal":
     """The ONE canonical claims→Principal mapping — used by EVERY auth entry point
     (HTTP ``current_principal`` / ``current_principal_or_token`` + all WebSocket
@@ -301,8 +328,11 @@ def principal_from_claims(claims: dict) -> "Principal":
     # baseline (R-1): tenant.member iff human with exactly one /chains/<t> group.
     roles = _extract_roles(claims)
     roles += [r for r in _derive_baseline_roles(claims, kind) if r not in roles]
+    roles += [r for r in _derive_kb_level_roles(claims) if r not in roles]   # ADR-0097
+    username = claims.get("preferred_username") or claims.get("sub", "unknown")
+    _refuse_reserved_username(str(username))
     return Principal(
-        username=claims.get("preferred_username") or claims.get("sub", "unknown"),
+        username=username,
         email=claims.get("email", ""),
         name=claims.get("name", ""),
         roles=roles,

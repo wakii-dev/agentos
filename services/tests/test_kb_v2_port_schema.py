@@ -272,8 +272,9 @@ def test_parent_slug_seed_never_overrides_an_admin_unparent(pg_conn):
 
 def test_approval_chain_keys_are_per_category(pg_conn):
     pg_conn.execute("SELECT set_config('app.tenant', 'fptshop', false)")
-    cat = [_scalar(pg_conn, "INSERT INTO kb_category (tenant_id, slug, label) "
-                            "VALUES ('fptshop', %s, %s) RETURNING id", (s, s))
+    cat = [_scalar(pg_conn, "INSERT INTO kb_category (tenant_id, slug, label, "
+                            "owner_department_slug) VALUES ('fptshop', %s, %s, 'hr') "
+                            "RETURNING id", (s, s))
            for s in ("cat-a", "cat-b")]
     for cid in cat:  # two chains may each own a draft-review at ord 10 (R-13)
         pg_conn.execute("INSERT INTO kb_approval_stage (tenant_id, category_id, stage_key, "
@@ -293,8 +294,9 @@ def test_approval_stage_role_and_sod_checks(pg_conn):
                                "WHERE table_name = 'kb_approval_stage' "
                                "AND column_name = 'sod_mode'")
     assert default == f"'{SOD_OFF}'::text"
+    # the seeded shared chain, converged to 2 levels (kb-doc-faq-lifecycle D-3)
     assert _scalar(pg_conn, "SELECT count(*) FROM kb_approval_stage "
-                            "WHERE tenant_id IS NULL") == 3  # the seeded shared chain
+                            "WHERE tenant_id IS NULL AND status = 'active'") == 2
     for bad in ("role = 'Trưởng phòng HR'", "sod_mode = 'sometimes'"):
         with pytest.raises(psycopg.errors.CheckViolation):
             pg_conn.execute(f"UPDATE kb_approval_stage SET {bad} WHERE tenant_id IS NULL")

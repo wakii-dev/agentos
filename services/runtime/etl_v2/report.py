@@ -91,6 +91,8 @@ def build(
                 "succeeded_vanished_v2_ids": r.succeeded,
                 "rekeyed_by_natural_key": r.rekeyed,
                 "dangling_in_source_skipped": r.dangling_in_source,
+                # WARNING, not a failure: v3 requires a value v2 lacks (``required``).
+                "skipped_v3_requirement": r.excluded_by_requirement,
                 "retired": r.retired,
                 "source_columns_absent": list(r.skipped_columns),
                 "status_distribution": r.status_audit,
@@ -149,6 +151,13 @@ def render_markdown(body: dict[str, object]) -> str:
             f"{sum(dangling.values())}{f' {dangling}' if dangling else ''} | "
             f"{e['seconds']} |"
         )
+    skipped = [(e["entity"], e.get("skipped_v3_requirement") or {}) for e in body["entities"]]
+    skipped = [(entity, counts) for entity, counts in skipped if counts]
+    if skipped:
+        lines += ["", "## Warnings — rows skipped: v3 requires a value v2 does not hold", "",
+                  "Not migrated, never invented; re-create them in v3 (e.g. a category "
+                  "with its owning department).", ""]
+        lines += [f"- **{entity}**: {sum(c.values())} {c}" for entity, c in skipped]
     lines += [
         "",
         "## Reconciliation (row count + checksum)",

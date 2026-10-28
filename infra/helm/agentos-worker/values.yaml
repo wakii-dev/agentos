@@ -150,6 +150,13 @@ secrets:
   AGENTOS_KEYCLOAK_CLIENT_SECRET: "REPLACE-ME-RUNTIME-CLIENT-SECRET"
   AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "REPLACE-ME-RUNTIME-FPTSHOP-SECRET"
   AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "REPLACE-ME-RUNTIME-LONG-CHAU-SECRET"
+  # ADR-0097 / spec kb-doc-faq-lifecycle R-16: KB notifications resolve "Cấp 2 of
+  # department X" through the identity directory (knowledge/kb_directory via
+  # keycloak_client.get_keycloak_admin_client) — and they are delivered HERE, in the
+  # worker (events + the kb-lifecycle-daily job). Same confidential `agentos-admin`
+  # client as agentos-api; MUST be the SAME value. Unset ⇒ every lead notification
+  # fails loud with directory_unavailable. PROD: Vault kv/agentos/keycloak.
+  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "REPLACE-ME-ADMIN-CLIENT-SECRET"
   # Shared bearer the browser worker sends on its internal progress/finish
   # callbacks (Authorization: Bearer). The API verifies it via
   # services/api/auth.verify_internal_token (BROWSER_WORKER_INTERNAL_TOKEN), so

@@ -49,6 +49,11 @@ from services.runtime.etl_v2.ref_resolve import (
     resolve_poly,
     resolve_tokens,
 )
+from services.runtime.etl_v2.required import (
+    affected_entities,
+    excluded_at_source,
+    mark_required,
+)
 from services.runtime.etl_v2.succession import alive_at_source, resolve_batch
 from services.runtime.etl_v2.translate import canonical_value
 
@@ -80,6 +85,8 @@ class ResolveStats:
     unresolved_refs: dict[str, int] = field(default_factory=dict)
     #: rows skipped because a non-nullable reference names a row gone from v2.
     dangling: dict[str, int] = field(default_factory=dict)
+    #: rows skipped because v3 requires a value v2 lacks, own or a parent's (``required``).
+    excluded: dict[str, int] = field(default_factory=dict)
 
     def add_unresolved(self, column: str, n: int = 1) -> None:
         self.unresolved_refs[column] = self.unresolved_refs.get(column, 0) + n
@@ -104,6 +111,7 @@ class IdMaps:
         self.collected: list[str] | None = [] if (collect and mode == "dry") else None
         self.mode = mode
         self.specs = {s.entity: s for s in specs}
+        self._affected = affected_entities(self.specs)
         self.pass_entities = frozenset(pass_entities)
         self._maps: dict[str, dict[str, str]] = {}
         self._unique_seen: dict[str, dict[tuple, str]] = {}
@@ -208,6 +216,14 @@ class IdMaps:
             return set()
         spec = self._target(target_entity)
         return set(values) - alive_at_source(self.src_conn, spec, set(values))
+
+    def excluded(self, target_entity: str, values: set[str]) -> set[str]:
+        """Which of ``values`` (v2 ids of ``target_entity``) a v3 requirement skips,
+        own or inherited (``required``). Empty without a source connection."""
+        if self.src_conn is None or not values:
+            return set()
+        return excluded_at_source(self.src_conn, self.specs, target_entity, set(values),
+                                  self._affected)
 
     def unresolved_hard(self, target_entity: str, value):
         """An unmapped reference that must not be NULLed: provisional in ``check``
@@ -319,6 +335,7 @@ def resolve_rows(spec, rows: list[dict], maps: IdMaps, *, dst_cols, references,
     stats = stats or ResolveStats()
     if not rows:
         return stats
+    mark_required(spec, rows, stats)  # v3 needs a value v2 lacks: skipped, counted
     own = spec.entity
     plain = {c: e for c, e in spec.id_refs.items() if e != own}
     selfs = {c: e for c, e in spec.id_refs.items() if e == own}
@@ -333,7 +350,7 @@ def resolve_rows(spec, rows: list[dict], maps: IdMaps, *, dst_cols, references,
         for row in live:
             if row.get(a) is not None and row.get(b) is not None and row[a] > row[b]:
                 row[a], row[b] = row[b], row[a]
-    if spec.remap_column:
+    if spec.remap_column and live:  # a batch can be all-skipped (``required``)
         maps.assign_pk(spec, dst_cols, live, stats)
     resolve_plain(spec, live, maps, selfs, dst_cols, references, stats)
     return stats

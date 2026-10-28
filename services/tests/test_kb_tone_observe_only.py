@@ -75,8 +75,12 @@ def _release(conn, faq_ids) -> None:
     """Walk the approval chain to ``published`` (R-19), exactly as test_faq_clean does."""
     from services.runtime.knowledge import faq_approval
 
+    from services.tests._kb_faq_support import as_hr, file_under_hr
+
     chain = faq_approval.load_chain(conn, TENANT)
     for faq_id in list(faq_ids or ()):
+        # v2 R-25: the reviewer acts in the document's department (filed under hr)
+        file_under_hr(conn, int(faq_store.get_faq(conn, TENANT, faq_id)["source_document_id"]))
         for _ in range(len(chain) + 1):
             row = faq_store.get_faq(conn, TENANT, faq_id)
             stage = faq_approval.pending_stage(chain, row)
@@ -85,10 +89,10 @@ def _release(conn, faq_ids) -> None:
             if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
                 faq_approval.approve_document(
                     conn, TENANT, int(row["source_document_id"]), actor="test",
-                    roles=(stage.role,), stage_key=stage.stage_key)
+                    roles=as_hr(stage.role), stage_key=stage.stage_key)
             else:
                 faq_approval.approve(conn, TENANT, faq_id, actor="test",
-                                     roles=(stage.role,))
+                                     roles=as_hr(stage.role))
     conn.commit()
 
 

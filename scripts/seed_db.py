@@ -98,6 +98,37 @@ def seed_workers(conn) -> int:
     return count
 
 
+#: KIND / DEMO ONLY (spec kb-doc-faq-lifecycle D-5 rev., T-10/T-12): which shared
+#: categories each department OWNS — business configuration, not authorization. The
+#: values are the IdP department ids of the KB groups ``kb/<department>/<author|lead>``
+#: the kind realm grants (``infra/keycloak/provision-kb-groups.py`` kind preset:
+#: ``hr.operator`` → ``kb/hr/author``, ``hr.lead`` → ``kb/hr/lead``, ``finance.lead`` →
+#: ``kb/finance-accounting/lead``). Who is Cấp 1 / Cấp 2 is NOT seeded here: AgentOS holds
+#: no authorization data (ADR-0097).
+KB_DEMO_DEPARTMENT_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "hr": ("human-resources", "payroll-benefits"),
+    "finance-accounting": ("finance-accounting",),
+}
+
+
+def seed_kb_departments(conn) -> dict[str, int]:
+    """Give the demo categories their owner department — ONLY where none is configured
+    yet (a category that already names an owner is left alone, so a re-run never undoes
+    a Portal edit)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT to_regclass('kb_category') IS NOT NULL AS ready")
+        if not cur.fetchone()["ready"]:
+            return {"categories": 0}   # KB layer absent (no pgvector)
+        owners = 0
+        for department, slugs in KB_DEMO_DEPARTMENT_CATEGORIES.items():
+            cur.execute("UPDATE kb_category SET owner_department_slug = %s, updated_at = "
+                        "NOW() WHERE slug = ANY(%s) AND owner_department_slug IS NULL",
+                        (department, list(slugs)))
+            owners += cur.rowcount or 0
+    conn.commit()
+    return {"categories": owners}
+
+
 def main() -> int:
     # DB URL via the central config getter (no scattered env reads). Postgres-only:
     # the deployment mandate has no SQLite/filesystem fallback.
@@ -125,6 +156,15 @@ def main() -> int:
 
         worker_count = seed_workers(conn)
         print(f"[seed_db] Seeded {worker_count} workers")
+
+        # Demo environments only (the same switch as the boot demo packs, kind overlay).
+        from services.api.config_flags import seed_demo_packs_enabled
+        if seed_demo_packs_enabled():
+            try:
+                print(f"[seed_db] KB departments: {seed_kb_departments(conn)}")
+            except Exception as exc:  # noqa: BLE001 - demo data must not block the pod;
+                conn.rollback()       # the reason is printed loud on stderr
+                print(f"[seed_db] ERROR: KB department seed skipped: {exc}", file=sys.stderr)
     except Exception as exc:
         print(f"[seed_db] ERROR: Seed failed: {exc}", file=sys.stderr)
         conn.close()

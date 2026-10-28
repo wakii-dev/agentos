@@ -386,9 +386,12 @@ def list_faq(
     needs_review: bool | None = None, document_id: int | None = None,
     category_id: int | None = None, search: str | None = None, limit: int = 100,
     approval_stage_ids: Sequence[int] = (), pending: bool | None = None,
-    needs_dup_review: bool | None = None,
+    needs_dup_review: bool | None = None, departments: Sequence[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Admin listing with optional filters (all parameterized).
+    """Admin listing, filters parameterized; ``departments`` (R-4) filters before LIMIT.
+    A row whose department is unknown is READ by every department (OQ-15) but is never
+    WORK: the queue read (``pending=True``) leaves it out, like the badge
+    (``department_access.pending_counts``) — nobody may act on it (R-25 / D-17).
 
     ``category_id`` filters on the SOURCE DOCUMENT's category (R-12/AD-10: an FAQ has
     no category column of its own — it inherits the one of the document it cites), so
@@ -417,6 +420,9 @@ def list_faq(
         "   AND (%(stage)s::bigint[] IS NULL OR f.approval_stage_id = ANY(%(stage)s::bigint[]))"
         "   AND (%(pending)s::boolean IS NULL"
         "        OR (f.status = ANY(%(pending_statuses)s::text[])) = %(pending)s::boolean)"
+        "   AND (%(depts)s::text[] IS NULL OR cat.owner_department_slug = ANY(%(depts)s::text[])"
+        "        OR (coalesce(cat.owner_department_slug, '') = ''"
+        "            AND %(pending)s::boolean IS NOT TRUE))"
         "   AND (%(q)s::text IS NULL OR f.question ILIKE %(q)s OR f.answer ILIKE %(q)s"
         "        OR (%(q_id)s::bigint IS NOT NULL AND f.id = %(q_id)s::bigint))"
         " ORDER BY f.updated_at DESC, f.id DESC LIMIT %(limit)s"
@@ -428,6 +434,7 @@ def list_faq(
             "category": int(category_id) if category_id else None,
             "stage": [int(i) for i in approval_stage_ids] or None,
             "pending": pending, "dup": needs_dup_review,
+            "depts": None if departments is None else sorted(departments),
             "pending_statuses": [STATUS_CANDIDATE, STATUS_CHANGES_REQUESTED],
             "q": f"%{raw}%" if raw else None, "q_id": search_id,
             "limit": max(1, min(int(limit), 500)),
@@ -465,25 +472,13 @@ def list_revisions(conn: Any, tenant_id: str, faq_id: int, *, limit: int = 50) -
         return [dict(r) for r in cur.fetchall()]
 
 
-def list_gate_log(conn: Any, tenant_id: str, *, decision: str | None = None,
-                  limit: int = 100) -> list[dict[str, Any]]:
-    """The gate journal, newest first. ``actor_role`` + ``approval_stage_id`` are
-    projected because R-19 asks every decision to name the ROLE as well as the person —
-    an oversight screen that shows only a username cannot tell an HR lead's approval
-    from an admin override."""
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT g.id, g.subject_kind, g.subject_id, g.document_id, g.section_path, "
-            "       g.decision, g.reason_code, g.detail, g.gate_version, g.actor, "
-            "       g.actor_role, g.approval_stage_id, s.stage_key, s.label AS stage_label, "
-            "       g.created_at FROM kb_gate_log g "
-            "LEFT JOIN kb_approval_stage s ON s.id = g.approval_stage_id "
-            "WHERE g.tenant_id = %(tenant)s "
-            "  AND (%(decision)s::text IS NULL OR g.decision = %(decision)s) "
-            "ORDER BY g.created_at DESC, g.id DESC LIMIT %(limit)s",
-            {"tenant": tenant_id, "decision": decision or None,
-             "limit": max(1, min(int(limit), 500))})
-        return [dict(r) for r in cur.fetchall()]
+def list_gate_log(conn: Any, tenant_id: str, **kwargs: Any) -> list[dict[str, Any]]:
+    """The gate journal (R-19 role + stage, R-37 department scope, R-52 ``origin``) — ONE
+    read, :func:`gate_log_read.list_gate_log`. Imported lazily: ``department_access``
+    (which the read scope builds on) imports this module."""
+    from .gate_log_read import list_gate_log as _read
+
+    return _read(conn, tenant_id, **kwargs)
 
 
 __all__ = [

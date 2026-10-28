@@ -1,35 +1,32 @@
 """R-17 — create a KB document from a QMS LINK: ``POST /kb/documents/link``.
 
 HR's policies live on QMS and the complaint (#1) is having to download them and
-upload them again. So a link becomes a first-class way to add a document, with two
-HONEST branches and nothing in between:
+upload them again. So a link is a first-class way to add a document — read ONCE, at
+upload time (spec kb-doc-faq-lifecycle v2 R-33, B OQ-12):
 
 =========================================  ==========  ==========================
-``POST /kb/documents/link``                kb.admin    (a) content fetched ⇒ ingest
-                                                       (b) not fetchable ⇒ link_only
+``POST /kb/documents/link``                kb.admin    content fetched ⇒ ingest
+                                                       not readable ⇒ 422
 =========================================  ==========  ==========================
 
-* **(a) the content is reachable** — the bytes are fetched through the shared HTTP
-  gateway and then take the IDENTICAL path as a multipart upload (``_kb_upload``
-  validation → object store → ``KbIngestWorkflow``), so a linked document is
-  chunked, answerable and citable like any other, with the link kept as its source.
-* **(b) the content is NOT reachable** (SSO, 403, a redirect to a login page, too
-  big, a format KB cannot read) — only metadata + the link are stored,
-  ``status='link_only'``. That status is not ``ready``, so the existing retrieval
-  predicate keeps it out of every answer: it can never become an invented citation,
-  while HR still finds and manages it on the admin screen with the reason shown.
+* **The content is reachable** — the bytes are fetched through the shared HTTP gateway
+  and then take the IDENTICAL path as a multipart upload (``_kb_upload`` validation →
+  object store → ``KbIngestWorkflow``), so a linked document is chunked, answerable
+  and citable like any other, with the link kept as its source. The system does NOT
+  re-sync it later.
+* **The content is NOT readable** (SSO, 403, a redirect to a login page, timeout, too
+  big, a format KB cannot read) — **422 ``QMS_UNREADABLE``** with the machine
+  ``reason``, the Vietnamese ``reason_text`` and the remedy (download the file and
+  upload it). No ``kb_document`` row is created: there are no ``link_only`` documents
+  in this flow any more, and ``mode='link_only'`` is refused (422 ``VALIDATION_ERROR``).
 
-An address the SSRF guard refuses is NEITHER branch — it is a 422. The caller asked
-the server to fetch an internal address; turning that block into a stored "document"
-would hide it. ``mode='link_only'`` is the explicit way to keep a link without
-fetching anything (OQ-1's safe default while QMS auth is unanswered).
+An address the SSRF guard refuses is a 422 ``LINK_ADDRESS_BLOCKED``. The effective
+date and the document code are required before anything is fetched (R-28, 422
+``EFFECTIVE_FROM_REQUIRED`` / ``DOC_CODE_REQUIRED``).
 
-Thin by design: every rule lives in a shared door — the fetch + reasons in
-``_kb_upload`` (side A of the gateway contract), the row in
-``_kb_docs_db.create_link_only_document`` (imported from its owning module: the
-``_kb_db`` facade re-exports the document READS, and a write is not a read), audience/scope normalisation in
-``doc_ingest``. Registered WITHOUT the ``/api`` prefix (ingress rewrite, §5.6); the
-route carries ``require_permission('kb.admin')`` like every other document write.
+Thin by design: the fetch + reasons live in ``_kb_upload`` (side A of the gateway
+contract), audience/scope normalisation in ``doc_ingest``. Registered WITHOUT the
+``/api`` prefix (ingress rewrite, §5.6); ``require_permission('kb.admin')``.
 """
 from __future__ import annotations
 
@@ -54,8 +51,7 @@ class DocumentLinkBody(BaseModel):
     """Same metadata as the multipart upload, with a URL instead of a file."""
 
     url: str = Field(..., min_length=8, max_length=2000)
-    #: ``auto`` (default) tries to fetch and falls back to link-only with a reason;
-    #: ``link_only`` never fetches.
+    #: ``auto`` (the only accepted value, kept for wire compatibility) fetches once.
     mode: str = Field(default="auto", max_length=20)
     title: str = Field(default="", max_length=500)
     collection_name: str = Field(default=kbdb.DEFAULT_COLLECTION, max_length=120)
@@ -91,16 +87,12 @@ async def create_document_from_link(
     body: DocumentLinkBody,
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
-    """Create a document from a link (R-17). Returns which branch was taken.
+    """Create a document from a link (R-17 / v2 R-33).
 
-    ``{mode: "ingest", document_id: null, job_id, status: "processing"}`` — branch
-    (a): poll ``GET /kb/jobs/{job_id}`` for the document id and terminal status, the
-    same contract as an upload (the ``kb_document`` row is created inside the ingest
-    activity).
-
-    ``{mode: "link_only", document_id, job_id: null, status: "link_only", reason,
-    reason_text, document}`` — branch (b): the row exists NOW, carries the link, and
-    ``reason_text`` is the Vietnamese sentence to show beside it.
+    ``{mode: "ingest", document_id: null, job_id, status: "processing", external_url,
+    reason: null, reason_text: null, document: null}`` — poll ``GET /kb/jobs/{job_id}``
+    (the same contract as an upload). Unreadable ⇒ 422 ``QMS_UNREADABLE``
+    ``{error, reason, reason_text, message_vi}``; nothing is stored.
     """
     tenant_id = tenant_of(p)
     eff_from, eff_to = _window(body)
@@ -110,7 +102,7 @@ async def create_document_from_link(
         doc_code=(body.doc_code or "").strip() or None, audience=body.audience,
         scope_ids=body.scope_ids, effective_from=eff_from, effective_to=eff_to,
         owner_contact=(body.owner_contact or "").strip() or None,
-        category_id=body.category_id, actor=p.username,
+        category_id=body.category_id, actor=p.username, uploader=p,
         client_factory=_temporal_client)
     kbdocs.audit_admin_write(tenant_id, p.username, "kb.document.link", {
         k: result.get(k) for k in ("mode", "document_id", "job_id", "status", "reason")})
@@ -123,43 +115,60 @@ async def create_from_link(
     audience: Any = None, scope_ids: Any = None, effective_from: Any = None,
     effective_to: Any = None, owner_contact: str | None = None,
     category_id: int | None = None, actor: str = "", client_factory: Any = None,
+    uploader: Any = None,
 ) -> dict[str, Any]:
-    """The two-branch decision, separate from the HTTP shell so it is testable.
+    """The decision, separate from the HTTP shell so it is testable.
 
-    Order matters and is the whole safety story: validate the URL (one rule, shared
-    with the metadata surface) → in ``auto`` mode TRY the gateway fetch → an SSRF
-    refusal re-raises as 422 → any other failure degrades to branch (b) with a
-    machine reason → bytes that are not an ingestible format also degrade. Only a
+    Order matters and is the whole safety story: required fields (R-28) → the caller
+    acts as Cấp 1 of the category's department (R-4 / D-15, 403) → validate the
+    URL (one rule, shared with the metadata surface) → fetch once through the gateway →
+    an SSRF refusal is 422 ``LINK_ADDRESS_BLOCKED`` → any other failure, or bytes that
+    are not an ingestible format, is 422 ``QMS_UNREADABLE`` (nothing stored). Only a
     body that survived all of that reaches the ingest path.
     """
     from services.runtime.activities.api_fetch import ApiFetchError
+    from services.runtime.knowledge.doc_lifecycle_rules import (
+        MissingRequired, require_doc_code, require_effective_from,
+    )
 
-    if mode not in kbup.LINK_MODES:
-        raise HTTPException(422, {"error": "VALIDATION_ERROR",
-                                  "fields": {"mode": f"chỉ nhận {list(kbup.LINK_MODES)}"}})
+    if mode != kbup.LINK_MODE_FETCH:
+        raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {
+            "mode": f"chỉ nhận {kbup.LINK_MODE_FETCH!r} — không còn văn bản chỉ lưu liên kết"}})
+    try:
+        require_effective_from(effective_from)
+        require_doc_code(doc_code)
+    except MissingRequired as exc:
+        raise HTTPException(422, {"error": exc.code, "detail": str(exc),
+                                  "message_vi": str(exc)})
+    with kbdb.kb_connection() as conn:   # R-4 / D-15: who may add here, BEFORE any fetch
+        try:
+            kbdb.assert_category_assignable(conn, tenant_id, category_id)
+        except ValueError as exc:
+            raise HTTPException(422, {"error": "VALIDATION_ERROR",
+                                      "fields": {"category_id": str(exc)}})
+        kbup.assert_upload_department(conn, tenant_id, category_id, uploader)
     link = kbup.validate_link_url(url)
     resolved_title = (title or "").strip()[:500] or kbup.link_title(link)
     body: bytes | None = None
     content_type: str | None = None
     filename = ""
-    reason = kbup.LINK_REASON_CHOSEN
-    if mode == "auto":
-        try:
-            body, content_type = await kbup.fetch_link_document(link)
-        except kbup.LinkNotIngestible as exc:
-            reason = exc.reason
-            logger.info("kb link gave no content (%s): %s", exc.reason, exc)
-        except ApiFetchError as exc:
-            if str(getattr(exc, "reason", "")) == "ssrf":
-                raise HTTPException(422, {
-                    "error": "LINK_ADDRESS_BLOCKED",
-                    "detail": "Liên kết trỏ tới địa chỉ nội bộ — bị chặn. Nếu đây là "
-                              "hệ thống nội bộ hợp lệ, nhờ vận hành thêm host vào "
-                              "danh sách tin cậy.",
-                })
-            mapped = kbup.fetch_failure(exc)
-            reason = mapped.reason
-            logger.info("kb link fetch failed (%s): %s", mapped.reason, exc)
+    reason = kbup.LINK_REASON_UNREACHABLE
+    try:
+        body, content_type = await kbup.fetch_link_document(link)
+    except kbup.LinkNotIngestible as exc:
+        reason = exc.reason
+        logger.info("kb link gave no content (%s): %s", exc.reason, exc)
+    except ApiFetchError as exc:
+        if str(getattr(exc, "reason", "")) == "ssrf":
+            raise HTTPException(422, {
+                "error": "LINK_ADDRESS_BLOCKED",
+                "detail": "Liên kết trỏ tới địa chỉ nội bộ — bị chặn. Nếu đây là "
+                          "hệ thống nội bộ hợp lệ, nhờ vận hành thêm host vào "
+                          "danh sách tin cậy.",
+            })
+        mapped = kbup.fetch_failure(exc)
+        reason = mapped.reason
+        logger.info("kb link fetch failed (%s): %s", mapped.reason, exc)
     if body is not None:
         try:
             filename = kbup.link_filename(link, content_type=content_type,
@@ -174,13 +183,19 @@ async def create_from_link(
             collection_name=collection_name, doc_code=doc_code, audience=audience,
             scope_ids=scope_ids, effective_from=effective_from,
             effective_to=effective_to, owner_contact=owner_contact,
-            category_id=category_id, actor=actor, client_factory=client_factory)
-    return _link_only_row(
-        tenant_id=tenant_id, link=link, title=resolved_title,
-        collection_name=collection_name, doc_code=doc_code, audience=audience,
-        scope_ids=scope_ids, effective_from=effective_from,
-        effective_to=effective_to, owner_contact=owner_contact,
-        category_id=category_id, reason=reason, actor=actor)
+            category_id=category_id, actor=actor, client_factory=client_factory,
+            uploader=uploader)
+    raise qms_unreadable(reason)
+
+
+def qms_unreadable(reason: str) -> HTTPException:
+    """422 ``QMS_UNREADABLE`` (R-33): why, and what to do instead. Nothing was stored."""
+    text = kbup.LINK_REASON_TEXT.get(reason, reason)
+    return HTTPException(422, {
+        "error": "QMS_UNREADABLE", "reason": reason, "reason_text": text,
+        "message_vi": (f"Không đọc được nội dung từ liên kết ({text}). Hệ thống chỉ đọc "
+                       "liên kết một lần lúc tải lên và không tự đồng bộ — anh chị hãy tải "
+                       "tệp văn bản về rồi tải lên bằng tệp.")})
 
 
 def _targeting(audience: Any, scope_ids: Any) -> dict[str, Any]:
@@ -199,38 +214,12 @@ def _targeting(audience: Any, scope_ids: Any) -> dict[str, Any]:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
 
 
-def _link_only_row(
-    *, tenant_id: str, link: str, title: str, collection_name: str,
-    doc_code: str | None, audience: Any, scope_ids: Any, effective_from: Any,
-    effective_to: Any, owner_contact: str | None, category_id: int | None,
-    reason: str, actor: str,
-) -> dict[str, Any]:
-    """Branch (b) — metadata + link only, with the reason stored, never answerable."""
-    wanted = _targeting(audience, scope_ids)
-    try:
-        with kbdb.kb_connection() as conn:
-            kbdb.assert_scopes_visible(conn, tenant_id, wanted["scope_ids"])
-            document = kbdocs.create_link_only_document(
-                conn, tenant_id, external_url=link, title=title,
-                collection_name=collection_name, doc_code=doc_code,
-                audience=wanted["audience"], scope_ids=wanted["scope_ids"],
-                effective_from=effective_from, effective_to=effective_to,
-                owner_contact=owner_contact, category_id=category_id,
-                error_code=reason, created_by=actor)
-    except ValueError as exc:
-        raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
-    return {"mode": "link_only", "document_id": document.get("id"), "job_id": None,
-            "status": "link_only", "external_url": link, "reason": reason,
-            "reason_text": kbup.LINK_REASON_TEXT.get(reason, reason),
-            "document": document}
-
-
 async def _ingest_link_bytes(
     *, tenant_id: str, link: str, body: bytes, filename: str,
     content_type: str | None, title: str, collection_name: str,
     doc_code: str | None, audience: Any, scope_ids: Any, effective_from: Any,
     effective_to: Any, owner_contact: str | None, category_id: int | None,
-    actor: str, client_factory: Any,
+    actor: str, client_factory: Any, uploader: Any = None,
 ) -> dict[str, Any]:
     """Branch (a) — the fetched bytes go down the ORDINARY ingest path.
 
@@ -254,7 +243,8 @@ async def _ingest_link_bytes(
         await kbup.store_object(object_key, body)
         kbdb.create_ingest_job(
             conn, tenant_id, job_id, object_key=object_key, filename=filename,
-            title=title, collection_name=collection_name, created_by=actor)
+            title=title, collection_name=collection_name, created_by=actor,
+            uploader=uploader)
     payload = kbup.ingest_payload(
         tenant_id=tenant_id, object_key=object_key, filename=filename, title=title,
         collection_name=collection_name, doc_code=doc_code,
@@ -262,7 +252,8 @@ async def _ingest_link_bytes(
         effective_to=effective_to,
         audience=[{"kind": k, "value": v} for k, v in wanted["audience"]],
         scope_ids=wanted["scope_ids"], owner_contact=owner_contact,
-        supersedes_id=None, job_id=job_id)
+        supersedes_id=None, job_id=job_id, category_id=category_id,
+        file_sha256=kbup.file_sha256(body))
     payload["external_url"] = link
     payload["source_uri"] = link
     client = await client_factory() if client_factory is not None else None
@@ -275,4 +266,4 @@ async def _ingest_link_bytes(
             "reason_text": None, "document": None}
 
 
-__all__ = ["DocumentLinkBody", "create_from_link", "router"]
+__all__ = ["DocumentLinkBody", "create_from_link", "qms_unreadable", "router"]

@@ -51,4 +51,10 @@ describe("kbWorklistApi — đường gọi typed client", () => {
     expect(path).not.toContain("page=");
     expect(path).not.toContain("offset=");
   });
+
+  it("v2: quarantine({document_id}) lọc theo văn bản (link “Xử lý một phần”)", async () => {
+    vi.mocked(call).mockResolvedValue({ items: [], next_cursor: null, has_more: false });
+    await kbWorklistApi.quarantine({ document_id: 7 });
+    expect(vi.mocked(call)).toHaveBeenLastCalledWith("/kb/tables?status=quarantined&document_id=7");
+  });
 });

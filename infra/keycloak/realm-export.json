@@ -43,7 +43,9 @@
       {"name": "marketing.editor"},
       {"name": "marketing.planner"},
       {"name": "marketing.publisher"},
-      {"name": "marketing.analyst"}
+      {"name": "marketing.analyst"},
+      {"name": "kb.author"},
+      {"name": "kb.lead"}
     ]
   },
   "groups": [
@@ -72,7 +74,9 @@
     {"name": "marketing.editor", "realmRoles": ["marketing.editor"]},
     {"name": "marketing.planner", "realmRoles": ["marketing.planner"]},
     {"name": "marketing.publisher", "realmRoles": ["marketing.publisher"]},
-    {"name": "marketing.analyst", "realmRoles": ["marketing.analyst"]}
+    {"name": "marketing.analyst", "realmRoles": ["marketing.analyst"]},
+    {"name": "kb.author", "realmRoles": ["kb.author"]},
+    {"name": "kb.lead", "realmRoles": ["kb.lead"]}
   ],
   "clients": [
     {
@@ -327,8 +331,8 @@
       "firstName": "HR",
       "lastName": "Operator",
       "credentials": [{"type": "password", "value": "demo", "temporary": false}],
-      "groups": ["hr.operator"],
-      "realmRoles": ["hr.operator"],
+      "groups": ["hr.operator", "kb.author"],
+      "realmRoles": ["hr.operator", "kb.author"],
       "attributes": {"chain": ["fptshop"]}
     },
     {
@@ -338,8 +342,8 @@
       "firstName": "HR",
       "lastName": "Lead",
       "credentials": [{"type": "password", "value": "demo", "temporary": false}],
-      "groups": ["hr.lead"],
-      "realmRoles": ["hr.lead"],
+      "groups": ["hr.lead", "kb.lead"],
+      "realmRoles": ["hr.lead", "kb.lead"],
       "attributes": {"chain": ["fptshop"]}
     },
     {

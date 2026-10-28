@@ -193,3 +193,18 @@ KB_TURN_OUTCOME_LOST = Counter(  # owner: ai/kb_turn_outcome
     "agentos_kb_turn_outcome_lost_total",
     "KB turns whose terminal outcome could not be persisted (R-6 audit gap)",
 )
+KB_CHAT_SWITCH_STATE = Gauge(  # owner: knowledge/kb_chat_switch (R-40, D-18)
+    "agentos_kb_chat_switch_state",
+    "KB chatbot kill switch as last read per tenant (1 = answering, 0 = paused)",
+    ["tenant"],
+)
+KB_CHAT_PAUSED_TURNS = Counter(  # owner: knowledge/kb_chat_switch (R-40, D-18)
+    "agentos_kb_chat_paused_turns_total",
+    "KB turns stopped by the kill switch (or its fail-closed read), by channel",
+    ["surface"],
+)
+KB_CHAT_SWITCH_ERRORS = Counter(  # owner: knowledge/kb_chat_switch (R-40, D-18)
+    "agentos_kb_chat_switch_errors_total",
+    "KB turns paused FAIL-CLOSED because the switch was unreadable or missing",
+    ["reason"],
+)

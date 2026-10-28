@@ -17,8 +17,8 @@ Red-when-removed map (each class fails if its half of R-23 is reverted):
 * ``TestKindAndOverride`` — AD-1 (a one-directional ``abbreviation`` row never joins
   a synonym cluster) and AD-5 (a tenant override stays term↔meaning, never leaking
   across the group).
-* ``TestMiningRows`` — ``_rows_for`` writes ONE row per TERM (node), not two
-  directed copies of one pair; a mining re-run does not change the row count.
+* ``TestSuggestedSets`` — v2: a suggestion is one SET (one row per term), a pair
+  touching a pending set is not merged, and the build keeps the store's labels.
 """
 from __future__ import annotations
 
@@ -26,7 +26,6 @@ import pytest
 
 from services.api._kb_db import kb_connection
 from services.runtime.ai import kb_query_norm, kb_shorthand_store as store
-from services.runtime.ai import kb_synonym_mining as mining
 from services.runtime.migrations import kb_shorthand_group as migration
 
 TENANT = "fptshop"
@@ -195,29 +194,37 @@ class TestKindAndOverride:
         assert override["aa"]["group_id"] is None, "override is not a synonym node"
 
 
-# ── mining writes nodes, not directed duplicates ─────────────────────────────
+# ── v2 (ADR-0098): suggestions write SETS; the build agrees with their labels ─
 
 
-class TestMiningRows:
-    def test_rows_for_emits_one_row_per_distinct_term(self):
-        """A pair {a,b} is two NODES (a, b), not two directed copies of one relation;
-        a term shared across pairs appears once."""
-        rows = mining._rows_for(
-            [{"a": "x", "b": "y"}, {"a": "y", "b": "z"}], note="n")
-        terms = [r["term"] for r in rows]
-        assert sorted(terms) == ["x", "y", "z"], terms
-        assert len(terms) == len(set(terms)), "no directed duplicate of a term"
+def _suggest(*pairs):
+    from services.runtime.ai import kb_synonym_sets as sets
 
-    def test_each_row_carries_an_edge_for_the_builder(self):
-        rows = mining._rows_for([{"a": "x", "b": "y"}], note="n")
-        for r in rows:
-            assert r["expansion"] and r["expansion"] != r["term"]
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            out = [sets.suggest_set(cur, TENANT, list(p), actor="ai", source="mined")
+                   for p in pairs]
+        conn.commit()
+    return out
 
-    def test_mining_rows_group_into_one_component(self):
-        """Written as nodes, a transitive mined set {x-y, y-z} groups to one cluster."""
-        rows = mining._rows_for(
-            [{"a": "xx", "b": "yy"}, {"a": "yy", "b": "zz"}], note="n")
-        _insert([(r["term"], r["expansion"]) for r in rows])
+
+class TestSuggestedSets:
+    def test_a_pair_is_one_proposed_set_one_row_per_term(self):
+        result = _suggest(("xx", "yy"))[0]
+        rows = _groups("WHERE tenant_id = %s", (TENANT,))
+        assert result["action"] == "created"
+        assert sorted(r["term"] for r in rows) == ["xx", "yy"]
+        assert {r["group_id"] for r in rows} == {result["group_id"]}
+
+    def test_a_pair_touching_a_pending_set_never_merges(self):
+        """ADR-0098 §3: {xx,yy} then {yy,zz} — no transitive merge of a proposal."""
+        first, second = _suggest(("xx", "yy"), ("yy", "zz"))
+        assert second == {"action": "skipped", "reason": "already_in_dictionary",
+                          "terms": ["yy", "zz"], "group_id": first["group_id"]}
+        assert "zz" not in {r["term"] for r in _groups()}
+
+    def test_the_migration_keeps_the_labels_the_store_wrote(self):
+        _suggest(("xx", "yy"), ("aa", "bb"))
+        before = {r["term"]: r["group_id"] for r in _groups()}
         _run_migration()
-        g = {r["term"]: r["group_id"] for r in _groups("WHERE tenant_id = %s", (TENANT,))}
-        assert g["xx"] == g["yy"] == g["zz"] and g["xx"] is not None
+        assert {r["term"]: r["group_id"] for r in _groups()} == before

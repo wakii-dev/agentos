@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/http";
 import { kbApi } from "@/lib/kbApi";
+import { CHAT_SWITCH_KEYS } from "@/lib/kbChatSwitchLabels";
 import { formatApiError } from "@/lib/teachErrors";
 import type {
   KbClarifyOption, KbDone, KbMessage, KbProgress, KbScopeOption,
@@ -67,6 +68,9 @@ export function friendlyStreamError(err: unknown): string {
 export function useKbChat(conversationId: string | undefined, onConversationCreated: (id: string) => void) {
   const qc = useQueryClient();
   const abortRef = useRef<AbortController | null>(null);
+  /** Id tin CUỐI của transcript lúc gửi — nhận ra hàng của lượt không có `message_id`
+   *  (tạm dừng). Không dùng số tin: trang mới nhất có cỡ cố định nên số tin có thể không tăng. */
+  const sentAfterIdRef = useRef<KbMessage["id"] | null>(null);
   const [live, setLive] = useState<LiveTurn | null>(null);
   const [streamError, setStreamError] = useState<string>("");
   const [pinnedScope, setPinnedScope] = useState<KbScopeOption | null>(null);
@@ -156,10 +160,21 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
    * câu trả lời không bao giờ nháy mất giữa lúc nạp lại — và không bị hiện hai lần.
    */
   useEffect(() => {
-    const messageId = live?.done?.message_id;
-    if (!messageId) return;
-    if (messages.some((m) => m.id === messageId)) setLive(null);
-  }, [messages, live?.done?.message_id]);
+    const done = live?.done;
+    if (!done) return;
+    const messageId = done.message_id;
+    if (messageId) {
+      if (messages.some((m) => m.id === messageId)) setLive(null);
+      return;
+    }
+    // Lượt tạm dừng (R-40): server giữ `message_id` (không cho 👍/👎) nhưng VẪN lưu hàng
+    // transcript. Dọn lượt tạm khi transcript đã dài hơn lúc gửi và kết thúc bằng hàng trợ
+    // lý cùng `tier` MỚI (id khác tin cuối lúc gửi) — nếu không, câu thông báo hiện hai lần.
+    const last = messages[messages.length - 1];
+    if (last && last.id !== sentAfterIdRef.current && last.role === "assistant" && last.tier === done.tier) {
+      setLive(null);
+    }
+  }, [messages, live?.done]);
 
   // Unmount → hủy stream đang chạy (không để setState sau khi tháo component).
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -179,6 +194,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     setPinnedScope(scope);
   }, []);
 
+  const lastMessageId = messages[messages.length - 1]?.id ?? null;
   const send = useCallback(
     async (
       message: string,
@@ -189,6 +205,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      sentAfterIdRef.current = lastMessageId;
       setStreamError("");
       setLive({ question, text: "", toolNote: "", progress: null, standaloneQuestion: "", done: null, streaming: true });
 
@@ -266,6 +283,8 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       const done = result.done;
       if (!done?.conversation_id) return; // không có id ⇒ giữ lượt tạm trên màn
       await qc.invalidateQueries({ queryKey: ["kb", "conversations"] });
+      // Công tắc có thể vừa tắt / bật: làm tươi thông báo tạm dừng của màn chat (R-41).
+      void qc.invalidateQueries({ queryKey: CHAT_SWITCH_KEYS.notice });
       if (done.conversation_id !== conversationId) {
         // Hội thoại mới: đổi URL ⇒ query detail nạp lịch sử; lượt tạm được giữ
         // tới khi transcript có đúng message_id (effect ở trên).
@@ -274,7 +293,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       }
       await qc.invalidateQueries({ queryKey: conversationKey(done.conversation_id) });
     },
-    [chooseScope, conversationId, onConversationCreated, pinnedScope, qc, scopeTouched],
+    [chooseScope, conversationId, lastMessageId, onConversationCreated, pinnedScope, qc, scopeTouched],
   );
 
   /** Chọn phạm vi cho câu hỏi mơ hồ: ghim chip + hỏi lại ĐÚNG câu hỏi đó. */

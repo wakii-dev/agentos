@@ -11,12 +11,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
 import {
-  CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_PENDING_LABEL, FAQ_SEARCH_LABEL,
-  KB_ADMIN_TAB_ID, OUT_OF_SCOPE_LABEL, TIM_ROLE,
+  CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_NON_BUTTON_ACTIONS, FAQ_OPEN_LABEL, FAQ_PENDING_LABEL,
+  FAQ_SEARCH_LABEL, KB_ADMIN_TAB_ID, KB_CONFIG_SECTION_ID, KB_MY_PERMISSIONS_TESTID,
+  OUT_OF_SCOPE_LABEL, TIM_ROLE, kbAdminDocumentPath,
 } from "../../e2e/helpers/kbDom";
+import { kbDocumentSearch } from "@/components/kb/DocLifecycleShared";
+import { MyPermissionsCard } from "@/components/kb/MyPermissionsCard";
 import { TIM, verdictLabel } from "@/lib/kbLabels";
+import { CONFIG_SECTION_LABELS } from "@/lib/kbQualityLabels";
+import { faqLifecycleLabel } from "@/lib/kbFaqLabels";
+import { CHAT_SWITCH_COPY } from "@/lib/kbChatSwitchLabels";
 import { TIER_OUT_OF_SCOPE } from "@/lib/kbTypes";
 import { faqStatusLabel } from "@/lib/kbFaqApi";
 import type { KbFaq } from "@/lib/kbFaqTypes";
@@ -32,14 +39,21 @@ vi.mock("@/components/kb/DocumentsTab", () => ({ DocumentsTab: () => null }));
 vi.mock("@/components/kb/FaqTab", () => ({ FaqTab: () => null }));
 vi.mock("@/components/kb/FeedbackTab", () => ({ FeedbackTab: () => null }));
 vi.mock("@/components/kb/DictionaryTab", () => ({ DictionaryTab: () => null }));
-vi.mock("@/components/kb/CategoriesTab", () => ({ CategoriesTab: () => null }));
-vi.mock("@/components/kb/ApprovalStagesTab", () => ({ ApprovalStagesTab: () => null }));
 vi.mock("@/components/kb/QuarantineTab", () => ({ QuarantineTab: () => null }));
-vi.mock("@/components/kb/SourcesTab", () => ({ SourcesTab: () => null }));
 vi.mock("@/components/kb/GateLogTab", () => ({ GateLogTab: () => null }));
-vi.mock("@/components/kb/ScopesTab", () => ({ ScopesTab: () => null }));
 vi.mock("@/components/kb/UnansweredTab", () => ({ UnansweredTab: () => null }));
+vi.mock("@/components/kb/QualityTab", () => ({ QualityTab: () => null }));
+vi.mock("@/components/kb/LifecycleConfigTab", () => ({ LifecycleConfigTab: () => null }));
+vi.mock("@/components/kb/ChatSwitchBanner", () => ({ ChatSwitchBanner: () => null }));
+vi.mock("@/components/kb/ChatSwitchPanel", () => ({ ChatSwitchPanel: () => null }));
 vi.mock("@/lib/useCapability", () => ({ useCapability: vi.fn() }));
+vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbLifecycleApi")>();
+  return {
+    ...actual,
+    kbLifecycleApi: { ...actual.kbLifecycleApi, myPermissions: vi.fn(() => new Promise(() => {})) },
+  };
+});
 vi.mock("@/lib/kbWorklistApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbWorklistApi")>();
   return { ...actual, kbWorklistApi: { ...actual.kbWorklistApi, counts: vi.fn() } };
@@ -47,7 +61,9 @@ vi.mock("@/lib/kbWorklistApi", async (importOriginal) => {
 
 function withQuery(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>,
+  );
 }
 
 function candidateFaq(over: Partial<KbFaq> = {}): KbFaq {
@@ -86,6 +102,14 @@ describe("KB e2e DOM contract (e2e/helpers/kbDom.ts ↔ components)", () => {
     expect(screen.queryByRole("tab", { name: "FAQ" })).toBeNull();
   });
 
+  it("Cấu hình sub-tab labels/ids match the page: Kill switch first, then the six config sections", () => {
+    expect(KB_CONFIG_SECTION_ID).toEqual({
+      [CHAT_SWITCH_COPY.subTab]: "kill-switch",
+      ...Object.fromEntries(Object.entries(CONFIG_SECTION_LABELS).map(([id, label]) => [label, id])),
+    });
+    expect(Object.values(KB_CONFIG_SECTION_ID)[0]).toBe("kill-switch");
+  });
+
   it("a citation's open button is named by CITATION_OPEN_ORIGINAL", () => {
     render(<CitationList citations={[{
       chunk_id: 1, document_id: 2, doc_code: "QĐ-ICT-01", title: "Quy định trực",
@@ -103,6 +127,10 @@ describe("KB e2e DOM contract (e2e/helpers/kbDom.ts ↔ components)", () => {
     expect(faqStatusLabel("candidate")).toBe(FAQ_PENDING_LABEL);
   });
 
+  it("a fresh AI FAQ's R-2 state badge reads FAQ_OPEN_LABEL", () => {
+    expect(faqLifecycleLabel("open")).toBe(FAQ_OPEN_LABEL);
+  });
+
   it("the FAQ search box is labelled FAQ_SEARCH_LABEL", () => {
     withQuery(<FaqFilters value={{}} onChange={() => undefined} statuses={[]} categories={[]} />);
     expect(screen.getByLabelText(FAQ_SEARCH_LABEL, { exact: true })).toBeTruthy();
@@ -110,8 +138,31 @@ describe("KB e2e DOM contract (e2e/helpers/kbDom.ts ↔ components)", () => {
 
   it("a FAQ row's edit button is named by FAQ_EDIT_BUTTON", () => {
     withQuery(
-      <FaqRowActions row={candidateFaq()} onEdit={() => undefined} onRequestChanges={() => undefined} />,
+      <FaqRowActions row={candidateFaq()} onEdit={() => undefined} />,
     );
     expect(screen.getByRole("button", { name: FAQ_EDIT_BUTTON })).toBeTruthy();
+  });
+
+  it("FAQ_NON_BUTTON_ACTIONS never render as a row button, even when the server sends them", () => {
+    withQuery(
+      <FaqRowActions
+        row={candidateFaq({ allowed_actions: ["approve", "edit", ...FAQ_NON_BUTTON_ACTIONS] as never })}
+        onEdit={() => undefined}
+      />,
+    );
+    const ids = screen.getAllByRole("button").map((b) => b.getAttribute("data-testid") ?? "");
+    for (const verb of FAQ_NON_BUTTON_ACTIONS) {
+      expect(ids.some((id) => id.startsWith(`faq-action-${verb}-`)), verb).toBe(false);
+    }
+    expect(ids).toEqual(["faq-action-approve-41", "faq-action-edit-41"]);
+  });
+
+  it("kbAdminDocumentPath is the deep link the app produces", () => {
+    expect(kbAdminDocumentPath(7)).toBe(`/kb-admin${kbDocumentSearch(7)}`);
+  });
+
+  it("the read-only permissions card carries KB_MY_PERMISSIONS_TESTID", () => {
+    withQuery(<MyPermissionsCard />);
+    expect(screen.getByTestId(KB_MY_PERMISSIONS_TESTID)).toBeTruthy();
   });
 });

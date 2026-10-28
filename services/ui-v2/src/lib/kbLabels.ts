@@ -2,7 +2,9 @@
  * Nhãn tiếng Việt + semantic token class cho kho văn bản (zero-jargon).
  * Cùng pattern với `lib/labels.ts` (text + cls, không raw palette — rules.md §3.7).
  */
-import { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE, type KbDocumentProcessing, type KbVerdict } from "@/lib/kbTypes";
+import {
+  TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE, TIER_PAUSED, type KbDocumentProcessing, type KbVerdict,
+} from "@/lib/kbTypes";
 import type { KbEffectiveFilter } from "@/lib/kbDocTypes";
 
 export interface KbLabel {
@@ -105,6 +107,8 @@ const VERDICT: Record<string, KbLabel> = {
   // bên dưới vì `tier` có thể là null (`DONE_DEFAULTS`), và nếu không có dòng này
   // thì nhánh dự phòng in nguyên chuỗi máy đọc `infra_error` cho người dùng.
   infra_error: { text: "Hệ thống đang bận", cls: "bg-status-warn-bg text-status-warn" },
+  // v2 R-40: công tắc tạm dừng chatbot đang tắt — không phải "thiếu căn cứ".
+  paused: { text: "Chatbot tạm dừng", cls: "bg-status-warn-bg text-status-warn" },
 };
 
 /**
@@ -143,11 +147,26 @@ const TIER_VERDICT: Record<string, KbLabel> = {
     text: "Hệ thống đang bận",
     cls: "bg-status-warn-bg text-status-warn",
   },
+  // v2 R-40: hàng transcript lưu `verdict NULL` + `tier = "paused"` — nhãn đặt cả trên TIER.
+  [TIER_PAUSED]: {
+    text: "Chatbot tạm dừng",
+    cls: "bg-status-warn-bg text-status-warn",
+  },
 };
+
+/**
+ * Một lượt bị công tắc tạm dừng chặn (v2 R-40/R-41): frame `done` mang `verdict="paused"`;
+ * hàng transcript mở lại mang `verdict NULL` + `tier="paused"`.
+ */
+export function isPausedTurn(verdict: KbVerdict | null | undefined, tier: string | null | undefined): boolean {
+  return verdict === "paused" || tier === TIER_PAUSED;
+}
 
 export function verdictLabel(
   verdict: KbVerdict | null | undefined, tier?: string | null,
 ): KbLabel | null {
+  // Lượt tạm dừng có nhãn cả khi `verdict` NULL (hàng transcript mở lại).
+  if (isPausedTurn(verdict, tier)) return TIER_VERDICT[TIER_PAUSED];
   if (!verdict || verdict === "answered") return null;
   // `tier` là tham số THÊM: chỗ gọi cũ (một đối số) giữ nguyên hành vi.
   if (tier && TIER_VERDICT[tier]) return TIER_VERDICT[tier];
@@ -400,3 +419,70 @@ export function audienceLabel(audience: { kind: string; value?: string | null }[
   if (rows.some((a) => a.kind === "all")) return "Tất cả trong tenant";
   return rows.map((a) => `${a.kind === "group" ? "Nhóm" : "Vai trò"}: ${a.value ?? ""}`).join(", ");
 }
+
+// ── Vòng đời văn bản (spec kb-doc-faq-lifecycle R-1 · R-15) ─────────────────────
+// Khoá là giá trị máy đọc của backend (`kb_document.lifecycle_status`,
+// `kb_warnings.WARNING_KINDS`); chữ tiếng Việt chỉ ở đây, không rải trong component.
+
+const DOC_LIFECYCLE: Record<string, KbLabel> = {
+  ocr_review: { text: "Chờ duyệt OCR", cls: "bg-status-warn-bg text-status-warn" },
+  ocr_rejected: { text: "Từ chối duyệt OCR", cls: NEUTRAL },
+  pending_effective: { text: "Chờ hiệu lực", cls: "bg-status-info-bg text-status-info" },
+  effective: { text: "Hiệu lực", cls: "bg-status-ok-bg text-status-ok" },
+  removed: { text: "Đã gỡ", cls: NEUTRAL },
+  expired: { text: "Hết hiệu lực", cls: NEUTRAL },
+  superseded: { text: "Bị thay thế", cls: NEUTRAL },
+  replace_rejected: { text: "Từ chối thay thế", cls: NEUTRAL },
+};
+
+/** Nhãn trạng thái NGHIỆP VỤ của văn bản; `null` = văn bản trước vòng đời ⇒ "—". */
+export function docLifecycleLabel(status: string | null | undefined): KbLabel {
+  if (!status) return { text: "—", cls: NEUTRAL };
+  return DOC_LIFECYCLE[status] ?? { text: status, cls: NEUTRAL };
+}
+
+/** Loại cảnh báo (R-15 / BR-06 / BR-15) — nhãn + câu giải thích ngắn + nhãn mốc `since`. */
+export const WARNING_KIND_LABELS: Record<string, { text: string; hint: string; since: string }> = {
+  empty_faq_serving: {
+    text: "Đang tra cứu nhưng 0 FAQ",
+    hint: "Văn bản đang được dùng để trả lời nhưng không còn FAQ Đã duyệt nào.",
+    since: "Thiếu FAQ từ",
+  },
+  empty_faq_not_serving: {
+    text: "Thiếu FAQ",
+    hint: "Văn bản còn hiệu lực nhưng chưa có FAQ hoạt động (gồm lần AI không sinh được FAQ).",
+    since: "Thiếu FAQ từ",
+  },
+  cutover_overdue: {
+    text: "Cutover hoãn quá hạn",
+    hint: "Bản thay thế đã tới ngày hiệu lực nhưng còn FAQ chưa duyệt — bản cũ vẫn đang phục vụ.",
+    since: "Hiệu lực từ",
+  },
+  ocr_over_sla: {
+    text: "OCR quá hạn duyệt",
+    hint: "Văn bản chờ duyệt OCR lâu hơn số ngày làm việc cho phép.",
+    since: "Chờ từ",
+  },
+  expiring_soon: {
+    text: "Sắp hết hiệu lực",
+    hint: "Văn bản sẽ hết hiệu lực trong vài ngày tới — cân nhắc tải bản thay thế.",
+    since: "Hết hiệu lực ngày",
+  },
+  // v2 R-32.
+  faq_over_sla: {
+    text: "FAQ quá hạn duyệt",
+    hint: "Có FAQ chờ trong chuỗi duyệt lâu hơn số ngày làm việc cho phép của phòng ban.",
+    since: "Chờ từ",
+  },
+};
+
+export function warningKindLabel(kind: string): { text: string; hint: string; since: string } {
+  return WARNING_KIND_LABELS[kind] ?? { text: kind, hint: "", since: "Từ" };
+}
+
+/** Kết quả xác nhận thay thế (UC8) — nói trước và nói lại sau khi làm. */
+export const REPLACEMENT_OUTCOME_LABELS: Record<string, string> = {
+  cut_over: "Đã cutover: bản cũ chuyển sang “Bị thay thế”, FAQ của bản cũ được gỡ.",
+  deferred: "Đã xác nhận. Cutover đang hoãn: bản cũ tiếp tục phục vụ, hệ thống tự cutover khi bản mới đủ điều kiện tra cứu.",
+  independent: "Đã xác nhận. Bản cũ đã kết thúc từ trước nên văn bản này là văn bản độc lập.",
+};

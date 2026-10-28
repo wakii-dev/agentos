@@ -3,11 +3,40 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FaqEditDialog } from "@/components/kb/FaqEditDialog";
 import { kbFaqApi } from "@/lib/kbFaqApi";
+import { kbApi } from "@/lib/kbApi";
+import { ApiError } from "@/lib/http";
 import type { KbFaqDetail } from "@/lib/kbFaqTypes";
 
 vi.mock("@/lib/kbFaqApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbFaqApi")>();
-  return { ...actual, kbFaqApi: { getFaq: vi.fn(), patchFaq: vi.fn(), createFaq: vi.fn() } };
+  return {
+    ...actual,
+    kbFaqApi: { getFaq: vi.fn(), patchFaq: vi.fn(), createFaq: vi.fn(), approvalChain: vi.fn() },
+  };
+});
+vi.mock("@/lib/kbApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbApi")>();
+  return { ...actual, kbApi: { ...actual.kbApi, listDocuments: vi.fn() } };
+});
+
+/** Thêm mới = `FaqAddDialog`: chỉ văn bản đủ điều kiện (BR-18) — chọn văn bản #12. */
+async function pickDocument() {
+  const select = await screen.findByLabelText("Văn bản gốc");
+  await screen.findByRole("option", { name: /VB-2026-00012/ });
+  fireEvent.change(select, { target: { value: "12" } });
+}
+
+beforeEach(() => {
+  vi.mocked(kbApi.listDocuments).mockResolvedValue({
+    documents: [
+      { id: 12, title: "Quy định", doc_code: "QĐ-01", status: "ready", lifecycle_status: "effective",
+        display_code: "VB-2026-00012", allowed_actions: ["dates", "add_faq"] },
+      // Chờ duyệt OCR ⇒ server không trao `add_faq` ⇒ không có trong danh sách chọn.
+      { id: 13, title: "Bản scan", doc_code: "QĐ-02", status: "ready", lifecycle_status: "ocr_review",
+        display_code: "VB-2026-00013", allowed_actions: ["dates", "ocr_edit"] },
+    ] as never,
+    count: 2, total: 2, limit: 50, offset: 0,
+  });
 });
 
 const FAQ: KbFaqDetail = {
@@ -75,7 +104,10 @@ describe("Sửa FAQ — biểu mẫu chỉ mở khi đã nạp xong", () => {
     );
 
     expect(await screen.findByLabelText("Câu hỏi")).toBeTruthy();
-    expect(screen.getByLabelText("Mã văn bản nguồn")).toBeTruthy();
+    expect(screen.getByLabelText("Văn bản gốc")).toBeTruthy();
+    await screen.findByRole("option", { name: /VB-2026-00012/ });
+    // BR-18: văn bản đang chờ duyệt OCR không nằm trong danh sách chọn.
+    expect(screen.queryByRole("option", { name: /VB-2026-00013/ })).toBeNull();
     expect(kbFaqApi.getFaq).not.toHaveBeenCalled();
   });
 });
@@ -121,15 +153,14 @@ describe("R-26b — tạo FAQ từ một câu chưa trả lời", () => {
     vi.mocked(kbFaqApi.createFaq).mockResolvedValue({ ...FAQ, id: 101 });
     renderPrefilled();
 
-    fireEvent.change(await screen.findByLabelText("Mã văn bản nguồn"), { target: { value: "12" } });
-    fireEvent.change(screen.getByLabelText("Đáp án"), { target: { value: "Theo Điều 1." } });
+    await pickDocument();
+    fireEvent.change(screen.getByLabelText("Câu trả lời"), { target: { value: "Theo Điều 1." } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
 
     await waitFor(() => expect(kbFaqApi.createFaq).toHaveBeenCalledWith({
       question: "công tác phí đi tỉnh tính thế nào",
       answer: "Theo Điều 1.",
       source_document_id: 12,
-      paraphrases: [],
       source_unanswered_id: 42,
     }));
   });
@@ -144,8 +175,8 @@ describe("R-26b — tạo FAQ từ một câu chưa trả lời", () => {
     );
 
     fireEvent.change(await screen.findByLabelText("Câu hỏi"), { target: { value: "Phép năm?" } });
-    fireEvent.change(screen.getByLabelText("Mã văn bản nguồn"), { target: { value: "12" } });
-    fireEvent.change(screen.getByLabelText("Đáp án"), { target: { value: "12 ngày." } });
+    await pickDocument();
+    fireEvent.change(screen.getByLabelText("Câu trả lời"), { target: { value: "12 ngày." } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
 
     await waitFor(() => expect(kbFaqApi.createFaq).toHaveBeenCalled());
@@ -184,5 +215,109 @@ describe("R-5 — màn Sửa FAQ hiện nhãn mục nguồn của API", () => {
 
     expect(await screen.findByText(/Mục văn bản nguồn · Bảng phụ cấp/)).toBeTruthy();
     expect(screen.queryByText(/dòng 154/)).toBeNull();
+  });
+});
+
+// ── spec kb-doc-faq-lifecycle R-10, R-10b, R-17 ──────────────────────────────
+
+function apiError(status: number, detail: Record<string, unknown>) {
+  return new ApiError(status, "err", JSON.stringify({ detail }));
+}
+const GATE = {
+  error: "GATE_BLOCKED", code: "GATE_BLOCKED", reason: "claim_not_in_source",
+  mismatch: "88.000", message_vi: "Số 88.000 không có trong văn bản gốc.",
+};
+
+function renderEdit(allowed: string[]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <FaqEditDialog faqId={FAQ.id} allowedActions={allowed} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+}
+
+describe("Sửa FAQ — phiên bản, row_version, 409, cổng bám văn bản", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(kbFaqApi.getFaq).mockResolvedValue({ ...FAQ, row_version: 5, revision: 3 });
+  });
+
+  it("nói trước bản N → N+1 + hiệu lực; lưu gửi `row_version` của bản đang xem", async () => {
+    vi.mocked(kbFaqApi.patchFaq).mockResolvedValue(FAQ);
+    renderEdit(["edit"]);
+    expect(await screen.findByText(/lưu thành bản 4/)).toBeTruthy();
+    expect(screen.getByText(/Áp dụng vào tra cứu ngay/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(kbFaqApi.patchFaq).toHaveBeenCalled());
+    expect(vi.mocked(kbFaqApi.patchFaq).mock.calls[0][1]).toMatchObject({ row_version: 5 });
+    expect(vi.mocked(kbFaqApi.patchFaq).mock.calls[0][1].override_gate).toBeUndefined();
+  });
+
+  it("409 STALE_VERSION ⇒ “Đã được X xử lý lúc T”, không ghi đè, chữ đang sửa giữ nguyên", async () => {
+    vi.mocked(kbFaqApi.patchFaq).mockRejectedValue(apiError(409, {
+      error: "STALE_VERSION", code: "STALE_VERSION", edited_by: "hr.lead",
+      updated_at: "2026-10-27T03:15:00Z", current_row_version: 6, message_vi: "x",
+    }));
+    renderEdit(["edit"]);
+    const answer = await screen.findByLabelText("Đáp án");
+    fireEvent.change(answer, { target: { value: "Bản sửa của tôi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+
+    expect(await screen.findByText(/Đã được hr\.lead xử lý lúc/)).toBeTruthy();
+    expect((screen.getByLabelText("Đáp án") as HTMLTextAreaElement).value).toBe("Bản sửa của tôi");
+  });
+
+  it("422 cổng chặn + có `override_gate` ⇒ bắt lý do rồi gửi lại kèm vượt cổng", async () => {
+    vi.mocked(kbFaqApi.patchFaq)
+      .mockRejectedValueOnce(apiError(422, GATE)).mockResolvedValueOnce(FAQ);
+    renderEdit(["edit", "override_gate"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Lưu" }));
+
+    expect(await screen.findByText(/Chỗ lệch/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Vượt cổng & lưu" }));
+    expect(await screen.findByText("Nhập lý do vượt cổng.")).toBeTruthy();
+    expect(kbFaqApi.patchFaq).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText(/Lý do vượt cổng/), { target: { value: "OCR sai số" } });
+    fireEvent.click(screen.getByRole("button", { name: "Vượt cổng & lưu" }));
+    await waitFor(() => expect(kbFaqApi.patchFaq).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(kbFaqApi.patchFaq).mock.calls[1][1]).toMatchObject({
+      override_gate: true, override_reason: "OCR sai số", row_version: 5,
+    });
+  });
+
+  it("422 cổng chặn + KHÔNG có `override_gate` (Cấp 1) ⇒ không có ô vượt cổng", async () => {
+    vi.mocked(kbFaqApi.patchFaq).mockRejectedValue(apiError(422, GATE));
+    renderEdit(["edit"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Lưu" }));
+
+    expect(await screen.findByText(/Chỉ Trưởng bộ phận/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Lý do vượt cổng/)).toBeNull();
+  });
+});
+
+describe("Thêm FAQ — nghi trùng không chặn", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("lưu xong có `warnings[]` ⇒ báo nghi trùng + trạng thái server trả", async () => {
+    vi.mocked(kbFaqApi.createFaq).mockResolvedValue({
+      ...FAQ, id: 77, status: "candidate",
+      warnings: [{ code: "NEAR_DUPLICATE", faq_id: 9, message_vi: "Gần giống FAQ #9" }],
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <FaqEditDialog faqId={null} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(await screen.findByLabelText("Câu hỏi"), { target: { value: "Phép năm?" } });
+    await pickDocument();
+    fireEvent.change(screen.getByLabelText("Câu trả lời"), { target: { value: "12 ngày." } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+
+    expect(await screen.findByText(/Nghi trùng: Gần giống FAQ #9/)).toBeTruthy();
+    expect(screen.getByText("Chờ duyệt")).toBeTruthy();
   });
 });

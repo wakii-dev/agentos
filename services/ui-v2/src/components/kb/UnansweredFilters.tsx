@@ -1,0 +1,98 @@
+/**
+ * Bộ lọc + nút xuất của tab "Câu chưa trả lời được" (spec kb-quality-wave-2 R-26) — tách khỏi
+ * `UnansweredTab.tsx` (budget 300 LOC, v2 T-23 thêm phòng ban + "Đã tạo FAQ").
+ */
+import { useId, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Download } from "lucide-react";
+import { faqErrorMessage, kbFaqApi, saveExportFile } from "@/lib/kbFaqApi";
+import type { KbExportFormat, KbUnansweredFilters } from "@/lib/kbFaqTypes";
+import { unansweredReasonLabel } from "@/lib/kbLabels";
+import { Button, ErrorNote, TextInput } from "@/components/ui";
+
+const SELECT_CLS =
+  "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
+  "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
+
+/** Bộ lọc backlog — presentational, không tự gọi API (một chỗ quyết định query). */
+export function BacklogFilters({ value, onChange, reasons, categories }: {
+  value: KbUnansweredFilters;
+  onChange: (next: KbUnansweredFilters) => void;
+  /** Từ vựng lý do do backend gửi kèm dữ liệu. */
+  reasons: string[];
+  categories: { id: number; label: string }[];
+}) {
+  const ids = useId();
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${ids}-from`} className="text-xs font-medium text-ink">Từ ngày</label>
+        <TextInput
+          id={`${ids}-from`} type="date" value={value.date_from ?? ""}
+          onChange={(e) => onChange({ ...value, date_from: e.target.value || undefined })}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${ids}-to`} className="text-xs font-medium text-ink">Đến ngày</label>
+        <TextInput
+          id={`${ids}-to`} type="date" value={value.date_to ?? ""}
+          onChange={(e) => onChange({ ...value, date_to: e.target.value || undefined })}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${ids}-reason`} className="text-xs font-medium text-ink">Lý do</label>
+        <select
+          id={`${ids}-reason`} className={SELECT_CLS} value={value.reason ?? ""}
+          onChange={(e) => onChange({ ...value, reason: e.target.value || undefined })}
+        >
+          <option value="">Mọi lý do</option>
+          {reasons.map((r) => <option key={r} value={r}>{unansweredReasonLabel(r)}</option>)}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${ids}-category`} className="text-xs font-medium text-ink">Danh mục</label>
+        <select
+          id={`${ids}-category`} className={SELECT_CLS} value={value.category_id ?? ""}
+          onChange={(e) =>
+            onChange({ ...value, category_id: e.target.value ? Number(e.target.value) : undefined })}
+        >
+          <option value="">Mọi danh mục</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+        </select>
+      </div>
+      <label className="flex items-center gap-2 text-sm text-ink">
+        <input
+          type="checkbox" className="h-4 w-4 accent-accent"
+          checked={!!value.include_resolved}
+          onChange={(e) => onChange({ ...value, include_resolved: e.target.checked || undefined })}
+        />
+        Kể cả câu đã xử lý
+      </label>
+    </div>
+  );
+}
+
+/** Nút xuất Excel/CSV. Lỗi quá trần (422) hiện NGUYÊN VĂN `message_vi`. */
+export function ExportButtons({ filters }: { filters: KbUnansweredFilters }) {
+  const [error, setError] = useState("");
+  const run = useMutation({
+    mutationFn: async (format: KbExportFormat) =>
+      saveExportFile(await kbFaqApi.exportUnanswered(filters, format)),
+    onMutate: () => setError(""),
+    onError: (err) => setError(faqErrorMessage(err, "Không xuất được danh sách.")),
+  });
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex gap-2">
+        <Button variant="ghost" disabled={run.isPending} onClick={() => run.mutate("xlsx")}>
+          <Download className="h-4 w-4" aria-hidden="true" /> Xuất Excel
+        </Button>
+        <Button variant="ghost" disabled={run.isPending} onClick={() => run.mutate("csv")}>
+          <Download className="h-4 w-4" aria-hidden="true" /> Xuất CSV
+        </Button>
+      </div>
+      {error && <ErrorNote message={error} />}
+    </div>
+  );
+}

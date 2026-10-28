@@ -430,6 +430,12 @@ def record_gate_decision(subject: str, decision: str, reason: str = "") -> None:
     ).inc()
 
 
+# spec kb-doc-faq-lifecycle D-11: one count per FAQ decision; bounded labels (level 1|2, decision,
+# catalogue cancel code or "none", origin_kind). Write via faq_quality_metrics.record_decision.
+FAQ_DECISION_TOTAL = Counter("agentos_kb_faq_decision_total", "FAQ decisions in the chain",
+                             ["level", "decision", "reason_code", "origin_kind"])
+
+
 # Multisource ingest connectors (spec T-15/T-16, R-19; ADR-0055 §1 "mỗi lần gọi
 # ngoài có metric latency + error counter"). Every call to an OUTSIDE system is
 # measured here — this is the only observability an operator has on a source that

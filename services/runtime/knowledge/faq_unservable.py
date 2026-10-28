@@ -31,20 +31,25 @@ from typing import Any
 
 
 from . import faq_lifecycle, metrics as _m
+from .business_date import BUSINESS_DATE_SQL
 from .metrics_extra import FAQ_PUBLISHED_UNSERVABLE  # T-3 owns the series
 
 logger = logging.getLogger(__name__)
 
 #: "The source document is not live", as SQL — the same three grounds
-#: :func:`faq_gate.verify_source_live` applies in Python (status, plus both ends of
-#: the effective window). ONE constant shared by the count and the sweep so the
+#: :func:`faq_gate.verify_source_live` applies in Python (status, plus lifecycle in
+#: ``faq_gate.LIVE_LIFECYCLE`` for a managed row / both ends of the effective window
+#: for a legacy row). ONE constant shared by the count and the sweep so the
 #: number an operator sees and the set the reconcile repairs can never disagree: a
 #: gauge counting something the reconcile does not fix could never reach zero, and a
 #: sweep repairing something the gauge does not count would look like a no-op.
 NOT_LIVE_SQL = (
     "(d.status <> 'ready' "
-    " OR (d.effective_from IS NOT NULL AND d.effective_from > CURRENT_DATE) "
-    " OR (d.effective_to IS NOT NULL AND d.effective_to < CURRENT_DATE))"
+    " OR (d.lifecycle_status IS NOT NULL "
+    "     AND d.lifecycle_status NOT IN ('pending_effective', 'effective')) "
+    " OR (d.lifecycle_status IS NULL AND ( "
+    f"     (d.effective_from IS NOT NULL AND d.effective_from > {BUSINESS_DATE_SQL}) "
+    f"     OR (d.effective_to IS NOT NULL AND d.effective_to < {BUSINESS_DATE_SQL}))))"
 )
 
 #: Published FAQ that cannot be served because their source document is not live.

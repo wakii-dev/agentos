@@ -11,10 +11,12 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import {
-  api, AUTH_STATE, composer, COORD_RE, dictionaryCsv, hollowDoc, HR_USERS, lastTimBubble,
-  loginAs, marker, openTab, pickAnyScope, pickUploadScope, qaDoc, transcript,
-  visibleTextAndTitles,
+  api, AUTH_STATE, businessDay, categoryIdBySlug, composer, COORD_RE, dictionaryCsv,
+  fillUploadRequired, hollowDoc, HR_USERS, KB_CATEGORY, lastTimBubble, loginAs, marker, openTab,
+  pickAnyScope, pickUploadScope, qaDoc, transcript, visibleTextAndTitles,
 } from "./helpers/kb";
+import { faqRow, getFaq } from "./helpers/kbLifecycle";
+import { laneDocLive, retireLaneDoc } from "./helpers/kbUat";
 
 const ANSWER_TIMEOUT = 240_000;
 const INGEST_TIMEOUT = 420_000;
@@ -36,15 +38,6 @@ async function askAndWait(p: Page, q: string) {
   await expect(b.getByRole("button", { name: "Hữu ích", exact: true }))
     .toBeVisible({ timeout: ANSWER_TIMEOUT });
   return b;
-}
-
-/**
- * Hàng chờ phê duyệt của bước đang xem. BẮT BUỘC thu hẹp vào đây: tab FAQ render
- * `QuestionActions` HAI lần (một ở hàng chờ, một ở danh sách FAQ bên dưới), nên một
- * `getByRole("button", {name: "Duyệt FAQ #id"})` toàn trang là strict-mode violation.
- */
-function approvalQueue(page: Page) {
-  return page.getByRole("tabpanel", { name: /^Hàng chờ bước/ });
 }
 
 async function openChat(p: Page) {
@@ -144,15 +137,24 @@ test.describe("Hỏi đáp nối tiếp (fptshop)", () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// 2. Chuỗi phê duyệt FAQ 3 vai — R-19/R-20/V-13/V-14 (tenant fptshop)
+// 2. Chuỗi duyệt FAQ 2 cấp — R-19/R-20/V-13/V-14 (tenant fptshop)
+//    v2 (spec kb-doc-faq-lifecycle R-50): chuỗi CỐ ĐỊNH 2 cấp — hr.operator = Cấp 1 (Mở ⇒ Chờ
+//    duyệt), hr.lead = Cấp 2 (Chờ duyệt ⇒ Đã duyệt, vào tra cứu). Bước 3 "phát hành theo văn
+//    bản" của chuỗi cũ không còn (W2-A5 cũ gộp vào W2-A3). Hàng chờ = tab con Cấp 1 / Cấp 2.
 // ═══════════════════════════════════════════════════════════════════════════════
 const chain = { m: "", docId: 0, faqId: 0, jobId: "", question: "", answer: "" };
 
-test.describe.serial("Chuỗi phê duyệt FAQ — 3 vai HR", () => {
-  test.describe("bước 1 · hr.operator", () => {
+/** Trạng thái R-2 của một FAQ (`review_state`) + `status` cũ, đọc qua API. */
+async function faqState(page: Page, id: number) {
+  // `review_state` nằm trên MỤC DANH SÁCH (`KbFaqListItem`), không trên chi tiết FAQ.
+  return getFaq(page, id);
+}
+
+test.describe.serial("Chuỗi duyệt FAQ — 2 cấp HR", () => {
+  test.describe("Cấp 1 · hr.operator", () => {
     test.beforeEach(async ({ page }) => loginAs(page, HR_USERS.operator));
 
-    test("W2-A1 — nạp văn bản Q&A ⇒ FAQ vào bước 1, CHƯA được dùng trả lời", async ({ page }) => {
+    test("W2-A1 — nạp văn bản Q&A ⇒ FAQ ở Mở (hàng chờ Cấp 1), CHƯA được dùng trả lời", async ({ page }) => {
       chain.m = marker();
       const doc = qaDoc(chain.m);
       chain.question = doc.question;
@@ -162,6 +164,7 @@ test.describe.serial("Chuỗi phê duyệt FAQ — 3 vai HR", () => {
       await page.getByLabel("Tệp văn bản").setInputFiles(doc.file);
       await page.getByLabel("Tiêu đề").fill(`Quy dinh chuyen ca ${chain.m}`);
       await page.getByLabel("Mã văn bản").fill(`QD-${chain.m}`);
+      await fillUploadRequired(page, KB_CATEGORY.hr);
       await pickUploadScope(page);
       await page.getByRole("button", { name: "Tải lên" }).click();
       // Biểu mẫu chặn tại chỗ nếu thiếu gì ⇒ bắt lỗi NGAY, không chờ hết timeout.
@@ -178,81 +181,63 @@ test.describe.serial("Chuỗi phê duyệt FAQ — 3 vai HR", () => {
       }).toPass({ timeout: 180_000, intervals: [2_000] });
       expect(chain.docId).toBeGreaterThan(0);
 
-      // Cổng sinh FAQ chạy sau ingest; FAQ phải ở bước 1 và KHÔNG published.
-      let faqStatus = "";
+      // Cổng sinh FAQ chạy sau ingest; FAQ phải ở Mở và KHÔNG published.
+      let state = "";
       await expect(async () => {
-        const r = await api<{ faq: { id: number; status: string; question: string }[] }>(
+        const r = await api<{ faq: { id: number; status: string; review_state?: string }[] }>(
           page, "get", `/kb/faq?q=${encodeURIComponent(chain.m)}&limit=10`);
         const hit = (r.json.faq ?? [])[0];
         expect(hit, "cổng chưa sinh FAQ nào cho văn bản này").toBeTruthy();
         chain.faqId = hit.id;
-        faqStatus = hit.status;
+        state = hit.review_state ?? hit.status;
       }).toPass({ timeout: INGEST_TIMEOUT, intervals: [3_000] });
-      expect(faqStatus, "FAQ sinh tự động KHÔNG được published ngay (R-19)")
-        .not.toBe("published");
+      expect(state, "FAQ sinh tự động phải ở Mở, KHÔNG vào tra cứu ngay (R-19)").toBe("open");
       test.info().annotations.push({
-        type: "faq-stage-1",
-        description: `doc #${chain.docId} · faq #${chain.faqId} · status=${faqStatus}`,
+        type: "faq-level-1",
+        description: `doc #${chain.docId} · faq #${chain.faqId} · review_state=${state}`,
       });
 
-      // Và nó phải nằm trong hàng chờ bước 1 trên UI.
+      // Và nó phải nằm trong hàng chờ Cấp 1 trên UI (tab con mặc định của Cấp 1).
       await openTab(page, "FAQ");
-      await expect(page.getByRole("tab", { name: /Người tải lên soát/ })).toBeVisible();
-      await expect(approvalQueue(page).getByRole("button", { name: `Duyệt FAQ #${chain.faqId}` }))
+      await expect(page.getByTestId("faq-sub-c1")).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+      await expect(faqRow(page, chain.faqId).getByRole("button", { name: `Duyệt FAQ #${chain.faqId}` }))
         .toBeVisible({ timeout: 30_000 });
     });
 
-    test("W2-A2 — hr.operator duyệt từng câu ở bước 1", async ({ page }) => {
+    test("W2-A2 — hr.operator duyệt ở Cấp 1 ⇒ Chờ duyệt, CHƯA được dùng trả lời", async ({ page }) => {
       await openTab(page, "FAQ");
-      const btn = approvalQueue(page).getByRole("button", { name: `Duyệt FAQ #${chain.faqId}` });
+      const btn = faqRow(page, chain.faqId).getByRole("button", { name: `Duyệt FAQ #${chain.faqId}` });
       await expect(btn).toBeVisible({ timeout: 30_000 });
       await btn.click();
-      await expect(btn).toHaveCount(0, { timeout: 30_000 });
-      const q = await api<{ faq: { id: number }[] }>(
-        page, "get", "/kb/approval/queue?stage=draft-review&limit=200");
-      expect((q.json.faq ?? []).map((r) => r.id)).not.toContain(chain.faqId);
+      await expect(async () => {
+        const f = await faqState(page, chain.faqId);
+        expect(f.review_state, "Cấp 1 duyệt ⇒ Chờ duyệt").toBe("pending");
+        expect(f.status, "FAQ chưa qua Cấp 2 mà đã published").not.toBe("published");
+      }).toPass({ timeout: 30_000, intervals: [2_000] });
     });
   });
 
-  test.describe("bước 2 · hr.lead", () => {
+  test.describe("Cấp 2 · hr.lead", () => {
     test.beforeEach(async ({ page }) => loginAs(page, HR_USERS.lead));
 
-    test("W2-A3 — hr.lead duyệt TỪNG CÂU ở bước 2 (per_question)", async ({ page }) => {
+    test("W2-A3 — hr.lead duyệt ở hàng chờ Cấp 2 ⇒ Đã duyệt (published)", async ({ page }) => {
       await openTab(page, "FAQ");
-      await page.getByRole("tab", { name: /Trưởng phòng HR duyệt từng câu/ }).click();
-      const btn = approvalQueue(page).getByRole("button", { name: `Duyệt FAQ #${chain.faqId}` });
+      await expect(page.getByTestId("faq-sub-c2")).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+      const btn = faqRow(page, chain.faqId).getByRole("button", { name: `Duyệt FAQ #${chain.faqId}` });
       await expect(btn).toBeVisible({ timeout: 30_000 });
       await btn.click();
-      await expect(btn).toHaveCount(0, { timeout: 30_000 });
-    });
-
-    test("W2-A4 — trước bước cuối: FAQ vẫn chưa được dùng để trả lời", async ({ page }) => {
-      const r = await api<{ faq: { id: number; status: string }[] }>(
-        page, "get", `/kb/faq?q=${encodeURIComponent(chain.m)}&limit=5`);
-      const row = (r.json.faq ?? []).find((x) => x.id === chain.faqId);
-      expect(row?.status, "FAQ chưa qua bước cuối mà đã published").not.toBe("published");
+      await expect(async () => {
+        const f = await faqState(page, chain.faqId);
+        expect(f.review_state, "Cấp 2 duyệt ⇒ Đã duyệt").toBe("approved");
+        expect(f.status, "sau Cấp 2 FAQ phải published").toBe("published");
+      }).toPass({ timeout: 60_000, intervals: [2_000] });
     });
   });
 
-  test.describe("bước 3 · hr.approver", () => {
+  test.describe("hỏi đáp · hr.approver", () => {
     test.beforeEach(async ({ page }) => loginAs(page, HR_USERS.approver));
 
-    test("W2-A5 — hr.approver phát hành THEO VĂN BẢN ở bước cuối", async ({ page }) => {
-      await openTab(page, "FAQ");
-      await page.getByRole("tab", { name: /GĐ\/PGĐ HR duyệt & phát hành/ }).click();
-      const release = approvalQueue(page).getByRole("button", { name: /^Phát hành văn bản/ })
-        .first();
-      await expect(release).toBeVisible({ timeout: 30_000 });
-      await release.click();
-      await expect(async () => {
-        const r = await api<{ faq: { id: number; status: string }[] }>(
-          page, "get", `/kb/faq?q=${encodeURIComponent(chain.m)}&limit=5`);
-        const row = (r.json.faq ?? []).find((x) => x.id === chain.faqId);
-        expect(row?.status, "sau bước cuối FAQ phải published").toBe("published");
-      }).toPass({ timeout: 60_000, intervals: [2_000] });
-    });
-
-    test("W2-A6 — sau phát hành: FAQ trả lời được qua chat (T1)", async ({ page }) => {
+    test("W2-A6 — sau Cấp 2 duyệt: FAQ trả lời được qua chat (T1)", async ({ page }) => {
       await openChat(page);
       const BUSY = /Em đang bận xíu|thử lại sau một chút/;
       let text = "";
@@ -362,25 +347,20 @@ const dictTerms: string[] = [];
 test.describe.serial("Kho văn bản & từ điển", () => {
   test.beforeEach(async ({ page }) => loginAs(page, HR_USERS.lead));
 
-  test("W2-D1 · R-17(b) — liên kết không lấy được nội dung ⇒ chỉ lưu liên kết", async ({ page }) => {
+  test("W2-D1 · v2 R-33 — liên kết không đọc được ⇒ 422 QMS_UNREADABLE, không lưu gì", async ({ page }) => {
     const m = marker();
     await openTab(page, "Văn bản");   // cần một document same-origin để đọc bearer
-    const res = await api<{ document_id: number | null; status: string; reason_text?: string }>(
+    const res = await api<{ detail?: { error?: string; reason_text?: string } }>(
       page, "post", "/kb/documents/link",
       { url: `https://qms-khong-ton-tai-${m.toLowerCase()}.example/vanban/1`,
-        title: `Lien ket khong lay duoc ${m}`, link_only: false, scope_ids: [1] });
-    expect([200, 201]).toContain(res.status);
-    expect(res.json.status, `nhánh (b) phải là link_only: ${JSON.stringify(res.json)}`)
-      .toBe("link_only");
-    created.push({ label: `link_only ${m}`, documentId: res.json.document_id });
-
-    // Màn quản trị thấy nó, kèm nhãn vòng đời đúng. Assertion bám ĐÚNG HÀNG của
-    // văn bản này: ô lọc "Trạng thái" cũng có <option> "Chỉ có liên kết", nên một
-    // `getByText` toàn trang sẽ khớp một option ẩn thay vì nhãn thật trên bảng.
-    await page.getByLabel("Tìm văn bản").fill(m);
-    const row = page.getByRole("row").filter({ hasText: m });
-    await expect(row).toHaveCount(1, { timeout: 30_000 });
-    await expect(row.getByText("Chỉ có liên kết")).toBeVisible({ timeout: 30_000 });
+        title: `Lien ket khong lay duoc ${m}`, doc_code: `QD-${m}`, effective_from: businessDay(0),
+        category_id: await categoryIdBySlug(page, KB_CATEGORY.hr), scope_ids: [1] });
+    expect(res.status, `liên kết không đọc được phải 422: ${JSON.stringify(res.json)}`).toBe(422);
+    expect(JSON.stringify(res.json)).toContain("QMS_UNREADABLE");
+    // Không còn văn bản "chỉ có liên kết" (R-33): kho không có dòng nào mang mốc này.
+    const r = await api<{ documents: { title: string }[] }>(
+      page, "get", `/kb/documents?q=${encodeURIComponent(m)}&limit=5`);
+    expect((r.json.documents ?? []).filter((d) => d.title.includes(m))).toHaveLength(0);
   });
 
   test("W2-D2 · R-17(a) — liên kết lấy được nội dung ⇒ ingest như bình thường", async ({ page }) => {
@@ -388,12 +368,13 @@ test.describe.serial("Kho văn bản & từ điển", () => {
     await openTab(page, "Văn bản");
     const res = await api<{ document_id: number | null; status: string; job_id?: string }>(
       page, "post", "/kb/documents/link",
-      { url: "https://example.com/", title: `Lien ket lay duoc ${m}`, link_only: false,
+      { url: "https://example.com/", title: `Lien ket lay duoc ${m}`, doc_code: `QD-${m}`,
+        effective_from: businessDay(0), category_id: await categoryIdBySlug(page, KB_CATEGORY.hr),
         scope_ids: [1] });
     expect([200, 201]).toContain(res.status);
     created.push({ label: `link fetched ${m}`, documentId: res.json.document_id });
-    expect(res.json.status, `nhánh (a) không được là link_only: ${JSON.stringify(res.json)}`)
-      .not.toBe("link_only");
+    expect(res.json.status, `liên kết đọc được phải vào ingest: ${JSON.stringify(res.json)}`)
+      .toBe("processing");
     if (res.json.job_id) await waitForJobOutcome(page, res.json.job_id);
   });
 
@@ -402,6 +383,8 @@ test.describe.serial("Kho văn bản & từ điển", () => {
     await openTab(page, "Văn bản");
     await page.getByLabel("Tệp văn bản").setInputFiles(hollowDoc(m));
     await page.getByLabel("Tiêu đề").fill(`Van ban rong ruot ${m}`);
+    await page.getByLabel("Mã văn bản").fill(`QD-${m}`);
+    await fillUploadRequired(page, KB_CATEGORY.hr);
     await pickUploadScope(page);
     await page.getByRole("button", { name: "Tải lên" }).click();
 
@@ -438,8 +421,8 @@ test.describe.serial("Kho văn bản & từ điển", () => {
     await expect(page.getByRole("cell", { name: /Lỗi — không nhập/ }).first()).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: /Lỗi — không nhập/ }).first()
       .getByRole("cell").first()).toHaveText("4");   // số dòng trong tệp
-    await page.getByRole("button", { name: /^Nhập 2 dòng$/ }).click();
-    await expect(page.getByText(/Đã nhập 2 mục vào từ điển/)).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("button", { name: /^Xác nhận nhập 2 dòng$/ }).click();
+    await expect(page.getByText(/Đã nhập tệp: ghi 2 dòng\./)).toBeVisible({ timeout: 60_000 });
     // Modal có 2 nút tên "Đóng" (icon ở góc + nút chân dialog) ⇒ chỉ định nút chân.
     await page.getByRole("dialog").getByRole("button", { name: "Đóng", exact: true })
       .last().click();
@@ -486,12 +469,11 @@ test.describe.serial("Kho văn bản & từ điển", () => {
 
     // Quét theo MỐC, không chỉ theo biến của lần chạy này: R-14 đòi tenant phục vụ
     // không còn văn bản test nào, kể cả của những lần chạy trước.
-    const docs = await api<{ documents: { id: number; title: string; status: string }[] }>(
+    const docs = await api<{ documents: { id: number; title: string; status: string; lifecycle_status?: string | null }[] }>(
       page, "get", "/kb/documents?q=W2E2E&limit=200");
     for (const d of docs.json.documents ?? []) {
-      if (d.status === "archived") continue;
-      const r = await api(page, "patch", `/kb/documents/${d.id}`, { status: "archived" });
-      report.push(`doc #${d.id} "${d.title}" ${d.status}→archived HTTP ${r.status}`);
+      if (!laneDocLive(d)) continue;
+      report.push(`doc #${d.id} "${d.title}" ${d.lifecycle_status ?? d.status}→gỡ HTTP ${await retireLaneDoc(page, d)}`);
     }
 
     // Từ điển: soft-delete bằng status (`rejected` — một trong 3 giá trị hợp lệ
@@ -508,10 +490,10 @@ test.describe.serial("Kho văn bản & từ điển", () => {
     // eslint-disable-next-line no-console
     console.log("CLEANUP:", report.length ? report.join("\n  ") : "(nothing left to clean)");
 
-    // Chốt: không còn văn bản test nào NGOÀI trạng thái archived.
-    const after = await api<{ documents: { id: number; status: string }[] }>(
+    // Chốt: không còn văn bản test nào còn sống (vòng đời chưa kết thúc / văn bản cũ chưa archived).
+    const after = await api<{ documents: { id: number; title: string; status: string; lifecycle_status?: string | null }[] }>(
       page, "get", "/kb/documents?q=W2E2E&limit=200");
-    const live = (after.json.documents ?? []).filter((d) => d.status !== "archived");
+    const live = (after.json.documents ?? []).filter((d) => laneDocLive(d));
     expect(live, `còn ${live.length} văn bản test chưa gỡ: ${JSON.stringify(live)}`)
       .toHaveLength(0);
   });

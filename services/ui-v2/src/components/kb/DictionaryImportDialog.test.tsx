@@ -1,174 +1,121 @@
+/**
+ * v2 R-44 / R-51 — nhập hàng loạt từ điển: `importDictionary` (form `mode` keep|overwrite),
+ * xem trước 4 kết quả new / overwrite / skip / error kèm lý do, "Xác nhận nhập" mới ghi.
+ */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DictionaryImportDialog } from "@/components/kb/DictionaryImportDialog";
 import { kbShorthandApi } from "@/lib/kbShorthandApi";
-import type { KbShorthandImportResult, KbShorthandImportRow } from "@/lib/kbShorthandTypes";
+import { ApiError } from "@/lib/http";
+import type {
+  KbDictionaryImportMode, KbDictionaryImportPlan, KbDictionaryImportRow,
+} from "@/lib/kbShorthandTypes";
 
-// Giữ nhãn + parse lỗi thật (cùng cách DictionaryTab.test làm), chỉ chặn phần mạng.
 vi.mock("@/lib/kbShorthandApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbShorthandApi")>();
-  return {
-    ...actual,
-    kbShorthandApi: { ...actual.kbShorthandApi, importShorthand: vi.fn() },
-  };
+  return { ...actual, kbShorthandApi: { ...actual.kbShorthandApi, importDictionary: vi.fn() } };
 });
 
-function row(over: Partial<KbShorthandImportRow> = {}): KbShorthandImportRow {
+function row(over: Partial<KbDictionaryImportRow> = {}): KbDictionaryImportRow {
   return {
-    line: 2, term: "ctv", expansion: "cộng tác viên", kind: "abbreviation",
-    note: "", action: "new", error: null, ...over,
+    line: 1, text: "ctv | cộng tác viên", kind: "abbreviation", terms: ["ctv"],
+    expansion: "cộng tác viên", action: "new", reason: null, ...over,
   };
 }
 
-/** Shape thật của `POST /kb/shorthand/import` (handoff stage-2-2H §2.2). */
-function plan(over: Partial<KbShorthandImportResult> = {}): KbShorthandImportResult {
-  const rows = over.rows ?? [row()];
+const ROWS: KbDictionaryImportRow[] = [
+  row(),
+  row({ line: 2, text: "ksk | khám sức khoẻ tổng quát", terms: ["ksk"], action: "skip", reason: "shared_entry" }),
+  row({
+    line: 3, text: "bhtn | bảo hiểm thất nghiệp mới", terms: ["bhtn"], action: "overwrite",
+    reason: null, current_expansion: "bảo hiểm thất nghiệp",
+  }),
+  row({ line: 4, text: "bhyt |", terms: ["bhyt"], expansion: "", action: "error", reason: "thiếu nghĩa" }),
+  row({
+    line: 5, text: "nghỉ sinh ; nghỉ hộ sản", kind: "synonym", terms: ["nghỉ sinh", "nghỉ hộ sản"],
+    expansion: "", action: "overwrite", group_id: 770, merge_terms: ["nghỉ hộ sản"],
+  }),
+];
+
+function plan(over: Partial<KbDictionaryImportPlan> = {}): KbDictionaryImportPlan {
+  const mode = over.mode ?? "keep";
   return {
-    filename: "tu-dien.xlsx",
-    columns: { term: "Thuật ngữ", expansion: "Nghĩa đầy đủ", kind: "Loại" },
-    summary: { total: rows.length, new: 1, update: 0, duplicate: 0, error: 0 },
-    rows, applied: null, dry_run: true, ...over,
+    filename: "tu-dien.csv", mode,
+    summary: { new: 1, overwrite: 2, skip: 1, error: 1, total: 5, mode, would_write: 3 },
+    rows: ROWS, applied: null, dry_run: true, ...over,
   };
 }
 
-function renderDialog() {
+function renderDialog(mode: KbDictionaryImportMode = "keep") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onClose = vi.fn();
+  const onApplied = vi.fn();
   render(
     <QueryClientProvider client={client}>
-      <DictionaryImportDialog onClose={onClose} />
+      <DictionaryImportDialog mode={mode} onClose={onClose} onApplied={onApplied} />
     </QueryClientProvider>,
   );
-  return { onClose };
-}
-
-function pickFile(name = "tu-dien.xlsx") {
-  fireEvent.change(screen.getByLabelText("Tệp danh sách"), {
-    target: { files: [new File(["x"], name)] },
-  });
+  fireEvent.change(screen.getByLabelText("Tệp danh sách"), { target: { files: [new File(["x"], "tu-dien.csv")] } });
+  return { onClose, onApplied };
 }
 
 const preview = () => fireEvent.click(screen.getByRole("button", { name: "Xem trước" }));
 
-beforeEach(() => {
-  vi.clearAllMocks();
-});
+beforeEach(() => vi.clearAllMocks());
 
-describe("R-18 — nhập hàng loạt từ điển từ tệp", () => {
-  it("xem trước gọi dry_run=true và KHÔNG ghi gì", async () => {
-    vi.mocked(kbShorthandApi.importShorthand).mockResolvedValue(plan());
-    renderDialog();
-
-    // Chưa chọn tệp ⇒ không gọi được.
-    expect(screen.getByRole("button", { name: "Xem trước" })).toHaveProperty("disabled", true);
-    pickFile();
+describe("R-44 — xem trước rồi mới ghi", () => {
+  it("xem trước = dry_run với đúng mode, hiện 4 kết quả + lý do", async () => {
+    vi.mocked(kbShorthandApi.importDictionary).mockResolvedValue(plan({ mode: "overwrite" }));
+    renderDialog("overwrite");
+    expect(screen.getByText("Ghi đè bằng nghĩa mới")).toBeTruthy(); // mode đang dùng nói rõ trong hộp
     preview();
+    await screen.findByText(/1 thêm mới · 2 ghi đè\/gộp · 1 bỏ qua · 1 lỗi\./);
+    expect(kbShorthandApi.importDictionary).toHaveBeenCalledWith(expect.any(File), true, "overwrite");
 
-    // R-24: lần xem trước gọi dry_run=true (thuần đọc, KHÔNG ghi) với policy mặc
-    // định "keep" — hộp render không có prop `conflict` nên dùng default của R-24.
-    await waitFor(() => expect(kbShorthandApi.importShorthand).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "tu-dien.xlsx" }), true, "keep",
-    ));
-    expect(await screen.findByText(/1 thêm mới/)).toBeTruthy();
-    // Một lần gọi duy nhất: ghi là một hành vi riêng, phải bấm xác nhận.
-    expect(kbShorthandApi.importShorthand).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText(/Đã nhập/)).toBeNull();
+    const table = screen.getByRole("table", { name: /Xem trước từng dòng/ });
+    expect(within(table).getByText("Thêm mới (Đề xuất)")).toBeTruthy();
+    expect(within(table).getAllByText("Ghi đè mục đang có")).toHaveLength(2);
+    expect(within(table).getByText("Bỏ qua")).toBeTruthy();
+    expect(within(table).getByText("Lỗi — không nhập")).toBeTruthy();
+    expect(within(table).getByText("Mục dùng chung — chỉ đọc")).toBeTruthy();
+    expect(within(table).getByText(/nghĩa đang dùng: “bảo hiểm thất nghiệp”/)).toBeTruthy();
+    expect(within(table).getByText(/gộp nghỉ hộ sản vào bộ #770/)).toBeTruthy();
+    expect(within(table).getByText("thiếu nghĩa")).toBeTruthy();
+    // dòng lỗi lên đầu
+    expect(within(table).getAllByRole("row")[1].textContent).toContain("bhyt");
   });
 
-  it("báo lỗi theo DÒNG của tệp: số dòng Excel + lý do nguyên văn của backend", async () => {
-    const rows = [
-      row(),
-      row({ line: 9, term: "yy01", expansion: "", action: "error", error: "thiếu nghĩa đầy đủ" }),
-    ];
-    vi.mocked(kbShorthandApi.importShorthand).mockResolvedValue(plan({
-      rows, summary: { total: 2, new: 1, update: 0, duplicate: 0, error: 1 },
-    }));
-    renderDialog();
-    pickFile();
+  it("Xác nhận nhập gọi dry_run=false và báo số thật backend trả", async () => {
+    const { onApplied } = renderDialog();
+    vi.mocked(kbShorthandApi.importDictionary).mockResolvedValueOnce(plan());
     preview();
-
-    const table = await screen.findByRole("table", { name: /Xem trước từng dòng/ });
-    expect(screen.getByText("thiếu nghĩa đầy đủ")).toBeTruthy();
-    // Dòng lỗi đứng TRƯỚC trong bảng (đó là thứ người nhập cần xem), kèm số dòng 9.
-    const firstCells = table.querySelectorAll("tbody tr td");
-    expect(firstCells[0].textContent).toBe("9");
-    expect(screen.getByText("Lỗi — không nhập")).toBeTruthy();
-    // Dòng lỗi bị BỎ QUA, không chặn cả tệp ⇒ vẫn nhập được dòng hợp lệ.
-    expect(screen.getByRole("button", { name: "Nhập 1 dòng" })).toBeTruthy();
+    const confirm = await screen.findByRole("button", { name: "Xác nhận nhập 3 dòng" });
+    vi.mocked(kbShorthandApi.importDictionary).mockResolvedValueOnce(plan({
+      dry_run: false, applied: { written: 3, mode: "keep", skipped: 1, errors: 1 },
+    }));
+    fireEvent.click(confirm);
+    await screen.findByText("Đã nhập tệp: ghi 3 dòng.");
+    expect(kbShorthandApi.importDictionary).toHaveBeenLastCalledWith(expect.any(File), false, "keep");
+    expect(onApplied).toHaveBeenCalled();
   });
 
-  it("cảnh báo GHI ĐÈ nghĩa đang dùng kèm nghĩa hiện tại", async () => {
-    vi.mocked(kbShorthandApi.importShorthand).mockResolvedValue(plan({
-      rows: [row({
-        line: 7, term: "ksk", expansion: "khám sức khỏe", action: "update",
-        current_expansion: "khám sức khoẻ",
-      })],
-      summary: { total: 1, new: 0, update: 1, duplicate: 0, error: 0 },
+  it("không có dòng ghi được ⇒ nút xác nhận khoá", async () => {
+    vi.mocked(kbShorthandApi.importDictionary).mockResolvedValue(plan({
+      rows: [ROWS[1]], summary: { new: 0, overwrite: 0, skip: 1, error: 0, total: 1, mode: "keep", would_write: 0 },
     }));
     renderDialog();
-    pickFile();
     preview();
-
-    expect(await screen.findByText("Ghi đè nghĩa đang dùng")).toBeTruthy();
-    expect(screen.getByText(/1 dòng sẽ GHI ĐÈ nghĩa Tím đang dùng/)).toBeTruthy();
-    expect(screen.getByText("Nghĩa đang dùng: khám sức khoẻ")).toBeTruthy();
+    await screen.findByText(/Không có dòng nào để nhập/);
+    expect((screen.getByRole("button", { name: "Xác nhận nhập 0 dòng" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("xác nhận ⇒ gọi lại dry_run=false và hiện SỐ THẬT backend trả", async () => {
-    vi.mocked(kbShorthandApi.importShorthand).mockResolvedValueOnce(plan({
-      rows: [row(), row({ line: 3, term: "bhyt", expansion: "bảo hiểm y tế" })],
-      summary: { total: 2, new: 2, update: 0, duplicate: 0, error: 0 },
-    }));
+  it("tệp hỏng ⇒ câu lỗi của backend", async () => {
+    vi.mocked(kbShorthandApi.importDictionary).mockRejectedValue(new ApiError(422, "x", JSON.stringify({
+      detail: { error: "SHORTHAND_IMPORT_FILE_INVALID", message_vi: "Tệp không đọc được." },
+    })));
     renderDialog();
-    pickFile();
     preview();
-
-    const apply = await screen.findByRole("button", { name: "Nhập 2 dòng" });
-    vi.mocked(kbShorthandApi.importShorthand).mockResolvedValueOnce(plan({
-      rows: [], summary: { total: 2, new: 2, update: 0, duplicate: 0, error: 0 },
-      applied: { written: 2, skipped: 0, errors: 0 }, dry_run: false,
-    }));
-    fireEvent.click(apply);
-
-    // R-24: xác nhận gọi LẠI cùng endpoint với dry_run=false để GHI, giữ nguyên
-    // policy mặc định "keep"; FE hiện SỐ THẬT backend trả (applied), không tự đếm.
-    await waitFor(() => expect(kbShorthandApi.importShorthand).toHaveBeenLastCalledWith(
-      expect.anything(), false, "keep",
-    ));
-    // Số của backend, FE không đếm lại từ bảng xem trước.
-    expect(await screen.findByText("Đã nhập 2 mục vào từ điển.")).toBeTruthy();
-    expect(screen.getByText(/có hiệu lực ngay ở lượt hỏi sau/)).toBeTruthy();
-  });
-
-  it("tệp chỉ gồm mục đã có / dòng lỗi ⇒ không có gì để nhập", async () => {
-    vi.mocked(kbShorthandApi.importShorthand).mockResolvedValue(plan({
-      rows: [row({ action: "duplicate" })],
-      summary: { total: 1, new: 0, update: 0, duplicate: 1, error: 0 },
-    }));
-    renderDialog();
-    pickFile();
-    preview();
-
-    expect(await screen.findByText(/Không có dòng nào để nhập/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Nhập 0 dòng" })).toHaveProperty("disabled", true);
-  });
-
-  it("tệp sai định dạng (422 SHORTHAND_IMPORT_FILE_INVALID) hiện nguyên văn câu backend", async () => {
-    const { ApiError } = await import("@/lib/http");
-    vi.mocked(kbShorthandApi.importShorthand).mockRejectedValue(
-      new ApiError(422, "Unprocessable Entity", JSON.stringify({
-        detail: {
-          error: "SHORTHAND_IMPORT_FILE_INVALID",
-          detail: "thiếu cột thuật ngữ — cần một cột tên Thuật ngữ / Từ viết tắt",
-        },
-      })),
-    );
-    renderDialog();
-    pickFile("sai.pdf");
-    preview();
-
-    expect(await screen.findByText(/thiếu cột thuật ngữ/)).toBeTruthy();
-    expect(screen.queryByRole("table", { name: /Xem trước từng dòng/ })).toBeNull();
+    await waitFor(() => expect(screen.getByText("Tệp không đọc được.")).toBeTruthy());
   });
 });

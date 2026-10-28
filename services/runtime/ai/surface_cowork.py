@@ -40,6 +40,7 @@ from prometheus_client import Counter
 
 from . import chat_cards as cards
 from .guard import check_input, check_output
+from services.runtime.migrations._kb_vocab import TURN_PAUSED
 
 logger = logging.getLogger("agentos.runtime.ai.surface_cowork")
 
@@ -243,7 +244,7 @@ def _kb_answer(
         groups=list(getattr(principal, "groups", []) or []),
         roles=list(getattr(principal, "roles", []) or []),
         department_codes=list(getattr(principal, "departments", []) or []),
-        turn_id=turn_id)
+        turn_id=turn_id, surface="cowork")
     for event in events:
         name = str(event.get("event") or "")
         data = event.get("data") or {}
@@ -251,6 +252,8 @@ def _kb_answer(
             reply = str(data.get("reply") or "")
             verdict = str(data.get("verdict") or "")
             citations = list(data.get("citations") or [])
+            if verdict == TURN_PAUSED and data.get("contact"):  # R-40 notice + contact
+                reply = f"{reply}\n{data['contact']}"
         elif name == "error":
             raise RuntimeError(str(data.get("message_vi")
                                    or data.get("error") or "kb turn failed"))
@@ -378,6 +381,8 @@ def run_turn(
         reply, verdict, citations = _kb_answer(
             conn, principal=principal, tenant_id=tenant_id, question=question,
             turn_id=outcome.turn_id, cowork_conversation_id=conversation_id)
+        if verdict == TURN_PAUSED:  # R-40: the admin's own notice, not model text
+            return TurnResult(outcome.turn_id, text=reply)
         if verdict != "answered":
             return TurnResult(outcome.turn_id, cards=(
                 cards.held("verify_failed", reply or REFUSAL_OUTPUT),))

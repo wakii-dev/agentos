@@ -49,6 +49,11 @@ export interface KbQuarantinedTable {
   source_hash: string;
   created_at: string;
   updated_at: string;
+  /** v2 — văn bản chứa bảng (link "Xử lý một phần", R-29) + phòng ban (R-37). */
+  document_id?: number | null;
+  document_display_code?: string | null;
+  document_title?: string | null;
+  department_slug?: string | null;
 }
 
 /** Phong bì con trỏ api-contract.md §3 (AD-2) cho hàng chờ quarantine. */
@@ -63,6 +68,8 @@ export interface KbQuarantinePage {
 export interface KbQuarantineParams {
   cursor?: string;
   limit?: number;
+  /** v2 — chỉ bảng của một văn bản (≥ 1; < 1 ⇒ 422). */
+  document_id?: number;
 }
 
 export const kbWorklistApi = {

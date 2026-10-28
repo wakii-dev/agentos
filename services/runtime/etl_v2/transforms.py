@@ -33,6 +33,21 @@ def persona_display_name(value, row):
             "name the registry skips") from exc
 
 
-TRANSFORMS = {**_WORKFLOW_TRANSFORMS, "v3_persona_display_name": persona_display_name}
+def _converged_stage(column: str):
+    """``kb_approval_stage.<column>`` after D-3 (spec kb-doc-faq-lifecycle): a v2 chain
+    row lands in the 2-level shape v3's own rows were converged to
+    (``kb_doc_faq_lifecycle_data.converged_stage`` — the ONE rule, shared)."""
+    def transform(value, row):
+        from services.runtime.migrations.kb_doc_faq_lifecycle_data import converged_stage
 
-__all__ = ["TRANSFORMS", "persona_display_name"]
+        return converged_stage(row).get(column, value)
+    return transform
+
+
+#: The ``kb_approval_stage`` columns D-3 may rewrite.
+STAGE_COLUMNS = ("stage_key", "role", "label", "can_edit", "granularity", "status")
+
+TRANSFORMS = {**_WORKFLOW_TRANSFORMS, "v3_persona_display_name": persona_display_name,
+              **{f"kb_stage_{c}": _converged_stage(c) for c in STAGE_COLUMNS}}
+
+__all__ = ["STAGE_COLUMNS", "TRANSFORMS", "persona_display_name"]

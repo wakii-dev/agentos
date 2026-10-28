@@ -7,89 +7,29 @@
  *
  * Phân trang **cursor** (api-contract §3) — `?offset=`/`?page=` bị backend trả 400,
  * nên nút "Tải thêm" đi theo `next_cursor`, không nhảy số trang.
+ *
+ * v2 (R-37, R-39, R-52): server đã lọc theo phòng ban của người xem (Quản trị: mọi phòng);
+ * cột "Nguồn trả lời" đọc `answer_source` (mã FAQ mở được / văn bản / không có căn cứ) và
+ * cột "Phòng ban" đọc `department_slug` (null = chưa phân loại).
  */
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { kbFeedbackApi } from "@/lib/kbFeedbackApi";
 import { faqErrorMessage } from "@/lib/kbFaqApi";
 import { fmtDateTime } from "@/lib/format";
-import {
-  FEEDBACK_REASONS, feedbackReasonLabel, type KbFeedbackFilters, type KbFeedbackRow,
-} from "@/lib/kbFeedbackTypes";
-import type { KbFeedbackReason } from "@/lib/kbTypes";
-import { Badge, Button, EmptyState, ErrorNote, Spinner, TextInput } from "@/components/ui";
+import { feedbackReasonLabel, type KbFeedbackFilters, type KbFeedbackRow } from "@/lib/kbFeedbackTypes";
+import { departmentLabel } from "@/lib/kbQualityLabels";
+import { Badge, Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
+import { FeedbackAnswerSource } from "@/components/kb/FeedbackAnswerSource";
 import { FeedbackDetailDialog } from "@/components/kb/FeedbackDetailDialog";
+import { FeedbackFilters } from "@/components/kb/FeedbackFilters";
 import { FeedbackSummaryCards } from "@/components/kb/FeedbackSummaryCards";
-
-const SELECT_CLS =
-  "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
-  "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
-
-function FeedbackFilters({
-  value, onChange,
-}: { value: KbFeedbackFilters; onChange: (next: KbFeedbackFilters) => void }) {
-  const ids = useId();
-  return (
-    <div className="flex flex-wrap items-end gap-3">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${ids}-value`} className="text-xs font-medium text-ink">Đánh giá</label>
-        <select
-          id={`${ids}-value`}
-          className={SELECT_CLS}
-          value={value.value ?? ""}
-          onChange={(e) =>
-            onChange({ ...value, value: e.target.value ? (Number(e.target.value) as 1 | -1) : undefined })
-          }
-        >
-          <option value="">Tất cả</option>
-          <option value="1">Hữu ích 👍</option>
-          <option value="-1">Chưa hữu ích 👎</option>
-        </select>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${ids}-reason`} className="text-xs font-medium text-ink">Lý do</label>
-        <select
-          id={`${ids}-reason`}
-          className={SELECT_CLS}
-          value={value.reason ?? ""}
-          onChange={(e) =>
-            onChange({ ...value, reason: (e.target.value || undefined) as KbFeedbackReason | undefined })
-          }
-        >
-          <option value="">Mọi lý do</option>
-          {FEEDBACK_REASONS.map((r) => (
-            <option key={r.id} value={r.id}>{r.label}</option>
-          ))}
-        </select>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${ids}-from`} className="text-xs font-medium text-ink">Từ ngày</label>
-        <TextInput
-          id={`${ids}-from`}
-          type="date"
-          value={value.from ?? ""}
-          onChange={(e) => onChange({ ...value, from: e.target.value || undefined })}
-        />
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${ids}-to`} className="text-xs font-medium text-ink">Đến ngày</label>
-        <TextInput
-          id={`${ids}-to`}
-          type="date"
-          value={value.to ?? ""}
-          onChange={(e) => onChange({ ...value, to: e.target.value || undefined })}
-        />
-      </div>
-    </div>
-  );
-}
+import { FaqHistoryDialog } from "@/components/kb/FaqHistoryDialog";
 
 export function FeedbackTab() {
   const [filters, setFilters] = useState<KbFeedbackFilters>({});
   const [opened, setOpened] = useState<KbFeedbackRow | null>(null);
+  const [faq, setFaq] = useState<{ id: number; code: string } | null>(null);
 
   const summary = useQuery({
     queryKey: ["kb", "feedback", "summary", filters],
@@ -129,7 +69,7 @@ export function FeedbackTab() {
 
       {rows.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-line">
-          <table className="w-full min-w-[64rem] text-left text-sm">
+          <table className="w-full min-w-[76rem] text-left text-sm">
             <caption className="sr-only">Các lượt hỏi đã được đánh giá</caption>
             <thead className="bg-card-2 text-xs uppercase text-muted">
               <tr>
@@ -137,6 +77,8 @@ export function FeedbackTab() {
                 <th scope="col" className="px-4 py-3">Câu trả lời</th>
                 <th scope="col" className="px-4 py-3">Đánh giá</th>
                 <th scope="col" className="px-4 py-3">Lý do / ghi chú</th>
+                <th scope="col" className="px-4 py-3">Nguồn trả lời</th>
+                <th scope="col" className="px-4 py-3">Phòng ban</th>
                 <th scope="col" className="px-4 py-3">Người gửi</th>
                 <th scope="col" className="px-4 py-3">Thời điểm</th>
                 <th scope="col" className="px-4 py-3">Thao tác</th>
@@ -164,6 +106,11 @@ export function FeedbackTab() {
                     <p className="text-ink">{feedbackReasonLabel(row.feedback_reason)}</p>
                     {row.feedback_note && <p className="line-clamp-2 text-muted">{row.feedback_note}</p>}
                   </td>
+                  <td className="px-4 py-3">
+                    <FeedbackAnswerSource source={row.answer_source}
+                      onOpenFaq={(id, code) => setFaq({ id, code })} />
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted">{departmentLabel(row.department_slug)}</td>
                   <td className="px-4 py-3 text-xs text-muted">{row.user_sub || "—"}</td>
                   <td className="px-4 py-3 text-xs text-muted">{fmtDateTime(row.created_at)}</td>
                   <td className="px-4 py-3">
@@ -195,6 +142,7 @@ export function FeedbackTab() {
       )}
 
       {opened && <FeedbackDetailDialog row={opened} onClose={() => setOpened(null)} />}
+      {faq && <FaqHistoryDialog faqId={faq.id} code={faq.code} onClose={() => setFaq(null)} />}
     </div>
   );
 }

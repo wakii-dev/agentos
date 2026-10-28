@@ -17,13 +17,8 @@ Three object-store concerns that must not live in the route file:
 3. **Dispatch + read-back** — start :class:`KbIngestWorkflow` (workflow id = KB
    ingest job id) and presign short-lived download URLs for citation links.
 
-And since R-17, the LINK intake (``create_document_from_link``): a document whose
-source is a QMS deep link instead of an upload. It belongs here because it is the
-same three concerns with a different byte source — the bytes arrive through
-``tools.http_gateway`` (SSRF-pinned, byte-bounded, explicit redirect policy) instead
-of a multipart part, and then take the IDENTICAL validation → object store → ingest
-path. When the content cannot be reached, nothing is invented: the row is written
-``status='link_only'`` with the reason, and it stays out of every answer.
+Since R-17 the LINK intake (bytes via ``tools.http_gateway``, SSRF-pinned, bounded);
+unreadable ⇒ 422 ``QMS_UNREADABLE`` (v2 R-33, ``routes_kb_doc_link``).
 """
 from __future__ import annotations
 
@@ -35,6 +30,9 @@ from urllib.parse import quote
 
 from fastapi import HTTPException
 
+from ._kb_upload_rules import (  # noqa: F401 — re-export
+    assert_upload_department, file_sha256, validate_lifecycle_upload,
+)
 from .config import settings
 
 logger = logging.getLogger("agentos.api.kb")
@@ -174,9 +172,14 @@ def ingest_payload(
     owner_contact: str | None,
     supersedes_id: int | None,
     job_id: str | None = None,
+    category_id: int | None = None,
+    file_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Activity payload. Dates are ISO strings because the workflow argument is
-    JSON-serialised by Temporal; the activity re-parses them (``_as_date``)."""
+    """Activity payload (dates as ISO strings — Temporal JSON). Every upload door builds
+    it here, so the lifecycle upload rules (spec kb-doc-faq-lifecycle) run here too."""
+    validate_lifecycle_upload(tenant_id, job_id, effective_from, effective_to,
+                              supersedes_id, doc_code=doc_code, category_id=category_id,
+                              file_sha256=file_sha256)
     return {
         "job_id": job_id,
         "tenant_id": tenant_id,
@@ -229,14 +232,12 @@ async def start_ingest_workflow(client: Any, job_id: str, payload: dict[str, Any
         })
 
 
-#: ``mode`` of a link-created document (R-17). ``auto`` tries to fetch the content
-#: and falls back to a link when it cannot; ``link_only`` never fetches — the
-#: explicit choice for a QMS behind SSO (OQ-1's safe default).
-LINK_MODES = ("auto", "link_only")
+#: ``mode`` of a link-created document: the link is fetched ONCE (v2 R-33); the old
+#: ``link_only`` mode (metadata without content) no longer exists.
+LINK_MODE_FETCH = "auto"
 
-#: Machine reasons a link ended up as metadata-only. Stored in the existing
-#: ``kb_document.error_code`` (no new column) and surfaced to the admin, so "chỉ có
-#: liên kết, chưa có nội dung để trả lời" always says WHY.
+#: Machine reasons a link could not be read (422 ``QMS_UNREADABLE`` ``reason``).
+#: ``LINK_REASON_CHOSEN`` only labels pre-v2 ``link_only`` rows (``error_code``).
 LINK_REASON_CHOSEN = "link_only_requested"
 LINK_REASON_UNREACHABLE = "link_fetch_unreachable"
 LINK_REASON_AUTH = "link_fetch_auth_required"
@@ -244,16 +245,14 @@ LINK_REASON_REDIRECT = "link_fetch_redirected"
 LINK_REASON_OVERSIZE = "link_fetch_oversize"
 LINK_REASON_NOT_DOCUMENT = "link_fetch_not_a_document"
 
-#: Vietnamese explanation per reason (the admin screen shows this verbatim).
+#: Vietnamese explanation per reason (shown verbatim).
 LINK_REASON_TEXT = {
     LINK_REASON_CHOSEN: "chỉ lưu liên kết theo yêu cầu — chưa có nội dung để trả lời",
-    LINK_REASON_UNREACHABLE: "không lấy được nội dung từ liên kết — chỉ lưu liên kết",
-    LINK_REASON_AUTH: "liên kết yêu cầu đăng nhập — chỉ lưu liên kết",
-    LINK_REASON_REDIRECT: ("liên kết chuyển hướng (thường là trang đăng nhập) — chỉ "
-                           "lưu liên kết, không nạp trang chuyển hướng"),
-    LINK_REASON_OVERSIZE: "tệp ở liên kết quá lớn — chỉ lưu liên kết",
-    LINK_REASON_NOT_DOCUMENT: ("nội dung ở liên kết không phải văn bản đọc được — "
-                               "chỉ lưu liên kết"),
+    LINK_REASON_UNREACHABLE: "không lấy được nội dung từ liên kết (lỗi mạng / hết giờ)",
+    LINK_REASON_AUTH: "liên kết yêu cầu đăng nhập (SSO) hoặc bị từ chối truy cập",
+    LINK_REASON_REDIRECT: "liên kết chuyển hướng (thường là trang đăng nhập)",
+    LINK_REASON_OVERSIZE: "tệp ở liên kết quá lớn",
+    LINK_REASON_NOT_DOCUMENT: "nội dung ở liên kết không phải văn bản đọc được (không có chữ)",
 }
 
 
@@ -458,12 +457,13 @@ def presign_source_url(
 
 
 __all__ = [
-    "DISPOSITIONS", "FALLBACK_MAX_BYTES", "LINK_MODES", "LINK_REASON_AUTH",
+    "DISPOSITIONS", "FALLBACK_MAX_BYTES", "LINK_MODE_FETCH", "LINK_REASON_AUTH",
     "LINK_REASON_CHOSEN", "LINK_REASON_NOT_DOCUMENT", "LINK_REASON_OVERSIZE",
     "LINK_REASON_REDIRECT", "LINK_REASON_TEXT", "LINK_REASON_UNREACHABLE",
     "LinkNotIngestible", "SOURCE_URL_TTL_SECONDS", "TASK_QUEUE",
     "allowed_extensions", "build_object_key", "fetch_failure",
     "fetch_link_document", "ingest_payload", "link_filename", "link_title",
     "new_job_id", "presign_source_url", "start_ingest_workflow", "store_object",
-    "validate_filename", "validate_link_url", "validate_size",
+    "assert_upload_department", "file_sha256", "validate_filename",
+    "validate_lifecycle_upload", "validate_link_url", "validate_size",
 ]

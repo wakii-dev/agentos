@@ -1,5 +1,6 @@
 /**
- * Ô chọn **danh mục nghiệp vụ** của biểu mẫu thêm văn bản (R-12), kèm cụm đề xuất
+ * Ô chọn **danh mục nghiệp vụ** của biểu mẫu thêm văn bản (R-12; v2 R-25: BẮT BUỘC — danh
+ * mục quyết định phòng ban sở hữu, và kiểm trùng trước tải lên cần nó), kèm cụm đề xuất
  * AI (R-30). Tách khỏi `DocumentUploadForm.tsx` cho gọn file, **không đổi hành vi**:
  * `select` vẫn là đường duy nhất ghi `category_id`, `CategorySuggest` chỉ áp vào ô
  * này qua `onCategoryId`.
@@ -22,17 +23,18 @@ export function UploadCategoryPicker({
 }) {
   return (
     <Field
-      label="Danh mục nghiệp vụ"
+      label="Danh mục nghiệp vụ *"
       id="kb-category"
-      hint="Câu hỏi đáp sinh từ văn bản này sẽ kế thừa danh mục."
+      hint="Bắt buộc. FAQ sinh từ văn bản kế thừa danh mục; phòng ban sở hữu lấy theo danh mục."
     >
       <select
         id="kb-category"
         className={SELECT_CLS}
         value={categoryId}
         onChange={(e) => onCategoryId(e.target.value)}
+        aria-required="true"
       >
-        <option value="">Chưa phân loại</option>
+        <option value="">Chọn danh mục…</option>
         {categories.map((c) => (
           <option key={c.id} value={c.id}>{c.label}</option>
         ))}

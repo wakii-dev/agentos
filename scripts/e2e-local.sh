@@ -31,6 +31,9 @@
 #                                                         project exists in the config)
 #   kb_admin    playwright --project=kb-admin             KbAdmin 11 tabs + KB quality w2 —
 #                                                         REAL MODEL (needs hr.* realm users)
+#   kb_lifecycle playwright --project=kb-lifecycle        vòng đời Văn bản & FAQ 2 cấp, UC1–UC13 (spec
+#                                                         kb-doc-faq-lifecycle T-10): Cấp 1/Cấp 2 thật của 2
+#                                                         phòng ban (provision-kb-groups.py), job ngày chạy tay
 #   kb_uat      playwright --project=kb-uat               KB UAT pack, automatable rows (R-8/R-9/
 #                                                         R-10/R-11) — REAL MODEL, hr.* realm users
 #   intent_chat scripts/e2e/intent_chat_e2e.py            intent golden, Portal + Cowork — REAL MODEL
@@ -146,7 +149,7 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich external"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich external"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings external"
@@ -241,6 +244,21 @@ lane_kb_uat() {
   esac
   pw_run kb-uat
 }
+# ADR-0097: Cấp 1 / Cấp 2 per department come from the token's kb/<dept>/<level> groups —
+# (re)applying the idempotent kind preset first makes a fresh cluster pass without a manual
+# step (same as install-all.sh 7b2). The OCR probe of kb_uat decides whether UC3/UC4 run.
+lane_kb_lifecycle() {
+  "$PY" "$REPO_ROOT/infra/keycloak/provision-kb-groups.py" --apply \
+    --context "$KCTX" --namespace "$INFRA_NS" --realm agentos || return 1
+  local probe
+  probe="$(kb_uat_ocr_probe)"
+  if [ "$probe" = "no" ]; then
+    export E2E_KB_UAT_OCR="unavailable: worker không giao được ảnh trang OCR cho model"
+  else
+    unset E2E_KB_UAT_OCR
+  fi
+  pw_run kb-lifecycle
+}
 lane_mcp_admin()  { pw_run mcp-admin; }
 # The driver runs everything (mock sites + a real Chromium per browser profile beside it) and
 # invokes its own Playwright project (`teach-recorded`) once a run has finished, because the
@@ -303,6 +321,7 @@ lane_desc() {
     kb)         echo "Playwright · KB chat (REAL MODEL)" ;;
     kb_admin)   echo "Playwright · KbAdmin 11 tabs + KB quality w2 (REAL MODEL)" ;;
     kb_uat)     echo "Playwright · KB UAT pack, automatable rows (REAL MODEL)" ;;
+    kb_lifecycle) echo "Playwright · vòng đời Văn bản & FAQ 2 cấp, UC1–UC13" ;;
     *)          echo "?" ;;
   esac
 }
@@ -363,7 +382,7 @@ fi
 # declares its project, so a config change degrades to "skipped", not a red lane.
 # (mcp_onboarding is NOT here: its driver half always runs; the lane itself skips
 # a missing UI project with a warning.)
-for pair in kb:kb kb_admin:kb-admin kb_uat:kb-uat mcp_admin:mcp-admin; do
+for pair in kb:kb kb_admin:kb-admin kb_uat:kb-uat kb_lifecycle:kb-lifecycle mcp_admin:mcp-admin; do
   lane="${pair%%:*}"; project="${pair#*:}"
   if in_list "$lane" "$SELECTED" && ! has_pw_project "$project"; then
     warn "playwright project '$project' not found in services/ui-v2/playwright.config.ts — skipping lane $lane"
@@ -463,7 +482,8 @@ heal_cluster() {
 need_pg_forward() { in_list teach_byot "$SELECTED"; }
 need_playwright() {
   in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
-    || in_list kb_admin "$SELECTED" || in_list kb_uat "$SELECTED" || in_list mcp_admin "$SELECTED" \
+    || in_list kb_admin "$SELECTED" || in_list kb_uat "$SELECTED" || in_list kb_lifecycle "$SELECTED" \
+    || in_list mcp_admin "$SELECTED" \
     || in_list mcp_onboarding "$SELECTED" \
     || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED"
 }

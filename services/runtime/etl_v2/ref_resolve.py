@@ -51,11 +51,17 @@ def _settle_hard(spec, maps, rows, column: str, items, stats, label: str) -> Non
     Dangling in v2 ⇒ mark + count; otherwise the mode decides (check: provisional
     value; write/dry: fail loud) exactly as before."""
     gone: dict[str, set[str]] = {}
+    cut: dict[str, set[str]] = {}
     for target in {t for _, t, _, _, _ in items}:
         values = {canonical_value(v) for _, t, v, _, _ in items if t == target}
-        gone[target] = maps.dangling(target, values)
+        cut[target] = maps.excluded(target, values)  # skipped by a v3 requirement
+        gone[target] = maps.dangling(target, values - cut[target])
     failed: list[str] = []
     for i, target, value, text, setter in items:
+        if canonical_value(value) in cut[target]:
+            rows[i][DANGLING] = True
+            stats.excluded[column] = stats.excluded.get(column, 0) + 1
+            continue
         if canonical_value(value) in gone[target]:
             rows[i][DANGLING] = True
             stats.dangling[column] = stats.dangling.get(column, 0) + 1

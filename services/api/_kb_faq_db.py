@@ -1,21 +1,14 @@
-"""DB helpers for the FAQ edit screen (spec R-28, T-21; ADR-0055 §6b).
+"""DB helpers for the FAQ edit screen (spec R-28, T-21; ADR-0055 §6b) and the
+hand-made FAQ rules of spec kb-doc-faq-lifecycle (R-9, R-10, R-10b, D-10, D-14).
 
-Thin API-side layer over the runtime stores (``knowledge.faq_store`` /
-``faq_gate`` / ``faq_lifecycle``) — deliberately NOT a second implementation: a
-human edit and an automatic publish must write the same row shape, the same
-revision history and the same gate journal, or the two paths drift (which is how a
-"manual" row would end up unservable or unauditable).
+Thin API-side layer over the runtime stores (``faq_store`` / ``faq_gate`` /
+``faq_approval`` / ``department_access``) — NOT a second implementation: a human edit
+and an automatic publish write the same row shape, revision history and gate journal.
 
-What this module adds on top of the stores is the **manual-edit contract**:
-
-* the source link is MANDATORY (``source_document_id``) — a manual FAQ without a
-  document behind it has no evidence and would be unverifiable (ADR-0055 §6b);
-* a human may rephrase, but every number and date in the answer must exist in the
-  source section (:func:`services.runtime.knowledge.faq_gate.verify_manual_claims`).
-  Failing that, the save is REFUSED with a Vietnamese message, never saved-with-a-
-  warning;
-* editing flips ``origin='manual'`` and records ``edited_by``/``edited_at`` plus a
-  revision, which is what makes regeneration skip the row afterwards.
+What this module adds: the source link is MANDATORY; every number/date of a
+hand-written answer must exist in the source (:func:`grounding_verdict`, the ONE
+grounding check the edit, the manual add and the chain's direct release share); the
+final stage may save past a refused gate only with a recorded reason (D-14).
 """
 from __future__ import annotations
 
@@ -24,7 +17,12 @@ from typing import Any, Sequence
 
 from services.runtime.ai import kb_citation_compact as compact
 from services.runtime.knowledge import faq_approval, faq_gate as gate
-from services.runtime.knowledge import faq_lifecycle, faq_store
+from services.runtime.knowledge import department_access as access
+from services.runtime.knowledge import faq_lifecycle, faq_provenance, faq_store, kb_events
+from services.runtime.knowledge.faq_lifecycle_store import (
+    allocate_display_seq, set_lifecycle_fields,
+)
+from services.runtime.migrations._kb_vocab import ORIGIN_MANUAL_AUTHOR, ORIGIN_MANUAL_LEAD
 
 logger = logging.getLogger("agentos.api._kb_faq_db")
 
@@ -33,12 +31,7 @@ EDITABLE = ("question", "answer", "paraphrases", "effective_from", "effective_to
 
 
 class TransitionError(ValueError):
-    """A review transition the FAQ's current status does not allow (R-6).
-
-    Separate from a plain ``ValueError`` so the route can answer 409 (the request was
-    well formed, the ROW is in the wrong state) instead of 422 — the same split
-    ``doc_ingest.OcrReviewStateError`` makes for the OCR gate.
-    """
+    """A transition the FAQ's current status does not allow — 409, not 422 (R-6)."""
 
     def __init__(self, message: str, *, status: str) -> None:
         super().__init__(message)
@@ -52,12 +45,8 @@ def _gate_version() -> str:
 
 
 def source_text(conn: Any, tenant_id: str, row: dict[str, Any]) -> tuple[str, str]:
-    """``(section_text, section_path)`` an FAQ's claims are verified against.
-
-    Falls back to the WHOLE document when the row has no section link (a manual FAQ
-    may cite a document without pinning an article). Returns ``("", "")`` when the
-    source document is gone, which the callers treat as "cannot verify ⇒ refuse".
-    """
+    """``(section_text, section_path)`` an FAQ's claims are verified against — the whole
+    document without a section link; ``("", "")`` when the source is gone (⇒ refuse)."""
     document_id = row.get("source_document_id")
     if not document_id:
         return "", ""
@@ -77,16 +66,26 @@ def source_text(conn: Any, tenant_id: str, row: dict[str, Any]) -> tuple[str, st
     return content, str(row.get("section_path") or "")
 
 
-def _assert_claims_grounded(conn: Any, tenant_id: str, row: dict[str, Any],
-                            answer: str) -> None:
+_NO_SOURCE = ("Không tìm thấy văn bản nguồn của FAQ này — không thể kiểm chứng số/ngày "
+              "trong đáp án, nên không lưu được. Hãy gắn lại văn bản nguồn.")
+
+
+def grounding_verdict(conn: Any, tenant_id: str, row: dict[str, Any],
+                      answer: str) -> gate.GateOutcome:
+    """Every number/date of ``answer`` exists in the FAQ's source section (R-28, D-10)."""
     text, _path = source_text(conn, tenant_id, row)
     if not text:
-        raise ValueError(
-            "Không tìm thấy văn bản nguồn của FAQ này — không thể kiểm chứng số/ngày "
-            "trong đáp án, nên không lưu được. Hãy gắn lại văn bản nguồn.")
-    outcome = gate.verify_manual_claims(answer, text)
-    if not outcome.ok:
-        raise ValueError(outcome.detail)
+        return gate.GateOutcome(False, gate.REASON_SECTION_MISSING, _NO_SOURCE)
+    return gate.verify_manual_claims(answer, text)
+
+
+def row_grounding(conn: Any, tenant_id: str, row: dict[str, Any]) -> gate.GateOutcome:
+    """The gate for an EXISTING row: verbatim spans when it has them, else its claims."""
+    spans = row.get("answer_spans") if isinstance(row.get("answer_spans"), list) else []
+    if not spans:
+        return grounding_verdict(conn, tenant_id, row, str(row.get("answer") or ""))
+    text, _path = source_text(conn, tenant_id, row)
+    return gate.verify_spans(text, [s for s in spans if isinstance(s, str)])
 
 
 def _document_scopes(conn: Any, tenant_id: str, document_id: int) -> list[int]:
@@ -115,8 +114,8 @@ def _section_for(conn: Any, tenant_id: str, document_id: int,
 
 
 def detail(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any] | None:
-    """One FAQ + its revision history + the source text its claims are checked against."""
-    row = faq_store.get_faq(conn, tenant_id, faq_id)
+    """One FAQ + lifecycle columns (``row_version``, D-12) + revisions + source text."""
+    row = access.load_faq(conn, tenant_id, faq_id)
     if row is None:
         return None
     text, path = source_text(conn, tenant_id, row)
@@ -126,11 +125,7 @@ def detail(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any] | None:
         **row,
         "revisions": faq_store.list_revisions(conn, tenant_id, faq_id),
         "source_section_path": resolved_path,
-        # R-5: the coordinate-free label of the RESOLVED path, from the one rule
-        # (``kb_citation_compact.section_label``) the chat citation chip uses. The
-        # resolved path can differ from ``row["section_path"]`` (the section was
-        # re-bound, or verification fell back to the whole document), so the row's
-        # own ``section_label`` cannot stand in for it. Raw ladder kept above.
+        # R-5: the coordinate-free label of the RESOLVED path (same rule as the chip).
         "source_section_label": compact.section_label(str(resolved_path)),
         "source_section_text": text,
         "unhelpful_in_window": faq_lifecycle.unhelpful_in_window(
@@ -140,41 +135,86 @@ def detail(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any] | None:
     }
 
 
+def _assert_document_open_for_add(doc: dict[str, Any], document_id: int) -> None:
+    """BR-18 — the ONE rule ``doc_actions`` also asks for the ``add_faq`` button."""
+    from services.runtime.knowledge.doc_actions import rule_add_faq
+
+    rule_add_faq(doc, document_id)
+
+
+def _document_lifecycle(conn: Any, tenant_id: str, document_id: int) -> dict[str, Any]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT d.status, d.lifecycle_status, d.category_id FROM kb_document d "
+                    "JOIN kb_collection c ON c.id = d.collection_id "
+                    "WHERE d.id = %s AND c.tenant_id = %s", (int(document_id), tenant_id))
+        row = cur.fetchone()
+    if row is None:
+        raise ValueError(f"Không tìm thấy văn bản nguồn #{document_id} trong tenant này.")
+    return dict(row)
+
+
+def _duplicate_warnings(conn: Any, tenant_id: str, row: dict[str, Any],
+                        exact: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """R-9 / BR-11: a suspected duplicate is SAID, never blocked."""
+    found = []
+    if exact is not None:
+        found.append({"code": "DUPLICATE_QUESTION", "faq_id": int(exact["id"]),
+                      "message_vi": f"Câu hỏi trùng với FAQ #{exact['id']} của cùng văn bản."})
+    if row.get("near_dup_of"):
+        found.append({"code": "NEAR_DUPLICATE", "faq_id": int(row["near_dup_of"]),
+                      "message_vi": f"Nghi trùng ý với FAQ #{row['near_dup_of']}: "
+                                    f"“{row.get('near_dup_question') or ''}”."})
+    return found
+
+
 def create_manual(
     conn: Any, tenant_id: str, *, question: str, answer: str, document_id: int,
     section_id: int | None, paraphrases: Sequence[str], actor: str,
-    source_unanswered_id: int | None = None,
+    source_unanswered_id: int | None = None, roles: Sequence[str] = (),
+    override_reason: str = "",
 ) -> dict[str, Any]:
-    """Create a hand-written FAQ bound to a source document (R-28). Caller commits.
-
-    Like every other FAQ it enters the approval chain (R-19) instead of publishing
-    straight away — "a human typed it" is not "the people accountable for HR content
-    released it". Where no chain is configured the historical direct publish stands.
-
-    ``source_unanswered_id`` (R-26b) links the backlog question this answers; the
-    backlog row is NOT closed here — it flips to resolved only when this FAQ clears the
-    final stage, because a drafted answer answers nobody yet.
-    """
+    """Add one FAQ by hand (R-28, R-9 / UC13). entry-by-creator (D-4): level 1 ⇒ Chờ
+    duyệt (``MANUAL_AUTHOR``); final stage ⇒ Đã duyệt (``MANUAL_LEAD``) through the
+    grounding gate it may override with a reason (D-14). Department (D-5), admin read-only
+    (D-15); duplicates only warn; the backlog row resolves on release. Caller commits."""
     question = " ".join(str(question or "").split())
     answer = str(answer or "").strip()
     if not question or not answer:
         raise ValueError("Câu hỏi và đáp án không được để trống.")
+    _assert_document_open_for_add(_document_lifecycle(conn, tenant_id, document_id),
+                                  document_id)
     scopes = _document_scopes(conn, tenant_id, document_id)
     section = _section_for(conn, tenant_id, document_id, section_id)
+    doc = gate.load_document(conn, tenant_id, int(document_id)) or {}
+    category_id = faq_approval.category_of_document(conn, document_id)
+    scoped = access.scope_roles(conn, tenant_id, actor=actor, roles=roles,
+                                department=access.owner_department(conn, tenant_id, category_id))
+    chain = faq_approval.resolve_chain(conn, tenant_id, category_id=category_id).require()
+    if chain and faq_approval.refusal_code(chain, scoped) == faq_approval.CODE_ADMIN_READ_ONLY:
+        raise faq_approval.refusal_error(chain, chain[0], scoped)
+    entry = faq_approval.entry_after_creator(chain, scoped)
+    published = entry is None
+    if override_reason and not (chain and faq_approval.holds_final(chain, scoped)):
+        raise faq_approval.ChainRoleError("Chỉ cấp duyệt cuối được vượt cổng bám văn bản.",
+                                          stage=chain[-1] if chain else None,
+                                          code=faq_approval.CODE_OVERRIDE_FORBIDDEN)
     probe = {"source_document_id": int(document_id),
              "section_id": int(section["id"]) if section else None,
              "section_path": str((section or {}).get("section_path") or "")}
-    _assert_claims_grounded(conn, tenant_id, probe, answer)
-    backlog_id = (faq_approval.assert_unanswered_exists(conn, tenant_id,
-                                                        source_unanswered_id)
+    verdict = grounding_verdict(conn, tenant_id, probe, answer)
+    if not verdict.ok and not (published and override_reason):
+        raise faq_approval.GateBlocked(verdict)
+    backlog_id = (faq_approval.assert_unanswered_exists(conn, tenant_id, source_unanswered_id)
                   if source_unanswered_id else None)
-    doc = gate.load_document(conn, tenant_id, int(document_id)) or {}
-    status, stage_id = faq_approval.entry_state(conn, tenant_id)
+    exact = faq_store.find_existing(conn, tenant_id, question=question,
+                                    section_id=probe["section_id"], document_id=document_id)
     faq_id = faq_store.insert_faq(
         conn, tenant_id, question=question, answer=answer, answer_spans=[],
         paraphrases=paraphrases, document_id=int(document_id),
         section_id=probe["section_id"], section_path=probe["section_path"],
-        origin="manual", status=status, approval_stage_id=stage_id,
+        origin="manual",
+        status=faq_store.STATUS_PUBLISHED if published else faq_store.STATUS_CANDIDATE,
+        approval_stage_id=(chain[-1].id if chain else None) if published else entry.id,
         section_ord=int(section["ord"]) if section else None,
         source_unanswered_id=backlog_id,
         effective_from=doc.get("effective_from"), effective_to=doc.get("effective_to"),
@@ -183,63 +223,87 @@ def create_manual(
         embedding=faq_store.embed_question(question), edited_by=actor)
     faq_store.write_applicability(conn, tenant_id, faq_id, scopes)
     faq_store.add_revision(conn, tenant_id, faq_id, note="tạo thủ công", edited_by=actor)
-    faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
-                       decision=(gate.DECISION_PUBLISHED if stage_id is None
-                                 else faq_approval.DECISION_SUBMITTED),
-                       subject_id=faq_id, document_id=int(document_id),
-                       section_path=probe["section_path"], reason_code=gate.REASON_MANUAL,
-                       detail="FAQ thêm thủ công", gate_version=_gate_version(),
-                       actor=actor, approval_stage_id=stage_id)
-    return faq_store.get_faq(conn, tenant_id, faq_id) or {}
+    set_lifecycle_fields(
+        conn, tenant_id, faq_id,
+        origin_kind=(ORIGIN_MANUAL_LEAD if chain and faq_approval.holds_final(chain, scoped)
+                     else ORIGIN_MANUAL_AUTHOR),
+        source_kind=faq_provenance.document_provenance(conn, tenant_id, document_id).source_kind,
+        display_seq=allocate_display_seq(conn, tenant_id, document_id=int(document_id)))
+    row = access.load_faq(conn, tenant_id, faq_id) or {}
+    stage = chain[-1] if published and chain else entry
+    faq_approval.journal(conn, tenant_id, row,
+                         decision=(gate.DECISION_PUBLISHED if published
+                                   else faq_approval.DECISION_SUBMITTED),
+                         stage=stage, actor=actor, roles=scoped, reason=gate.REASON_MANUAL,
+                         detail="FAQ thêm thủ công")
+    if published:
+        if not verdict.ok:
+            faq_approval.record_gate_override(conn, tenant_id, row, actor=actor, roles=scoped,
+                                              stage=stage, reason=override_reason,
+                                              outcome=verdict)
+        faq_approval.mark_first_decision(conn, tenant_id, row, faq_store.STATUS_PUBLISHED)
+        if backlog_id:
+            faq_approval.resolve_unanswered(conn, tenant_id, backlog_id)
+        faq_approval.recompute_serving(conn, tenant_id, document_id, actor=actor)
+    kb_events.faq_decided(
+        conn, tenant_id, row, actor=actor,
+        level=2 if chain and faq_approval.holds_final(chain, scoped) else 1,
+        decision=gate.DECISION_PUBLISHED if published else faq_approval.DECISION_SUBMITTED)
+    created = access.load_faq(conn, tenant_id, faq_id) or {}
+    return {**created, "warnings": _duplicate_warnings(conn, tenant_id, created, exact)}
+
+
+def _assert_governed_write(conn: Any, tenant_id: str, row: dict[str, Any], *,
+                           actor: str, roles: Sequence[str]) -> tuple[tuple, tuple]:
+    """A write on an FAQ OUTSIDE the chain (Đã duyệt, or a pre-lifecycle row) belongs to
+    the final stage (BR-04) in the FAQ's department. Returns ``(chain, scoped roles)``."""
+    faq_approval.assert_not_terminal(row)
+    chain = faq_approval.chain_for_row(conn, tenant_id, row)
+    scoped = access.scope_roles_for_row(conn, tenant_id, row, actor=actor, roles=roles)
+    if chain and faq_approval.pending_stage(chain, row) is None \
+            and not faq_approval.may_act(chain[-1], scoped):
+        raise faq_approval.refusal_error(chain, chain[-1], scoped)
+    return chain, scoped
 
 
 def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
-                  roles: Sequence[str] = (), **changes: Any) -> dict[str, Any] | None:
-    """Apply a human edit: validate claims, snapshot history, flip to ``manual``.
-
-    Only :data:`EDITABLE` fields are accepted. Editing an answer re-verifies every
-    number/date against the source section and raises ``ValueError`` (Vietnamese) when
-    one is missing — the save is refused, not warned about. Caller commits.
-
-    The status the edit lands in is :func:`faq_store.status_after_edit`: inside the chain
-    it stays ``candidate`` at the SAME stage (an edit is authoring, never a release); a
-    row the reviewer sent back goes to ``candidate``; every other row keeps publishing on
-    save. Both outcomes are journalled in ``kb_gate_log``; ``review_note`` survives the
-    trip back to the queue (the approver needs to see what was asked) and is cleared the
-    moment the row is published, so "published ⇒ no open review note" holds.
-
-    **R-19 can_edit.** While the row waits at a stage, both halves of the editing right
-    come from that stage's DATA — its ``role`` (``roles`` must hold it, or be
-    ``platform.admin``) and its ``can_edit`` flag — so a review-only step cannot rewrite
-    content even though its holder has ``kb.faq.edit``
-    (:func:`faq_approval.assert_may_edit` raises ⇒ 403).
-    """
-    row = faq_store.get_faq(conn, tenant_id, faq_id)
+                  roles: Sequence[str] = (), row_version: int | None = None,
+                  override_reason: str = "", **changes: Any) -> dict[str, Any] | None:
+    """A human edit — a NEW revision (BR-05). In the chain the row keeps waiting and the
+    pending stage's role + ``can_edit`` decide (skip-ahead, owner-lock). Đã duyệt: final
+    stage only, applied at once (UC9) after the grounding gate (D-10) it may override
+    with a reason (D-14). Huỷ / Đã gỡ are never edited. Caller commits."""
+    row = access.load_faq(conn, tenant_id, faq_id)
     if row is None:
         return None
     unknown = set(changes) - set(EDITABLE)
     if unknown:
         raise ValueError(f"Trường không cho phép sửa: {sorted(unknown)}")
-    # The row's OWN category chain, strict (TD-0710): the tolerant tenant-wide floor
-    # would judge a category step by the floor's role — or, with no floor, see "not
-    # pending" and publish the edit of a row still waiting for approval.
-    stage = faq_approval.assert_may_edit(
-        faq_approval.chain_for_row(conn, tenant_id, row), row, roles)
+    chain, scoped = _assert_governed_write(conn, tenant_id, row, actor=actor, roles=roles)
+    stage = faq_approval.assert_may_edit(chain, row, scoped,
+                                         final_only=access.final_stage_only(row))
+    if chain and stage is None and str(row.get("status") or "") != faq_store.STATUS_PUBLISHED:
+        raise TransitionError("FAQ này không sửa được ở trạng thái hiện tại — chỉ sửa FAQ "
+                              "đang chờ duyệt hoặc đã duyệt.", status=str(row.get("status")))
+    if override_reason and not (chain and faq_approval.holds_final(chain, scoped)):
+        raise faq_approval.ChainRoleError("Chỉ cấp duyệt cuối được vượt cổng bám văn bản.",
+                                          stage=stage, code=faq_approval.CODE_OVERRIDE_FORBIDDEN)
     patch = {k: v for k, v in changes.items() if v is not None}
     if not patch:
         return row
     answer = str(patch.get("answer") or row.get("answer") or "").strip()
     if not answer:
         raise ValueError("Đáp án không được để trống.")
-    if "answer" in patch:
-        _assert_claims_grounded(conn, tenant_id, row, answer)
     question = " ".join(str(patch.get("question") or row.get("question") or "").split())
     if not question:
         raise ValueError("Câu hỏi không được để trống.")
-
-    status = faq_store.status_after_edit(str(row.get("status") or ""),
-                                        pending=stage is not None)
+    status = faq_store.status_after_edit(str(row.get("status") or ""), pending=stage is not None)
     published = status == faq_store.STATUS_PUBLISHED
+    verdict = (grounding_verdict(conn, tenant_id, row, answer) if "answer" in patch
+               else gate.GateOutcome(True))
+    if not verdict.ok and not (published and override_reason):
+        raise faq_approval.GateBlocked(verdict)
+    access.claim(conn, tenant_id, int(faq_id), row_version)
     faq_store.add_revision(conn, tenant_id, faq_id, note="sửa thủ công", edited_by=actor)
     fields: dict[str, Any] = {
         "question": question, "answer": answer, "origin": "manual",
@@ -254,196 +318,50 @@ def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     for key in ("effective_from", "effective_to"):
         if key in patch:
             fields[key] = patch[key]
-    # A manual answer is NOT a set of verified spans, so the spans are cleared: the
-    # serving layer joins answer_spans when present, and leaving stale generated spans
-    # behind would make T1 show the OLD wording after the edit.
+    # A manual answer is not a set of verified spans: stale generated spans would make
+    # T1 show the OLD wording after the edit.
     fields["answer_spans"] = []
     if question != str(row.get("question") or ""):
         fields["embedding"] = faq_store.embed_question(question)
     faq_store.update_faq(conn, tenant_id, faq_id, **fields)
-    # R-6: the journal must be able to name EVERY transition. `candidate` is not a
-    # publication outcome, so the vocabulary (kb_gate_log_decision_chk) has no word
-    # for it; the row IS out of T1, which `retracted` says truthfully, and the detail
-    # carries the rest. Publishing keeps the historical `published` entry.
+    # `candidate` has no journal word; the row IS out of T1, which `retracted` says.
     decision = (gate.DECISION_PUBLISHED if published else gate.DECISION_RETRACTED)
-    detail = ("sửa thủ công" if published else
-              f"sửa ở bước “{stage.label}” — vẫn chờ duyệt" if stage is not None else
-              "đã sửa theo yêu cầu chỉnh sửa — chờ duyệt lại (candidate)")
-    faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
-                       decision=decision, subject_id=int(faq_id),
-                       document_id=row.get("source_document_id"),
-                       section_path=str(row.get("section_path") or ""),
-                       reason_code=gate.REASON_MANUAL, detail=detail,
-                       gate_version=_gate_version(), actor=actor,
-                       approval_stage_id=stage.id if stage else None,
-                       actor_role=(faq_approval.acting_role(stage, roles)
-                                   if stage else ""))
-    return faq_store.get_faq(conn, tenant_id, faq_id)
+    note = ("sửa thủ công" if published else
+            f"sửa ở bước “{stage.label}” — vẫn chờ duyệt" if stage is not None else
+            "đã sửa theo yêu cầu chỉnh sửa — chờ duyệt lại (candidate)")
+    journal_stage = stage or (chain[-1] if chain and published else None)
+    faq_approval.journal(conn, tenant_id, row, decision=decision, stage=journal_stage,
+                         actor=actor, roles=scoped, reason=gate.REASON_MANUAL, detail=note)
+    if published:
+        if not verdict.ok:
+            faq_approval.record_gate_override(conn, tenant_id, row, actor=actor, roles=scoped,
+                                              stage=journal_stage, reason=override_reason,
+                                              outcome=verdict)
+        faq_approval.recompute_serving(conn, tenant_id, row.get("source_document_id"),
+                                       actor=actor)
+    if chain and faq_approval.holds_final(chain, scoped):   # BR-15: Cấp 2 edited it
+        kb_events.lead_changed(conn, tenant_id, row, actor=actor, action="edit")
+    return access.load_faq(conn, tenant_id, faq_id)
 
 
-def request_changes(conn: Any, tenant_id: str, faq_id: int, *, note: str, actor: str,
-                    roles: Sequence[str] = ()) -> dict[str, Any] | None:
-    """Send an FAQ back for changes with a MANDATORY note (R-6 + R-19). Caller commits.
-
-    Thin delegation to :func:`faq_approval.request_changes` — the chain movement (back
-    one stage), the ``changes_requested`` status and the journal entry live in ONE place,
-    so this surface and the approval screen cannot drift apart. ``ChainStateError`` is
-    re-raised as :class:`TransitionError` to keep this module's 409 contract.
-    """
-    try:
-        return faq_approval.request_changes(conn, tenant_id, faq_id, note=note,
-                                            actor=actor, roles=roles)
-    except faq_approval.ChainStateError as exc:
-        raise TransitionError(str(exc), status=exc.status) from exc
+def approve(conn: Any, tenant_id: str, faq_id: int, *, actor: str, roles: Sequence[str],
+            note: str = "", row_version: int | None = None,
+            override_reason: str = "") -> dict[str, Any] | None:
+    """The chain's verdict with :func:`row_grounding` as its gate (D-14)."""
+    return faq_approval.approve(
+        conn, tenant_id, faq_id, actor=actor, roles=roles, note=note,
+        row_version=row_version, override_reason=override_reason,
+        gate_check=lambda row: row_grounding(conn, tenant_id, row))
 
 
-def _assert_cleared_chain(conn: Any, tenant_id: str, row: dict[str, Any]) -> None:
-    """Refuse a direct publish for a row that has not cleared the approval chain.
-
-    ``restore`` and ``acknowledge`` both write ``status='published'``; without this they
-    would be two more doors onto T1 that skip every stage. R-19 wants exactly ONE way in,
-    so two cases are sent back (409):
-
-    * still waiting at a stage ⇒ approve it through the chain;
-    * never released (``published_at IS NULL``) — e.g. a row a stage REJECTED, whose
-      status is no longer "pending" ⇒ re-submit and let the chain decide again.
-
-    A tenant with no chain keeps the historical behaviour untouched. The chain is the
-    row's OWN category chain (``chain_for_row``), the same one every verdict uses.
-    """
-    chain = faq_approval.chain_for_row(conn, tenant_id, row)
-    if not chain:
-        return
-    stage = faq_approval.pending_stage(chain, row)
-    if stage is not None:
-        raise TransitionError(
-            f"FAQ đang chờ duyệt ở bước “{stage.label}” — hãy duyệt theo chuỗi phê duyệt, "
-            "không khôi phục/xác nhận trực tiếp.", status=str(row.get("status") or ""))
-    if not row.get("published_at"):
-        raise TransitionError(
-            "FAQ này chưa từng được phát hành — hãy gửi duyệt lại (submit) và đi qua "
-            "chuỗi phê duyệt thay vì khôi phục trực tiếp.",
-            status=str(row.get("status") or ""))
-
-
-def retract(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
-            reason: str = "") -> dict[str, Any] | None:
-    """Manual retraction (soft — the row stays visible to KB admins). Caller commits."""
-    row = faq_store.get_faq(conn, tenant_id, faq_id)
-    if row is None:
-        return None
-    faq_store.add_revision(conn, tenant_id, faq_id, note="gỡ thủ công", edited_by=actor)
-    faq_store.update_faq(conn, tenant_id, faq_id, status="retracted",
-                         retract_reason=gate.REASON_MANUAL, bump_revision=True)
-    faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
-                       decision=gate.DECISION_RETRACTED, subject_id=int(faq_id),
-                       document_id=row.get("source_document_id"),
-                       section_path=str(row.get("section_path") or ""),
-                       reason_code=gate.REASON_MANUAL,
-                       detail=(reason or "quản trị KB gỡ")[:500],
-                       gate_version=_gate_version(), actor=actor)
-    return faq_store.get_faq(conn, tenant_id, faq_id)
-
-
-def restore(conn: Any, tenant_id: str, faq_id: int, *, actor: str) -> dict[str, Any] | None:
-    """Put a retracted/rejected FAQ back into T1 — but only if it still passes the gate.
-
-    "Restore" is NOT "set status = published": the same conditions that admitted it
-    originally are re-checked (source live, answer grounded, no conflict), because the
-    reason it left T1 may still hold. Raises ``ValueError`` with the blocking reason.
-
-    This is also the APPROVE door of the R-6 review loop: a row sitting in
-    ``candidate`` (a fix sent back after "Yêu cầu chỉnh sửa") enters service through
-    exactly these checks, so a human approval can never put ungrounded text in front
-    of employees. The open ``review_note`` is cleared on the way in.
-    """
-    row = faq_store.get_faq(conn, tenant_id, faq_id)
-    if row is None:
-        return None
-    _assert_cleared_chain(conn, tenant_id, row)
-    document_id = row.get("source_document_id")
-    if not document_id:
-        raise ValueError("FAQ không còn liên kết văn bản nguồn — không thể khôi phục.")
-    doc = gate.load_document(conn, tenant_id, int(document_id))
-    if doc is None:
-        raise ValueError("Không tìm thấy văn bản nguồn — không thể khôi phục.")
-    live = gate.verify_source_live(doc)
-    if not live.ok:
-        raise ValueError(live.detail)
-    text, _path = source_text(conn, tenant_id, row)
-    spans = row.get("answer_spans") if isinstance(row.get("answer_spans"), list) else []
-    check = (gate.verify_spans(text, [s for s in spans if isinstance(s, str)])
-             if spans else gate.verify_manual_claims(str(row.get("answer") or ""), text))
-    if not check.ok:
-        raise ValueError(check.detail)
-    rivals = faq_store.published_rivals(
-        conn, tenant_id, question=str(row.get("question") or ""),
-        scope_ids=[int(s) for s in (row.get("scope_ids") or [])], exclude_id=int(faq_id))
-    if rivals:
-        raise ValueError(
-            "Đang có FAQ khác xuất bản cho cùng câu hỏi trong cùng phạm vi "
-            f"(#{rivals[0]['id']}) — xử lý mâu thuẫn trước khi khôi phục.")
-    faq_store.add_revision(conn, tenant_id, faq_id, note="khôi phục", edited_by=actor)
-    faq_store.update_faq(
-        conn, tenant_id, faq_id, status="published", retract_reason=None,
-        reject_reason=None, review_note=None, needs_review=False,
-        needs_review_reason=None,
-        embedding=faq_store.embed_question(str(row.get("question") or "")),
-        bump_revision=True)
-    faq_store.write_applicability(conn, tenant_id, faq_id,
-                                 [int(s) for s in (doc.get("scope_ids") or [])])
-    faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
-                       decision=gate.DECISION_RESTORED, subject_id=int(faq_id),
-                       document_id=int(document_id),
-                       section_path=str(row.get("section_path") or ""),
-                       reason_code=gate.REASON_MANUAL,
-                       gate_version=_gate_version(), actor=actor)
-    return faq_store.get_faq(conn, tenant_id, faq_id)
-
-
-def acknowledge(conn: Any, tenant_id: str, faq_id: int, *, actor: str) -> dict[str, Any] | None:
-    """Clear ``needs_review`` after a human has re-checked a manual FAQ (R-28).
-
-    The answer is re-verified against the CURRENT source text first — confirming a row
-    whose figures no longer exist in the (changed) document is exactly what the flag is
-    there to prevent.
-
-    It clears the flag and NOTHING else: the status is left as it is (TD-0710). Writing
-    ``published`` here made acknowledge a second way back into T1 for a retracted row,
-    skipping the source-live and rival checks that :func:`restore` runs.
-    """
-    row = faq_store.get_faq(conn, tenant_id, faq_id)
-    if row is None:
-        return None
-    _assert_cleared_chain(conn, tenant_id, row)
-    text, _path = source_text(conn, tenant_id, row)
-    outcome = gate.verify_manual_claims(str(row.get("answer") or ""), text)
-    if not outcome.ok:
-        raise ValueError(outcome.detail)
-    section_hash = None
-    doc = gate.load_document(conn, tenant_id, int(row["source_document_id"])) \
-        if row.get("source_document_id") else None
-    if doc is not None and row.get("section_id"):
-        sections = gate.load_sections(conn, tenant_id, int(doc["id"]),
-                                      str(doc.get("content") or ""))
-        for section in sections.values():
-            if int(section["id"]) == int(row["section_id"]):
-                section_hash = section.get("content_hash")
-    faq_store.update_faq(conn, tenant_id, faq_id, needs_review=False,
-                         needs_review_reason=None, source_content_hash=section_hash,
-                         review_note=None, edited_by=actor,
-                         touch_edited_at=True)
-    faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
-                       decision=gate.DECISION_RESTORED, subject_id=int(faq_id),
-                       document_id=row.get("source_document_id"),
-                       section_path=str(row.get("section_path") or ""),
-                       reason_code=gate.REASON_MANUAL,
-                       detail="đã xác nhận sau khi nguồn thay đổi",
-                       gate_version=_gate_version(), actor=actor)
-    return faq_store.get_faq(conn, tenant_id, faq_id)
-
+# The pre-lifecycle doors live in ``_kb_faq_doors`` (§6.2 budget split); re-exported so
+# ``_kb_faq_db`` stays the ONE module the routes call.
+from ._kb_faq_doors import (  # noqa: E402
+    acknowledge, request_changes, restore, retract, submit,
+)
 
 __all__ = [
-    "EDITABLE", "TransitionError", "acknowledge", "create_manual", "detail",
-    "request_changes", "restore", "retract", "source_text", "update_manual",
+    "EDITABLE", "TransitionError", "acknowledge", "approve", "create_manual", "detail",
+    "grounding_verdict", "request_changes", "restore", "retract", "row_grounding",
+    "source_text", "submit", "update_manual",
 ]

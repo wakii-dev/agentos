@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 from services.api._upload_read import READ_CHUNK_BYTES, read_bounded
 from services.api.app import app
 
+from . import _kb_shorthand_fixtures as dictionary
 from ._kb_doc_fixtures import ADMIN, hdr, scope
 
 API_DIR = Path(__file__).resolve().parents[1] / "api"
@@ -163,7 +164,7 @@ def test_kb_shorthand_import_oversize_is_413(client, monkeypatch):
     monkeypatch.setattr(_kb_shorthand_import, "MAX_IMPORT_BYTES", 16)
     body = "Thuật ngữ,Nghĩa đầy đủ,Loại\nctv,cộng tác viên,viết tắt\n".encode()
     res = client.post(
-        "/kb/shorthand/import", headers=hdr(ADMIN),
+        "/kb/shorthand/import", headers=dictionary._hdr(dictionary.ADMIN),  # Cấp 2 (R-47)
         files={"file": ("tu-dien.csv", io.BytesIO(body), "text/csv")})
     _assert_413(res)
 

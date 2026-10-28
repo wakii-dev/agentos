@@ -11,8 +11,8 @@
  */
 import { call, qs } from "@/lib/http";
 import { streamSse, type SseEvent } from "@/lib/sse";
-import type { KbConfirmRequest, KbConfirmResult, KbConversationDetail, KbConversationPage, KbDocument, KbDocumentSource, KbFeedbackReason, KbIngestJob, KbMyScopesResponse, KbOcrReviewDecision, KbOcrReviewResult, KbScope, KbUploadAccepted, KbUploadInput } from "@/lib/kbTypes";
-import type { KbCategory, KbCategoryListResponse, KbDocumentContentPage, KbDocumentDependents, KbDocumentFilters, KbDocumentLinkInput, KbDocumentLinkResult, KbDocumentPage, KbDocumentPatch, KbDocumentPatchResult } from "@/lib/kbDocTypes";
+import type { KbConfirmRequest, KbConfirmResult, KbConversationDetail, KbConversationPage, KbDocumentSource, KbFeedbackReason, KbIngestJob, KbMyScopesResponse, KbOcrReviewDecision, KbScope, KbUploadAccepted, KbUploadInput } from "@/lib/kbTypes";
+import type { KbCategory, KbCategoryListResponse, KbDocumentContentPage, KbDocumentDependents, KbDocumentFilters, KbDocumentLinkInput, KbDocumentLinkResult, KbDocumentPage, KbDocumentPatch, KbDocumentPatchResult, KbLifecycleDocumentDetail, KbOcrReviewLifecycleResult } from "@/lib/kbDocTypes";
 
 /**
  * Hai trường **đầu mối bàn giao** mà một danh mục SỞ HỮU (R-30, đóng TD-0560):
@@ -195,8 +195,12 @@ export const kbApi = {
     return call<KbDocumentPage>(`/kb/documents${qs({ ...filters })}`);
   },
 
-  /** Chi tiết một văn bản — khác danh sách ở chỗ có `processing` (R-10). */
-  getDocument(documentId: number): Promise<KbDocument> {
+  /**
+   * Chi tiết một văn bản — khác danh sách ở chỗ có `processing` (R-10), và
+   * `duplicate_warnings` (R-22 lớp 1). Cột vòng đời (`lifecycle_status`, `serving`,
+   * `row_version`, `display_code`…) có ở cả list lẫn detail — xem `KbDocumentLifecycleFields`.
+   */
+  getDocument(documentId: number): Promise<KbLifecycleDocumentDetail> {
     return call(`/kb/documents/${encodeURIComponent(String(documentId))}`);
   },
 
@@ -256,6 +260,10 @@ export const kbApi = {
   /**
    * Sửa metadata văn bản (R-2 · R-5 · R-12 · AD-2).
    *
+   * Văn bản theo vòng đời (`lifecycle_status != null`): đổi ngày / `status` ⇒ **409
+   * `USE_LIFECYCLE_ROUTE`** (`isUseLifecycleRoute`) — dùng `kbLifecycleApi.editDates` /
+   * `removeDocument`. Metadata khác (tiêu đề, phạm vi, danh mục…) vẫn qua đây.
+   *
    * Kết quả kèm `retracted_faq_ids` — các FAQ bị RÚT do chính lần sửa này (gỡ /
    * cho hết hiệu lực). Màn quản trị hiện đúng số đó, không tự đếm lại.
    */
@@ -263,7 +271,11 @@ export const kbApi = {
     return call(`/kb/documents/${encodeURIComponent(String(documentId))}`, { method: "PATCH", body });
   },
 
-  /** Gỡ văn bản = soft-delete (R-02): vẫn xem được trong màn quản trị. */
+  /**
+   * Gỡ văn bản = soft-delete (R-02): vẫn xem được trong màn quản trị. CHỈ cho văn bản
+   * trước vòng đời — văn bản theo vòng đời gỡ bằng `kbLifecycleApi.removeDocument`
+   * (lý do + Cấp 2), đường này trả 409 `USE_LIFECYCLE_ROUTE`.
+   */
   archiveDocument(documentId: number): Promise<KbDocumentPatchResult> {
     return kbApi.patchDocument(documentId, { status: "archived" });
   },
@@ -329,13 +341,16 @@ export const kbApi = {
    * `DOCUMENT_NOT_IN_OCR_REVIEW` khi văn bản không còn ở hàng chờ (chống double-click
    * ghi hai dòng nhật ký), 422 khi `decision` ngoài từ vựng.
    *
-   * `note` (tuỳ chọn, backend default `""`) KHÔNG được gửi: màn hiện chưa thu lý do.
+   * Văn bản theo vòng đời (R-12, UC3/UC4): Cấp 1 / Cấp 2 của phòng ban, `row_version`
+   * BẮT BUỘC (thiếu ⇒ 422), quá ngày hết hiệu lực ⇒ 409 `EXPIRY_PASSED`; kết quả có
+   * thêm `lifecycle`. `note` chỉ gửi khi có (backend default `""`).
    */
   reviewOcrDocument(
     documentId: number, decision: KbOcrReviewDecision,
-  ): Promise<KbOcrReviewResult> {
+    opts: { row_version?: number; note?: string } = {},
+  ): Promise<KbOcrReviewLifecycleResult> {
     return call(`/kb/documents/${encodeURIComponent(String(documentId))}/ocr-review`, {
-      method: "POST", body: { decision },
+      method: "POST", body: { decision, ...opts },
     });
   },
 

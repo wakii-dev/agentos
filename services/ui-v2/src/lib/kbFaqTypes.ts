@@ -9,7 +9,7 @@
  * (`services/api/routes_kb_faq.py` + `services/runtime/knowledge/faq_store.py`);
  * FE không tự đổi sang camelCase.
  */
-import type { KbUnanswered } from "@/lib/kbTypes";
+import type { KbFaqReviewState } from "@/lib/kbLifecycleTypes";
 
 /**
  * `kb_faq.status` — từ vựng đóng của migration
@@ -45,7 +45,76 @@ export type KbFaqOrigin = "generated" | "manual";
 export type KbFaqAction =
   | "edit" | "approve" | "request_changes" | "retract" | "restore"
   | "acknowledge" | "delete"
+  /**
+   * spec kb-doc-faq-lifecycle — có chuỗi duyệt: `cancel` = Huỷ (R-7, `cancelFaq`),
+   * `remove` = Gỡ một FAQ Đã duyệt (R-8, `removeFaq`), `override_gate` = người ở bước
+   * cuối được gửi lại approve / PATCH kèm `override_gate` + `override_reason`.
+   * `retract` / `request_changes` chỉ còn khi KHÔNG có chuỗi.
+   */
+  | "cancel" | "remove" | "override_gate"
   | (string & {});
+
+/** `kb_faq.origin_kind` (R-18) — ghi lúc tạo, không bao giờ đổi. */
+export type KbFaqOriginKind = "AI" | "LEAD" | "MANUAL_AUTHOR" | "MANUAL_LEAD";
+/** `kb_faq.source_kind` — lớp chữ của văn bản nguồn. */
+export type KbFaqSourceKind = "TEXT" | "OCR";
+/** `kb_faq.removal_code` (R-8, tài liệu yêu cầu §6.2) — `GO_LE` = Cấp 2 gỡ một FAQ (v2 R-36). */
+export type KbFaqRemovalCode =
+  | "GO_LE" | "CLEAR_TAI_LAI_FILE" | "CASCADE_VB_GO" | "CASCADE_HET_HL"
+  | "CASCADE_THAY_THE" | "CASCADE_TU_CHOI_THAY_THE" | "MIGRATED";
+
+/** v2 `cancel_by` (`_kb_vocab.CANCEL_BY_CODES`): Nhân viên soạn | Trưởng bộ phận. */
+export type KbFaqCancelBy = "AUTHOR" | "LEAD";
+/** v2 `cancel_level` (`_kb_vocab.CANCEL_LEVEL_CODES`). */
+export type KbFaqCancelLevel = "CAP_1" | "CAP_2";
+
+/**
+ * Cột vòng đời của một hàng FAQ (spec kb-doc-faq-lifecycle, hợp đồng `KbFaq` trong
+ * `contracts/openapi/agentos-core.yaml`). `row_version` + bối cảnh (`origin_kind`,
+ * `source_kind`, `cancel_reason_code`, `removal_code`, `document_serving`,
+ * `department_slug`) có ở MỌI hàng của `GET /kb/faq`; chi tiết + kết quả ghi trả đủ
+ * bộ. Optional vì bản backend trước đợt này không trả.
+ */
+export interface KbFaqLifecycleFields {
+  /** D-12 / BR-19 — gửi lại ĐÚNG số này ở mọi thao tác ghi (409 `STALE_VERSION` khi cũ). */
+  row_version?: number;
+  origin_kind?: KbFaqOriginKind | null;
+  source_kind?: KbFaqSourceKind | null;
+  /** Số thứ tự hiển thị trong văn bản (không tái dùng). */
+  display_seq?: number | null;
+  ai_model_version?: string | null;
+  prompt_version?: string | null;
+  first_decided_at?: string | null;
+  /** `published` (Đã duyệt) | `rejected` (Huỷ). */
+  first_decision?: string | null;
+  /** 1 = Cấp 1, 2 = Cấp 2. */
+  cancel_by_level?: number | null;
+  /** 1 = huỷ ở Mở, 2 = ở Chờ duyệt. */
+  cancel_stage?: number | null;
+  cancel_reason_code?: string | null;
+  cancel_note?: string | null;
+  cancel_revision?: number | null;
+  cancel_edited_before?: boolean | null;
+  /** v2 R-36 / D-22 — "Huỷ bởi" trên dây (hàng list / hàng chờ duyệt); `null` = chưa huỷ. */
+  cancel_by?: KbFaqCancelBy | null;
+  /** v2 — FAQ ở cấp nào khi bị huỷ (Mở = `CAP_1`, Chờ duyệt = `CAP_2`). */
+  cancel_level?: KbFaqCancelLevel | null;
+  removal_code?: KbFaqRemovalCode | null;
+  removal_note?: string | null;
+  /** `{by, reason, verdict}` khi bước cuối vượt cổng bám văn bản. */
+  gate_override?: Record<string, unknown> | null;
+  /** R-2 — trạng thái do SERVER tính (list + hàng chờ duyệt); `null` = chuỗi không xác định. */
+  review_state?: KbFaqReviewState | null;
+  /** R-21 `VB-YYYY-NNNNN-Fnnn`; `null` khi văn bản chưa có mã hoặc FAQ chưa có số. */
+  display_code?: string | null;
+  document_display_code?: string | null;
+  /** Văn bản nguồn đang tra cứu ⇒ Cấp 1 chỉ thêm lẻ (D-4 owner-lock). */
+  document_serving?: boolean | null;
+  document_lifecycle?: string | null;
+  document_uploader?: string | null;
+  /** Phòng ban sở hữu danh mục của văn bản nguồn. */
+  department_slug?: string | null;
+}
 
 /**
  * `kb_gate_log.decision` — `FAQ_GATE_DECISIONS` = `GATE_DECISIONS` + `changes_requested`
@@ -57,12 +126,13 @@ export type KbFaqAction =
 export type KbGateDecision =
   | "published" | "rejected" | "retracted" | "restored" | "superseded"
   | "changes_requested" | "deleted"
-  | "created" | "reingested" | "recategorized";
+  | "created" | "reingested" | "recategorized"
+  | "submitted" | "stage_approved" | "overridden";
 
 /** `kb_conflict.kind`: `value` = khác giá trị cùng phạm vi · `doc_date` = không xếp được thứ tự hai bản. */
 export type KbConflictKind = "value" | "doc_date";
 
-export interface KbFaq {
+export interface KbFaq extends KbFaqLifecycleFields {
   id: number;
   question: string;
   /** Đáp án hiển thị. Với `origin='generated'` đây là các đoạn trích nguyên văn ghép lại. */
@@ -266,7 +336,14 @@ export interface KbGateLogEntry {
   gate_version: string;
   actor: string;
   created_at: string;
+  /** v2 R-37 — phòng ban của văn bản (FAQ: văn bản nguồn); `null` = không thuộc phòng ban nào. */
+  department_slug?: string | null;
+  /** v2 R-52 — `human` = người quyết (có bước duyệt / vai), `system` = cổng tự động. */
+  origin?: KbGateLogOrigin;
 }
+
+/** `GET /kb/gate-log?origin=` — tách "Huỷ" (người) khỏi "Cổng chặn" (cổng). */
+export type KbGateLogOrigin = "human" | "system";
 
 export interface KbConflict {
   id: number;
@@ -296,6 +373,9 @@ export interface KbFaqCreateInput {
    * không tồn tại trong tenant ⇒ 422 `VALIDATION_ERROR` ngay khi tạo.
    */
   source_unanswered_id?: number | null;
+  /** R-10b — chỉ bước cuối (403 `OVERRIDE_FORBIDDEN`); kèm `override_reason` bắt buộc. */
+  override_gate?: boolean;
+  override_reason?: string;
 }
 
 export interface KbFaqPatchInput {
@@ -304,6 +384,68 @@ export interface KbFaqPatchInput {
   paraphrases?: string[];
   effective_from?: string;
   effective_to?: string;
+  /** D-12 — server BẮT BUỘC (thiếu ⇒ 422 `fields.row_version`); lấy từ hàng đang xem. */
+  row_version?: number;
+  override_gate?: boolean;
+  override_reason?: string;
+}
+
+/** Vượt cổng bám văn bản (R-10b) — chỉ gửi khi `allowed_actions` có `override_gate`. */
+export interface KbFaqGateOverride {
+  override_gate?: boolean;
+  /** Bắt buộc khi `override_gate` (≤ 500 ký tự). */
+  override_reason?: string;
+}
+
+/** Body `POST /kb/faq/{id}/cancel` (Huỷ, R-7). */
+export interface KbFaqCancelInput {
+  /** Mã đang hoạt động của `GET /kb/admin/cancel-reasons`. */
+  reason_code: string;
+  /** Bắt buộc khi mã yêu cầu (`requires_note`, vd `KHAC`); ≤ 500 ký tự. */
+  note?: string;
+  row_version: number;
+}
+
+/** Body `POST /kb/faq/{id}/remove` (Gỡ, R-8) — lý do bắt buộc. */
+export interface KbFaqRemoveInput {
+  reason: string;
+  row_version: number;
+}
+
+/** Gợi ý trùng khi thêm FAQ (UC13) — không bao giờ chặn. */
+export interface KbFaqDuplicateWarning {
+  code: "DUPLICATE_QUESTION" | "NEAR_DUPLICATE" | (string & {});
+  faq_id: number;
+  message_vi: string;
+}
+
+/**
+ * Kết quả `POST /kb/faq` = hàng FAQ + `warnings[]`. Server LUÔN gửi `warnings` (rỗng khi
+ * không trùng); optional ở đây theo lệ của module (bản backend cũ không có khoá này).
+ */
+export interface KbFaqCreated extends KbFaq {
+  warnings?: KbFaqDuplicateWarning[];
+}
+
+/** `detail` của 409 `STALE_VERSION` (BR-19): ai đã xử lý, lúc nào. */
+export interface KbStaleVersion {
+  error: "STALE_VERSION";
+  code: "STALE_VERSION";
+  edited_by: string;
+  /** ISO date-time; `""` khi không rõ. */
+  updated_at: string;
+  current_row_version: number | null;
+  message_vi: string;
+}
+
+/** `detail` của 422 `GATE_BLOCKED` (R-10/R-10b): cổng bám văn bản từ chối. */
+export interface KbGateBlocked {
+  error: "GATE_BLOCKED";
+  code: "GATE_BLOCKED";
+  reason: string;
+  /** Chỗ nội dung lệch văn bản nguồn. */
+  mismatch: string;
+  message_vi: string;
 }
 
 // ── Chuỗi phê duyệt FAQ (R-19 · D-2 · R-13) ──────────────────────────────────
@@ -316,56 +458,9 @@ export type {
   KbApprovalStageInput, KbApprovalStagePatch, KbApprovalQueue, KbDocumentRelease,
 } from "@/lib/kbApprovalTypes";
 
-// ── Câu chưa trả lời được (R-26a) ────────────────────────────────────────────
-
-/**
- * Một dòng backlog `GET /kb/unanswered`.
- *
- * Mở rộng `KbUnanswered` (7 trường gốc, `lib/kbTypes.ts`) bằng 2 trường R-26a thay
- * vì khai lại từ đầu — một mô tả cho một bảng. `category_label` do BACKEND resolve
- * (`kb_category.label`): FE **không** tra lại từ `GET /kb/categories`.
- */
-export interface KbUnansweredRow extends KbUnanswered {
-  category_id?: number | null;
-  category_label?: string | null;
-}
-
-/**
- * Phong bì `GET /kb/unanswered` (R-26a — các khoá ngoài `unanswered` là bổ sung).
- *
- * `total` đếm theo **đúng bộ lọc đang áp** (không phải tổng kho) nên nó là con số
- * cảnh báo trước khi xuất; `reasons` là TỪ VỰNG của ô lọc lý do — `kb_unanswered.reason`
- * không có CHECK và mã lý do rải trong các tầng của cascade, nên một bản copy trong
- * FE sẽ lệch ngày một tầng thêm mã mới.
- */
-export interface KbUnansweredPage {
-  unanswered: KbUnansweredRow[];
-  /** Số dòng của TRANG này. */
-  count: number;
-  /** Số dòng KHỚP BỘ LỌC (có thể > `count`). */
-  total: number;
-  /** `limit` backend thực sự dùng sau khi kẹp (≤ 500). */
-  limit: number;
-  reasons: string[];
-}
-
-/** Bộ lọc backlog — dùng CHUNG cho danh sách và cho lần xuất (một bộ vị từ). */
-export interface KbUnansweredFilters {
-  limit?: number;
-  include_resolved?: boolean;
-  /** `YYYY-MM-DD`, **bao gồm** cả ngày này (ngày làm việc `Asia/Ho_Chi_Minh`). */
-  date_from?: string;
-  date_to?: string;
-  /** Khớp CHÍNH XÁC một mã trong `KbUnansweredPage.reasons`. */
-  reason?: string;
-  category_id?: number;
-}
-
-/** Định dạng tệp xuất backlog (`?format=`); giá trị khác ⇒ 422. */
-export type KbExportFormat = "xlsx" | "csv";
-
-/** Tệp nhị phân đã tải về + tên tệp để lưu. */
-export interface KbExportFile {
-  blob: Blob;
-  filename: string;
-}
+// ── Câu chưa trả lời được (R-26a) — tách sang `lib/kbUnansweredTypes.ts` (rules.md §6.2
+// budget); re-export để mọi chỗ import `@/lib/kbFaqTypes` không đổi một dòng.
+export type {
+  KbExportFile, KbExportFormat, KbUnansweredCreatedFaq, KbUnansweredFilters, KbUnansweredPage,
+  KbUnansweredRow,
+} from "@/lib/kbUnansweredTypes";

@@ -1500,6 +1500,153 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/admin/cancel-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cancel reason codes (Huỷ) — shared defaults + this unit's own / overrides (R-7, D-7).
+         * @description Requires `kb.admin`.
+         */
+        get: operations["kb_list_cancel_reasons"];
+        put?: never;
+        /**
+         * This unit's code — or its override of a shared default with the same `code`.
+         * @description Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Disable a default for this unit = `status: archived`; `KHAC`
+         *     always stays active + note-required (422). Audited `kb.cancel_reason.write`.
+         */
+        post: operations["kb_upsert_cancel_reason"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/admin/cancel-reasons/{reason_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reason_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch this unit's reason row (the `code` is immutable).
+         * @description Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Errors: 404 `REASON_NOT_FOUND`; 409 `ROW_IS_SHARED` (shared
+         *     default — POST the same code to override); 422.
+         */
+        patch: operations["kb_patch_cancel_reason"];
+        trace?: never;
+    };
+    "/kb/admin/lifecycle-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lifecycle settings — OCR / FAQ review SLA, expiry notice, daily job schedule, role labels, AI-quality recipients (D-7, D-8, v2 R-27 / R-32).
+         * @description Requires `kb.admin`.
+         */
+        get: operations["kb_list_lifecycle_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/admin/lifecycle-settings/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * This unit's value of one setting (validated by key).
+         * @description Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). `ocr_sla_business_days` integer 1..30, `expiry_notice_days`
+         *     integer 0..90, `daily_job_cron` 5-field cron, `daily_job_timezone` IANA zone,
+         *     `ai_quality_recipients` array of ≤ 50 identity usernames (lower-cased, de-duplicated;
+         *     `[]` clears; not seeded — empty ⇒ the AI-quality notice records `not_configured`);
+         *     cron / timezone / recipients are tenant-wide (a `department_slug` ⇒ 422). Audited
+         *     `kb.lifecycle_setting.write` (payload carries `previous_value`: old / new, v2 R-27).
+         *     v2: `faq_review_sla_business_days` integer 1..30; `role_label_author` /
+         *     `role_label_lead` non-blank string ≤ 60 chars (per department allowed).
+         *     `daily_job_cron` / `daily_job_timezone` are ONE value per deployment: the write
+         *     lands on the shared row (`shared: true`) and re-arms the `kb-lifecycle-daily`
+         *     Temporal Schedule in the same operation; any Temporal failure rolls the write
+         *     back — 503 `SCHEDULE_UPDATE_FAILED` (`{error, message_vi}`, old hour kept).
+         */
+        put: operations["kb_put_lifecycle_setting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/admin/quality-thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quality thresholds (§11.3) — shared defaults + this unit's own / overrides.
+         * @description Requires `kb.admin`.
+         */
+        get: operations["kb_list_quality_thresholds"];
+        put?: never;
+        /**
+         * This unit's threshold (or override of a shared one by metric + period + department).
+         * @description Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Audited `kb.quality_threshold.write`. Errors 422 / 409.
+         */
+        post: operations["kb_upsert_quality_threshold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/admin/quality-thresholds/{threshold_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                threshold_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch this unit's threshold row.
+         * @description Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Errors: 404 `THRESHOLD_NOT_FOUND`; 409 `ROW_IS_SHARED`; 422.
+         */
+        patch: operations["kb_patch_quality_threshold"];
+        trace?: never;
+    };
     "/kb/approval/chain": {
         parameters: {
             query?: never;
@@ -1517,6 +1664,9 @@ export interface paths {
          *     category, asked for without one, is reported under `ambiguous` (never
          *     guessed). `warnings` carries the D-A2 "nobody can decide at this step"
          *     list for the caller's tenant. Read-only.
+         *     v2: without `category`, `can_act` / `can_edit_here` use the caller's levels in
+         *     ANY department of the token (display aid — every write re-checks the row's
+         *     department).
          *     Errors: 422 `VALIDATION_ERROR` when `category` is not a known slug in the
          *     caller's scope.
          */
@@ -1552,7 +1702,9 @@ export interface paths {
          *     `STAGE_NOT_FOUND` (unknown `stage`), `NOTHING_PENDING`,
          *     `WRONG_GRANULARITY`, `STAGE_AMBIGUOUS`. An unknown `document_id` is not a
          *     404: it resolves as "no category" and ends in 409 (`NOTHING_PENDING` /
-         *     `STAGE_AMBIGUOUS`). Body optional.
+         *     `STAGE_AMBIGUOUS`). Lifecycle: `row_versions` `{faq_id: row_version}` must cover
+         *     every waiting row (missing ⇒ 422 `VALIDATION_ERROR`); 409 `STALE_VERSION`; 403
+         *     `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY` / `FINAL_STAGE_ONLY`.
          */
         post: operations["kb_approve_document"];
         delete?: never;
@@ -1585,6 +1737,11 @@ export interface paths {
          *     `kb_unanswered` row. Body optional.
          *     Errors: 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`, `FORBIDDEN_SOD`,
          *     `FORBIDDEN_SELF_APPROVAL`; 409 `NOT_IN_CHAIN`, `WRONG_GRANULARITY`, `STAGE_AMBIGUOUS`.
+         *     Lifecycle (spec kb-doc-faq-lifecycle D-4/D-15): skip-ahead (Cấp 2 approves at Mở),
+         *     no platform-admin override (403 `ADMIN_READ_ONLY`), department scope (403
+         *     `FORBIDDEN_DEPARTMENT`), owner-lock (403 `FINAL_STAGE_ONLY`); `row_version`
+         *     mandatory (409 `STALE_VERSION`, 409 `FAQ_TERMINAL`); a release that skipped a
+         *     step runs the grounding gate (422 `GATE_BLOCKED`, `override_gate` + reason).
          */
         post: operations["kb_approve_faq"];
         delete?: never;
@@ -1614,6 +1771,8 @@ export interface paths {
          *     Errors: 422 `VALIDATION_ERROR` when `reason` is empty/whitespace (checked
          *     BEFORE the row lookup); 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`;
          *     409 `NOT_IN_CHAIN`, `STAGE_AMBIGUOUS`.
+         *     Lifecycle: an alias of `POST /kb/faq/{id}/cancel` (Huỷ) — `reason_code` +
+         *     `row_version` mandatory; errors as cancel.
          */
         post: operations["kb_reject_faq"];
         delete?: never;
@@ -1639,7 +1798,7 @@ export interface paths {
          *     must also hold the first stage's `role` (or `platform.admin`). Sets
          *     `status=candidate`, `approval_stage_id=<first stage>`, clears
          *     `reject_reason` / `retract_reason`, bumps `revision`, writes a revision and
-         *     journals `submitted` in `kb_gate_log`. No request body.
+         *     journals `submitted` in `kb_gate_log`. Body: `{row_version}` (mandatory).
          *     Errors: 404 `FAQ_NOT_FOUND`; 403 `FORBIDDEN_APPROVAL_STAGE`; 409 `NO_CHAIN`,
          *     `ALREADY_PUBLISHED`, `STAGE_AMBIGUOUS`.
          */
@@ -1697,7 +1856,7 @@ export interface paths {
         put?: never;
         /**
          * Create — or re-configure (upsert on category + stage_key) — one approval step owned by the caller's tenant.
-         * @description Requires `kb.admin`. Upserts on `(tenant, category, stage_key)`: re-posting
+         * @description Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). Upserts on `(tenant, category, stage_key)`: re-posting
          *     an existing key edits that row; posting a key that exists only as a SHARED
          *     row creates this tenant's override. Never writes a shared row. The write is
          *     committed, then audited as `kb.approval_stage.write` (`audit_events`), then
@@ -1709,6 +1868,10 @@ export interface paths {
          *     whitespace collapse. 422 `VALIDATION_ERROR` with `applied: true`,
          *     `warnings[]` and `stage` when the write LANDED but left a step nobody can
          *     decide (the row stays saved).
+         *     v2 (D-16): when the resolved chain IS the fixed 2-level chain, a write that
+         *     adds / archives a step or changes its `role` / `sod_mode` is 409
+         *     `CHAIN_FIXED` (`{error, status, detail, message_vi}`); label / ord /
+         *     can_edit / granularity stay editable.
          */
         post: operations["kb_create_approval_stage"];
         delete?: never;
@@ -1734,7 +1897,7 @@ export interface paths {
         head?: never;
         /**
          * Re-word, re-point, reorder or archive (soft delete) a tenant-owned approval step.
-         * @description Requires `kb.admin`. `stage_key` and `category` are not patchable (archive
+         * @description Requires `kb.config` (platform.admin; lifecycle configuration — kb.author / kb.lead get 403). `stage_key` and `category` are not patchable (archive
          *     and re-create instead). `status: archived` is the delete — there is no
          *     DELETE route. Only rows owned by the caller's tenant are written; an empty
          *     patch returns the visible row unchanged (shared or not). A real write is
@@ -1744,6 +1907,10 @@ export interface paths {
          *     override it), 422 `VALIDATION_ERROR` (bad role / granularity / status /
          *     sod_mode / empty label / `ord` already taken), 422 `VALIDATION_ERROR` with
          *     `applied: true` when the write landed but left an undecidable step.
+         *     v2 (D-16): when the resolved chain IS the fixed 2-level chain, a write that
+         *     adds / archives a step or changes its `role` / `sod_mode` is 409
+         *     `CHAIN_FIXED` (`{error, status, detail, message_vi}`); label / ord /
+         *     can_edit / granularity stay editable.
          */
         patch: operations["kb_patch_approval_stage"];
         trace?: never;
@@ -1767,7 +1934,8 @@ export interface paths {
         put?: never;
         /**
          * Create — or re-word — a category for this tenant (upsert on slug).
-         * @description Requires `kb.admin`. Upserts on `(coalesce(tenant_id,''), slug)`: re-posting a
+         * @description Requires `kb.config` (v2 R-26 — category writes are configuration; kb.admin
+         *     alone gets 403 `PERMISSION_DENIED`). Upserts on `(coalesce(tenant_id,''), slug)`: re-posting a
          *     slug edits this tenant's row; posting a slug that exists only as a SHARED seed
          *     creates a tenant override. An omitted owner field is not overwritten on the
          *     update leg; `""` clears it. `status` defaults to `active`. Returns the stored
@@ -1776,6 +1944,10 @@ export interface paths {
          *     Errors: 422 `VALIDATION_ERROR` (slug not ASCII kebab-case, empty label,
          *     status outside the vocabulary, owner_contact > 200 chars, owner_department_slug
          *     not kebab-case).
+         *     v2 (R-25 / D-17): a category always has an owner department — a missing, blank
+         *     or non-kebab-case `owner_department_slug` on a slug with no current owner is 422
+         *     `DEPARTMENT_REQUIRED` (`{error, detail}`); an omitted owner keeps the slug's
+         *     current one.
          */
         post: operations["kb_create_category"];
         delete?: never;
@@ -1801,12 +1973,15 @@ export interface paths {
         head?: never;
         /**
          * Rename, reorder, archive or set the owner of a category this tenant owns.
-         * @description Requires `kb.admin`. Only this tenant's rows are writable; `slug` is not
+         * @description Requires `kb.config` (v2 R-26 — category writes are configuration; kb.admin
+         *     alone gets 403 `PERMISSION_DENIED`). Only this tenant's rows are writable; `slug` is not
          *     patchable. Omitted (null) fields are left alone; `""` clears an owner field.
          *     An empty patch returns the row unchanged when it is this tenant's. Audited as
          *     `kb.category.write` (payload = the row).
          *     Errors: 404 `CATEGORY_NOT_FOUND` (id not visible); 409 `CATEGORY_IS_SHARED`
          *     (shared row — POST the same slug to override); 422 `VALIDATION_ERROR`.
+         *     v2 (R-25): a patch that clears `owner_department_slug`, or touches a legacy own
+         *     row without one, is 422 `DEPARTMENT_REQUIRED`.
          */
         patch: operations["kb_patch_category"];
         trace?: never;
@@ -1868,6 +2043,14 @@ export interface paths {
          *     server still answers `200` with a single `done` frame (`verdict`
          *     `abstained`, `tier` `busy`, no conversation / message) — never a 503.
          *
+         *     Kill switch (kb-doc-faq-lifecycle v2 R-40, D-18): while the tenant's chatbot is
+         *     OFF (`GET /kb/chat-switch/notice`), the KB cascade is not entered — no guard,
+         *     cache, retrieval or model call. The turn ends with ONE `done` frame: `verdict`
+         *     `paused`, `tier` `paused`, `reply` = the admin's notice, `contact` = the switch
+         *     contact, `message_id` null (no feedback on a paused turn), empty `citations` /
+         *     `scope_options` / `clarify_options`. A row that cannot be read is treated as
+         *     OFF (fail-closed). Nothing is logged as unanswered.
+         *
          *     Stream (`event: <name>` + `data: <json>` frames, `Cache-Control:
          *     no-store`, `X-Accel-Buffering: no`). Frame payloads:
          *     `rewrite` → `KbChatRewriteFrame`, `tool_call` → `KbChatToolCallFrame`,
@@ -1879,6 +2062,148 @@ export interface paths {
          *     stream ends after `done` or `error`; a client disconnect stops it.
          */
         post: operations["kb_kb_chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/chat-switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tenant's chatbot kill switch — state, notice, who / when / why (v2 R-40).
+         * @description Requires `kb.admin` (every KB admin screen shows the red bar from it). A tenant
+         *     without a row reads `state: off, seeded: false, row_version: 0` (fail-closed).
+         *     Never carries `tenant_id` (R-21).
+         */
+        get: operations["kb_get_chat_switch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/chat-switch/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The kill-switch journal, newest first (cursor-paginated).
+         * @description Requires `kb.admin`. Envelope `{entries, next_cursor, has_more}`; `limit` clamped
+         *     to 1..200 (default 50). Errors: 400 `INVALID_CURSOR` (a cursor this server did
+         *     not mint), 400 `OFFSET_PAGINATION_UNSUPPORTED` (`page` / `offset` / `per_page`).
+         */
+        get: operations["kb_list_chat_switch_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/chat-switch/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit the pause notice and the contact (state unchanged).
+         * @description Requires `kb.config`. Logged + audited (`kb.chat_switch.message`).
+         *     Errors body `{detail: {error, message_vi, …}}`: 422 `VALIDATION_ERROR`
+         *     (`fields.<name>`; `row_version` missing ⇒ `fields.row_version`); 409
+         *     `STALE_VERSION` (`KbStaleVersion`: `edited_by`, `updated_at`,
+         *     `current_row_version`), `SWITCH_NOT_INITIALISED` (the tenant has no
+         *     row yet — turn it on or off once first; an edit never silently enables).
+         */
+        put: operations["kb_put_chat_switch_message"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/chat-switch/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What an employee's chat shows while the chatbot is paused.
+         * @description Requires `kb.read`. `{state, message, contact}` — no actor or reason (admin data).
+         *     Same fail-closed read as the answer gateway: an unreadable / missing row reads
+         *     `state: off` with the default notice.
+         */
+        get: operations["kb_get_chat_switch_notice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/chat-switch/off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn the tenant's chatbot OFF on every channel (reason + confirmation required).
+         * @description Requires `kb.config`. Every KB answer channel (Portal, Cowork, eval) answers the
+         *     notice from the next turn. The row, its `kb_chat_switch_log` line and the
+         *     `audit_events` row (`kb.chat_switch.off`) commit in ONE transaction.
+         *     Errors body `{detail: {error, message_vi, …}}`: 422 `VALIDATION_ERROR`
+         *     (`fields.<name>`; `row_version` missing ⇒ `fields.row_version`); 409
+         *     `STALE_VERSION` (`KbStaleVersion`: `edited_by`, `updated_at`,
+         *     `current_row_version`), `INVALID_TRANSITION` (`state` — already off).
+         */
+        post: operations["kb_chat_switch_off"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/chat-switch/on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn the tenant's chatbot back ON (optional note).
+         * @description Requires `kb.config`. `row_version: 0` on a tenant without a row creates it.
+         *     Logged + audited (`kb.chat_switch.on`) in one transaction.
+         *     Errors body `{detail: {error, message_vi, …}}`: 422 `VALIDATION_ERROR`
+         *     (`fields.<name>`; `row_version` missing ⇒ `fields.row_version`); 409
+         *     `STALE_VERSION` (`KbStaleVersion`: `edited_by`, `updated_at`,
+         *     `current_row_version`), `INVALID_TRANSITION` (`state` — already on).
+         */
+        post: operations["kb_chat_switch_on"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2069,7 +2394,17 @@ export interface paths {
          *     against `CURRENT_DATE`. `limit` is clamped into 1..500 (non-integer-coercible
          *     values fall back to 100); `offset` is clamped into 0..100000 for the query.
          *     `total` is the count under the SAME filters.
-         *     Errors: 422 `VALIDATION_ERROR` (unknown `effective` value).
+         *     Lifecycle filters (spec kb-doc-faq-lifecycle R-20) combine with the rest:
+         *     `lifecycle_status` (comma list), `serving`, `department` (owner department slug of
+         *     the category), `needs_my_review` (documents holding an FAQ THIS caller may approve
+         *     now — the `GET /kb/faq` verdict), `empty_faq_warning` (BR-06 a ∪ b). Every row
+         *     carries `allowed_actions` (the caller's document buttons, computed by the rules the
+         *     write endpoints run) and `faq_counts` (FAQ per review state, ONE grouped query
+         *     per page).
+         *     v2: every row carries `processing_warning` (D-24 "Xử lý một phần") and its
+         *     `duplicate_warnings` are scoped to the document's department and also match the
+         *     uploaded file's SHA-256.
+         *     Errors: 422 `VALIDATION_ERROR` (unknown `effective` / `lifecycle_status` value).
          */
         get: operations["kb_list_documents"];
         put?: never;
@@ -2080,10 +2415,19 @@ export interface paths {
          *     created, and `KbIngestWorkflow` is started on Temporal (workflow id == job id).
          *     The `kb_document` row is created INSIDE the ingest activity, so the response
          *     carries `document_id: null` — poll `GET /kb/jobs/{job_id}` for the id and the
-         *     terminal status. `category_id` is validated (own-tenant or shared, active) and
-         *     echoed but NOT applied: apply it with `PATCH /kb/documents/{id}` once the job
-         *     reports `document_id`. Default title = original file name without extension.
+         *     terminal status. `category_id` is validated (own-tenant or shared, active),
+         *     recorded on the ingest job and put on the row the activity creates, then echoed.
+         *     v2 (R-4 / D-15 / D-17): uploading is acting as Cấp 1 of the category's owner
+         *     department, checked BEFORE the file is stored — no level there ⇒ 403
+         *     `FORBIDDEN_DEPARTMENT`; `platform.admin` without a level ⇒ 403 `ADMIN_READ_ONLY`;
+         *     no category ⇒ 403 `DEPARTMENT_REQUIRED` (`{error, department, detail,
+         *     message_vi}`). Default title = original file name without extension.
          *     Default audience = `[{"kind":"all"}]`.
+         *     v2 (R-28 / R-31): `effective_from` (YYYY-MM-DD) and `doc_code` are REQUIRED —
+         *     422 `EFFECTIVE_FROM_REQUIRED` / `DOC_CODE_REQUIRED` (`{error, detail,
+         *     message_vi}`); a `supersedes_id` in another department than `category_id` is
+         *     403 `FORBIDDEN_DEPARTMENT`. The uploaded file's SHA-256 is recorded for the
+         *     same-file duplicate check.
          *     Errors: 422 `VALIDATION_ERROR` (missing/attack-shaped/unsupported file name,
          *     empty file, bad JSON in `scope_ids`/`audience`, empty or non-integer
          *     `scope_ids`, scope not visible to the tenant, bad audience entry, bad date,
@@ -2113,6 +2457,7 @@ export interface paths {
          * @description Requires `kb.admin`. Own tenant only; an id from another tenant is a 404.
          *     `processing` carries raw counts (chunks, sections, FAQ total / published /
          *     candidate) with no verdict attached — the screen decides what "partial" means.
+         *     Carries `allowed_actions` + `faq_counts` exactly like a list row.
          *     Errors: 404 `DOCUMENT_NOT_FOUND`.
          */
         get: operations["kb_get_document"];
@@ -2135,7 +2480,9 @@ export interface paths {
          *     changes are journaled in `kb_gate_log`; the write is audited as
          *     `kb.document.patch`.
          *     Errors: 404 `DOCUMENT_NOT_FOUND`; 409 `DOCUMENT_IN_OCR_REVIEW` (status change on a
-         *     document awaiting OCR review — use `POST /kb/documents/{id}/ocr-review`);
+         *     document awaiting OCR review — use `POST /kb/documents/{id}/ocr-review`;
+         *     `USE_LIFECYCLE_ROUTE` — a lifecycle-managed document's dates / status change:
+         *     use `PATCH /kb/documents/{id}/dates` or `POST /kb/documents/{id}/remove`);
          *     422 `VALIDATION_ERROR` (bad status, bad date, non-http(s) `external_url`, bad
          *     audience entry, empty / invisible `scope_ids`, unassignable `category_id`).
          */
@@ -2167,6 +2514,36 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/kb/documents/{document_id}/dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * UC11 — change the effective / expiry date of a lifecycle-managed document (BR-07, BR-13).
+         * @description Requires `kb.admin`, then the department level: a document not yet serving ⇒
+         *     Cấp 1 or Cấp 2; serving ⇒ Cấp 2 only (403 `LEAD_ONLY`). Moving the effective date
+         *     into the future while serving ⇒ Chờ hiệu lực and leaves serving (`result.transition`).
+         *     v2 (R-28): the effective date cannot be cleared (a past date is allowed).
+         *     Errors: 422 `VALIDATION_ERROR` (expiry ≤ today / ≤ effective / nothing changed),
+         *     422 `EFFECTIVE_FROM_REQUIRED`;
+         *     403 `LEAD_ONLY` / `FORBIDDEN_LEVEL` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`;
+         *     409 `STALE_VERSION` / `DOCUMENT_TERMINAL` / `NOT_LIFECYCLE_MANAGED`;
+         *     404 `DOCUMENT_NOT_FOUND`.
+         */
+        patch: operations["kb_edit_document_dates"];
         trace?: never;
     };
     "/kb/documents/{document_id}/dependents": {
@@ -2229,6 +2606,155 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/documents/{document_id}/ocr-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * UC3 — the ORIGINAL OCR text for the edit box (Cấp 1 / Cấp 2 only, audited).
+         * @description Requires `kb.admin`, then Cấp 1 or Cấp 2 of the document's department (a platform
+         *     admin without a level there: 403 `ADMIN_READ_ONLY`), and the document at Chờ duyệt
+         *     OCR. Returns `kb_document.content` (not the chunk text of `/content`). Every read
+         *     is audited (`audit_events` `kb.document.ocr_text.read`, length only — the text
+         *     is never logged). Errors: 403 `FORBIDDEN_LEVEL` / `FORBIDDEN_DEPARTMENT` /
+         *     `ADMIN_READ_ONLY`; 409 `DOCUMENT_NOT_IN_OCR_REVIEW` / `NOT_LIFECYCLE_MANAGED`;
+         *     404 `DOCUMENT_NOT_FOUND`.
+         */
+        get: operations["kb_read_ocr_text"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * UC3 — correct the OCR text of a document at Chờ duyệt OCR before approving it.
+         * @description Requires `kb.admin`, then Cấp 1 or Cấp 2 of the department. The corrected Markdown
+         *     is re-chunked and re-embedded on the SAME document through the canonical ingestor;
+         *     the document stays at Chờ duyệt OCR. Errors: 409 `DOCUMENT_NOT_IN_OCR_REVIEW` /
+         *     `STALE_VERSION`; 403 `FORBIDDEN_LEVEL` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`;
+         *     422 `VALIDATION_ERROR` / `OCR_TEXT_REDACTED` (the body still holds redaction
+         *     placeholders `«TYPE_N»` — saving it would overwrite the original); 404
+         *     `DOCUMENT_NOT_FOUND`.
+         */
+        patch: operations["kb_edit_ocr_text"];
+        trace?: never;
+    };
+    "/kb/documents/{document_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * UC5 / UC12 — Đã gỡ; every active FAQ of the document is removed with `CASCADE_VB_GO`.
+         * @description Requires `kb.admin`, then Cấp 2 of the department (403 `LEAD_ONLY`; the uploader of
+         *     a `failed` document may remove it — UC12). Errors: 422 `VALIDATION_ERROR` (no
+         *     reason); 403 `LEAD_ONLY` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 409
+         *     `DOCUMENT_TERMINAL` / `STALE_VERSION`; 404 `DOCUMENT_NOT_FOUND`.
+         */
+        post: operations["kb_remove_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/documents/{document_id}/replacement/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * UC8 — Cấp 2 confirms that this (new) document replaces its `supersedes_id`.
+         * @description Requires `kb.admin`, then Cấp 2. The new document must be processed (`ready`),
+         *     Chờ hiệu lực / Hiệu lực, with ≥ 1 active FAQ, all Đã duyệt. `result.outcome`:
+         *     `cut_over` (old → Bị thay thế now), `deferred` (cut when the new one starts
+         *     serving), `independent` (the old one had already ended). Errors: 409
+         *     `REPLACEMENT_NOT_READY` / `ALREADY_CONFIRMED` / `NOT_A_REPLACEMENT` /
+         *     `REPLACEMENT_IN_PROGRESS` / `STALE_VERSION`; 403 `LEAD_ONLY` /
+         *     `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 404 `DOCUMENT_NOT_FOUND`.
+         */
+        post: operations["kb_confirm_replacement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/documents/{document_id}/replacement/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * UC8 — Cấp 2 refuses the replacement; the new document → Từ chối thay thế, the old one stays.
+         * @description Requires `kb.admin`, then Cấp 2. Active FAQ of the new document are removed with
+         *     `CASCADE_TU_CHOI_THAY_THE`. Errors: 422 `VALIDATION_ERROR` (no reason); 409
+         *     `REPLACEMENT_RESOLVED` / `NOT_A_REPLACEMENT` / `STALE_VERSION`; 403 `LEAD_ONLY` /
+         *     `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 404 `DOCUMENT_NOT_FOUND`.
+         */
+        post: operations["kb_reject_replacement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/documents/{document_id}/reupload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * UC6 — replace the file of a document not yet serving; preview first, then confirm.
+         * @description Requires `kb.admin`, then Cấp 2 (403 `LEAD_ONLY`). Multipart. `confirm=false`
+         *     (default): checks the preconditions and answers "Sẽ gỡ N FAQ, trong đó M FAQ thêm
+         *     thủ công" (nothing written, no file needed). `confirm=true` + `file`: active FAQ →
+         *     Đã gỡ `CLEAR_TAI_LAI_FILE`, the caller becomes the uploader, `file_revision` + 1,
+         *     and the new file is processed on the SAME document; poll `GET /kb/jobs/{job_id}`.
+         *     Temporal is checked BEFORE anything is cleared (503 `TEMPORAL_UNAVAILABLE`).
+         *     Errors: 403 `LEAD_ONLY` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 409
+         *     `DOCUMENT_SERVING` / `INVALID_TRANSITION` / `STALE_VERSION`; 413 `FILE_TOO_LARGE`;
+         *     422 `VALIDATION_ERROR` (file missing on confirm, bad file name/type), 422
+         *     `EFFECTIVE_FROM_REQUIRED` (the document has no effective date — fix it with
+         *     `PATCH …/dates` first, v2 R-28); 404
+         *     `DOCUMENT_NOT_FOUND`.
+         */
+        post: operations["kb_reupload_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/documents/{document_id}/source": {
         parameters: {
             query?: never;
@@ -2263,6 +2789,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/documents/duplicate-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * R-31 — same file / same document code in the category's department, BEFORE upload.
+         * @description Requires `kb.admin`. Read-only. The upload form sends the category (⇒ its owner
+         *     department), the document code and the file's SHA-256 (browser Web Crypto, hex);
+         *     matches are looked up only inside that department (v2 R-31). The upload
+         *     re-checks after ingest (`duplicate_warnings`).
+         *     Errors: 422 `VALIDATION_ERROR` (`fields.category_id` — not assignable),
+         *     `DEPARTMENT_REQUIRED` (the category has no owner department).
+         */
+        post: operations["kb_duplicate_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/documents/link": {
         parameters: {
             query?: never;
@@ -2273,21 +2824,24 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create a KB document from a link (fetch-and-ingest, or link-only).
-         * @description Requires `kb.admin`. Two branches (R-17):
-         *     (a) `mode=auto` and the content is fetchable through the shared HTTP gateway
-         *     and is an ingestible format ⇒ the bytes take the ordinary upload path (size
-         *     cap, object store, ingest job row, `KbIngestWorkflow`); response
+         * Create a KB document from a link — the link is fetched once and ingested (v2 R-33).
+         * @description Requires `kb.admin`. `effective_from` / `doc_code` are checked BEFORE any fetch
+         *     (422 `EFFECTIVE_FROM_REQUIRED` / `DOC_CODE_REQUIRED`), then the caller's level in
+         *     the category's owner department (R-4 / D-15, same 403s as `POST /kb/documents`:
+         *     `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY` / `DEPARTMENT_REQUIRED`). The content is fetched once
+         *     through the shared HTTP gateway; an ingestible format takes the ordinary upload
+         *     path (size cap, object store, ingest job row, `KbIngestWorkflow`); response
          *     `{mode: "ingest", document_id: null, job_id, status: "processing"}` — poll
          *     `GET /kb/jobs/{job_id}`.
-         *     (b) `mode=link_only`, or the fetch failed (unreachable, login required,
-         *     redirected, oversize, not a document) ⇒ a `kb_document` row with
-         *     `status='link_only'` and the machine `reason` stored as `error_code` is
-         *     created now; it is never retrievable in answers. Response carries
-         *     `reason`, the Vietnamese `reason_text` and the `document` row.
+         *     v2 (R-33): there is no link-only document any more. Content that cannot be read
+         *     (unreachable, login required, redirected, oversize, not a document) is 422
+         *     `QMS_UNREADABLE` with `reason` (`KbDocLinkUnreadableReason`), `reason_text` and
+         *     `message_vi`; nothing is stored. `mode` other than `auto` (incl. the old
+         *     `link_only`) is 422 `VALIDATION_ERROR` (`fields.mode`).
          *     Default audience is `[{"kind":"all"}]`. Audited as `kb.document.link`
          *     (payload: mode, document_id, job_id, status, reason).
-         *     Errors: 422 `VALIDATION_ERROR` (bad `mode`, non-http(s) URL or URL with
+         *     Errors: 422 `QMS_UNREADABLE`, `EFFECTIVE_FROM_REQUIRED`, `DOC_CODE_REQUIRED`;
+         *     422 `VALIDATION_ERROR` (bad `mode`, non-http(s) URL or URL with
          *     whitespace, bad date / `effective_to < effective_from`, invalid audience,
          *     invalid `scope_ids`, unassignable `category_id`, bad filename/format of
          *     fetched bytes, empty file); 422 `LINK_ADDRESS_BLOCKED` (SSRF guard refused
@@ -2354,6 +2908,10 @@ export interface paths {
          *     `published`). Inherits the document's scopes and effective dates; writes a
          *     revision ("tạo thủ công"). `source_unanswered_id` must exist in the tenant but is
          *     NOT resolved here. Responds 200 (not 201).
+         *     Lifecycle (spec kb-doc-faq-lifecycle UC13): Cấp 1 ⇒ Chờ duyệt (`MANUAL_AUTHOR`),
+         *     Cấp 2 ⇒ Đã duyệt (`MANUAL_LEAD`, gate override with reason); `warnings[]` =
+         *     duplicate hints (never block). 409 `DOCUMENT_NOT_ELIGIBLE`; 422 `GATE_BLOCKED`
+         *     (`KbGateBlocked`); 403 `OVERRIDE_FORBIDDEN` / `ADMIN_READ_ONLY` / `FORBIDDEN_DEPARTMENT`.
          *     Errors: 422 `VALIDATION_ERROR` (ungrounded figure, missing document/section/scopes,
          *     unknown backlog id — and also an unresolvable chain step, which the route folds
          *     into 422 rather than `STAGE_AMBIGUOUS` 409).
@@ -2397,6 +2955,9 @@ export interface paths {
          *     `retracted` in `kb_gate_log`. A body with every field null returns the row
          *     unchanged. Errors: 404 `FAQ_NOT_FOUND`; 422 `VALIDATION_ERROR` (ungrounded
          *     figure, empty question/answer, bad date → `fields.<name>`).
+         *     Lifecycle: `row_version` mandatory; 409 `STALE_VERSION` / `FAQ_TERMINAL` /
+         *     `INVALID_TRANSITION`; 422 `GATE_BLOCKED`; 403 `FINAL_STAGE_ONLY` /
+         *     `OVERRIDE_FORBIDDEN` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`.
          */
         patch: operations["kb_patch_faq"];
         trace?: never;
@@ -2417,11 +2978,67 @@ export interface paths {
          * @description Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`). Re-verifies the answer
          *     against the CURRENT source text, then clears `needs_review`, refreshes
          *     `source_content_hash`, clears `review_note`, sets `status=published` and journals
-         *     `restored`. No request body. Errors: 404 `FAQ_NOT_FOUND`; 409
+         *     `restored`. Body: `{row_version}` (mandatory). Errors: 404 `FAQ_NOT_FOUND`; 409
          *     `INVALID_TRANSITION` (with a chain: still pending, or never published);
-         *     422 `VALIDATION_ERROR` (figure no longer in the source).
+         *     422 `VALIDATION_ERROR` (figure no longer in the source). v2 (D-16): while a chain
+         *     is configured this door is closed — 409 `ACKNOWLEDGE_DISABLED`.
          */
         post: operations["kb_acknowledge_faq"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/faq/{faq_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faq_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Huỷ — end an FAQ waiting at Mở / Chờ duyệt with a reason code (spec kb-doc-faq-lifecycle R-7).
+         * @description Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`), then the chain stage + the
+         *     department decide. Sets `status=rejected` with `cancel_by_level`, `cancel_stage`,
+         *     `cancel_reason_code`, `cancel_note`, `cancel_revision`, `cancel_edited_before`;
+         *     terminal afterwards (every later write is 409 `FAQ_TERMINAL`). `row_version` is
+         *     mandatory (D-12) — missing ⇒ 422 `VALIDATION_ERROR` with `fields.row_version`.
+         *     Errors: 422 `VALIDATION_ERROR` (missing / unknown / archived code, `KHAC` without
+         *     a note, `LOI_OCR` on a non-OCR FAQ, note > 500); 409 `NOT_IN_CHAIN` /
+         *     `FAQ_TERMINAL` / `STALE_VERSION` (`KbStaleVersion`); 403 `FORBIDDEN_APPROVAL_STAGE`
+         *     / `FINAL_STAGE_ONLY` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 404 `FAQ_NOT_FOUND`.
+         */
+        post: operations["kb_cancel_faq"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/faq/{faq_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faq_id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * One FAQ's revisions + its kb_gate_log journal lines (R-20 history tab, BR-14).
+         * @description Requires `kb.read`. Department scope as `/kb/warnings`: level holders read their
+         *     departments, a platform admin every one; an FAQ of a category without an owner
+         *     department only for `kb.admin` holders. Journal newest first, at most 500 lines
+         *     (`journal_truncated`). Errors: 403 `FORBIDDEN_DEPARTMENT`; 404 `FAQ_NOT_FOUND`.
+         */
+        get: operations["kb_faq_history"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2454,6 +3071,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/faq/{faq_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faq_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gỡ — take one Đã duyệt FAQ out of service (final stage only, reason mandatory; R-8 / UC10).
+         * @description Requires `kb.faq.edit`, then the final stage of the FAQ's chain in its department.
+         *     Sets `status=retracted`, `removal_code=GO_LE`, `removal_note=reason`; terminal.
+         *     `row_version` mandatory (422 `VALIDATION_ERROR` when missing).
+         *     Errors: 422 `VALIDATION_ERROR` (empty reason); 409 `NOT_PUBLISHED` / `FAQ_TERMINAL`
+         *     / `STALE_VERSION`; 403 `FORBIDDEN_APPROVAL_STAGE` / `FINAL_STAGE_ONLY` /
+         *     `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 404 `FAQ_NOT_FOUND`.
+         */
+        post: operations["kb_remove_faq"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/faq/{faq_id}/request-changes": {
         parameters: {
             query?: never;
@@ -2473,7 +3117,8 @@ export interface paths {
          *     `changes_requested`. Errors: 404 `FAQ_NOT_FOUND`; 409 `INVALID_TRANSITION`
          *     (status `retracted`/`archived`/`deleted`, or an unresolvable chain step — the
          *     engine code is not surfaced, only `status`); 422 `VALIDATION_ERROR` (missing,
-         *     empty or whitespace-only note).
+         *     empty or whitespace-only note). Lifecycle: `row_version` mandatory; refused
+         *     409 `SEND_BACK_DISABLED` while a chain is configured (no send-back, D-4).
          */
         post: operations["kb_request_changes"];
         delete?: never;
@@ -2498,10 +3143,11 @@ export interface paths {
          * @description Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`). Re-runs the publish-gate
          *     checks (source live, answer grounded, no published rival in an overlapping scope),
          *     then publishes, re-embeds, re-inherits scopes, clears review/reject/retract fields,
-         *     writes a revision and journals `restored`. No request body.
+         *     writes a revision and journals `restored`. Body: `{row_version}` (mandatory).
          *     Errors: 404 `FAQ_NOT_FOUND`; 409 `INVALID_TRANSITION` (with a chain configured:
          *     row still waiting at a stage, or never published); 422 `VALIDATION_ERROR`
-         *     (source missing/not live, ungrounded answer, published rival).
+         *     (source missing/not live, ungrounded answer, published rival). v2 (D-16): while a
+         *     chain is configured this door is closed — 409 `RESTORE_DISABLED`.
          */
         post: operations["kb_restore_faq"];
         delete?: never;
@@ -2526,7 +3172,10 @@ export interface paths {
          * @description Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`). Sets `status=retracted`,
          *     `retract_reason=manual`, bumps `revision`, writes a revision ("gỡ thủ công") and
          *     journals `retracted` with `reason` as detail. No status or approval-chain check:
-         *     any existing row is retracted. Body optional. Errors: 404 `FAQ_NOT_FOUND`.
+         *     any existing row is retracted. Errors: 404 `FAQ_NOT_FOUND`. Lifecycle: under a
+         *     chain this IS `POST /kb/faq/{id}/remove` (reason mandatory); `row_version`
+         *     mandatory; 409 `STALE_VERSION` / `FAQ_TERMINAL`. v2 (D-16): while a chain is
+         *     configured this door is closed — 409 `RETRACT_DISABLED` (use `/remove`).
          */
         post: operations["kb_retract_faq"];
         delete?: never;
@@ -2576,6 +3225,12 @@ export interface paths {
          *     Errors: `422 VALIDATION_ERROR` (`value` not 1 / -1, unknown `reason`,
          *     malformed date), `400 OFFSET_PAGINATION_UNSUPPORTED`,
          *     `400 INVALID_CURSOR`.
+         *
+         *     Department scope (v2 R-37, OQ-15, D-23), applied in SQL before `limit`:
+         *     platform admin = every department; Cấp 1 / Cấp 2 = the departments their
+         *     token grants a level in, plus rows with no department; `eval` is never
+         *     visible to a non-admin. A row's department is the category of the first
+         *     cited document.
          */
         get: operations["kb_list_feedback"];
         put?: never;
@@ -2600,6 +3255,12 @@ export interface paths {
          *     zeroes included; `no_reason` counts votes without one.
          *
          *     Errors: `422 VALIDATION_ERROR`, `400 OFFSET_PAGINATION_UNSUPPORTED`.
+         *
+         *     Department scope (v2 R-37, OQ-15, D-23), applied in SQL before `limit`:
+         *     platform admin = every department; Cấp 1 / Cấp 2 = the departments their
+         *     token grants a level in, plus rows with no department; `eval` is never
+         *     visible to a non-admin. A row's department is the category of the first
+         *     cited document.
          */
         get: operations["kb_feedback_summary"];
         put?: never;
@@ -2622,6 +3283,12 @@ export interface paths {
          * @description Requires `kb.admin`. The oversight surface (who/which role/which stage decided
          *     what). `decision` filters exactly (not validated — an unknown value returns an
          *     empty list); `limit` is clamped to 1..500.
+         *     v2: department scope (R-37) in SQL before `limit` — platform admin = all; Cấp 1 /
+         *     Cấp 2 = rows of their departments + rows with no department; `eval` never for a
+         *     non-admin. `origin` (R-52) splits a person's decision (`human`: the row records an
+         *     approval stage or an actor role) from the gate's own (`system`) — the "Huỷ" tab
+         *     is `decision=rejected&origin=human`, "Cổng chặn" is
+         *     `decision=rejected&origin=system`. Errors: 422 (FastAPI) for an unknown `origin`.
          */
         get: operations["kb_list_gate_log"];
         put?: never;
@@ -2664,6 +3331,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/me/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the caller's identity token grants in the KB lifecycle (ADR-0097, read-only).
+         * @description Requires `kb.read`. AgentOS holds no authorization data: Cấp 1 (`author`) /
+         *     Cấp 2 (`lead`) per department come ONLY from the token — groups
+         *     `kb/<department>/<author|lead>` (`source: groups`), else the roles `kb.author` /
+         *     `kb.lead` (legacy `hr.operator` / `hr.lead`) × the SSO `departments` claim
+         *     (`source: roles_departments`), else `none`. `department` = the category owner
+         *     department id (`kb_category.owner_department_slug`). `admin_read_only` = a
+         *     `platform.admin` with no level anywhere (D-15: reads + configures, never decides).
+         *     `notice` is the Vietnamese sentence to show (rights are changed in SSO/IAM).
+         *     Contract: `docs/integrations/kb-authorization-claims.md`.
+         */
+        get: operations["kb_my_permissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/messages/{message_id}/feedback": {
         parameters: {
             query?: never;
@@ -2694,6 +3389,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/quality/breaches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The §11.3 thresholds checked now (read-only) for one period.
+         * @description Requires `kb.admin`; department scope as `/kb/quality/metrics`. `items[].kind`:
+         *     `breach` | `not_configured` | `not_supported`. Errors: 422 (bad period / date).
+         *     v2 (OQ-16): without `department` the `eval` department is excluded from the
+         *     totals (`excluded_departments: ["eval"]`); with one, nothing is excluded
+         *     (`[]`). `department` outside the caller's set — `eval` included for a
+         *     non-admin — is 403 `FORBIDDEN_DEPARTMENT` (`{error, department,
+         *     message_vi}`). `/breaches` always excludes `eval`.
+         */
+        get: operations["kb_quality_breaches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/quality/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Filter vocabulary of the quality tab (models, prompts, source kinds, departments).
+         * @description Requires `kb.admin`; department scope as `/kb/quality/metrics`. Values come from FAQ
+         *     with a first decision (the metrics' population) in the visible departments;
+         *     `departments` = owner departments of the tenant's / shared categories, narrowed to
+         *     the visible set. All lists sorted.
+         */
+        get: operations["kb_quality_facets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/quality/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * FAQ quality metrics M1–M9 over FAQ first decided in [since, until) (R-19, D-11).
+         * @description Requires `kb.admin` (a `kb.read`-only caller gets 403). Default window: the last 30 days. A platform admin aggregates
+         *     every department; anyone else only their own departments (+ categories without an
+         *     owner). Errors: 403 `FORBIDDEN_DEPARTMENT` (department outside the caller's set);
+         *     422 `VALIDATION_ERROR` (since ≥ until, bad pattern).
+         *     v2 (OQ-16): without `department` the `eval` department is excluded from the
+         *     totals (`excluded_departments: ["eval"]`); with one, nothing is excluded
+         *     (`[]`). `department` outside the caller's set — `eval` included for a
+         *     non-admin — is 403 `FORBIDDEN_DEPARTMENT` (`{error, department,
+         *     message_vi}`). `/breaches` always excludes `eval`.
+         */
+        get: operations["kb_quality_metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/quality/metrics/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * M8 (+ M9) per document, worst M8 first, paged.
+         * @description Requires `kb.admin`; same scope and filters as `/kb/quality/metrics`.
+         *     v2 (OQ-16): without `department` the `eval` department is excluded from the
+         *     totals (`excluded_departments: ["eval"]`); with one, nothing is excluded
+         *     (`[]`). `department` outside the caller's set — `eval` included for a
+         *     non-admin — is 403 `FORBIDDEN_DEPARTMENT` (`{error, department,
+         *     message_vi}`). `/breaches` always excludes `eval`.
+         */
+        get: operations["kb_quality_metrics_documents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/scopes": {
         parameters: {
             query?: never;
@@ -2711,7 +3508,7 @@ export interface paths {
         put?: never;
         /**
          * Create (or upsert) a scope in the caller's tenant.
-         * @description Requires `kb.admin`. Always written in the caller's tenant (FRT-wide scopes are
+         * @description Requires `kb.config` (v2 R-26 — scope writes are configuration). Always written in the caller's tenant (FRT-wide scopes are
          *     not creatable here). Upsert on `(tenant_id, business_unit)`: an existing row for
          *     the same business unit has its `label`, `aliases`, `source_department_codes`
          *     overwritten (its `status` is not changed). `label` and `business_unit` are
@@ -2742,7 +3539,7 @@ export interface paths {
         head?: never;
         /**
          * Edit a scope owned by the caller's tenant.
-         * @description Requires `kb.admin`. Only scopes with `tenant_id` = the caller's tenant are
+         * @description Requires `kb.config` (v2 R-26 — scope writes are configuration). Only scopes with `tenant_id` = the caller's tenant are
          *     writable (FRT-wide rows are read-only and answer 404). `aliases` /
          *     `source_department_codes` replace the stored arrays. `status` accepts
          *     `active` | `archived`. An empty body changes nothing and returns the scope if it
@@ -2794,12 +3591,19 @@ export interface paths {
          *     page, so a match past the first page is not missed. `limit` defaults to
          *     200 when 0/absent and is clamped to 1..500. `count` is the number of rows
          *     returned (after `q`), not a table total.
-         *     Errors: 422 `VALIDATION_ERROR` (`fields.status` / `fields.kind` outside the vocabulary).
+         *     v2 levels (R-47, ADR-0098): after the `kb.admin` gate the caller needs a dictionary
+         *     level from the token — the highest of Cấp 1 / Cấp 2 in ANY department (`eval`
+         *     ignored), `platform.admin` = Quản trị; none ⇒ 403 `DICTIONARY_FORBIDDEN`
+         *     (`level: null`). Shared (seed) entries are read-only for everyone.
+         *     Each row carries `group_id` (its synonym set) and `row_version`; the response
+         *     carries `my_level` (the caller's dictionary level, drives the buttons).
+         *     Errors: 422 `VALIDATION_ERROR` (`fields.status` / `fields.kind` outside the vocabulary);
+         *     403 `DICTIONARY_FORBIDDEN`.
          */
         get: operations["kb_list_shorthand"];
         put?: never;
         /**
-         * Add or correct a term for the caller's tenant (upsert on tenant + term).
+         * Add a term for the caller's tenant (Cấp 1 ⇒ proposed); `kind=synonym` creates a 2-term set.
          * @description Requires `kb.admin`. Upsert on `(tenant, term)`: re-posting a term edits the
          *     tenant row, which is also how a tenant overrides a shared seed entry (the
          *     shared row itself is never written). `term` is stored trimmed and
@@ -2807,8 +3611,20 @@ export interface paths {
          *     `kind='synonym'` WIDENS the retrieval query instead of replacing the word.
          *     Writes `source='admin'`; audited as `kb.shorthand.write`; invalidates the
          *     dictionary cache. Returns 200 (not 201).
-         *     Errors: 422 `VALIDATION_ERROR` (blank term after trim, active without
-         *     expansion, `status`/`kind` outside the vocabulary).
+         *     v2 levels (R-47, ADR-0098): after the `kb.admin` gate the caller needs a dictionary
+         *     level from the token — the highest of Cấp 1 / Cấp 2 in ANY department (`eval`
+         *     ignored), `platform.admin` = Quản trị; none ⇒ 403 `DICTIONARY_FORBIDDEN`
+         *     (`level: null`). Shared (seed) entries are read-only for everyone.
+         *     v2 rules (R-42…R-46): `status` omitted ⇒ `active` for Cấp 2 / Quản trị,
+         *     `proposed` for Cấp 1 (Cấp 1 asking `active` ⇒ 403 `DICTIONARY_LEAD_REQUIRED`).
+         *     An abbreviation has ONE meaning: a second one is 409 `TERM_EXISTS` (`term`, `id`
+         *     — PATCH it instead); a rejected row of the same term is reused. `kind=synonym`
+         *     creates the 2-term synonym set {term, expansion} and the body also carries `set`.
+         *     Errors: 409 `TERM_EXISTS` / `SHARED_ENTRY_READONLY` (`term`) /
+         *     `SYNONYM_TERM_TAKEN` (`term`, `group_id`); 422 `EXPANSION_REQUIRED` (`term`,
+         *     active without a meaning), `SYNONYM_SET_SIZE`, `VALIDATION_ERROR` (blank term,
+         *     `status`/`kind` outside the vocabulary); 403 `DICTIONARY_FORBIDDEN` /
+         *     `DICTIONARY_LEAD_REQUIRED`.
          */
         post: operations["kb_create_shorthand"];
         delete?: never;
@@ -2839,10 +3655,19 @@ export interface paths {
          *     `active` requires a non-empty expansion (the stored one when the request
          *     only flips the status). Audited as `kb.shorthand.review`; invalidates the
          *     dictionary cache.
+         *     v2 levels (R-47, ADR-0098): after the `kb.admin` gate the caller needs a dictionary
+         *     level from the token — the highest of Cấp 1 / Cấp 2 in ANY department (`eval`
+         *     ignored), `platform.admin` = Quản trị; none ⇒ 403 `DICTIONARY_FORBIDDEN`
+         *     (`level: null`). Shared (seed) entries are read-only for everyone.
+         *     Cấp 2 / Quản trị only (Cấp 1 ⇒ 403 `DICTIONARY_LEAD_REQUIRED`). A synonym-set
+         *     member is decided with its set (a pending addition to a live set alone);
+         *     `kind` cannot be changed INTO `synonym` (use the set routes).
          *     Errors: 404 `SHORTHAND_NOT_FOUND` (row not visible to the tenant);
-         *     409 `SHORTHAND_SHARED_READONLY` (a shared seed row — body also carries
-         *     `term`; POST the same term to create a tenant override); 422
-         *     `VALIDATION_ERROR` (empty patch, vocabulary, active without expansion).
+         *     409 `SHARED_ENTRY_READONLY` (a shared seed row — body also carries `term`; a
+         *     shared entry cannot be overridden any more, ADR-0098) / `TERM_EXISTS` /
+         *     `SYNONYM_TERM_TAKEN`; 422 `EXPANSION_REQUIRED` (active — or blanking the meaning
+         *     of an active row — without a meaning), `VALIDATION_ERROR` (empty patch,
+         *     vocabulary, kind → synonym, a set member edited here).
          */
         patch: operations["kb_patch_shorthand"];
         trace?: never;
@@ -2858,21 +3683,22 @@ export interface paths {
         put?: never;
         /**
          * Bulk-import the dictionary from a CSV/XLSX file — preview (default) or apply.
-         * @description Requires `kb.admin`. Accepted file suffixes: .csv .tsv .txt .xlsx .xlsm
-         *     .xls; at most 2 MiB and 2000 data rows; a term column is mandatory
-         *     (Vietnamese or English headers, compared without diacritics). Only the
-         *     uploaded file's basename is echoed back.
-         *     `dry_run=true` (DEFAULT) is a pure read: each line comes back with its
-         *     spreadsheet line number (header = 1) and an `action` — `new`, `update`
-         *     (would overwrite a live expansion), `duplicate` or `error` with the reason;
-         *     `applied` is null. `conflict` decides `update` lines: `keep` (DEFAULT)
-         *     skips them, `upsert` overwrites.
-         *     `dry_run=false` writes the allowed lines in ONE transaction as
-         *     `status='active'`, `source='admin'` (audited `kb.shorthand.write`) and
-         *     fills `applied`. Re-importing the same file writes nothing new.
+         * @description Requires `kb.admin`, then Cấp 2 / Quản trị (v2 R-45). Accepted file suffixes:
+         *     .csv .tsv .txt .xlsx .xlsm .xls; at most 2 MiB and 2000 lines. Line format v2:
+         *     `term = meaning` (abbreviation) or `a, b, c` (a synonym set); the pre-v2 column
+         *     format is still read. Only the uploaded file's basename is echoed back.
+         *     `dry_run=true` (DEFAULT) is a pure read: each line comes back with its line
+         *     number and an `action` — `new`, `overwrite`, `skip` or `error` — plus a `reason`
+         *     (`shared_entry`, `same_meaning`, `kept_existing`, `reuse`, or the error text);
+         *     `applied` is null. `mode` decides lines that change an existing entry:
+         *     `keep` (DEFAULT) skips them (`kept_existing`), `overwrite` applies them.
+         *     `dry_run=false` writes the `new` + `overwrite` lines in ONE transaction (new
+         *     lines ⇒ Đề xuất; an overwrite keeps the row's status) through the dictionary
+         *     store, one audit row per line; any refusal rolls the whole file back (the
+         *     409 / 422 code of the store plus `line`).
          *     Errors: 422 `SHORTHAND_IMPORT_FILE_INVALID` (bad name/suffix, empty, too
-         *     big, unreadable, no term column, too many rows); 422 `VALIDATION_ERROR`
-         *     (`conflict` not `keep`/`upsert`).
+         *     big, unreadable, too many lines); 422 `VALIDATION_ERROR` (`mode` not
+         *     `keep`/`overwrite`); 403 `DICTIONARY_FORBIDDEN` / `DICTIONARY_LEAD_REQUIRED`.
          */
         post: operations["kb_import_shorthand"];
         delete?: never;
@@ -2901,8 +3727,171 @@ export interface paths {
          *     The body is optional; 0 means the default (`limit` 50, `lookback` 500).
          *     Audited as `kb.shorthand.write` when anything lands. This route mines every
          *     open refusal (`reasons` comes back empty).
+         *     v2: Cấp 2 / Quản trị only (403 `DICTIONARY_FORBIDDEN` /
+         *     `DICTIONARY_LEAD_REQUIRED`).
          */
         post: operations["kb_mine_shorthand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/shorthand/synonym-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Synonym sets visible to the caller's tenant (own + shared), v2 R-43.
+         * @description Requires `kb.admin`, then any dictionary level (else 403 `DICTIONARY_FORBIDDEN`).
+         *     `status` filters the set status; `q` matches ANY member term (case-insensitive);
+         *     `limit` 0 ⇒ 200.
+         *     Errors: 422 `VALIDATION_ERROR` (`fields.status`).
+         */
+        get: operations["kb_list_synonym_sets"];
+        put?: never;
+        /**
+         * A new synonym set of 2–10 terms (Cấp 1 ⇒ proposed).
+         * @description Requires `kb.admin`, then any dictionary level. `status` omitted ⇒ `active` for
+         *     Cấp 2 / Quản trị, `proposed` for Cấp 1 (Cấp 1 asking `active` ⇒ 403
+         *     `DICTIONARY_LEAD_REQUIRED`). A term belongs to at most one set; a rejected row is
+         *     reused. Audited `kb.shorthand.write`.
+         *     Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+         *     `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+         *     409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+         *     `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+         *     (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+         *     `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+         */
+        post: operations["kb_create_synonym_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/shorthand/synonym-sets/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * One synonym set (own, else shared).
+         * @description Requires `kb.admin`, then any dictionary level.
+         *     Errors: 404 `SYNONYM_SET_NOT_FOUND`.
+         */
+        get: operations["kb_get_synonym_set"];
+        /**
+         * Edit a set — it becomes exactly `terms` (Cấp 2 / Quản trị).
+         * @description Requires `kb.admin`, then Cấp 2 / Quản trị. A dropped member goes to Đã bỏ;
+         *     `row_version` (the set's, from a read) stale ⇒ 409 `STALE_VERSION`. A shared set
+         *     is 409 `SHARED_ENTRY_READONLY`.
+         *     Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+         *     `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+         *     409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+         *     `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+         *     (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+         *     `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+         */
+        put: operations["kb_put_synonym_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/shorthand/synonym-sets/{group_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a set's pending members (proposed → active).
+         * @description Requires `kb.admin`, then Cấp 2 / Quản trị. Body optional (`row_version` of the
+         *     set; stale ⇒ 409 `STALE_VERSION`). Wrong state ⇒ 409 `INVALID_TRANSITION`.
+         *     Answers the set as it now is (use the returned `group_id`).
+         *     Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+         *     `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+         *     409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+         *     `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+         *     (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+         *     `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+         */
+        post: operations["kb_approve_synonym_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/shorthand/synonym-sets/{group_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject the whole set (→ Đã bỏ).
+         * @description Requires `kb.admin`, then Cấp 2 / Quản trị. Body optional (`row_version` of the
+         *     set; stale ⇒ 409 `STALE_VERSION`). Wrong state ⇒ 409 `INVALID_TRANSITION`.
+         *     Answers the set as it now is (use the returned `group_id`).
+         *     Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+         *     `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+         *     409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+         *     `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+         *     (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+         *     `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+         */
+        post: operations["kb_reject_synonym_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/shorthand/synonym-sets/{group_id}/reuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reuse a rejected set (Đã bỏ → active).
+         * @description Requires `kb.admin`, then Cấp 2 / Quản trị. Body optional (`row_version` of the
+         *     set; stale ⇒ 409 `STALE_VERSION`). Wrong state ⇒ 409 `INVALID_TRANSITION`.
+         *     Answers the set as it now is (use the returned `group_id`).
+         *     Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+         *     `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+         *     409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+         *     `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+         *     (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+         *     `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+         */
+        post: operations["kb_reuse_synonym_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2925,13 +3914,17 @@ export interface paths {
          *     (tenant-checked in SQL; an unknown id yields an empty window, not 404) —
          *     and asks the model (PII redacted first, corpus wrapped as data) for
          *     synonym pairs. Only plain-phrase pairs anchored in the window are kept;
-         *     each distinct term lands once as `status='proposed'`, `source='mined'`,
-         *     `kind='synonym'`. On every call the sample set is seeded (`source='seed'`,
+         *     v2 (R-44): each pair becomes a `proposed` synonym SET suggestion
+         *     (`KbSynonymSuggestion`: a new set, or pending members added to ONE live set);
+         *     a pair touching a shared entry, an abbreviation, a human-rejected term, two
+         *     sets or a full set is reported in `skipped` with its `reason`. On every call the sample set is seeded (`source='seed'`,
          *     idempotent) and the lexical refusal backlog is mined (`shorthand`, same
          *     shape as `POST /kb/shorthand/mine`). An unreachable model is NOT an error:
          *     `llm.available=false` with a `reason`. Existing terms are never touched and
          *     are reported in `skipped`. Review via `GET /kb/shorthand?status=proposed&kind=synonym`
          *     and `PATCH /kb/shorthand/{row_id}`. Body optional; `limit` 0 = 12 pairs.
+         *     v2: Cấp 2 / Quản trị only (403 `DICTIONARY_FORBIDDEN` /
+         *     `DICTIONARY_LEAD_REQUIRED`).
          */
         post: operations["kb_mine_synonyms"];
         delete?: never;
@@ -2969,6 +3962,9 @@ export interface paths {
          *     Errors: 422 `VALIDATION_ERROR` with `fields.<config path>`,
          *     `fields."auth.credential_ref"`, `fields.scope_ids`, or `detail` (unknown
          *     `kind`, name already used in the tenant).
+         *     v2 (R-35): connector sync is switched OFF for every tenant (code kept) — this
+         *     write answers 409 `SOURCE_SYNC_DISABLED` (`{error, message_vi}`) before any
+         *     other check. Reads stay available.
          */
         post: operations["kb_create_source"];
         delete?: never;
@@ -3006,6 +4002,9 @@ export interface paths {
          *     everything. An empty patch is a no-op that returns the source.
          *     Errors: 404 `SOURCE_NOT_FOUND`; 422 `VALIDATION_ERROR` (config fields,
          *     credential_ref, scope_ids, or `status` outside active/paused/archived).
+         *     v2 (R-35): connector sync is switched OFF for every tenant (code kept) — this
+         *     write answers 409 `SOURCE_SYNC_DISABLED` (`{error, message_vi}`) before any
+         *     other check. Reads stay available.
          */
         patch: operations["kb_patch_source"];
         trace?: never;
@@ -3030,6 +4029,9 @@ export interface paths {
          *     `api_key_header`, `basic`).
          *     Errors: 404 `SOURCE_NOT_FOUND`; 422 `VALIDATION_ERROR` (`auth_kind`
          *     `none` or unknown, empty value).
+         *     v2 (R-35): connector sync is switched OFF for every tenant (code kept) — this
+         *     write answers 409 `SOURCE_SYNC_DISABLED` (`{error, message_vi}`) before any
+         *     other check. Reads stay available.
          */
         put: operations["kb_set_credential"];
         post?: never;
@@ -3083,6 +4085,9 @@ export interface paths {
          *     as `failed` with the matching error code.
          *     Errors: 404 `SOURCE_NOT_FOUND`; 409 `SOURCE_NOT_ACTIVE`, `SYNC_IN_PROGRESS`;
          *     503 `TEMPORAL_UNAVAILABLE`; 502 `SYNC_DISPATCH_FAILED`.
+         *     v2 (R-35): connector sync is switched OFF for every tenant (code kept) — this
+         *     write answers 409 `SOURCE_SYNC_DISABLED` (`{error, message_vi}`) before any
+         *     other check. Reads stay available.
          */
         post: operations["kb_sync_now"];
         delete?: never;
@@ -3107,6 +4112,8 @@ export interface paths {
          *     not `quarantined`; 400 `OFFSET_PAGINATION_UNSUPPORTED` when `page`, `offset`
          *     or `per_page` is present; 400 `INVALID_CURSOR` for a cursor this server did
          *     not mint.
+         *     v2: department scope (R-37) on the document's category owner, applied in SQL
+         *     (badge and list alike); a table whose section the ETL retired is left out.
          */
         get: operations["kb_list_tables"];
         put?: never;
@@ -3136,6 +4143,10 @@ export interface paths {
          *
          *     Errors: `422 VALIDATION_ERROR` (malformed date, `date_to` before
          *     `date_from`, `reason` longer than 120 chars).
+         *
+         *     Department scope (v2 R-37, OQ-15): same rule as `GET /kb/feedback` on the
+         *     row's category owner; a row with no category / no owner ("chưa phân loại")
+         *     is visible to every reader of the tab. `total` (and the export) are scoped too.
          */
         get: operations["kb_list_unanswered"];
         put?: never;
@@ -3166,8 +4177,57 @@ export interface paths {
          *     `Content-Disposition: attachment; filename="kb-unanswered-YYYYMMDD.<format>"`,
          *     `Cache-Control: no-store`. The export is logged (tenant, actor, format,
          *     row count).
+         *
+         *     Department scope (v2 R-37, OQ-15): same rule as `GET /kb/feedback` on the
+         *     row's category owner; a row with no category / no owner ("chưa phân loại")
+         *     is visible to every reader of the tab. `total` (and the export) are scoped too.
          */
         get: operations["kb_export_unanswered"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/warnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lifecycle warnings — documents missing FAQ, overdue cutovers, OCR / FAQ review over SLA, expiring soon.
+         * @description Requires `kb.read`; same scope as `/kb/warnings/counts`. `kind` is a comma list of
+         *     `KbWarningKind` (empty = all); `department` narrows to one department (rows without
+         *     an owner department are then left out). Errors: 422 `VALIDATION_ERROR` (unknown
+         *     kind; body carries `allowed`).
+         */
+        get: operations["kb_list_warnings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/warnings/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lifecycle warning counts per kind in the caller's departments (R-15, BR-06).
+         * @description Requires `kb.read`. Scope: a platform admin reads every department; anyone else the
+         *     departments their token gives a level in. Rows of a category without an owner
+         *     department count only for `kb.admin` holders. Same SQL as the daily job.
+         */
+        get: operations["kb_warning_counts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5961,11 +7021,26 @@ export interface components {
         KbApprovalDecision: {
             /** @default  */
             note: string;
+            /**
+             * @description R-10b — final stage only (403 `OVERRIDE_FORBIDDEN`).
+             * @default false
+             */
+            override_gate: boolean;
+            /**
+             * @description Mandatory with `override_gate` (422).
+             * @default
+             */
+            override_reason: string;
+            row_version: components["schemas"]["KbRowVersion"];
         };
         /** @description `DocumentApprovalBody`. */
         KbApprovalDocumentDecision: {
             /** @default  */
             note: string;
+            /** @description `{faq_id: row_version}` for EVERY waiting row of the batch (missing / empty ⇒ 422). */
+            row_versions: {
+                [key: string]: components["schemas"]["KbRowVersion"];
+            };
             /**
              * @description `stage_key` to act at; empty = engine picks.
              * @default
@@ -5987,15 +7062,26 @@ export interface components {
          *     not echo `tenant_id`. Left open.
          */
         KbApprovalFaqRow: {
+            /** @description Queue rows — actions THIS caller may take (same verdict as `GET /kb/faq`). */
+            allowed_actions?: components["schemas"]["KbFaqAction"][];
             answer: string;
             answer_spans?: string[];
             approval_stage_id?: number | null;
+            cancel_by_level?: number | null;
+            cancel_edited_before?: boolean | null;
+            cancel_note?: string | null;
+            cancel_reason_code?: string | null;
+            cancel_revision?: number | null;
+            cancel_stage?: number | null;
             category_id?: number | null;
             category_label?: string | null;
             category_slug?: string | null;
             /** Format: date-time */
             created_at?: string;
+            display_code?: string | null;
+            display_seq?: number | null;
             doc_code?: string | null;
+            document_display_code?: string | null;
             document_status?: string | null;
             document_title?: string | null;
             /** Format: date-time */
@@ -6005,6 +7091,9 @@ export interface components {
             effective_from?: string | null;
             /** Format: date */
             effective_to?: string | null;
+            gate_override?: {
+                [key: string]: unknown;
+            } | null;
             has_embedding: boolean;
             id: number;
             near_dup_of?: number | null;
@@ -6015,15 +7104,20 @@ export interface components {
             needs_review_reason?: string | null;
             /** @description generated | manual */
             origin: string;
+            origin_kind?: string | null;
             paraphrases?: string[];
             /** Format: date-time */
             published_at?: string | null;
             published_by?: string | null;
             question: string;
             reject_reason?: string | null;
+            removal_code?: string | null;
+            removal_note?: string | null;
             retract_reason?: string | null;
             review_note?: string | null;
+            review_state?: components["schemas"]["KbFaqReviewState"] | null;
             revision: number;
+            row_version?: components["schemas"]["KbRowVersion"];
             /** @description `kb_applicability.scope_id` values (null when none). */
             scope_ids?: unknown[] | null;
             section_id?: number | null;
@@ -6033,6 +7127,7 @@ export interface components {
             section_path?: string | null;
             source_content_hash?: string | null;
             source_document_id?: number | null;
+            source_kind?: string | null;
             source_unanswered_id?: number | null;
             /** @description kb_faq status, e.g. candidate | changes_requested | published | rejected. */
             status: string;
@@ -6051,10 +7146,19 @@ export interface components {
             /** @description Rows in this page (not a grand total). */
             total: number;
         };
-        /** @description `RejectBody`. `reason` is optional at the schema level but MANDATORY in the engine (empty ⇒ 422 `VALIDATION_ERROR`). */
+        /**
+         * @description `RejectBody` — an alias of `POST /kb/faq/{id}/cancel` (Huỷ): `reason_code` is an
+         *     active `kb_cancel_reason` code, `note` mandatory when the code says so. `reason`
+         *     is the legacy free text.
+         */
         KbApprovalReject: {
             /** @default  */
+            note: string;
+            /** @default  */
             reason: string;
+            /** @default  */
+            reason_code: string;
+            row_version: components["schemas"]["KbRowVersion"];
         };
         /**
          * @description Separation of duties for a step (`kb_approval_stage.sod_mode`).
@@ -6190,6 +7294,61 @@ export interface components {
             shared: boolean;
             stage_id: number;
             stage_key: string;
+        };
+        KbCancelReason: {
+            code: string;
+            counts_for_ai: boolean;
+            /** Format: date-time */
+            created_at?: string;
+            id: number;
+            label: string;
+            ocr_only: boolean;
+            ord: number;
+            requires_note: boolean;
+            /** @description Present on list rows — one of the seeded codes. */
+            seeded?: boolean;
+            /** @description Shared default — read-only here (POST the same code to override). */
+            shared: boolean;
+            status: components["schemas"]["KbConfigRowStatus"];
+            /** Format: date-time */
+            updated_at?: string;
+            updated_by?: string | null;
+        };
+        KbCancelReasonInput: {
+            code: string;
+            /** @default true */
+            counts_for_ai: boolean;
+            label: string;
+            /** @default false */
+            ocr_only: boolean;
+            /** @default 0 */
+            ord: number;
+            /** @default false */
+            requires_note: boolean;
+            /** @default active */
+            status: string;
+        };
+        KbCancelReasonList: {
+            /** @description The code that is always active + note-required (`KHAC`). */
+            always_active: string;
+            reasons: components["schemas"]["KbCancelReason"][];
+            seeded_codes: string[];
+            statuses: string[];
+            total: number;
+        };
+        KbCancelReasonPatch: {
+            /** @default null */
+            counts_for_ai: boolean | null;
+            /** @default null */
+            label: string | null;
+            /** @default null */
+            ocr_only: boolean | null;
+            /** @default null */
+            ord: number | null;
+            /** @default null */
+            requires_note: boolean | null;
+            /** @default null */
+            status: string | null;
         };
         KbCategory: {
             /** Format: date-time */
@@ -6354,10 +7513,10 @@ export interface components {
             scope: components["schemas"]["KbChatScopeOption"] | null;
             scope_options: components["schemas"]["KbChatScopeOption"][];
             standalone_question: string | null;
-            /** @description Cascade tier that ended the turn; `busy` when admission rejected it, `intent` for a gateway-routed turn. */
+            /** @description Cascade tier that ended the turn; `busy` when admission rejected it, `intent` for a gateway-routed turn, `paused` when the kill switch stopped it. */
             tier: string | null;
             turn_id: string | null;
-            /** @description `answered`, `abstained`, `verify_failed`, `needs_scope`, `needs_clarify`, `infra_error` (busy turns: `abstained`). */
+            /** @description `answered`, `abstained`, `verify_failed`, `needs_scope`, `needs_clarify`, `infra_error` (busy turns: `abstained`), `paused` (the kill switch is OFF — `reply` is the notice, `contact` the switch contact, `message_id` null; v2 R-40). */
             verdict: string | null;
         };
         /** @description `event: error` — terminal; the FE discards any partial text. */
@@ -6415,6 +7574,64 @@ export interface components {
             id: number;
             label: string;
         };
+        KbChatSwitchLogEntry: {
+            /** @enum {string} */
+            action: "off" | "on" | "message";
+            actor: string;
+            /** Format: date-time */
+            created_at: string;
+            id: number;
+            /** @description Optional note on `on` / `message`. */
+            note: string | null;
+            /** @description Set on `off`. */
+            reason: string | null;
+        };
+        KbChatSwitchLogPage: {
+            entries: components["schemas"]["KbChatSwitchLogEntry"][];
+            has_more: boolean;
+            next_cursor: string | null;
+        };
+        KbChatSwitchMessage: {
+            /** @default  */
+            contact: string;
+            /** @description Non-blank (422 `fields.message`). */
+            message: string;
+            row_version: number;
+        };
+        KbChatSwitchNotice: {
+            contact: string;
+            message: string;
+            state: components["schemas"]["KbChatSwitchStateValue"];
+        };
+        KbChatSwitchOff: {
+            /** @description Must be true — the confirmation dialog (422 `fields.confirm`). */
+            confirm: boolean;
+            /** @description Mandatory, non-blank (422 `fields.reason`). */
+            reason: string;
+            row_version: number;
+        };
+        KbChatSwitchOn: {
+            note?: string | null;
+            row_version: number;
+        };
+        KbChatSwitchState: {
+            /** Format: date-time */
+            changed_at: string | null;
+            changed_by: string | null;
+            /** @description Who to contact (may be empty). */
+            contact: string;
+            /** @description The notice every channel shows while OFF. */
+            message: string;
+            /** @description Why it was turned off (set while OFF). */
+            reason: string | null;
+            /** @description 0 = no row yet (unseeded tenant). */
+            row_version: number;
+            /** @description False = the tenant has no switch row (reads OFF, fail-closed). */
+            seeded: boolean;
+            state: components["schemas"]["KbChatSwitchStateValue"];
+        };
+        /** @enum {string} */
+        KbChatSwitchStateValue: "on" | "off";
         /** @description `event: tool_call` — a status line (e.g. `knowledge.search`, "Tìm trong kho văn bản"). */
         KbChatToolCallFrame: {
             name: string;
@@ -6441,6 +7658,8 @@ export interface components {
             /** @description Documents in this collection with `status = 'ready'`. */
             ready_count: number;
         };
+        /** @enum {string} */
+        KbConfigRowStatus: "active" | "archived";
         KbConflict: {
             attribute: string;
             /** Format: date-time */
@@ -6509,6 +7728,22 @@ export interface components {
             has_more: boolean;
             next_cursor: string | null;
         };
+        KbDepartmentLevel: {
+            /** @description kb_category.owner_department_slug (IdP department id). */
+            department: string;
+            /**
+             * @description Cấp 1 / Cấp 2 (highest held).
+             * @enum {string}
+             */
+            level: "author" | "lead";
+        };
+        /**
+         * @description The caller's dictionary level (v2 R-47, `dictionary_access`): `author` = Cấp 1
+         *     (proposes only — every write lands `proposed`), `lead` = Cấp 2 and `admin` =
+         *     Quản trị (add active, review, edit, reuse, bulk tools).
+         * @enum {string}
+         */
+        KbDictionaryLevel: "author" | "lead" | "admin";
         KbDocDetailContent: {
             /** @description Chunks the document has (compare with the per-section counts). */
             chunk_total: number;
@@ -6540,10 +7775,6 @@ export interface components {
             /** @description The section's chunk texts joined by a blank line, in chunk order; `""` when it has none. */
             text: string;
         };
-        KbDocLinkAudience: {
-            kind?: string;
-            value?: string | null;
-        };
         /** @description Same metadata as the multipart upload, with a URL instead of a file. */
         KbDocLinkBody: {
             /**
@@ -6555,10 +7786,13 @@ export interface components {
             category_id: number | null;
             /** @default policy */
             collection_name: string;
-            /** @default null */
+            /**
+             * @description Required (null / blank ⇒ 422 `DOC_CODE_REQUIRED`, v2 R-28).
+             * @default null
+             */
             doc_code: string | null;
             /**
-             * @description ISO `YYYY-MM-DD`.
+             * @description ISO `YYYY-MM-DD` — required (null ⇒ 422 `EFFECTIVE_FROM_REQUIRED`, v2 R-28).
              * @default null
              */
             effective_from: string | null;
@@ -6568,11 +7802,11 @@ export interface components {
              */
             effective_to: string | null;
             /**
-             * @description `auto` tries to fetch and falls back to link-only with a reason; `link_only` never fetches. Other values ⇒ 422.
+             * @description Only `auto` (fetch once, v2 R-33). Any other value — incl. the removed `link_only` — is 422 `VALIDATION_ERROR`.
              * @default auto
              * @enum {string}
              */
-            mode: "auto" | "link_only";
+            mode: "auto";
             /** @default null */
             owner_contact: string | null;
             /** @default null */
@@ -6585,62 +7819,36 @@ export interface components {
             /** @description http(s) URL without whitespace (else 422). */
             url: string;
         };
-        /**
-         * @description The created link-only document row (the `_kb_docs_db.get_document` projection —
-         *     the same columns as GET /kb/documents/{id} WITHOUT `processing`). May be `{}` if
-         *     the row cannot be read back.
-         */
-        KbDocLinkDocument: {
-            allow_download?: boolean | null;
-            audience?: components["schemas"]["KbDocLinkAudience"][];
-            category_id?: number | null;
-            category_label?: string | null;
-            category_slug?: string | null;
-            chunk_count?: number;
-            collection_name?: string;
-            /** Format: date-time */
-            created_at?: string;
-            doc_code?: string | null;
-            /** Format: date */
-            effective_from?: string | null;
-            /** Format: date */
-            effective_to?: string | null;
-            /** @description The link-only reason. */
-            error_code?: string | null;
-            external_url?: string | null;
-            id?: number;
-            mime_type?: string | null;
-            object_key?: string | null;
-            owner_contact?: string | null;
-            provenance?: string | null;
-            scopes?: components["schemas"]["KbDocLinkScope"][];
-            status?: string;
-            supersedes_id?: number | null;
-            title?: string | null;
-            /** Format: date-time */
-            updated_at?: string;
-            version?: number;
-        };
+        /** @description The started ingest (v2 R-33 — the only success shape; `reason` / `reason_text` / `document` stay null, kept for wire compatibility). */
         KbDocLinkResult: {
-            document: null | components["schemas"]["KbDocLinkDocument"];
-            /** @description Null on the ingest branch (the row is created by the ingest activity). */
-            document_id: number | null;
+            document: null;
+            /** @description Always null — the row is created by the ingest activity; poll the job. */
+            document_id: null;
             external_url: string;
-            /** @description Ingest job / Temporal workflow id (`kb-ingest-…`); null on link_only. */
-            job_id: string | null;
+            /** @description Ingest job / Temporal workflow id (`kb-ingest-…`). */
+            job_id: string;
             /** @enum {string} */
-            mode: "ingest" | "link_only";
-            /** @enum {string|null} */
-            reason: "link_only_requested" | "link_fetch_unreachable" | "link_fetch_auth_required" | "link_fetch_redirected" | "link_fetch_oversize" | "link_fetch_not_a_document" | null;
-            /** @description Vietnamese sentence to show beside a link-only row. */
-            reason_text: string | null;
+            mode: "ingest";
+            reason: null;
+            reason_text: null;
             /** @enum {string} */
-            status: "processing" | "link_only";
+            status: "processing";
         };
-        KbDocLinkScope: {
-            id?: number;
-            label?: string | null;
+        /** @description The `detail` of a 422 `QMS_UNREADABLE` (inside the `KbError` wrapper). Nothing was stored. */
+        KbDocLinkUnreadable: {
+            /** @constant */
+            error: "QMS_UNREADABLE";
+            /** @description What to do instead (download the file and upload it). */
+            message_vi: string;
+            reason: components["schemas"]["KbDocLinkUnreadableReason"];
+            /** @description Vietnamese explanation of `reason`. */
+            reason_text: string;
         };
+        /**
+         * @description Why a link could not be read (`reason` of the 422 `QMS_UNREADABLE` body, v2 R-33).
+         * @enum {string}
+         */
+        KbDocLinkUnreadableReason: "link_fetch_unreachable" | "link_fetch_auth_required" | "link_fetch_redirected" | "link_fetch_oversize" | "link_fetch_not_a_document";
         /** @description Presigned URLs for a document original (GET /kb/documents/{id}/source). */
         KbDocSource: {
             doc_code: string | null;
@@ -6663,7 +7871,11 @@ export interface components {
          *     link-only create. Every key is always present (values may be null).
          */
         KbDocument: {
+            /** @description Generation produced no FAQ. */
+            ai_no_faq?: boolean;
             allow_download: boolean;
+            /** @description List + detail only — document actions THIS caller may take (`doc_actions.DOC_ACTIONS`). */
+            allowed_actions?: components["schemas"]["KbDocumentAction"][];
             /** @description Who may retrieve the document. Empty ⇒ nobody (fail-closed). */
             audience: components["schemas"]["KbDocumentAudienceEntry"][];
             category_id: number | null;
@@ -6673,43 +7885,130 @@ export interface components {
             collection_name: string;
             /** Format: date-time */
             created_at: string;
+            /** @description Owner department of the category (null = none). */
+            department_slug?: string | null;
+            /** @description Human display code of the document. */
+            display_code?: string | null;
             doc_code: string | null;
             /** Format: date */
             effective_from: string | null;
             /** Format: date */
             effective_to: string | null;
+            /**
+             * Format: date-time
+             * @description BR-06 — no active FAQ since.
+             */
+            empty_faq_since?: string | null;
             error_code: string | null;
             /** @description http(s) deep link (e.g. QMS). */
             external_url: string | null;
+            faq_counts?: components["schemas"]["KbDocumentFaqCounts"];
+            file_revision?: number;
             id: number;
+            lifecycle_status?: components["schemas"]["KbDocumentLifecycleStatus"] | null;
             mime_type: string | null;
             /** @description Null for a link-only document. */
             object_key: string | null;
             owner_contact: string | null;
+            /** @description "Xử lý một phần" (v2 R-29 / D-24) — NOT a status. Every document read carries it; null when nothing was left out. */
+            processing_warning?: components["schemas"]["KbDocumentProcessingWarning"] | null;
             /**
              * @description `ocr` when a vision model produced the text from a scan; null otherwise.
              * @enum {string|null}
              */
             provenance: "ocr" | null;
+            /** @description UC8 — null = not a replacement; false = waiting for Cấp 2. */
+            replace_confirmed?: boolean | null;
+            row_version?: components["schemas"]["KbRowVersion"];
             /** @description Applicability scopes, ordered by id. */
             scopes: components["schemas"]["KbDocumentScopeRef"][];
+            /** @description The document answers questions now (serving gate */
+            serving?: boolean;
+            /** Format: date-time */
+            serving_since?: string | null;
             status: components["schemas"]["KbDocumentStatus"];
             supersedes_id: number | null;
             title: string;
             /** Format: date-time */
             updated_at: string;
+            uploader_username?: string | null;
             version: number;
         };
+        /**
+         * @description Document button vocabulary — each = one endpoint: `dates` PATCH …/dates ·
+         *     `remove` POST …/remove · `reupload` POST …/reupload · `replacement_confirm` /
+         *     `replacement_reject` POST …/replacement/{confirm,reject} · `ocr_approve` /
+         *     `ocr_reject` POST …/ocr-review (ready / archived) · `ocr_edit` GET + PATCH
+         *     …/ocr-text · `add_faq` POST /kb/faq with this `source_document_id`.
+         * @enum {string}
+         */
+        KbDocumentAction: "dates" | "remove" | "reupload" | "replacement_confirm" | "replacement_reject" | "ocr_approve" | "ocr_reject" | "ocr_edit" | "add_faq";
         KbDocumentAudienceEntry: {
             /** @enum {string} */
             kind: "all" | "group" | "role";
             /** @description Empty string when `kind` is `all`. */
             value: string;
         };
+        KbDocumentDatesEdit: {
+            /** @default false */
+            clear_effective_to: boolean;
+            /**
+             * Format: date
+             * @default null
+             */
+            effective_from: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            effective_to: string | null;
+            row_version: components["schemas"]["KbRowVersion"];
+        };
+        KbDocumentDatesResult: {
+            document: components["schemas"]["KbDocumentDetail"];
+            result: {
+                document_id: number;
+                /** @description The lifecycle move the new dates caused; null = none. */
+                transition: components["schemas"]["KbDocumentTransition"] | null;
+            };
+        };
         KbDocumentDetail: components["schemas"]["KbDocument"] & {
+            /** @description R-22 layer 1 (detail only) — empty for a pre-lifecycle or ended document. */
+            duplicate_warnings?: components["schemas"]["KbDocumentDuplicateWarning"][];
             processing: components["schemas"]["KbDocumentProcessing"];
         };
+        /** @description R-22 layer 1 — same file / same doc code as an open document; a hint, never a refusal. */
+        KbDocumentDuplicateWarning: {
+            display_code: string | null;
+            doc_code: string | null;
+            document_id: number;
+            lifecycle_status: string | null;
+            match: ("same_file" | "same_code")[];
+            message_vi: string;
+            suggest_replacement: boolean;
+            title: string;
+        };
+        /** @description FAQ of the document by review state; `served` = Đã duyệt FAQ of a document the serving predicate admits; `unresolved` = in flight under an unresolvable chain (STAGE_AMBIGUOUS). */
+        KbDocumentFaqCounts: {
+            approved: number;
+            cancelled: number;
+            open: number;
+            pending: number;
+            removed: number;
+            served: number;
+            total: number;
+            unresolved: number;
+        };
+        /**
+         * @description `kb_document.lifecycle_status` (D-1, R-1) — the business axis; `status` stays the
+         *     processing axis. Terminal: `ocr_rejected`, `removed`, `expired`, `superseded`,
+         *     `replace_rejected`. Null = a pre-lifecycle document (connector / pack ingest).
+         * @enum {string}
+         */
+        KbDocumentLifecycleStatus: "ocr_review" | "ocr_rejected" | "pending_effective" | "effective" | "removed" | "expired" | "superseded" | "replace_rejected";
         KbDocumentPage: {
+            /** @description The document action vocabulary (`KbDocumentAction`), for the screen to echo. */
+            actions?: components["schemas"]["KbDocumentAction"][];
             /** @description Rows on this page. */
             count: number;
             documents: components["schemas"]["KbDocument"][];
@@ -6787,6 +8086,49 @@ export interface components {
             section_count?: number;
             status?: components["schemas"]["KbDocumentStatus"];
         };
+        /** @description Processing finished but some content was left out of answers. */
+        KbDocumentProcessingWarning: {
+            /** @description Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`). */
+            pages_unextracted: number;
+            /** @description Tables the ingest gate holds (`kb_table.status = quarantined`). */
+            tables_quarantined: number;
+        };
+        KbDocumentReasonBody: {
+            /** @description Mandatory (empty ⇒ 422). */
+            reason: string;
+            row_version: components["schemas"]["KbRowVersion"];
+        };
+        KbDocumentReuploadForm: {
+            /**
+             * @description false = preview only.
+             * @default false
+             */
+            confirm: boolean;
+            /**
+             * Format: binary
+             * @description Required when `confirm` is true.
+             */
+            file?: string;
+            row_version: components["schemas"]["KbRowVersion"];
+        };
+        /**
+         * @description `confirm_required=true` ⇒ the preview (`active_faq`, `manual_faq`, `message_vi`);
+         *     `false` ⇒ the re-ingest started (`job_id`, `result`).
+         */
+        KbDocumentReuploadResult: {
+            active_faq?: number;
+            confirm_required: boolean;
+            job_id?: string;
+            manual_faq?: number;
+            /** @description "Sẽ gỡ N FAQ, trong đó M FAQ thêm thủ công." */
+            message_vi?: string;
+            result?: {
+                cleared_faq: number[];
+                document_id: number;
+                file_revision: number;
+                row_version: number;
+            };
+        };
         KbDocumentScopeRef: {
             id: number;
             label: string;
@@ -6794,9 +8136,39 @@ export interface components {
         /**
          * @description `kb_document.status` (the `kb_document_status_chk` vocabulary). Only `ready`
          *     is retrievable; `incomplete` / `link_only` are held out of every answer.
+         *     `link_only` is no longer created (v2 R-33) — it only labels pre-v2 rows.
          * @enum {string}
          */
         KbDocumentStatus: "processing" | "ready" | "failed" | "superseded" | "archived" | "ocr_review" | "incomplete" | "link_only";
+        /** @description One lifecycle move (`doc_lifecycle.transition`). */
+        KbDocumentTransition: {
+            document_id: number;
+            from: string | null;
+            journal_id: number | null;
+            /** @description FAQ ids removed by the cascade (BR-02). */
+            retracted_faq: number[];
+            serving: boolean;
+            to: components["schemas"]["KbDocumentLifecycleStatus"];
+        };
+        KbDocumentTransitionResult: {
+            document: components["schemas"]["KbDocumentDetail"];
+            result: components["schemas"]["KbDocumentTransition"];
+        };
+        KbDocumentVersionBody: {
+            row_version: components["schemas"]["KbRowVersion"];
+        };
+        KbDuplicateCheckBody: {
+            category_id: number;
+            doc_code?: string | null;
+            /** @description SHA-256 of the file (hex). */
+            sha256?: string | null;
+        };
+        KbDuplicateCheckResult: {
+            count: number;
+            /** @description The category's owner department the search ran in. */
+            department: string;
+            duplicates: components["schemas"]["KbDocumentDuplicateWarning"][];
+        };
         /**
          * @description The KB routes' error body as the server emits it today: FastAPI wraps
          *     the `HTTPException` detail dict, so the body is `{"detail": {"error":
@@ -6857,20 +8229,49 @@ export interface components {
          *     surface — FAQ list/detail/mutations and the approval writer return it.
          */
         KbFaq: {
+            ai_model_version?: string | null;
             answer: string;
             /** @description Gate-verified verbatim extracts (JSONB). Empty for a manual answer. */
             answer_spans: string[];
             /** @description Stage the row waits on (R-19); null = outside the chain. */
             approval_stage_id: number | null;
+            /**
+             * @description "Huỷ bởi" on the wire (v2 R-36 / D-22): who cancelled — `AUTHOR` (Cấp 1) | `LEAD` (Cấp 2); null when not cancelled. List / queue rows (`faq_actions.cancel_codes`).
+             * @enum {string|null}
+             */
+            cancel_by?: "AUTHOR" | "LEAD" | null;
+            /** @description 1 = Cấp 1 */
+            cancel_by_level?: number | null;
+            cancel_edited_before?: boolean | null;
+            /**
+             * @description The FAQ's level when cancelled — `CAP_1` (at Mở) | `CAP_2` (at Chờ duyệt); null when not cancelled.
+             * @enum {string|null}
+             */
+            cancel_level?: "CAP_1" | "CAP_2" | null;
+            cancel_note?: string | null;
+            cancel_reason_code?: string | null;
+            cancel_revision?: number | null;
+            /** @description 1 = cancelled at Mở */
+            cancel_stage?: number | null;
             /** @description The SOURCE DOCUMENT's category (an FAQ has none of its own). */
             category_id: number | null;
             category_label: string | null;
             category_slug: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description Owner department of the source document's category. */
+            department_slug?: string | null;
+            /** @description Per-document display number (never reused). */
+            display_seq?: number | null;
             doc_code: string | null;
+            /** @description Source document `lifecycle_status` (detail / write rows). */
+            document_lifecycle?: string | null;
+            /** @description The source document is serving (D-4 owner-lock). */
+            document_serving?: boolean | null;
             document_status: string | null;
             document_title: string | null;
+            /** @description Source document uploader (detail / write rows). */
+            document_uploader?: string | null;
             /** Format: date-time */
             edited_at: string | null;
             edited_by: string | null;
@@ -6878,6 +8279,14 @@ export interface components {
             effective_from: string | null;
             /** Format: date */
             effective_to: string | null;
+            /** Format: date-time */
+            first_decided_at?: string | null;
+            /** @description `published` (Đã duyệt) | `rejected` (Huỷ). */
+            first_decision?: string | null;
+            /** @description `{by, reason, verdict}` when the final stage overrode the grounding gate. */
+            gate_override?: {
+                [key: string]: unknown;
+            } | null;
             has_embedding: boolean;
             id: number;
             near_dup_of: number | null;
@@ -6888,17 +8297,22 @@ export interface components {
             needs_review: boolean;
             needs_review_reason: string | null;
             origin: components["schemas"]["KbFaqOrigin"];
+            origin_kind?: components["schemas"]["KbFaqOriginKind"] | null;
             /** @description Other ways of asking (JSONB). */
             paraphrases: string[];
+            prompt_version?: string | null;
             /** Format: date-time */
             published_at: string | null;
             published_by: string | null;
             question: string;
             reject_reason: string | null;
+            removal_code?: components["schemas"]["KbFaqRemovalCode"] | null;
+            removal_note?: string | null;
             retract_reason: string | null;
             /** @description R-6 "Yêu cầu chỉnh sửa" note. */
             review_note: string | null;
             revision: number;
+            row_version?: components["schemas"]["KbRowVersion"];
             /** @description Inherited applicability scopes; null when none. */
             scope_ids: number[] | null;
             section_id: number | null;
@@ -6909,6 +8323,7 @@ export interface components {
             section_path: string;
             source_content_hash: string | null;
             source_document_id: number | null;
+            source_kind?: components["schemas"]["KbFaqSourceKind"] | null;
             source_unanswered_id: number | null;
             status: components["schemas"]["KbFaqStatus"];
             /** @description All-time count of 👎 feedback. */
@@ -6917,12 +8332,35 @@ export interface components {
             updated_at: string;
         };
         /**
-         * @description Row action vocabulary (`faq_actions.FAQ_ACTIONS`).
+         * @description Row action vocabulary (`faq_actions.FAQ_ACTIONS`). With a chain configured:
+         *     `cancel` (Huỷ, R-7), `remove` (Gỡ, R-8), `override_gate` (the final stage may
+         *     resend approve / PATCH with `override_gate` + `override_reason`); `retract` /
+         *     `request_changes` are offered only without a chain.
          * @enum {string}
          */
-        KbFaqAction: "edit" | "approve" | "request_changes" | "retract" | "restore" | "acknowledge";
+        KbFaqAction: "edit" | "approve" | "cancel" | "remove" | "override_gate" | "retract" | "restore" | "acknowledge" | "request_changes";
+        KbFaqCancel: {
+            /**
+             * @description Mandatory when the code says so (`KHAC`).
+             * @default
+             */
+            note: string;
+            /** @description An active `kb_cancel_reason` code. */
+            reason_code: string;
+            row_version: components["schemas"]["KbRowVersion"];
+        };
         KbFaqCreate: {
             answer: string;
+            /**
+             * @description R-10b — final stage only (403 `OVERRIDE_FORBIDDEN`).
+             * @default false
+             */
+            override_gate: boolean;
+            /**
+             * @description Mandatory with `override_gate` (422).
+             * @default
+             */
+            override_reason: string;
             /** @default [] */
             paraphrases: string[];
             question: string;
@@ -6936,6 +8374,10 @@ export interface components {
              */
             source_unanswered_id: number | null;
         };
+        KbFaqCreated: components["schemas"]["KbFaq"] & {
+            /** @description Duplicate hints — never block the add. */
+            warnings: components["schemas"]["KbFaqDuplicateWarning"][];
+        };
         KbFaqDetail: components["schemas"]["KbFaq"] & {
             retract_threshold: number;
             retract_window_days: number;
@@ -6947,6 +8389,47 @@ export interface components {
             /** @description Section text (or the whole document when the row has no section link); '' when the source document is gone. */
             source_section_text: string;
             unhelpful_in_window: number;
+        };
+        KbFaqDuplicateWarning: {
+            /** @enum {string} */
+            code: "DUPLICATE_QUESTION" | "NEAR_DUPLICATE";
+            faq_id: number;
+            message_vi: string;
+        };
+        KbFaqHistory: {
+            faq_id: number;
+            /** @description Newest first (at most 500). */
+            journal: components["schemas"]["KbFaqHistoryLine"][];
+            journal_truncated: boolean;
+            /** @description Newest first (at most 200). */
+            revisions: components["schemas"]["KbFaqHistoryRevision"][];
+        };
+        KbFaqHistoryLine: {
+            actor: string;
+            actor_role: string;
+            approval_stage_id: number | null;
+            /** Format: date-time */
+            at: string;
+            /** @description `kb_gate_log.decision` (submitted, stage_approved, published, rejected, retracted, overridden, …). */
+            decision: string;
+            detail: string;
+            document_id: number | null;
+            id: number;
+            reason_code: string;
+            stage_key: string | null;
+            stage_label: string | null;
+        };
+        KbFaqHistoryRevision: {
+            answer: string;
+            /** Format: date-time */
+            created_at: string;
+            edited_by: string | null;
+            id: number;
+            note: string | null;
+            origin: string;
+            question: string;
+            revision: number;
+            status: string;
         };
         KbFaqList: {
             actions: components["schemas"]["KbFaqAction"][];
@@ -6960,9 +8443,19 @@ export interface components {
         KbFaqListItem: components["schemas"]["KbFaq"] & {
             /** @description Actions THIS caller may take on THIS row (empty for a reader without `kb.faq.edit`). */
             allowed_actions: components["schemas"]["KbFaqAction"][];
+            /** @description `VB-YYYY-NNNNN-Fnnn` (R-21); null until the document code and `display_seq` exist. */
+            display_code: string | null;
+            document_display_code: string | null;
+            /** @description Null only for an in-flight row whose chain cannot be resolved. */
+            review_state: components["schemas"]["KbFaqReviewState"] | null;
         };
         /** @enum {string} */
         KbFaqOrigin: "generated" | "manual";
+        /**
+         * @description `kb_faq.origin_kind` (R-18) — written at creation, never changed.
+         * @enum {string}
+         */
+        KbFaqOriginKind: "AI" | "LEAD" | "MANUAL_AUTHOR" | "MANUAL_LEAD";
         KbFaqParaphraseSuggestions: {
             faq_id: number;
             /** @description Model id that produced the suggestions. */
@@ -6970,7 +8463,7 @@ export interface components {
             /** @description Candidate ways of asking; already-present paraphrases and the question itself are filtered out. Nothing is saved. */
             suggestions: string[];
         };
-        /** @description Every field optional; `null`/absent = unchanged. */
+        /** @description Every content field optional (`null`/absent = unchanged); `row_version` mandatory. */
         KbFaqPatch: {
             /** @default null */
             answer: string | null;
@@ -6984,10 +8477,31 @@ export interface components {
              * @default null
              */
             effective_to: string | null;
+            /**
+             * @description R-10b — final stage only (403 `OVERRIDE_FORBIDDEN`).
+             * @default false
+             */
+            override_gate: boolean;
+            /**
+             * @description Mandatory with `override_gate` (422).
+             * @default
+             */
+            override_reason: string;
             /** @default null */
             paraphrases: string[] | null;
             /** @default null */
             question: string | null;
+            row_version: components["schemas"]["KbRowVersion"];
+        };
+        /**
+         * @description `kb_faq.removal_code` (R-8, requirement doc §6.2) — data codes, kept verbatim. `GO_LE` = Cấp 2 removed one FAQ (v2 R-36; was `HR_GO_LE`, rewritten by the v2 migration).
+         * @enum {string}
+         */
+        KbFaqRemovalCode: "GO_LE" | "CLEAR_TAI_LAI_FILE" | "CASCADE_VB_GO" | "CASCADE_HET_HL" | "CASCADE_THAY_THE" | "CASCADE_TU_CHOI_THAY_THE" | "MIGRATED";
+        KbFaqRemove: {
+            /** @description Mandatory (empty ⇒ 422); stored as `removal_note`. */
+            reason: string;
+            row_version: components["schemas"]["KbRowVersion"];
         };
         KbFaqRequestChanges: {
             /**
@@ -6995,11 +8509,23 @@ export interface components {
              * @default
              */
             note: string;
+            row_version: components["schemas"]["KbRowVersion"];
         };
         KbFaqRetract: {
-            /** @default  */
+            /**
+             * @description Mandatory under a chain (= remove).
+             * @default
+             */
             reason: string;
+            row_version: components["schemas"]["KbRowVersion"];
         };
+        /**
+         * @description R-2: Mở (waiting at the FIRST step, or in flight without a chain) · Chờ duyệt
+         *     (a later step) · Đã duyệt · Huỷ · Đã gỡ. Server-computed from the row's category
+         *     chain (`faq_review_state.review_state`).
+         * @enum {string}
+         */
+        KbFaqReviewState: "open" | "pending" | "approved" | "cancelled" | "removed";
         KbFaqRevision: {
             answer: string;
             /** Format: date-time */
@@ -7015,6 +8541,11 @@ export interface components {
         KbFaqRevisionList: {
             revisions: components["schemas"]["KbFaqRevision"][];
         };
+        KbFaqRowVersion: {
+            row_version: components["schemas"]["KbRowVersion"];
+        };
+        /** @enum {string} */
+        KbFaqSourceKind: "TEXT" | "OCR";
         /**
          * @description `kb_faq.status` as admitted by `kb_faq_status_chk` (`_kb_vocab.FAQ_STATUSES_WITH_DELETE`).
          *     The `?status=` filter of `GET /kb/faq` accepts every value EXCEPT `deleted`
@@ -7022,14 +8553,34 @@ export interface components {
          * @enum {string}
          */
         KbFaqStatus: "candidate" | "published" | "rejected" | "retracted" | "archived" | "changes_requested" | "deleted";
+        /**
+         * @description What the rated answer was built from (v2 R-39), read from the FIRST stored
+         *     citation, never recomputed: `faq` when it carries `faq_id`, else `document` when
+         *     it carries `document_id`, else `none`.
+         */
+        KbFeedbackAnswerSource: {
+            /** @description The official document number carried by the citation. */
+            doc_code: string | null;
+            /** @description `kb_document.display_code` (`VB-…`). */
+            document_code: string | null;
+            document_id: number | null;
+            /** @description `VB-YYYY-NNNNN-Fnnn`; null while the FAQ has no display number. */
+            faq_code: string | null;
+            faq_id: number | null;
+            /** @enum {string} */
+            kind: "faq" | "document" | "none";
+        };
         /** @description One rated answer (`kb_feedback_store._LIST_COLUMNS`). */
         KbFeedbackItem: {
             answer: string;
+            answer_source: components["schemas"]["KbFeedbackAnswerSource"];
             citations: components["schemas"]["KbChatCitation"][];
             conversation_id: string;
             conversation_title: string;
             /** Format: date-time */
             created_at: string;
+            /** @description Owner department of the turn's category (first cited document); null = the turn cites no department (v2 R-37). */
+            department_slug: string | null;
             /** @enum {integer} */
             feedback: 1 | -1;
             feedback_note: string | null;
@@ -7071,6 +8622,23 @@ export interface components {
             total: number;
             up: number;
         };
+        /**
+         * @description The `detail` of a 422 `GATE_BLOCKED` (R-10 / R-10b): the grounding gate refused
+         *     content going straight to Đã duyệt. The final stage may resend with
+         *     `override_gate: true` + `override_reason`.
+         */
+        KbGateBlocked: {
+            /** @constant */
+            code: "GATE_BLOCKED";
+            detail?: string;
+            /** @constant */
+            error: "GATE_BLOCKED";
+            message_vi: string;
+            /** @description Where the content differs from the source. */
+            mismatch: string;
+            /** @description `faq_gate` reason code. */
+            reason: string;
+        };
         KbGateLogEntry: {
             actor: string;
             /** @description Role the actor acted in ('' for automatic gate decisions). */
@@ -7079,11 +8647,18 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             /** @enum {string} */
-            decision: "published" | "rejected" | "retracted" | "restored" | "superseded" | "changes_requested" | "submitted" | "stage_approved" | "created" | "reingested" | "recategorized" | "deleted";
+            decision: "published" | "rejected" | "retracted" | "restored" | "superseded" | "changes_requested" | "submitted" | "stage_approved" | "created" | "reingested" | "recategorized" | "deleted" | "overridden";
+            /** @description Owner department of `coalesce(document_id, faq.source_document_id)`; null = none (v2 R-37). */
+            department_slug: string | null;
             detail: string;
             document_id: number | null;
             gate_version: string;
             id: number;
+            /**
+             * @description `human` when the row records an approval stage or an actor role, else `system` (the gate's own decision, v2 R-52).
+             * @enum {string}
+             */
+            origin: "human" | "system";
             reason_code: string;
             section_path: string;
             stage_key: string | null;
@@ -7112,6 +8687,38 @@ export interface components {
             status: "processing" | "ready" | "failed" | "duplicate";
             title: string;
         };
+        KbLifecycleSetting: {
+            /** Format: date-time */
+            created_at?: string;
+            department_slug: string | null;
+            id: number;
+            key: components["schemas"]["KbLifecycleSettingKey"];
+            shared: boolean;
+            /** Format: date-time */
+            updated_at?: string;
+            updated_by?: string | null;
+            /** @description JSON value — integer for the three day counts, string for cron / time zone and the two role labels, array of usernames for ai_quality_recipients. */
+            value: unknown;
+        };
+        KbLifecycleSettingInput: {
+            /** @default null */
+            department_slug: string | null;
+            /** @description Validated by key server-side (422 on a bad value). */
+            value: unknown;
+        };
+        /** @enum {string} */
+        KbLifecycleSettingKey: "ocr_sla_business_days" | "expiry_notice_days" | "daily_job_cron" | "daily_job_timezone" | "ai_quality_recipients" | "faq_review_sla_business_days" | "role_label_author" | "role_label_lead";
+        KbLifecycleSettingList: {
+            keys: string[];
+            settings: components["schemas"]["KbLifecycleSetting"][];
+            tenant_wide_keys: string[];
+            total: number;
+        };
+        /** @description `PUT /kb/admin/lifecycle-settings/{key}` — the stored row plus `previous_value` (the JSON value it replaced; null = none), v2 R-27. */
+        KbLifecycleSettingWritten: components["schemas"]["KbLifecycleSetting"] & {
+            /** @description The replaced JSON value, or null. */
+            previous_value: unknown;
+        };
         /** @description One transcript line (`kb_conversation_page._MESSAGE_COLUMNS`). The vote's reason is NOT included. */
         KbMessage: {
             citations: components["schemas"]["KbChatCitation"][];
@@ -7131,7 +8738,9 @@ export interface components {
             scope_id: number | null;
             scope_label: string | null;
             standalone_question: string | null;
+            /** @description `paused` = the kill switch answered this turn with its notice (no feedback). */
             tier: string | null;
+            /** @description Null on a paused assistant row (kill switch, v2 R-40). */
             verdict: string | null;
         };
         /** @description Body of `POST /kb/messages/{message_id}/feedback` (`FeedbackBody`). */
@@ -7154,6 +8763,18 @@ export interface components {
             reason: components["schemas"]["KbFeedbackReason"] | null;
             /** @enum {integer} */
             value: 1 | -1;
+        };
+        KbMyPermissions: {
+            /** @description platform.admin without any KB level — reads and configures only (D-15). */
+            admin_read_only: boolean;
+            departments: components["schemas"]["KbDepartmentLevel"][];
+            /** @description Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them. */
+            notice: string;
+            /**
+             * @description Which claim gave the levels (ADR-0097 claim contract).
+             * @enum {string}
+             */
+            source: "groups" | "roles_departments" | "none";
         };
         KbMyScope: {
             /** @description Null = the whole-tenant (or FRT-wide) scope. */
@@ -7178,6 +8799,11 @@ export interface components {
              * @default
              */
             note: string;
+            /**
+             * @description Mandatory for a lifecycle-managed document (422 when missing); ignored otherwise.
+             * @default null
+             */
+            row_version: number | null;
         };
         KbOcrReviewResult: {
             /** @enum {string} */
@@ -7185,10 +8811,31 @@ export interface components {
             document: components["schemas"]["KbDocument"];
             /** @description The `kb_gate_log` row journaling this decision. */
             gate_log_id: number;
+            /** @description Lifecycle-managed document only — the transition (`KbDocumentTransition`). */
+            lifecycle?: components["schemas"]["KbDocumentTransition"] | null;
             /** @description True when this document was itself the older version (its status is then `superseded`). */
             self_superseded: boolean;
             /** @description Previous versions this approval retired (empty for `archived`). */
             superseded_ids: number[];
+        };
+        KbOcrTextEdit: {
+            row_version: components["schemas"]["KbRowVersion"];
+            /** @description The corrected Markdown of the whole document. */
+            text: string;
+        };
+        KbOcrTextOriginal: {
+            chars: number;
+            document_id: number;
+            /** @description Placeholders `«TYPE_N»` already in the stored text (> 0 ⇒ a save of it is refused with OCR_TEXT_REDACTED). */
+            redaction_placeholders: number;
+            row_version: components["schemas"]["KbRowVersion"];
+            /** @description `kb_document.content` as stored. */
+            text: string;
+        };
+        KbOcrTextResult: {
+            document: components["schemas"]["KbDocumentDetail"];
+            /** @description Processing status after the re-ingest. */
+            status: string | null;
         };
         /**
          * @description The canonical platform problem body (RFC 9457) that
@@ -7211,6 +8858,185 @@ export interface components {
             trace_id: string;
             type: string;
         };
+        /**
+         * @description `kind=breach`: a threshold exceeded (`metric`, `period`, `department`, `max_ratio`,
+         *     `min_count`, ratio fields, `sample`, `scope`, `reason_code` for REASON_SHARE);
+         *     `not_configured`: an expected metric has no threshold; `not_supported`: a configured
+         *     metric this period cannot check.
+         */
+        KbQualityBreach: {
+            denominator?: number;
+            department?: string | null;
+            /** @enum {string} */
+            kind: "breach" | "not_configured" | "not_supported";
+            max_ratio?: number;
+            metric: string;
+            min_count?: number;
+            numerator?: number;
+            /** @enum {string} */
+            period: "week" | "document";
+            reason_code?: string;
+            sample?: number;
+            /** @description `{since, until}` (week) or `{document_id, title, display_code, department}` (document). */
+            scope?: {
+                [key: string]: unknown;
+            };
+            value?: number | null;
+        };
+        KbQualityBreaches: {
+            /** @description Departments left out of these numbers (v2 OQ-16): `["eval"]` when no `department` filter is given, else `[]`. */
+            excluded_departments: string[];
+            items: components["schemas"]["KbQualityBreach"][];
+            /** @enum {string} */
+            period: "week" | "document";
+            /** Format: date */
+            today: string;
+        };
+        KbQualityDocument: {
+            department: string | null;
+            display_code: string | null;
+            document_id: number;
+            M8: components["schemas"]["KbRatio"];
+            M9: components["schemas"]["KbRatio"];
+            title: string;
+        };
+        KbQualityDocumentPage: {
+            /** @description Departments left out of these numbers (v2 OQ-16): `["eval"]` when no `department` filter is given, else `[]`. */
+            excluded_departments: string[];
+            items: components["schemas"]["KbQualityDocument"][];
+            limit: number;
+            offset: number;
+            total: number;
+        };
+        KbQualityFacets: {
+            departments: string[];
+            model_versions: string[];
+            prompt_versions: string[];
+            source_kinds: string[];
+        };
+        /** @description `faq_quality_metrics.compute` — formulas in the stage-3-G handoff / spec D-11. */
+        KbQualityMetrics: {
+            cancelled: number;
+            decided: number;
+            excluded: {
+                cancel_codes: {
+                    [key: string]: number;
+                };
+                removed_before_decision: number;
+            };
+            /** @description Departments left out of these numbers (v2 OQ-16): `["eval"]` when no `department` filter is given, else `[]`. */
+            excluded_departments: string[];
+            filters: {
+                department: string | null;
+                model_version: string | null;
+                prompt_version: string | null;
+                /** Format: date-time */
+                since: string;
+                source_kind: string | null;
+                /** Format: date-time */
+                until: string;
+            };
+            flagged_manual_review: {
+                code: string;
+                count: number;
+                faq_ids: number[];
+            };
+            gate_overridden: {
+                ai: number;
+                all: number;
+            };
+            M1: components["schemas"]["KbRatio"];
+            M2: components["schemas"]["KbRatio"];
+            M3: components["schemas"]["KbRatio"];
+            M3a: {
+                edited: components["schemas"]["KbRatio"];
+                original: components["schemas"]["KbRatio"];
+            };
+            M4: components["schemas"]["KbRatio"];
+            M5: components["schemas"]["KbRatio"];
+            M6: components["schemas"]["KbRatio"];
+            M7: {
+                reasons: {
+                    code: string;
+                    count: number;
+                    /** @description false = excluded from M1–M6 (e.g. `LOI_OCR`). */
+                    counts_for_ai: boolean;
+                    share: number | null;
+                }[];
+                total: number;
+            };
+            M8: {
+                documents: number;
+                top: components["schemas"]["KbQualityDocument"][];
+            };
+            M9: components["schemas"]["KbRatio"];
+            published: number;
+        };
+        KbQualityThreshold: {
+            /** Format: date-time */
+            created_at?: string;
+            department_slug: string | null;
+            id: number;
+            max_ratio: number;
+            metric: string;
+            min_count: number;
+            /** @enum {string} */
+            period: "document" | "week";
+            shared: boolean;
+            status: components["schemas"]["KbConfigRowStatus"];
+            /** Format: date-time */
+            updated_at?: string;
+            updated_by?: string | null;
+        };
+        KbQualityThresholdInput: {
+            /** @default null */
+            department_slug: string | null;
+            max_ratio: number;
+            metric: string;
+            /** @default 0 */
+            min_count: number;
+            period: string;
+            /** @default active */
+            status: string;
+        };
+        KbQualityThresholdList: {
+            metric_pattern: string;
+            periods: string[];
+            thresholds: components["schemas"]["KbQualityThreshold"][];
+            total: number;
+        };
+        KbQualityThresholdPatch: {
+            /** @default null */
+            max_ratio: number | null;
+            /** @default null */
+            min_count: number | null;
+            /** @default null */
+            status: string | null;
+        };
+        KbRatio: {
+            denominator: number;
+            numerator: number;
+            /** @description Rounded to 4 places; null when the denominator is 0. */
+            value: number | null;
+        };
+        KbReplacementConfirmResult: {
+            document: components["schemas"]["KbDocumentDetail"];
+            result: {
+                new_id: number;
+                new_serving: boolean;
+                old_id: number | null;
+                /** @enum {string} */
+                outcome: "cut_over" | "deferred" | "independent";
+                /** @description Only on `cut_over` — FAQ of the old document removed with `CASCADE_THAY_THE`. */
+                retracted_faq?: number[];
+            };
+        };
+        /**
+         * @description Optimistic-concurrency token (D-12 / BR-19): the `row_version` the screen read.
+         *     A write with a stale one is 409 `STALE_VERSION` (`KbStaleVersion`); a missing one
+         *     is 422 `VALIDATION_ERROR` with `fields.row_version`.
+         */
+        KbRowVersion: number;
         /**
          * @description A `kb_scope` row. Create / patch return the columns below; the list read also
          *     carries `created_at` / `updated_at`.
@@ -7309,36 +9135,26 @@ export interface components {
             /** @default  */
             note: string;
             /**
-             * @description Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
-             * @default active
-             * @enum {string}
+             * @description Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
+             * @default null
+             * @enum {string|null}
              */
-            status: "active" | "proposed" | "rejected";
+            status: "active" | "proposed" | null;
             /** @description Stored trimmed + lower-cased; blank after trim is 422. */
             term: string;
         };
+        /** @description `POST /kb/shorthand` — the stored row; `set` only when `kind=synonym` (the 2-term set it created). */
+        KbShorthandCreated: components["schemas"]["KbShorthandItem"] & {
+            set?: components["schemas"]["KbSynonymSet"];
+        };
         KbShorthandImportApplied: {
-            conflict: components["schemas"]["KbShorthandImportConflict"];
             errors: number;
-            /** @description `update` rows this import actually changed. */
-            overwritten: number;
-            /** @description Duplicates plus the update lines the policy kept. */
+            mode: components["schemas"]["KbShorthandImportMode"];
             skipped: number;
-            /** @description Rows that landed. */
+            /** @description Lines that landed. */
             written: number;
         };
-        /**
-         * @description Policy on `update` lines — `keep` leaves live expansions, `upsert` overwrites.
-         * @enum {string}
-         */
-        KbShorthandImportConflict: "keep" | "upsert";
         KbShorthandImportForm: {
-            /**
-             * @description Trimmed; any other value is 422 `VALIDATION_ERROR`.
-             * @default keep
-             * @enum {string}
-             */
-            conflict: "keep" | "upsert";
             /**
              * @description true = preview only, nothing written.
              * @default true
@@ -7346,56 +9162,69 @@ export interface components {
             dry_run: boolean;
             /**
              * Format: binary
-             * @description CSV/TSV/TXT or XLSX/XLSM/XLS, ≤ 2 MiB, ≤ 2000 data rows.
+             * @description CSV/TSV/TXT or XLSX/XLSM/XLS, ≤ 2 MiB, ≤ 2000 lines.
              */
             file: string;
+            /**
+             * @description Trimmed; any other value is 422 `VALIDATION_ERROR`.
+             * @default keep
+             * @enum {string}
+             */
+            mode: "keep" | "overwrite";
         };
+        /**
+         * @description Policy on lines that change an existing entry — `keep` skips them, `overwrite` applies them (v2 R-45).
+         * @enum {string}
+         */
+        KbShorthandImportMode: "keep" | "overwrite";
         KbShorthandImportResult: {
             /** @description Null on a dry run. */
             applied: null | components["schemas"]["KbShorthandImportApplied"];
-            /** @description Recognised field → original header text. */
-            columns: {
-                expansion?: string;
-                kind?: string;
-                note?: string;
-                scope?: string;
-                term: string;
-            };
             dry_run: boolean;
             /** @description Sanitised basename of the upload. */
             filename: string;
+            mode: components["schemas"]["KbShorthandImportMode"];
             rows: components["schemas"]["KbShorthandImportRow"][];
             summary: components["schemas"]["KbShorthandImportSummary"];
         };
         KbShorthandImportRow: {
             /** @enum {string} */
-            action: "new" | "update" | "duplicate" | "error";
-            /** @description Only on `update` lines — the live expansion that would be overwritten. */
+            action: "new" | "overwrite" | "skip" | "error";
+            /** @description Rule error code on an `error` line (`TERM_EXISTS`, `SYNONYM_TERM_TAKEN`, `SYNONYM_SET_SIZE`, …). */
+            code?: string;
+            /** @description The meaning an abbreviation line would replace. */
             current_expansion?: string;
-            /** @description Reason when `action` is `error`. */
-            error: string | null;
+            current_terms?: string[];
+            /** @description Abbreviation meaning (empty for a set). */
             expansion: string;
-            kind: components["schemas"]["KbShorthandKind"];
-            /** @description Spreadsheet line number (header = 1). */
+            /** @description The existing set a synonym line touches. */
+            group_id?: number;
+            /** @description Null on a line that could not be parsed. */
+            kind: components["schemas"]["KbShorthandKind"] | null;
+            /** @description Line number in the file. */
             line: number;
-            note: string;
-            term: string;
-            /** @description Only on `update` lines — true under `conflict=keep`. */
-            would_skip?: boolean;
+            /** @description Terms an `overwrite` line adds to the set. */
+            merge_terms?: string[];
+            /** @description `shared_entry` | `same_meaning` | `kept_existing` | `reuse` (a rejected row is reused), or the Vietnamese error text. */
+            reason: string | null;
+            set_status?: components["schemas"]["KbShorthandStatus"];
+            terms: string[];
+            /** @description The line as read. */
+            text: string;
         };
         KbShorthandImportSummary: {
-            conflict: components["schemas"]["KbShorthandImportConflict"];
-            duplicate: number;
             error: number;
+            mode: components["schemas"]["KbShorthandImportMode"];
             new: number;
+            overwrite: number;
+            skip: number;
             total: number;
-            update: number;
-            would_skip: number;
+            /** @description `new` + `overwrite`. */
             would_write: number;
         };
         /** @description A dictionary row as the admin endpoints return it, plus `shared`. */
         KbShorthandItem: components["schemas"]["KbShorthandRow"] & {
-            /** @description True for a shared seed row — read-only here; PATCH answers 409. */
+            /** @description True for a shared seed row — read-only here; PATCH answers 409 `SHARED_ENTRY_READONLY`. */
             shared: boolean;
         };
         /**
@@ -7407,6 +9236,7 @@ export interface components {
             /** @description Rows in this response (after `q`), not a table total. */
             count: number;
             kinds: components["schemas"]["KbShorthandKind"][];
+            my_level: components["schemas"]["KbDictionaryLevel"];
             shorthand: components["schemas"]["KbShorthandItem"][];
             statuses: components["schemas"]["KbShorthandStatus"][];
         };
@@ -7468,9 +9298,13 @@ export interface components {
             created_by: string;
             /** @description Empty for a mined abbreviation proposal. */
             expansion: string;
+            /** @description The synonym set the row belongs to (`/kb/shorthand/synonym-sets/{group_id}`); null for an abbreviation. */
+            group_id: number | null;
             id: number;
             kind: components["schemas"]["KbShorthandKind"];
             note: string;
+            /** @description Derived from `updated_at` (µs epoch); changes on every write. */
+            row_version: number;
             /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
             shared: boolean;
             source: components["schemas"]["KbShorthandSource"];
@@ -7659,6 +9493,21 @@ export interface components {
             /** @description Most recent sync run, or null before the first sync. */
             last_run: null | components["schemas"]["KbSourceSyncRun"];
         };
+        /**
+         * @description The `detail` of a 409 `STALE_VERSION` (inside the `KbError` wrapper): who wrote the
+         *     row since the caller read it, and when — the screen says "Đã được X xử lý lúc T".
+         */
+        KbStaleVersion: {
+            /** @constant */
+            code: "STALE_VERSION";
+            current_row_version: number | null;
+            edited_by: string;
+            /** @constant */
+            error: "STALE_VERSION";
+            message_vi: string;
+            /** @description ISO date-time; empty when unknown. */
+            updated_at: string;
+        };
         KbSynonymMineRequest: {
             /**
              * @description 0 = whole ready corpus; otherwise one document (tenant-checked in SQL).
@@ -7683,23 +9532,91 @@ export interface components {
             };
             /** @description Only when the model answered. */
             offered_pairs?: number;
-            /** @description Synonym rows that landed as `proposed` (no `shared` flag). */
-            proposed: components["schemas"]["KbShorthandRow"][];
-            /** @description Sample-set rows newly seeded this call (empty once seeded). */
-            sample: components["schemas"]["KbShorthandRow"][];
+            /** @description Suggestions that changed the dictionary (`created` / `added_to`), all `proposed`. */
+            proposed: components["schemas"]["KbSynonymSuggestion"][];
+            /** @description Sample sets newly suggested this call (empty once seeded / decided). */
+            sample: components["schemas"]["KbSynonymSuggestion"][];
             scanned: {
                 chars: number;
                 chunks: number;
                 documents: number[];
             };
             shorthand: components["schemas"]["KbShorthandMineResult"];
-            skipped: components["schemas"]["KbSynonymSkipped"][];
+            /** @description Pairs not written, each with its `reason`. */
+            skipped: components["schemas"]["KbSynonymSuggestion"][];
         };
-        KbSynonymSkipped: {
-            expansion: string;
-            /** @enum {string} */
-            reason: "already_in_dictionary";
+        /**
+         * @description One synonym set (`kb_synonym_sets.shape`): members are `kind=synonym` rows sharing
+         *     one `group_id` (= the smallest member id — it can CHANGE when that member leaves;
+         *     every write answers the set as it now is). A set holds 2–10 terms.
+         */
+        KbSynonymSet: {
+            group_id: number;
+            members: components["schemas"]["KbSynonymSetMember"][];
+            /** @description Proposed additions to a LIVE set ("đề xuất thêm vào bộ"). */
+            pending_terms: string[];
+            /** @description Send back on PUT / approve / reject / reuse (stale ⇒ 409 `STALE_VERSION`). */
+            row_version: number;
+            /** @description True for a shared (seed) set — read-only. */
+            shared: boolean;
+            status: components["schemas"]["KbShorthandStatus"];
+            terms: string[];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        KbSynonymSetCreate: {
+            /** @default  */
+            note: string;
+            /**
+             * @description Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
+             * @default null
+             * @enum {string|null}
+             */
+            status: "active" | "proposed" | null;
+            /** @description 2–10 distinct terms after normalisation (else 422 `SYNONYM_SET_SIZE`). */
+            terms: string[];
+        };
+        KbSynonymSetList: {
+            count: number;
+            my_level: components["schemas"]["KbDictionaryLevel"];
+            sets: components["schemas"]["KbSynonymSet"][];
+        };
+        KbSynonymSetMember: {
+            /** @description Null = a pre-v2 pair endpoint without its own row (writing the set materialises it). */
+            id: number | null;
+            status: components["schemas"]["KbShorthandStatus"];
             term: string;
+        };
+        KbSynonymSetPut: {
+            /**
+             * @description The set's `row_version` from a read.
+             * @default null
+             */
+            row_version: number | null;
+            /** @default null */
+            status: string | null;
+            /** @description The set becomes exactly these terms; a dropped member goes to Đã bỏ. */
+            terms: string[];
+        };
+        KbSynonymSetVersion: {
+            /** @default null */
+            row_version: number | null;
+        };
+        /** @description One AI / sample synonym suggestion (`kb_synonym_sets.suggest_set`, v2 R-44) — never active. */
+        KbSynonymSuggestion: {
+            /** @enum {string} */
+            action: "created" | "added_to" | "skipped";
+            /** @description The set created / added to / touched. */
+            group_id?: number;
+            /** @description Only on `touches_multiple_sets`. */
+            group_ids?: number[];
+            /**
+             * @description Only on `skipped`. `set_invalid` = the touched set has fewer than 2 active members (pre-v2 data) and must be repaired by a person first.
+             * @enum {string}
+             */
+            reason?: "shared_entry" | "term_is_abbreviation" | "rejected_by_human" | "already_in_dictionary" | "touches_multiple_sets" | "set_full" | "set_invalid";
+            /** @description The suggested terms (for `added_to`, the members added). */
+            terms: string[];
         };
         KbTablePage: {
             has_more: boolean;
@@ -7709,6 +9626,12 @@ export interface components {
         KbTableQuarantined: {
             /** Format: date-time */
             created_at: string;
+            /** @description Owner department of the document's category; null = none. */
+            department_slug?: string | null;
+            document_display_code?: string | null;
+            /** @description Document the table was read from (v2). */
+            document_id?: number | null;
+            document_title?: string | null;
             id: number;
             measure: string | null;
             /** @enum {string} */
@@ -7732,6 +9655,14 @@ export interface components {
             category_label: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description `VB-…-Fnnn` of that FAQ; null until it has a display number. */
+            created_faq_code: string | null;
+            /** @description Newest FAQ created from this question (`kb_faq.source_unanswered_id`), v2 R-52. */
+            created_faq_id: number | null;
+            /** @description Raw `kb_faq.status` of that FAQ (the screen labels it). */
+            created_faq_status: components["schemas"]["KbFaqStatus"] | null;
+            /** @description Owner department of the category; null = "chưa phân loại" (v2 R-37). */
+            department_slug: string | null;
             id: number;
             /** @description The question with PII redacted. */
             question_redacted: string;
@@ -7775,10 +9706,13 @@ export interface components {
             category_id: string;
             /** @default policy */
             collection_name: string;
-            /** @default  */
+            /**
+             * @description Official document number — required (blank ⇒ 422 `DOC_CODE_REQUIRED`, v2 R-28).
+             * @default
+             */
             doc_code: string;
             /**
-             * @description YYYY-MM-DD or blank.
+             * @description YYYY-MM-DD — required (blank ⇒ 422 `EFFECTIVE_FROM_REQUIRED`, v2 R-28).
              * @default
              */
             effective_from: string;
@@ -7807,8 +9741,66 @@ export interface components {
              */
             title: string;
         };
+        KbWarningCounts: {
+            /** @description `{kind: n}` for every `KbWarningKind`. */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Format: date
+             * @description Business day (configured time zone).
+             */
+            day: string;
+            total: number;
+        };
+        KbWarningItem: {
+            /** @description Only on the two `empty_faq_*` kinds. */
+            ai_no_faq?: boolean;
+            category_id: number | null;
+            /** @description Only on `faq_over_sla` — FAQ of the document over SLA. */
+            count?: number;
+            department_slug: string | null;
+            display_code: string | null;
+            document_id: number;
+            /** @description Only on `faq_over_sla` — the FAQ over SLA (`since` = the oldest wait). */
+            faq?: components["schemas"]["KbWarningPendingFaq"][];
+            kind: components["schemas"]["KbWarningKind"];
+            /** @description Only on `cutover_overdue` — FAQ not yet Đã duyệt. */
+            pending_faq?: components["schemas"]["KbWarningPendingFaq"][];
+            /**
+             * @description ISO date / date-time the condition started: empty since (BR-06), effective date
+             *     (cutover), expiry date (expiring), last update (OCR SLA).
+             */
+            since: string | null;
+            /** @description Only on `faq_over_sla` — the department's SLA in business days. */
+            sla?: number;
+            /** @description Only on `cutover_overdue`. */
+            supersedes_display_code?: string | null;
+            /** @description Only on `cutover_overdue`. */
+            supersedes_id?: number | null;
+            title: string;
+            uploader_username: string | null;
+        };
+        /**
+         * @description `faq_over_sla` (v2 R-32): a document holding FAQ that wait in the chain longer than `faq_review_sla_business_days`.
+         * @enum {string}
+         */
+        KbWarningKind: "empty_faq_serving" | "empty_faq_not_serving" | "cutover_overdue" | "expiring_soon" | "ocr_over_sla" | "faq_over_sla";
+        KbWarningList: {
+            counts: {
+                [key: string]: number;
+            };
+            /** Format: date */
+            day: string;
+            items: components["schemas"]["KbWarningItem"][];
+        };
+        KbWarningPendingFaq: {
+            display_seq: number | null;
+            faq_id: number;
+            question: string;
+        };
         KbWorklistCounts: {
-            /** @description Tab id → count. Only tabs whose counter succeeded appear (`faq`, `unanswered`, `feedback`, `documents`, `quarantine`). */
+            /** @description Tab id → count. Only tabs whose counter succeeded appear (`faq`, `unanswered`, `feedback`, `documents`, `quarantine`). v2 R-37 — every badge is scoped to the caller's departments like its list. */
             counts: {
                 [key: string]: number;
             };
@@ -9635,7 +11627,18 @@ export interface components {
                 "application/json": components["schemas"]["KbErrorEnvelope"];
             };
         };
-        /** @description Authenticated but the permission check failed: the RBAC gate problem (`PermissionDeniedProblem`, `application/problem+json`), or a KB code object (e.g. `FORBIDDEN_FAQ_EDIT`, `FORBIDDEN_SOD`). */
+        /**
+         * @description Authenticated but the permission check failed: the RBAC gate problem
+         *     (`PermissionDeniedProblem`, `application/problem+json`), or a KB code object (e.g.
+         *     `FORBIDDEN_FAQ_EDIT`, `FORBIDDEN_SOD`). Department gate (kb-doc-faq-lifecycle v2
+         *     R-25 / D-17), on every FAQ / document write and every department-scoped read:
+         *     `DEPARTMENT_REQUIRED` (the row's category has no owner department — there is no
+         *     "by role alone" fallback) and `FORBIDDEN_DEPARTMENT` (a department outside the
+         *     caller's set; the `eval` department is refused to everyone, platform admin
+         *     included). Dictionary (R-47): `DICTIONARY_FORBIDDEN` (no Cấp 1 / Cấp 2 in any
+         *     department and not Quản trị; `level: null`) and `DICTIONARY_LEAD_REQUIRED`
+         *     (Cấp 1 asked for a Cấp 2 action; `level`).
+         */
         KbForbidden: {
             headers: {
                 [name: string]: unknown;
@@ -9738,6 +11741,14 @@ export interface components {
          */
         HoSharedTenant: string;
         IssueId: components["schemas"]["IssueId"];
+        KbQualityDepartment: string;
+        KbQualityModelVersion: string;
+        KbQualityPromptVersion: string;
+        /** @description ISO date-time, inclusive. Default = `until` − 30 days. */
+        KbQualitySince: string;
+        KbQualitySourceKind: string;
+        /** @description ISO date-time, exclusive. Default = now. */
+        KbQualityUntil: string;
         /** @description Page size. */
         Limit: number;
         /** @description One `skill_recordings` row (a recording version). */
@@ -9872,6 +11883,10 @@ export type SchemaKbApprovalStageRow = components['schemas']['KbApprovalStageRow
 export type SchemaKbApprovalStageStatus = components['schemas']['KbApprovalStageStatus'];
 export type SchemaKbApprovalStageWithRights = components['schemas']['KbApprovalStageWithRights'];
 export type SchemaKbApprovalWarning = components['schemas']['KbApprovalWarning'];
+export type SchemaKbCancelReason = components['schemas']['KbCancelReason'];
+export type SchemaKbCancelReasonInput = components['schemas']['KbCancelReasonInput'];
+export type SchemaKbCancelReasonList = components['schemas']['KbCancelReasonList'];
+export type SchemaKbCancelReasonPatch = components['schemas']['KbCancelReasonPatch'];
 export type SchemaKbCategory = components['schemas']['KbCategory'];
 export type SchemaKbCategoryBody = components['schemas']['KbCategoryBody'];
 export type SchemaKbCategoryList = components['schemas']['KbCategoryList'];
@@ -9891,68 +11906,129 @@ export type SchemaKbChatRequest = components['schemas']['KbChatRequest'];
 export type SchemaKbChatRewriteFrame = components['schemas']['KbChatRewriteFrame'];
 export type SchemaKbChatRunStatusCard = components['schemas']['KbChatRunStatusCard'];
 export type SchemaKbChatScopeOption = components['schemas']['KbChatScopeOption'];
+export type SchemaKbChatSwitchLogEntry = components['schemas']['KbChatSwitchLogEntry'];
+export type SchemaKbChatSwitchLogPage = components['schemas']['KbChatSwitchLogPage'];
+export type SchemaKbChatSwitchMessage = components['schemas']['KbChatSwitchMessage'];
+export type SchemaKbChatSwitchNotice = components['schemas']['KbChatSwitchNotice'];
+export type SchemaKbChatSwitchOff = components['schemas']['KbChatSwitchOff'];
+export type SchemaKbChatSwitchOn = components['schemas']['KbChatSwitchOn'];
+export type SchemaKbChatSwitchState = components['schemas']['KbChatSwitchState'];
+export type SchemaKbChatSwitchStateValue = components['schemas']['KbChatSwitchStateValue'];
 export type SchemaKbChatToolCallFrame = components['schemas']['KbChatToolCallFrame'];
 export type SchemaKbCollection = components['schemas']['KbCollection'];
 export type SchemaKbCollectionCreate = components['schemas']['KbCollectionCreate'];
 export type SchemaKbCollectionList = components['schemas']['KbCollectionList'];
 export type SchemaKbCollectionListItem = components['schemas']['KbCollectionListItem'];
+export type SchemaKbConfigRowStatus = components['schemas']['KbConfigRowStatus'];
 export type SchemaKbConflict = components['schemas']['KbConflict'];
 export type SchemaKbConflictList = components['schemas']['KbConflictList'];
 export type SchemaKbConflictResolved = components['schemas']['KbConflictResolved'];
 export type SchemaKbConversationBrief = components['schemas']['KbConversationBrief'];
 export type SchemaKbConversationDetail = components['schemas']['KbConversationDetail'];
 export type SchemaKbConversationPage = components['schemas']['KbConversationPage'];
+export type SchemaKbDepartmentLevel = components['schemas']['KbDepartmentLevel'];
+export type SchemaKbDictionaryLevel = components['schemas']['KbDictionaryLevel'];
 export type SchemaKbDocDetailContent = components['schemas']['KbDocDetailContent'];
 export type SchemaKbDocDetailDependents = components['schemas']['KbDocDetailDependents'];
 export type SchemaKbDocDetailSection = components['schemas']['KbDocDetailSection'];
-export type SchemaKbDocLinkAudience = components['schemas']['KbDocLinkAudience'];
 export type SchemaKbDocLinkBody = components['schemas']['KbDocLinkBody'];
-export type SchemaKbDocLinkDocument = components['schemas']['KbDocLinkDocument'];
 export type SchemaKbDocLinkResult = components['schemas']['KbDocLinkResult'];
-export type SchemaKbDocLinkScope = components['schemas']['KbDocLinkScope'];
+export type SchemaKbDocLinkUnreadable = components['schemas']['KbDocLinkUnreadable'];
+export type SchemaKbDocLinkUnreadableReason = components['schemas']['KbDocLinkUnreadableReason'];
 export type SchemaKbDocSource = components['schemas']['KbDocSource'];
 export type SchemaKbDocument = components['schemas']['KbDocument'];
+export type SchemaKbDocumentAction = components['schemas']['KbDocumentAction'];
 export type SchemaKbDocumentAudienceEntry = components['schemas']['KbDocumentAudienceEntry'];
+export type SchemaKbDocumentDatesEdit = components['schemas']['KbDocumentDatesEdit'];
+export type SchemaKbDocumentDatesResult = components['schemas']['KbDocumentDatesResult'];
 export type SchemaKbDocumentDetail = components['schemas']['KbDocumentDetail'];
+export type SchemaKbDocumentDuplicateWarning = components['schemas']['KbDocumentDuplicateWarning'];
+export type SchemaKbDocumentFaqCounts = components['schemas']['KbDocumentFaqCounts'];
+export type SchemaKbDocumentLifecycleStatus = components['schemas']['KbDocumentLifecycleStatus'];
 export type SchemaKbDocumentPage = components['schemas']['KbDocumentPage'];
 export type SchemaKbDocumentPatch = components['schemas']['KbDocumentPatch'];
 export type SchemaKbDocumentPatchResult = components['schemas']['KbDocumentPatchResult'];
 export type SchemaKbDocumentProcessing = components['schemas']['KbDocumentProcessing'];
+export type SchemaKbDocumentProcessingWarning = components['schemas']['KbDocumentProcessingWarning'];
+export type SchemaKbDocumentReasonBody = components['schemas']['KbDocumentReasonBody'];
+export type SchemaKbDocumentReuploadForm = components['schemas']['KbDocumentReuploadForm'];
+export type SchemaKbDocumentReuploadResult = components['schemas']['KbDocumentReuploadResult'];
 export type SchemaKbDocumentScopeRef = components['schemas']['KbDocumentScopeRef'];
 export type SchemaKbDocumentStatus = components['schemas']['KbDocumentStatus'];
+export type SchemaKbDocumentTransition = components['schemas']['KbDocumentTransition'];
+export type SchemaKbDocumentTransitionResult = components['schemas']['KbDocumentTransitionResult'];
+export type SchemaKbDocumentVersionBody = components['schemas']['KbDocumentVersionBody'];
+export type SchemaKbDuplicateCheckBody = components['schemas']['KbDuplicateCheckBody'];
+export type SchemaKbDuplicateCheckResult = components['schemas']['KbDuplicateCheckResult'];
 export type SchemaKbError = components['schemas']['KbError'];
 export type SchemaKbErrorEnvelope = components['schemas']['KbErrorEnvelope'];
 export type SchemaKbFact = components['schemas']['KbFact'];
 export type SchemaKbFactList = components['schemas']['KbFactList'];
 export type SchemaKbFaq = components['schemas']['KbFaq'];
 export type SchemaKbFaqAction = components['schemas']['KbFaqAction'];
+export type SchemaKbFaqCancel = components['schemas']['KbFaqCancel'];
 export type SchemaKbFaqCreate = components['schemas']['KbFaqCreate'];
+export type SchemaKbFaqCreated = components['schemas']['KbFaqCreated'];
 export type SchemaKbFaqDetail = components['schemas']['KbFaqDetail'];
+export type SchemaKbFaqDuplicateWarning = components['schemas']['KbFaqDuplicateWarning'];
+export type SchemaKbFaqHistory = components['schemas']['KbFaqHistory'];
+export type SchemaKbFaqHistoryLine = components['schemas']['KbFaqHistoryLine'];
+export type SchemaKbFaqHistoryRevision = components['schemas']['KbFaqHistoryRevision'];
 export type SchemaKbFaqList = components['schemas']['KbFaqList'];
 export type SchemaKbFaqListItem = components['schemas']['KbFaqListItem'];
 export type SchemaKbFaqOrigin = components['schemas']['KbFaqOrigin'];
+export type SchemaKbFaqOriginKind = components['schemas']['KbFaqOriginKind'];
 export type SchemaKbFaqParaphraseSuggestions = components['schemas']['KbFaqParaphraseSuggestions'];
 export type SchemaKbFaqPatch = components['schemas']['KbFaqPatch'];
+export type SchemaKbFaqRemovalCode = components['schemas']['KbFaqRemovalCode'];
+export type SchemaKbFaqRemove = components['schemas']['KbFaqRemove'];
 export type SchemaKbFaqRequestChanges = components['schemas']['KbFaqRequestChanges'];
 export type SchemaKbFaqRetract = components['schemas']['KbFaqRetract'];
+export type SchemaKbFaqReviewState = components['schemas']['KbFaqReviewState'];
 export type SchemaKbFaqRevision = components['schemas']['KbFaqRevision'];
 export type SchemaKbFaqRevisionList = components['schemas']['KbFaqRevisionList'];
+export type SchemaKbFaqRowVersion = components['schemas']['KbFaqRowVersion'];
+export type SchemaKbFaqSourceKind = components['schemas']['KbFaqSourceKind'];
 export type SchemaKbFaqStatus = components['schemas']['KbFaqStatus'];
+export type SchemaKbFeedbackAnswerSource = components['schemas']['KbFeedbackAnswerSource'];
 export type SchemaKbFeedbackItem = components['schemas']['KbFeedbackItem'];
 export type SchemaKbFeedbackPage = components['schemas']['KbFeedbackPage'];
 export type SchemaKbFeedbackReason = components['schemas']['KbFeedbackReason'];
 export type SchemaKbFeedbackSummary = components['schemas']['KbFeedbackSummary'];
+export type SchemaKbGateBlocked = components['schemas']['KbGateBlocked'];
 export type SchemaKbGateLogEntry = components['schemas']['KbGateLogEntry'];
 export type SchemaKbGateLogList = components['schemas']['KbGateLogList'];
 export type SchemaKbJob = components['schemas']['KbJob'];
+export type SchemaKbLifecycleSetting = components['schemas']['KbLifecycleSetting'];
+export type SchemaKbLifecycleSettingInput = components['schemas']['KbLifecycleSettingInput'];
+export type SchemaKbLifecycleSettingKey = components['schemas']['KbLifecycleSettingKey'];
+export type SchemaKbLifecycleSettingList = components['schemas']['KbLifecycleSettingList'];
+export type SchemaKbLifecycleSettingWritten = components['schemas']['KbLifecycleSettingWritten'];
 export type SchemaKbMessage = components['schemas']['KbMessage'];
 export type SchemaKbMessageFeedbackRequest = components['schemas']['KbMessageFeedbackRequest'];
 export type SchemaKbMessageFeedbackResult = components['schemas']['KbMessageFeedbackResult'];
+export type SchemaKbMyPermissions = components['schemas']['KbMyPermissions'];
 export type SchemaKbMyScope = components['schemas']['KbMyScope'];
 export type SchemaKbMyScopeList = components['schemas']['KbMyScopeList'];
 export type SchemaKbOcrReviewRequest = components['schemas']['KbOcrReviewRequest'];
 export type SchemaKbOcrReviewResult = components['schemas']['KbOcrReviewResult'];
+export type SchemaKbOcrTextEdit = components['schemas']['KbOcrTextEdit'];
+export type SchemaKbOcrTextOriginal = components['schemas']['KbOcrTextOriginal'];
+export type SchemaKbOcrTextResult = components['schemas']['KbOcrTextResult'];
 export type SchemaKbProblem = components['schemas']['KbProblem'];
+export type SchemaKbQualityBreach = components['schemas']['KbQualityBreach'];
+export type SchemaKbQualityBreaches = components['schemas']['KbQualityBreaches'];
+export type SchemaKbQualityDocument = components['schemas']['KbQualityDocument'];
+export type SchemaKbQualityDocumentPage = components['schemas']['KbQualityDocumentPage'];
+export type SchemaKbQualityFacets = components['schemas']['KbQualityFacets'];
+export type SchemaKbQualityMetrics = components['schemas']['KbQualityMetrics'];
+export type SchemaKbQualityThreshold = components['schemas']['KbQualityThreshold'];
+export type SchemaKbQualityThresholdInput = components['schemas']['KbQualityThresholdInput'];
+export type SchemaKbQualityThresholdList = components['schemas']['KbQualityThresholdList'];
+export type SchemaKbQualityThresholdPatch = components['schemas']['KbQualityThresholdPatch'];
+export type SchemaKbRatio = components['schemas']['KbRatio'];
+export type SchemaKbReplacementConfirmResult = components['schemas']['KbReplacementConfirmResult'];
+export type SchemaKbRowVersion = components['schemas']['KbRowVersion'];
 export type SchemaKbScope = components['schemas']['KbScope'];
 export type SchemaKbScopeCreate = components['schemas']['KbScopeCreate'];
 export type SchemaKbScopeList = components['schemas']['KbScopeList'];
@@ -9963,9 +12039,10 @@ export type SchemaKbSettingList = components['schemas']['KbSettingList'];
 export type SchemaKbSettingValue = components['schemas']['KbSettingValue'];
 export type SchemaKbSettingWrite = components['schemas']['KbSettingWrite'];
 export type SchemaKbShorthandCreate = components['schemas']['KbShorthandCreate'];
+export type SchemaKbShorthandCreated = components['schemas']['KbShorthandCreated'];
 export type SchemaKbShorthandImportApplied = components['schemas']['KbShorthandImportApplied'];
-export type SchemaKbShorthandImportConflict = components['schemas']['KbShorthandImportConflict'];
 export type SchemaKbShorthandImportForm = components['schemas']['KbShorthandImportForm'];
+export type SchemaKbShorthandImportMode = components['schemas']['KbShorthandImportMode'];
 export type SchemaKbShorthandImportResult = components['schemas']['KbShorthandImportResult'];
 export type SchemaKbShorthandImportRow = components['schemas']['KbShorthandImportRow'];
 export type SchemaKbShorthandImportSummary = components['schemas']['KbShorthandImportSummary'];
@@ -9992,15 +12069,27 @@ export type SchemaKbSourceStatus = components['schemas']['KbSourceStatus'];
 export type SchemaKbSourceSyncRun = components['schemas']['KbSourceSyncRun'];
 export type SchemaKbSourceSyncStarted = components['schemas']['KbSourceSyncStarted'];
 export type SchemaKbSourceWithLastRun = components['schemas']['KbSourceWithLastRun'];
+export type SchemaKbStaleVersion = components['schemas']['KbStaleVersion'];
 export type SchemaKbSynonymMineRequest = components['schemas']['KbSynonymMineRequest'];
 export type SchemaKbSynonymMineResult = components['schemas']['KbSynonymMineResult'];
-export type SchemaKbSynonymSkipped = components['schemas']['KbSynonymSkipped'];
+export type SchemaKbSynonymSet = components['schemas']['KbSynonymSet'];
+export type SchemaKbSynonymSetCreate = components['schemas']['KbSynonymSetCreate'];
+export type SchemaKbSynonymSetList = components['schemas']['KbSynonymSetList'];
+export type SchemaKbSynonymSetMember = components['schemas']['KbSynonymSetMember'];
+export type SchemaKbSynonymSetPut = components['schemas']['KbSynonymSetPut'];
+export type SchemaKbSynonymSetVersion = components['schemas']['KbSynonymSetVersion'];
+export type SchemaKbSynonymSuggestion = components['schemas']['KbSynonymSuggestion'];
 export type SchemaKbTablePage = components['schemas']['KbTablePage'];
 export type SchemaKbTableQuarantined = components['schemas']['KbTableQuarantined'];
 export type SchemaKbUnansweredItem = components['schemas']['KbUnansweredItem'];
 export type SchemaKbUnansweredPage = components['schemas']['KbUnansweredPage'];
 export type SchemaKbUploadAccepted = components['schemas']['KbUploadAccepted'];
 export type SchemaKbUploadForm = components['schemas']['KbUploadForm'];
+export type SchemaKbWarningCounts = components['schemas']['KbWarningCounts'];
+export type SchemaKbWarningItem = components['schemas']['KbWarningItem'];
+export type SchemaKbWarningKind = components['schemas']['KbWarningKind'];
+export type SchemaKbWarningList = components['schemas']['KbWarningList'];
+export type SchemaKbWarningPendingFaq = components['schemas']['KbWarningPendingFaq'];
 export type SchemaKbWorklistCounts = components['schemas']['KbWorklistCounts'];
 export type SchemaMapFoldProposal = components['schemas']['MapFoldProposal'];
 export type SchemaMcpActiveEndpoint = components['schemas']['McpActiveEndpoint'];
@@ -10198,6 +12287,12 @@ export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterDeviceId = components['parameters']['DeviceId'];
 export type ParameterHoSharedTenant = components['parameters']['HoSharedTenant'];
 export type ParameterIssueId = components['parameters']['IssueId'];
+export type ParameterKbQualityDepartment = components['parameters']['KbQualityDepartment'];
+export type ParameterKbQualityModelVersion = components['parameters']['KbQualityModelVersion'];
+export type ParameterKbQualityPromptVersion = components['parameters']['KbQualityPromptVersion'];
+export type ParameterKbQualitySince = components['parameters']['KbQualitySince'];
+export type ParameterKbQualitySourceKind = components['parameters']['KbQualitySourceKind'];
+export type ParameterKbQualityUntil = components['parameters']['KbQualityUntil'];
 export type ParameterLimit = components['parameters']['Limit'];
 export type ParameterRecordingId = components['parameters']['RecordingId'];
 export type ParameterRunId = components['parameters']['RunId'];
@@ -12098,6 +14193,226 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    kb_list_cancel_reasons: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reason rows + vocabularies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbCancelReasonList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_upsert_cancel_reason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbCancelReasonInput"];
+            };
+        };
+        responses: {
+            /** @description The reason row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbCancelReason"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_patch_cancel_reason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reason_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbCancelReasonPatch"];
+            };
+        };
+        responses: {
+            /** @description The reason row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbCancelReason"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_list_lifecycle_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Setting rows + keys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbLifecycleSettingList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+        };
+    };
+    kb_put_lifecycle_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbLifecycleSettingInput"];
+            };
+        };
+        responses: {
+            /** @description The setting row plus the value it replaced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbLifecycleSettingWritten"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["KbServiceUnavailable"];
+        };
+    };
+    kb_list_quality_thresholds: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Threshold rows + vocabularies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbQualityThresholdList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_upsert_quality_threshold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbQualityThresholdInput"];
+            };
+        };
+        responses: {
+            /** @description The threshold row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbQualityThreshold"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_patch_quality_threshold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                threshold_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbQualityThresholdPatch"];
+            };
+        };
+        responses: {
+            /** @description The threshold row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbQualityThreshold"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
     kb_approval_chain: {
         parameters: {
             query?: {
@@ -12133,7 +14448,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["KbApprovalDocumentDecision"];
             };
@@ -12163,7 +14478,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["KbApprovalDecision"];
             };
@@ -12225,7 +14540,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbFaqRowVersion"];
+            };
+        };
         responses: {
             /** @description The FAQ row after the transition. */
             200: {
@@ -12325,6 +14644,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -12496,6 +14816,162 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
             404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_get_chat_switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The switch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbChatSwitchState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+        };
+    };
+    kb_list_chat_switch_log: {
+        parameters: {
+            query?: {
+                /** @description Opaque `next_cursor` from a previous page. */
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the journal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbChatSwitchLogPage"];
+                };
+            };
+            400: components["responses"]["KbBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_put_chat_switch_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbChatSwitchMessage"];
+            };
+        };
+        responses: {
+            /** @description The switch after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbChatSwitchState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_get_chat_switch_notice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State + notice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbChatSwitchNotice"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+        };
+    };
+    kb_chat_switch_off: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbChatSwitchOff"];
+            };
+        };
+        responses: {
+            /** @description The switch after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbChatSwitchState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_chat_switch_on: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbChatSwitchOn"];
+            };
+        };
+        responses: {
+            /** @description The switch after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbChatSwitchState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -12715,16 +15191,26 @@ export interface operations {
             query?: {
                 /** @description Only documents in this business category. 0 is treated as "no filter". */
                 category_id?: number | null;
+                /** @description Owner department slug of the document's category. */
+                department?: string | null;
                 /** @description Effective-window filter against CURRENT_DATE. Blank is ignored; any other value is 422. */
                 effective?: "current" | "expired" | "future" | null;
+                /** @description BR-06: true = documents in a "thiếu FAQ" warning; false = the others. */
+                empty_faq_warning?: boolean | null;
+                /** @description Comma list of `KbDocumentLifecycleStatus` values; an unknown value is 422. */
+                lifecycle_status?: string | null;
                 /** @description Page size; clamped into 1..500 (never rejected). */
                 limit?: number;
+                /** @description Only documents with ≥ 1 FAQ whose `allowed_actions` for this caller contain `approve`. */
+                needs_my_review?: boolean | null;
                 /** @description Rows to skip; negative → 0, values above 100000 are capped at 100000 in the query. */
                 offset?: number;
                 /** @description Exact id (digits) or diacritic-insensitive substring of doc_code / title. Blank is ignored. */
                 q?: string | null;
                 /** @description Only documents with an applicability row for this scope. 0 is treated as "no filter". */
                 scope_id?: number | null;
+                /** @description Only documents that are (true) / are not (false) serving. */
+                serving?: boolean | null;
                 /** @description Exact `kb_document.status` match. Not validated — an unknown value simply matches nothing. */
                 status?: string | null;
             };
@@ -12882,6 +15368,37 @@ export interface operations {
             422: components["responses"]["KbUnprocessable"];
         };
     };
+    kb_edit_document_dates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbDocumentDatesEdit"];
+            };
+        };
+        responses: {
+            /** @description What changed + the document as it now reads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbDocumentDatesResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
     kb_document_dependents: {
         parameters: {
             query?: never;
@@ -12939,6 +15456,197 @@ export interface operations {
             422: components["responses"]["KbUnprocessable"];
         };
     };
+    kb_read_ocr_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The original text + the version the edit must send back. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbOcrTextOriginal"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+        };
+    };
+    kb_edit_ocr_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbOcrTextEdit"];
+            };
+        };
+        responses: {
+            /** @description The document after the re-ingest and its processing status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbOcrTextResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_remove_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbDocumentReasonBody"];
+            };
+        };
+        responses: {
+            /** @description The transition + the document as it now reads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbDocumentTransitionResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_confirm_replacement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbDocumentVersionBody"];
+            };
+        };
+        responses: {
+            /** @description The replacement outcome + the (new) document as it now reads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbReplacementConfirmResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_reject_replacement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbDocumentReasonBody"];
+            };
+        };
+        responses: {
+            /** @description The transition + the document as it now reads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbDocumentTransitionResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_reupload_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["KbDocumentReuploadForm"];
+            };
+        };
+        responses: {
+            /** @description Preview (`confirm_required=true`) or the started re-ingest. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbDocumentReuploadResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            /** @description The file is over the format's size cap. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["KbServiceUnavailable"];
+        };
+    };
     kb_document_source: {
         parameters: {
             query?: never;
@@ -12965,6 +15673,33 @@ export interface operations {
             422: components["responses"]["KbUnprocessable"];
         };
     };
+    kb_duplicate_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbDuplicateCheckBody"];
+            };
+        };
+        responses: {
+            /** @description Open documents of the department that match. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbDuplicateCheckResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
     kb_create_document_from_link: {
         parameters: {
             query?: never;
@@ -12978,7 +15713,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Which branch was taken. */
+            /** @description The ingest was started. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13072,11 +15807,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["KbFaq"];
+                    "application/json": components["schemas"]["KbFaqCreated"];
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13133,6 +15869,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
             404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13145,7 +15882,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbFaqRowVersion"];
+            };
+        };
         responses: {
             /** @description The updated FAQ row. */
             200: {
@@ -13161,6 +15902,62 @@ export interface operations {
             404: components["responses"]["KbNotFound"];
             409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_cancel_faq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faq_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbFaqCancel"];
+            };
+        };
+        responses: {
+            /** @description The FAQ row after the cancel (lifecycle columns included). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbFaq"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_faq_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faq_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revisions and journal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbFaqHistory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
         };
     };
     kb_paraphrase_suggestions: {
@@ -13188,6 +15985,37 @@ export interface operations {
             404: components["responses"]["KbNotFound"];
             422: components["responses"]["KbUnprocessable"];
             503: components["responses"]["KbServiceUnavailable"];
+        };
+    };
+    kb_remove_faq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faq_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbFaqRemove"];
+            };
+        };
+        responses: {
+            /** @description The FAQ row after the removal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbFaq"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
         };
     };
     kb_request_changes: {
@@ -13230,7 +16058,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbFaqRowVersion"];
+            };
+        };
         responses: {
             /** @description The restored FAQ row. */
             200: {
@@ -13257,7 +16089,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["KbFaqRetract"];
             };
@@ -13275,6 +16107,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
             404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13377,6 +16210,8 @@ export interface operations {
             query?: {
                 decision?: string;
                 limit?: number;
+                /** @description `human` | `system`; any other value is 422. */
+                origin?: "human" | "system";
             };
             header?: never;
             path?: never;
@@ -13424,6 +16259,28 @@ export interface operations {
             404: components["responses"]["KbNotFound"];
         };
     };
+    kb_my_permissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's KB levels per department. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbMyPermissions"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+        };
+    };
     kb_message_feedback: {
         parameters: {
             query?: never;
@@ -13451,6 +16308,121 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
             404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_quality_breaches: {
+        parameters: {
+            query?: {
+                period?: "week" | "document";
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Breaches and configuration gaps. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbQualityBreaches"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_quality_facets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Distinct filter values. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbQualityFacets"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+        };
+    };
+    kb_quality_metrics: {
+        parameters: {
+            query?: {
+                department?: components["parameters"]["KbQualityDepartment"];
+                model_version?: components["parameters"]["KbQualityModelVersion"];
+                prompt_version?: components["parameters"]["KbQualityPromptVersion"];
+                /** @description ISO date-time, inclusive. Default = `until` − 30 days. */
+                since?: components["parameters"]["KbQualitySince"];
+                source_kind?: components["parameters"]["KbQualitySourceKind"];
+                /** @description ISO date-time, exclusive. Default = now. */
+                until?: components["parameters"]["KbQualityUntil"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metric set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbQualityMetrics"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_quality_metrics_documents: {
+        parameters: {
+            query?: {
+                department?: components["parameters"]["KbQualityDepartment"];
+                limit?: number;
+                min_decided?: number;
+                model_version?: components["parameters"]["KbQualityModelVersion"];
+                offset?: number;
+                prompt_version?: components["parameters"]["KbQualityPromptVersion"];
+                /** @description ISO date-time, inclusive. Default = `until` − 30 days. */
+                since?: components["parameters"]["KbQualitySince"];
+                source_kind?: components["parameters"]["KbQualitySourceKind"];
+                /** @description ISO date-time, exclusive. Default = now. */
+                until?: components["parameters"]["KbQualityUntil"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of documents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbQualityDocumentPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13601,17 +16573,18 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The stored tenant row (`shared` is always false). */
+            /** @description The stored tenant row (`shared` is always false); plus `set` for `kind=synonym`. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["KbShorthandItem"];
+                    "application/json": components["schemas"]["KbShorthandCreated"];
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13670,6 +16643,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13697,6 +16671,210 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_list_synonym_sets: {
+        parameters: {
+            query?: {
+                limit?: number;
+                q?: string;
+                status?: components["schemas"]["KbShorthandStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sets plus the caller's level. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbSynonymSetList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_create_synonym_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbSynonymSetCreate"];
+            };
+        };
+        responses: {
+            /** @description The created set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbSynonymSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_get_synonym_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbSynonymSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+        };
+    };
+    kb_put_synonym_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbSynonymSetPut"];
+            };
+        };
+        responses: {
+            /** @description The set as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbSynonymSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_approve_synonym_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["KbSynonymSetVersion"];
+            };
+        };
+        responses: {
+            /** @description The set after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbSynonymSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_reject_synonym_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["KbSynonymSetVersion"];
+            };
+        };
+        responses: {
+            /** @description The set after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbSynonymSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_reuse_synonym_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["KbSynonymSetVersion"];
+            };
+        };
+        responses: {
+            /** @description The set after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbSynonymSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13778,6 +16956,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13834,6 +17013,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
             404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13864,6 +17044,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
             404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
             422: components["responses"]["KbUnprocessable"];
         };
     };
@@ -13938,6 +17119,8 @@ export interface operations {
             query?: {
                 /** @description Opaque `next_cursor` from a previous page. */
                 cursor?: string | null;
+                /** @description Only tables of this document (v2 R-29 "Xử lý một phần" link); < 1 is 422. */
+                document_id?: number;
                 /** @description Page size; clamped into 1..200. */
                 limit?: number;
                 /** @description Only `quarantined` is served; any other value is 422. */
@@ -14030,6 +17213,54 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
             422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_list_warnings: {
+        parameters: {
+            query?: {
+                department?: string;
+                kind?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Warning items, newest kinds first, with counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbWarningList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_warning_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts per warning kind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbWarningCounts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
         };
     };
     kb_worklist_counts: {

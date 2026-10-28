@@ -45,7 +45,7 @@ async def kb_derive_knowledge(
     document still awaiting OCR review is skipped with ``reason='ocr_review'`` (R-9).
     """
     from services.api.config_flags_extra import kb_faq_autogen_enabled, kb_faq_max_sections
-    from services.runtime.knowledge import faq_gen, faq_publish, intent_seed
+    from services.runtime.knowledge import faq_gen, faq_publish, intent_seed, kb_events
     from services.runtime.knowledge.doc_ingest import OCR_REVIEW_STATUS
     from services.runtime.knowledge.faq_gate import load_document, load_sections
     from services.runtime.knowledge.structure import split_sections
@@ -109,7 +109,10 @@ async def kb_derive_knowledge(
             conn, tenant_id, document_id, proposals,
             actor=str(payload.get("actor") or "system"),
             extracted_scope_ids=list(scope_ids) if scope_ids is not None else None)
+        # BR-15 / R-16: ai_no_faq + "AI sinh 0 FAQ" / "FAQ chờ duyệt" — same transaction.
+        kb_events.generation_done(conn, tenant_id, document_id)
         conn.commit()
+        kb_events.flush_now()   # R-16: "AI sinh 0 FAQ" / "FAQ chờ duyệt" go out now
         # Intent examples are grown from the FAQ just published, so this runs last.
         seeded = intent_seed.bootstrap(conn, tenant_id)
         conn.commit()

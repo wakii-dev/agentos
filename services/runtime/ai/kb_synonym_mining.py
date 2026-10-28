@@ -22,10 +22,11 @@ Why a model is allowed to touch this at all (rules.md §0 — engineer the harne
   corpus window we sent. A model cannot invent a vocabulary pair out of nothing —
   it can only offer the other wording for text the corpus really contains.
 
-Writes go through the single door ``kb_shorthand_store.write_rows`` with
-``conflict='keep'``, so re-running proposes only what is new and never overwrites a
-human decision (an ``active`` expansion, or a ``rejected`` term that must stay
-rejected).
+Writes go through the single door — ``kb_synonym_sets.suggest_set`` (ADR-0098 §7): each
+admitted pair is a SET suggestion, written ``proposed`` only and idempotent per set. A
+pair touching exactly one active set becomes a pending "thêm vào bộ X"; touching two
+sets, a shared entry, an abbreviation or a term a human rejected, it is skipped WITH a
+reason in the result — never merged, never revived, never active.
 
 The sample set (:data:`SAMPLE_PAIRS`) is DATA in this module and is written the SAME
 way — as proposals, seeded on every call (idempotent), so the Dictionary tab has
@@ -271,33 +272,6 @@ def _ask_model(corpus: str, *, tenant_id: str, actor: str) -> tuple[list[Any], s
     return restored, str(resp.model or "")
 
 
-def _rows_for(pairs: list[dict[str, Any]], *, note: str) -> list[dict[str, Any]]:
-    """ONE row per distinct TERM — a node in the synonym graph (R-23 / ADR-0072).
-
-    A synonym is an UNDIRECTED relation stored as a ``group_id`` label, not a
-    directed lookup: so this no longer writes two rows per pair (``a→b`` AND
-    ``b→a``). Each distinct term becomes ONE row (the ``(tenant, term)`` uniqueness
-    key is unchanged), carrying ONE neighbour in ``expansion`` purely as the EDGE
-    the migration's union-find (``migrations/kb_shorthand_group``) reads to group the
-    connected terms. For a pair ``{a, b}`` both ``a`` and ``b`` are nodes, so both
-    get a row — but as the two ENDPOINTS of one edge, not as two directed copies of
-    one relation. A term that appears in several pairs is written ONCE (first
-    neighbour wins as its anchor); the migration still joins every pair it was part
-    of into one component, so widening reaches the whole cluster regardless of which
-    neighbour anchored the row.
-    """
-    rows: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for pair in pairs:
-        for term, expansion in ((pair["a"], pair["b"]), (pair["b"], pair["a"])):
-            key = " ".join(str(term).split()).lower()
-            if key in seen:
-                continue
-            seen.add(key)
-            rows.append({"term": term, "expansion": expansion, "note": note})
-    return rows
-
-
 def unanswered_questions(
     conn: Any, tenant_id: str, lookback: int, reasons: Sequence[str] = (),
 ) -> list[str]:
@@ -330,35 +304,43 @@ def mine_refusals(
     """R-5 — propose the abbreviations behind lexical refusals. No model involved.
 
     Delegates to the dictionary's own miner
-    (:func:`~services.runtime.ai.kb_shorthand_store.mine_proposals`: candidate SQL,
+    (:func:`~services.runtime.ai.kb_shorthand_mining.mine_proposals`: candidate SQL,
     frequency ranking, the single writer) and supplies only the POLICY this wave
     adds — :data:`MINE_REASONS_LEXICAL` as the source population. One miner, one
     writer; this function is the choice of evidence, not a second path.
     """
-    from . import kb_shorthand_store as store
+    from . import kb_shorthand_mining as miner
 
-    return store.mine_proposals(
+    return miner.mine_proposals(
         conn, tenant_id, created_by=created_by, reasons=reasons,
-        limit=limit if limit is not None else store.MINE_MAX_PROPOSALS,
-        lookback=lookback if lookback is not None else store.MINE_LOOKBACK)
+        limit=limit if limit is not None else miner.MINE_MAX_PROPOSALS,
+        lookback=lookback if lookback is not None else miner.MINE_LOOKBACK)
+
+
+def _suggest(conn: Any, tenant_id: str, pairs: Sequence[dict[str, Any]], *,
+             created_by: str, source: str, note: str,
+             document_id: int | None = None) -> list[dict[str, Any]]:
+    """Each pair → :func:`kb_synonym_sets.suggest_set` in ONE transaction."""
+    from . import kb_synonym_sets as sets
+
+    with conn.cursor() as cur:
+        out = [sets.suggest_set(cur, tenant_id, [p["a"], p["b"]], actor=created_by,
+                                source=source, note=note, source_document_id=document_id)
+               for p in pairs]
+    conn.commit()
+    return out
 
 
 def seed_sample(
     conn: Any, tenant_id: str, *, created_by: str = "",
 ) -> list[dict[str, Any]]:
-    """Write :data:`SAMPLE_PAIRS` as PROPOSALS for ``tenant_id`` (idempotent).
-
-    ``conflict='keep'`` makes this safe to call on every mining run: a sample term an
-    admin already accepted (or rejected) is left exactly as the human left it.
-    """
-    from . import kb_shorthand_store as store
-
-    return store.write_rows(
-        conn, tenant_id,
-        _rows_for([{"a": a, "b": b} for a, b in SAMPLE_PAIRS],
-                  note="bộ mẫu — đề xuất sẵn, cần người duyệt"),
-        status="proposed", source="seed", created_by=created_by,
-        kind=store.KIND_SYNONYM, conflict=store.CONFLICT_KEEP)
+    """:data:`SAMPLE_PAIRS` as PROPOSED sets for ``tenant_id`` (idempotent): a sample a
+    human already decided (accepted, rejected) is reported ``skipped``, never touched.
+    Returns only the suggestions that changed the dictionary on THIS call."""
+    results = _suggest(conn, tenant_id, [{"a": a, "b": b} for a, b in SAMPLE_PAIRS],
+                       created_by=created_by, source="seed",
+                       note="bộ mẫu — đề xuất sẵn, cần người duyệt")
+    return [r for r in results if r["action"] != "skipped"]
 
 
 def propose(
@@ -380,7 +362,6 @@ def propose(
     work to do and the failure is visible instead of silent
     (degrade-to-resolvable, §0).
     """
-    from . import kb_shorthand_store as store
     from .llm_errors import BreakerOpenError, LLMUnavailableError
 
     window = corpus_window(conn, tenant_id, document_id=document_id)
@@ -407,27 +388,20 @@ def propose(
         result["llm"]["reason"] = str(exc)
         return result
     admitted = _admit(raw, corpus=window["text"], limit=max(1, int(limit)))
-    rows = _rows_for(admitted, note=f"đề xuất từ kho văn bản ({model})")
-    landed = store.write_rows(
-        conn, tenant_id, rows,
-        status="proposed", source="mined", created_by=created_by,
-        kind=store.KIND_SYNONYM, conflict=store.CONFLICT_KEEP,
-        source_document_id=document_id)
-    # A term the dictionary ALREADY knows (active, or rejected by a human) is kept
-    # as it is — and SAID so, rather than disappearing between "the model suggested
-    # 8 pairs" and "4 rows appeared". Silence here reads as "the model found
-    # nothing", which is a different, wrong story.
-    written = {r["term"] for r in landed}
-    result["proposed"] = landed
-    result["skipped"] = [{"term": r["term"], "expansion": r["expansion"],
-                          "reason": "already_in_dictionary"}
-                         for r in rows if r["term"] not in written]
+    suggestions = _suggest(conn, tenant_id, admitted, created_by=created_by,
+                           source="mined", note=f"đề xuất từ kho văn bản ({model})",
+                           document_id=document_id)
+    # A pair the dictionary already decided is kept as it is — and SAID so, with the
+    # reason, rather than disappearing between "the model suggested 8 pairs" and "4
+    # proposals appeared". Silence would read as "the model found nothing".
+    result["proposed"] = [s for s in suggestions if s["action"] != "skipped"]
+    result["skipped"] = [s for s in suggestions if s["action"] == "skipped"]
     result["llm"] = {"available": True, "model": model, "reason": None}
     result["admitted_pairs"] = len(admitted)
     result["offered_pairs"] = len(raw)
-    logger.info("kb.synonym.mine tenant=%s doc=%s offered=%d admitted=%d rows=%d "
-                "skipped=%d sample=%d", tenant_id, document_id, len(raw),
-                len(admitted), len(landed), len(result["skipped"]), len(sample))
+    logger.info("kb.synonym.mine tenant=%s doc=%s offered=%d admitted=%d proposed=%d "
+                "skipped=%d sample=%d", tenant_id, document_id, len(raw), len(admitted),
+                len(result["proposed"]), len(result["skipped"]), len(sample))
     return result
 
 

@@ -118,6 +118,140 @@ class OcrReviewBody(BaseModel):
 
     decision: str = Field(..., min_length=1, max_length=20)
     note: str = Field(default="", max_length=1000)
+    #: spec kb-doc-faq-lifecycle D-12: required for a lifecycle-managed document.
+    row_version: int | None = Field(default=None, ge=1)
+
+
+class OcrTextBody(BaseModel):
+    """UC3 "chỉnh text OCR" — the corrected Markdown of the whole document."""
+
+    text: str = Field(..., min_length=1, max_length=2_000_000)
+    row_version: int = Field(..., ge=1)
+
+
+def _is_managed(tenant_id: str, document_id: int) -> bool:
+    from services.runtime.knowledge.doc_lifecycle import load
+
+    with kbdb.kb_connection() as conn:
+        row = load(conn, tenant_id, document_id)
+    return row is not None and row["lifecycle_status"] is not None
+
+
+async def _review_managed(document_id: int, body: OcrReviewBody, p: Principal) -> dict:
+    """spec kb-doc-faq-lifecycle R-12 (UC3/UC4): Cấp 1 or 2 of the department; approve
+    is refused once the expiry date has passed (BR-07) and lands on Chờ hiệu lực /
+    Hiệu lực by date; reject is the terminal Từ chối duyệt OCR. Nothing is retired by
+    doc code (OQ-3). Derivation starts exactly as on the pre-lifecycle path."""
+    from services.runtime.knowledge import doc_lifecycle_actions as actions
+
+    from .config_flags_extra import kb_faq_autogen_enabled
+    from .routes_kb_doc_lifecycle import doc_errors
+
+    tenant_id = tenant_of(p)
+    decision = body.decision.strip()
+    if decision not in ("ready", "archived"):
+        raise HTTPException(422, {"error": "VALIDATION_ERROR",
+                                  "detail": f"decision không hợp lệ: {decision!r}"})
+    if body.row_version is None:
+        raise HTTPException(422, {"error": "VALIDATION_ERROR",
+                                  "fields": {"row_version": "bắt buộc"},
+                                  "message_vi": "Thiếu số phiên bản văn bản đang xem."})
+
+    def run() -> tuple[dict, dict, bool]:
+        with kbdb.kb_connection() as conn:
+            if decision == "ready":
+                result = actions.ocr_approve(conn, tenant_id, document_id, actor=p.username,
+                                             roles=p.kb_claims, row_version=body.row_version)
+            else:
+                result = actions.ocr_reject(conn, tenant_id, document_id, actor=p.username,
+                                            roles=p.kb_claims, row_version=body.row_version,
+                                            note=body.note)
+            conn.commit()
+            document = kbdb.get_document(conn, tenant_id, document_id) or {}
+            pending = (decision == "ready"
+                       and str(document.get("status") or "") == DERIVABLE_STATUS
+                       and kb_faq_autogen_enabled(tenant_id=tenant_id)
+                       and not _already_derived(conn, tenant_id, int(document_id)))
+            return result, document, pending
+
+    result, document, derive_pending = doc_errors(run)
+    derive = {"started": False, "reason": "not_applicable"}
+    if derive_pending:
+        derive = await _start_background_derive(tenant_id, int(document_id),
+                                                actor=p.username)
+    logger.info("kb ocr-review (lifecycle) tenant=%s doc=%s decision=%s actor=%s → %s "
+                "derive=%s", tenant_id, document_id, decision, p.username,
+                result.get("to"), derive["reason"])
+    return {"document": document, "decision": decision,
+            "gate_log_id": result.get("journal_id"), "superseded_ids": [],
+            "self_superseded": False, "lifecycle": result}
+
+
+@router.get("/kb/documents/{document_id}/ocr-text")
+async def read_ocr_text(
+    document_id: int, p: Principal = Depends(require_permission("kb.admin")),
+) -> dict:
+    """UC3: the ORIGINAL OCR text for the edit box (``/content`` is the chunk text the
+    assistant quotes — saving that back could overwrite the original with redaction
+    placeholders). Only Cấp 1 / Cấp 2 of the document's department, only at Chờ duyệt
+    OCR (``doc_lifecycle_actions.ocr_text_read``); every read is audited
+    (``kb.document.ocr_text.read``, length only — the text is never logged)."""
+    from services.runtime.knowledge import doc_lifecycle_actions as actions
+
+    from . import _kb_docs_db as kbdocs
+    from .routes_kb_doc_lifecycle import doc_errors
+
+    tenant_id = tenant_of(p)
+
+    def run() -> dict:
+        with kbdb.kb_connection() as conn:
+            return actions.ocr_text_read(conn, tenant_id, document_id, actor=p.username,
+                                         roles=p.kb_claims)
+
+    out = doc_errors(run)
+    kbdocs.audit_admin_write(tenant_id, p.username, "kb.document.ocr_text.read", {
+        "document_id": document_id, "chars": out["chars"],
+        "redaction_placeholders": out["redaction_placeholders"]})
+    return out
+
+
+@router.patch("/kb/documents/{document_id}/ocr-text")
+async def edit_ocr_text(
+    document_id: int, body: OcrTextBody,
+    p: Principal = Depends(require_permission("kb.admin")),
+) -> dict:
+    """UC3: Cấp 1 or 2 corrects the OCR text before approving it (R-12). The text is
+    re-chunked and re-embedded on the same document through the canonical ingestor;
+    the document stays at Chờ duyệt OCR. A body still holding redaction placeholders is
+    refused (422 ``OCR_TEXT_REDACTED``) — it would overwrite the original."""
+    import asyncio
+
+    from services.runtime.knowledge import doc_lifecycle_actions as actions
+
+    from .routes_kb_doc_lifecycle import doc_errors
+
+    tenant_id = tenant_of(p)
+
+    def prepare() -> dict:
+        with kbdb.kb_connection() as conn:
+            prepared = actions.ocr_edit_prepare(
+                conn, tenant_id, document_id, actor=p.username, roles=p.kb_claims,
+                row_version=body.row_version, text=body.text)
+            conn.commit()
+            return prepared
+
+    prepared = doc_errors(prepare)
+
+    def ingest() -> dict:
+        with kbdb.kb_connection() as conn:
+            result = actions.ocr_edit_ingest(conn, tenant_id, prepared)
+            return {"result": result,
+                    "document": kbdb.get_document(conn, tenant_id, document_id) or {}}
+
+    out = await asyncio.to_thread(ingest)
+    logger.info("kb ocr-text edited tenant=%s doc=%s actor=%s status=%s", tenant_id,
+                document_id, p.username, out["result"].get("status"))
+    return {"document": out["document"], "status": out["result"].get("status")}
 
 
 @router.post("/kb/documents/{document_id}/ocr-review")
@@ -181,6 +315,8 @@ async def review_ocr_document(
     from .config_flags_extra import kb_faq_autogen_enabled
 
     tenant_id = tenant_of(p)
+    if _is_managed(tenant_id, document_id):
+        return await _review_managed(document_id, body, p)
     decision = body.decision.strip()
     try:
         with kbdb.kb_connection() as conn:

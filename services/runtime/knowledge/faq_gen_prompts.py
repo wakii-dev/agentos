@@ -17,6 +17,8 @@ moves recall. Moved out of ``faq_gen.py`` (499 LOC, budget 500, AD-2).
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any
 
 from . import faq_aspects
@@ -242,6 +244,30 @@ def prompt_for(variant: str) -> tuple[str, dict[str, Any]]:
     return VARIANTS[str(variant)]
 
 
+def prompt_version(system_prompt: str, tool: dict[str, Any], *,
+                   generation_mode: str = "single") -> str:
+    """Stable id of the prompt contract a generation ran with (spec kb-doc-faq-lifecycle
+    R-18, D-11 — metrics are sliced by it): ``<variant>[+aspect]-<sha256[:10]>``.
+
+    The NAME says which registered variant it was (``custom`` when the text matches none);
+    the HASH covers every text the model is sent — system prompt, forced-tool schema and,
+    in aspect mode, the rendered pass-1 prompt + tool and the focus rule — so any edit
+    to a prompt or to the data rendered into it (aspect checklist / taxonomy) yields a
+    new id, while an unchanged contract keeps the same one across processes."""
+    name = next((k for k, (p, t) in VARIANTS.items() if p == system_prompt and t == tool),
+                "custom")
+    parts = [system_prompt, json.dumps(tool, sort_keys=True, ensure_ascii=False)]
+    if generation_mode == "aspect":
+        from .faq_aspect_gen import aspect_list_prompt
+
+        name += "+aspect"
+        parts += [aspect_list_prompt(), ASPECT_FOCUS_RULE,
+                  json.dumps(ASPECT_LIST_TOOL, sort_keys=True, ensure_ascii=False)]
+    digest = hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()[:10]
+    return f"{name}-{digest}"
+
+
 __all__ = ["ASPECT_FOCUS_RULE", "ASPECT_LIST_PROMPT", "ASPECT_LIST_TOOL", "MAX_PARAPHRASES",
            "MIN_PARAPHRASES", "PROPOSE_TOOL_A", "PROPOSE_TOOL_B", "SYSTEM_PROMPT_A",
-           "SYSTEM_PROMPT_B", "VARIANTS", "VARIANT_A", "VARIANT_B", "prompt_for"]
+           "SYSTEM_PROMPT_B", "VARIANTS", "VARIANT_A", "VARIANT_B", "prompt_for",
+           "prompt_version"]

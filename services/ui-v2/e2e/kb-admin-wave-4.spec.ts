@@ -8,6 +8,11 @@
  *    văn bản trong Nhật ký cổng — R-27/R-22.
  *  - Danh mục: trường đầu mối + gợi ý danh mục AI sửa-trước-khi-áp (0 auto-apply) — R-30.
  *
+ * v2 (spec kb-doc-faq-lifecycle R-48..R-51): Danh mục là sub-tab của "Cấu hình" (ghi cần
+ * `kb.config` = quản trị nền tảng ⇒ W4-C1/C2 chạy bằng `admin.platform`, Cấp 2 thấy ô khoá);
+ * tab FAQ có tab con Cấp 1 / Cấp 2 / Tất cả + lọc trạng thái mặc định "Còn hoạt động";
+ * Từ điển có "Bộ đồng nghĩa" (bộ nhiều từ ngang nhau) thay cặp đồng nghĩa.
+ *
  * NGUYÊN TẮC (rules §5.8): chạy trên CLUSTER SỐNG (`kind-agentos`) QUA INGRESS
  * `https://agentos.test:8443`, phiên cookie BFF thật (ADR-0068, mật khẩu `demo`),
  * model thật, SSE/Temporal thật — KHÔNG `uvicorn`/test client, KHÔNG mock.
@@ -25,9 +30,15 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import {
-  api, INGEST_TIMEOUT, loginAs, openAdminTab, openKbAdmin, syntheticDoc,
-  waitForFaqPublished, waitForGeneratedFaq, W4_USERS,
+  api, categoryIdBySlug, fillUploadRequired, INGEST_TIMEOUT, KB_CATEGORY, loginAs, openAdminTab, openKbAdmin,
+  syntheticDoc, USERS, waitForFaqPublished, waitForGeneratedFaq, W4_USERS,
 } from "./helpers/kb";
+import { FAQ_NON_BUTTON_ACTIONS } from "./helpers/kbDom";
+
+/** Tập NÚT mong đợi của một hàng = `allowed_actions` trừ các động từ không phải nút. */
+function buttonActions(actions: string[] | undefined): string[] {
+  return (actions ?? []).filter((a) => !FAQ_NON_BUTTON_ACTIONS.includes(a)).sort();
+}
 
 /** Mốc riêng cho wave-4 (phân biệt với `E2EKB…` của lane 1). */
 function w4Marker(): string {
@@ -62,6 +73,8 @@ test.describe("FAQ — tra theo mã + thao tác do server cấp (R-25/R-32)", ()
     await page.getByLabel("Tệp văn bản").setInputFiles(doc.file);
     await page.getByLabel("Tiêu đề").fill(`E2E ${marker}`);
     await page.getByLabel("Mã văn bản").fill(`QD-${marker}`);
+    // v2 R-28: hiệu lực từ + danh mục bắt buộc (finance.lead ⇒ danh mục phòng Tài chính).
+    await fillUploadRequired(page, KB_CATEGORY.finance);
     const contact = page.getByLabel("Đầu mối liên hệ");
     if (await contact.count()) await contact.first().fill("Phòng Nhân sự (HR)");
     // Phạm vi áp dụng là BẮT BUỘC — chọn hộp đầu trong fieldset "Phạm vi áp dụng".
@@ -77,6 +90,10 @@ test.describe("FAQ — tra theo mã + thao tác do server cấp (R-25/R-32)", ()
 
     // --- R-25: MỘT ô tìm, gõ MÃ id số thuần phải ra đúng hàng đó ---
     await openTab(page, "FAQ");
+    // v2 R-50: tab con mặc định theo cấp người xem (Cấp 2 ⇒ hàng chờ Cấp 2; FAQ Mở nằm ở
+    // Cấp 1) và lọc "Còn hoạt động" ẩn Đã duyệt ⇒ xem "Tất cả" + "Mọi trạng thái".
+    await page.getByTestId("faq-filters").getByLabel("Trạng thái", { exact: true }).selectOption("");
+    await page.getByTestId("faq-sub-all").click();
     await expect(page.getByTestId("faq-table")).toBeVisible({ timeout: 30_000 });
     const search = page.getByTestId("faq-search");
     await search.fill(String(faqId));
@@ -91,12 +108,14 @@ test.describe("FAQ — tra theo mã + thao tác do server cấp (R-25/R-32)", ()
     // duyệt. finance.lead (kb.admin, KHÔNG phải actor bước 1) nhận `[]` cho một FAQ
     // `candidate` ở bước 1 ⇒ 0 nút là ĐÚNG (fail-closed). Khẳng định mạnh nhất của
     // R-25: TẬP NÚT trên DOM = ĐÚNG tập `allowed_actions` của server — không dư, không
-    // thiếu, không suy từ status. (Published → ['edit','retract','request_changes'].)
+    // thiếu, không suy từ status — TRỪ các động từ không phải nút (`FAQ_NON_BUTTON_ACTIONS`:
+    // `override_gate` mở lối "Vượt cổng" trong hộp thoại cổng; `request_changes`/`delete`
+    // đã bỏ ở spec kb-doc-faq-lifecycle R-2/R-3).
     const faqApi = await api<{ faq?: { id: number; allowed_actions?: string[] }[] }>(
       page, "get", `/kb/faq?q=${encodeURIComponent(marker)}&limit=10`,
     );
     const serverRow = (faqApi.json.faq ?? []).find((r) => r.id === faqId);
-    const serverActions = (serverRow?.allowed_actions ?? []).slice().sort();
+    const serverActions = buttonActions(serverRow?.allowed_actions);
     const domActions = (await rowById.locator('[data-testid^="faq-action-"]')
       .evaluateAll((els) =>
         els.map((e) => (e.getAttribute("data-testid") ?? "").replace(/^faq-action-/, "")
@@ -104,22 +123,9 @@ test.describe("FAQ — tra theo mã + thao tác do server cấp (R-25/R-32)", ()
     expect(domActions, "tập nút FAQ trên UI không khớp allowed_actions của server (R-25)")
       .toEqual(serverActions);
 
-    // --- R-32: xoá mềm — nút xoá hiện ⟺ server đưa `delete` vào allowed_actions ---
-    // (route owner chưa phát `delete` hôm nay ⇒ nút vắng; khi phát, nút hiện không cần
-    //  sửa FE). Chứng minh đúng HỢP ĐỒNG hai chiều, không giả định trạng thái cụ thể.
-    const deleteBtn = page.getByTestId(`faq-action-delete-${faqId}`);
-    if (serverActions.includes("delete")) {
-      await expect(deleteBtn, "server cho phép delete nhưng FE không hiện nút").toBeVisible();
-      await deleteBtn.click();
-      // Xoá là huỷ hoại + không khôi phục ⇒ phải có xác nhận trước khi gọi.
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toBeVisible();
-      await dialog.getByRole("button", { name: "Xoá", exact: true }).click();
-      await expect(page.getByTestId(`faq-row-${faqId}`)).toHaveCount(0, { timeout: 30_000 });
-    } else {
-      await expect(deleteBtn, "server KHÔNG phát delete nhưng FE vẫn hiện nút (phải fail-closed)")
-        .toHaveCount(0);
-    }
+    // --- R-2 (kb-doc-faq-lifecycle): FAQ không bị xoá — KHÔNG BAO GIỜ có nút xoá, kể cả
+    // khi server còn phát `delete` (động từ cũ) trong allowed_actions.
+    await expect(page.getByTestId(`faq-action-delete-${faqId}`)).toHaveCount(0);
 
     // Phủ positive một tập KHÔNG rỗng: nếu kho có FAQ `published` (thường có), tập nút
     // của nó trên UI cũng phải khớp allowed_actions của server — chứng minh FE render
@@ -136,7 +142,7 @@ test.describe("FAQ — tra theo mã + thao tác do server cấp (R-25/R-32)", ()
           els.map((e) => (e.getAttribute("data-testid") ?? "").replace(/^faq-action-/, "")
             .replace(/-\d+$/, "")))).sort();
       expect(pubDom, "FAQ published: tập nút UI không khớp allowed_actions server (R-25)")
-        .toEqual((published.allowed_actions ?? []).slice().sort());
+        .toEqual(buttonActions(published.allowed_actions));
     }
   });
 });
@@ -200,36 +206,22 @@ test.describe("Từ điển — ô tìm + nhóm đồng nghĩa + policy nhập (
     await page.getByRole("button", { name: "Huỷ" }).click();
   });
 
-  test("W4-D3 · R-23 — lọc 'Đồng nghĩa' hiện NHÓM (thẻ 'N cách gọi'), không cặp hai chiều", async ({
+  test("W4-D3 · v2 R-51 — lọc 'Bộ đồng nghĩa' hiện BỘ (\"n từ ngang nhau\"), không cặp hai chiều", async ({
     page,
   }) => {
     const m = w4Marker();
-    // Dựng một nhóm đồng nghĩa 3 thành viên qua API (cùng phiên) để có dữ liệu tất định.
-    // term↔expansion là cạnh vô hướng ⇒ 3 cạnh chung một thành phần liên thông.
-    const base = `${m}a`.toLowerCase();
-    const edges = [
-      [`${m}a`, `${m}b`],
-      [`${m}b`, `${m}c`],
-    ];
-    let created = 0;
-    for (const [term, expansion] of edges) {
-      const r = await api(page, "post", "/kb/shorthand", {
-        term, expansion, kind: "synonym", status: "active",
-      });
-      if ([200, 201].includes(r.status)) created += 1;
-    }
-    test.skip(created === 0, "không tạo được mục đồng nghĩa qua API — bỏ qua (không dữ liệu)");
+    // Dựng một bộ đồng nghĩa 3 từ qua API (cùng phiên) để có dữ liệu tất định (R-43: 2–10 từ).
+    const terms = [`${m}a`, `${m}b`, `${m}c`].map((t) => t.toLowerCase());
+    const r = await api(page, "post", "/kb/shorthand/synonym-sets", { terms, status: "active" });
+    test.skip(![200, 201].includes(r.status),
+      `không tạo được bộ đồng nghĩa qua API (HTTP ${r.status}) — bỏ qua (không dữ liệu)`);
 
     await page.reload();
     await openTab(page, "Từ điển");
-    // Lọc theo loại = Đồng nghĩa.
-    await page.getByLabel("Lọc theo loại").selectOption({ label: "Đồng nghĩa" }).catch(async () => {
-      // nhãn option có thể khác — chọn theo value 'synonym'
-      await page.getByLabel("Lọc theo loại").selectOption("synonym");
-    });
-    // Tìm nhóm vừa tạo và chứng minh nó hiện DƯỚI DẠNG NHÓM (thẻ "N cách gọi").
-    await page.getByLabel("Tìm trong từ điển").fill(base);
-    await expect(page.getByText(/\d+ cách gọi/).first(), "đồng nghĩa không hiện dạng nhóm (R-23)")
+    await page.getByLabel("Lọc theo loại").selectOption("synonym");
+    // Tìm bộ vừa tạo (ô tìm khớp MỌI từ của bộ) và chứng minh nó hiện DƯỚI DẠNG BỘ.
+    await page.getByLabel("Tìm trong từ điển").fill(terms[1]);
+    await expect(page.getByText("3 từ ngang nhau").first(), "đồng nghĩa không hiện dạng bộ (R-51)")
       .toBeVisible({ timeout: 30_000 });
   });
 });
@@ -324,8 +316,21 @@ test.describe("KbAdmin — badge worklist + Quarantine + nhãn vòng đời văn
 // 4. Danh mục — R-30 (trường đầu mối · gợi ý AI sửa-trước-khi-áp, 0 auto-apply)
 // ════════════════════════════════════════════════════════════════════════════
 test.describe("Danh mục — đầu mối + gợi ý AI HITL (R-30)", () => {
-  test.beforeEach(async ({ page }) => {
+  test("W4-C0 · v2 R-48 — Cấp 2 (không kb.config) thấy Cấu hình → Danh mục chỉ đọc, ô khoá", async ({
+    page,
+  }) => {
     await loginAs(page, W4_USERS.lead);
+    await openKbAdmin(page);
+    await openTab(page, "Danh mục");
+    await expect(page.getByTestId("kb-config-read-only")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByLabel("Mã danh mục")).toBeDisabled();
+    await expect(page.getByRole("button", { name: /Lưu danh mục/ })).toBeDisabled();
+  });
+});
+
+test.describe("Danh mục — ghi (kb.config = quản trị nền tảng)", () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAs(page, USERS.admin);
     await openKbAdmin(page);
     await openTab(page, "Danh mục");
   });
@@ -364,6 +369,14 @@ test.describe("Danh mục — đầu mối + gợi ý AI HITL (R-30)", () => {
     await page.getByLabel("Mã phòng ban").first().fill("Phòng Nhân Sự");
     await page.getByRole("button", { name: /Lưu danh mục/ }).click();
     await expect(page.getByText(/Mã phòng ban phải là tiếng Anh/)).toBeVisible();
+  });
+
+});
+
+test.describe("Danh mục — gợi ý AI trong form Thêm văn bản (R-30)", () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAs(page, W4_USERS.lead);
+    await openKbAdmin(page);
   });
 
   test("W4-C3 · R-30 — gợi ý danh mục AI: hiện đề xuất, CHỈ áp khi người bấm (0 auto-apply)", async ({
@@ -408,7 +421,8 @@ test.describe("Danh mục — đầu mối + gợi ý AI HITL (R-30)", () => {
     } else {
       // Fail-closed: không đề xuất ⇒ vẫn chọn tay được (chứng minh không bị chặn).
       await expect(noSuggestion).toBeVisible();
-      await select.selectOption({ label: "Công tác phí" });
+      // R-4 (S12): ô chỉ có danh mục phòng ban của người tải (finance.lead ⇒ Tài chính).
+      await select.selectOption(String(await categoryIdBySlug(page, KB_CATEGORY.finance)));
       await expect(select).toHaveValue(/\d+/);
     }
   });

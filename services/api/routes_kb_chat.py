@@ -10,6 +10,7 @@ carries ``require_permission`` — auth is deny-by-default.
 ``GET    /kb/conversations/{id}``                     kb.read     own transcript (paged)
 ``POST   /kb/messages/{id}/feedback``                 kb.read     👍/👎 + reason
 ``GET    /kb/scopes/mine``                            kb.read     choosable scopes
+``*      /kb/chat-switch*``                           see module  R-40 kill switch
 ====================================================  ==========  ===============
 
 Ownership is enforced in the handler on top of the permission: ``kb.read`` says
@@ -335,5 +336,10 @@ async def my_scopes(p: Principal = Depends(require_permission("kb.read"))) -> di
         "account_scope": account.as_option() if account else None,
     }
 
+
+# R-40 kill switch routes (/kb/chat-switch*) ride this router tree (app.py untouched).
+from .routes_kb_chat_switch import router as _chat_switch_router  # noqa: E402
+
+router.include_router(_chat_switch_router)
 
 __all__ = ["DONE_FIELDS", "router"]

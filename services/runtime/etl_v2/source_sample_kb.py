@@ -4,6 +4,8 @@ Merged into ``source_sample.SAMPLE``. One row per behaviour, as in that module:
 
 * ``kb_category`` id 1 / ``kb_approval_stage`` id 1 — v2 copies of rows v3's own
   migrations SEED with the same id and natural key ⇒ ``ownership`` must ADOPT them.
+  Both categories carry an owning department, which v3 requires (D-17); a category
+  without one is skipped (``required``, pinned in ``test_etl_v2_required``).
 * tenant ``frt`` everywhere ⇒ the ADR-0062 merge to ``ho`` applies to the new
   entities too; the document key in the legacy spelling ``kb/ho/…`` becomes ``kb/frt/…`` (R-27, TD-1202).
 * chat: ``conv-in`` changed inside the window (with one message OLDER than the window,
@@ -33,9 +35,11 @@ def vec(seed: int) -> str:
 KB_SAMPLE: dict[str, list[dict[str, object]]] = {
     "kb_category": [
         {"id": 1, "tenant_id": None, "slug": "human-resources", "label": "Nhân sự",
-         "ord": 10, "status": "active", "created_at": _NOW, "updated_at": _NOW},
+         "ord": 10, "status": "active", "owner_department_slug": "hr",
+         "created_at": _NOW, "updated_at": _NOW},
         {"id": 11, "tenant_id": "frt", "slug": "leave-policy", "label": "Nghỉ phép",
-         "ord": 20, "status": "active", "created_at": _NOW, "updated_at": _NOW},
+         "ord": 20, "status": "active", "owner_department_slug": "hr",
+         "created_at": _NOW, "updated_at": _NOW},
     ],
     "kb_approval_stage": [
         {"id": 1, "tenant_id": None, "stage_key": "draft-review", "label": "Soạn thảo",

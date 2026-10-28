@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { FeedbackTab } from "@/components/kb/FeedbackTab";
 import { kbFeedbackApi } from "@/lib/kbFeedbackApi";
 import type { KbFeedbackRow } from "@/lib/kbFeedbackTypes";
@@ -33,7 +34,7 @@ function renderTab(rows: KbFeedbackRow[] = [row()]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <FeedbackTab />
+      <MemoryRouter><FeedbackTab /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -130,5 +131,40 @@ describe("R-9 (#5) — màn quản lý đánh giá", () => {
     renderTab([]);
 
     expect(await screen.findByText("Chưa có lượt nào được đánh giá")).toBeTruthy();
+  });
+});
+
+describe("v2 R-39 / R-37 — cột Nguồn trả lời + Phòng ban", () => {
+  const src = (over: Partial<NonNullable<KbFeedbackRow["answer_source"]>>) => ({
+    kind: "none" as const, faq_id: null, faq_code: null, document_id: null, document_code: null, doc_code: null, ...over,
+  });
+
+  it("3 loại nguồn: mã FAQ (bấm mở), 'Tìm trong văn bản' + mã văn bản (link), 'Không có căn cứ'", async () => {
+    renderTab([
+      row({ id: "kbm_1", answer_source: src({ kind: "faq", faq_id: 5, faq_code: "VB-2026-00012-F003" }), department_slug: "human-resources" }),
+      row({ id: "kbm_2", answer_source: src({ kind: "document", document_id: 15, document_code: "VB-2026-00015" }), department_slug: null }),
+      row({ id: "kbm_3", answer_source: src({ kind: "none" }) }),
+    ]);
+    const table = await screen.findByRole("table", { name: /lượt hỏi đã được đánh giá/i });
+
+    expect(within(table).getByRole("columnheader", { name: "Nguồn trả lời" })).toBeTruthy();
+    expect(within(table).getByRole("button", { name: "Mở FAQ VB-2026-00012-F003" })).toBeTruthy();
+    expect(within(table).getByText("Tìm trong văn bản")).toBeTruthy();
+    expect(within(table).getByRole("link", { name: "Mở văn bản VB-2026-00015" }).getAttribute("href"))
+      .toContain("tab=documents&doc=15");
+    expect(within(table).getByText("Không có căn cứ")).toBeTruthy();
+    expect(within(table).getByText("human-resources")).toBeTruthy();
+    expect(within(table).getAllByText("Chưa phân loại").length).toBe(2);
+  });
+
+  it("bấm mã FAQ ⇒ mở hộp lịch sử FAQ đúng mã", async () => {
+    renderTab([row({ answer_source: src({ kind: "faq", faq_id: 5, faq_code: "VB-2026-00012-F003" }) })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Mở FAQ VB-2026-00012-F003" }));
+    expect(await screen.findByText("Lịch sử VB-2026-00012-F003")).toBeTruthy();
+  });
+
+  it("FAQ chưa được cấp số ⇒ hiện #id, không bịa mã", async () => {
+    renderTab([row({ answer_source: src({ kind: "faq", faq_id: 9, faq_code: null }) })]);
+    expect(await screen.findByRole("button", { name: "Mở FAQ #9" })).toBeTruthy();
   });
 });

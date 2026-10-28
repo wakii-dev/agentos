@@ -1,37 +1,18 @@
 """T-11 (spec kb-harness-wave-3): R-13 — the approval chain is scoped by CATEGORY,
 configured as DATA, and can demand separation of duties.
 
-Runs on the per-test PostgreSQL clone (the autouse PG isolation fixture rebinds
-``app._store``), so the stages seeded by ``migrations.kb_quality_wave2``, the widened
-keys applied by ``migrations.kb_governance_wave3``, the resolver and the HTTP surface
-all see ONE real database. Split out of ``test_kb_faq_approval.py`` on purpose: that
-file is at 795/800 LOC (TD-0523), and R-13 is its own subject.
+Per-test PostgreSQL clone: seeded stages, widened keys, resolver and HTTP surface see
+ONE real database (split out of ``test_kb_faq_approval.py``, TD-0523).
 
-What is pinned here (each row maps to the spec's red-when-removed table for R-13):
-
-* **a category chain governs its own content, and the floor governs the rest** — an
-  FAQ whose document is filed under ``finance-accounting`` is judged by the AF chain;
-  an FAQ with no category gets the shared chain. Drop ``category_id`` from the
-  resolution and the AF FAQ falls into the HR chain.
-* **an ``archived`` specific row REMOVES a floor step** — how one category drops a
-  review the rest of the company keeps, without touching code.
-* **no category + a step that exists only per category ⇒ 409 ``STAGE_AMBIGUOUS``** —
-  the system does not pick a department's chain on the content's behalf. Remove the
-  refusal and the queue silently answers from one of them.
-* **SoD is a property of the STEP** — ``sod_mode='no_prev_actor'`` refuses the person
-  who moved this FAQ through the previous step (403 ``FORBIDDEN_SOD``); the default
-  ``off`` leaves today's behaviour untouched (OQ-16).
-* **the admin surface is the only writer, and every write re-checks D-A2** — the third
-  call site of the R-12 invariant: a write that leaves a step nobody can decide is
-  APPLIED and answered 422 with ``warnings[]`` (never silently accepted, never
-  hard-blocked — that would deadlock the repair).
-* **the migration is idempotent** — applies twice with no error, probe holds, and the
-  widened keys are what the admin upsert infers.
-* **"four-eyes" is a STEP policy too** (spec kb-faq-admin-restore R-9, OQ-1 (b)) —
-  ``sod_mode='no_self_edit'`` refuses whoever wrote/last rewrote the FAQ (403
-  ``FORBIDDEN_SELF_APPROVAL``); the default ``off`` lets the HR seed chain's
-  ``can_edit`` step correct a question and send it on (= v2). The switch is an audited
-  admin write, and ``migrations.kb_sod_self_edit`` widens the CHECK idempotently.
+What is pinned here (each row maps to the spec's red-when-removed table for R-13): a
+category chain governs its own content and the floor the rest; an ``archived`` specific
+row removes a floor step; no category + a per-category-only step ⇒ 409
+``STAGE_AMBIGUOUS``; SoD (``no_prev_actor``) and four-eyes (``no_self_edit``) are STEP
+data; every admin write re-checks D-A2 (applied + 422 ``warnings[]``); the migration is
+idempotent. Spec kb-doc-faq-lifecycle v2 (D-16, R-25): the shared 2-level chain's shape
+is FIXED (409 ``CHAIN_FIXED``), so the configurable chain is exercised on categories
+given a chain of their own (:func:`_configurable`), and every actor holds a level in
+the content's department (:func:`_af_token`).
 """
 from __future__ import annotations
 
@@ -47,15 +28,43 @@ from services.runtime.migrations import kb_governance_wave3 as migration
 from services.runtime.migrations import kb_sod_self_edit as sod_migration
 
 from ._isolated_app import isolated_app
+from ._kb_faq_support import rv as _rv
 from .test_kb_faq_approval import _client as _hr_client, _faq as _hr_faq
 from .test_kb_faq_approval import seeded  # noqa: F401  (fixture)
 
 TENANT = "fptshop"
+#: Legacy HR tokens — they act as the 2-level chain's roles through
+#: ``LEGACY_ROLE_EQUIVALENTS`` (spec kb-doc-faq-lifecycle D-3).
 OPERATOR, LEAD, APPROVER = "hr.operator", "hr.lead", "hr.approver"
+#: The shared floor chain since D-3 (``kb_doc_faq_lifecycle_data.TWO_LEVEL_CHAIN``).
+AUTHOR_STEP, LEAD_STEP = "author-review", "lead-review"
+AUTHOR_ROLE, LEAD_ROLE = "kb.author", "kb.lead"
 AF_ROLE = "finance.operator"
+#: A second AF role, so a two-step AF chain has two DIFFERENT roles (skip-ahead, D-4:
+#: one holder of both steps would decide both at once).
+AF_LEAD_ROLE = "finance.tax_lead"
 ADMIN = "platform.admin"
 #: One of the ten seeded shared categories (``kb_feedback_wave``).
 AF_SLUG = "finance-accounting"
+#: Its owner department (spec v2 R-25: every category has one —
+#: ``kb_lifecycle_v2.seed_category_department``).
+AF_DEPT = "finance-accounting"
+
+
+def _af_token(*roles: str):
+    """An AF person's token claims: a level (Cấp 2) in :data:`AF_DEPT` — v2 R-25: no
+    one acts without a level in the content's department — plus the step roles."""
+    from services.runtime.knowledge.kb_claims import KbClaims
+
+    return KbClaims([*roles, LEAD_ROLE], departments=[AF_DEPT])
+
+
+def _configurable(*slugs: str) -> None:
+    """Give each category a chain of its OWN (the floor's steps archived for it), so it
+    is NOT a lifecycle category: spec v2 D-16 fixes the 2-level chain's shape, and the
+    configurable chain this suite pins is the code KEPT for content outside it."""
+    for slug in slugs or (AF_SLUG,):
+        _af_only_chain(_category_id(slug))
 
 
 # ── fixtures / helpers ───────────────────────────────────────────────────────
@@ -72,17 +81,14 @@ def _clean_matrix():
 
 
 def _client(*roles: str, tenant: str = TENANT) -> TestClient:
-    """The KB FAQ router (approval sub-router included) with a principal of ``roles``.
-
-    An isolated app + ``current_principal`` override is the only way to exercise the HR
-    roles: they exist in ``auth.VALID_ROLES`` and the realm, but the dev-token seed
-    catalog has no HR user, and inventing one would change a shared fixture.
-    """
+    """The KB FAQ router (approval sub-router included) with a principal of ``roles``
+    (isolated app: the dev-token catalog has no HR user)."""
     from services.api import routes_kb_faq
 
     app = isolated_app(routes_kb_faq.router)
-    principal = Principal(username=f"test.{roles[0]}", email="t@local", name="T",
-                          roles=list(roles), groups=list(roles), tenant_id=tenant)
+    principal = Principal(username=f"test.{roles[0]}", email="t@local", name="T",  # v2 R-25:
+                          roles=list(roles), groups=list(roles), tenant_id=tenant,
+                          departments=[AF_DEPT])   # the AF department holds the steps
     app.dependency_overrides[current_principal] = lambda: principal
     return TestClient(app, raise_server_exceptions=False)
 
@@ -166,11 +172,9 @@ def test_a_category_chain_governs_its_category_and_the_floor_governs_the_rest():
     af_chain = _chain(af)
     floor_chain = _chain(None)
 
-    assert [s.stage_key for s in af_chain] == [
-        "draft-review", "af-review", "lead-review", "director-release"]
+    assert [s.stage_key for s in af_chain] == [AUTHOR_STEP, "af-review", LEAD_STEP]
     assert "af-review" not in [s.stage_key for s in floor_chain]
-    assert [s.stage_key for s in floor_chain] == [
-        "draft-review", "lead-review", "director-release"]
+    assert [s.stage_key for s in floor_chain] == [AUTHOR_STEP, LEAD_STEP]
     # The AF step names ITS category; the floor rows name none (that is the floor).
     af_step = faq_approval.stage_by_key(af_chain, "af-review")
     assert af_step is not None and af_step.category_id == af
@@ -183,16 +187,16 @@ def test_the_more_specific_row_wins_per_stage_key_and_keeps_the_loser_as_an_alia
     floor for the SAME ``stage_key``, and the superseded id rides along so an FAQ
     already waiting on it does not fall out of the chain."""
     af = _category_id()
-    specific = _stage(stage_key="draft-review", role=AF_ROLE, ord_=1, category_id=af)
+    specific = _stage(stage_key=AUTHOR_STEP, role=AF_ROLE, ord_=1, category_id=af)
 
-    step = faq_approval.stage_by_key(_chain(af), "draft-review")
+    step = faq_approval.stage_by_key(_chain(af), AUTHOR_STEP)
 
     assert step is not None and step.id == specific, "the category row must win"
     assert step.role == AF_ROLE
     assert step.alias_ids, "the floor row's id must stay reachable as an alias"
-    # The floor chain is untouched — another category still gets the HR role.
-    floor = faq_approval.stage_by_key(_chain(None), "draft-review")
-    assert floor is not None and floor.role == OPERATOR
+    # The floor chain is untouched — another category still gets the level-1 role.
+    floor = faq_approval.stage_by_key(_chain(None), AUTHOR_STEP)
+    assert floor is not None and floor.role == AUTHOR_ROLE
 
 
 def test_an_archived_specific_row_removes_a_step_the_floor_keeps():
@@ -252,7 +256,7 @@ def test_the_ambiguity_is_a_409_on_the_queue_and_names_the_categories():
     _stage(stage_key="shared-release", role=AF_ROLE, ord_=41, category_id=af)
     _stage(stage_key="shared-release", role=LEAD, ord_=42, category_id=hr)
 
-    answer = _client(OPERATOR).get("/kb/approval/queue?stage=draft-review")
+    answer = _client(OPERATOR).get("/kb/approval/queue?stage=author-review")
 
     assert answer.status_code == 409, answer.text
     body = answer.json()["detail"]
@@ -277,32 +281,32 @@ def test_naming_the_category_resolves_what_was_ambiguous():
 def test_a_category_with_no_chain_of_its_own_falls_back_to_the_floor():
     """"Keep the shared chain as the floor" — a category nobody configured still has a
     chain, so its content waits instead of self-publishing."""
-    assert [s.stage_key for s in _chain(_category_id())] == [
-        "draft-review", "lead-review", "director-release"]
+    assert [s.stage_key for s in _chain(_category_id())] == [AUTHOR_STEP, LEAD_STEP]
 
 
 # ── (3) separation of duties is a property of the STEP ───────────────────────
 
 
-def _af_only_chain(af: int) -> None:
-    """Give the AF category a chain of its OWN: archive the three floor steps for it.
+def _af_only_chain(af: int, *, tenant: str | None = TENANT) -> None:
+    """Give the AF category a chain of its OWN: archive every floor step for it (read
+    from the floor itself, so this follows whatever the floor is).
 
     Also the plainest demonstration of "an ``archived`` specific row removes a step
-    the floor keeps" — the AF chain is then exactly the two steps written below, so
+    the floor keeps" — the AF chain is then exactly the steps written by the test, so
     "the step immediately after" is unambiguous.
     """
-    for key, ord_ in (("draft-review", 10), ("lead-review", 20),
-                      ("director-release", 30)):
-        _stage(stage_key=key, role=OPERATOR, ord_=ord_, category_id=af,
-               status="archived")
+    for step in _chain(None):
+        _stage(stage_key=step.stage_key, role=step.role, ord_=step.ord, category_id=af,
+               status="archived", tenant=tenant)
 
 
 def _submit_then_try_to_approve(actor: str, *, sod_mode: str) -> tuple:
-    """Actor sends an FAQ into step 1, then tries to give step 2's verdict."""
+    """Actor passes step 1 (as its role), then tries to give step 2's verdict (as ITS
+    role) — the same PERSON at both steps, which is what SoD is about."""
     af = _category_id()
     _af_only_chain(af)
-    first = _stage(stage_key="af-draft", role=ADMIN, ord_=1, category_id=af)
-    second = _stage(stage_key="af-release", role=ADMIN, ord_=2, category_id=af,
+    first = _stage(stage_key="af-draft", role=AF_ROLE, ord_=1, category_id=af)
+    second = _stage(stage_key="af-release", role=AF_LEAD_ROLE, ord_=2, category_id=af,
                     sod_mode=sod_mode)
     faq_id = _faq(_document(category_id=af))
     assert faq_id
@@ -310,7 +314,7 @@ def _submit_then_try_to_approve(actor: str, *, sod_mode: str) -> tuple:
         row = faq_store.get_faq(conn, TENANT, faq_id)
         assert row is not None and row["approval_stage_id"] == first
         # The actor passes step 1 — journalled with stage + actor (kb_gate_log).
-        faq_approval.approve(conn, TENANT, faq_id, actor=actor, roles=[ADMIN])
+        faq_approval.approve(conn, TENANT, faq_id, actor=actor, roles=_af_token(AF_ROLE))
         conn.commit()
         row = faq_store.get_faq(conn, TENANT, faq_id)
     assert row is not None and row["approval_stage_id"] == second
@@ -324,7 +328,8 @@ def test_sod_refuses_the_person_who_moved_the_faq_through_the_previous_step():
 
     with kb_connection() as conn:
         with pytest.raises(faq_approval.ChainRoleError) as caught:
-            faq_approval.approve(conn, TENANT, faq_id, actor="an.nguyen", roles=[ADMIN])
+            faq_approval.approve(conn, TENANT, faq_id, actor="an.nguyen",
+                                 roles=_af_token(AF_LEAD_ROLE))
     assert caught.value.code == "FORBIDDEN_SOD"
     assert "phải do người khác quyết" in str(caught.value)
 
@@ -335,7 +340,7 @@ def test_sod_lets_a_DIFFERENT_person_decide_the_next_step():
 
     with kb_connection() as conn:
         row = faq_approval.approve(conn, TENANT, faq_id, actor="binh.tran",
-                                   roles=[ADMIN])
+                                   roles=_af_token(AF_LEAD_ROLE))
         conn.commit()
     assert row is not None and row["status"] == faq_store.STATUS_PUBLISHED
 
@@ -349,19 +354,20 @@ def test_sod_off_is_the_default_and_changes_nothing():
 
     with kb_connection() as conn:
         row = faq_approval.approve(conn, TENANT, faq_id, actor="an.nguyen",
-                                   roles=[ADMIN])
+                                   roles=_af_token(AF_LEAD_ROLE))
         conn.commit()
     assert row is not None and row["status"] == faq_store.STATUS_PUBLISHED
 
 
 def test_sod_does_not_gate_the_conservative_direction():
-    """``reject`` moves content OUT of service — gating it would bar the only person
-    who noticed the problem from acting on it."""
+    """Huỷ (``reject`` is its alias, R-7) moves content OUT of service — gating it would
+    bar the only person who noticed the problem from acting on it."""
     faq_id, _second = _submit_then_try_to_approve("an.nguyen", sod_mode="no_prev_actor")
 
     with kb_connection() as conn:
         row = faq_approval.reject(conn, TENANT, faq_id, actor="an.nguyen",
-                                  roles=[ADMIN], reason="Số ngày không khớp văn bản.")
+                                  roles=_af_token(AF_LEAD_ROLE), reason_code="SAI_NOI_DUNG",
+                                  reason="Số ngày không khớp văn bản.")
         conn.commit()
     assert row is not None and row["status"] == "rejected"
 
@@ -404,6 +410,7 @@ def test_the_stage_admin_surface_is_gated_by_kb_admin():
 
 def test_an_admin_configures_a_category_chain_over_http_and_it_governs_that_category():
     """The whole point of R-13 (2): giving AF its own release is a SAVE, not a release."""
+    _configurable()
     client = _client(ADMIN)
 
     created = client.post("/kb/approval/stages", json={
@@ -421,6 +428,7 @@ def test_an_admin_configures_a_category_chain_over_http_and_it_governs_that_cate
 def test_a_chain_write_is_audited_like_every_v3_admin_write():
     """kb-v2-port T-12: a stage create/patch lands in ``audit_events`` (who, which
     tenant, which step) — the v3 admin-write trail, as ``routes_rbac`` does."""
+    _configurable()
     client = _client(ADMIN)
     created = client.post("/kb/approval/stages", json={
         "stage_key": "af-audit", "label": "AF kiểm", "role": AF_ROLE,
@@ -445,8 +453,7 @@ def test_the_surface_lists_the_configuration_with_its_vocabularies():
     assert {"stages", "total", "warnings", "granularities", "statuses",
             "sod_modes"} <= set(answer)
     assert answer["sod_modes"] == list(sod_migration.SOD_MODES)
-    assert [s["stage_key"] for s in answer["stages"]][:3] == [
-        "draft-review", "lead-review", "director-release"]
+    assert [s["stage_key"] for s in answer["stages"]][:2] == [AUTHOR_STEP, LEAD_STEP]
 
 
 def test_there_is_no_delete_archiving_is_the_soft_delete():
@@ -489,8 +496,10 @@ def test_an_unknown_stage_id_is_404_not_409():
 def test_a_display_label_where_a_role_belongs_is_refused_at_the_write():
     """R-12 at the admin door: that value could never be granted ``kb.faq.edit``, so
     it would create a step nobody can EVER decide — and no later edit repairs it."""
+    _configurable()
     answer = _client(ADMIN).post("/kb/approval/stages", json={
-        "stage_key": "bad-role", "label": "Bước sai vai", "role": "Trưởng phòng HR"})
+        "stage_key": "bad-role", "label": "Bước sai vai", "role": "Trưởng phòng HR",
+        "category": AF_SLUG})
 
     assert answer.status_code == 422, answer.text
     assert "định danh vai" in answer.json()["detail"]["message_vi"]
@@ -511,6 +520,7 @@ def test_two_categories_may_each_own_the_same_stage_key_and_the_same_ord():
     keys made a per-category chain impossible to insert at all."""
     client = _client(ADMIN)
     af, hr = _category_id(), _category_id("human-resources")
+    _configurable(AF_SLUG, "human-resources")
 
     first = client.post("/kb/approval/stages", json={
         "stage_key": "unit-review", "label": "AF soát", "role": AF_ROLE,
@@ -527,6 +537,7 @@ def test_two_categories_may_each_own_the_same_stage_key_and_the_same_ord():
 
 def test_two_steps_of_the_SAME_chain_may_not_share_an_ord():
     """"The next stage" must never be a coin flip — refused with a readable sentence."""
+    _configurable()
     client = _client(ADMIN)
     client.post("/kb/approval/stages", json={
         "stage_key": "af-one", "label": "Một", "role": AF_ROLE,
@@ -541,6 +552,7 @@ def test_two_steps_of_the_SAME_chain_may_not_share_an_ord():
 
 
 def test_reposting_the_same_key_reconfigures_that_row_instead_of_duplicating_it():
+    _configurable()
     client = _client(ADMIN)
     first = client.post("/kb/approval/stages", json={
         "stage_key": "af-release", "label": "AF phát hành", "role": AF_ROLE,
@@ -569,6 +581,7 @@ def test_a_stage_write_that_leaves_a_step_nobody_can_decide_is_applied_AND_422()
     422 *with the write kept* is deliberate — hard-blocking deadlocks the repair when
     the broken half IS the stage.
     """
+    _configurable()
     rbac_store.set_roles("kb.faq.edit", _without(AF_ROLE), updated_by="test")
 
     answer = _client(ADMIN).post("/kb/approval/stages", json={
@@ -586,6 +599,7 @@ def test_a_stage_write_that_leaves_a_step_nobody_can_decide_is_applied_AND_422()
 
 
 def test_a_sound_stage_write_answers_200_with_no_warning():
+    _configurable()
     answer = _client(ADMIN).post("/kb/approval/stages", json={
         "stage_key": "af-review", "label": "AF soát", "role": AF_ROLE,
         "category": AF_SLUG, "ord": 12})
@@ -622,8 +636,6 @@ def test_an_unknown_category_on_the_chain_endpoint_is_422_not_the_floor():
 # be in; the final shape is pinned by ``test_kb_v2_port_schema.py``.
 
 
-
-
 def _r13_schema(conn) -> dict:
     with conn.cursor() as cur:
         cur.execute("SELECT column_name FROM information_schema.columns "
@@ -643,10 +655,6 @@ def _r13_schema(conn) -> dict:
             "sod_check": None if row is None else row["def"]}
 
 
-
-
-
-
 def test_the_migration_is_idempotent_on_an_already_converged_db():
     """Applying twice on a database that is already complete touches nothing — the
     reason :func:`apply_postgres` probes first: ``migrations.apply`` runs on EVERY
@@ -662,8 +670,6 @@ def test_the_migration_is_idempotent_on_an_already_converged_db():
     assert len(before["indexes"]) == 3
     assert all("category_id" in d for d in before["indexes"].values()), before["indexes"]
     assert "no_prev_actor" in before["sod_check"]
-
-
 
 
 def test_the_sod_vocabulary_is_owned_by_the_migration_and_asserted_by_the_engine():
@@ -682,23 +688,23 @@ def test_the_sod_vocabulary_is_owned_by_the_migration_and_asserted_by_the_engine
 def _edit_then_send_on(faq_id: int, client) -> tuple:
     """The HR seed chain's ``can_edit`` step corrects the answer, then passes it on."""
     edited = client.patch(f"/kb/faq/{faq_id}",
-                          json={"answer": "Nhân viên được nghỉ 12 ngày phép mỗi năm."})
+                          json={"row_version": _rv(faq_id),
+                                "answer": "Nhân viên được nghỉ 12 ngày phép mỗi năm."})
     assert edited.status_code == 200, edited.text
     assert _hr_faq(faq_id)["edited_by"] == f"test.{OPERATOR}", "the self-edit case"
-    return edited, client.post(f"/kb/approval/faq/{faq_id}/approve", json={})
+    return edited, client.post(f"/kb/approval/faq/{faq_id}/approve",
+                               json={"row_version": _rv(faq_id)})
 
 
-def _set_first_step_sod(sod_mode: str) -> dict:
-    """Switch the seed chain's first step through the ADMIN surface (tenant override)."""
+def _set_first_step_sod(sod_mode: str) -> None:
+    """Switch the seed chain's first step to ``sod_mode`` as DATA (a tenant override
+    row). Spec v2 D-16: the admin surface refuses it on the fixed chain (409
+    ``CHAIN_FIXED``, :func:`test_switching_four_eyes_is_an_audited_admin_write`); the
+    engine's four-eyes rule this pins is the code kept for a configurable chain."""
     with kb_connection() as conn:
         first = faq_approval.load_chain(conn, TENANT)[0]
-    answer = _client(ADMIN).post("/kb/approval/stages", json={
-        "stage_key": first.stage_key, "label": first.label, "role": first.role,
-        "granularity": first.granularity, "can_edit": True, "ord": first.ord,
-        "sod_mode": sod_mode})
-    assert answer.status_code == 200, answer.text
-    assert answer.json()["sod_mode"] == sod_mode
-    return answer.json()
+    _stage(stage_key=first.stage_key, role=first.role, ord_=first.ord,
+           granularity=first.granularity, sod_mode=sod_mode)
 
 
 def test_hr_can_edit_step_edits_then_sends_on_when_four_eyes_is_off(seeded):  # noqa: F811
@@ -707,7 +713,7 @@ def test_hr_can_edit_step_edits_then_sends_on_when_four_eyes_is_off(seeded):  # 
     faq_id = seeded["faq_ids"][0]
     with kb_connection() as conn:
         first = faq_approval.load_chain(conn, TENANT)[0]
-    assert first.sod_mode == "off" and first.can_edit and first.role == OPERATOR
+    assert first.sod_mode == "off" and first.can_edit and first.role == AUTHOR_ROLE
 
     _edited, sent = _edit_then_send_on(faq_id, _hr_client(OPERATOR))
 
@@ -718,7 +724,8 @@ def test_hr_can_edit_step_edits_then_sends_on_when_four_eyes_is_off(seeded):  # 
 def test_no_self_edit_step_refuses_the_editor_and_lets_another_person_decide(
         seeded):  # noqa: F811
     """Opt-in per step: the same edit-then-send is 403 FORBIDDEN_SELF_APPROVAL, and a
-    DIFFERENT person may still pass it on (the rule is about the person)."""
+    DIFFERENT person holding the same step may still pass it on (the rule is about the
+    person). ``hr.operator`` and ``kb.author`` are the same level (D-3), two people."""
     _set_first_step_sod(sod_migration.SOD_NO_SELF_EDIT)
     faq_id = seeded["faq_ids"][0]
 
@@ -727,15 +734,31 @@ def test_no_self_edit_step_refuses_the_editor_and_lets_another_person_decide(
     assert sent.status_code == 403, sent.text
     assert sent.json()["detail"]["error"] == "FORBIDDEN_SELF_APPROVAL"
     waiting_at = _hr_faq(faq_id)["approval_stage_id"]
-    other = _hr_client(ADMIN).post(f"/kb/approval/faq/{faq_id}/approve", json={})
+    other = _hr_client(AUTHOR_ROLE).post(f"/kb/approval/faq/{faq_id}/approve",
+                                         json={"row_version": _rv(faq_id)})
     assert other.status_code == 200, other.text
     assert _hr_faq(faq_id)["approval_stage_id"] != waiting_at
 
 
 def test_switching_four_eyes_is_an_audited_admin_write():
-    """Every change of the policy lands in ``audit_events`` with who and the new mode."""
-    _set_first_step_sod(sod_migration.SOD_NO_SELF_EDIT)
-    row = _set_first_step_sod("off")
+    """Every change of the policy lands in ``audit_events`` with who and the new mode —
+    on a configurable chain. On the fixed 2-level chain it is 409 ``CHAIN_FIXED`` (v2
+    D-16)."""
+    with kb_connection() as conn:
+        first = faq_approval.load_chain(conn, TENANT)[0]
+    fixed = _client(ADMIN).post("/kb/approval/stages", json={
+        "stage_key": first.stage_key, "label": first.label, "role": first.role,
+        "ord": first.ord, "sod_mode": sod_migration.SOD_NO_SELF_EDIT})
+    assert fixed.status_code == 409 and fixed.json()["detail"]["error"] == "CHAIN_FIXED"
+    _configurable()
+    client = _client(ADMIN)
+    body = {"stage_key": "af-check", "label": "AF soát", "role": AF_ROLE,
+            "category": AF_SLUG, "ord": 5}
+    on = client.post("/kb/approval/stages",
+                     json={**body, "sod_mode": sod_migration.SOD_NO_SELF_EDIT})
+    assert on.status_code == 200, on.text
+    off = client.post("/kb/approval/stages", json={**body, "sod_mode": "off"})
+    assert off.status_code == 200, off.text
     with kb_connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT actor, tenant_id, payload_json FROM audit_events "
                     "WHERE event_type = 'kb.approval_stage.write' ORDER BY id")
@@ -744,9 +767,8 @@ def test_switching_four_eyes_is_an_audited_admin_write():
     assert {r["tenant_id"] for r in rows} == {TENANT}
     assert ['"no_self_edit"' in str(r["payload_json"]).replace("'", '"') for r in rows] \
         == [True, False]
-    assert row["sod_mode"] == "off"
-    refused = _client(ADMIN).patch(f"/kb/approval/stages/{row['id']}",
-                                   json={"sod_mode": "nobody_but_me"})
+    refused = client.patch(f"/kb/approval/stages/{off.json()['id']}",
+                           json={"sod_mode": "nobody_but_me"})
     assert refused.status_code == 422, refused.text
 
 
@@ -768,7 +790,7 @@ def test_the_sod_self_edit_migration_widens_the_check_idempotently():
         assert migration.schema_complete(conn) is True, "wave 3 reads it by name"
         with conn.cursor() as cur:
             cur.execute("UPDATE kb_approval_stage SET sod_mode = 'no_self_edit' "
-                        "WHERE tenant_id IS NULL AND stage_key = 'draft-review'")
+                        "WHERE tenant_id IS NULL AND stage_key = 'author-review'")
             with pytest.raises(Exception):
                 cur.execute("UPDATE kb_approval_stage SET sod_mode = 'whatever' "
                             "WHERE tenant_id IS NULL")

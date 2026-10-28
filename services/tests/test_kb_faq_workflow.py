@@ -19,9 +19,13 @@ Covered:
 
 Since **R-19** (kb-quality-wave-2) the gate no longer publishes: a proposal enters the
 approval chain and serves only after the final stage. So the ``seeded`` fixture now DRIVES
-the chain to the end — "a published FAQ exists to review" is still its contract — and the
-tests that touch a row while it waits in the chain act as that stage's HR role, because
-``can_edit`` is per stage now (see ``test_kb_faq_approval.py`` for the chain itself).
+the chain to the end — "a published FAQ exists to review" is still its contract.
+
+Since spec **kb-doc-faq-lifecycle** (D-4, BR-04) a configured chain has NO send-back and
+Đã duyệt belongs to the final stage, so the R-6 review loop (send back → fix → restore)
+is the behaviour of a tenant WITHOUT a chain (degrade-to-resolvable, still supported):
+those tests run under the ``no_chain`` fixture, and the chain's refusal is pinned by
+``test_send_back_is_refused_while_a_chain_is_configured``.
 """
 from __future__ import annotations
 
@@ -29,12 +33,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
+from services.tests._kb_faq_support import HR_EDITOR
+from services.tests.test_kb_faq_approval import DEPT, _as, _file_under_hr
 from services.api.app import app
 from services.api.auth import make_dev_token
 from services.runtime.knowledge import faq_approval, faq_gen, faq_publish, faq_store
 
-#: finance.lead → authoring group ⇒ kb.admin AND kb.faq.edit.
-EDITOR = "finance.lead"
+from ._kb_faq_support import rv as _rv
+
+#: Cấp 2 of hr (test-only identity, ``_kb_faq_support``) ⇒ kb.admin AND kb.faq.edit.
+EDITOR = HR_EDITOR   # v2 R-25: a level in the documents' department (hr)
 #: finance.approver → kb.read only ⇒ 403 on kb.admin and kb.faq.edit.
 READER = "finance.approver"
 TENANT = "fptshop"
@@ -81,6 +89,7 @@ def seeded() -> dict:
             collection_name="policy", markdown=LEAVE_DOC, title="Nghỉ phép",
             doc_code="QĐ-2026-311", scope_ids=[scope], audience=[{"kind": "all"}])
         doc_id = int(result["document_id"])
+        _file_under_hr(conn, doc_id)
         doc = load_document(conn, TENANT, doc_id)
         eligible = load_sections(conn, TENANT, doc_id, doc["content"])
         sections = [s for s in split_sections(doc["content"]) if int(s.ord) in eligible]
@@ -111,14 +120,34 @@ def _release(faq_ids: list[int]) -> None:
                 if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
                     faq_approval.approve_document(
                         conn, TENANT, int(row["source_document_id"]), actor="test",
-                        roles=(stage.role,), stage_key=stage.stage_key)
+                        roles=_as(stage.role), stage_key=stage.stage_key)
                 else:
                     faq_approval.approve(conn, TENANT, faq_id, actor="test",
-                                         roles=(stage.role,))
+                                         roles=_as(stage.role))
         conn.commit()
     for faq_id in faq_ids:
         with kb_connection() as conn:
             assert faq_store.get_faq(conn, TENANT, faq_id)["status"] == "published"
+
+
+@pytest.fixture()
+def no_chain() -> None:
+    """Archive every active step of the tenant's chain (a tenant-owned archived row
+    removes the shared step, R-19): the tenant has no chain, the historical R-6 loop
+    applies. Requested AFTER ``seeded`` so the seeded FAQ are already released."""
+    with kb_connection() as conn:
+        chain = faq_approval.load_chain(conn, TENANT)
+        with conn.cursor() as cur:
+            for stage in chain:
+                cur.execute(
+                    "INSERT INTO kb_approval_stage (tenant_id, stage_key, label, role, "
+                    "granularity, can_edit, ord, status) VALUES (%s, %s, %s, %s, %s, %s, "
+                    "%s, 'archived') ON CONFLICT (coalesce(tenant_id,''), "
+                    "coalesce(category_id,0), stage_key) DO UPDATE SET status = 'archived'",
+                    (TENANT, stage.stage_key, stage.label, stage.role, stage.granularity,
+                     stage.can_edit, stage.ord))
+        conn.commit()
+        assert faq_approval.load_chain(conn, TENANT) == ()
 
 
 def _stage_client(stage_key: str, *, username: str = "") -> TestClient:
@@ -139,7 +168,8 @@ def _stage_client(stage_key: str, *, username: str = "") -> TestClient:
     app_ = FastAPI()
     app_.include_router(routes_kb_faq.router)
     principal = Principal(username=username or f"test.{stage.role}", email="t@local", name="T",
-                          roles=[stage.role], groups=[stage.role], tenant_id=TENANT)
+                          roles=[stage.role], groups=[stage.role], tenant_id=TENANT,
+                          departments=[DEPT])
     app_.dependency_overrides[current_principal] = lambda: principal
     return TestClient(app_, raise_server_exceptions=False)
 
@@ -169,7 +199,7 @@ def test_request_changes_needs_a_note_in_the_shared_error_envelope(client, seede
     faq_id = seeded["faq_ids"][0]
     for body in ({}, {"note": ""}, {"note": "   "}):
         res = client.post(f"/kb/faq/{faq_id}/request-changes", headers=_hdr(EDITOR),
-                          json=body)
+                          json={**body, "row_version": _rv(faq_id)})
         assert res.status_code == 422, res.text
         payload = res.json()["detail"]
         assert payload["error"] == "VALIDATION_ERROR"
@@ -177,11 +207,11 @@ def test_request_changes_needs_a_note_in_the_shared_error_envelope(client, seede
     assert _faq(faq_id)["status"] == "published", "a refused request must not move the row"
 
 
-def test_request_changes_sets_status_note_revision_and_journal(client, seeded):
+def test_request_changes_sets_status_note_revision_and_journal(client, seeded, no_chain):
     faq_id = seeded["faq_ids"][0]
     before = _faq(faq_id)["revision"]
     res = client.post(f"/kb/faq/{faq_id}/request-changes", headers=_hdr(EDITOR),
-                      json={"note": "Thiếu mốc 3 ngày làm việc"})
+                      json={"row_version": _rv(faq_id), "note": "Thiếu mốc 3 ngày làm việc"})
     assert res.status_code == 200, res.text
     assert res.json()["status"] == "changes_requested"
     row = _faq(faq_id)
@@ -196,7 +226,7 @@ def test_request_changes_sets_status_note_revision_and_journal(client, seeded):
     assert any(s["note"] == "yêu cầu chỉnh sửa" for s in snapshots)
 
 
-def test_changes_requested_row_is_out_of_t1(client, seeded):
+def test_changes_requested_row_is_out_of_t1(client, seeded, no_chain):
     """The answer router serves ``published`` only, so no second write is needed."""
     from services.runtime.ai import kb_answer_router
 
@@ -205,7 +235,7 @@ def test_changes_requested_row_is_out_of_t1(client, seeded):
         "reviewer pulled back")
     faq_id = seeded["faq_ids"][0]
     client.post(f"/kb/faq/{faq_id}/request-changes", headers=_hdr(EDITOR),
-                json={"note": "sửa lại câu hỏi"})
+                json={"row_version": _rv(faq_id), "note": "sửa lại câu hỏi"})
     published = client.get("/kb/faq?status=published", headers=_hdr(EDITOR)).json()
     assert faq_id not in [row["id"] for row in published["faq"]]
     sent_back = client.get("/kb/faq?status=changes_requested",
@@ -213,13 +243,13 @@ def test_changes_requested_row_is_out_of_t1(client, seeded):
     assert faq_id in [row["id"] for row in sent_back["faq"]]
 
 
-def test_request_changes_on_a_retracted_row_is_409(client, seeded):
+def test_request_changes_on_a_retracted_row_is_409(client, seeded, no_chain):
     """``retracted``/``archived`` rows come back through ``restore`` (which re-gates)."""
     faq_id = seeded["faq_ids"][0]
     assert client.post(f"/kb/faq/{faq_id}/retract", headers=_hdr(EDITOR),
-                       json={"reason": "nguồn đổi"}).status_code == 200
+                       json={"row_version": _rv(faq_id), "reason": "nguồn đổi"}).status_code == 200
     res = client.post(f"/kb/faq/{faq_id}/request-changes", headers=_hdr(EDITOR),
-                      json={"note": "sửa giúp"})
+                      json={"row_version": _rv(faq_id), "note": "sửa giúp"})
     assert res.status_code == 409, res.text
     payload = res.json()["detail"]
     assert payload["error"] == "INVALID_TRANSITION"
@@ -230,7 +260,7 @@ def test_request_changes_on_a_retracted_row_is_409(client, seeded):
 
 def test_request_changes_unknown_faq_is_404_with_message(client):
     res = client.post("/kb/faq/987654/request-changes", headers=_hdr(EDITOR),
-                      json={"note": "x"})
+                      json={"note": "x", "row_version": 1})
     assert res.status_code == 404, res.text
     assert res.json()["detail"] == {"error": "FAQ_NOT_FOUND",
                                     "message_vi": "Không tìm thấy FAQ này."}
@@ -239,17 +269,14 @@ def test_request_changes_unknown_faq_is_404_with_message(client):
 # ── R-6 · edit → candidate, restore → published ─────────────────────────────
 
 
-def test_editing_a_sent_back_faq_returns_it_to_candidate(client, seeded):
-    """The fix waits for approval — a save must not re-publish it silently.
-
-    R-19: a sent-back row waits at a stage, so the fix is made by THAT stage's role
-    (``can_edit`` is per stage) and the save keeps the row waiting there.
-    """
+def test_editing_a_sent_back_faq_returns_it_to_candidate(client, seeded, no_chain):
+    """The fix waits for approval — a save must not re-publish it silently (R-6)."""
     faq_id = seeded["faq_ids"][0]
     client.post(f"/kb/faq/{faq_id}/request-changes", headers=_hdr(EDITOR),
-                json={"note": "ghi rõ số ngày"})
-    res = _stage_client("director-release").patch(
-        f"/kb/faq/{faq_id}", json={"question": "Nghỉ phép năm được bao nhiêu ngày?"})
+                json={"row_version": _rv(faq_id), "note": "ghi rõ số ngày"})
+    res = client.patch(f"/kb/faq/{faq_id}", headers=_hdr(EDITOR),
+                       json={"row_version": _rv(faq_id),
+                             "question": "Nghỉ phép năm được bao nhiêu ngày?"})
     assert res.status_code == 200, res.text
     row = res.json()
     assert row["status"] == "candidate"
@@ -257,19 +284,18 @@ def test_editing_a_sent_back_faq_returns_it_to_candidate(client, seeded):
     assert row["published_by"] is None
     # The journal must name the transition, and must NOT claim the row published.
     # `retracted` is the only word in the decision vocabulary meaning "not serving"
-    # (there is no `candidate` value), so it is the word used; the detail + the stage
-    # column carry the rest.
+    # (there is no `candidate` value), so it is the word used; the detail carries the rest.
     decision, detail = _gate_decisions(faq_id)[0]
     assert decision == "retracted", decision
     assert decision in faq_store.FAQ_GATE_DECISIONS
     assert "chờ duyệt" in detail
 
 
-def test_editing_any_other_faq_still_publishes(client, seeded):
+def test_editing_any_other_faq_still_publishes(client, seeded, no_chain):
     """ADR-0055 §6b: with no approval queue, editing IS the approval."""
     faq_id = seeded["faq_ids"][0]
     res = client.patch(f"/kb/faq/{faq_id}", headers=_hdr(EDITOR),
-                       json={"question": "Phép năm mấy ngày?"})
+                       json={"row_version": _rv(faq_id), "question": "Phép năm mấy ngày?"})
     assert res.status_code == 200, res.text
     assert res.json()["status"] == "published"
     assert _gate_decisions(faq_id)[0] == ("published", "sửa thủ công")
@@ -282,43 +308,53 @@ def test_status_after_edit_is_the_single_rule():
         assert faq_store.status_after_edit(other) == "published"
 
 
-def test_the_stage_approval_releases_a_fix_and_clears_the_note(client, seeded):
-    """R-19 replaced ``restore`` as the approve door: the STAGE releases the fix.
-
-    (``restore`` on a row still inside the chain is a 409 —
-    ``test_kb_faq_approval.py::test_restore_and_acknowledge_cannot_bypass_the_chain``.)
-    """
+def test_send_back_is_refused_while_a_chain_is_configured(seeded):
+    """D-4 / BR-04: the upper level never returns an FAQ — it edits, approves or cancels.
+    ``request-changes`` answers 409 ``SEND_BACK_DISABLED`` and the row is untouched."""
     faq_id = seeded["faq_ids"][0]
-    document_id = seeded["document_id"]
+    before = _faq(faq_id)
+    res = _stage_client("lead-review").post(f"/kb/faq/{faq_id}/request-changes",
+                                            json={"row_version": _rv(faq_id),
+                                                  "note": "ghi rõ số ngày"})
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"]["error"] == "SEND_BACK_DISABLED"
+    assert res.json()["detail"]["message_vi"]
+    after = _faq(faq_id)
+    assert (after["status"], after["revision"]) == ("published", before["revision"])
+
+
+def test_restore_releases_a_sent_back_fix_and_clears_the_note(client, seeded, no_chain):
+    """Without a chain ``restore`` stays the approve door of the R-6 loop: the fix goes
+    back in front of employees only through the gate, and the open note is cleared."""
+    faq_id = seeded["faq_ids"][0]
     client.post(f"/kb/faq/{faq_id}/request-changes", headers=_hdr(EDITOR),
-                json={"note": "ghi rõ số ngày"})
-    director = _stage_client("director-release")
-    # Four-eyes (T-22): the fix is written by one holder of the step, released by another.
-    fixer = _stage_client("director-release", username="test.second.director")
-    fixer.patch(f"/kb/faq/{faq_id}", json={"question": "Phép năm được mấy ngày?"})
-    res = director.post(f"/kb/approval/documents/{document_id}/approve",
-                        json={"stage": "director-release"})
+                json={"row_version": _rv(faq_id), "note": "ghi rõ số ngày"})
+    client.patch(f"/kb/faq/{faq_id}", headers=_hdr(EDITOR),
+                 json={"row_version": _rv(faq_id), "question": "Phép năm được mấy ngày?"})
+    res = client.post(f"/kb/faq/{faq_id}/restore", headers=_hdr(EDITOR),
+                      json={"row_version": _rv(faq_id)})
     assert res.status_code == 200, res.text
-    assert faq_id in res.json()["published_faq_ids"]
     row = _faq(faq_id)
     assert row["status"] == "published"
     assert row["review_note"] is None, "a published row must carry no open review note"
-    assert _gate_decisions(faq_id)[0][0] == "published"
+    assert _gate_decisions(faq_id)[0][0] == "restored"
 
 
-def test_restore_still_re_runs_the_gate(client, seeded):
+def test_restore_still_re_runs_the_gate(client, seeded, no_chain):
     """Re-admitting is not "set published": an ungrounded answer stays out (R-6 ∧ R-24).
 
     Driven from ``retracted`` — the state ``restore`` still owns after R-19 (a row that
     already cleared the chain and was pulled from T1, #14).
     """
     faq_id = seeded["faq_ids"][0]
-    client.post(f"/kb/faq/{faq_id}/retract", headers=_hdr(EDITOR), json={})
+    client.post(f"/kb/faq/{faq_id}/retract", headers=_hdr(EDITOR),
+                json={"row_version": _rv(faq_id)})
     with kb_connection() as conn:
         faq_store.update_faq(conn, TENANT, faq_id, answer="Nghỉ 99 ngày phép mỗi năm.",
                              answer_spans=[])
         conn.commit()
-    res = client.post(f"/kb/faq/{faq_id}/restore", headers=_hdr(EDITOR))
+    res = client.post(f"/kb/faq/{faq_id}/restore", headers=_hdr(EDITOR),
+                      json={"row_version": _rv(faq_id)})
     assert res.status_code == 422, res.text
     assert res.json()["detail"]["error"] == "VALIDATION_ERROR"
     assert res.json()["detail"]["message_vi"]

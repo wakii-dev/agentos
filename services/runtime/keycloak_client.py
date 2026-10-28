@@ -379,6 +379,19 @@ class KeycloakAdminClient:
             raise RuntimeError(f"keycloak user {uid} has ≥{self._GROUP_PAGE_MAX} groups")
         return rows
 
+    def list_members(self, path: str, operation: str) -> list[dict]:
+        """Users of a group / role (``/groups/{id}/members``, ``/roles/{r}/users``) in ONE
+        page; 404 (no such role) ⇒ ``[]``; a full page may be truncated ⇒ fail loud."""
+        resp = self._request("GET", path, operation,
+                             params={"first": 0, "max": self._GROUP_PAGE_MAX})
+        if resp.status_code == 404:
+            return []
+        resp.raise_for_status()
+        rows = list(resp.json())
+        if len(rows) >= self._GROUP_PAGE_MAX:
+            raise RuntimeError(f"keycloak {operation}: ≥{self._GROUP_PAGE_MAX} users")
+        return rows
+
     def add_user_to_group(self, uid: str, group_id: str) -> None:
         resp = self._request("PUT", f"/users/{uid}/groups/{group_id}", "admin_add_user_group")
         resp.raise_for_status()

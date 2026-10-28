@@ -208,7 +208,7 @@ def run_case(conn: Any, case: CaseSpec, *, seeded: Seeded,
             groups=list(case.groups), roles=list(case.roles),
             department_codes=list(case.departments),
             chosen_scope_id=(seeded.scope_ids[turn.chosen_scope]
-                             if turn.chosen_scope else None),
+                             if turn.chosen_scope else None), surface="eval",
         ))
         conn.commit()
         done = _done_frame(events)

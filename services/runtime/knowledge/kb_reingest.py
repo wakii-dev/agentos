@@ -79,11 +79,14 @@ _SELECT_SQL = """
 SELECT d.id, d.object_key, d.title, d.doc_code, d.mime_type, d.source_uri,
        d.effective_from, d.effective_to, d.owner_contact, d.supersedes_id,
        d.source_id, d.external_id, d.status, d.content, d.broken_space_ratio,
-       c.name AS collection_name, c.tenant_id
+       d.lifecycle_status, c.name AS collection_name, c.tenant_id
   FROM kb_document d
   JOIN kb_collection c ON c.id = d.collection_id
  WHERE d.object_key IS NOT NULL
    AND d.status = ANY(%(statuses)s)
+   -- spec kb-doc-faq-lifecycle R-1: an ended document is never re-processed
+   AND (d.lifecycle_status IS NULL
+        OR d.lifecycle_status IN ('pending_effective', 'effective'))
    AND (%(tenant)s::text IS NULL OR c.tenant_id = %(tenant)s)
    AND (%(document_id)s::bigint IS NULL OR d.id = %(document_id)s)
    AND (%(suffixes)s::text[] IS NULL OR lower(d.object_key) LIKE ANY(%(suffixes)s))
@@ -285,7 +288,11 @@ def reingest_one(conn: Any, store: Any, row: dict[str, Any],
     """
     from services.runtime.activities.kb_ingest import kb_ingest_document
 
+    from .doc_lifecycle_rules import is_lifecycle, refuse_lifecycle_rewrite
+
     document_id = int(row["id"])
+    if is_lifecycle(row):   # v2 R-34 / D-20: file changes go through UC6 / UC8 only
+        refuse_lifecycle_rewrite(document_id, tool="kb_reingest")
     payload = _payload(conn, row)
     _prepare_row(conn, document_id, markdown)
     result = asyncio.run(kb_ingest_document(ctx={"store": store}, params=payload))
@@ -368,10 +375,17 @@ def reingest(
     existed. That is a property of the content, re-derived here rather than trusted
     from ``broken_space_ratio``, so the filter works on rows the gate never touched.
     """
+    from .doc_lifecycle_rules import is_lifecycle, refuse_lifecycle_rewrite
     from .text_repair import broken_ratio
 
     rows = select_documents(conn, tenant_id=tenant_id, document_id=document_id,
                             formats=formats, limit=limit)
+    # v2 R-34 / D-20: lifecycle documents are never re-ingested — asked by id ⇒ 409,
+    # met in a sweep ⇒ reported, untouched.
+    lifecycle = [int(r["id"]) for r in rows if is_lifecycle(r)]
+    if document_id is not None and lifecycle:
+        refuse_lifecycle_rewrite(document_id, tool="kb_reingest")
+    rows = [r for r in rows if not is_lifecycle(r)]
     if broken_only:
         rows = [r for r in rows if broken_ratio(str(r.get("content") or "")) > 0]
     plans = [plan_for(conn, row) for row in rows]
@@ -383,7 +397,7 @@ def reingest(
         "unreadable": [p for p in plans if p.get("unreadable")],
         "would_change": [p for p in plans if p.get("changes")],
         "faq_rebind": _rebind_totals(plans),
-        "applied": [],
+        "applied": [], "lifecycle_refused": lifecycle,
     }
     # Kept as the name the exit codes read: "published FAQ whose binding this run puts
     # at risk" is now exactly the rows nothing proves, i.e. the needs_review bucket.

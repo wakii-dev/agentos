@@ -290,7 +290,7 @@ async def kb_ingest_mark_interrupted(
     NOTHING unless the document is still :data:`INTERRUPTIBLE_DOC_STATUSES` or absent
     — relabelling a real outcome "failed" is the same silent-wrong reversed.
     """
-    from services.runtime.knowledge import doc_ingest, faq_lifecycle
+    from services.runtime.knowledge import doc_ingest, faq_lifecycle, kb_events
     from services.runtime.knowledge.object_keys import validate_kb_object_key
 
     from ._db_uow import activity_connection
@@ -303,9 +303,8 @@ async def kb_ingest_mark_interrupted(
 
     with activity_connection(ctx or {}, store) as conn:
         with conn.cursor() as cur:
-            # Tenant scope from the collection, as in ``_kb_db.document_by_object_key``;
-            # locked before the status is read so a concurrent last-gasp ``mark_ready``
-            # cannot be overwritten.
+            # Tenant scope from the collection (``_kb_db.document_by_object_key``); locked
+            # before the status is read so a last-gasp ``mark_ready`` is not overwritten.
             cur.execute(
                 "SELECT d.id, d.status FROM kb_document d "
                 "JOIN kb_collection col ON col.id = d.collection_id "
@@ -319,11 +318,12 @@ async def kb_ingest_mark_interrupted(
         marked = bool(row) and status in INTERRUPTIBLE_DOC_STATUSES
         if marked:
             doc_ingest.mark_failed(conn, int(document_id), INGEST_INTERRUPTED_ERROR_CODE)
-            # R-1: `failed` is not servable ⇒ retract what it derived (one shared rule).
+            # R-1: `failed` is not servable ⇒ retract what it derived; BR-15 notice.
             faq_lifecycle.sync_for_document(conn, int(document_id), tenant_id=tenant_id)
+            kb_events.processing_failed(conn, tenant_id, int(document_id), "interrupted")
         conn.commit()
-    # No row at all ⇒ the attempt died before committing one, so the upload produced
-    # nothing and the job row is the only place that can say so.
+        kb_events.flush_now()   # R-16
+    # No row ⇒ the attempt died before committing one; only the job row can say so.
     job_marked = bool(job_id) and (marked or row is None)
     if job_marked:
         _finish_job(ctx, store, tenant_id, job_id, status="failed",

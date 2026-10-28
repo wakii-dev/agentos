@@ -494,27 +494,184 @@
   <li><b>Sources</b> — <b>Xem văn bản</b> opens the original; <b>Tải về</b> (download) shows only when the document allows it.</li>
   <li><b>Clarify</b> — when a question matches several sections, Tím lists them. The last option, "Không phải mấy trường hợp trên…" (none of these), makes Tím answer from the closest section instead of asking again.</li>
   <li><b>Held answer</b> — an answer that cannot be verified against the source is not shown; the bubble says <b>Không xác minh được</b> (could not verify) with a contact. A question about your own records (e.g. leave balance) is labelled <b>Việc cần thao tác</b> (action needed); the knowledge base does not answer for the HR system.</li>
-  <li><b>Feedback</b> — <b>Hữu ích</b> / <b>Chưa hữu ích</b>; a thumbs-down asks for a reason (e.g. <b>Sai thông tin</b>, wrong information).</li>
+  <li><b>Feedback</b> — <b>Hữu ích</b> / <b>Chưa hữu ích</b>; a thumbs-down asks for a reason (e.g. <b>Sai thông tin</b>, wrong information).</li>  <li><b>Chatbot paused</b> — when an administrator turns the chatbot off (kill switch), the top of the chat shows the pause notice and a contact. Questions asked meanwhile get only that notice: the bubble is labelled <b>"Chatbot tạm dừng"</b> (chatbot paused) and has no feedback buttons. Once it is back on, the next question is answered normally.</li>
 </ul>
 
 <h3 id="s6c-admin">Knowledge base admin (<code>/kb-admin</code>)</h3>
-<div class="who"><b>Who can use it</b> · <code>kb.admin</code>; editing and approving FAQs also needs <code>kb.faq.edit</code> and the role of the approval step.</div>
-<p>One page, 11 tabs. The number on a tab is its work queue (FAQs awaiting approval, unanswered questions, new feedback, documents to check, held tables).</p>
-<p><b>"Knowledge base admin"</b> ("Quản trị kho văn bản") now sits directly below <b>"Policy Q&amp;A"</b> ("Hỏi đáp quy định"), the 3rd item of the left-hand menu, so knowledge-base administrators reach it without scrolling the menu. Only users with the knowledge-base admin permission see it; for everyone else the menu is unchanged. The screens inside (Documents, FAQ, Approval chain, Sync sources…) are unchanged.</p>
+<div class="who"><b>Who can use it</b> · <code>kb.admin</code> (a KB level — Level 1 / Level 2 — also grants it); acting on a document or FAQ also needs the right level in that document's department.</div>
+<p>One page, 9 tabs: <b>"Văn bản"</b> (Documents) · <b>"FAQ"</b> · <b>"Đánh giá"</b> (Feedback) · <b>"Dashboard AI"</b> · <b>"Từ điển"</b> (Dictionary) · <b>"Câu chưa trả lời được"</b> (Unanswered) · <b>"Bảng bị giữ"</b> (Held tables) · <b>"Nhật ký cổng"</b> (Gate log) · <b>"Cấu hình"</b> (Configuration). Documents and FAQs follow <b>one lifecycle</b>: a document is uploaded → its FAQs are generated and approved through <b>2 levels</b> inside the department → once the document is <b>"Đang tra cứu"</b> (serving), Tím uses it to answer. The number on a tab is its work queue.</p>
+<p><b>"Knowledge base admin"</b> ("Quản trị kho văn bản") sits directly below <b>"Policy Q&amp;A"</b> ("Hỏi đáp quy định"), the 3rd item of the left-hand menu. Only users with knowledge-base rights see it.</p>
 <p><b>Business acceptance checklist for HR:</b> <code>docs/guides/kb-uat-pack.html</code> (54 rows; Pass / Fail / Could not check — "Could not check" never counts as Pass).</p>
-<ul class="steps">
-  <li><b>Văn bản</b> (documents) — add by file or by link (a link with no readable content is stored as a link only, with the reason); at least one scope and a category. <b>Gợi ý danh mục</b> is an AI suggestion applied only when you pick it. A document that points to an annex with no content is held with a reason. A document ingested from a link whose page only says "enable JavaScript" (a client-rendered web app) is held as <b>Chưa đầy đủ</b> (incomplete) with the reason "page is only a JavaScript placeholder" instead of being used for answers — upload the PDF/DOCX or use a direct file-download link. Scanned PDFs go through OCR and need <b>Duyệt bản OCR</b> before they count as evidence. Filter by status, category, scope, validity; open a document to see its parts, citable passages and FAQs, and toggle <b>Cho tải về</b> (allow download). <b>Ngừng hiệu lực</b> (end validity) and <b>Gỡ văn bản</b> (withdraw) list the live FAQs affected before you confirm. Nothing is hard-deleted; every write is audited.</li>
-  <li><b>FAQ</b> — search by text or id; row actions come from the server. <b>Hàng chờ phê duyệt</b> (approval queue) shows each step of the category's chain: per-question steps decide one FAQ; per-document steps release a document's FAQs together (<b>Duyệt cả văn bản</b>). Only FAQs past the last step answer questions. <b>Từ chối</b> (reject) needs a reason; <b>Yêu cầu chỉnh sửa</b> returns the FAQ to its author; editing opens a dialog; <b>Gợi ý cách hỏi</b> suggests paraphrases without saving.</li>
-  <li><b>Gate log reasons</b> — in <b>Nhật ký cổng</b> a rejected FAQ can carry two new reasons: <i>answer is only a heading</i> (<b>Đáp án chỉ là tiêu đề</b>) and <i>question lacks the section's qualifier (level/audience)</i> (<b>Câu hỏi thiếu điều kiện</b>). An FAQ that nearly duplicates another FAQ of the same document is held as a candidate, flagged for duplicate review, and not published. It counts as a duplicate only when <b>both</b> hold: the questions are near-identical <b>and</b> the two answers come from the same passage of the source document. Two similar questions answered from different passages (for example "short-term" vs "long-term", "accommodation cost" vs "travel cost") are both kept and go through the approval chain as usual.</li>
-  <li><b>Chuỗi duyệt</b> (approval chain) — steps per category: key, Vietnamese label, deciding role, level (per question / per document), order. Shared steps are read-only; a change that leaves a step with nobody able to act is flagged at once.</li>
-  <li><b>Tách người duyệt</b> (separation of approvers) — this column sets the separation-of-duties rule for EACH step with a three-value selector: <b>Không yêu cầu</b> (not required; default, same as the previous version — a person at an editable step may correct a question and send it on); <b>Phải khác người bước trước</b> (must differ from the previous step — whoever sent or approved the FAQ at the step right before may not decide this one); <b>Người soạn/sửa không tự gửi tiếp</b> (author/editor may not send it on — the "four-eyes" rule: whoever wrote or edited the FAQ content cannot pass it forward at this step; the system answers that you cannot approve content you wrote or edited, and another person must approve it). A change takes effect immediately with no release, and every change is recorded in the admin audit log (who, when, the new value). Shared steps show the rule as read-only text; to change it for your unit, add a step with the same key in the form above.</li>
-  <li><b>Đánh giá</b> (feedback) — rated turns, filtered by 👍/👎, reason and dates; open a row to read question, answer and sources.</li>
-  <li><b>Từ điển</b> (dictionary) — abbreviations and synonyms. Search by term or meaning; synonym groups show as one card. <b>Nhập từ điển từ tệp</b> (CSV/Excel import) always previews every line first, with a keep/overwrite choice for duplicates; bad lines are reported and skipped. <b>Gợi ý đồng nghĩa từ kho</b> only proposes; a person approves or rejects.</li>
-  <li><b>Danh mục</b> (categories) — with <b>Đầu mối liên hệ</b> (contact) and <b>Mã phòng ban</b> (department code, lowercase kebab-case). Shared categories are read-only; archive, never delete.</li>
-  <li><b>Bảng bị giữ</b> (held tables) — tables the ingest gate could not read with confidence, with the reason; not used for answers.</li>
-  <li><b>Câu chưa trả lời được</b> (unanswered) — PII-masked questions Tím could not answer; filter by date, reason, category; <b>Xuất Excel</b> / <b>Xuất CSV</b> export the filtered list; <b>Tạo câu hỏi đáp</b> opens a FAQ form pre-filled with the question.</li>
-  <li><b>Nguồn đồng bộ</b> (sync sources), <b>Nhật ký cổng</b> (publish gate log, now including document lifecycle rows) and <b>Phạm vi</b> (scopes) — unchanged.</li>
+<blockquote class="note"><b>Chatbot switched off?</b> When an administrator turns the chatbot off (kill switch), every tab of this page shows the red bar <b>"⏻ Chatbot đang TẮT — nhân viên chỉ nhận thông báo tạm dừng."</b> ("Chatbot is OFF — employees only get the pause notice") with who, when and why. Administrators press <b>"Mở Kill switch để bật lại"</b> (open the kill switch to turn it back on); other roles press <b>"Xem chi tiết"</b> (details). See <a href="#s6c-admin-kill-switch">Kill switch</a>.</blockquote>
+
+<h4 id="s6c-admin-roles">Who does what</h4>
+<p>Every department approves FAQs in <b>2 levels</b>: <b>"Nhân viên soạn (Cấp 1)"</b> (Level 1 author), then <b>"Trưởng bộ phận (Cấp 2)"</b> (Level 2 lead). A department may show its own names for the two levels (e.g. HR uses "NV" / "HR Lead") — administrators change them in <b>Configuration → "Chuỗi duyệt"</b>; every role label on the page uses them. You act only on documents and FAQs of your own department. The screen shows only the buttons you may use — no button means no right.</p>
+<table>
+  <tr><th>Who</th><th>May do</th></tr>
+  <tr><td><b>Level 1 author</b></td><td>Upload documents. Approve an <b>"Mở"</b> (Open) FAQ, which moves it to <b>"Chờ duyệt"</b> (Pending). Edit and cancel FAQs. Add an FAQ (it lands in Pending). Approve / edit text / reject OCR of documents in the department. Edit the dates of a document that is <b>not</b> serving yet. Dictionary: proposals only. FAQs of a document uploaded by a Level 2 lead are read-only for Level 1.</td></tr>
+  <tr><td><b>Level 2 lead</b></td><td>Everything Level 1 does, plus: approve to <b>"Đã duyệt"</b> (Approved) — "Duyệt thẳng" (approve directly) from Open; remove an Approved FAQ; override the gate with a reason; add an FAQ straight into Approved; edit dates of a serving document; re-upload the file; remove the document; confirm / reject a replacement; dictionary: add, approve, drop, edit, import. A lead <b>never sends an FAQ back</b> to Level 1 — edit it or cancel it instead.</td></tr>
+  <tr><td><b>Administrator</b> (<code>kb.config</code>, not a department member)</td><td><b>Sees every department and configures</b>: the Configuration tab (kill switch, categories, scopes, approval-chain labels, cancel codes, thresholds, SLA &amp; job schedule) and the dictionary. Never approves, edits, cancels, removes or adds FAQs on someone's behalf, and does not create FAQs from unanswered questions — those buttons are hidden and the server refuses a direct call.</td></tr>
+</table>
+
+<h4 id="s6c-admin-permissions">Where rights come from · "Quyền của tôi" (My permissions)</h4>
+<p>AgentOS does <b>not</b> manage who is Level 1 or Level 2 and has <b>no permission-admin screen</b> for it. Department and level come from the company identity system (SSO/IAM, otherwise Keycloak).</p>
+<ul>
+  <li>The top of the <b>"Văn bản"</b> tab shows a <b>read-only</b> <b>"Quyền của tôi"</b> (My permissions) card: your level in each department (<b>"Cấp theo phòng ban"</b>), where it came from, and whether you are a read-only administrator. With no KB right it says <b>"Chưa có quyền KB nào"</b> (no KB rights yet).</li>
+  <li>Missing a right or wrong department: <b>ask the identity administrator</b> to put you in the right group, then <b>sign out and sign in again</b>.</li>
 </ul>
+
+<h4 id="s6c-admin-states">Document and FAQ states</h4>
+<table>
+  <tr><th>Document (8 states)</th><th>Meaning</th></tr>
+  <tr><td><b>Chờ duyệt OCR</b> (awaiting OCR review)</td><td>Scanned document; its OCR text waits for review.</td></tr>
+  <tr><td><b>Từ chối duyệt OCR</b> (OCR rejected)</td><td>OCR text rejected. Final.</td></tr>
+  <tr><td><b>Chờ hiệu lực</b> (pending effective)</td><td>Effective date not reached yet.</td></tr>
+  <tr><td><b>Hiệu lực</b> (effective)</td><td>Effective and not expired.</td></tr>
+  <tr><td><b>Đã gỡ</b> (removed)</td><td>Removed by a lead, with a reason. Final.</td></tr>
+  <tr><td><b>Hết hiệu lực</b> (expired)</td><td>Expiry date passed. Final.</td></tr>
+  <tr><td><b>Bị thay thế</b> (superseded)</td><td>Replaced by a newer document. Final.</td></tr>
+  <tr><td><b>Từ chối thay thế</b> (replacement rejected)</td><td>Uploaded as a replacement, rejected by the lead. Final.</td></tr>
+</table>
+<p>A final state has no way out. To end a document early, use <b>"Sửa ngày hiệu lực"</b> (set an expiry date) or <b>"Gỡ văn bản"</b> (remove).</p>
+<table>
+  <tr><th>FAQ (5 states)</th><th>Meaning</th></tr>
+  <tr><td><b>Mở</b> (open)</td><td>Just generated (AI) or added; nobody has approved it.</td></tr>
+  <tr><td><b>Chờ duyệt</b> (pending)</td><td>Approved (or added) by Level 1, waiting for Level 2.</td></tr>
+  <tr><td><b>Đã duyệt</b> (approved)</td><td>Approved by Level 2. Only these FAQs answer questions.</td></tr>
+  <tr><td><b>Huỷ</b> (cancelled)</td><td>Cancelled with a reason code. Final, history kept.</td></tr>
+  <tr><td><b>Đã gỡ</b> (removed)</td><td>Withdrawn (removed singly with code <code>GO_LE</code>, or because the document was removed / expired / replaced / re-uploaded). Final, cannot be restored, history kept.</td></tr>
+</table>
+<p>FAQs and documents are never deleted. Every state change is audited.</p>
+<p><b>"Đang tra cứu" (serving).</b> A document starts serving the first time it is <b>Effective</b>, processing is done, it has at least one active FAQ and <b>every</b> active FAQ is <b>Approved</b> (a replacement must be confirmed by the lead first). Once serving, cancelling or removing FAQs — even the last one — does <b>not</b> take it out. It stops serving only when it reaches a final state or its effective date moves into the future; then all its FAQs stop serving at once.</p>
+
+<h4 id="s6c-admin-documents">Documents tab — the list</h4>
+<p>A flat list, one row per document, with columns <b>"Văn bản"</b> (document) · <b>"Trạng thái"</b> (state) · <b>"Danh mục"</b> (category) · <b>"Phạm vi áp dụng"</b> (scope) · <b>"Hiệu lực"</b> (validity) · <b>"Quyền xem"</b> (who may read) · <b>"Thao tác"</b> (actions). Filter by state or category, or search by title / code.</p>
+<ul class="steps">
+  <li><b>Document column:</b> title and document code. Under the title a <b>⚠ warning</b> line appears when someone must act: <b>"Chờ duyệt OCR"</b> (awaiting OCR review), <b>"Lỗi xử lý sau 3 lần thử lại"</b> (processing failed after 3 retries), <b>"AI không sinh được FAQ — cần thêm FAQ thủ công"</b> (AI produced no FAQ — add one by hand), <b>"Chờ Trưởng bộ phận xác nhận thay thế"</b> (replacement awaits the lead), <b>"Đang tra cứu nhưng 0 FAQ Đã duyệt"</b> (serving with 0 approved FAQ). With several warnings the first one shows with "(+n)".</li>
+  <li><b>"Xử lý một phần"</b> (partly processed) is a warning, <b>not a state</b>: processing finished but some pages yielded no text or some tables were held by the ingest gate. Its own ⚠ line gives the held-table / page counts and a <b>"Xem Bảng bị giữ"</b> button (opens Held tables filtered to this document). The skipped parts are not used for answers.</li>
+  <li><b>State column:</b> line 1 is the document state; line 2 is <b>"● Đang tra cứu"</b> (serving) and the FAQ count (always on its own line), or "Chưa tra cứu" (not serving).</li>
+  <li><b>Row actions:</b> <b>"Chi tiết"</b> (details); <b>"Đọc nội dung để duyệt OCR"</b> (read the content to review OCR — opens the detail page straight on "Nội dung đã trích"); <b>"Xác nhận thay thế"</b> (confirm replacement, Level 2). The list has <b>no</b> OCR approve or reject buttons.</li>
+  <li><b>"Cần xử lý · n" chip</b> (needs action) at the top: n is the number of distinct documents with a warning (serving with 0 FAQ, missing FAQ, overdue deferred cutover, OCR past SLA, FAQ past review SLA, expiring soon). Click it to see the warning list; each row opens its document. The separate "Cảnh báo" (Warnings) tab is gone.</li>
+</ul>
+
+<h4 id="s6c-admin-upload">Uploading a document</h4>
+<p>The upload form sits in the Documents tab (a read-only administrator does not see it). Pick <b>"Tệp văn bản"</b> (file: PDF, DOCX, XLSX, PPTX, HTML, MD or TXT) or <b>"Liên kết QMS"</b> (QMS link).</p>
+<ul class="steps">
+  <li><b>Required:</b> <b>"Mã văn bản *"</b> (document code, e.g. QĐ-2026-015), <b>"Hiệu lực từ *"</b> (effective from — past, today or future), <b>"Danh mục nghiệp vụ *"</b> (business category, which decides the owning department) and at least one <b>"Phạm vi áp dụng"</b> (scope). A missing field is flagged at once and nothing is sent.</li>
+  <li><b>Only your department's categories:</b> the category box lists only categories of departments where you are author or lead (see "Quyền của tôi"). Sending a document into another department's category is refused (<code>FORBIDDEN_DEPARTMENT</code>); a read-only administrator is refused with <code>ADMIN_READ_ONLY</code>.</li>
+  <li><b>"Hết hiệu lực"</b> (expiry) stays empty for no end date; if set it must be after today and after the effective date. <b>"Quyền xem"</b> (who may read): left empty, nobody can read the document.</li>
+  <li><b>Duplicate check before upload:</b> pressing <b>"Tải lên"</b> (upload) first checks for duplicates in the same department (same file content or same document code) <b>before</b> sending the file. Duplicates are listed; pick one <b>as the document being replaced</b>, or tick <b>"Vẫn tải lên như văn bản mới"</b> (upload as a new document anyway). If the check fails nothing is uploaded — press Upload again.</li>
+  <li><b>QMS link:</b> the system <b>reads the content once</b> at upload and never syncs it later; when QMS has a new version, upload a replacement. A link that cannot be read (needs sign-in, redirects, too large, no text…) <b>creates no document</b> — the screen gives the reason; upload the file instead. There is no "store the link only" option any more.</li>
+  <li><b>Replacement:</b> pick the old document being replaced (Pending effective / Effective only, same department). The new document waits for the lead to confirm.</li>
+</ul>
+
+<h4 id="s6c-admin-doc-detail">Document detail page</h4>
+<p><b>"Chi tiết"</b> opens it. It has 3 sub-tabs: <b>"Thông tin"</b> (information: state, warnings, document figures — FAQs per state, <b>"Huỷ bởi Cấp 1"</b> / <b>"Huỷ bởi Cấp 2"</b> (cancelled by Level 1 / 2), manually added FAQs, cancel rate), <b>"Bản gốc"</b> (original) and <b>"Nội dung đã trích"</b> (extracted content). Buttons show only when you may use them:</p>
+<ul class="steps">
+  <li><b>"Duyệt OCR"</b> / <b>"Sửa chữ OCR"</b> / <b>"Từ chối OCR"</b> (approve / edit text / reject OCR) — only on <b>"Nội dung đã trích"</b>, right above the extracted text, so the reviewer reads before deciding. Level 1 or Level 2 of the department may review. Editing opens the original OCR text; while it still holds masked «…» placeholders the screen warns and refuses to save. Rejecting is final and asks to confirm.</li>
+  <li><b>"+ Thêm FAQ"</b> — add an FAQ to this document.</li>
+  <li><b>"Sửa ngày hiệu lực"</b> (edit dates) — the effective date may be in the past but <b>cannot be cleared</b>; expiry must be after today and after the effective date. Moving the effective date into the future takes the document out of serving (the screen warns first).</li>
+  <li><b>"Tải lại file"</b> (re-upload file) — first shows "Sẽ gỡ N FAQ, trong đó M FAQ thêm thủ công" ("N FAQs will be removed, M of them manual"), then lets you pick the file. Old FAQs are removed; new ones are generated from the new file.</li>
+  <li><b>"Gỡ văn bản"</b> (remove document) — reason required; all serving FAQs are withdrawn.</li>
+  <li><b>"Xác nhận thay thế"</b> / <b>"Từ chối thay thế"</b> (confirm / reject replacement, Level 2; rejecting needs a reason). On confirm the new document replaces the old one at once (<b>cutover</b>), unless the new one cannot serve yet while the old one still serves: then the cutover is <b>deferred</b> — the old document keeps answering and the system switches as soon as the new one qualifies. If the old document has already ended, the new one becomes independent.</li>
+</ul>
+
+<h4 id="s6c-admin-faq-tab">FAQ tab</h4>
+<ul class="steps">
+  <li><b>Filters on top:</b> search by FAQ code (e.g. <code>VB-2026-00015-F001</code>) or keyword; <b>"Trạng thái"</b> (state: <b>"Còn hoạt động"</b> — active, the default, i.e. Open and Pending only; to see Approved / Cancelled / Removed FAQs pick <b>"Mọi trạng thái"</b> (all states) or that state); <b>"Danh mục"</b> (category); <b>"Văn bản nguồn"</b> (source document); <b>"Nguồn sinh"</b> (origin); <b>"Người huỷ"</b> (cancelled by); <b>"Mã lý do huỷ"</b> (cancel code); possible duplicates only; gate overridden; FAQ past review SLA.</li>
+  <li><b>Sub-tabs with counts:</b> <b>Level 1</b> — AI-generated Open FAQs of documents not serving yet, waiting for Level 1 to approve / edit / cancel (a lead may act here too; a lead's approval goes straight to Approved). <b>Level 2</b> — Pending FAQs, plus Open FAQs only the lead may handle (added by the lead, or of a serving document). <b>"Tất cả FAQ"</b> (all FAQs) — everything matching the filters. Sub-tab names use the department's role labels. The tab opens on the sub-tab matching your level (administrators: all FAQs).</li>
+  <li><b>500-FAQ limit:</b> the screen loads the 500 most recently updated FAQs matching the filters; counts, groups and the remaining filters work on those 500. When the limit is reached the screen says so — narrow down by keyword, document or category to see everything.</li>
+  <li><b>Grouped by source document:</b> each group shows code, title, "● Đang tra cứu" or "Chưa tra cứu", FAQ count, a <b>"+ Thêm FAQ vào văn bản này"</b> (add an FAQ to this document) button, and collapse / expand.</li>
+  <li><b>Each FAQ row:</b> code <code>VB-…-Fnnn</code> (numbers are never reused), question (click for history), answer, <b>"Cách hỏi cùng ý"</b> (paraphrases — first 3, "+n câu nữa" for the rest), duplicate flag, origin (generated / hand-edited), state and version, last update. A cancelled FAQ reads <b>"Huỷ bởi [role] (Cấp n) · CODE — note"</b>; a singly removed FAQ shows code <code>GO_LE</code>; a gate-overridden FAQ shows the reason.</li>
+  <li>Click a question for details, the <b>approval log</b> (who, role, step, decision, reason, when), versions and — for a cancelled FAQ — an original-vs-cancelled comparison.</li>
+  <li>Administrators see the tab <b>read-only</b>.</li>
+</ul>
+
+<h4 id="s6c-admin-faq-actions">FAQ actions</h4>
+<ul class="steps">
+  <li><b>"Duyệt"</b> (approve) — Level 1: to Pending. Level 2: to Approved; from Open it is <b>"Duyệt thẳng"</b> (approve directly).</li>
+  <li><b>"Sửa"</b> (edit) — every edit saves a new version. A lead's edit of an Approved FAQ serves immediately.</li>
+  <li><b>"Huỷ"</b> (cancel) — a <b>reason code</b> is required (9 defaults: SAI_NOI_DUNG, KHONG_CO_TRONG_VB, THIEU_Y, KHONG_HUU_ICH, TRUNG_LAP, DIEN_DAT_KEM, LOI_OCR, NHAY_CAM, KHAC); <b>KHAC</b> ("other") needs a note. The system records who cancelled (Level 1 or Level 2). Cancel details cannot be changed afterwards.</li>
+  <li><b>"Gỡ"</b> (remove) — a lead removes an Approved FAQ; <b>"Lý do gỡ"</b> (reason) is required. The FAQ leaves serving at once with code <code>GO_LE</code> and <b>cannot be restored</b>.</li>
+  <li><b>"Thêm FAQ"</b> (add FAQ) — offers only documents you may add to: <b>Pending effective</b> / <b>Effective</b>, processing done, in your department. Level 1 adds into Pending, Level 2 into Approved. A possible duplicate warns but never blocks.</li>
+  <li><b>"Vượt cổng"</b> (override gate) — when an edit or addition goes straight to Approved, the source-grounding gate checks numbers and dates against the document; on a mismatch the screen shows it and refuses to save. If the mismatch comes from bad document / OCR text, a lead may <b>override</b> with a reason (max 500 characters). The FAQ is flagged "gate overridden" and audited. Level 1 cannot override.</li>
+</ul>
+<p>The old buttons are gone: send back, retract / restore, "Xác nhận vẫn đúng" (confirm still correct). To withdraw an Approved FAQ use <b>"Gỡ"</b>; to change its content use <b>"Sửa"</b>.</p>
+<blockquote class="note"><b>Two people at once.</b> If someone else just acted on the same FAQ or document, the screen says <b>"Đã được [người] xử lý lúc [thời điểm]"</b> ("Already handled by [person] at [time]") and reloads the fresh data. Check it, then act again.</blockquote>
+
+<h4 id="s6c-admin-read-tabs">Feedback and Dashboard AI tabs</h4>
+<p>Read tabs (Feedback, Dashboard AI, Unanswered, Held tables, Gate log): Level 1 / Level 2 see only <b>their department's</b> data; administrators see every department. Rows carry a <b>"Phòng ban"</b> (department) column or label.</p>
+<ul class="steps">
+  <li><b>"Đánh giá"</b> (feedback) — rated turns, filtered by 👍/👎, reason and dates. The <b>"Nguồn trả lời"</b> (answer source) column shows the FAQ code <code>VB-…-Fnnn</code> (click to open the FAQ), or <b>"Tìm trong văn bản"</b> (searched in a document) with the document code (click to open it), or <b>"Không có căn cứ"</b> (no grounding). Open a row to read question, answer and sources.</li>
+  <li><b>"Dashboard AI"</b> (formerly "Chỉ số AI") — how well AI-generated FAQs perform. Filter by period, model version, prompt version, source type, then press <b>"Xem chỉ số"</b>; the <b>"Phòng ban"</b> filter is for administrators only. Each tile shows numerator / denominator; "—" means no eligible FAQ yet. A separate <b>"Vượt cổng"</b> (gate overridden) tile. The thresholds panel separates "breach", "not configured" and "not applicable".</li>
+</ul>
+<table>
+  <tr><th>Metric (Dashboard AI)</th><th>What it tells you</th></tr>
+  <tr><td>M1 · overall cancel rate</td><td>Overall AI quality.</td></tr>
+  <tr><td>M2 · Level 1 cancel rate</td><td>AI output as seen by the first reviewer.</td></tr>
+  <tr><td>M3 · Level 2 cancel rate at step 2</td><td>AI errors that slipped past Level 1 (split: untouched AI text / edited).</td></tr>
+  <tr><td>M4 · Level 2 cancel rate at step 1</td><td>AI quality when the lead approves Open FAQs directly.</td></tr>
+  <tr><td>M5 · approved-as-is rate</td><td>AI output usable without any edit.</td></tr>
+  <tr><td>M6 · edit rate</td><td>AI got the intent but a person had to fix it.</td></tr>
+  <tr><td>M7 · cancel reasons</td><td>Where the AI pipeline needs fixing.</td></tr>
+  <tr><td>M8 · cancel rate per document</td><td>Documents the AI handles poorly (click to open).</td></tr>
+  <tr><td>M9 · manual-addition rate</td><td>High means the AI misses content users ask about.</td></tr>
+</table>
+
+<h4 id="s6c-admin-dictionary">Dictionary tab ("Từ điển")</h4>
+<p>Abbreviations and synonyms help Tím understand how staff phrase things. The dictionary is shared by the whole unit, not split by department.</p>
+<ul class="steps">
+  <li><b>Two kinds.</b> <b>"Viết tắt"</b> (abbreviation): each abbreviation has <b>one</b> active meaning (e.g. ksk → khám sức khoẻ). <b>"Bộ đồng nghĩa"</b> (synonym set): 2–10 equal terms, no canonical term; each term belongs to at most one active set. The set form has <b>"Thêm từ"</b> (add term) / remove-term buttons within the 2–10 limit.</li>
+  <li><b>Search and filter:</b> search by any term; filter by kind (both / abbreviation / synonym set) and by status <b>"Tất cả"</b> (all) / <b>"Đang dùng"</b> (active) / <b>"Đề xuất"</b> (proposed) / <b>"Đã bỏ"</b> (dropped).</li>
+  <li><b>Shared entries</b> (platform-wide) carry the <b>"Dùng chung"</b> badge and are read-only for every role; you cannot create an entry with the same term.</li>
+  <li><b>By level:</b> Level 1 uses <b>"Đề xuất mục từ điển"</b> → <b>"Gửi đề xuất"</b> (send proposal; lands in Proposed). Level 2 and administrators use <b>"+ Thêm vào từ điển"</b> (add; goes straight to Active) and have <b>"Duyệt"</b> (approve) / <b>"Bỏ"</b> (drop) / <b>"Sửa nghĩa"</b> (edit meaning; for a set <b>"Sửa bộ"</b>) / <b>"Dùng lại"</b> (reuse). An abbreviation without a meaning must get <b>"Điền nghĩa"</b> (fill meaning) before approval.</li>
+  <li><b>Term already used:</b> adding a term that belongs to another set shows the reason and a <b>"Xem bộ #… đang giữ từ này"</b> (show the set holding this term) button; two sets are never merged automatically.</li>
+  <li><b>Tools (Level 2 / administrators):</b> <b>"Khi trùng nghĩa đang dùng"</b> (when it clashes with an active entry) — <b>"Giữ mục đang có"</b> (keep, default: clashing lines are skipped) or <b>"Ghi đè bằng tệp"</b> (overwrite: abbreviations change meaning, sets gain terms, effective at once). <b>"Nhập hàng loạt từ tệp"</b> (bulk import, CSV / XLSX: a <code>term | meaning</code> line is an abbreviation, a <code>term ; term ; term</code> line is a set) always previews every line — new / overwrite–merge / skip / error with the reason — before <b>"Xác nhận nhập N dòng"</b> (confirm import). Shared entries are never touched.</li>
+  <li><b>"Gợi ý đồng nghĩa từ kho"</b> (AI synonym suggestions from the corpus) and <b>"Tìm từ mới từ câu chưa trả lời được"</b> (find new terms from unanswered questions) only create <b>proposals</b> — a person approves or drops them. A suggestion touching one active set appears as "Đề xuất thêm vào bộ …" (proposed addition to set …) with <b>"Duyệt thêm"</b> (approve addition) / drop per term. New terms arrive with an empty meaning, to be filled before approval.</li>
+</ul>
+
+<h4 id="s6c-admin-worklist-tabs">Unanswered · Held tables · Gate log tabs</h4>
+<ul class="steps">
+  <li><b>"Câu chưa trả lời được"</b> (unanswered) — PII-masked questions Tím could not answer, including ones with no department yet. Filter by date, reason, category; <b>"Xuất Excel"</b> / <b>"Xuất CSV"</b> export the filtered list; <b>"Tạo câu hỏi đáp"</b> opens an FAQ form pre-filled with the question (administrators do not get this button). A question that already has an FAQ shows <b>"Đã tạo VB-…-Fnnn · state"</b> (click to open the FAQ).</li>
+  <li><b>"Bảng bị giữ"</b> (held tables) — tables the ingest gate could not read with confidence (repeat of an earlier ingest, noise characters, cells not matching the source, non-numeric values) wait here and are not used for answers. The <b>"Văn bản"</b> column links back to the document. Opened from a "Xử lý một phần" warning, the tab is pre-filtered to that document; <b>"Bỏ lọc"</b> clears the filter.</li>
+  <li><b>"Nhật ký cổng"</b> (gate log) — every publish-gate decision plus document lifecycle rows, in sub-tabs <b>"Tất cả"</b> (all) · <b>"Duyệt cấp 1"</b> (Level 1 approvals) · <b>"Duyệt cấp 2"</b> (Level 2 approvals) · <b>"Huỷ"</b> (cancelled) · <b>"Gỡ"</b> (removed) · <b>"Cổng chặn"</b> (blocked by the gate) · <b>"Vượt cổng"</b> (overridden). A held FAQ may carry <i>answer is only a heading</i> (<b>"Đáp án chỉ là tiêu đề"</b>) or <i>question lacks the section's qualifier</i> (<b>"Câu hỏi thiếu điều kiện"</b>). An FAQ counts as a duplicate only when <b>both</b> hold: near-identical questions <b>and</b> answers from the same passage of the source.</li>
+</ul>
+
+<h4 id="s6c-admin-config">Configuration tab ("Cấu hình")</h4>
+<p>One tab, 7 sub-tabs: <b>"⏻ Kill switch"</b> · <b>"Danh mục"</b> (categories) · <b>"Phạm vi"</b> (scopes) · <b>"Chuỗi duyệt"</b> (approval chain) · <b>"Mã lý do huỷ"</b> (cancel codes) · <b>"Ngưỡng cảnh báo AI"</b> (AI alert thresholds) · <b>"SLA &amp; lịch job"</b> (SLA &amp; job schedule). Only administrators (<code>kb.config</code>) can change anything; Level 1 / Level 2 still see every form, but <b>locked</b> (fields and buttons disabled), with the note <b>"Chỉ xem — chỉ Quản trị (quyền kb.config) chỉnh cấu hình. Anh chị đang xem ở chế độ chỉ đọc."</b> ("View only — only administrators with kb.config change the configuration; you are in read-only mode"), so nobody can reshape their own approval path. Every change is audited (old / new value).</p>
+<ul class="steps">
+  <li><b>Categories</b> — business categories with <b>"Đầu mối liên hệ"</b> (contact) and a <b>required</b> <b>"Mã phòng ban"</b> (department code: English, lowercase, hyphenated, matching the SSO department code, e.g. <code>human-resources</code>). The department code decides who may act on the category's documents / FAQs; a category without one shows "Chưa có — cần bổ sung" (missing — needs filling). Shared categories are read-only; archive, never delete.</li>
+  <li><b>Scopes</b> — the scopes picked at upload. A scope is not the owning department (the department follows the category).</li>
+  <li><b>Approval chain</b> — <b>fixed at 2 levels</b> (author → lead); steps cannot be added or removed and roles cannot change. Only the <b>"Nhãn hiển thị (theo phòng ban)"</b> (display labels per department) of the two levels can change: pick a department, type the labels, press <b>"Lưu nhãn"</b> (save). Changing one department's labels leaves the others untouched; unset labels fall back to the defaults.</li>
+  <li><b>Cancel codes</b> — 9 defaults, each with a "counts toward AI quality" flag. Shared codes are read-only; <b>"Tạo bản riêng"</b> makes your unit's own copy.</li>
+  <li><b>AI alert thresholds</b> — thresholds for the Dashboard AI metrics, per department. Precedence: a department's own threshold &gt; the unit's &gt; the shared default.</li>
+  <li><b>SLA &amp; job schedule</b> — OCR review SLA and <b>FAQ review SLA</b> (working days, per department, default 2), expiry notice days, <b>AI-quality alert recipients</b> (usernames), and the <b>daily job schedule</b> (5-field cron, time zone Asia/Ho_Chi_Minh). Changing the schedule reschedules the job at once; if rescheduling fails the screen says so and the old value stays.</li>
+</ul>
+<p>There is no department-membership section — levels come from the identity system. Automatic document sync from outside sources is no longer offered: documents enter only by file upload or QMS link.</p>
+
+<h4 id="s6c-admin-kill-switch">Kill switch — turn the chatbot off / on</h4>
+<p>One switch for the whole unit (tenant). Off stops <b>all</b> chatbot answers (FAQ and document search) for every employee on every channel, immediately. Uploading documents, approving FAQs and reviewing OCR keep working. Turning it back on is manual; there is no timer.</p>
+<ul class="steps">
+  <li>Open <b>Configuration → "⏻ Kill switch"</b>. The state card shows <b>"● Đang hoạt động"</b> (on) or <b>"⏻ Đang tắt"</b> (off — with who, when and why).</li>
+  <li><b>Turn off:</b> press <b>"⏻ Tắt chatbot ngay"</b>, enter a <b>reason</b> (required) and tick the acknowledgement ("Tôi hiểu chatbot sẽ dừng trả lời cho mọi nhân viên…" — I understand the chatbot stops answering every employee…), then confirm. The screen says "Đã tắt chatbot. Nhân viên đang nhận thông báo tạm dừng." (chatbot off; employees get the pause notice).</li>
+  <li><b>Turn on:</b> press <b>"▶ Bật lại chatbot"</b>, optional note. Answers resume from the next question.</li>
+  <li><b>Pause notice:</b> edit the notice text (required, cannot be empty) and the contact, with a live preview; save.</li>
+  <li><b>"Nhật ký bật / tắt"</b> (on/off log): every off, on and notice edit adds a row (time, action, by whom, reason / note); <b>"Xem thêm"</b> loads older rows.</li>
+</ul>
+<p><b>What employees see while it is off:</b> <b>"Hỏi đáp quy định"</b> shows the pause notice and contact at the top of the chat; every question gets only that notice back, the bubble is labelled <b>"Chatbot tạm dừng"</b> (chatbot paused) and has no 👍/👎. If no switch has been set up for the unit yet, the screen says "Chưa có công tắc cho đơn vị — chatbot tạm dừng cho tới khi Quản trị bật." (no switch yet — the chatbot stays paused until an administrator turns it on). The off / on buttons appear for administrators only; other roles see the state, the log and a locked notice form with the "Chỉ xem" note.</p>
+<blockquote class="note"><b>Two people at once.</b> If someone else just switched it or edited the notice, the screen reports the conflict and reloads the current state; your draft notice is kept so you can save again.</blockquote>
+
+<h4 id="s6c-admin-daily-job">Daily job</h4>
+<p>Every day at the configured time (default <b>00:05</b> Vietnam time) the system: moves Pending-effective documents that reached their date to <b>Effective</b> (and checks serving); moves expired ones to <b>Expired</b> and withdraws their FAQs; performs deferred cutovers that now qualify; refreshes the missing-FAQ list; and reminds about overdue deferred cutovers, documents expiring soon, OCR reviews past SLA and <b>FAQs past review SLA</b>. A second run on the same day changes nothing. The lifecycle's <b>"today"</b> is the Vietnam-time date: a document effective from today is served from 00:00.</p>
+
+<h4 id="s6c-admin-links">Shareable links</h4>
+<p>Every tab has its own address <code>/kb-admin?tab=&lt;tab&gt;</code>: <code>documents</code>, <code>faq</code>, <code>feedback</code>, <code>ai-dashboard</code>, <code>dictionary</code>, <code>unanswered</code>, <code>quarantine</code> (held tables), <code>gate</code> (gate log), <code>config</code>.</p>
+<ul class="steps">
+  <li>Configuration sub-tabs: add <code>&amp;section=</code> — <code>kill-switch</code>, <code>categories</code>, <code>scopes</code>, <code>approval-chain</code>, <code>cancel-reasons</code>, <code>thresholds</code>, <code>sla-schedule</code>. Example: <code>/kb-admin?tab=config&amp;section=kill-switch</code>.</li>
+  <li>Open one document directly with <code>/kb-admin?tab=documents&amp;doc=&lt;id&gt;</code>; add <code>&amp;doc_view=content</code> to land on "Nội dung đã trích" (<code>info</code> = information, <code>source</code> = original).</li>
+  <li>Old addresses still work and redirect in place: <code>quality</code> → Dashboard AI; <code>warnings</code>, <code>sources</code> → Documents; <code>lifecycle-config</code> → Configuration; <code>categories</code>, <code>scopes</code>, <code>approval-stages</code> → the matching Configuration sub-tab.</li>
+</ul>
+<p>Paste, bookmark or send them to a colleague.</p>
 
 <!-- ════════════════════ 7. QUẢN TRỊ ════════════════════ -->
 <h2 id="s7">Quản trị (Admin) <span class="pill admin">platform.admin</span></h2>

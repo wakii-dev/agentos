@@ -1,95 +1,96 @@
 /**
- * Nhập hàng loạt từ điển từ tệp CSV/XLSX (spec kb-quality-wave-2 **R-18**, #2).
+ * Nhập hàng loạt từ điển từ tệp CSV/XLSX (R-44, ADR-0098 §6). Mỗi dòng `từ | nghĩa` là
+ * viết tắt, `từ ; từ ; từ` là bộ đồng nghĩa.
  *
- * Hai bước, không có bước nào ngầm: bấm **Xem trước** gọi `POST
- * /kb/shorthand/import` với `dry_run=true` (thuần đọc, backend không ghi gì) và
- * hiện lại từng dòng đã được hiểu thế nào — thêm mới, **ghi đè nghĩa đang dùng**,
- * đã có nên bỏ qua, hay lỗi kèm **số dòng trong Excel**. Chỉ khi người nhập xác
- * nhận mới gọi lại cùng endpoint với `dry_run=false` để ghi.
- *
- * Vì sao phải có bước xem trước: `update` ghi đè nghĩa Tím ĐANG dùng để hiểu câu
- * hỏi của nhân viên. Nhập một tệp 50 dòng mà im lặng đổi 2 nghĩa cũ là cách làm sai
- * lệch câu trả lời mà không ai thấy. Dòng lỗi được BỎ QUA (đã báo rõ) thay vì chặn
- * cả tệp, và nhập lại cùng tệp không thêm gì (backend idempotent).
+ * Hai bước, không bước nào ngầm: **Xem trước** gọi `importDictionary(dryRun=true)` (thuần
+ * đọc) và hiện từng dòng với 4 kết quả — thêm mới / ghi đè – gộp / bỏ qua / lỗi — kèm lý
+ * do; chỉ khi bấm **Xác nhận nhập** mới gọi lại với `dryRun=false` (một transaction). Chế độ
+ * Giữ / Ghi đè chọn ở thanh công cụ; dòng mới luôn vào Đề xuất; mục dùng chung không bao giờ
+ * bị chạm ("bỏ qua — mục dùng chung").
  */
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { faqErrorMessage } from "@/lib/kbFaqApi";
-import { kbShorthandApi, shorthandImportActionLabel, shorthandKindLabel } from "@/lib/kbShorthandApi";
-import type { KbShorthandImportResult, KbShorthandImportRow } from "@/lib/kbShorthandTypes";
+import {
+  DICTIONARY_IMPORT_MODES, dictionaryImportActionLabel, dictionaryImportReasonLabel, kbShorthandApi,
+} from "@/lib/kbShorthandApi";
+import type {
+  KbDictionaryImportMode, KbDictionaryImportPlan, KbDictionaryImportRow,
+} from "@/lib/kbShorthandTypes";
 import { Badge, Button, ErrorNote } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 
-/** Đuôi tệp backend nhận (`_kb_shorthand_import.ALLOWED_SUFFIXES`). */
+/** Đuôi tệp backend nhận (`_kb_shorthand_import`). */
 const ACCEPT = ".csv,.tsv,.txt,.xlsx,.xlsm,.xls";
-
-/** Số dòng hiện trong bảng xem trước — tệp được phép tới 2000 dòng. */
+/** Số dòng hiện trong bảng xem trước (lỗi + ghi đè lên đầu). */
 const PREVIEW_ROWS = 50;
+const ROW_PRIORITY: Record<string, number> = { error: 0, overwrite: 1, new: 2, skip: 3 };
 
-/** Dòng cần người xem trước tiên: lỗi, rồi ghi đè, rồi phần còn lại. */
-const ROW_PRIORITY: Record<string, number> = { error: 0, update: 1, new: 2, duplicate: 3 };
-
-function sortedForReview(rows: KbShorthandImportRow[]): KbShorthandImportRow[] {
+function sortedForReview(rows: KbDictionaryImportRow[]): KbDictionaryImportRow[] {
   return [...rows].sort((a, b) =>
     (ROW_PRIORITY[a.action] ?? 9) - (ROW_PRIORITY[b.action] ?? 9) || a.line - b.line);
 }
 
-export function DictionaryImportDialog(
-  { onClose, conflict = "keep" }: { onClose: () => void; conflict?: "keep" | "upsert" },
-) {
-  const qc = useQueryClient();
+/** Lý do của một dòng: nhãn mã + phần cụ thể (nghĩa cũ, bộ đang có, từ được gộp). */
+function rowReason(r: KbDictionaryImportRow): string {
+  const parts = [dictionaryImportReasonLabel(r.reason)];
+  if (r.current_expansion != null) parts.push(`nghĩa đang dùng: “${r.current_expansion || "(trống)"}”`);
+  if (r.merge_terms?.length) parts.push(`gộp ${r.merge_terms.join(", ")} vào bộ #${r.group_id}`);
+  else if (r.group_id != null) parts.push(`bộ #${r.group_id}${r.current_terms?.length ? ` (${r.current_terms.join(" · ")})` : ""}`);
+  if (r.code) parts.push(r.code);
+  return parts.filter(Boolean).join(" · ");
+}
+
+export function DictionaryImportDialog({ mode, onClose, onApplied }: {
+  mode: KbDictionaryImportMode; onClose: () => void; onApplied: () => void;
+}) {
   const [file, setFile] = useState<File | null>(null);
-  const [plan, setPlan] = useState<KbShorthandImportResult | null>(null);
+  const [plan, setPlan] = useState<KbDictionaryImportPlan | null>(null);
   const [error, setError] = useState("");
 
   const run = useMutation({
-    mutationFn: (dryRun: boolean) => kbShorthandApi.importShorthand(file as File, dryRun, conflict),
+    mutationFn: (dryRun: boolean) => kbShorthandApi.importDictionary(file as File, dryRun, mode),
     onMutate: () => setError(""),
     onSuccess: (result) => {
       setPlan(result);
-      if (!result.dry_run) qc.invalidateQueries({ queryKey: ["kb", "shorthand"] });
+      if (!result.dry_run) onApplied();
     },
     onError: (err) => setError(faqErrorMessage(err, "Không đọc được tệp — vui lòng thử lại.")),
   });
 
   const summary = plan?.summary;
-  const writable = (summary?.new ?? 0) + (summary?.update ?? 0);
   const applied = plan?.applied ?? null;
+  const writable = summary?.would_write ?? 0;
   const rows = plan ? sortedForReview(plan.rows) : [];
   const hidden = Math.max(0, rows.length - PREVIEW_ROWS);
+  const modeLabel = DICTIONARY_IMPORT_MODES.find((m) => m.id === mode)?.label ?? mode;
 
   return (
     <Modal
       open
       size="lg"
       onClose={onClose}
-      title="Nhập từ điển từ tệp"
-      footer={
-        applied ? (
-          <Button onClick={onClose}>Đóng</Button>
-        ) : (
-          <>
-            <Button variant="ghost" onClick={onClose}>Huỷ</Button>
-            {plan == null ? (
-              <Button disabled={!file || run.isPending} onClick={() => run.mutate(true)}>
-                {run.isPending ? "Đang đọc tệp…" : "Xem trước"}
-              </Button>
-            ) : (
-              <Button disabled={writable === 0 || run.isPending} onClick={() => run.mutate(false)}>
-                {run.isPending ? "Đang nhập…" : `Nhập ${writable} dòng`}
-              </Button>
-            )}
-          </>
-        )
-      }
+      title="Nhập hàng loạt từ tệp"
+      footer={applied ? <Button onClick={onClose}>Đóng</Button> : (
+        <>
+          <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+          {plan == null ? (
+            <Button disabled={!file || run.isPending} onClick={() => run.mutate(true)}>
+              {run.isPending ? "Đang đọc tệp…" : "Xem trước"}
+            </Button>
+          ) : (
+            <Button disabled={writable === 0 || run.isPending} onClick={() => run.mutate(false)}>
+              {run.isPending ? "Đang nhập…" : `Xác nhận nhập ${writable} dòng`}
+            </Button>
+          )}
+        </>
+      )}
     >
       <div className="flex flex-col gap-3 text-sm text-ink">
         <div className="flex flex-col gap-1">
-          <label htmlFor="kb-sh-import-file" className="text-xs font-medium text-ink">
-            Tệp danh sách
-          </label>
+          <label htmlFor="kb-dict-import-file" className="text-xs font-medium text-ink">Tệp danh sách</label>
           <input
-            id="kb-sh-import-file"
+            id="kb-dict-import-file"
             type="file"
             accept={ACCEPT}
             onChange={(e) => {
@@ -100,50 +101,28 @@ export function DictionaryImportDialog(
             className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
           <p className="text-xs text-muted">
-            CSV hoặc Excel, tối đa 2000 dòng. Cột cần có: <strong>Thuật ngữ</strong> ·{" "}
-            <strong>Nghĩa đầy đủ</strong>; cột tuỳ chọn: <strong>Loại</strong> (viết tắt | đồng nghĩa) ·{" "}
-            <strong>Phạm vi</strong> (để trống = đơn vị của bạn) · <strong>Ghi chú</strong>.
+            CSV hoặc Excel. Viết tắt: <code>từ | nghĩa</code>. Bộ đồng nghĩa: <code>từ ; từ ; từ</code>.
+            Khi trùng: <strong>{modeLabel}</strong> (đổi ở ô “Khi trùng nghĩa đang dùng”). Dòng mới vào Đề xuất.
           </p>
         </div>
 
         {error && <ErrorNote message={error} />}
 
-        {/* Đã GHI: nói đúng số thật backend trả, không tự đếm lại từ bảng xem trước. */}
         {applied && (
           <div className="rounded-xl bg-status-ok-bg px-3 py-2 text-status-ok" role="status">
-            <p className="font-semibold">Đã nhập {applied.written} mục vào từ điển.</p>
+            <p className="font-semibold">Đã nhập tệp: ghi {applied.written} dòng.</p>
             <p className="mt-1 text-xs">
-              Bỏ qua {applied.skipped} dòng đã có · {applied.errors} dòng lỗi không nhập. Các mục mới
-              có hiệu lực ngay ở lượt hỏi sau.
+              {summary?.new ?? 0} mục mới vào hàng Đề xuất · {summary?.overwrite ?? 0} mục ghi đè / gộp (có hiệu
+              lực ngay) · {applied.skipped} dòng bỏ qua · {applied.errors} dòng lỗi.
             </p>
           </div>
         )}
 
         {summary && !applied && (
-          <div className="rounded-xl bg-card-2 px-3 py-2">
-            <p>
-              <span className="font-semibold">{plan?.filename}</span> · {summary.total} dòng:{" "}
-              {summary.new} thêm mới · {summary.update} ghi đè · {summary.duplicate} đã có ·{" "}
-              {summary.error} lỗi.
-            </p>
-            {summary.update > 0 && (
-              <p className="mt-1 text-xs text-status-warn">
-                {summary.update} dòng sẽ GHI ĐÈ nghĩa Tím đang dùng — kiểm lại cột “Nghĩa đang dùng”
-                trước khi nhập.
-              </p>
-            )}
-            {/* R-24 — số dòng sẽ bị bỏ qua theo policy đã chọn (duplicate + update khi giữ nghĩa cũ). */}
-            {summary.would_skip != null && (
-              <p className="mt-1 text-xs text-muted">
-                {summary.conflict === "upsert"
-                  ? `Policy: ghi đè nghĩa đang dùng · sẽ bỏ qua ${summary.would_skip} dòng (chỉ các dòng đã có y nguyên).`
-                  : `Policy: giữ nghĩa đang dùng · sẽ bỏ qua ${summary.would_skip} dòng (đã có + dòng trùng nghĩa cũ), ghi ${summary.would_write ?? 0} dòng.`}
-              </p>
-            )}
-            <p className="mt-1 text-xs text-muted">
-              Cột đọc được: {Object.entries(plan?.columns ?? {}).map(([k, v]) => `${k} ← “${v}”`).join(" · ")}
-            </p>
-          </div>
+          <p className="rounded-xl bg-card-2 px-3 py-2">
+            <span className="font-semibold">{plan?.filename}</span> · {summary.total} dòng: {summary.new} thêm mới ·{" "}
+            {summary.overwrite} ghi đè/gộp · {summary.skip} bỏ qua · {summary.error} lỗi.
+          </p>
         )}
 
         {plan && rows.length > 0 && (
@@ -153,33 +132,20 @@ export function DictionaryImportDialog(
               <thead className="bg-card-2 uppercase text-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2">Dòng</th>
-                  <th scope="col" className="px-3 py-2">Thuật ngữ</th>
-                  <th scope="col" className="px-3 py-2">Nghĩa đầy đủ</th>
-                  <th scope="col" className="px-3 py-2">Loại</th>
+                  <th scope="col" className="px-3 py-2">Nội dung</th>
                   <th scope="col" className="px-3 py-2">Kết quả</th>
+                  <th scope="col" className="px-3 py-2">Lý do</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.slice(0, PREVIEW_ROWS).map((row) => {
-                  const action = shorthandImportActionLabel(row.action);
+                  const action = dictionaryImportActionLabel(row.action);
                   return (
                     <tr key={row.line} className="border-t border-line-soft align-top">
                       <td className="px-3 py-2 text-muted">{row.line}</td>
-                      <td className="px-3 py-2 font-medium">{row.term || "—"}</td>
-                      <td className="px-3 py-2">
-                        {row.expansion || "—"}
-                        {row.current_expansion != null && (
-                          <p className="mt-0.5 text-muted">
-                            Nghĩa đang dùng: {row.current_expansion || "(trống)"}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-3 py-2">{shorthandKindLabel(row.kind)}</td>
-                      <td className="px-3 py-2">
-                        <Badge className={action.cls}>{action.text}</Badge>
-                        {/* Lý do lỗi là câu của backend — hiện nguyên văn, kèm số dòng. */}
-                        {row.error && <p className="mt-0.5 text-status-err">{row.error}</p>}
-                      </td>
+                      <td className="px-3 py-2 font-mono">{row.text || "—"}</td>
+                      <td className="px-3 py-2"><Badge className={action.cls}>{action.text}</Badge></td>
+                      <td className="px-3 py-2 text-muted">{rowReason(row)}</td>
                     </tr>
                   );
                 })}
@@ -187,16 +153,14 @@ export function DictionaryImportDialog(
             </table>
             {hidden > 0 && (
               <p className="border-t border-line-soft px-3 py-2 text-xs text-muted">
-                … và {hidden} dòng nữa (các dòng cần xem — lỗi và ghi đè — đã hiện ở trên).
+                … và {hidden} dòng nữa (lỗi và ghi đè đã hiện ở trên).
               </p>
             )}
           </div>
         )}
 
         {plan && writable === 0 && !applied && (
-          <p className="text-xs text-muted">
-            Không có dòng nào để nhập: tệp chỉ gồm mục đã có hoặc dòng lỗi.
-          </p>
+          <p className="text-xs text-muted">Không có dòng nào để nhập: tệp chỉ gồm dòng bỏ qua hoặc lỗi.</p>
         )}
       </div>
     </Modal>

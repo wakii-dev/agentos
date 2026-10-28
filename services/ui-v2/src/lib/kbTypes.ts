@@ -13,7 +13,7 @@
  * vẫn là một bề mặt import duy nhất cho cả hợp đồng.
  */
 export type { KbVerdict } from "@/lib/kbVerdict";
-export { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE } from "@/lib/kbVerdict";
+export { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE, TIER_PAUSED } from "@/lib/kbVerdict";
 import type { KbVerdict } from "@/lib/kbVerdict";
 
 /** done.data.scope và scope_options[] — kb_scope.Scope.as_option(). */

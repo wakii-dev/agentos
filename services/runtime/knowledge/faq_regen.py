@@ -69,13 +69,15 @@ HUMAN_DECISION_SQL = """
             OR decision = ANY(%(decisions)s))
 """
 _DOCS_SQL = """
-    SELECT DISTINCT tenant_id, source_document_id FROM kb_faq
-     WHERE origin = 'generated' AND status = ANY(%(live)s)
-       AND source_document_id IS NOT NULL
-       AND (%(tenant)s::text IS NULL OR tenant_id = %(tenant)s)
-       AND (%(docs)s::bigint[] IS NULL OR source_document_id = ANY(%(docs)s))
-     ORDER BY tenant_id, source_document_id
+    SELECT DISTINCT f.tenant_id, f.source_document_id, d.lifecycle_status FROM kb_faq f
+      JOIN kb_document d ON d.id = f.source_document_id
+     WHERE f.origin = 'generated' AND f.status = ANY(%(live)s)
+       AND (%(tenant)s::text IS NULL OR f.tenant_id = %(tenant)s)
+       AND (%(docs)s::bigint[] IS NULL OR f.source_document_id = ANY(%(docs)s))
+     ORDER BY f.tenant_id, f.source_document_id
 """
+#: ``skipped`` reason of a lifecycle document (v2 R-34 / D-20: never regenerated).
+SKIP_LIFECYCLE = "lifecycle_doc_immutable"
 
 
 @dataclass(frozen=True)
@@ -204,12 +206,22 @@ def select(conn: Any, *, tenant_id: str | None = None,
 def select_with_skips(conn: Any, *, tenant_id: str | None = None,
                       document_ids: Sequence[int] | None = None,
                       ) -> tuple[list[Selection], list[dict[str, Any]]]:
-    """:func:`select` plus the machine FAQs that could not be checked, with the reason."""
+    """:func:`select` plus what could not be checked, with the reason (a lifecycle
+    document is ``SKIP_LIFECYCLE``; named in ``document_ids`` ⇒ 409, v2 R-34)."""
+    from .doc_lifecycle_rules import is_lifecycle, refuse_lifecycle_rewrite
+
     skipped: list[dict[str, Any]] = []
     with conn.cursor() as cur:
         cur.execute(_DOCS_SQL, {"live": list(LIVE_STATUSES), "tenant": tenant_id,
                                 "docs": [int(d) for d in document_ids] if document_ids else None})
-        docs = [(str(r["tenant_id"]), int(r["source_document_id"])) for r in cur.fetchall()]
+        found = [dict(r) for r in cur.fetchall()]
+    lifecycle = [r for r in found if is_lifecycle(r)]
+    if document_ids and lifecycle:   # asked for by id ⇒ 409, never silently skipped
+        refuse_lifecycle_rewrite(int(lifecycle[0]["source_document_id"]), tool="faq_regen")
+    skipped += [{"tenant_id": str(r["tenant_id"]), "document_id": int(r["source_document_id"]),
+                 "reason": SKIP_LIFECYCLE} for r in lifecycle]
+    docs = [(str(r["tenant_id"]), int(r["source_document_id"])) for r in found
+            if not is_lifecycle(r)]
     out: list[Selection] = []
     for tenant, document_id in docs:
         doc = gate.load_document(conn, tenant, document_id)
@@ -343,6 +355,6 @@ def run(conn: Any, *, tenant_id: str | None = None, document_ids: Sequence[int] 
 
 
 __all__ = ["ACTION_FLAG", "ACTION_HOLD_DUPLICATE", "ACTION_REGENERATE", "HUMAN_DECISIONS",
-           "LIVE_STATUSES", "REGEN_REASONS", "Selection", "is_human_touched", "is_protected",
+           "LIVE_STATUSES", "REGEN_REASONS", "SKIP_LIFECYCLE", "Selection", "is_human_touched", "is_protected",
            "SKIP_NO_SECTION", "SKIP_SECTION_UNVERIFIABLE", "run", "select",
            "select_with_skips", "summarize"]

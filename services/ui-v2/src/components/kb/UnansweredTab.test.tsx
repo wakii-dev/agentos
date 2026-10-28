@@ -7,7 +7,7 @@
  * phản hồi (không hardcode) · lần xuất KHÔNG mang `limit` của trang.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UnansweredTab } from "@/components/kb/UnansweredTab";
 import { call } from "@/lib/http";
@@ -18,6 +18,13 @@ vi.mock("@/lib/http", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/http")>();
   return { ...actual, call: vi.fn() };
 });
+
+const caps = vi.hoisted(() => ({ granted: new Set<string>(["kb.admin", "kb.config"]) }));
+vi.mock("@/lib/useCapability", () => ({
+  useCapabilitySet: () => ({ can: (k: string) => caps.granted.has(k), resolved: true, loading: false }),
+  useCapability: (k: string) => ({ allowed: caps.granted.has(k), resolved: true, loading: false }),
+}));
+const me = vi.hoisted(() => ({ adminReadOnly: false }));
 
 // `saveExportFile` chạm DOM download — chặn riêng để test khẳng định "đã xin đúng
 // tệp" mà không cần URL.createObjectURL trong jsdom. Phần dựng URL vẫn là thật.
@@ -47,6 +54,18 @@ function routeCalls(rows: KbUnansweredRow[], reasons = ["no_retrieval_hits"], to
         limit: 100, reasons,
       } as never;
     }
+    if (path.startsWith("/kb/documents")) {
+      // Form thêm FAQ (FaqAddDialog) chỉ liệt kê văn bản đủ điều kiện (BR-18).
+      return {
+        documents: [{ id: 7, title: "Quy định công tác phí", doc_code: "QĐ-07", status: "ready",
+          lifecycle_status: "effective", display_code: "VB-2026-00007", allowed_actions: ["add_faq"] }],
+        count: 1, total: 1, limit: 50, offset: 0,
+      } as never;
+    }
+    if (path === "/kb/me/permissions") {
+      return { source: "none", departments: [], admin_read_only: me.adminReadOnly, notice: "" } as never;
+    }
+    if (path === "/kb/faq") return { id: 900, status: "candidate", warnings: [] } as never;
     if (path.startsWith("/kb/categories")) {
       return {
         categories: [{
@@ -72,6 +91,8 @@ function renderTab() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  caps.granted = new Set(["kb.admin", "kb.config"]);
+  me.adminReadOnly = false;
 });
 
 describe("R-26a — lọc backlog bằng backend, từ vựng lý do từ phản hồi", () => {
@@ -112,7 +133,7 @@ describe("R-26a — lọc backlog bằng backend, từ vựng lý do từ phản
 
     const cells = await screen.findAllByText("Chính sách nhân sự");
     // Có cả trong ô lọc (option) và trong bảng — điều cần chốt là bảng có nhãn.
-    expect(cells.some((el) => el.tagName === "TD")).toBe(true);
+    expect(cells.some((el) => el.closest("td") !== null)).toBe(true);
   });
 
   it("`total` lớn hơn trang đang xem thì nói rõ đang xem bao nhiêu", async () => {
@@ -200,8 +221,10 @@ describe("R-26b — tạo FAQ từ một câu chưa trả lời", () => {
     fireEvent.click(await screen.findByRole("button", {
       name: "Tạo câu hỏi đáp cho câu chưa trả lời #42",
     }));
-    fireEvent.change(await screen.findByLabelText("Mã văn bản nguồn"), { target: { value: "7" } });
-    fireEvent.change(screen.getByLabelText("Đáp án"), { target: { value: "Theo Điều 5." } });
+    const docSelect = await screen.findByLabelText("Văn bản gốc");
+    await screen.findByRole("option", { name: /VB-2026-00007/ });
+    fireEvent.change(docSelect, { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText("Câu trả lời"), { target: { value: "Theo Điều 5." } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
 
     await waitFor(() => expect(seen).toContain("/kb/faq"));
@@ -217,5 +240,50 @@ describe("R-26b — tạo FAQ từ một câu chưa trả lời", () => {
 
     expect(await screen.findByText("Đã xử lý")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Tạo câu hỏi đáp/ })).toBeNull();
+  });
+});
+
+describe("v2 R-37 / R-52 — phòng ban, FAQ đã tạo, Quản trị chỉ xem", () => {
+  it("dòng hiện phòng ban; câu chưa phân loại nói rõ (OQ-15)", async () => {
+    routeCalls([row({ department_slug: "human-resources" }), row({ id: 2, category_id: null, category_label: null, department_slug: null })]);
+    renderTab();
+    const table = await screen.findByRole("table", { name: /chưa trả lời được/ });
+    expect(within(table).getByText("Phòng ban: human-resources")).toBeTruthy();
+    expect(within(table).getByText("Phòng ban: Chưa phân loại")).toBeTruthy();
+  });
+
+  it("đã tạo FAQ ⇒ 'Đã tạo VB-…-Fnnn · trạng thái' thay nút tạo; bấm mã mở lịch sử FAQ", async () => {
+    routeCalls([row({ created_faq_id: 77, created_faq_code: "VB-2026-00012-F003", created_faq_status: "candidate" })]);
+    renderTab();
+    const table = await screen.findByRole("table", { name: /chưa trả lời được/ });
+    expect(within(table).getByText(/Đã tạo/).textContent).toMatch(/VB-2026-00012-F003 · Chờ duyệt/);
+    expect(within(table).queryByRole("button", { name: /Tạo câu hỏi đáp/ })).toBeNull();
+    fireEvent.click(within(table).getByRole("button", { name: "Mở FAQ VB-2026-00012-F003" }));
+    expect(await screen.findByText("Lịch sử VB-2026-00012-F003")).toBeTruthy();
+  });
+
+  it("FAQ đã duyệt và câu đã xử lý ⇒ '✓ Đã xử lý' kèm mã", async () => {
+    routeCalls([row({ resolved_at: "2026-10-20T00:00:00Z", created_faq_id: 77, created_faq_code: "VB-2026-00012-F003", created_faq_status: "published" })]);
+    renderTab();
+    const table = await screen.findByRole("table", { name: /chưa trả lời được/ });
+    expect(within(table).getByText("✓ Đã xử lý")).toBeTruthy();
+    expect(within(table).getByText(/· Đã duyệt/)).toBeTruthy();
+  });
+
+  it("Quản trị chỉ xem (admin_read_only) ⇒ không có nút tạo; ghi phạm vi 'mọi phòng ban'", async () => {
+    me.adminReadOnly = true;
+    routeCalls([row()]);
+    renderTab();
+    const table = await screen.findByRole("table", { name: /chưa trả lời được/ });
+    await waitFor(() => expect(within(table).queryByRole("button", { name: /Tạo câu hỏi đáp/ })).toBeNull());
+    expect(screen.getByText(/mọi phòng ban/)).toBeTruthy();
+  });
+
+  it("Cấp 1 / Cấp 2 ⇒ có nút tạo; ghi phạm vi phòng mình + chưa phân loại", async () => {
+    caps.granted = new Set(["kb.admin"]);
+    routeCalls([row()]);
+    renderTab();
+    expect(await screen.findByRole("button", { name: /Tạo câu hỏi đáp/ })).toBeTruthy();
+    expect(screen.getByText(/thuộc danh mục phòng ban của anh chị \+ mục chưa phân loại/)).toBeTruthy();
   });
 });

@@ -57,6 +57,18 @@ def client():
     return TestClient(app, raise_server_exceptions=False)
 
 
+@pytest.fixture(autouse=True)
+def _admin_reads_hr(monkeypatch):
+    """v2 R-37: the tab shows only the reader's departments (+ unclassified). The rows
+    here are filed under ``hr`` (R-25), so ADMIN's token carries ``kb/hr/lead``; the
+    department scope itself is pinned in ``test_kb_read_scope``."""
+    from services.api import auth
+
+    user = dict(auth.SEED_USERS[ADMIN])
+    user["groups"] = [*user["groups"], "/kb/hr/lead"]
+    monkeypatch.setitem(auth.SEED_USERS, ADMIN, user)
+
+
 def _hdr(username: str) -> dict:
     return {"Authorization": f"Bearer {make_dev_token(username)}"}
 
@@ -68,8 +80,8 @@ def _seed_category(slug: str, label: str, *, tenant: str = TENANT) -> int:
     with kb_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO kb_category (tenant_id, slug, label) VALUES (%s, %s, %s) "
-                "RETURNING id",
+                "INSERT INTO kb_category (tenant_id, slug, label, owner_department_slug) "
+                "VALUES (%s, %s, %s, 'hr') RETURNING id",  # R-25: department required
                 (tenant, slug, label),
             )
             row_id = int(cur.fetchone()["id"])

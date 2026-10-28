@@ -1,43 +1,37 @@
-"""Persistence for ``kb_shorthand`` — the admin-editable chat-shorthand dictionary.
+"""Persistence for ``kb_shorthand`` — the KB dictionary (ADR-0078 amended by ADR-0098).
 
-ONE DOOR to the table: the active-rows read behind
-:func:`services.runtime.ai.kb_query_norm.shorthand_map`, the admin CRUD behind
-``routes_kb_shorthand``, and the HITL mining that turns refused questions into
-proposals all live here, so the runtime and the API cannot drift into two dialects
-of the same table.
+ONE DOOR to the table. Every way in — the form, the file import, the AI suggestions,
+"tìm từ mới" — goes through this module and :mod:`kb_synonym_sets` (the synonym-SET half
+of the same door, split for the 500-LOC budget), so the v2 rules live in one place:
 
-Split out of :mod:`services.runtime.ai.kb_query_norm` for the 500-LOC budget, NOT a
-second surface: ``kb_query_norm`` owns the dictionary semantics + cache and delegates
-every statement here. Every write is audited in its own transaction (R-13).
+1. **an abbreviation is 1-1** — a term has at most one row per tenant (the unique key
+   ``(coalesce(tenant_id,''), term)``); a second meaning is 409 ``TERM_EXISTS``, a
+   change of meaning is an edit of the row (audited);
+2. **a synonym set is 2–10 equal terms** (:mod:`kb_synonym_sets`);
+3. **a term belongs to at most one set** — 409 ``SYNONYM_TERM_TAKEN``, never a merge;
+4. **shared entries are read-only** — ``tenant_id IS NULL`` rows (the seed) are never
+   written through the API, and a tenant may not create a row whose term is an ACTIVE
+   shared term or a member of an active shared set (409 ``SHARED_ENTRY_READONLY``; the
+   AD-5 override of ADR-0078 is gone);
+5. **a rejected ("Đã bỏ") row is reused**, never duplicated (the key forbids it anyway);
+6. **an active row has a meaning** — 422 ``EXPANSION_REQUIRED`` here, the DB CHECK
+   ``kb_shorthand_active_expansion_chk`` as the last net;
+7. **machines only propose** — :func:`propose_rows` writes ``proposed`` and never over an
+   existing row.
 
-Contract notes:
-
-* every statement is parameterized and tenant-scoped. ``tenant_id IS NULL`` is the
-  SHARED dictionary (the migration seed); a tenant row with the same ``term``
-  OVERRIDES it for that tenant only;
-* writes are TENANT-SCOPED by construction (``WHERE tenant_id = %s`` never matches
-  a shared row): one tenant's admin must not rewrite the wording another tenant's
-  questions are normalised with;
-* a row promoted to ``active`` must carry a non-empty expansion (checked here AND
-  by a DB CHECK) — an active entry expanding to nothing would silently delete
-  words from a question;
-* mining writes ``status='proposed'`` only (refusal mining: EMPTY expansion, D-4
-  HITL; synonym mining R-27: the other wording) — never applied until a human acts;
-* statements against ``kb_shorthand`` ONLY; which refusals are worth mining is policy
-  in :func:`~services.runtime.ai.kb_synonym_mining.unanswered_questions` (R-5).
+Every write is audited in the SAME transaction (``audit_events``: actor, time, before /
+after). Statements are parameterized and tenant-scoped; the dictionary cache is
+invalidated AFTER the commit. Who may call which write is :mod:`knowledge.dictionary_access`.
 """
 from __future__ import annotations
 
 import logging
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from typing import Any, Sequence
 
-# Vocabulary (``status`` / ``source`` / ``kind``) is owned by the schema that
-# enforces it — ``migrations/kb_shorthand`` (kb-v2-port T-2) — and re-exported here so
-# ``kb_shorthand_store.*`` stays the one import surface for the API shell and tests.
-# Re-spelling the tuples here would be a second vocabulary that could drift from the
-# DDL's CHECK. ``abbreviation`` REPLACES the matched word; ``synonym`` is ADDED to
-# the retrieval query (R-8). ``DEFAULT_KIND`` is the column DEFAULT.
+# Vocabulary owned by the schema that enforces it (``migrations/kb_shorthand``) and
+# re-exported so ``kb_shorthand_store.*`` stays the one import surface.
 from services.runtime.migrations.kb_shorthand import (
     DEFAULT_KIND,
     KIND_ABBREVIATION,
@@ -49,65 +43,77 @@ from services.runtime.migrations.kb_shorthand import (
 
 logger = logging.getLogger("agentos.runtime.ai.kb_shorthand_store")
 
-#: Redacted example question kept with a proposal so the admin can tell what the
-#: token meant. ``kb_unanswered.question_redacted`` is already redacted (ADR-0050
-#: §5), so no raw user text reaches this column.
-NOTE_CHARS = 300
+STATUS_ACTIVE, STATUS_PROPOSED, STATUS_REJECTED = "active", "proposed", "rejected"
+if set(STATUSES) != {STATUS_ACTIVE, STATUS_PROPOSED, STATUS_REJECTED}:
+    raise RuntimeError(f"kb_shorthand.status drifted: {STATUSES}")
 
+#: Longest term / meaning a write accepts (the API body caps are the same numbers).
+MAX_TERM_CHARS = 64
+MAX_EXPANSION_CHARS = 200
+
+#: Redacted example question kept with a proposal (``kb_unanswered.question_redacted``
+#: is already redacted, ADR-0050 §5).
+NOTE_CHARS = 300
 #: Admin list page size + hard ceiling (bounded admin pagination, ADR-0007).
 LIST_LIMIT = 200
 MAX_LIST_LIMIT = 500
 
-#: Mining bounds (a window, not the table). A candidate is 2..24 LETTERS ONLY (tsv
-#: lexemes are unaccented + lower-case) — measured on the local backlog, pinned by
-#: ``test_kb_shorthand.py::test_only_letters_only_tokens_are_proposed``.
-MINE_LOOKBACK = 500
-MINE_MAX_PROPOSALS = 50
-MINE_MIN_LEN = 2
-MINE_MAX_LEN = 24
+#: The row's version for optimistic concurrency (spec v2 API ``row_version``): the
+#: microsecond epoch of ``updated_at``; every write stamps ``clock_timestamp()``.
+_VERSION = "(extract(epoch FROM updated_at) * 1000000)::bigint AS row_version"
+_COLUMNS = ("id", "tenant_id", "term", "expansion", "kind", "status", "source", "note",
+            "created_by", "source_document_id", "group_id", "created_at", "updated_at")
+_SELECT = ", ".join(_COLUMNS) + ", " + _VERSION
+#: The write timestamp (monotonic across transactions, unlike ``NOW()``).
+STAMP = "clock_timestamp()"
 
-#: Tokens that are artefacts of MASKING, not of how an employee writes: the
-#: injection scrubber's ``[REDACTED]`` survives tokenisation as ``redacted`` (evidence:
-#: ``test_kb_shorthand.py::test_masking_artefacts_are_not_proposed``). PII sentinels
-#: ``«NAME_1»`` yield no ``simple`` lexeme, so they need no entry.
-MASK_ARTEFACT_TOKENS = ("redacted",)
+#: ``audit_events.event_type`` of every dictionary write (BR-14).
+AUDIT_WRITE = "kb.shorthand.write"
+AUDIT_REVIEW = "kb.shorthand.review"
+#: Terms listed in one audit payload; a bigger batch records the count.
+AUDIT_MAX_TERMS = 200
 
-#: Admin CRUD / RETURNING columns. ``group_id`` is NOT here: it is set by the
-#: migration (``migrations/kb_shorthand_group``), read only by the retrieval path
-#: (:func:`active_rows`), never written through the admin door.
-_COLUMNS = ("id", "tenant_id", "term", "expansion", "kind", "status", "source",
-            "note", "created_by", "source_document_id", "created_at", "updated_at")
-_SELECT = ", ".join(_COLUMNS)
+# ── rule errors (one envelope for every way in) ──────────────────────────────
 
-#: Conflict policy on ``(coalesce(tenant_id,''), term)``. ``upsert`` = the admin's
-#: deliberate edit (API or bulk import R-18). ``keep`` = never touch an existing row,
-#: so a HUMAN DECISION survives a re-run (every machine proposer uses it).
-CONFLICT_UPSERT = "upsert"
-CONFLICT_KEEP = "keep"
-CONFLICTS = (CONFLICT_UPSERT, CONFLICT_KEEP)
+CODE_TERM_EXISTS = "TERM_EXISTS"
+CODE_SHARED_READONLY = "SHARED_ENTRY_READONLY"
+CODE_TERM_TAKEN = "SYNONYM_TERM_TAKEN"
+CODE_SET_SIZE = "SYNONYM_SET_SIZE"
+CODE_EXPANSION_REQUIRED = "EXPANSION_REQUIRED"
+CODE_STALE = "STALE_VERSION"
+CODE_INVALID_TRANSITION = "INVALID_TRANSITION"
+_STATUS_OF = {CODE_TERM_EXISTS: 409, CODE_SHARED_READONLY: 409, CODE_TERM_TAKEN: 409,
+              CODE_SET_SIZE: 422, CODE_EXPANSION_REQUIRED: 422, CODE_STALE: 409,
+              CODE_INVALID_TRANSITION: 409}
 
-_ON_CONFLICT = {
-    # ``source_document_id`` is coalesced, not overwritten: losing it on an admin
-    # edit would orphan "đề xuất từ văn bản nào" on the review screen.
-    CONFLICT_UPSERT: (
-        "DO UPDATE SET expansion = EXCLUDED.expansion, kind = EXCLUDED.kind, "
-        "    status = EXCLUDED.status, note = EXCLUDED.note, "
-        "    source_document_id = coalesce(EXCLUDED.source_document_id, "
-        "                                  kb_shorthand.source_document_id), "
-        "    updated_at = NOW()"
-    ),
-    CONFLICT_KEEP: "DO NOTHING",
-}
+
+class DictionaryRuleError(Exception):
+    """A v2 dictionary rule refused the write. ``status`` (409 / 422) + ``code`` +
+    ``extra`` (``term``, ``group_id`` …) are the HTTP envelope; nothing was written."""
+
+    def __init__(self, code: str, message: str, **extra: Any) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status = _STATUS_OF[code]
+        self.extra = {k: v for k, v in extra.items() if v is not None}
+
+    def body(self) -> dict[str, Any]:
+        return {"error": self.code, "message_vi": str(self), **self.extra}
+
+
+def norm_term(text: Any) -> str:
+    """The stored form of a term: trimmed, single-spaced, lower-case. Too long ⇒
+    ``ValueError`` (a sentence in the dictionary would widen every question)."""
+    term = " ".join(str(text or "").split()).lower()
+    if len(term) > MAX_TERM_CHARS:
+        raise ValueError(f"từ dài quá {MAX_TERM_CHARS} ký tự: {term[:20]!r}…")
+    return term
 
 
 def connection() -> AbstractContextManager[Any]:
-    """A pooled ``dict_row`` connection for a caller that has none.
-
-    The KB cascade normalises a question inside ``KbTurn.__post_init__``, which
-    takes no connection, so the dictionary read has to serve itself one. Uses the
-    repo's single pooled door (``db_pool.pooled_connection``); a non-Postgres DSN
-    raises so the caller degrades to the in-code dictionary instead of silently
-    reading nothing."""
+    """A pooled ``dict_row`` connection for a caller that has none (the KB cascade
+    normalises inside ``KbTurn.__post_init__``). A non-Postgres DSN raises so the
+    caller degrades to the in-code dictionary instead of silently reading nothing."""
     from services.api.config import get_db_url
     from services.runtime._store_base import is_postgres_dsn
     from services.runtime.db_pool import pooled_connection
@@ -126,25 +132,16 @@ def _clamp(limit: Any) -> int:
     return max(1, min(value, MAX_LIST_LIMIT))
 
 
-def _invalidate() -> None:
+def invalidate() -> None:
     """Drop the cached dictionary AFTER a committed write (best-effort)."""
     from .kb_query_norm import invalidate_cache
 
     invalidate_cache()
 
 
-#: ``audit_events.event_type`` of every dictionary write (R-13). One row per BATCH on
-#: the same connection BEFORE the commit: write and record land or roll back together
-#: (same rule as ``api/_devices_shapes.audit``).
-AUDIT_WRITE = "kb.shorthand.write"
-AUDIT_REVIEW = "kb.shorthand.review"
-#: Terms listed in one audit payload; a bulk import beyond this records the count.
-AUDIT_MAX_TERMS = 200
-
-
-def _audit(cur: Any, tenant_id: str, actor: str, event_type: str,
-           payload: dict[str, Any]) -> None:
-    """One ``audit_events`` row in the caller's transaction (shared term → head office)."""
+def audit(cur: Any, tenant_id: str, actor: str, event_type: str,
+          payload: dict[str, Any]) -> None:
+    """One ``audit_events`` row in the caller's transaction."""
     from psycopg.types.json import Jsonb
     from services.runtime.tenant_stamp import HO_TENANT  # TD-1207: never tenant ''
     cur.execute(
@@ -154,21 +151,21 @@ def _audit(cur: Any, tenant_id: str, actor: str, event_type: str,
     )
 
 
+def snapshot(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The audited value of a row (before / after)."""
+    if not row:
+        return None
+    return {k: row.get(k) for k in ("id", "term", "expansion", "kind", "status",
+                                    "group_id")}
+
+
 # ── reads ────────────────────────────────────────────────────────────────────
 
 
 def active_rows(conn: Any, tenant_id: str | None) -> list[dict[str, Any]]:
-    """ACTIVE rows visible to ``tenant_id``: shared first, tenant rows LAST.
-
-    The order is the resolution rule — the caller builds a dict in this order, so
-    a tenant override lands on top of the shared expansion for the same term.
-    ``kind`` travels with every row: it decides whether the term REPLACES the
-    matched word or is ADDED to the query (R-8), so dropping it here would make
-    the two behave alike — silently, and in the direction that loses the original
-    wording. ``tenant_id`` travels so the caller can tell an override from a shared
-    row (R-23 / ADR-0072 §4 — a synonym override must not re-link the shared
-    cluster); synonym GROUP membership is the connected component of the
-    ``(term, expansion)`` edges, computed in :func:`kb_query_norm.expand_query`."""
+    """ACTIVE rows visible to ``tenant_id`` (shared first, tenant rows last) — the read
+    behind ``kb_query_norm``. ``kind`` decides replace vs widen; a synonym row's
+    ``expansion`` is an edge inside its set, so the closure of the edges is the set."""
     with conn.cursor() as cur:
         cur.execute(
             "SELECT tenant_id, term, expansion, kind FROM kb_shorthand "
@@ -183,11 +180,7 @@ def list_shorthand(
     conn: Any, tenant_id: str, *, status: str | None = None, kind: str | None = None,
     limit: int = LIST_LIMIT,
 ) -> list[dict[str, Any]]:
-    """Rows visible to ``tenant_id`` (shared + own) for the admin screen.
-
-    Ordered by ``term``, shared row before its tenant override, so a reviewer sees
-    the pair together. ``status`` is the review worklist filter, ``kind`` the
-    "viết tắt vs đồng nghĩa" tab (R-8)."""
+    """Rows visible to ``tenant_id`` (shared + own) for the admin screen, by term."""
     clauses = ""
     params: list[Any] = [tenant_id]
     if status:
@@ -208,10 +201,7 @@ def list_shorthand(
 
 
 def get_shorthand(conn: Any, tenant_id: str, row_id: int) -> dict[str, Any] | None:
-    """One row visible to ``tenant_id`` (shared or own), or ``None``.
-
-    Lets the route tell "no such row" (404) from "that is a shared row, create a
-    tenant override instead" (409) without a second query shape."""
+    """One row visible to ``tenant_id`` (shared or own), or ``None``."""
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT {_SELECT} FROM kb_shorthand "
@@ -222,279 +212,255 @@ def get_shorthand(conn: Any, tenant_id: str, row_id: int) -> dict[str, Any] | No
     return dict(row) if row else None
 
 
-def terms_for(conn: Any, tenant_id: str, terms: Sequence[str]) -> dict[str, dict[str, Any]]:
-    """``{term: row}`` for the tenant's OWN rows among ``terms`` (bulk preview).
+@dataclass
+class Holder:
+    """Who holds a term in a tenant: ``shared`` (an active shared term or a member of an
+    active shared set), the tenant's own ``row``, and ``edge_group`` — the set of an
+    own non-rejected synonym row whose EDGE names the term without a row of its own (a
+    pre-v2 pair), so even that term is "in a set"."""
 
-    Own-tenant only on purpose: a shared term the tenant has not overridden yet is
-    NEW here, because importing it creates a tenant row beside the shared one. Lets
-    the R-18 preview tell "thêm mới" from "ghi đè nghĩa đang dùng" before anything
-    is written."""
-    wanted = [t for t in {str(x or "").strip().lower() for x in terms} if t]
+    term: str
+    shared: bool = False
+    row: dict[str, Any] | None = None
+    edge_group: int | None = None
+
+
+def holders(cur: Any, tenant_id: str, terms: Sequence[str]) -> dict[str, Holder]:
+    """:class:`Holder` per normalised term — ONE read for every rule of a write."""
+    wanted = sorted({t for t in (norm_term(x) for x in terms) if t})
+    out = {t: Holder(t) for t in wanted}
     if not wanted:
-        return {}
-    with conn.cursor() as cur:
-        cur.execute(
-            f"SELECT {_SELECT} FROM kb_shorthand "
-            "WHERE tenant_id = %s AND term = ANY(%s::text[])",
-            (tenant_id, wanted),
-        )
-        return {str(r["term"]): dict(r) for r in cur.fetchall()}
+        return out
+    cur.execute(
+        f"SELECT {_SELECT}, lower(btrim(expansion)) AS edge FROM kb_shorthand "
+        "WHERE (tenant_id IS NULL AND status = 'active' AND (term = ANY(%(t)s) OR "
+        "       (kind = 'synonym' AND lower(btrim(expansion)) = ANY(%(t)s)))) "
+        "   OR (tenant_id = %(tenant)s AND (term = ANY(%(t)s) OR (kind = 'synonym' "
+        "       AND status <> 'rejected' AND lower(btrim(expansion)) = ANY(%(t)s))))",
+        {"t": wanted, "tenant": tenant_id},
+    )
+    for raw in cur.fetchall():
+        row = dict(raw)
+        edge = str(row.pop("edge") or "")
+        if row["tenant_id"] is None:
+            for key in (row["term"], edge):
+                if key in out:
+                    out[key].shared = True
+            continue
+        if row["term"] in out:
+            out[row["term"]].row = row
+        if edge in out and edge != row["term"]:
+            out[edge].edge_group = int(row["group_id"] or row["id"])
+    return out
 
 
-# ── writes ───────────────────────────────────────────────────────────────────
+def refuse_held(holder: Holder, *, own_group: int | None = None) -> None:
+    """Raise the rule a held term breaks for a NEW use (a rejected own row is free:
+    it will be reused). ``own_group`` = the set being edited (its members are free)."""
+    t = holder.term
+    if holder.shared:
+        raise DictionaryRuleError(
+            CODE_SHARED_READONLY,
+            f"“{t}” là mục dùng chung (chỉ đọc) — không tạo, sửa hay ghi đè được.", term=t)
+    row = holder.row
+    if row is not None and row["status"] != STATUS_REJECTED:
+        group = int(row["group_id"] or row["id"]) if row["kind"] == KIND_SYNONYM else None
+        if group is not None and group == own_group:
+            return
+        if group is not None:
+            raise DictionaryRuleError(
+                CODE_TERM_TAKEN, f"“{t}” đã thuộc một bộ đồng nghĩa — sửa bộ đang có.",
+                term=t, group_id=group)
+        raise DictionaryRuleError(
+            CODE_TERM_EXISTS, f"“{t}” đã có nghĩa trong từ điển — sửa dòng đang có.",
+            term=t, id=int(row["id"]))
+    if holder.edge_group is not None and holder.edge_group != own_group and row is None:
+        raise DictionaryRuleError(
+            CODE_TERM_TAKEN, f"“{t}” đã thuộc một bộ đồng nghĩa — sửa bộ đang có.",
+            term=t, group_id=holder.edge_group)
 
 
-def _prepared(
-    row: Any, *, status: str, kind_default: str, source_document_id: int | None,
-) -> tuple[str, str, str, str, int | None]:
-    """One validated ``(term, expansion, kind, note, source_document_id)`` tuple."""
-    data = dict(row or {})
-    term = str(data.get("term") or "").strip().lower()
-    expansion = str(data.get("expansion") or "").strip()
-    kind = (str(data.get("kind") or kind_default) or kind_default).strip()
-    doc_id = data.get("source_document_id", source_document_id)
-    if not term:
+# ── single-row writes (abbreviations, proposals) ─────────────────────────────
+
+
+def _need_meaning(status: str, expansion: str, term: str) -> None:
+    if status == STATUS_ACTIVE and not expansion.strip():
+        raise DictionaryRuleError(
+            CODE_EXPANSION_REQUIRED,
+            f"“{term}” chưa có nghĩa — điền nghĩa trước khi đưa vào Đang dùng.", term=term)
+
+
+def put_abbreviation(
+    cur: Any, tenant_id: str, *, term: str, expansion: str, status: str, actor: str,
+    source: str = "admin", note: str = "", overwrite: bool = False,
+) -> dict[str, Any]:
+    """Create (or reuse a rejected row for) ONE abbreviation in the caller's transaction.
+
+    ``overwrite=True`` is the import's Ghi đè: an own abbreviation changes meaning in
+    place (status kept). Otherwise an existing own term is 409 (1-1)."""
+    t, meaning = norm_term(term), " ".join(str(expansion or "").split())
+    if not t:
         raise ValueError("term không được rỗng")
-    if status == "active" and not expansion:
-        raise ValueError(f"một mục 'active' phải có expansion (term={term!r})")
-    if kind not in KINDS:
-        raise ValueError(f"kind phải thuộc {KINDS}, nhận {kind!r}")
-    return (term, expansion, kind, str(data.get("note") or "")[:NOTE_CHARS],
-            int(doc_id) if doc_id else None)
-
-
-def write_rows(
-    conn: Any, tenant_id: str, rows: Sequence[Any], *, status: str = "active",
-    source: str = "admin", created_by: str = "", kind: str = DEFAULT_KIND,
-    conflict: str = CONFLICT_UPSERT, source_document_id: int | None = None,
-) -> list[dict[str, Any]]:
-    """Write a batch of TENANT-scoped rows in ONE transaction — the single writer.
-
-    Every write to the dictionary comes through here: the admin API, the bulk import
-    (R-18), refusal mining and synonym mining (R-27). ``status`` / ``source`` are
-    BATCH decisions, not per-row fields, because they are the safety property of
-    this table: a machine proposer must not be one typo away from writing an
-    ``active`` entry nobody reviewed. EVERY row is validated BEFORE the first
-    INSERT, so one bad row in an import file cannot leave half the file in the
-    dictionary (R-18 "không ghi nửa vời"). Returns the rows that LANDED — with
-    ``conflict='keep'`` an existing term yields nothing, which is how a re-run
-    proposes only what is new.
-    """
-    if status not in STATUSES:
-        raise ValueError(f"status phải thuộc {STATUSES}, nhận {status!r}")
-    if source not in SOURCES:
-        raise ValueError(f"source phải thuộc {SOURCES}, nhận {source!r}")
-    if conflict not in CONFLICTS:
-        raise ValueError(f"conflict phải thuộc {CONFLICTS}, nhận {conflict!r}")
-    prepared = [_prepared(r, status=status, kind_default=kind,
-                          source_document_id=source_document_id) for r in rows]
-    landed: list[dict[str, Any]] = []
-    with conn.cursor() as cur:
-        for term, expansion, row_kind, note, doc_id in prepared:
-            cur.execute(
-                "INSERT INTO kb_shorthand (tenant_id, term, expansion, kind, status, "
-                "source, note, created_by, source_document_id) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
-                "ON CONFLICT (coalesce(tenant_id, ''), term) "
-                f"{_ON_CONFLICT[conflict]} RETURNING {_SELECT}",
-                (tenant_id, term, expansion, row_kind, status, source, note,
-                 created_by, doc_id),
-            )
-            row = cur.fetchone()
-            if row is not None:
-                landed.append(dict(row))
-        if landed:
-            _audit(cur, tenant_id, created_by, AUDIT_WRITE, {
-                "source": source, "status": status, "conflict": conflict,
-                "count": len(landed),
-                "terms": [str(r["term"]) for r in landed][:AUDIT_MAX_TERMS],
-            })
-    conn.commit()
-    # A ``keep`` batch only ever INSERTS, so one that landed no ``active`` row cannot
-    # have changed the RESOLVED dictionary (proposals are never applied to a
-    # question) — that is why mining does not invalidate. An upsert may have replaced
-    # an active row, so it always does.
-    if conflict == CONFLICT_UPSERT or any(r["status"] == "active" for r in landed):
-        _invalidate()
-    return landed
+    if len(meaning) > MAX_EXPANSION_CHARS:
+        raise ValueError(f"nghĩa dài quá {MAX_EXPANSION_CHARS} ký tự")
+    if status not in STATUSES or source not in SOURCES:
+        raise ValueError(f"status/source không hợp lệ: {status!r}/{source!r}")
+    _need_meaning(status, meaning, t)
+    holder = holders(cur, tenant_id, [t])[t]
+    row = holder.row
+    if overwrite and row is not None and row["kind"] == KIND_ABBREVIATION \
+            and row["status"] != STATUS_REJECTED and not holder.shared:
+        _need_meaning(str(row["status"]), meaning, t)
+        cur.execute(f"UPDATE kb_shorthand SET expansion = %s, updated_at = {STAMP} "
+                    f"WHERE id = %s RETURNING {_SELECT}", (meaning, int(row["id"])))
+        after = dict(cur.fetchone())
+        audit(cur, tenant_id, actor, AUDIT_WRITE, {"action": "overwrite",
+              "before": snapshot(row), "after": snapshot(after)})
+        return after
+    refuse_held(holder)
+    if row is not None:   # a rejected own row: reuse it (ADR-0098 §1, D-19)
+        cur.execute(
+            "UPDATE kb_shorthand SET expansion = %s, kind = %s, status = %s, source = %s, "
+            f"note = %s, created_by = %s, group_id = NULL, updated_at = {STAMP} "
+            f"WHERE id = %s RETURNING {_SELECT}",
+            (meaning, KIND_ABBREVIATION, status, source, note[:NOTE_CHARS], actor,
+             int(row["id"])))
+        action = "reuse"
+    else:
+        cur.execute(
+            "INSERT INTO kb_shorthand (tenant_id, term, expansion, kind, status, source, "
+            "note, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
+            f"ON CONFLICT (coalesce(tenant_id, ''), term) DO NOTHING RETURNING {_SELECT}",
+            (tenant_id, t, meaning, KIND_ABBREVIATION, status, source, note[:NOTE_CHARS],
+             actor))
+        action = "create"
+    landed = cur.fetchone()
+    if landed is None:   # lost a race to another writer of the same term
+        raise DictionaryRuleError(CODE_TERM_EXISTS, f"“{t}” vừa được thêm.", term=t)
+    after = dict(landed)
+    audit(cur, tenant_id, actor, AUDIT_WRITE, {"action": action, "source": source,
+          "before": snapshot(row), "after": snapshot(after)})
+    return after
 
 
 def create_shorthand(
-    conn: Any, tenant_id: str, *, term: str, expansion: str, status: str = "active",
+    conn: Any, tenant_id: str, *, term: str, expansion: str, status: str = STATUS_ACTIVE,
     created_by: str = "", source: str = "admin", note: str = "",
-    kind: str = DEFAULT_KIND, source_document_id: int | None = None,
 ) -> dict[str, Any]:
-    """Upsert ONE tenant-scoped row (never the shared dictionary) + invalidate."""
-    landed = write_rows(
-        conn, tenant_id, [{"term": term, "expansion": expansion, "kind": kind,
-                           "note": note}],
-        status=status, source=source, created_by=created_by,
-        source_document_id=source_document_id)
-    return landed[0]
+    """ONE abbreviation through the rules (form). Commits + invalidates."""
+    with conn.cursor() as cur:
+        row = put_abbreviation(cur, tenant_id, term=term, expansion=expansion,
+                               status=status, actor=created_by, source=source, note=note)
+    conn.commit()
+    if row["status"] == STATUS_ACTIVE:
+        invalidate()
+    return row
 
 
 def update_shorthand(
     conn: Any, tenant_id: str, row_id: int, *, status: str | None = None,
     expansion: str | None = None, kind: str | None = None, actor: str = "",
 ) -> dict[str, Any] | None:
-    """Review decision on a TENANT-OWNED row: new ``status``, ``expansion``, ``kind``.
+    """Review / edit ONE own row (approve, reject, reuse, fix the meaning, re-kind).
 
-    Returns the updated row, or ``None`` when no own-tenant row matched (absent, or
-    shared and therefore read-only here). An ``active`` row needs a non-empty
-    expansion — judged on the row as it will be (an empty value on an active row,
-    or activating a row whose stored expansion is empty, is a ``ValueError``)."""
-    sets: list[str] = []
-    params: list[Any] = []
-    if expansion is not None:
-        sets.append("expansion = %s")
-        params.append(expansion.strip())
-    if status is not None:
-        if status not in STATUSES:
-            raise ValueError(f"status phải thuộc {STATUSES}, nhận {status!r}")
-        sets.append("status = %s")
-        params.append(status)
-    if kind is not None:
-        if kind not in KINDS:
-            raise ValueError(f"kind phải thuộc {KINDS}, nhận {kind!r}")
-        sets.append("kind = %s")
-        params.append(kind)
-    if not sets:
+    ``None`` when no OWN row matched (absent, or shared ⇒ read-only). A member of a
+    synonym set is decided as part of its set (:mod:`kb_synonym_sets`); re-kinding a
+    row INTO a synonym is refused — a synonym is a set, created as one."""
+    from . import kb_synonym_sets as sets
+
+    if status is not None and status not in STATUSES:
+        raise ValueError(f"status phải thuộc {STATUSES}, nhận {status!r}")
+    if kind is not None and kind not in KINDS:
+        raise ValueError(f"kind phải thuộc {KINDS}, nhận {kind!r}")
+    if status is None and expansion is None and kind is None:
         raise ValueError("cần ít nhất một trong: status, expansion, kind")
-    if status == "active" or expansion is not None:  # judge the row as it WILL be
-        stored = get_shorthand(conn, tenant_id, row_id) or {}
-        final = (status or str(stored.get("status") or ""),
-                 expansion if expansion is not None else str(stored.get("expansion") or ""))
-        if final[0] == "active" and not final[1].strip():
-            raise ValueError("một mục 'active' phải có expansion")
-    sets.append("updated_at = NOW()")
-    params += [int(row_id), tenant_id]
-    with conn.cursor() as cur:
-        cur.execute(
-            f"UPDATE kb_shorthand SET {', '.join(sets)} "
-            f"WHERE id = %s AND tenant_id = %s RETURNING {_SELECT}",
-            tuple(params),
-        )
-        row = cur.fetchone()
-        if row is not None:
-            _audit(cur, tenant_id, actor, AUDIT_REVIEW, {
-                "id": int(row["id"]), "term": str(row["term"]),
-                "status": row["status"], "kind": row["kind"],
-                "expansion_changed": expansion is not None,
-            })
-    conn.commit()
-    if row is None:
+    stored = get_shorthand(conn, tenant_id, row_id)
+    if stored is None or stored["tenant_id"] is None:
         return None
-    _invalidate()
-    return dict(row)
-
-
-# ── HITL mining from the refused-question backlog ────────────────────────────
-
-
-#: Candidate terms in ONE statement, in the corpus' own lexeme space. ``q`` = the
-#: questions' lexemes (same expression ``kb_chunk.tsv`` is generated with); ``vocab``
-#: = every lexeme of the tenant's READY corpus (known words are not gaps); ``known``
-#: = terms already in ``kb_shorthand`` (ANY status: a rejection sticks).
-_CANDIDATES_SQL = """
-WITH q AS (
-    SELECT t.txt, tok
-    FROM unnest(%(texts)s::text[]) AS t(txt),
-         LATERAL unnest(
-             tsvector_to_array(to_tsvector('simple', kb_unaccent(t.txt)))) AS tok
-),
-vocab AS (
-    SELECT DISTINCT unnest(tsvector_to_array(c.tsv)) AS tok
-    FROM kb_chunk c
-    JOIN kb_document d ON d.id = c.document_id
-    JOIN kb_collection col ON col.id = d.collection_id
-    WHERE col.tenant_id = %(tenant)s AND d.status = 'ready' AND c.status = 'active'
-),
-known AS (
-    SELECT DISTINCT unnest(
-               tsvector_to_array(to_tsvector('simple', kb_unaccent(s.term)))) AS tok
-    FROM kb_shorthand s
-    WHERE s.tenant_id IS NULL OR s.tenant_id = %(tenant)s
-)
-SELECT q.tok AS term, count(*) AS hits, min(q.txt) AS example
-FROM q
-WHERE length(q.tok) BETWEEN %(min_len)s AND %(max_len)s
-  AND q.tok ~ '^[a-z]+$'
-  AND q.tok <> ALL (%(artefacts)s::text[])
-  AND q.tok NOT IN (SELECT tok FROM vocab)
-  AND q.tok NOT IN (SELECT tok FROM known)
-GROUP BY q.tok
-ORDER BY count(*) DESC, q.tok
-LIMIT %(limit)s
-"""
-
-
-def candidate_terms(
-    conn: Any, tenant_id: str, texts: Sequence[str], *, limit: int = MINE_MAX_PROPOSALS,
-) -> list[dict[str, Any]]:
-    """``[{term, hits, example}]`` — tokens used in ``texts`` that the corpus does
-    not know and the dictionary has never seen. Read-only, deterministic order."""
-    cleaned = [t for t in (str(x or "").strip() for x in texts) if t]
-    if not cleaned:
-        return []
+    if stored["kind"] == KIND_SYNONYM and sets.is_member(conn, tenant_id, stored):
+        if expansion is not None or (kind is not None and kind != KIND_SYNONYM):
+            raise ValueError("thành viên của bộ đồng nghĩa: sửa cả bộ qua "
+                             "PUT /kb/shorthand/synonym-sets/{group_id}")
+        if status is None:
+            raise ValueError("cần status")
+        return sets.decide_member(conn, tenant_id, stored, status=status, actor=actor)
+    if kind == KIND_SYNONYM and stored["kind"] != KIND_SYNONYM:
+        raise ValueError("bộ đồng nghĩa tạo bằng POST /kb/shorthand/synonym-sets")
+    final_status = status or str(stored["status"])
+    final_meaning = (" ".join(expansion.split()) if expansion is not None
+                     else str(stored["expansion"] or ""))
+    _need_meaning(final_status, final_meaning, str(stored["term"]))
     with conn.cursor() as cur:
-        cur.execute(_CANDIDATES_SQL, {
-            "texts": cleaned, "tenant": tenant_id, "min_len": MINE_MIN_LEN,
-            "max_len": MINE_MAX_LEN, "artefacts": list(MASK_ARTEFACT_TOKENS),
-            "limit": max(1, int(limit)),
-        })
-        return [dict(r) for r in cur.fetchall()]
+        if final_status != STATUS_REJECTED and stored["status"] == STATUS_REJECTED or (
+                final_status == STATUS_ACTIVE and stored["status"] != STATUS_ACTIVE):
+            holder = holders(cur, tenant_id, [stored["term"]])[str(stored["term"])]
+            holder.row = None    # the row itself is the one being decided
+            refuse_held(holder, own_group=int(stored["group_id"] or stored["id"]))
+        cur.execute(
+            "UPDATE kb_shorthand SET status = %s, expansion = %s, kind = %s, "
+            "group_id = CASE WHEN %s = 'synonym' THEN group_id END, "
+            f"updated_at = {STAMP} WHERE id = %s AND tenant_id = %s RETURNING {_SELECT}",
+            (final_status, final_meaning, kind or stored["kind"], kind or stored["kind"],
+             int(row_id), tenant_id))
+        row = dict(cur.fetchone())
+        audit(cur, tenant_id, actor, AUDIT_REVIEW, {
+            "action": "review", "before": snapshot(stored), "after": snapshot(row)})
+    conn.commit()
+    invalidate()
+    return row
 
 
-def mine_proposals(
-    conn: Any, tenant_id: str, *, limit: int = MINE_MAX_PROPOSALS,
-    lookback: int = MINE_LOOKBACK, created_by: str = "", reasons: Sequence[str] = (),
-) -> dict[str, Any]:
-    """Record wording gaps from the refused-question backlog as ``proposed`` rows.
+def propose_rows(
+    conn: Any, tenant_id: str, rows: Sequence[Any], *, source: str, created_by: str = "",
+    kind: str = DEFAULT_KIND, source_document_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Machine PROPOSALS (``status='proposed'``) in ONE transaction — "tìm từ mới".
 
-    Deterministic, no model: a token employees typed in a question we could NOT
-    answer, which the corpus vocabulary does not contain, is a candidate. The
-    expansion is left EMPTY — guessing what "ksk" means is exactly the decision a
-    human must make (D-4 HITL) — and ``proposed`` keeps it out of the live
-    dictionary until someone promotes it.
-
-    Question-filler words are dropped with ``lexical_leg.fts_query_text`` (the same
-    list retrieval uses), so "thì", "nào", "sao" never become proposals.
-
-    ``reasons`` restricts WHICH refusals are mined (R-5) and travels back in the
-    result, so "0 proposals" cannot hide "read the wrong rows". Returns
-    ``{scanned, candidates, proposed: [{id, term, hits, example}], reasons}`` with
-    ``proposed`` in FREQUENCY order (``candidate_terms``' ``count(*) DESC``).
-    """
-    from services.runtime.knowledge.lexical_leg import fts_query_text
-
-    from .kb_synonym_mining import unanswered_questions
-
-    questions = unanswered_questions(conn, tenant_id, lookback, reasons)
-    candidates = candidate_terms(
-        conn, tenant_id, [fts_query_text(q) for q in questions], limit=limit)
-    hits = {str(c["term"]): c for c in candidates}
-    landed = write_rows(
-        conn, tenant_id,
-        [{"term": c["term"], "expansion": "",
-          "note": str(c["example"] or "")[:NOTE_CHARS]} for c in candidates],
-        status="proposed", source="mined", created_by=created_by,
-        kind=KIND_ABBREVIATION, conflict=CONFLICT_KEEP)
-    proposed = [{"id": int(r["id"]), "term": str(r["term"]),
-                 "hits": int(hits[r["term"]]["hits"]), "example": str(r["note"] or "")}
-                for r in landed]
-    logger.info("kb_shorthand mining tenant=%s reasons=%s scanned=%d candidates=%d "
-                "proposed=%d", tenant_id, list(reasons) or "*", len(questions),
-                len(candidates), len(proposed))
-    return {"scanned": len(questions), "candidates": len(candidates),
-            "proposed": proposed, "reasons": list(reasons)}
+    Never touches an existing row (``ON CONFLICT DO NOTHING``: a human decision — an
+    active meaning or a rejection — sticks) and skips a term held by a shared entry
+    (ADR-0098 §4). Returns the rows that LANDED, so a re-run proposes only what is new."""
+    if source not in SOURCES or kind not in KINDS:
+        raise ValueError(f"source/kind không hợp lệ: {source!r}/{kind!r}")
+    prepared = []
+    for item in rows:
+        data = dict(item or {})
+        term = norm_term(data.get("term"))
+        if not term:
+            raise ValueError("term không được rỗng")
+        prepared.append((term, " ".join(str(data.get("expansion") or "").split()),
+                         str(data.get("note") or "")[:NOTE_CHARS]))
+    landed: list[dict[str, Any]] = []
+    with conn.cursor() as cur:
+        held = holders(cur, tenant_id, [p[0] for p in prepared])
+        for term, expansion, note in prepared:
+            if held[term].shared or held[term].edge_group is not None:
+                continue
+            cur.execute(
+                "INSERT INTO kb_shorthand (tenant_id, term, expansion, kind, status, "
+                "source, note, created_by, source_document_id) "
+                "VALUES (%s, %s, %s, %s, 'proposed', %s, %s, %s, %s) "
+                f"ON CONFLICT (coalesce(tenant_id, ''), term) DO NOTHING RETURNING {_SELECT}",
+                (tenant_id, term, expansion, kind, source, note, created_by,
+                 source_document_id))
+            row = cur.fetchone()
+            if row is not None:
+                landed.append(dict(row))
+        if landed:
+            audit(cur, tenant_id, created_by, AUDIT_WRITE, {
+                "action": "propose", "source": source, "count": len(landed),
+                "terms": [str(r["term"]) for r in landed][:AUDIT_MAX_TERMS]})
+    conn.commit()
+    return landed
 
 
 __all__ = [
-    "AUDIT_MAX_TERMS", "AUDIT_REVIEW", "AUDIT_WRITE", "CONFLICTS", "CONFLICT_KEEP", "CONFLICT_UPSERT", "DEFAULT_KIND", "KINDS",
-    "KIND_ABBREVIATION", "KIND_SYNONYM", "LIST_LIMIT", "MASK_ARTEFACT_TOKENS",
-    "MAX_LIST_LIMIT", "MINE_LOOKBACK", "MINE_MAX_PROPOSALS", "MINE_MAX_LEN",
-    "MINE_MIN_LEN", "NOTE_CHARS", "SOURCES", "STATUSES", "active_rows",
-    "candidate_terms", "connection", "create_shorthand", "get_shorthand",
-    "list_shorthand", "mine_proposals", "terms_for", "update_shorthand",
-    "write_rows",
+    "AUDIT_MAX_TERMS", "AUDIT_REVIEW", "AUDIT_WRITE", "CODE_EXPANSION_REQUIRED",
+    "CODE_INVALID_TRANSITION", "CODE_SET_SIZE", "CODE_SHARED_READONLY", "CODE_STALE",
+    "CODE_TERM_EXISTS", "CODE_TERM_TAKEN", "DEFAULT_KIND", "DictionaryRuleError", "Holder",
+    "KINDS", "KIND_ABBREVIATION", "KIND_SYNONYM", "LIST_LIMIT", "MAX_EXPANSION_CHARS",
+    "MAX_LIST_LIMIT", "MAX_TERM_CHARS",
+    "NOTE_CHARS", "SOURCES", "STAMP", "STATUSES", "STATUS_ACTIVE", "STATUS_PROPOSED",
+    "STATUS_REJECTED", "active_rows", "audit", "connection", "create_shorthand",
+    "get_shorthand", "holders", "invalidate", "list_shorthand", "norm_term",
+    "propose_rows", "put_abbreviation", "refuse_held", "snapshot", "update_shorthand",
 ]

@@ -6,8 +6,9 @@ Red-when-reverted map:
                              vocabulary); re-spelling them in the store goes red.
 * ``TestAudit``            — every dictionary write and review lands ONE
                              ``audit_events`` row in the SAME transaction (R-13);
-                             removing ``_audit`` from ``write_rows`` /
-                             ``update_shorthand`` goes red.
+                             removing ``audit`` from ``put_abbreviation`` /
+                             ``propose_rows`` / ``update_shorthand`` goes red. v2
+                             (BR-14): the payload carries ``before`` / ``after``.
 * ``TestActionNextStep``   — the T0 action tier never reaches v2's HR leave tool:
                              the action path belongs to the Intent Gateway.
 """
@@ -54,8 +55,9 @@ class TestAudit:
         assert rows[0]["actor"] == ADMIN
         assert rows[0]["tenant_id"] == TENANT
         payload = rows[0]["payload_json"]
-        assert payload["terms"] == ["zzq"]
-        assert payload["source"] == "admin" and payload["status"] == "active"
+        assert payload["action"] == "create" and payload["before"] is None
+        assert payload["after"]["term"] == "zzq" and payload["after"]["status"] == "active"
+        assert payload["source"] == "admin"
 
     def test_review_patch_records_a_review_event(self, client):
         row_id = _put("zzr", "", status="proposed", tenant=TENANT, source="mined")
@@ -65,21 +67,25 @@ class TestAudit:
         rows = _audit_rows(store.AUDIT_REVIEW)
         assert len(rows) == 1
         assert rows[0]["actor"] == ADMIN
-        assert rows[0]["payload_json"]["id"] == row_id
-        assert rows[0]["payload_json"]["status"] == "active"
-        assert rows[0]["payload_json"]["expansion_changed"] is True
+        payload = rows[0]["payload_json"]
+        assert payload["before"]["id"] == payload["after"]["id"] == row_id
+        assert (payload["before"]["status"], payload["after"]["status"]) == (
+            "proposed", "active")
+        assert (payload["before"]["expansion"], payload["after"]["expansion"]) == (
+            "", "đã duyệt")
 
-    def test_batch_is_one_event_and_a_no_op_keep_batch_is_none(self):
-        rows = [{"term": f"zzb{i}", "expansion": f"mở rộng {i}"} for i in range(3)]
+    def test_batch_is_one_event_and_a_no_op_batch_is_none(self):
+        rows = [{"term": f"zzb{i}", "expansion": ""} for i in range(3)]
         with kb_connection() as conn:
-            landed = store.write_rows(conn, TENANT, rows, created_by="importer")
-        assert len(landed) == 3
+            landed = store.propose_rows(conn, TENANT, rows, source="mined",
+                                        created_by="miner")
+        assert len(landed) == 3 and {r["status"] for r in landed} == {"proposed"}
         events = _audit_rows(store.AUDIT_WRITE)
         assert len(events) == 1 and events[0]["payload_json"]["count"] == 3
-        # Re-running with ``keep`` lands nothing, so it must not claim a change.
+        # A re-run lands nothing (never over an existing row), so it claims no change.
         with kb_connection() as conn:
-            again = store.write_rows(conn, TENANT, rows, created_by="importer",
-                                     conflict=store.CONFLICT_KEEP)
+            again = store.propose_rows(conn, TENANT, rows, source="mined",
+                                       created_by="miner")
         assert again == []
         assert len(_audit_rows(store.AUDIT_WRITE)) == 1
 

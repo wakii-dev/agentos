@@ -10,7 +10,8 @@ route carries ``require_permission``.
 ``GET      /kb/documents/{id}``            kb.admin    detail + processing detail
 ``PATCH    /kb/documents/{id}``            kb.admin    metadata/audience/archive
 ``GET      /kb/jobs/{id}``                 kb.admin    ingest job status
-``GET/POST /kb/scopes`` · ``PATCH``        kb.admin    applicability catalog
+``GET      /kb/scopes``                   kb.admin    applicability catalog
+``POST /kb/scopes`` · ``PATCH``            kb.config   writes: configuration only (R-26)
 =========================================  ==========  ==========================
 
 Source/connector routes (``/kb/sources…``, spec T-15/T-16) live in
@@ -26,12 +27,9 @@ surface, one registration in ``app.py``. (R-18/R-27's ``/kb/shorthand/import`` a
 ``/kb/shorthand/synonyms/mine`` live with the rest of the dictionary in
 ``routes_kb_shorthand``.)
 
-The unanswered backlog (``GET /kb/unanswered`` + its ``xlsx``/``csv`` export —
-spec ``kb-quality-wave-2`` R-26a) MOVED out of this module into
-``routes_kb_unanswered``, which ``app.py`` registers DIRECTLY rather than as a
-sub-router here. Do not re-mount it below: two registrations of one path put two
-entries in the OpenAPI schema and let a future divergence be resolved silently by
-whichever was registered first.
+The unanswered backlog (``GET /kb/unanswered`` + exports, R-26a) lives in
+``routes_kb_unanswered``, registered DIRECTLY by ``app.py`` — do not re-mount it here
+(two registrations of one path = two OpenAPI entries, first one silently wins).
 """
 from __future__ import annotations
 
@@ -172,13 +170,11 @@ async def upload_document(
     /kb/jobs/{job_id}`` for the id and the terminal status.
 
     ``category_id`` (R-12) is VALIDATED here — a category belonging to another
-    tenant, or archived, is rejected with 422 before the file is processed — and
-    echoed back, but the row it belongs on does not exist yet, so the caller applies
-    it with ``PATCH /kb/documents/{id}`` once the job reports ``document_id``. That
-    two-step is deliberate and documented rather than hidden: writing it at creation
-    time means plumbing the field through the ingest activity and the ingestor, which
-    is outside this task's file boundary (see the stage handoff — carrying it in the
-    payload while nothing applied it would be a silently dropped field).
+    tenant, or archived, is rejected with 422 before the file is processed — recorded
+    on the ingest job and applied to the row the activity creates
+    (``doc_lifecycle.classify_after_ingest``), then echoed back. It cannot be applied
+    afterwards (D-17). Uploading = acting as Cấp 1 of that category's department: no
+    level there ⇒ 403 FORBIDDEN_DEPARTMENT / ADMIN_READ_ONLY, none chosen ⇒ DEPARTMENT_REQUIRED.
     """
     from services.runtime.knowledge.doc_ingest import normalize_audience, normalize_scope_ids
 
@@ -221,12 +217,12 @@ async def upload_document(
         except ValueError as exc:
             raise HTTPException(422, {
                 "error": "VALIDATION_ERROR", "fields": {"category_id": str(exc)}})
+        kbup.assert_upload_department(conn, tenant_id, wanted_category, p)   # R-4/D-15 403
         await kbup.store_object(object_key, data)
         kbdb.create_ingest_job(
             conn, tenant_id, job_id, object_key=object_key, filename=filename,
             title=resolved_title, collection_name=collection_name,
-            created_by=p.username,
-        )
+            created_by=p.username, uploader=p)
     payload = kbup.ingest_payload(
         tenant_id=tenant_id, object_key=object_key, filename=filename,
         title=resolved_title, collection_name=collection_name,
@@ -235,8 +231,7 @@ async def upload_document(
         audience=[{"kind": k, "value": v} for k, v in wanted_audience],
         scope_ids=wanted_scopes, owner_contact=(owner_contact or "").strip() or None,
         supersedes_id=int(supersedes_id) if (supersedes_id or "").strip().isdigit() else None,
-        job_id=job_id,
-    )
+        job_id=job_id, category_id=wanted_category, file_sha256=kbup.file_sha256(data))
     client = await _get_temporal_client()
     await kbup.start_ingest_workflow(client, job_id, payload)
     logger.info("kb upload accepted tenant=%s job=%s key=%s", tenant_id, job_id, object_key)
@@ -248,6 +243,9 @@ async def upload_document(
 async def list_documents(
     status: str | None = None, q: str | None = None, scope_id: int | None = None,
     category_id: int | None = None, effective: str | None = None,
+    lifecycle_status: str | None = None, serving: bool | None = None,
+    department: str | None = None, needs_my_review: bool | None = None,
+    empty_faq_warning: bool | None = None,
     limit: int = kbdb.LIST_LIMIT, offset: int = 0,
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
@@ -255,24 +253,25 @@ async def list_documents(
 
     ``q`` matches an exact ID (digits), the ``doc_code`` or the title,
     diacritic-insensitively through ``kb_unaccent`` — the same folding the retrieval
-    lexical leg uses, so "quyet dinh" finds "Quyết định" here exactly as it does in
-    chat. ``effective`` is ``current|expired|future`` against ``CURRENT_DATE``.
-
-    ``total`` is the count under the SAME filters, so the screen can page through a
-    filtered result instead of guessing whether a short page was the last one.
+    lexical leg uses. ``effective`` is ``current|expired|future`` against the
+    BR-08 business date (``business_date.BUSINESS_DATE_SQL``). Lifecycle filters (spec kb-doc-faq-lifecycle R-20):
+    ``lifecycle_status`` (comma list), ``serving``, ``department`` (owner department
+    slug), ``needs_my_review`` (an FAQ this caller may approve now),
+    ``empty_faq_warning`` (BR-06). Each row carries ``allowed_actions`` + ``faq_counts``
+    (``_kb_doc_list``). ``total`` is the count under the SAME filters.
     """
-    tenant_id = tenant_of(p)
+    from ._kb_doc_list import list_documents_response, parse_lifecycle_filters
+
     filters = {"status": status, "q": q, "scope_id": scope_id,
                "category_id": category_id, "effective": effective}
     try:
-        with kbdb.kb_connection() as conn:
-            rows = kbdb.list_documents(conn, tenant_id, limit=limit, offset=offset,
-                                       **filters)
-            total = kbdb.count_documents(conn, tenant_id, **filters)
+        lifecycle = parse_lifecycle_filters(
+            lifecycle_status=lifecycle_status, serving=serving, department=department,
+            needs_my_review=needs_my_review, empty_faq_warning=empty_faq_warning)
+        return list_documents_response(p, filters=filters, lifecycle=lifecycle,
+                                       limit=limit, offset=offset)
     except ValueError as exc:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
-    return {"documents": rows, "count": len(rows), "total": total,
-            "limit": kbdb.clamp_limit(limit), "offset": max(0, int(offset or 0))}
 
 
 @router.get("/kb/documents/{document_id}")
@@ -282,17 +281,14 @@ async def get_document(
     """Document detail + what ingest produced for it (R-10, #6).
 
     ``processing`` carries the raw counts (chunks, sections, provenance, FAQ
-    generated/approved) with NO verdict attached: ``status`` alone cannot tell a
-    ``ready`` document with zero chunks (an empty parse) from a healthy one, and the
-    screen decides what to call "một phần" so that wording can change without a
-    backend release.
+    generated/approved) with NO verdict attached; the screen decides what to call
+    "một phần". Like a list row it carries ``allowed_actions`` + ``faq_counts``.
     """
-    tenant_id = tenant_of(p)
-    with kbdb.kb_connection() as conn:
-        row = kbdb.get_document(conn, tenant_id, document_id)
-        if row is None:
-            raise HTTPException(404, {"error": "DOCUMENT_NOT_FOUND"})
-        row["processing"] = kbdb.processing_detail(conn, tenant_id, document_id)
+    from ._kb_doc_list import document_detail_response
+
+    row = document_detail_response(p, document_id)
+    if row is None:
+        raise HTTPException(404, {"error": "DOCUMENT_NOT_FOUND"})
     return row
 
 
@@ -301,17 +297,18 @@ async def patch_document(
     document_id: int, body: DocumentPatch,
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
-    """Metadata / effective window / audience / applicability / archive (R-02).
+    """Metadata / window / audience / applicability / archive / download flag / category /
+    external link (R-02, R-5, R-12, AD-2). Archiving or closing the window RETRACTS the
+    derived FAQ/facts in the same transaction (``retracted_faq_ids``). Lifecycle-managed
+    rows: department scope + ``row_version`` bump (R-4, D-12)."""
+    from services.runtime.knowledge.doc_lifecycle_actions import guard_metadata_patch
 
-    Also the download flag, the business category and the external link (R-5, R-12,
-    AD-2). Archiving or closing the effective window RETRACTS the FAQ/facts derived
-    from the document (R-2, #14) in the same transaction; the response reports
-    ``retracted_faq_ids`` so the admin is told what the edit took out of service
-    rather than discovering it later on the FAQ screen.
-    """
     tenant_id = tenant_of(p)
     try:
         with kbdb.kb_connection() as conn:
+            guard_metadata_patch(conn, tenant_id, document_id, actor=p.username,
+                                 roles=p.kb_claims, category_id=body.category_id,
+                                 clear_category=bool(body.clear_category))
             result = kbdb.update_document(
                 conn, tenant_id, document_id,
                 title=body.title,
@@ -329,6 +326,9 @@ async def patch_document(
         kbdocs.audit_admin_write(tenant_id, p.username, "kb.document.patch", {
             "document_id": document_id, "fields": sorted(body.model_fields_set), **result})
         return {**row, **result}
+    except PermissionError as exc:   # DocumentForbidden · DepartmentDenied (403 envelope)
+        from ._kb_faq_http import chain_forbidden
+        raise chain_forbidden(exc)
     except ValueError as exc:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
 
@@ -368,7 +368,7 @@ async def list_scopes(
 
 @router.post("/kb/scopes")
 async def create_scope(
-    body: ScopeBody, p: Principal = Depends(require_permission("kb.admin")),
+    body: ScopeBody, p: Principal = Depends(require_permission("kb.config")),
 ) -> dict:
     with kbdb.kb_connection() as conn:
         row = kbdb.create_scope(
@@ -382,7 +382,7 @@ async def create_scope(
 @router.patch("/kb/scopes/{scope_id}")
 async def patch_scope(
     scope_id: int, body: ScopePatch,
-    p: Principal = Depends(require_permission("kb.admin")),
+    p: Principal = Depends(require_permission("kb.config")),
 ) -> dict:
     tenant_id = tenant_of(p)
     with kbdb.kb_connection() as conn:

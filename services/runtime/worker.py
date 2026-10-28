@@ -277,17 +277,16 @@ async def main() -> None:
         set_run_status,
     )
     from .resolution_workflow import RESOLUTION_ACTIVITIES, RESOLUTION_WORKFLOWS
-    # KB document ingest (spec kb-policy-chatbot T-6): minimal durable envelope
-    # around the kb_ingest_document activity (which all_activities already wraps).
+    # KB document ingest (kb-policy-chatbot T-6): durable envelope around kb_ingest_document.
     from .kb_ingest_workflow import KB_INGEST_WORKFLOWS
-    # KB multisource sync (spec T-15/T-16): stages changes from a declarative
-    # connector, then starts KbIngestWorkflow as a child per changed record.
+    # KB multisource sync (spec T-15/T-16): stages changes, then a KbIngestWorkflow child each.
     from .kb_sync_workflow import KB_SYNC_WORKFLOWS
-    # KB derive-only (v2 spec kb-harness-wave-3 R-18/T-21): re-runs ONLY the derive
-    # activity for a document whose text was released by an OCR approval — ingest
-    # skipped derivation while it sat in `ocr_review`, and nothing else ever
-    # re-ran it (scanned documents stayed at zero FAQ forever).
+    # KB derive-only (kb-harness-wave-3 R-18/T-21): re-runs ONLY derive for a document whose
+    # text an OCR approval released (ingest skipped it while in `ocr_review`).
     from .kb_derive_workflow import KB_DERIVE_WORKFLOWS
+    # KB lifecycle daily job (spec kb-doc-faq-lifecycle D-8): schedule kb-lifecycle-daily.
+    from .kb_lifecycle_daily_workflow import KB_LIFECYCLE_WORKFLOWS
+    from .activities.kb_lifecycle import KB_LIFECYCLE_ACTIVITIES, arm_kb_lifecycle_job
     from .vendor_oauth_workflow import VENDOR_OAUTH_WORKFLOWS  # AD-ORCH-1: ext-zone steps
     from .tools.vendor_oauth_worker import VENDOR_OAUTH_ACTIVITIES
     # Digital-worker factory T-5/T-6: ticket-trigger poll workflow + the activities that
@@ -375,7 +374,7 @@ async def main() -> None:
         workflows=[RunWorkflow, ScheduledRunWorkflow, *RESOLUTION_WORKFLOWS,
                    *KB_INGEST_WORKFLOWS, *KB_SYNC_WORKFLOWS,
                    *KB_DERIVE_WORKFLOWS, *TRIGGER_WORKFLOWS, *COVERAGE_WORKFLOWS,
-                   *REEVAL_WORKFLOWS, *VENDOR_OAUTH_WORKFLOWS],
+                   *REEVAL_WORKFLOWS, *KB_LIFECYCLE_WORKFLOWS, *VENDOR_OAUTH_WORKFLOWS],
         activities=all_activities(store=worker_store) + [
             load_workflow_def,
             record_approval_step,
@@ -393,7 +392,7 @@ async def main() -> None:
             *DAILY_JOB_ACTIVITIES,
             *COVERAGE_ACTIVITIES,
             *REEVAL_ACTIVITIES,
-            *RESOLUTION_ACTIVITIES, *VENDOR_OAUTH_ACTIVITIES,
+            *RESOLUTION_ACTIVITIES, *KB_LIFECYCLE_ACTIVITIES, *VENDOR_OAUTH_ACTIVITIES,
         ],
         max_concurrent_activities=max_acts,
         max_concurrent_workflow_tasks=max_wf_tasks,
@@ -421,6 +420,10 @@ async def main() -> None:
         logger.info("intent bake-off re-eval schedule armed: %s", await arm_reeval_job(client))
     except Exception as exc:  # noqa: BLE001 - same rule as the daily jobs above
         logger.error("arming the intent bake-off re-eval schedule failed: %s", exc)
+    try:  # cron + time zone are DATA (kb_lifecycle_setting), re-read on every boot
+        logger.info("kb lifecycle schedule armed: %s", await arm_kb_lifecycle_job(client))
+    except Exception as exc:  # noqa: BLE001 - same rule as the daily jobs above
+        logger.error("arming the kb lifecycle schedule failed: %s", exc)
     try:  # a publish with Temporal unreachable is armed here (degrade-to-resolvable)
         logger.info("pack triggers reconciled: %d workflow(s)",
                     len(await reconcile_all_triggers(client, worker_store)))
@@ -485,7 +488,6 @@ async def main() -> None:
             price_queue, price_max_acts,
         )
         workers.append(price_worker)
-
 
     await _serve_until_shutdown(workers, background)
 

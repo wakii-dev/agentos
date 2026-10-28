@@ -6,13 +6,9 @@ store, read what ingest extracted) and **not** a second access path — ``_kb_db
 re-exports every function here, so callers keep reaching them as
 ``kbdb.list_documents`` / ``kbdb.get_document`` and no route changed.
 
-One WRITE lives here too: :func:`create_link_only_document` (R-17 branch b). It is
-the only document creation that has no ingest to run — there are no bytes, so no
-workflow, no object key, nothing for the activity to do — and it still goes through
-``doc_ingest.insert_document`` / ``write_audience`` / ``write_applicability``, the
-same doors ingest uses, rather than its own INSERT. It is NOT re-exported through
-``_kb_db`` (that facade carries the document READS): its one caller,
-``routes_kb_doc_link``, imports this module directly.
+The QMS-link "link only" document writer is gone (spec kb-doc-faq-lifecycle v2 R-33:
+an unreadable link is a 422, never a row). Every read carries ``processing_warning``
+(R-29 / D-24, :func:`with_processing_warning`).
 
 Same contracts as the rest of the KB DB layer: every query parameterized, every
 query tenant-scoped by the verified ``chain`` claim, never by a body/query field.
@@ -32,8 +28,9 @@ Two tenant rules live here and they are deliberately different:
 from __future__ import annotations
 
 import logging
-from typing import Any, Sequence
+from typing import Any
 
+from services.runtime.knowledge.business_date import BUSINESS_DATE_SQL
 from services.runtime.knowledge.kb_acl_predicates import row_active
 
 #: Admin views show what is served: ETL-retired rows are excluded (AD-S4-3/AD-S4-5).
@@ -53,7 +50,11 @@ DOC_COLS = (
     "d.object_key, d.mime_type, d.error_code, d.owner_contact, d.supersedes_id, "
     "d.version, d.provenance, d.allow_download, d.external_url, d.category_id, "
     "cat.slug AS category_slug, cat.label AS category_label, "
-    "d.created_at, d.updated_at, col.name AS collection_name"
+    "d.created_at, d.updated_at, col.name AS collection_name, "
+    # spec kb-doc-faq-lifecycle (D-1, R-21, D-12): the lifecycle axis + concurrency token
+    "d.lifecycle_status, d.serving, d.serving_since, d.empty_faq_since, d.ai_no_faq, "
+    "d.uploader_username, d.file_revision, d.replace_confirmed, d.row_version, "
+    "d.display_code, NULLIF(cat.owner_department_slug, '') AS department_slug"
 )
 
 DOC_EXTRAS = f"""
@@ -66,8 +67,25 @@ DOC_EXTRAS = f"""
        FROM kb_applicability ap JOIN kb_scope s ON s.id = ap.scope_id
       WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scopes,
     (SELECT count(*) FROM kb_chunk ch WHERE ch.document_id = d.id
-        AND {row_active('ch')}) AS chunk_count
+        AND {row_active('ch')}) AS chunk_count,
+    CASE WHEN jsonb_typeof(d.quality_flags -> 'image_pages_unread') = 'array'
+         THEN jsonb_array_length(d.quality_flags -> 'image_pages_unread') ELSE 0 END
+        AS pw_pages,
+    (SELECT count(*) FROM kb_table t JOIN kb_section sec ON sec.id = t.section_id
+      AND {row_active('sec')} WHERE sec.document_id = d.id
+        AND t.status = 'quarantined') AS pw_tables
 """
+
+
+def with_processing_warning(row: dict[str, Any]) -> dict[str, Any]:
+    """"Xử lý một phần" (R-29 / D-24) — NOT a status: processing finished but some content
+    was left out. ``processing_warning = {pages_unextracted, tables_quarantined}`` (pages a
+    reader sees that ingest could not read — ``quality_flags.image_pages_unread``; tables
+    the ingest gate holds — ``kb_table`` ``quarantined``), ``None`` when both are 0."""
+    pages, tables = int(row.pop("pw_pages", 0) or 0), int(row.pop("pw_tables", 0) or 0)
+    row["processing_warning"] = ({"pages_unextracted": pages, "tables_quarantined": tables}
+                                 if pages or tables else None)
+    return row
 
 #: ``kb_category`` is joined LEFT: a document without a category must still be
 #: listed (the column is additive, R-12), and an INNER join would silently drop
@@ -77,16 +95,16 @@ DOC_FROM = (
     "LEFT JOIN kb_category cat ON cat.id = d.category_id"
 )
 
-#: ``?effective=`` vocabulary (R-10). Evaluated against ``CURRENT_DATE`` in SQL, not
-#: in Python: the window is stored as ``date`` and the comparison must be the same
-#: one the retrieval gate makes.
+#: ``?effective=`` vocabulary (R-10). Evaluated in SQL against the BR-08 business date —
+#: the same comparison the retrieval gate makes.
 EFFECTIVE_FILTERS = ("current", "expired", "future")
 
+_TODAY = BUSINESS_DATE_SQL
 _EFFECTIVE_SQL = {
-    "current": ("(d.effective_from IS NULL OR d.effective_from <= CURRENT_DATE) "
-                "AND (d.effective_to IS NULL OR d.effective_to >= CURRENT_DATE)"),
-    "expired": "(d.effective_to IS NOT NULL AND d.effective_to < CURRENT_DATE)",
-    "future": "(d.effective_from IS NOT NULL AND d.effective_from > CURRENT_DATE)",
+    "current": (f"(d.effective_from IS NULL OR d.effective_from <= {_TODAY}) "
+                f"AND (d.effective_to IS NULL OR d.effective_to >= {_TODAY})"),
+    "expired": f"(d.effective_to IS NOT NULL AND d.effective_to < {_TODAY})",
+    "future": f"(d.effective_from IS NOT NULL AND d.effective_from > {_TODAY})",
 }
 
 #: ``?q=`` (R-7 "chọn văn bản thay thế bằng ô tìm", R-10 "tìm theo ID / mã hiệu /
@@ -129,7 +147,7 @@ def _offset(offset: Any) -> int:
 
 def _filters(
     tenant_id: str, *, status: str | None, q: str | None, scope_id: int | None,
-    category_id: int | None, effective: str | None,
+    category_id: int | None, effective: str | None, lifecycle: dict | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """``(WHERE …, params)`` shared by the page read and its ``total`` count.
 
@@ -156,7 +174,11 @@ def _filters(
     ]
     if window:
         clauses.append(_EFFECTIVE_SQL[window])
-    params = {
+    from ._kb_doc_list import lifecycle_clauses   # spec kb-doc-faq-lifecycle R-20 filters
+
+    extra, extra_params = lifecycle_clauses(lifecycle)
+    clauses += extra
+    params = {**extra_params,
         "tenant": tenant_id, "status": (status or "").strip() or None, "q": needle,
         # Digits-only needle ⇒ also try an EXACT id match. Guarded against a needle
         # too large for ``bigint`` (an admin pasting a 30-digit string must not turn
@@ -174,6 +196,7 @@ def list_documents(
     conn: Any, tenant_id: str, *, status: str | None = None, q: str | None = None,
     scope_id: int | None = None, category_id: int | None = None,
     effective: str | None = None, limit: int | None = None, offset: int = 0,
+    lifecycle: dict | None = None,
 ) -> list[dict[str, Any]]:
     """Admin listing + search/filters (R-02 history view, R-7, R-10).
 
@@ -185,7 +208,7 @@ def list_documents(
     from ._kb_db import LIST_LIMIT
 
     where, params = _filters(tenant_id, status=status, q=q, scope_id=scope_id,
-                             category_id=category_id, effective=effective)
+                             category_id=category_id, effective=effective, lifecycle=lifecycle)
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT {DOC_COLS}, {DOC_EXTRAS} {DOC_FROM} WHERE {where} "
@@ -193,17 +216,17 @@ def list_documents(
             {**params, "limit": _page(limit if limit is not None else LIST_LIMIT),
              "offset": _offset(offset)},
         )
-        return [dict(r) for r in cur.fetchall()]
+        return [with_processing_warning(dict(r)) for r in cur.fetchall()]
 
 
 def count_documents(
     conn: Any, tenant_id: str, *, status: str | None = None, q: str | None = None,
     scope_id: int | None = None, category_id: int | None = None,
-    effective: str | None = None,
+    effective: str | None = None, lifecycle: dict | None = None,
 ) -> int:
     """How many documents match the SAME filters — the ``total`` of the page read."""
     where, params = _filters(tenant_id, status=status, q=q, scope_id=scope_id,
-                             category_id=category_id, effective=effective)
+                             category_id=category_id, effective=effective, lifecycle=lifecycle)
     with conn.cursor() as cur:
         cur.execute(f"SELECT count(*) AS total {DOC_FROM} WHERE {where}", params)
         row = cur.fetchone()
@@ -219,7 +242,14 @@ def get_document(conn: Any, tenant_id: str, document_id: int) -> dict[str, Any] 
             (int(document_id), tenant_id),
         )
         row = cur.fetchone()
-    return dict(row) if row else None
+    if row is None:
+        return None
+    from services.runtime.knowledge.replacement import warnings_for
+
+    # R-22 layer 1: same file / same doc code as an open document — a warning that
+    # suggests "Văn bản thay thế", never a refusal (the upload itself is asynchronous).
+    return {**with_processing_warning(dict(row)),
+            "duplicate_warnings": warnings_for(conn, tenant_id, document_id)}
 
 
 def visible_document(
@@ -246,7 +276,7 @@ def visible_document(
             (int(document_id), tenants),
         )
         row = cur.fetchone()
-    return dict(row) if row else None
+    return with_processing_warning(dict(row)) if row else None
 
 
 def document_sections(
@@ -405,65 +435,6 @@ def assert_category_assignable(
             raise ValueError(f"danh mục không hợp lệ: {int(category_id)}")
 
 
-def create_link_only_document(
-    conn: Any, tenant_id: str, *, external_url: str, title: str,
-    collection_name: str, doc_code: str | None = None,
-    audience: Sequence[tuple[str, str]] = (), scope_ids: Sequence[int] = (),
-    effective_from: Any = None, effective_to: Any = None,
-    owner_contact: str | None = None, category_id: int | None = None,
-    error_code: str | None = None, created_by: str = "",
-) -> dict[str, Any]:
-    """R-17 branch (b): a document that is a QMS LINK, with no content to answer from.
-
-    The honest shape of "chính sách nằm trên QMS, không tải về được": the row exists
-    so HR can find and manage it, carries the deep link, and is ``status='link_only'``
-    — which is NOT ``ready``, so the retrieval predicate (``d.status = 'ready'`` in
-    ``knowledge/hybrid`` and ``ai/kb_answer_router``) holds it out of every answer by
-    construction. No new retrieval filter, the same mechanism ``ocr_review`` uses;
-    and the paired DB CHECK (``kb_document_link_only_url_chk``) makes a link-only row
-    without a link impossible rather than merely unlikely.
-
-    The INSERT itself is ``doc_ingest.insert_document`` — the one place kb_document
-    rows are created — followed by the status/link UPDATE in the SAME transaction, so
-    there is no second column list to drift. ``hash`` is the hash OF THE URL (there
-    is no content), which makes re-adding the same link detectable by the existing
-    ``doc_ingest.find_duplicate`` instead of silently stacking rows.
-
-    Returns the projected document row. Raises ``ValueError`` for an unassignable
-    category (the route answers 422).
-    """
-    import hashlib
-
-    from services.runtime.knowledge import doc_ingest
-    from services.runtime.knowledge.ingest import KnowledgeIngestor
-
-    assert_category_assignable(conn, tenant_id, category_id)
-    collection_id = KnowledgeIngestor(conn, tenant_id).ensure_collection(
-        collection_name or "policy")
-    url_hash = hashlib.sha256(external_url.encode()).hexdigest()[:32]
-    document_id = doc_ingest.insert_document(
-        conn, collection_id, content="", content_hash=url_hash, title=title,
-        doc_code=doc_code or None, mime_type=None, object_key=None,
-        effective_from=effective_from, effective_to=effective_to,
-        owner_contact=owner_contact or None, supersedes_id=None, source_id=None,
-        external_id=None, source_uri=external_url,
-    )
-    with conn.cursor() as cur:
-        cur.execute(
-            "UPDATE kb_document SET status = 'link_only', external_url = %s, "
-            "error_code = %s, category_id = %s, updated_at = NOW() WHERE id = %s",
-            (external_url, error_code, int(category_id) if category_id else None,
-             document_id),
-        )
-    doc_ingest.write_audience(conn, document_id, tenant_id, list(audience))
-    doc_ingest.write_applicability(conn, document_id, tenant_id, list(scope_ids))
-    conn.commit()
-    logger.info("kb link-only document created tenant=%s id=%s url=%s reason=%s "
-                "actor=%s", tenant_id, document_id, external_url, error_code,
-                created_by)
-    return get_document(conn, tenant_id, document_id) or {}
-
-
 def audit_admin_write(tenant_id: str, actor: str, event_type: str,
                       payload: dict[str, Any]) -> None:
     """KB admin write → ``audit_events`` (the v3 admin-write trail, same door as the
@@ -478,7 +449,6 @@ def audit_admin_write(tenant_id: str, actor: str, event_type: str,
 __all__ = [
     "CONTENT_LIMIT", "DOC_COLS", "DOC_EXTRAS", "DOC_FROM", "EFFECTIVE_FILTERS",
     "MAX_CONTENT_LIMIT", "assert_category_assignable", "audit_admin_write", "count_documents",
-    "create_link_only_document", "document_audience_allows", "document_dependents",
-    "document_sections", "get_document", "list_documents", "processing_detail",
-    "visible_document",
+    "document_audience_allows", "document_dependents", "document_sections", "get_document",
+    "list_documents", "processing_detail", "visible_document", "with_processing_warning",
 ]

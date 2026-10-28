@@ -408,6 +408,7 @@ def run_kb_turn(
     turn_id: str | None = None,
     locale: str = "vi",
     mock: bool | None = None,
+    surface: str = "portal",
 ) -> Iterator[dict[str, Any]]:
     """One KB question → generator of contract events (see module docstring).
 
@@ -425,7 +426,8 @@ def run_kb_turn(
     HARNESS LEG ends the turn as a complete ``done`` frame carrying the surface's
     "đang bận" copy (R-1, ``kb_turn_outcome.shielding``); a stale scope choice is
     still yielded as ``event: error``, and anything else propagates to the route,
-    which turns it into the contract error frame.
+    which turns it into the contract error frame. R-40: the kill switch is the FIRST
+    step (``stages.kill_switch_gate``); ``surface`` only labels its paused metric.
     """
     from services.api.config import llm_mock_enabled
     from services.runtime.knowledge import metrics as kb_metrics
@@ -464,11 +466,11 @@ def run_kb_turn(
         # embedding, DB, the LLM out of retries) ends the turn with the surface's
         # "đang bận" frame, verdict ``infra_error`` and NO ``kb_unanswered`` row — a
         # complete ``done`` frame instead of the former ``LLM_UNAVAILABLE`` torn stream.
-        yield from outcome.recording(turn, outcome.shielding(turn, _turn_body(
-            turn, chosen_scope_id=chosen_scope_id,
-            kept_scope_id=int(kept_scope_id) if kept_scope_id else None,
-            section_id=section_id, mock=llm_mock_enabled(mock))),
-            message_id=user_message_id)
+        yield from outcome.recording(turn, outcome.shielding(turn, stages.kill_switch_gate(
+            turn, _turn_body(turn, chosen_scope_id=chosen_scope_id,
+                             kept_scope_id=int(kept_scope_id) if kept_scope_id else None,
+                             section_id=section_id, mock=llm_mock_enabled(mock)),
+            surface=surface)), message_id=user_message_id)
     except scope_mod.UnknownScopeError as exc:
         kb_metrics.record_answer_error("KB_SCOPE_UNKNOWN")
         logger.warning("kb turn %s: %s", tid, exc)
@@ -486,11 +488,10 @@ def run_kb_turn(
 
 
 __all__ = [
-    "MAX_EVIDENCE_RANK", "RETRIEVAL_TOP_N", "SECTION_TOP_N",
-    "REASON_ASK_BACK_LIMIT", "REASON_COMPOSER_NO_ANSWER", "REASON_NO_HITS",
-    "REASON_NO_LEXICAL_SUPPORT", "REASON_OFF_TOPIC_FOLLOWUP",
-    "REASON_OPEN_CONFLICT", "REASON_OUT_OF_SCOPE", "REASON_SECTION_NO_EVIDENCE",
-    "REASON_WEAK_EVIDENCE",
+    "MAX_EVIDENCE_RANK", "RETRIEVAL_TOP_N", "SECTION_TOP_N", "REASON_ASK_BACK_LIMIT",
+    "REASON_COMPOSER_NO_ANSWER", "REASON_NO_HITS", "REASON_NO_LEXICAL_SUPPORT",
+    "REASON_OFF_TOPIC_FOLLOWUP", "REASON_OPEN_CONFLICT", "REASON_OUT_OF_SCOPE",
+    "REASON_SECTION_NO_EVIDENCE", "REASON_WEAK_EVIDENCE",
     "TIER_ACTION", "TIER_ASK_LIMIT", "TIER_CACHE", "TIER_CLARIFY", "TIER_COMPOSER",
     "TIER_FAQ", "TIER_GATE", "TIER_OUT_OF_SCOPE", "TIER_SCOPE", "TIER_SMALLTALK",
     "VERDICT_ABSTAINED", "VERDICT_ANSWERED", "VERDICT_NEEDS_CLARIFY",

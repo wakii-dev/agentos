@@ -41,3 +41,37 @@ def test_any_other_host_is_never_re_pointed():
     request = _seen("https://kb.example.com/api/healthz")
     assert request.url.host == "kb.example.com"
     assert "sni_hostname" not in request.extensions
+
+
+def _client_transport_of(base_url: str, monkeypatch):
+    """Run ``kb_golden_run.execute`` until it builds its HTTP client; return the transport."""
+    from services.runtime.ai.eval import kb_golden_run
+
+    seen: dict[str, object] = {}
+
+    class _Stop(Exception):
+        pass
+
+    def fake_client(*_a, **kwargs):
+        seen["transport"] = kwargs.get("transport")
+        raise _Stop
+
+    monkeypatch.setattr(kb_golden_run.httpx, "AsyncClient", fake_client)
+    try:
+        asyncio.run(kb_golden_run.execute(
+            [], base_url=base_url, password="x", concurrency=1, max_cost_usd=0,
+            results_path=None, timeout=1.0))  # type: ignore[arg-type]
+    except _Stop:
+        pass
+    return seen["transport"]
+
+
+def test_kb_golden_run_dials_the_local_ingress_on_loopback(monkeypatch):
+    # S5 kb-doc-faq-lifecycle: the KB golden failed every login with a DNS error because
+    # kb_golden_run built its client WITHOUT the shared loopback transport.
+    transport = _client_transport_of("https://agentos.test:8443/api", monkeypatch)
+    assert transport is not None and hasattr(transport, "_inner")
+
+
+def test_kb_golden_run_never_re_points_a_remote_host(monkeypatch):
+    assert _client_transport_of("https://kb.example.com/api", monkeypatch) is None

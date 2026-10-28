@@ -225,10 +225,8 @@ def update_document(
     merge would make "remove a group" impossible), and both are validated through
     the ingest normalisers so the API cannot write a shape ingest would reject.
 
-    A ``status`` change on a document awaiting OCR review is REFUSED (409): that
-    transition belongs to ``POST /kb/documents/{id}/ocr-review`` alone, which
-    journals the human decision in ``kb_gate_log`` (R-8). Metadata edits stay
-    allowed — a reviewer may well want to correct those before deciding.
+    A ``status`` change on a document awaiting OCR review is REFUSED (409): only
+    ``POST /kb/documents/{id}/ocr-review`` journals that decision (R-8).
 
     **The lifecycle of the document IS the lifecycle of what it derived** (R-2, #14;
     spec kb-golden-90 R-1): touching ``status`` or the effective window runs the ONE
@@ -243,7 +241,8 @@ def update_document(
     side effect (the distinction the previous one-way comment here was protecting).
     A human retraction, a feedback retraction and a conflict retraction are never
     undone. Response keeps ``retracted_faq_ids`` only (FE ``kbDocTypes.ts`` pins it);
-    archive/restore/recategorize land in ``kb_gate_log`` (``journal_admin_patch``).
+    archive/restore/recategorize land in ``kb_gate_log`` (``journal_admin_patch``). A
+    lifecycle-managed document's dates / status: 409 ``USE_LIFECYCLE_ROUTE``.
     """
     from services.runtime.knowledge.doc_ingest import (
         OCR_REVIEW_STATUS, normalize_audience, normalize_scope_ids,
@@ -255,6 +254,12 @@ def update_document(
     current = get_document(conn, tenant_id, document_id)
     if current is None:
         return None
+    if current.get("lifecycle_status") is not None and (
+            status is not None or effective_from is not None or effective_to is not None
+            or clear_effective_to):  # R-13 / BR-07 / BR-13: the lifecycle doors own these
+        raise HTTPException(409, {"error": "USE_LIFECYCLE_ROUTE", "message_vi": (
+            "Văn bản theo vòng đời: sửa ngày qua PATCH /kb/documents/{id}/dates, gỡ qua "
+            "POST /kb/documents/{id}/remove.")})
     sets: list[str] = []
     params: list[Any] = []
     if title is not None:
@@ -292,13 +297,8 @@ def update_document(
                 "fields": {"status": f"chỉ nhận {list(PATCHABLE_STATUSES)}"},
             })
         if str(current.get("status") or "") == OCR_REVIEW_STATUS:
-            # R-8: the ONLY door out of `ocr_review` is POST …/ocr-review, because the
-            # decision has to land in `kb_gate_log` — with no approval queue that
-            # journal IS the oversight surface. Allowing it here let a `kb.admin`
-            # release unverified OCR text with 200 and ZERO audit rows (finding F-1),
-            # i.e. exactly the bypass the gate exists to prevent. Fail loud rather
-            # than silently ignoring the field: a 200 that did not do what was asked
-            # is worse than an error.
+            # R-8: the ONLY door out of `ocr_review` is POST …/ocr-review (the decision is
+            # journalled in `kb_gate_log`; finding F-1). Fail loud, never ignore the field.
             raise HTTPException(409, {
                 "error": "DOCUMENT_IN_OCR_REVIEW",
                 "status": OCR_REVIEW_STATUS,

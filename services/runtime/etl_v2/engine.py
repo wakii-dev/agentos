@@ -66,6 +66,8 @@ class EntityResult:
     succeeded: int = 0
     rekeyed: int = 0
     dangling_in_source: dict[str, int] = field(default_factory=dict)
+    #: rows skipped because v3 requires a value v2 lacks (``required``) — key → count.
+    excluded_by_requirement: dict[str, int] = field(default_factory=dict)
     retired: int = 0
     #: v2 ids that got a NEW v3 id this pass (T-9b, ``etl_id_map``).
     new_ids: int = 0
@@ -439,7 +441,7 @@ def migrate_entity(
                 ETL_ROWS.labels(spec.entity, "read").inc(len(translated))
                 resolve_rows(spec, translated, id_maps, dst_cols=dst_cols,
                              references=references, stats=stats)
-                raw, translated = drop_dangling(raw, translated)  # parent gone from v2
+                raw, translated = drop_dangling(raw, translated)  # gone from v2 / v3 requirement
                 check_references(
                     spec, dst_conn, references, translated, skip_parents=skip_parents
                 )
@@ -481,6 +483,7 @@ def migrate_entity(
     result.new_ids, result.adopted = stats.new_ids, stats.adopted
     result.succeeded, result.rekeyed = stats.succeeded, stats.rekeyed
     result.dangling_in_source = dict(stats.dangling)
+    result.excluded_by_requirement = dict(stats.excluded)
     result.unresolved_refs = dict(stats.unresolved_refs)
     for action in ("inserted", "updated", "unchanged"):
         ETL_ROWS.labels(spec.entity, action).inc(getattr(result, action))
@@ -489,12 +492,5 @@ def migrate_entity(
     return result
 
 
-__all__ = [
-    "BATCH_SIZE",
-    "check_references",
-    "EntityResult",
-    "migrate_entity",
-    "preflight",
-    "quote",
-    "source_select_sql",
-]
+__all__ = ["BATCH_SIZE", "check_references", "EntityResult", "migrate_entity", "preflight",
+           "quote", "source_select_sql"]

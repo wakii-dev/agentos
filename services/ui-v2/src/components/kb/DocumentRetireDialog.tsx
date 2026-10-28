@@ -1,54 +1,37 @@
 /**
- * Hộp xác nhận GỠ / NGỪNG HIỆU LỰC một văn bản (spec kb-feedback-wave **R-2**, #14).
+ * Hộp xác nhận GỠ một văn bản theo vòng đời (spec kb-feedback-wave **R-2** #14 +
+ * kb-doc-faq-lifecycle UC5/UC12).
  *
- * Vì sao phải có hộp này: gỡ văn bản **rút theo** mọi FAQ dẫn xuất từ nó (backend
- * cascade trong `update_document`). Trước đây màn quản trị gỡ im lặng, nên người
- * làm không biết mình vừa rút mấy câu trả lời nhanh đang phục vụ nhân viên.
+ * Gỡ văn bản **rút theo** mọi FAQ dẫn xuất từ nó. Con số "sẽ rút N" đọc từ
+ * `GET /kb/documents/{id}/dependents` — đúng cái cascade sẽ tác động; sau khi làm, hiện số
+ * THẬT đã rút (`result.retracted_faq`), không tự đếm lại.
  *
- * Con số "sẽ rút N" đọc từ `GET /kb/documents/{id}/dependents` — chính cái mà
- * cascade sẽ tác động (backend có test chốt hai số khớp nhau), nên đây là lời hứa
- * giữ được, không phải phỏng đoán của FE. Sau khi làm, hiện số THẬT đã rút từ
- * `retracted_faq_ids` của response — không tự đếm lại.
+ * Đi `POST /kb/documents/{id}/remove` với **lý do bắt buộc** + `row_version`. v2 (mockup
+ * mục 2): KHÔNG còn "Ngừng hiệu lực" — muốn kết thúc hiệu lực thì Sửa ngày hiệu lực.
  */
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { kbApi } from "@/lib/kbApi";
-import { faqErrorMessage } from "@/lib/kbFaqApi";
 import type { KbDocument } from "@/lib/kbTypes";
-import type { KbDocumentPatch } from "@/lib/kbDocTypes";
+import type { KbDocumentLifecycleFields } from "@/lib/kbDocTypes";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
+import { DOC_TEXTAREA_CLS, REASON_MAX, docWriteError } from "@/components/kb/DocLifecycleShared";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 
-/** `archive` = gỡ hẳn (soft-delete) · `expire` = đóng cửa sổ hiệu lực hôm nay. */
-export type RetireMode = "archive" | "expire";
-
-const COPY: Record<RetireMode, { title: string; action: string; what: string }> = {
-  archive: {
-    title: "Gỡ văn bản",
-    action: "Gỡ văn bản",
-    what: "Văn bản sẽ không còn được dùng để trả lời. Bản ghi vẫn xem được ở màn quản trị (gỡ là xoá mềm).",
-  },
-  expire: {
-    title: "Ngừng hiệu lực văn bản",
-    action: "Ngừng hiệu lực hôm nay",
-    what: "Văn bản được đánh dấu hết hiệu lực từ hôm nay, nên không còn là căn cứ trả lời cho các câu hỏi hiện tại.",
-  },
-};
-
-/** `YYYY-MM-DD` theo giờ địa phương của người đang bấm (ngày họ thấy trên màn). */
-function today(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 export function DocumentRetireDialog({
-  doc, mode, onClose,
-}: { doc: KbDocument; mode: RetireMode; onClose: () => void }) {
+  doc, onClose, onChanged,
+}: {
+  doc: KbDocument & KbDocumentLifecycleFields;
+  onClose: () => void;
+  /** Gọi sau khi gỡ xong hoặc khi 409 `STALE_VERSION` (nơi gọi tải lại hàng). */
+  onChanged?: () => void;
+}) {
   const qc = useQueryClient();
+  const reasonId = useId();
   const [error, setError] = useState("");
+  const [reason, setReason] = useState("");
   const [done, setDone] = useState<number | null>(null);
-  const copy = COPY[mode];
 
   const dependents = useQuery({
     queryKey: ["kb", "documents", doc.id, "dependents"],
@@ -56,19 +39,26 @@ export function DocumentRetireDialog({
   });
 
   const act = useMutation({
-    mutationFn: () => {
-      const body: KbDocumentPatch =
-        mode === "archive" ? { status: "archived" } : { effective_to: today() };
-      return kbApi.patchDocument(doc.id, body);
+    mutationFn: async (): Promise<number> => {
+      const out = await kbLifecycleApi.removeDocument(doc.id, {
+        reason: reason.trim(), row_version: doc.row_version ?? 0,
+      });
+      return out.result.retracted_faq?.length ?? 0;
     },
     onMutate: () => setError(""),
-    onSuccess: (result) => {
+    onSuccess: (retracted) => {
       // Số THẬT đã rút, do backend trả (R-2) — FE không đếm lại.
-      setDone(result.retracted_faq_ids?.length ?? 0);
+      setDone(retracted);
       qc.invalidateQueries({ queryKey: ["kb", "documents"] });
       qc.invalidateQueries({ queryKey: ["kb", "faq"] });
+      qc.invalidateQueries({ queryKey: ["kb", "warnings"] });
+      onChanged?.();
     },
-    onError: (err) => setError(faqErrorMessage(err, "Không thực hiện được — vui lòng thử lại.")),
+    onError: (err) => {
+      const out = docWriteError(err, "Không gỡ được văn bản — vui lòng thử lại.");
+      setError(out.message);
+      if (out.stale) onChanged?.();
+    },
   });
 
   const published = dependents.data?.faq_published ?? 0;
@@ -77,13 +67,17 @@ export function DocumentRetireDialog({
     <Modal
       open
       onClose={onClose}
-      title={copy.title}
+      title="Gỡ văn bản"
       footer={
         done == null ? (
           <>
             <Button variant="ghost" onClick={onClose}>Huỷ</Button>
-            <Button variant="danger" onClick={() => act.mutate()} disabled={act.isPending}>
-              {act.isPending ? "Đang thực hiện…" : copy.action}
+            <Button
+              variant="danger"
+              onClick={() => act.mutate()}
+              disabled={act.isPending || !reason.trim()}
+            >
+              {act.isPending ? "Đang thực hiện…" : "Gỡ văn bản"}
             </Button>
           </>
         ) : (
@@ -99,7 +93,9 @@ export function DocumentRetireDialog({
 
         {done == null ? (
           <>
-            <p className="text-muted">{copy.what}</p>
+            <p className="text-muted">
+              Văn bản sẽ không còn được dùng để trả lời. Bản ghi vẫn xem được ở màn quản trị (gỡ là xoá mềm).
+            </p>
 
             {dependents.isLoading && <Spinner label="Đang kiểm các câu hỏi đáp liên quan…" />}
             {dependents.isError && (
@@ -120,6 +116,19 @@ export function DocumentRetireDialog({
                 </p>
               </div>
             )}
+            <div>
+              <label htmlFor={reasonId} className="text-xs font-medium text-ink">
+                Lý do gỡ <span className="text-status-err">(bắt buộc)</span>
+              </label>
+              <textarea
+                id={reasonId}
+                className={DOC_TEXTAREA_CLS}
+                rows={3}
+                value={reason}
+                maxLength={REASON_MAX}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </div>
             {error && <ErrorNote message={error} />}
           </>
         ) : (

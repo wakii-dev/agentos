@@ -180,6 +180,12 @@ class EntitySpec:
     #: ``translate_row`` after the value maps (TD-1206: the converted definition from the
     #: ONE v2 converter, appended version labels). Only for columns the plan writes.
     transforms: Mapping[str, str] = field(default_factory=dict)
+    #: dst column → why v3 refuses the row without a value (kb-doc-faq-lifecycle D-17:
+    #: ``kb_category.owner_department_slug``). A source row whose value is NULL / blank,
+    #: or whose v2 table lacks the column, is SKIPPED and counted — the ETL never invents
+    #: a value — and so is every row whose reference names such a row, transitively
+    #: (``required``). Never a raw CHECK violation, never a silent drop.
+    required: Mapping[str, str] = field(default_factory=dict)
     notes: str = ""
 
     @property
@@ -246,13 +252,13 @@ class EntitySpec:
         if self.retire and self.append_only:
             raise ValueError(f"{self.entity}: retire and append_only are exclusive")
         named = [*self.object_keys, *([self.retire[0]] if self.retire else []),
-                 *self.ref_columns, *(self.sorted_pair or ()),
+                 *self.ref_columns, *(self.sorted_pair or ()), *self.required,
                  *([self.remap_column] if self.remap_column else [])]
         unwritten = [c for c in named if c not in written]
         if unwritten:
             raise ValueError(
-                f"{self.entity}: object_keys/retire/refs name column(s) {unwritten} that the "
-                f"plan never writes"
+                f"{self.entity}: object_keys/retire/refs/required name column(s) "
+                f"{unwritten} that the plan never writes"
             )
         if self.transforms:
             from services.runtime.etl_v2.transforms import TRANSFORMS

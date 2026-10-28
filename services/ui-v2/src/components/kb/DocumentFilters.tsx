@@ -1,41 +1,22 @@
 /**
  * Thanh tìm + lọc kho văn bản (spec kb-feedback-wave **R-10**, #6).
  *
- * Trước đây màn này chỉ phân trang: tìm một quyết định phải lật từng trang. Bốn
- * bộ lọc ở đây đi THẲNG vào `GET /kb/documents` (backend lọc, không lọc ở FE) nên
- * `total` của trang khớp đúng bộ lọc đang áp.
+ * Các bộ lọc đi THẲNG vào `GET /kb/documents` (backend lọc, không lọc ở FE) nên `total`
+ * của trang khớp đúng bộ lọc đang áp. v2 (R-49, mockup): ô "Trạng thái" là trạng thái VĂN
+ * BẢN (`lifecycle_status`), không còn trạng thái xử lý / "Chỉ có liên kết".
  *
  * Presentational: không tự gọi API, chỉ báo giá trị ra ngoài — một chỗ quyết định
  * query là `DocumentsTab` (rules.md §13.1: không mở đường thứ hai).
  */
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
+import { useDebouncedCommit } from "@/lib/kbDebounce";
 import { Search } from "lucide-react";
-import { EFFECTIVE_FILTERS } from "@/lib/kbLabels";
+import { EFFECTIVE_FILTERS, docLifecycleLabel } from "@/lib/kbLabels";
+import { DOC_LIST_STATES } from "@/lib/kbDocLabels";
 import type { KbScope } from "@/lib/kbTypes";
 import type { KbCategory, KbDocumentFilters, KbEffectiveFilter } from "@/lib/kbDocTypes";
 import { TextInput } from "@/components/ui";
 
-/** Chờ gõ xong mới đổi query (mỗi phím một request là tự DDoS). */
-const DEBOUNCE_MS = 300;
-
-/**
- * Trạng thái vòng đời cho phép lọc — khớp `DOC_STATUSES` của migration (+
- * `WAVE2_DOC_STATUSES`: `incomplete`, `link_only`). Giữ danh sách tường minh (thay
- * vì tự do gõ) để không gửi trạng thái không tồn tại. Hai trạng thái của đợt
- * kb-quality-wave-2 PHẢI lọc được: đó là cách HR tìm ra văn bản đang bị giữ ngoài
- * phần trả lời để nạp tiếp (R-8) và các văn bản chỉ có liên kết (R-17 nhánh b).
- */
-const STATUS_OPTIONS = [
-  { id: "", label: "Mọi trạng thái" },
-  { id: "processing", label: "Đang xử lý" },
-  { id: "ready", label: "Sẵn dùng" },
-  { id: "ocr_review", label: "Chờ duyệt OCR" },
-  { id: "incomplete", label: "Chưa đầy đủ" },
-  { id: "link_only", label: "Chỉ có liên kết" },
-  { id: "failed", label: "Lỗi xử lý" },
-  { id: "superseded", label: "Đã bị thay thế" },
-  { id: "archived", label: "Đã gỡ" },
-];
 
 const SELECT_CLS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
@@ -52,16 +33,10 @@ export function DocumentFilters({
   const ids = useId();
   const [term, setTerm] = useState(value.q ?? "");
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const next = term.trim();
-      if (next !== (value.q ?? "")) onChange({ ...value, q: next || undefined, offset: 0 });
-    }, DEBOUNCE_MS);
-    return () => clearTimeout(t);
-    // `value`/`onChange` cố tình không nằm trong deps: effect này chỉ phản ứng với
-    // chữ người dùng gõ. Thêm chúng vào sẽ bắn lại mỗi khi trang đổi offset.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [term]);
+  // Chỉ chữ người dùng gõ kích hoạt; áp lên bộ lọc MỚI NHẤT (không giữ offset/lọc cũ).
+  useDebouncedCommit(term.trim(), (next) => {
+    if (next !== (value.q ?? "")) onChange({ ...value, q: next || undefined, offset: 0 });
+  });
 
   /** Mọi lần đổi bộ lọc đều về trang đầu: `offset` cũ gần như luôn vượt `total` mới. */
   const set = (patch: Partial<KbDocumentFilters>) => onChange({ ...value, ...patch, offset: 0 });
@@ -92,11 +67,12 @@ export function DocumentFilters({
         <select
           id={`${ids}-status`}
           className={SELECT_CLS}
-          value={value.status ?? ""}
-          onChange={(e) => set({ status: e.target.value || undefined })}
+          value={value.lifecycle_status ?? ""}
+          onChange={(e) => set({ lifecycle_status: e.target.value || undefined })}
         >
-          {STATUS_OPTIONS.map((s) => (
-            <option key={s.id || "all"} value={s.id}>{s.label}</option>
+          <option value="">Mọi trạng thái</option>
+          {DOC_LIST_STATES.map((s) => (
+            <option key={s} value={s}>{docLifecycleLabel(s).text}</option>
           ))}
         </select>
       </div>

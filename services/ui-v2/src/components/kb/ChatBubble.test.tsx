@@ -55,3 +55,27 @@ describe("ChatBubble — lượt thao tác (T0_action) không có thẻ nghỉ p
     expect(screen.queryByText(/chưa kết nối/)).toBeNull();
   });
 });
+
+describe("ChatBubble — lượt tạm dừng (v2 R-41, OQ-20 / TD-2169)", () => {
+  const NOTICE = "Trợ lý hỏi đáp đang tạm dừng.";
+
+  it("lượt đang hiển thị (verdict paused): nhãn + đầu mối, không có 👍/👎", () => {
+    render(wrap(
+      <ChatBubble role="assistant" text={NOTICE} verdict="paused" tier="paused" contact="Phòng Nhân sự · ext 1010" messageId={null} />,
+    ));
+    expect(screen.getByText("Chatbot tạm dừng")).toBeTruthy();
+    expect(screen.getByText("Phòng Nhân sự · ext 1010")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /hữu ích/i })).toBeNull();
+  });
+
+  it("hội thoại mở lại (verdict NULL, tier paused, có id): vẫn có nhãn và ẩn 👍/👎", () => {
+    render(wrap(<ChatBubble role="assistant" text={NOTICE} verdict={null} tier="paused" messageId="kbm_9" />));
+    expect(screen.getByText("Chatbot tạm dừng")).toBeTruthy();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("đối chứng: lượt trả lời thường có id vẫn có nút đánh giá", () => {
+    render(wrap(<ChatBubble role="assistant" text="Có." verdict="answered" tier="T2" messageId="kbm_1" />));
+    expect(screen.queryAllByRole("button").length).toBeGreaterThan(0);
+  });
+});

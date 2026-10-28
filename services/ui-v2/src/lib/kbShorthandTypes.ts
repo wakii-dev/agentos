@@ -42,21 +42,26 @@ export interface KbShorthand {
    */
   source_document_id: number | null;
   /**
-   * Backend tính sẵn (R-21: `_kb_response` thay `tenant_id` bằng `shared`). Hàng dùng chung **read-only** qua API
-   * này: PATCH trả 409 `SHORTHAND_SHARED_READONLY`, cách sửa cho riêng chuỗi mình
-   * là POST cùng `term` để tạo bản riêng.
+   * Backend tính sẵn (R-21: `_kb_response` thay `tenant_id` bằng `shared`). v2 (ADR-0098):
+   * mục dùng chung **chỉ đọc với mọi người** — PATCH trả 409 `SHARED_ENTRY_READONLY`, và
+   * KHÔNG còn ghi đè bằng bản riêng cùng `term`.
    */
   shared: boolean;
+  /**
+   * v2 R-43 — bộ đồng nghĩa của dòng (`/kb/shorthand/synonym-sets/{group_id}`); `null` với
+   * viết tắt. Optional về KIỂU chỉ vì bản backend trước v2 không trả.
+   */
+  group_id?: number | null;
+  /** v2 — đổi ở mọi lần ghi (µs của `updated_at`). */
+  row_version?: number;
 }
 
 /**
- * Dòng từ điển như các endpoint GHI THEO LÔ trả về (`/import`,
- * `/synonyms/mine`): cùng projection `kb_shorthand_store._COLUMNS` nhưng **không**
- * có `shared` — khoá đó do route danh sách/PATCH tính thêm. Không khai `shared`
- * thành optional ở `KbShorthand` để màn quản trị không bao giờ đọc `undefined` rồi
- * coi một hàng dùng chung là sửa được.
+ * v2 R-47 — cấp của người xem trong từ điển (`dictionary_access`): `author` = Cấp 1 (chỉ
+ * gửi đề xuất), `lead` = Cấp 2 và `admin` = Quản trị (thêm có hiệu lực, duyệt, sửa,
+ * dùng lại, công cụ hàng loạt). Không có cấp ở phòng ban nào ⇒ 403 `DICTIONARY_FORBIDDEN`.
  */
-export type KbShorthandRow = Omit<KbShorthand, "shared">;
+export type KbDictionaryLevel = "author" | "lead" | "admin";
 
 /**
  * `GET /kb/shorthand`. `statuses`/`kinds` là từ vựng backend gửi kèm dữ liệu ⇒ FE
@@ -67,6 +72,137 @@ export interface KbShorthandListResponse {
   count: number;
   statuses: string[];
   kinds: string[];
+  /** v2 — cấp từ điển của người xem (quyết định nút nào hiện). */
+  my_level?: KbDictionaryLevel;
+}
+
+/** `POST /kb/shorthand` — với `kind=synonym` kèm `set` (bộ 2 từ vừa tạo). */
+export type KbShorthandCreated = KbShorthand & { set?: KbSynonymSet };
+
+// ── v2 R-43 · bộ đồng nghĩa (`/kb/shorthand/synonym-sets`) ────────────────────
+
+/** Một thành viên của bộ; `id: null` = đầu cạnh trước v2 chưa có dòng riêng. */
+export interface KbSynonymSetMember {
+  id: number | null;
+  term: string;
+  status: KbShorthandStatus;
+}
+
+/**
+ * Một bộ đồng nghĩa (2–10 từ). `group_id` = id thành viên nhỏ nhất — có thể ĐỔI khi
+ * thành viên đó rời bộ, nên sau mọi lần ghi dùng `group_id` backend trả về.
+ */
+export interface KbSynonymSet {
+  group_id: number;
+  /** Bộ dùng chung — chỉ đọc. */
+  shared: boolean;
+  status: KbShorthandStatus;
+  terms: string[];
+  members: KbSynonymSetMember[];
+  /** Đề xuất thêm vào một bộ ĐANG dùng ("đề xuất thêm vào bộ"). */
+  pending_terms: string[];
+  /** Gửi lại ở PUT / approve / reject / reuse (cũ ⇒ 409 `STALE_VERSION`). */
+  row_version: number;
+  updated_at: string;
+}
+
+export interface KbSynonymSetList {
+  sets: KbSynonymSet[];
+  count: number;
+  my_level: KbDictionaryLevel;
+}
+
+/** `POST /kb/shorthand/synonym-sets` — bỏ `status` ⇒ Cấp 1 thành `proposed`, Cấp 2 `active`. */
+export interface KbSynonymSetCreateInput {
+  terms: string[];
+  status?: "active" | "proposed";
+  note?: string;
+}
+
+/** `PUT …/{group_id}` — bộ trở thành đúng `terms`; thành viên bị bỏ ⇒ Đã bỏ. */
+export interface KbSynonymSetPutInput {
+  terms: string[];
+  status?: KbShorthandStatus | null;
+  row_version?: number | null;
+}
+
+/** Đề xuất đồng nghĩa của AI / bộ mẫu (v2 R-44) — luôn `proposed`, không tự có hiệu lực. */
+export interface KbSynonymSuggestion {
+  action: "created" | "added_to" | "skipped";
+  /** Các từ đề xuất (`added_to`: các từ được thêm vào bộ). */
+  terms: string[];
+  group_id?: number;
+  /** Chỉ ở `skipped`. */
+  reason?:
+    | "shared_entry" | "term_is_abbreviation" | "rejected_by_human" | "already_in_dictionary"
+    | "touches_multiple_sets" | "set_full" | "set_invalid";
+  /** Chỉ ở `touches_multiple_sets`. */
+  group_ids?: number[];
+}
+
+/** `POST /kb/shorthand/synonyms/mine` theo hợp đồng v2 (`kbShorthandApi.suggestSynonymSets`). */
+export interface KbSynonymSuggestResult {
+  document_id: number | null;
+  scanned: { chunks: number; chars: number; documents: number[] };
+  proposed: KbSynonymSuggestion[];
+  skipped: KbSynonymSuggestion[];
+  sample: KbSynonymSuggestion[];
+  shorthand: KbShorthandMineResult;
+  llm: { available: boolean; model: string | null; reason: string | null };
+  admitted_pairs?: number;
+  offered_pairs?: number;
+}
+
+// ── v2 R-45 · nhập từ điển hàng loạt (`POST /kb/shorthand/import`, form `mode`) ──
+
+/** Dòng làm thay đổi một mục đang có: `keep` bỏ qua (mặc định), `overwrite` áp dụng. */
+export type KbDictionaryImportMode = "keep" | "overwrite";
+
+/** Phân loại một dòng (`_kb_shorthand_import.ACTIONS`). */
+export type KbDictionaryImportAction = "new" | "overwrite" | "skip" | "error";
+
+export interface KbDictionaryImportRow {
+  /** Số dòng trong tệp. */
+  line: number;
+  /** Dòng như đã đọc. */
+  text: string;
+  /** `null` khi dòng không phân tích được. */
+  kind: KbShorthandKind | null;
+  terms: string[];
+  /** Nghĩa của viết tắt (rỗng với bộ đồng nghĩa). */
+  expansion: string;
+  action: KbDictionaryImportAction;
+  /** `shared_entry` · `same_meaning` · `kept_existing` · `reuse`, hoặc câu lỗi tiếng Việt. */
+  reason: string | null;
+  /** Mã luật ở dòng `error` (`TERM_EXISTS`, `SYNONYM_TERM_TAKEN`, …). */
+  code?: string;
+  current_expansion?: string;
+  group_id?: number;
+  current_terms?: string[];
+  set_status?: KbShorthandStatus;
+  /** Các từ một dòng `overwrite` thêm vào bộ. */
+  merge_terms?: string[];
+}
+
+export interface KbDictionaryImportSummary {
+  new: number;
+  overwrite: number;
+  skip: number;
+  error: number;
+  total: number;
+  mode: KbDictionaryImportMode;
+  /** `new` + `overwrite`. */
+  would_write: number;
+}
+
+/** Xem trước (`dry_run=true`, `applied: null`) hoặc kết quả ghi (MỘT transaction). */
+export interface KbDictionaryImportPlan {
+  filename: string;
+  mode: KbDictionaryImportMode;
+  summary: KbDictionaryImportSummary;
+  rows: KbDictionaryImportRow[];
+  applied: { written: number; mode: KbDictionaryImportMode; skipped: number; errors: number } | null;
+  dry_run: boolean;
 }
 
 /** `POST /kb/shorthand/mine` — một ứng viên vừa được ghi thành hàng `proposed`. */
@@ -89,118 +225,3 @@ export interface KbShorthandMineResult {
   candidates: number;
   proposed: KbShorthandProposal[];
 }
-
-// ── R-18 · nhập hàng loạt từ tệp CSV/XLSX ─────────────────────────────────────
-
-/**
- * Phân loại MỘT DÒNG của tệp (`_kb_shorthand_import.ACTIONS`):
- *  - `new` — thêm mới;
- *  - `update` — **ghi đè** nghĩa đang dùng (có `current_expansion` để cảnh báo);
- *  - `duplicate` — đã có y nguyên, bỏ qua (đây là lý do nhập lại cùng tệp không
- *    thêm gì — idempotent);
- *  - `error` — dòng bị từ chối, `error` nói rõ vì sao.
- */
-export type KbShorthandImportAction = "new" | "update" | "duplicate" | "error";
-
-/** Một dòng trong báo cáo nhập. `line` là **số dòng trong Excel** (header = dòng 1). */
-export interface KbShorthandImportRow {
-  line: number;
-  term: string;
-  expansion: string;
-  kind: KbShorthandKind;
-  note: string;
-  action: KbShorthandImportAction;
-  /** Câu tiếng Việt của backend (vd "thiếu nghĩa đầy đủ") — hiện nguyên văn. */
-  error: string | null;
-  /** Chỉ có với `update`: nghĩa Tím ĐANG dùng và sẽ bị ghi đè. */
-  current_expansion?: string;
-  /**
-   * Chỉ có với `update` (R-24): policy hiện tại có GIỮ dòng này lại không. `true`
-   * = sẽ bị bỏ qua (policy `keep`), `false` = sẽ ghi đè (policy `upsert`).
-   */
-  would_skip?: boolean;
-}
-
-/**
- * Đếm theo `action` + `total` (dòng trống hoàn toàn KHÔNG tính vào `total`).
- *
- * `conflict`/`would_write`/`would_skip` (R-24) là hệ quả của policy đã chọn cho
- * lần nhập: `would_skip` chính là **số dòng sẽ bị bỏ qua** (duplicate + các dòng
- * `update` mà policy `keep` giữ lại), hiện cho người nhập thấy TRƯỚC khi ghi.
- */
-export interface KbShorthandImportSummary {
-  total: number;
-  new: number;
-  update: number;
-  duplicate: number;
-  error: number;
-  conflict?: "keep" | "upsert";
-  would_write?: number;
-  would_skip?: number;
-}
-
-/**
- * `POST /kb/shorthand/import` (R-18 + R-24). `dry_run=true` (mặc định) là **xem
- * trước thuần đọc**: `applied === null`, không ghi gì. `dry_run=false` ghi các
- * dòng `new`/`update` (theo policy `conflict`) trong MỘT transaction và trả
- * `applied`.
- *
- * `columns` là field → **tên cột thật trong tệp** (backend so khớp không dấu,
- * không phân biệt hoa/thường) ⇒ màn hiện lại để người nhập biết cột nào đã được
- * hiểu là gì, thay vì đoán.
- */
-export interface KbShorthandImportResult {
-  filename: string;
-  columns: Record<string, string>;
-  summary: KbShorthandImportSummary;
-  rows: KbShorthandImportRow[];
-  /**
-   * `applied` (R-24): `overwritten`/`conflict` chỉ có khi `dry_run=false`.
-   * `skipped` = duplicate + các dòng policy `keep` giữ lại.
-   */
-  applied:
-    | { written: number; skipped: number; errors: number; overwritten?: number; conflict?: "keep" | "upsert" }
-    | null;
-  dry_run: boolean;
-}
-
-// ── R-27 · đề xuất đồng nghĩa từ kho văn bản (HITL) ───────────────────────────
-
-/**
- * Cặp model đoán đúng dạng nhưng từ điển **đã có quyết định của người**
- * (`active`/`rejected`) ⇒ KHÔNG ghi lại. Báo ra để "model không tìm thấy gì" và
- * "anh chị đã quyết rồi" không trông giống nhau.
- */
-export interface KbSynonymSkipped {
-  term: string;
-  expansion: string;
-  /** `already_in_dictionary` — mã máy đọc của backend. */
-  reason: string;
-}
-
-/**
- * `POST /kb/shorthand/synonyms/mine` (R-27).
- *
- * `proposed` + `sample` là hàng `status='proposed'` — **chưa bao giờ** tự vào từ
- * điển; người duyệt bằng `PATCH /kb/shorthand/{id}` (không có endpoint
- * accept/reject riêng). `sample` được seed mỗi lần gọi (idempotent) nên hàng chờ
- * không bao giờ rỗng.
- *
- * `llm.available=false` + `llm.reason` = **vẫn 200**: endpoint model chết hoặc chưa
- * có văn bản nào `ready`. Màn phải nói "chưa gọi được Tím: <reason>", KHÔNG được
- * dịch thành "không có đề xuất" (degrade-to-resolvable).
- *
- * `admitted_pairs`/`offered_pairs` CHỈ có khi model đã trả lời (hai nhánh trả sớm
- * không đặt khoá này) ⇒ optional, không được đọc như `0`.
- */
-export interface KbSynonymMineResult {
-  document_id: number | null;
-  scanned: { chunks: number; chars: number; documents: number[] };
-  proposed: KbShorthandRow[];
-  skipped: KbSynonymSkipped[];
-  sample: KbShorthandRow[];
-  llm: { available: boolean; model: string | null; reason: string | null };
-  admitted_pairs?: number;
-  offered_pairs?: number;
-}
-
