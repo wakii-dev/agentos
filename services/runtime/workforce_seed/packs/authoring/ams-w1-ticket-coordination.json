@@ -1655,7 +1655,7 @@
       "data_classes": [
         "ticket_metadata"
       ],
-      "data_purpose": "Theo dõi hạn xử lý ticket AMS và nhắc người được giao.",
+      "data_purpose": "Theo dõi hạn xử lý ticket AMS (mã, tóm tắt, hạn, người được giao) và nhắc người được giao qua comment Jira và tin nhắn FPTChat.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_03.jsonl",
       "intent": {
         "examples": [
@@ -1678,22 +1678,40 @@
       "steps": {
         "s01_jira_search": {
           "params": {
-            "jql": "project in (${tenant.ams_projects}) AND statusCategory != Done AND duedate <= \"4h\" ORDER BY duedate ASC"
+            "jql": "project in (${tenant.ams_projects}) AND statusCategory != Done AND assignee is not EMPTY AND duedate >= -30d AND duedate <= endOfDay() ORDER BY duedate ASC",
+            "max_results": 50
           }
         },
-        "s02a_jira_add_comment": {
+        "s02_approval": {
+          "approver_role": "platform.admin",
+          "guard": "s01_jira_search.total > 0"
+        },
+        "s03_jira_add_comment": {
+          "guard": "s01_jira_search.total > 0",
           "for_each": {
             "max_items": 50,
             "on_item_error": "continue",
             "over": "${s01_jira_search.issues}"
           },
           "params": {
-            "comment_body": "Nhắc hạn xử lý: ticket ${item.key} sắp/quá Due date (${item.duedate}). Nhờ anh/chị cập nhật tiến độ trên ticket.",
-            "issue_key": "${item.key}"
+            "issue_key": "${item.key}",
+            "comment_body": "[~${item.assignee_name}] Nhắc hạn xử lý: ticket ${item.key} đến hạn ${item.duedate}. Nhờ anh/chị cập nhật tiến độ trên ticket."
           }
         },
-        "s02b_notify": {
-          "guard": "s01_jira_search.total > 0"
+        "s04_notify": {
+          "guard": "s01_jira_search.total > 0",
+          "inputs": {
+            "items": "${s01_jira_search.issues}"
+          },
+          "config": {
+            "channel": "fptchat",
+            "digest": {
+              "recipient_field": "assignee_email",
+              "title": "Nhắc hạn xử lý: anh/chị có {count} ticket AMS đến hạn hoặc quá hạn",
+              "line": "• {key} — {summary} (hạn {duedate})",
+              "max_recipients": 50
+            }
+          }
         }
       },
       "triggers": [
@@ -1706,7 +1724,8 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "status": "published"
+      "status": "published",
+      "version": "1.1.0"
     },
     "wf_ams_w1_04": {
       "data_classes": [

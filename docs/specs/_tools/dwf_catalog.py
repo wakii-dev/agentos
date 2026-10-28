@@ -117,7 +117,7 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
         ("jira_get_issue", R, "L0", "issue_key", "key, summary, status, …, comments[], attachments[], links[]"),
         ("jira_get_user_access", R, "L0", "username", "name, display_name, active, groups[] ({} = chưa có tài khoản)"),
         ("jira_list_project_roles", R, "L0", "project_key", "items[{key: tên vai trò, value: liên kết …/role/<id>}]"),
-        ("jira_search", R, "L0", "jql, max_results?", "total, issues[{key, summary, status, priority, assignee, reporter, updated, duedate}]"),
+        ("jira_search", R, "L0", "jql, max_results?", "total, issues[{key, summary, status, priority, assignee, assignee_name, assignee_email, reporter, updated, duedate}]"),
         ("jira_get_project_role", R, "L0", "project_key, role_id", "id, name, actors[{type, name, display_name}] — chỉ đọc lại sau khi cấp (R-21)"),
         # spec ams-w1-02-aegis T-1 (WF-W1-02 Open → Confirm, id lấy theo tên bước)
         ("jira_get_transitions", R, "L0", "issue_key", "items[{id, name, to}]"),

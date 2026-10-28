@@ -161,7 +161,7 @@
         "skill_id": "mcp_jira_jira_search",
         "name": "Tìm issue Jira bằng JQL (aegis)",
         "skill_type": "fetch",
-        "mission": "Tìm issue Jira bằng câu JQL qua aegis — chỉ đọc; trả danh sách issue (mã, tiêu đề, trạng thái, ưu tiên, người xử lý, người tạo, hạn, lần sửa cuối).",
+        "mission": "Tìm issue Jira bằng câu JQL qua aegis — chỉ đọc; trả danh sách issue (mã, tiêu đề, trạng thái, ưu tiên, người xử lý (tên, username, email), người tạo, hạn, lần sửa cuối).",
         "inputs": [
           {
             "name": "jql",
@@ -190,7 +190,7 @@
           {
             "id": "call_jira_search",
             "kind": "fetch",
-            "description": "Tìm issue Jira bằng câu JQL qua aegis — chỉ đọc; trả danh sách issue (mã, tiêu đề, trạng thái, ưu tiên, người xử lý, người tạo, hạn, lần sửa cuối).",
+            "description": "Tìm issue Jira bằng câu JQL qua aegis — chỉ đọc; trả danh sách issue (mã, tiêu đề, trạng thái, ưu tiên, người xử lý (tên, username, email), người tạo, hạn, lần sửa cuối).",
             "params": {
               "source": "mcp",
               "server": "jira",
