@@ -26,6 +26,7 @@ verbs, :data:`WORK_VERBS`) and the absence of any interrogative word
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Iterable, Mapping
 
 #: Function words that carry no identity when they appear in a workflow name or a
@@ -99,6 +100,34 @@ _WH_RE = re.compile(r"\b(?:" + "|".join(
 def asks_wh(text: str) -> bool:
     """``True`` when the turn carries a question mark or a WH word (:data:`WH_INTERROGATIVES`)."""
     return "?" in (text or "") or bool(_WH_RE.search(re.sub(r"[^\w\s]", " ", _fold(text))))
+
+
+#: The yes/no frame: a turn that ENDS on "không"/"ko"/"k"/"hông"/"chưa" (+ closing
+#: particles) asks; the same words mid-turn are negations ("phiếu thu chưa lên Bravo,
+#: hoá đơn không khớp …" — a complaint about work, TD-2205). Folded particle → the
+#: only SURFACE spellings it stands for: "hỏng" (broken) also folds to "hong", so an
+#: ACCENTED token is read as written; an unaccented one keeps its folded reading
+#: (the same rule as :data:`.mood.MARKER_SURFACES`). "ko"/"k" are chat spellings.
+YES_NO_SURFACES: dict[str, tuple[str, ...]] = {
+    "khong": ("không",), "hong": ("hông",), "chua": ("chưa",), "ko": (), "k": (),
+}
+#: Closing particles / address terms that may follow the yes/no particle (folded).
+_YES_NO_CLOSERS = frozenset(
+    ("a", "ah", "nhi", "nhe", "vay", "ha", "ta", "em", "anh", "chi", "ban", "ad"))
+
+
+def asks_yes_no(text: str) -> bool:
+    """``True`` when the turn ends on a yes/no particle (:data:`YES_NO_SURFACES`),
+    spelled as that particle, before any closing particles."""
+    words = re.findall(r"\w+", unicodedata.normalize("NFC", text or "").lower())
+    while words and _fold(words[-1]) in _YES_NO_CLOSERS:
+        words.pop()
+    if not words:
+        return False
+    last = words[-1]
+    folded = _fold(last)
+    forms = YES_NO_SURFACES.get(folded)
+    return forms is not None and (last == folded or last in forms)
 
 
 def leads_with_work_verb(text: str) -> bool:
@@ -208,7 +237,7 @@ def confusable_with(
 
 __all__ = [
     "INTERROGATIVES", "MIN_OVERLAP", "NEAR_DUPLICATE_SHARE", "STOP_TOKENS",
-    "WORK_VERBS", "confusable_with", "is_command", "is_question",
+    "WORK_VERBS", "YES_NO_SURFACES", "asks_wh", "asks_yes_no", "confusable_with", "is_command", "is_question",
     "bigrams", "leads_with_work_verb", "named_workflow", "near_duplicate", "overlaps",
     "separates", "tokens",
 ]

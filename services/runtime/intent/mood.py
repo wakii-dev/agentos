@@ -29,6 +29,7 @@ is: Portal turns now reach it only after the gateway has routed them to
 from __future__ import annotations
 
 import re
+import unicodedata
 
 #: Folded nouns that NAME a procedure (or the document describing one) rather than
 #: ask about one: "tìm file HƯỚNG DẪN nhập kho" names a document; "hướng dẫn em
@@ -231,11 +232,60 @@ INFO_VERBS: tuple[str, ...] = (
 _INFO_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in INFO_VERBS) + r")\b")
 
 
+#: The only SURFACE spellings each folded marker syllable stands for (TD-2200). Folding
+#: merges distinct words: "hồ sơ" / "hỗ trợ" / "họ tên" all fold to "ho", like the
+#: particle "hộ". A token typed WITH diacritics is read as written; an unaccented token
+#: cannot be told apart and keeps its folded reading.
+MARKER_SURFACES: dict[str, tuple[str, ...]] = {
+    "giup": ("giúp",), "ho": ("hộ",), "gium": ("giùm",), "nho": ("nhờ",),
+    "lam": ("làm",), "on": ("ơn",), "xin": ("xin",),
+    "nhe": ("nhé", "nhe"), "nha": ("nha",), "di": ("đi",), "voi": ("với",),
+}
+#: Folded nouns whose first syllable is the particle "hộ" once diacritics are gone
+#: ("ho so" = hồ sơ, "ho tro" = hỗ trợ, "hộ khẩu", "bảo hộ" …): a closed lexicon, not
+#: phrasings. Read on the folded text, so it also covers unaccented turns.
+_HO_NOUN_RE = re.compile(
+    r"\bho (?:so|tro|ten|khau|chieu|gia|kinh|ngheo|dan|ly|sinh)\b|\bbao ho\b")
+#: Vietnamese topic–comment "X thì <question>?": X names the situation asked about
+#: ("xin nghỉ việc … thì sao?", "… thì có khác không?"), so a request word inside X
+#: is not a request. Only the comment after the LAST "thì" is read for markers.
+_TOPIC_THI_RE = re.compile(r"\bthi\b")
+#: Surface check of the topic particle itself ("thì", not "thị trường" / "thí sinh").
+_SURFACES: dict[str, tuple[str, ...]] = {**MARKER_SURFACES, "thi": ("thì",)}
+
+
+def _surface_folded(text: str) -> str:
+    """The folded turn with every marker syllable whose SURFACE spelling is another word
+    masked out (``_``), and the "hộ"-compounds of :data:`_HO_NOUN_RE` removed."""
+    out = []
+    for token in re.findall(r"\w+", unicodedata.normalize("NFC", text or "").lower()):
+        folded = _fold(token)
+        forms = _SURFACES.get(folded)
+        out.append("_" if forms and token != folded and token not in forms else folded)
+    return _HO_NOUN_RE.sub(" ", " ".join(out))
+
+
+def _request_scope(text: str, folded: str) -> str:
+    """The part of the turn a request marker must sit in: the comment of a topic–comment
+    question ("<topic> thì <question>"), else the whole turn."""
+    from .grounding import is_question
+
+    heads = [m.end() for m in _TOPIC_THI_RE.finditer(folded)]
+    if not heads:
+        return folded
+    tail = folded[heads[-1]:].strip()
+    return tail if tail and ("?" in (text or "") or is_question(tail)) else folded
+
+
 def has_request_marker(text: str) -> bool:
     """``True`` when the turn carries a request particle (:data:`REQUEST_MARKERS`) and
-    no information/courtesy verb (:data:`INFO_VERBS`)."""
+    no information/courtesy verb (:data:`INFO_VERBS`).
+
+    A marker counts only as the word it is spelled (:data:`MARKER_SURFACES`, not a
+    "hộ"-compound noun) and only outside the topic of a "… thì <question>" turn."""
     folded = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _fold(text))).strip()
-    marked = bool(_REQUEST_RE.search(folded) or _FINAL_RE.search(folded))
+    scope = re.sub(r"\s+", " ", _request_scope(text, _surface_folded(text))).strip()
+    marked = bool(_REQUEST_RE.search(scope) or _FINAL_RE.search(scope))
     return marked and not _INFO_RE.search(folded)
 
 

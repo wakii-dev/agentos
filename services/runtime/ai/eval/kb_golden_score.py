@@ -9,7 +9,9 @@ are reproducible and free:
 ``verdict``        observed vs expected; ``expect.accept`` adds the outcomes that
                    are *also* acceptable (a follow-up answered by an ask-back is
                    not wrong), reported as a separate lenient rate so the strict
-                   rate is never silently inflated.
+                   rate is never silently inflated. An Intent Gateway card
+                   (``done.tier == "intent"``) is scored as :data:`INTENT_CARD`,
+                   never as a KB ``answered`` (TD-2204, see :func:`score_turn`).
 ``key_facts``      every number/date in the reference must appear in the reply,
                    compared on a normalised digit form (``kb_golden_text``).
 ``similarity``     cosine of e5 embeddings of reply vs reference, both embedded
@@ -66,6 +68,9 @@ from . import kb_golden_dialog as dialog_checks
 from . import kb_golden_text as gt
 from .kb_golden_probes import GOLDEN_SINGLE_TURN as DEFAULT_GOLDEN
 from .kb_golden_probes import ANSWERED, VERDICTS, cited_qa_sheet, expects_qa_sheet
+#: ``done.tier`` of an Intent Gateway card turn (= ``api/_intent_chat.TIER_INTENT``,
+#: pinned by a test) and the verdict it is scored as, outside the KB set (TD-2204).
+TIER_INTENT, INTENT_CARD = "intent", "intent_card"
 
 
 def figure_check(reply: str, citations: list[dict[str, Any]] | None,
@@ -90,15 +95,10 @@ def figure_check(reply: str, citations: list[dict[str, Any]] | None,
 
 
 class Similarity:
-    """Cosine similarity via the production embedding provider.
-
-    ``available`` is False when the local environment has no
-    ``sentence-transformers`` (the provider fails loud by design — there is no
-    silent mock fallback, which would report hash noise as semantic similarity).
-    The scorer then records ``similarity: null`` and says so in the summary
-    instead of inventing a number. Run the scorer inside the API pod, which ships
-    the model, for a run with real similarity.
-    """
+    """Cosine similarity via the production embedding provider. ``available`` is False
+    without ``sentence-transformers`` (fails loud — no mock that would report hash noise
+    as similarity): ``similarity: null`` + said in the summary. Run inside the API pod
+    (it ships the model) for real similarity."""
 
     def __init__(self, enabled: bool = True):
         self.available = False
@@ -161,6 +161,11 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
     reply = str(done.get("reply") or observed.get("stream_text") or "")
     citations = done.get("citations") or []
     verdict = str(done.get("verdict") or ("error" if error else "missing"))
+    # TD-2204: a gateway clarify/work card says ``answered`` with 0 citations and used
+    # to count as a correct STRICT answer. Marker = the recorded ``done.tier``; a run
+    # with no ``tier`` predates the gateway (no card possible), so the KB rule holds.
+    intent_card = verdict == ANSWERED and done.get("tier") == TIER_INTENT and not citations
+    verdict = INTENT_CARD if intent_card else verdict
     expected = str(expect.get("verdict") or "")
     accept = {expected, *(expect.get("accept") or [])}
 
@@ -176,6 +181,7 @@ def score_turn(expect: dict[str, Any], observed: dict[str, Any], *,
         "verdict_match": verdict == expected,
         "verdict_ok": verdict in accept,
         "answered": verdict == ANSWERED,
+        "intent_card": intent_card,
         "key_facts_total": len(facts),
         "key_facts_hit": hits,
         "key_facts_recall": round(hits / len(facts), 4) if facts else None,
@@ -240,15 +246,11 @@ def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "verdict_accuracy": _share([r["verdict_match"] for r in rows]),
         "verdict_accuracy_lenient": _share([r["verdict_ok"] for r in rows]),
         "answered_share": _share([r["answered"] for r in rows]),
-        # R-1 (kb-harness-hardening): the share of turns the HARNESS lost, not the
-        # corpus. ``infra_error`` is the verdict a failed leg (retrieval, embedding,
-        # DB, the LLM out of retries) now writes instead of ``abstained``, so this is
-        # the one number that separates "our outage" from "no document says so" — and
-        # the one ``eval/thresholds.yaml`` gates on (``infra_status_rate_max``).
-        # Without it the gate reads NOT_CHECKABLE, which is how an outage used to be
-        # certified as a quality result (stage-1-G §7.1). ``.get`` because
-        # :func:`aggregate` is also fed hand-built rows that predate the key; a row
-        # from :func:`score_turn` always carries ``verdict``.
+        "intent_card_turns": sum(1 for r in rows if r.get("intent_card")),
+        # R-1 (kb-harness-hardening): share of turns the HARNESS lost (``infra_error``:
+        # retrieval/embedding/DB/LLM leg failed), not the corpus — what
+        # ``eval/thresholds.yaml`` gates (``infra_status_rate_max``; stage-1-G §7.1).
+        # ``.get``: hand-built rows predating the key are aggregated too.
         "infra_status_rate": _share([r.get("verdict") == INFRA_ERROR for r in rows]),
         "key_fact_recall": _mean([r["key_facts_recall"] for r in with_facts]),
         "key_fact_recall_turns": len(with_facts),
@@ -295,7 +297,7 @@ def _group(rows: list[dict[str, Any]], key: str) -> dict[str, Any]:
 
 def confusion(rows: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
     """``expected → observed`` counts over the closed verdict set (+ error/missing)."""
-    labels = (*VERDICTS, "error", "missing")
+    labels = (*VERDICTS, INTENT_CARD, "error", "missing")
     matrix = {e: {o: 0 for o in labels} for e in VERDICTS}
     for row in rows:
         expected = row["expected_verdict"] if row["expected_verdict"] in matrix else ANSWERED
@@ -464,19 +466,17 @@ def main(argv: list[str] | None = None) -> int:
 
     (run_dir / "scores.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    headline = {k: v for k, v in report["overall"].items()}
     dialog = report.get("dialog") or {}
     print(json.dumps({"turns_scored": report["turns_scored"],
                       "similarity_backend": report["similarity_backend"],
                       "tone_backend": report["tone_backend"],
-                      "overall": headline,
+                      "overall": report["overall"],
                       "excl_qa_sheet": report["excl_qa_sheet"],
                       "dialog": {k: v for k, v in dialog.items()
                                  if k not in ("rows", "worst")}},
                      ensure_ascii=False, indent=2))
-    # A rebuilt golden renumbers positional ids, so an archived run can line up
-    # with the wrong question. Exit 2 ("could not score", the same code the
-    # release check reads for a missing file) rather than publish the number.
+    # A rebuilt golden renumbers positional ids (archived run ↔ wrong question): exit 2
+    # ("could not score", as the release check reads a missing file), not the number.
     if report["stale_join_count"]:
         print(f"ERROR: {report['stale_join_count']} turn(s) asked a question that "
               f"is no longer what this golden file holds at that id — the set was "
