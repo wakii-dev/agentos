@@ -273,3 +273,140 @@ def test_the_persons_bearer_reaches_the_gateway(client, kb_stub, monkeypatch):
     headers = _hdr()
     _done(client.post("/kb/chat", headers=headers, json={"message": "cho em xem các loại phép"}))
     assert seen == [headers["Authorization"].split(" ", 1)[1]]
+
+
+# ── spec access-request-chat-self-service R-1 / R-2 / R-15 ───────────────────
+
+WF_ACCESS = "wf_portal_access_request"
+#: Generic definition (no SR-10.1 in code): a code read from the sentence, a username
+#: the person must type, a hand-off input chat never shows (R-3).
+ACCESS_INPUTS = [
+    {"name": "ticket", "type": "string", "label": "Mã ticket", "required": True,
+     "pattern": "^[A-Z][A-Z0-9]+-[0-9]+$"},
+    {"name": "username", "type": "string", "label": "Tên đăng nhập", "required": True,
+     "pattern": "^[A-Za-z][A-Za-z0-9._]{2,31}[0-9]$"},
+    {"name": "w1_ticket", "type": "string", "label": "Ticket bàn giao",
+     "required": False, "advanced": True, "handoff_only": True},
+]
+ASK_ACCESS = "chạy quy trình xin quyền cho ticket TADS-65703"
+
+
+@pytest.fixture()
+def no_quota(monkeypatch):
+    """These tests post several turns in a row; the per-user quota is not their claim."""
+    from services.api import rate_limit_redis
+
+    monkeypatch.setattr(rate_limit_redis, "_quota_enabled", lambda: False)
+
+
+@pytest.fixture()
+def access_workflow(no_quota):
+    definition = {"inputs": ACCESS_INPUTS, "steps": [{"id": "a"}]}
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO workflows (id, tenant_id, name, description, owner_sub,"
+                " visibility, status, definition_json) VALUES (%s, %s, %s, %s, %s,"
+                " 'tenant', 'published', %s::jsonb) ON CONFLICT (id) DO NOTHING",
+                (WF_ACCESS, TENANT, "Xin quyền hệ thống", "Xin quyền xem một ticket.",
+                 USER, json.dumps(definition)))
+        conn.commit()
+        examples.refresh_workflow_examples(conn, tenant_id=TENANT, workflow_id=WF_ACCESS)
+    return WF_ACCESS
+
+
+def _submit(client, card, values, username=USER):
+    return _done(client.post("/kb/chat", headers=_hdr(username), json={
+        "message": card["title"],
+        "form": {"of_turn": card["turn_id"], "form_id": card["form_id"],
+                 "values": values}}))
+
+
+def test_missing_inputs_return_the_in_chat_form_with_only_the_missing_field(
+        client, access_workflow, decision_tier, kb_stub):
+    """R-1 + R-2: the Portal answers a run that lacks inputs with the form card (only
+    ``username`` — the ticket was read from the sentence, the hand-off input is never
+    shown) plus the full-form link. RED when ``_missing_inputs`` returns only a link."""
+    decision_tier["choose"] = f"workflow:{WF_ACCESS}"
+    done = _ask(client, ASK_ACCESS)
+    form, link = done["cards"]
+    assert form["card"] == "form" and form["form_id"] == f"workflow:{WF_ACCESS}"
+    assert [f["name"] for f in form["fields"]] == ["username"] and form["advanced"] == []
+    assert link["options"] == [{"id": f"/workflows/{WF_ACCESS}", "kind": "link",
+                                "label": "Mở biểu mẫu đầy đủ"}]
+    assert "Tên đăng nhập" in done["reply"] and kb_stub == []
+
+
+def test_a_valid_form_reaches_the_confirm_card_with_the_values_read_from_chat(
+        client, access_workflow, decision_tier, kb_stub):
+    """R-1: the submitted form goes back through the SAME gateway path; the ticket
+    read from the first sentence is kept (the form never asked for it) and shown on
+    the confirm card as read from the chat."""
+    decision_tier["choose"] = f"workflow:{WF_ACCESS}"
+    form = _ask(client, ASK_ACCESS)["cards"][0]
+    done = _submit(client, form, {"username": "DatNM11"})
+    (card,) = done["cards"]
+    assert card["card"] == "confirm" and card["plan_hash"].startswith("sha256:")
+    rows = {row["label"]: row["value"] for row in card["rows"]}
+    assert rows["Tên đăng nhập"] == "DatNM11"
+    ticket = next(label for label in rows if label.startswith("Mã ticket"))
+    assert rows[ticket] == "TADS-65703" and ticket != "Mã ticket"   # flagged as read
+    assert kb_stub == []
+
+
+def test_a_value_breaking_its_pattern_shows_the_form_again_and_parks_nothing(
+        client, access_workflow, decision_tier, kb_stub):
+    decision_tier["choose"] = f"workflow:{WF_ACCESS}"
+    form = _ask(client, ASK_ACCESS)["cards"][0]
+    done = _submit(client, form, {"username": "x y!"})
+    (again,) = [c for c in done["cards"] if c["card"] != "next_steps"]
+    assert again["card"] == "form"
+    (field,) = again["fields"]
+    assert field["name"] == "username" and field["value"] == "x y!"
+    assert "Tên đăng nhập" in field["note"]
+    from services.runtime.ai import chat_confirm
+
+    with kb_connection() as conn:   # nothing parked ⇒ nothing a "Đồng ý" could start
+        assert chat_confirm.peek_confirmation(conn, tenant_id=TENANT, turn_id=done["turn_id"],
+                                              principal_sub=USER) is None
+
+
+def test_a_form_body_is_bounded_like_coworks_form_message(client, no_quota):
+    response = client.post("/kb/chat", headers=_hdr(), json={
+        "message": "x", "form": {"of_turn": "t", "form_id": "workflow:wf_x",
+                                 "values": {f"k{i}": "v" for i in range(33)}}})
+    assert response.status_code == 422
+    bad_label = client.post("/kb/chat", headers=_hdr(), json={
+        "message": "x", "form": {"of_turn": "t", "form_id": "not a label",
+                                 "values": {}}})
+    assert bad_label.status_code == 422
+
+
+def test_a_person_without_a_run_role_gets_guidance_not_a_403(
+        client, workflow, decision_tier, monkeypatch, no_quota):
+    """R-15: a baseline member (``tenant.member`` only) may ask in chat but not start
+    runs ⇒ "Đồng ý" answers a held card naming exactly the two roles to ask for, and
+    nothing starts. RED when the route lets ``_prepare_confirm`` answer a raw 403."""
+    from services.api.auth import SEED_USERS
+
+    monkeypatch.setitem(SEED_USERS, "member.only", {
+        "password": "demo", "email": "member.only@local", "name": "Member",
+        "roles": [], "groups": ["/chains/fptshop"], "chain": "fptshop"})
+    decision_tier["choose"] = f"workflow:{WF}"
+    done = _done(client.post("/kb/chat", headers=_hdr("member.only"),
+                             json={"message": "chạy quy trình đối soát sao kê ngân hàng"}))
+    (card,) = done["cards"]
+    assert card["card"] == "confirm"
+    monkeypatch.setattr(routes_kb_chat_intent, "start_confirmed_plan",
+                        lambda *a, **k: pytest.fail("must not start"))
+    response = client.post(
+        "/kb/chat/confirm", headers={**_hdr("member.only"), "Idempotency-Key": "idem-r15"},
+        json={"turn_id": card["turn_id"], "plan_hash": card["plan_hash"],
+              "decision": "approve"})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["run_id"] is None and data["card"]["card"] == "held"
+    hint = data["card"]["text"]
+    assert "quản trị" in hint and hint == data["reply"]
+    import re
+    assert sorted(re.findall(r"«([^»]+)»", hint)) == ["finance.operator", "finance.tax_lead"]

@@ -30,6 +30,7 @@ import {
   type Approval,
   type ReasonCategory,
 } from "@/lib/approvalsApi";
+import { amendmentFieldErrors, type ApprovalAmendments } from "@/lib/approvalAmendments";
 
 const TABS = [
   { id: "pending", label: "Chờ duyệt", empty: "Không có phiếu nào đang chờ bạn duyệt." },
@@ -45,6 +46,8 @@ export function ApprovalsPage() {
   const [selected, setSelected] = useState<Approval | null>(null);
   const [notice, setNotice] = useState<string>("");
   const [decideError, setDecideError] = useState<string>("");
+  /** Lỗi theo ô sửa trên phiếu (R-10, 422 `fields`) — hiện dưới đúng ô. */
+  const [amendErrors, setAmendErrors] = useState<Record<string, string>>({});
   const capability = useCapability("approvals.decide");
   const { can } = useCapabilitySet();
   const queryClient = useQueryClient();
@@ -63,11 +66,16 @@ export function ApprovalsPage() {
   });
 
   const decide = useMutation({
-    mutationFn: (vars: { id: string; status: "approved" | "rejected"; category: ReasonCategory; note: string }) =>
+    mutationFn: (vars: {
+      id: string; status: "approved" | "rejected"; category: ReasonCategory; note: string;
+      amendments?: ApprovalAmendments;
+    }) =>
       approvalsApi.decide(vars.id, {
         status: vars.status,
         reason_category: vars.category,
         reason_note: vars.note,
+        // R-10: chỉ khi người duyệt đã sửa ô — không sửa ⇒ thân y như cũ.
+        ...(vars.amendments ? { amendments: vars.amendments } : {}),
       }),
     onSuccess: (result, vars) => {
       // Làm mới cả danh sách phiếu lẫn ca làm liên quan (trạng thái ca làm đổi
@@ -75,6 +83,7 @@ export function ApprovalsPage() {
       queryClient.invalidateQueries({ queryKey: ["approvals"] });
       queryClient.invalidateQueries({ queryKey: ["run"] });
       setDecideError("");
+      setAmendErrors({});
       setSelected(null);
       if (vars.status === "approved" && isQuorumPending(result)) {
         setNotice(
@@ -84,7 +93,10 @@ export function ApprovalsPage() {
       }
       setNotice(vars.status === "approved" ? "Đã duyệt phiếu." : "Đã từ chối phiếu.");
     },
-    onError: (error) => setDecideError(approvalErrorMessage(error)),
+    onError: (error) => {
+      setDecideError(approvalErrorMessage(error));
+      setAmendErrors(amendmentFieldErrors(error));
+    },
   });
 
   const items = list.data ?? [];
@@ -155,6 +167,7 @@ export function ApprovalsPage() {
             onOpen={(a) => {
               setSelected(a);
               setDecideError("");
+              setAmendErrors({});
               setNotice("");
             }}
           />
@@ -166,12 +179,14 @@ export function ApprovalsPage() {
         onClose={() => {
           setSelected(null);
           setDecideError("");
+          setAmendErrors({});
         }}
         deciding={decide.isPending}
         errorMessage={decideError}
-        onDecide={(status, category, note) => {
+        fieldErrors={amendErrors}
+        onDecide={(status, category, note, amendments) => {
           if (!selected) return;
-          decide.mutate({ id: selected.approval_id, status, category, note });
+          decide.mutate({ id: selected.approval_id, status, category, note, amendments });
         }}
       />
     </>

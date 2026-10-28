@@ -21,12 +21,15 @@ special)``; ``special`` is ``None`` or ``(kind, arg)``.
 from __future__ import annotations
 
 import json
+import re
 
 import _pack_from_template_flow as FLOW
 
 DISPATCH = "dispatch"
 DISPATCH_DERIVE = "dispatch_derive"
 FOLLOW_UP = "follow_up"
+#: Reviewed-binding key: library parts added right after a tool's usage (:func:`after_parts`).
+AFTER = "after"
 LIST_TABLE, PROJECTION = "list_to_table", "projection"  # S3i-gen
 
 
@@ -155,6 +158,54 @@ def _follow_ups(parts: list, library: list, mapped: str, error: type[Exception])
         for i, spec in enumerate(json.loads(part[1].follow_up)["steps"]):
             out.append((mapped, _definition(library, spec["definition"], error), [],
                         (FOLLOW_UP, (i, part[1].follow_up))))
+    return out
+
+
+_SUFFIX_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def _after_spec(raw, where: str, error: type[Exception]) -> list[dict]:
+    if not isinstance(raw, list) or not raw:
+        raise error(f"{where}: a non-empty list of {{definition, suffix, title}}")
+    for entry in raw:
+        if (not isinstance(entry, dict) or set(entry) != {"definition", "suffix", "title"}
+                or not isinstance(entry["definition"], str)
+                or not _SUFFIX_RE.match(str(entry["suffix"]))
+                or not isinstance(entry["title"], str) or not entry["title"].strip()):
+            raise error(f"{where}: every part is exactly {{definition, suffix (snake_case), "
+                        f"title}} (got {entry!r})")
+    return raw
+
+
+def after_parts(parts: list, reviewed: dict | None, library: list, mapped: str, mcp_key,
+                error: type[Exception]) -> list:
+    """The reviewed binding's ``after`` (access-request-chat-self-service T-8):
+    ``{"<server>.<tool>": [{"definition", "suffix", "title"}, …]}`` — right after the part
+    answering exactly that tool (and the follow-ups its definition declares), the named
+    library definitions in order; the author binds their params/inputs (overlay). The
+    same idea as a library ``follow_up``, but chosen by the reviewer for ONE row (e.g. a
+    read the row needs only for this use case). A key no part answers, or a malformed
+    entry, fails loud."""
+    spec = (reviewed or {}).get(AFTER)
+    if spec is None:
+        return parts
+    if not isinstance(spec, dict) or not spec:
+        raise error(f"binding {AFTER!r} must be {{'<server>.<tool>': [parts]}}")
+    out = list(parts)
+    for tool_key, raw in spec.items():
+        server, _, tool = str(tool_key).partition(".")
+        key = mcp_key(server, tool) if tool else ""
+        at = next((i for i, p in enumerate(out)
+                   if p[3] is None and list(p[2]) == [key]), None)
+        if at is None:
+            raise error(f"binding {AFTER!r}: no part of the row answers {tool_key!r}")
+        at += 1
+        while at < len(out) and out[at][3] is not None and out[at][3][0] == FOLLOW_UP:
+            at += 1
+        for entry in _after_spec(raw, f"binding {AFTER}[{tool_key!r}]", error):
+            out.insert(at, (mapped, _definition(library, entry["definition"], error), [],
+                            (AFTER, json.dumps(entry, ensure_ascii=False, sort_keys=True))))
+            at += 1
     return out
 
 
@@ -287,6 +338,8 @@ def suffix(special, flow: FLOW.Flow) -> str | None:
         return str(flow.section(DISPATCH)["derive"]["suffix"])
     if special[0] == FOLLOW_UP:
         return str(json.loads(special[1][1])["steps"][special[1][0]]["suffix"])
+    if special[0] == AFTER:
+        return str(json.loads(special[1])["suffix"])
     if special[0] == FLOW.FOLD:
         return str(flow.section(FLOW.FOLD_SECTION).get("suffix") or FLOW.FOLD)
     if special[0] == FLOW.FINDINGS:
@@ -370,6 +423,8 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
                           for name, ref in spec["inputs"].items()}
         step["inputs"].update(dict.fromkeys(spec.get("author_inputs") or [], FLOW.TODO_AUTHOR))
         step["title"] = str(spec["title"])
+    elif kind == AFTER:  # the reviewer's title; params / inputs stay the author's
+        step["title"] = str(json.loads(arg)["title"])
     elif kind == LIST_TABLE:  # rows = the author's (which list of objects), output → consumer
         step["inputs"] = {"rows": FLOW.TODO_AUTHOR}
         out = flow.section(LIST_TABLE).get("output") or "rows_templated"
@@ -384,4 +439,4 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
         step["inputs"] = {flow.section(FLOW.CONTINUITY)["input"]: wf_ctx["last_table"]}
 
 
-__all__ = ["DISPATCH", "DISPATCH_DERIVE", "FOLLOW_UP", "LIST_TABLE", "PROJECTION", "after_step", "extend", "fill", "forget_ref", "suffix"]
+__all__ = ["AFTER", "DISPATCH", "DISPATCH_DERIVE", "FOLLOW_UP", "LIST_TABLE", "PROJECTION", "after_parts", "after_step", "extend", "fill", "forget_ref", "suffix"]

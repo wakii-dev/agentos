@@ -60,6 +60,7 @@ from services.infra.object_key_scope import RUN_HEADER, TENANT_HEADER  # S2b / D
 from .mcp_arg_format import ArgumentFormatError, render_arguments
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 from .mcp_file_ingest import hub_fetch, ingest_file_refs
+from .mcp_keep_items import keep_at_hub
 from .mcp_usage_policy import with_usage_strategy
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_client_hub")
@@ -373,6 +374,7 @@ async def call_tool(
     usage_id: str | None = None,
     workflow_id: str | None = None,
     egress: Any = None,
+    keep_items: Any = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output → bring
     declared system files into the object store (AD-S5-2, ``mcp_file_ingest``).
@@ -385,6 +387,8 @@ async def call_tool(
     ``run_id``/``usage_id``/``workflow_id`` = the SKILL USAGE (strategy, owner PAT, run header).
     ``egress`` (``mcp_external_call.EgressContext``) is what the egress guard needs for a
     WRITE to the external zone; absent there ⇒ refused before any byte leaves (R-6).
+    ``keep_items`` (the read op's declaration, ``mcp_keep_items``): only those answer items
+    leave the hub — the ledger, audit and step output never see the others.
 
     Ordering is the contract (ADR-0053): policy BEFORE schema BEFORE credential BEFORE
     network — a refusal never performs a side effect; a bad argument never goes out.
@@ -446,6 +450,8 @@ async def call_tool(
             from .mcp_wire import contract_view
             output = contract_view(output, policy.output_schema)  # R-4: name → value map
             _validate(output, policy.output_schema, what="Kết quả trả về")
+        output = keep_at_hub(output, keep_items)  # data minimisation BEFORE anything is stored
+        if policy.output_schema:
             output = await ingest_file_refs(conn, policy, output, run_id=run_id, fetch=hub_fetch(
                 conn, tenant_id=tenant_id, server_key=server_key, principal_token=principal_token,
                 vault=vault, worker_id=worker_id, principal_sub=principal_sub, run_id=run_id,

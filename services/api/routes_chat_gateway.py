@@ -245,7 +245,7 @@ async def _turn_stream(
     out = UiMessageStream("msg_" + secrets.token_hex(6))
     yield out.start()
     message = body.message
-    text = getattr(message, "text", "") or ""
+    text, of_turn = getattr(message, "text", "") or "", getattr(message, "of_turn", None)
     values = dict(getattr(message, "values", {}) or {})
     try:
         yield out.card(cards.thinking("Em đang xem lại quy định và quy trình…"))
@@ -255,7 +255,7 @@ async def _turn_stream(
             with _connection()() as conn:
                 return run_turn(
                     conn, principal=principal, tenant_id=tenant_id,
-                    kind=message.kind, text=text, label=label, values=values,
+                    kind=message.kind, text=text, label=label, values=values, of_turn=of_turn,
                     today=today, turn_id=body.turn_id, conversation_id=body.conversation_id,
                     open_teach=teach_opener(principal, tenant_id), principal_token=token)
 

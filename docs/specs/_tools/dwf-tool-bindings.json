@@ -1662,14 +1662,29 @@
      "jira_list_project_roles"
     ],
     "confluence": [
-     "confluence_get_user_groups"
+     "confluence_get_user_groups",
+     "confluence_list_spaces"
     ],
     "doc-library": [
      "get_user_access"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Trạng thái đăng nhập lấy từ hệ thống đích; jira_get_issue thừa · aegis (R-4): đọc ĐÚNG tài khoản được yêu cầu trên Jira (jira_get_user_access) / Confluence (confluence_get_user_groups); id vai trò project tra theo tên (jira_list_project_roles, OQ-4); group Jira đang có lấy từ chính jira_get_user_access (groups[], R-19). jira_get_project_role không dùng ở bước tra (liệt kê mọi người — tối thiểu hoá); chỉ đọc lại SAU khi cấp (SR-10.1#4, R-21)."
+   "note": "Trạng thái đăng nhập lấy từ hệ thống đích; jira_get_issue thừa · aegis (R-4): đọc ĐÚNG tài khoản được yêu cầu trên Jira (jira_get_user_access) / Confluence (confluence_get_user_groups); id vai trò project tra theo tên (jira_list_project_roles, OQ-4); group Jira đang có lấy từ chính jira_get_user_access (groups[], R-19). jira_get_project_role không dùng ở bước tra (liệt kê mọi người — tối thiểu hoá); chỉ đọc lại SAU khi cấp (SR-10.1#4, R-21). · access-request-chat-self-service R-6/T-8 (B 2026-10-28, OQ-13): group Jira GỢI Ý = group đứng trong các vai trò của project đích — sau jira_list_project_roles: entry_link_ids (mọi vai trừ vai quản trị) → mcp_jira_jira_get_project_role_groups mỗi vai (for_each; hub chỉ giữ actor là group, bỏ người trước khi lưu). jira_get_project_role đầy đủ (liệt kê người) vẫn chỉ ở SR-10.1#4. · access-request-chat-self-service R-20/G3 (owner 2026-10-28): confluence_list_spaces kiểm space được xin có thật — trong quy trình, bằng kết nối đọc của chủ quy trình (không đọc lúc chat bằng PAT người xin).",
+   "after": {
+    "jira.jira_list_project_roles": [
+     {
+      "definition": "entry_link_ids",
+      "suffix": "role_ids",
+      "title": "Các vai trò của project Jira đích (trừ vai quản trị)"
+     },
+     {
+      "definition": "mcp_jira_jira_get_project_role_groups",
+      "suffix": "role_groups",
+      "title": "Group đang đứng trong từng vai trò (gợi ý cho AMS)"
+     }
+    ]
+   }
   },
   "SR-10.1#3": {
    "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
@@ -1709,7 +1724,8 @@
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment · aegis (R-4): jira-write.jira_add_comment (server ghi không có add_attachment)."
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment · aegis (R-4): jira-write.jira_add_comment (server ghi không có add_attachment). · access-request-chat-self-service R-13/T-8: kết quả báo người xin qua FPT Chat (bước notify chuẩn của nền tảng; người nhận = người chạy lượt).",
+   "notify": "notify:fpt-chat"
   },
   "SR-12.1#1": {
    "skill": "Tra Outside: Account NCC; nhóm quyền; ngành/loại/nhãn",

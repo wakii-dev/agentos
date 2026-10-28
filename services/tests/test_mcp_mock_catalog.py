@@ -110,6 +110,11 @@ def test_every_bound_tool_has_a_fixture(server_key, tool):
 NOT_IN_CATALOG = {("inside", "new_hires"), ("inside", "onboarding_update"),
                   *(("jira", t) for t in ("jira_list_create_fields", "jira_list_issue_types")),
                   ("confluence", "confluence_get_page"), ("confluence", "confluence_search"),
+                  # the aegis list tools (spec access-request-chat-self-service R-6, live
+                  # 2026-10-28): served + contracted; no catalogued workflow binds them yet
+                  # (confluence_list_spaces is bound since R-20/G3: SR-10.1's space check)
+                  ("jira", "jira_list_groups"), ("jira", "jira_list_projects"),
+                  ("confluence", "confluence_list_groups"),
                   # jira.jira_search + jira-write.jira_update_issue are catalogued since
                   # WF-W1-01 binds them (spec ams-w1-01-aegis R-1)
                   ("jira-write", "jira_create_issue")}

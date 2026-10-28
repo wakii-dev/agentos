@@ -9,13 +9,15 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { KbChatPage } from "@/pages/KbChat";
 import { kbApi, type KbChatRequest } from "@/lib/kbApi";
-import type { KbDone } from "@/lib/kbTypes";
+import type { KbChatCard, KbDone } from "@/lib/kbTypes";
 import type { SseEvent } from "@/lib/sse";
+import formFixture from "@/lib/__fixtures__/kb-form-card.json";
 
 vi.mock("@/lib/kbApi", () => ({
   kbApi: {
     chat: vi.fn(), listConversations: vi.fn(), getConversation: vi.fn(),
-    myScopes: vi.fn(), sendFeedback: vi.fn(), documentSource: vi.fn(), confirmPlan: vi.fn(),
+    myScopes: vi.fn(), sendFeedback: vi.fn(), documentSource: vi.fn(), confirmFollow: vi.fn(),
+    recheck: vi.fn(),
   },
 }));
 
@@ -92,5 +94,37 @@ describe("Tím Portal — lượt của Cổng ý định", () => {
     const second = vi.mocked(kbApi.chat).mock.calls[1][0];
     expect(second.message).toBe(QUESTION);
     expect(second.intent_label).toBe("workflow:wf_1");
+  });
+
+  it("thẻ form trong chat: gửi ⇒ lượt kế mang `form` + nhãn = tiêu đề thẻ, rồi ra thẻ xác nhận (R-1)", async () => {
+    vi.mocked(kbApi.chat).mockImplementation(async (body: KbChatRequest, onEvent: (e: SseEvent) => void) => {
+      if (body.form) {
+        onEvent({ event: "done", data: done({
+          reply: "Anh chị xem lại rồi bấm Đồng ý.",
+          cards: [{ card: "confirm", turn_id: "kbt_2", plan_hash: "sha256:" + "b".repeat(64),
+            title: "Phân quyền Jira/Confluence", effects: "write", delegation_level: "L3",
+            rows: [{ label: "Tên đăng nhập", value: "DatNM11" }],
+            confirm_label: "Đồng ý", cancel_label: "Thôi" }],
+        }) });
+        return;
+      }
+      onEvent({ event: "done", data: done({
+        reply: "Anh chị điền Tên đăng nhập rồi bấm «Tiếp tục» giúp em nhé.",
+        cards: [formFixture as KbChatCard,
+          { card: "next_steps", turn_id: null,
+            options: [{ id: "/workflows/wf_ams_sr_10_1", label: "Mở biểu mẫu đầy đủ", kind: "link" }] }],
+      }) });
+    });
+    renderChat();
+    ask("em cần quyền xem https://reqs.frt.vn/browse/TADS-65703");
+    fireEvent.change(await screen.findByLabelText(/^Tên đăng nhập/), { target: { value: "DatNM11" } });
+    fireEvent.click(screen.getByRole("button", { name: /Tiếp tục/ }));
+    expect(await screen.findByText("DatNM11")).toBeTruthy();
+    const second = vi.mocked(kbApi.chat).mock.calls[1][0];
+    expect(second.message).toBe("Phân quyền Jira/Confluence");
+    expect(second.form).toEqual({
+      of_turn: "kbt_0123456789ab", form_id: "workflow:wf_ams_sr_10_1", values: { username: "DatNM11" },
+    });
+    expect(screen.getByRole("button", { name: /Đồng ý/ })).toBeTruthy();
   });
 });

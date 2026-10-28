@@ -17,7 +17,8 @@ logger = logging.getLogger(__name__)
 #: ``outcome`` ∈ ``sent`` · ``failed`` · ``disabled`` · ``no_recipients`` ·
 #: ``empty_template`` · ``error`` · ``ambiguous`` (delivery unknown: a timeout or a
 #: broken connection after the request left — never retried) · ``duplicate`` (an idempotent re-send refused by
-#: the caller's ledger — counted through :func:`count_send`).
+#: the caller's ledger — counted through :func:`count_send`) · ``reported`` (a definite failure a
+#: ``notify`` step with ``on_failure: report`` tolerated — ``runtime/activities/notify_send`` rule 12).
 NOTIFY_SEND_TOTAL = Counter(
     "agentos_notify_send_total",
     "Notification sends by channel and outcome",

@@ -32,7 +32,7 @@ import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import admission
 from ._kb_chat_sse import _STREAM_END, _event_stream, _sse_frame  # noqa: F401 (re-export)
@@ -46,6 +46,7 @@ from ._kb_turn_conn import kb_turn_connection
 from ._kb_response import KbJSONResponse
 from .auth import Principal, bearer, require_permission, tenant_of
 from .rate_limit_redis import quota_guard
+from .routes_chat_gateway import MAX_FORM_VALUES, MAX_ID_CHARS
 from services.runtime.knowledge import metrics as kb_metrics
 
 logger = logging.getLogger("agentos.api.routes_kb_chat")
@@ -53,6 +54,20 @@ logger = logging.getLogger("agentos.api.routes_kb_chat")
 router = APIRouter(tags=["kb-chat"], default_response_class=KbJSONResponse)
 
 MAX_QUESTION_CHARS = 2000
+
+
+class KbFormBody(BaseModel):
+    """A submitted in-chat ``form`` card (spec access-request-chat-self-service R-1) —
+    the SAME shape and limits as Cowork's ``FormMessage`` minus the ``kind`` tag."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: ``form.turn_id`` of the card being answered (its sentence is read again).
+    of_turn: str = Field(min_length=1, max_length=MAX_ID_CHARS)
+    #: ``form.form_id`` — an intent label, re-checked by the gateway.
+    form_id: str = Field(min_length=1, max_length=128)
+    #: ``{field name: value}``; checked against the input contract downstream.
+    values: dict[str, Any] = Field(default_factory=dict, max_length=MAX_FORM_VALUES)
 
 
 class ChatBody(BaseModel):
@@ -73,6 +88,8 @@ class ChatBody(BaseModel):
     #: The user's pick on a gateway ``clarify`` card (spec R-1): an intent label the
     #: gateway re-checks against the caller's allowed set before routing.
     intent_label: str | None = Field(default=None, max_length=128)
+    #: The values of an in-chat form card (R-1); ``message`` then only labels the turn.
+    form: KbFormBody | None = None
 
 
 class FeedbackBody(BaseModel):
@@ -103,10 +120,13 @@ def _prepare_turn(
     if body.conversation_id:
         own_conversation(conn, tenant_id, body.conversation_id, p)
     # Spec R-1: the ONE Intent Gateway first; ``None`` ⇒ the KB cascade, unchanged.
+    form = body.form.model_dump() if body.form is not None else None
+    if form is not None:
+        form["form_id"] = parse_intent_label(form["form_id"])  # grammar-valid or 422
     routed = portal_turn(conn, p, tenant_id, text=message, turn_id=turn_id,
                          conversation_id=body.conversation_id,
                          chosen_label=parse_intent_label(body.intent_label),
-                         principal_token=principal_token)
+                         principal_token=principal_token, form=form)
     if routed is not None:
         return (frame for frame in routed)  # a generator: the stream closes it
     if body.conversation_id:

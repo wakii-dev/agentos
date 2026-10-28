@@ -149,6 +149,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -157,6 +158,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -165,6 +167,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -173,6 +176,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -181,6 +185,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -189,6 +194,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -197,6 +203,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -205,6 +212,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -213,6 +221,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -221,6 +230,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -229,6 +239,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -237,6 +248,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -245,6 +257,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -253,6 +266,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -261,6 +275,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -269,6 +284,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -277,6 +293,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -285,6 +302,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -293,6 +311,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -301,6 +320,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -309,6 +329,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -317,6 +338,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -325,6 +347,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -333,6 +356,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -341,6 +365,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -349,6 +374,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -357,6 +383,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -365,6 +392,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -373,6 +401,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -381,6 +410,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -389,6 +428,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -397,6 +437,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -405,6 +446,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -644,7 +686,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
@@ -704,6 +746,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -712,6 +755,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -720,6 +764,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -728,6 +773,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -736,6 +782,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -744,6 +791,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -752,6 +800,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -760,6 +809,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -768,6 +818,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -776,6 +827,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -784,6 +836,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -792,6 +845,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -800,6 +854,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -808,6 +863,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -816,6 +872,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -824,6 +881,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -832,6 +890,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -840,6 +899,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -848,6 +908,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -856,6 +917,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -864,6 +926,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -872,6 +935,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -880,6 +944,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -888,6 +953,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -896,6 +962,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -904,6 +971,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -912,6 +980,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -920,6 +989,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -928,6 +998,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -936,6 +1007,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -944,6 +1016,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -952,6 +1034,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -960,6 +1043,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -968,6 +1052,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1184,7 +1269,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
@@ -1226,6 +1311,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1234,6 +1320,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1242,6 +1329,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
             "name": "attachment_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1250,6 +1338,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1258,6 +1347,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1266,6 +1356,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1274,6 +1365,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1282,6 +1374,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1290,6 +1383,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1298,6 +1392,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1306,6 +1401,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1314,6 +1410,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1322,6 +1419,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1330,6 +1428,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1338,6 +1437,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1346,6 +1446,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH đúng (nhận mã TCQG)",
             "name": "customer_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1354,6 +1455,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1362,6 +1464,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1370,6 +1473,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1378,6 +1482,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1386,6 +1491,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1394,6 +1500,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1402,6 +1509,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1410,6 +1518,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1418,6 +1527,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1426,6 +1536,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1434,6 +1545,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1442,6 +1554,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1450,6 +1563,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1458,6 +1572,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1466,6 +1581,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1474,6 +1590,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1482,6 +1599,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1490,6 +1617,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1498,6 +1626,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1506,6 +1635,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1655,7 +1785,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
@@ -1697,6 +1827,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1705,6 +1836,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1713,6 +1845,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
             "name": "attachment_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1721,6 +1854,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1729,6 +1863,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1737,6 +1872,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1745,6 +1881,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1753,6 +1890,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1761,6 +1899,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1769,6 +1908,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1777,6 +1917,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1785,6 +1926,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1793,6 +1935,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1801,6 +1944,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1809,6 +1953,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1817,6 +1962,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH đúng (nhận mã TCQG)",
             "name": "customer_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1825,6 +1971,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1833,6 +1980,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1841,6 +1989,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1849,6 +1998,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1857,6 +2007,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1865,6 +2016,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1873,6 +2025,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1881,6 +2034,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1889,6 +2043,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1897,6 +2052,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1905,6 +2061,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1913,6 +2070,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1921,6 +2079,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1929,6 +2088,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1937,6 +2097,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1945,6 +2106,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1953,6 +2115,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1961,6 +2133,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1969,6 +2142,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1977,6 +2151,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2126,7 +2301,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
@@ -2177,6 +2352,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2185,6 +2361,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2193,6 +2370,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
             "name": "attachment_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2201,6 +2379,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2209,6 +2388,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2217,6 +2397,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2225,6 +2406,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2233,6 +2415,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2241,6 +2424,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2249,6 +2433,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2257,6 +2442,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2265,6 +2451,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2273,6 +2460,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2281,6 +2469,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2289,6 +2478,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2297,6 +2487,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2305,6 +2496,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2313,6 +2505,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2321,6 +2514,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2329,6 +2523,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2337,6 +2532,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2345,6 +2541,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2353,6 +2550,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2361,6 +2559,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2369,6 +2568,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2377,6 +2577,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2385,6 +2586,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2393,6 +2595,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2401,6 +2604,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2409,6 +2613,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2417,6 +2622,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2425,6 +2631,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2433,6 +2649,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2441,6 +2658,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2449,6 +2667,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2564,7 +2783,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
@@ -2606,6 +2825,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2614,6 +2834,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2622,6 +2843,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
             "name": "attachment_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2630,6 +2852,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2638,6 +2861,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2646,6 +2870,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2654,6 +2879,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2662,6 +2888,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2670,6 +2897,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2678,6 +2906,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2686,6 +2915,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2694,6 +2924,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2702,6 +2933,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2710,6 +2942,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2718,6 +2951,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2726,6 +2960,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2734,6 +2969,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2742,6 +2978,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2750,6 +2987,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2758,6 +2996,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2766,6 +3005,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2774,6 +3014,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2782,6 +3023,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2790,6 +3032,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2798,6 +3041,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2806,6 +3050,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2814,6 +3059,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2822,6 +3068,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2830,6 +3077,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2838,6 +3086,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2846,6 +3095,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2854,6 +3104,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2862,6 +3113,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2870,6 +3131,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2878,6 +3140,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -2886,6 +3149,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3016,7 +3280,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.1.2"
     },
     {
       "data_classes": [
@@ -3086,6 +3350,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3094,6 +3359,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3102,6 +3368,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
             "name": "attachment_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3110,6 +3377,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3118,6 +3386,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3126,6 +3395,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3134,6 +3404,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3142,6 +3413,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3150,6 +3422,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3158,6 +3431,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3166,6 +3440,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3174,6 +3449,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3182,6 +3458,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3190,6 +3467,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3198,6 +3476,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3206,6 +3485,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH đúng (nhận mã TCQG)",
             "name": "customer_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3214,6 +3494,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3222,6 +3503,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3230,6 +3512,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3238,6 +3521,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3246,6 +3530,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3254,6 +3539,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3262,6 +3548,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3270,6 +3557,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3278,6 +3566,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3286,6 +3575,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3294,6 +3584,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3302,6 +3593,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3310,6 +3602,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3318,6 +3611,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3326,6 +3629,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3334,6 +3638,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3342,6 +3647,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3512,7 +3818,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
@@ -3571,6 +3877,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3579,6 +3886,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3587,6 +3895,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
             "name": "attachment_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3595,6 +3904,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3603,6 +3913,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3611,6 +3922,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3619,6 +3931,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3627,6 +3940,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3635,6 +3949,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3643,6 +3958,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3651,6 +3967,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3659,6 +3976,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3667,6 +3985,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3675,6 +3994,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3683,6 +4003,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3691,6 +4012,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3699,6 +4021,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH đúng (nhận mã TCQG)",
             "name": "customer_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3707,6 +4030,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3715,6 +4039,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3723,6 +4048,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3731,6 +4057,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3739,6 +4066,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3747,6 +4075,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3755,6 +4084,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3763,6 +4093,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3771,6 +4102,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3779,6 +4111,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3787,6 +4120,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3795,6 +4129,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3803,6 +4138,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3811,6 +4147,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3819,6 +4165,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3827,6 +4174,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3835,6 +4183,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -3950,7 +4299,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
@@ -4001,6 +4350,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4009,6 +4359,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4017,6 +4368,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
             "name": "attachment_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4025,6 +4377,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4033,6 +4386,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4041,6 +4395,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4049,6 +4404,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4057,6 +4413,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4065,6 +4422,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4073,6 +4431,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4081,6 +4440,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4089,6 +4449,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4097,6 +4458,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4105,6 +4467,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4113,6 +4476,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4121,6 +4485,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4129,6 +4494,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4137,6 +4503,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4145,6 +4512,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4153,6 +4521,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4161,6 +4530,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4169,6 +4539,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4177,6 +4548,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4185,6 +4557,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4193,6 +4566,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4201,6 +4575,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4209,6 +4584,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4217,6 +4593,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4225,6 +4602,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4233,6 +4611,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4241,6 +4620,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4249,6 +4629,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4257,6 +4647,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4265,6 +4656,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4273,6 +4665,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4388,7 +4781,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
@@ -4439,6 +4832,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4447,6 +4841,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4455,6 +4850,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
             "name": "attachment_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4463,6 +4859,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4471,6 +4868,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4479,6 +4877,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4487,6 +4886,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4495,6 +4895,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4503,6 +4904,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4511,6 +4913,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4519,6 +4922,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4527,6 +4931,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4535,6 +4940,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4543,6 +4949,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4551,6 +4958,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4559,6 +4967,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4567,6 +4976,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4575,6 +4985,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4583,6 +4994,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4591,6 +5003,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4599,6 +5012,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4607,6 +5021,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4615,6 +5030,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4623,6 +5039,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4631,6 +5048,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4639,6 +5057,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4647,6 +5066,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4655,6 +5075,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4663,6 +5084,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4671,6 +5093,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4679,6 +5102,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4687,6 +5111,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4695,6 +5129,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4703,6 +5138,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4711,6 +5147,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4826,7 +5263,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
@@ -4868,6 +5305,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4876,6 +5314,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4884,6 +5323,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
             "name": "attachment_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4892,6 +5332,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
             "name": "return_order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4900,6 +5341,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
             "name": "export_purpose",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4908,6 +5350,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
             "name": "period",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4916,6 +5359,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
             "name": "requester_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4924,6 +5368,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
             "name": "username",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4932,6 +5377,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
             "name": "role",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4940,6 +5386,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4948,6 +5395,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
             "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4956,6 +5404,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4964,6 +5413,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4972,6 +5422,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4980,6 +5431,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4988,6 +5440,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4996,6 +5449,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5004,6 +5458,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5012,6 +5467,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
             "name": "message_date",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5020,6 +5476,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
             "name": "channel",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5028,6 +5485,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
             "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5036,6 +5494,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
             "name": "shop_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5044,6 +5503,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5052,6 +5512,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5060,6 +5521,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5068,6 +5530,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5076,6 +5539,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
             "name": "department",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5084,6 +5548,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
             "name": "user_email",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5092,6 +5557,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
             "name": "approval_group_mail",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5100,6 +5566,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5108,6 +5575,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5116,6 +5584,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
             "name": "access_request",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5124,6 +5593,16 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
             "name": "group",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5132,6 +5611,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
             "name": "supplier_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5140,6 +5620,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
             "name": "po_no",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5148,6 +5629,7 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -5278,7 +5760,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.1.2"
     }
   ]
 }

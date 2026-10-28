@@ -36,6 +36,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from ._vn_lexicon import VN_SURNAMES, is_vn_syllable, looks_vietnamese
+from .redactor_entities import blank_links, in_declared_link, link_spans, outside_links
 
 if TYPE_CHECKING:  # runtime helpers are imported lazily: ``redactor`` re-exports this
     from .redactor import RedactionPolicy, TokenMap  # module, so either may load first
@@ -180,6 +181,7 @@ def _engine() -> Any:
 
 def run_ner(
     text: str, token_map: TokenMap, *, required: bool = False, gazetteer: Any = None,
+    link_hosts: frozenset[str] = frozenset(),
 ) -> str:
     """Mask PERSON / PHONE / EMAIL / CREDIT_CARD spans Presidio finds in ``text``.
 
@@ -191,6 +193,11 @@ def run_ner(
     ``gazetteer`` is the tenant's administrative-unit allowlist (R-4). It is consulted
     HERE as well as in the regex layer, otherwise the English NER would re-mask a place
     name the regex layer deliberately spared.
+
+    Links (T-16, ``redactor_entities`` "Links"): a hit is cut to its parts outside every
+    link (the English model tags "cho em vào <link> nhé" as ONE PERSON), the language
+    gate reads the text without its links, and a digit id inside a ``link_hosts`` link
+    stays.
     """
     if _disabled:
         if required:
@@ -204,28 +211,32 @@ def run_ner(
         return text
 
     from .redactor import _TOKEN_PATTERN, _is_place_or_religion
-
     try:
         results = analyzer.analyze(
             text=text, language="en",
             entities=["PERSON", "PHONE_NUMBER", "EMAIL_ADDRESS", "CREDIT_CARD"],
         )
-        results.sort(key=lambda r: r.start, reverse=True)
-        vietnamese = _looks_vietnamese(text)
-        for r in results:
-            original = text[r.start:r.end]
+        links = link_spans(text)
+        vietnamese = _looks_vietnamese(blank_links(text, links))
+        hits = sorted(((r.entity_type, s, e) for r in results
+                       for s, e in _parts(text, r.entity_type, r.start, r.end, links)),
+                      key=lambda h: h[1], reverse=True)
+        for entity_type, start, end in hits:
+            if in_declared_link(entity_type, start, end, links, link_hosts):
+                continue  # T-16 rule 2: that system's id, not a phone number
+            original = text[start:end]
             if _TOKEN_PATTERN.match(original):
                 continue
-            if r.entity_type == "PERSON" and _is_place_or_religion(original):
+            if entity_type == "PERSON" and _is_place_or_religion(original):
                 # T-10: a place/faith span ("Hoàng Sa" starts with surname "Hoàng")
                 # is not a person — never mask it.
                 continue
-            if (r.entity_type == "PERSON" and gazetteer is not None
+            if (entity_type == "PERSON" and gazetteer is not None
                     and gazetteer.allows(original)):
                 # R-4: this tenant's gazetteer says the span is an administrative
                 # unit, not a person — keep the lookup key in the clear.
                 continue
-            if (r.entity_type == "PERSON" and vietnamese
+            if (entity_type == "PERSON" and vietnamese
                     and not _starts_with_vn_surname(original)
                     and not _is_foreign_full_name(original)):
                 # The NER model is ENGLISH (en_core_web_sm): on Vietnamese text —
@@ -234,9 +245,9 @@ def run_ner(
                 # real name signal: a Title-Case Vietnamese full name led by a family
                 # name, or a Title-Case non-Vietnamese name ("John Smith").
                 continue
-            cat = "NAME" if r.entity_type == "PERSON" else r.entity_type
+            cat = "NAME" if entity_type == "PERSON" else entity_type
             token = token_map.get_or_create(cat, original)
-            text = text[:r.start] + token + text[r.end:]
+            text = text[:start] + token + text[end:]
     except (Exception, SystemExit) as e:
         _mark_unavailable(f"presidio NER lỗi khi chạy: {e}")
         if required:
@@ -246,6 +257,21 @@ def run_ner(
         logger.warning("Presidio NER failed (non-fatal, disabling): %s", e)
 
     return text
+
+
+def _parts(text: str, entity_type: str, start: int, end: int,
+           links: list[tuple[int, int, str]]) -> list[tuple[int, int]]:
+    """T-16 rule 1: a PERSON hit keeps only its parts outside every link (whitespace
+    trimmed, each judged on its own like any hit); other kinds keep their span."""
+    if entity_type != "PERSON" or not links:
+        return [(start, end)]
+    out = []
+    for s, e in outside_links(start, end, links):
+        piece = text[s:e]
+        s, e = s + len(piece) - len(piece.lstrip()), e - (len(piece) - len(piece.rstrip()))
+        if any(c.isalnum() for c in text[s:e]):
+            out.append((s, e))
+    return out
 
 
 __all__ = [

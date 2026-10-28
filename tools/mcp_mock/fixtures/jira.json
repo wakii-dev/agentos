@@ -1,7 +1,7 @@
 {
   "server_key": "jira",
   "display_name": "Jira — đọc (aegis, mock)",
-  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'jira' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Jira-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer. R-21 (spec mcp-aegis-jira-confluence, 2026-10-27): a READ tool declares `reflects` — the writes of the SAME platform run (X-AgentOS-Run) it shows afterwards, across servers (a grant made on jira-admin / confluence-admin is seen by the next read of jira / confluence in that run, so a verifying workflow can confirm it); a WRITE tool declares `unreflected_modes` — fixture modes under which the write is accepted (answered, counted, ledgered) but NEVER visible to a later read: the 'written but not visible' branch. Nothing is reflected across runs or without a run.",
+  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'jira' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Jira-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer. R-21 (spec mcp-aegis-jira-confluence, 2026-10-27): a READ tool declares `reflects` — the writes of the SAME platform run (X-AgentOS-Run) it shows afterwards, across servers (a grant made on jira-admin / confluence-admin is seen by the next read of jira / confluence in that run, so a verifying workflow can confirm it); a WRITE tool declares `unreflected_modes` — fixture modes under which the write is accepted (answered, counted, ledgered) but NEVER visible to a later read: the 'written but not visible' branch. Nothing is reflected across runs or without a run. Spec access-request-chat-self-service R-6 / T-13 (live probe 2026-10-28): + the list tools jira_list_groups / jira_list_projects (read, L0); jira_list_project_roles is answered per project_key and jira_get_project_role per role_id with TADS-like data (Project Developers = 4 group actors + people; Administrators = jira-administrators + people) plus MAUUSR (no group actor) and MAUONE (one group); fixture_filter narrows a list by an argument as the real system does (answers.apply_filter). T-14 (same spec): jira_list_project_roles declares x-agentos-absent-on [404] + presence 'found' (unknown project = the real aegis 404 tool error; mock key NOPE).",
   "credential_headers": [
     "X-Jira-Token"
   ],
@@ -950,6 +950,31 @@
         },
         "90099": {
           "$tool_error": "call failed, status: 404, response: {\"errorMessages\":[\"The user named '90099' does not exist\"],\"errors\":{}}"
+        },
+        "90005": {
+          "name": "90005",
+          "display_name": "Nhân viên Mẫu 05",
+          "active": true,
+          "groups": [
+            "jira-software-users"
+          ]
+        },
+        "90006": {
+          "name": "90006",
+          "display_name": "Nhân viên Mẫu 06",
+          "active": true,
+          "groups": [
+            "jira-software-users",
+            "mau-trien-khai"
+          ]
+        },
+        "MauFSO01": {
+          "name": "MauFSO01",
+          "display_name": "Nhân sự FSO Mẫu 01",
+          "active": true,
+          "groups": [
+            "jira-software-users"
+          ]
         }
       },
       "reflects": [
@@ -1012,15 +1037,37 @@
                 }
               }
             }
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Project có trên hệ thống không (false chỉ ở câu trả lời 'không có', x-agentos-absent-on)."
           }
         },
-        "x-agentos-note": "TODO T-0 (spec mcp-aegis-jira-confluence): aegis Nacos KHÔNG có responseTemplate ⇒ trả nguyên body Jira {tên vai trò: URL ./role/<id>}; hub đọc thành items [{key, value}] (x-agentos-entries, mcp_wire.contract_view); xác nhận ở T-0."
+        "x-agentos-absent-on": [
+          404
+        ],
+        "x-agentos-presence": "found",
+        "x-agentos-note": "Live 2026-10-28 (spec access-request-chat-self-service §Context): aegis returns the raw Jira body {role name: \".../project/<pid>/role/<rid>\"}; the hub reads it as items [{key, value}] (x-agentos-entries, mcp_wire.contract_view). Mock: answered per project_key — default = the TADS-like map (Administrators 10002, Developers 10001, Project Developers 10200, Users 10000); MAUUSR = roles with people only (no group actor); MAUONE = one role with ONE group. Jira role ids are global, the mock keys jira_get_project_role by role_id only, so MAUUSR/MAUONE use role ids of their own (10300/10301/10310). The mock URL carries the project KEY, live carries the numeric project id; only the trailing role id is read. Unknown project (live probe 2026-10-28): aegis answers the tool error 'call failed, status: 404, response: {\"errorMessages\":[\"No project could be found with key 'X'.\"],...}' ⇒ x-agentos-absent-on [404]: the absent answer is {items: [], found: false}, every other answer found = true (x-agentos-presence), so a step tells 'no such project' from 'a project without roles' (spec access-request-chat-self-service R-6, T-14). Mock: NOPE is the unknown project."
       },
       "fixtures": {
         "default": {
           "Administrators": "https://jira.mock.test/rest/api/2/project/TADS/role/10002",
           "Developers": "https://jira.mock.test/rest/api/2/project/TADS/role/10001",
+          "Project Developers": "https://jira.mock.test/rest/api/2/project/TADS/role/10200",
           "Users": "https://jira.mock.test/rest/api/2/project/TADS/role/10000"
+        }
+      },
+      "fixture_by_argument": "project_key",
+      "fixture_overrides": {
+        "MAUUSR": {
+          "Project Members": "https://jira.mock.test/rest/api/2/project/MAUUSR/role/10300",
+          "Viewers": "https://jira.mock.test/rest/api/2/project/MAUUSR/role/10301"
+        },
+        "MAUONE": {
+          "Implementers": "https://jira.mock.test/rest/api/2/project/MAUONE/role/10310"
+        },
+        "NOPE": {
+          "$tool_error": "call failed, status: 404, response: {\"errorMessages\":[\"No project could be found with key 'NOPE'.\"],\"errors\":{}}"
         }
       }
     },
@@ -1096,7 +1143,8 @@
               }
             }
           }
-        }
+        },
+        "x-agentos-note": "Live 2026-10-28: {id, name, actors[{name, display_name, type}]}, people AND groups; type = atlassian-group-role-actor (group) / atlassian-user-role-actor (person). TADS live: Project Developers (10200) = 4 groups + people, Administrators (10002) = jira-administrators + people, the other roles empty or people only. Mock (synthetic people): answered per role_id — default = Developers 10001 (people only; the 1.6.0 read-back role), overrides 10200/10002/10000 (TADS), 10300/10301 (MAUUSR, no group), 10310 (MAUONE, one group)."
       },
       "fixtures": {
         "default": {
@@ -1107,11 +1155,6 @@
               "type": "atlassian-user-role-actor",
               "name": "90002",
               "display_name": "Nhân viên Mẫu 02"
-            },
-            {
-              "type": "atlassian-group-role-actor",
-              "name": "tads-developers",
-              "display_name": "tads-developers"
             }
           ]
         }
@@ -1131,7 +1174,283 @@
             }
           }
         }
-      ]
+      ],
+      "fixture_by_argument": "role_id",
+      "fixture_overrides": {
+        "10200": {
+          "id": 10200,
+          "name": "Project Developers",
+          "actors": [
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "bo-fptshop",
+              "display_name": "bo-fptshop"
+            },
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "bo-ketoan-longchau",
+              "display_name": "bo-ketoan-longchau"
+            },
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "bo-longchau",
+              "display_name": "bo-longchau"
+            },
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "DX all team",
+              "display_name": "DX all team"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90011",
+              "display_name": "Nhân viên Mẫu 11"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90012",
+              "display_name": "Nhân viên Mẫu 12"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90013",
+              "display_name": "Nhân viên Mẫu 13"
+            }
+          ]
+        },
+        "10002": {
+          "id": 10002,
+          "name": "Administrators",
+          "actors": [
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "jira-administrators",
+              "display_name": "jira-administrators"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90021",
+              "display_name": "Quản trị Mẫu 01"
+            }
+          ]
+        },
+        "10000": {
+          "id": 10000,
+          "name": "Users",
+          "actors": []
+        },
+        "10300": {
+          "id": 10300,
+          "name": "Project Members",
+          "actors": [
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90031",
+              "display_name": "Nhân viên Mẫu 31"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90032",
+              "display_name": "Nhân viên Mẫu 32"
+            }
+          ]
+        },
+        "10301": {
+          "id": 10301,
+          "name": "Viewers",
+          "actors": []
+        },
+        "10310": {
+          "id": 10310,
+          "name": "Implementers",
+          "actors": [
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "mau-trien-khai",
+              "display_name": "mau-trien-khai"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90041",
+              "display_name": "Nhân viên Mẫu 41"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "jira_list_groups",
+      "description": "Tìm group Jira theo tên (query khớp một phần tên, không phân biệt hoa thường). Trả tổng số group khớp và danh sách tên group.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Chuỗi tìm trong tên group (trống ⇒ mọi group)"
+          },
+          "max_results": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Số group tối đa"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "x-agentos-note": "Live 2026-10-28: {total:int, groups:[str]}; 194 groups, query=\"bo\" ⇒ 9. Mock: fixture_filter substring on query (case-insensitive), total follows the result; max_results is not applied."
+      },
+      "fixtures": {
+        "default": {
+          "total": 15,
+          "groups": [
+            "jira-administrators",
+            "jira-software-users",
+            "tads-members",
+            "dx-members",
+            "DX all team",
+            "mau-trien-khai",
+            "bo-fptshop",
+            "bo-longchau",
+            "bo-ketoan-longchau",
+            "bo-ketoan-fptshop",
+            "bo-mau-hanh-chinh",
+            "bo-mau-kho",
+            "bo-mau-mua-hang",
+            "bo-mau-nhan-su",
+            "bo-mau-tai-chinh"
+          ]
+        }
+      },
+      "fixture_filter": {
+        "argument": "query",
+        "list": "groups",
+        "match": "substring"
+      }
+    },
+    {
+      "name": "jira_list_projects",
+      "description": "Liệt kê các project Jira người dùng thấy được: id, mã, tên, loại project, đã lưu trữ chưa.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key"
+              ],
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "archived": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-agentos-note": "Live 2026-10-28: a JSON ARRAY of {id, key, name, type, archived} (327 projects); the hub normalises it to {items: [...]} (mcp_wire.tool_output)."
+      },
+      "fixtures": {
+        "default": [
+          {
+            "id": "10500",
+            "key": "TADS",
+            "name": "Dự án mẫu TADS",
+            "type": "software",
+            "archived": false
+          },
+          {
+            "id": "10400",
+            "key": "AMS",
+            "name": "Hỗ trợ ứng dụng (mẫu)",
+            "type": "software",
+            "archived": false
+          },
+          {
+            "id": "10600",
+            "key": "MAUUSR",
+            "name": "Dự án mẫu chỉ có người trong vai trò",
+            "type": "business",
+            "archived": false
+          },
+          {
+            "id": "10610",
+            "key": "MAUONE",
+            "name": "Dự án mẫu một group",
+            "type": "software",
+            "archived": false
+          },
+          {
+            "id": "10620",
+            "key": "MAUCU",
+            "name": "Dự án mẫu đã lưu trữ",
+            "type": "software",
+            "archived": true
+          }
+        ]
+      }
     }
   ],
   "wire": {

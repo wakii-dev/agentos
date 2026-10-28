@@ -114,7 +114,7 @@ export interface KbDone {
 // Thẻ chat của Cổng ý định: tách sang `kbCardTypes.ts` (budget 500 LOC, rules §6.2);
 // re-export để mọi nơi gọi vẫn import từ `@/lib/kbTypes`.
 export type * from "@/lib/kbCardTypes";
-import type { KbChatCard } from "@/lib/kbCardTypes";
+import type { KbChatCard, KbRunNextStep } from "@/lib/kbCardTypes";
 
 /** Frame `delta` — một đoạn chữ đã unredact. */
 export interface KbDelta {
@@ -169,6 +169,12 @@ export interface KbMessage {
   feedback: number | null;
   feedback_note: string | null;
   created_at: string | null;
+  /**
+   * Tin về lượt chạy do chat khởi chạy (access-request-chat-self-service R-12,
+   * `kb_run_message.envelope`): thẻ của lượt đó — mở lại hội thoại vẫn thấy kết quả +
+   * chip "kiểm lại". `null`/vắng với mọi câu trả lời KB.
+   */
+  next_step?: KbRunNextStep | null;
 }
 
 /** GET /kb/conversations — mỗi dòng (kb_answer_store.list_conversations). */

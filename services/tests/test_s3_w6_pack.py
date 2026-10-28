@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from services.tests._golden_fake_engine import (
 )
 from services.runtime.tools.mcp_gate import enforced_approval_upstream
 from services.tests._dwf_finish_support import omitted_steps, without_notice_gates
+from services.runtime.workforce_seed.loader import _tool_index
 
 PACK_ID = "ams-w6-access-config-admin"
 PACK_FILE = f"{PACK_ID}.json"
@@ -44,7 +46,7 @@ TENANTS = {"wf_ams_inc_17_1": ("long_chau",), "wf_ams_inc_17_2": ("long_chau",),
            "wf_ams_sr_05_1": ("fptshop", "long_chau"), "wf_ams_sr_10_1": ("fptshop", "long_chau"),
            "wf_ams_sr_12_1": ("fptshop",), "wf_ams_sr_17_1": ("fptshop", "long_chau")}
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each",
-               "payload"}
+               "payload", "editable_inputs", "config"}
 L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms", "upsert_shop"),
              ("dsms", "create_warehouses"), ("jira-confluence", "grant_user_access"),
              ("doc-library", "grant_user_access"),
@@ -121,10 +123,12 @@ def test_the_pack_lints_with_zero_findings():
 def test_sr_09_1_changed_only_with_a_bumped_version():
     """S3i-gen: W1's dispatcher now reaches every published AMS workflow, so the widened
     hand-off contract adds optional inputs to SR-09.1 — a published version is immutable,
-    so the changed definition carries a NEW version (the 1.0.0 one is SR09_PIN)."""
+    so the changed definition carries a NEW version (the 1.0.0 one is SR09_PIN); 1.1.1 =
+    the hand-off inputs flagged ``handoff_only`` (spec access-request-chat-self-service R-3);
+    1.1.2 = SR-10.1's required ``request_reason`` (R-20) joins the widened contract."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.0"
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.2"
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
     assert required == {"issue_key", "project_key", "issue_type", "username", "role", "scope"}
 
@@ -140,6 +144,9 @@ def test_only_author_data_differs_from_the_generator_draft(wf_id):
         fixed = {k: v for k, v in src[sid].items() if k not in AUTHOR_KEYS}
         assert {k: v for k, v in step.items() if k not in AUTHOR_KEYS} == fixed, sid
         assert set(src[sid].get("params") or {}) <= set(step.get("params") or {}), sid
+        # an activity step's config is merged by key: the generated keys are kept as-is
+        src_config, config = src[sid].get("config") or {}, step.get("config") or {}
+        assert {k: config.get(k) for k in src_config} == src_config, sid
     assert _wf(_pack(), wf_id)["status"] == "published"
     assert "TODO_" not in json.dumps(_wf(_pack(), wf_id), ensure_ascii=False)
 
@@ -192,82 +199,10 @@ def test_declared_degrade_branches():
         "s04a_get_shop.name", "not s04a_get_shop.name"}  # update XOR create
     assert s05["s06_create_warehouses"]["params"]["sub_warehouses"] == [
         "010", "020", "030", "040", "050", "060", "073", "077", "090"]  # template 4.2.3
-    s10 = _steps(_pack(), "wf_ams_sr_10_1")
-    asked = "(jira_group or jira_project or space_key or doc_group)"  # R-20: something asked
-    found = ("(not (jira_group or jira_project) or s02a_jira_get_user_access.name) and "
-             "(not space_key or s02d_confluence_get_user_groups.found) and "
-             "(not jira_project or s02c_role_id.matched.0.id) and "
-             # R-19: not already in the requested Jira group (no duplicate write)
-             "(not jira_group or not s02a_jira_get_user_access.name or "
-             "jira_group not in s02a_jira_get_user_access.groups)")
-    ok = f"{asked} and {found}"
-    assert s10["s03_approval"]["guard"] == ok  # R-5/R-16/R-19/R-20: no phiếu when it is false
-    assert s10["s02a_jira_get_user_access"]["guard"] == "(jira_group or jira_project)"
-    assert s10["s04a_jira_add_user_to_project_role"]["guard"] == f"jira_project and {ok}"
-    # R-19: both Jira methods on one form, each its own write after the SAME approval
-    assert s10["s04b_jira_add_user_to_group"]["guard"] == f"jira_group and {ok}"
-    assert s10["s04b_jira_add_user_to_group"]["params"] == {"group": "${jira_group}",
-                                                            "username": "${username}"}
-    assert s10["s04c_confluence_add_user_to_group"]["guard"] == f"space_key and {ok}"
-    assert s10["s04d_grant_user_access"]["guard"] == f"doc_group and {ok}"
-    # R-21: after the writes, every requested grant is READ BACK by an independent read step
-    # guarded exactly like the write it checks (the role read's follow-up keeps the actor
-    # whose name is the employee code; generated from library data, bound by the author)
-    assert s10["s04e_jira_get_project_role"]["guard"] == f"jira_project and {ok}"
-    assert s10["s04e_jira_get_project_role"]["params"] == {
-        "project_key": "${jira_project}", "role_id": "${s02c_role_id.matched.0.id}"}
-    assert s10["s04f_role_actor"]["skill_ref"] == {"skill_id": "entry_by_name", "version": "1.0.0"}
-    assert s10["s04f_role_actor"]["guard"] == s10["s04e_jira_get_project_role"]["guard"]
-    assert s10["s04f_role_actor"]["inputs"] == {
-        "entries": "${s04e_jira_get_project_role.actors}", "name": "${username}"}
-    assert s10["s04g_jira_get_user_access"]["guard"] == f"jira_group and {ok}"
-    assert s10["s04h_confluence_get_user_groups"]["guard"] == f"space_key and {ok}"
-    for sid in ("s04g_jira_get_user_access", "s04h_confluence_get_user_groups"):
-        assert s10[sid]["params"] == {"username": "${username}"}
-    seen = ("(not jira_project or s04f_role_actor.matched.0.name) and "
-            "(not jira_group or jira_group in s04g_jira_get_user_access.groups) and "
-            "(not space_key or group in s04h_confluence_get_user_groups.items)")
-    comment = s10["s05a_jira_add_comment"]
-    # R-18: a ticket to comment on; R-21: and every grant was seen on its system
-    assert comment["guard"] == f"issue_key and {ok} and {seen}"
-    # R-18: no ticket (AMS on their own initiative) + granted AND seen ⇒ the skip is expected
-    assert comment["degrade_when_skipped"]["unless"] == f"not issue_key and {ok} and {seen}"
-    assert comment["degrade_when_skipped"]["reason"] == (
-        "Chưa cấp quyền nào: yêu cầu chưa nêu group Jira, project Jira, space Confluence hay "
-        "group Tailieu.")
-    assert s10["s01_jira_get_issue"]["guard"] == "issue_key"
-    assert "s05b_handoff" not in s10  # R-17: AMS approves → grant → comment → end (no W1-04)
-    assert list(s10) == [
-        "s01_jira_get_issue", "s02a_jira_get_user_access", "s02b_jira_list_project_roles",
-        "s02c_role_id", "s02d_confluence_get_user_groups", "s02e_get_user_access", "s03_approval",
-        "s04a_jira_add_user_to_project_role", "s04b_jira_add_user_to_group",
-        "s04c_confluence_add_user_to_group", "s04d_grant_user_access",
-        "s04e_jira_get_project_role", "s04f_role_actor", "s04g_jira_get_user_access",
-        "s04h_confluence_get_user_groups", "s05a_jira_add_comment"]
-    cases = comment["degrade_when_skipped"]["cases"]
-    assert [c["reason"].split(".")[0] for c in cases] == [
-        "Không tìm thấy tài khoản ${username} trên Jira",
-        "Không tìm thấy tài khoản ${username} trên Confluence",
-        "Project ${jira_project} không có vai trò '${jira_role}'",
-        "Chưa nêu vai trò cần cấp trong project ${jira_project}",
-        "Tài khoản ${username} đã thuộc group Jira '${jira_group}'",
-        # R-21: one sentence per system whose grant went out but was not seen
-        "Đã gửi lệnh cấp quyền nhưng chưa thấy vai trò '${jira_role}' của project "
-        "${jira_project} trên Jira; nhờ AMS kiểm trực tiếp",
-        "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group}' trên Jira; nhờ AMS kiểm "
-        "trực tiếp",
-        "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${group}' trên Confluence; nhờ AMS kiểm "
-        "trực tiếp"]
-    assert [c["when"] for c in cases[5:]] == [
-        "jira_project and s04e_jira_get_project_role.name and not s04f_role_actor.matched.0.name",
-        "jira_group and s04g_jira_get_user_access.found and "
-        "jira_group not in s04g_jira_get_user_access.groups",
-        "space_key and s04h_confluence_get_user_groups.found and "
-        "group not in s04h_confluence_get_user_groups.items"]
 
 
 def test_guards_evaluate_on_the_shared_evaluator():
-    from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
+    from services.runtime.specs.guard import eval_guard_strict
 
     def ev(expr, vars_):
         return eval_guard_strict(expr, vars_, raise_with=lambda m, **_: RuntimeError(m))
@@ -276,75 +211,480 @@ def test_guards_evaluate_on_the_shared_evaluator():
         is False
     assert ev("approval_group_mail in s01_list_user_groups.group_mails",
               {"approval_group_mail": "a@x", "s01_list_user_groups": {"group_mails": ["a@x"]}})
-    s10 = _steps(_pack(), "wf_ams_sr_10_1")
-    jira, group, conf, tailieu = (s10[k]["guard"] for k in (
-        "s04a_jira_add_user_to_project_role", "s04b_jira_add_user_to_group",
-        "s04c_confluence_add_user_to_group", "s04d_grant_user_access"))
+
+
+# ── SR-10.1 1.9.0: chat self-service (spec access-request-chat-self-service T-8) ──
+
+S10 = "wf_ams_sr_10_1"
+#: Hosts the tests allow (tenant data in production: intent.derive_hosts.<name>).
+HOSTS = {"jira": frozenset({"reqs.frt.vn"}), "confluence": frozenset({"confluence.frt.vn"}),
+         "atlassian": frozenset({"reqs.frt.vn", "confluence.frt.vn"})}
+TADS_LINK = "https://reqs.frt.vn/browse/TADS-65703"
+
+
+def _s10_inputs() -> dict[str, dict]:
+    return {i["name"]: i for i in _wf(_pack(), S10)["definition"]["inputs"]}
+
+
+def test_sr10_ships_1_9_0_above_every_published_number_with_the_chat_recipe():
+    """R-16: CI has 1.7.0 published and the dropped table branch was 1.8.0 ⇒ ≥ 1.9.0. The
+    #2 binding's reviewed ``after`` adds the suggestion steps after the role list (library
+    data, no SR-10.1 code); the #5 binding's ``notify`` adds the platform notify step."""
+    wf = _wf(_pack(), S10)
+    assert tuple(int(x) for x in wf["version"].split(".")) > (1, 8, 0)
+    s10 = _steps(_pack(), S10)
+    assert list(s10) == [
+        "s01_jira_get_issue", "s02a_jira_get_user_access", "s02b_jira_list_project_roles",
+        "s02c_role_id", "s02d_role_ids", "s02e_role_groups", "s02f_confluence_get_user_groups",
+        "s02g_confluence_list_spaces", "s02h_get_user_access", "s03_approval", "s04a_jira_add_user_to_project_role",
+        "s04b_jira_add_user_to_group", "s04c_confluence_add_user_to_group",
+        "s04d_grant_user_access", "s04e_jira_get_project_role", "s04f_role_actor",
+        "s04g_jira_get_user_access", "s04h_confluence_get_user_groups", "s05a_jira_add_comment",
+        "s05b_notify"]
+    assert s10["s02d_role_ids"]["skill_ref"]["skill_id"] == "entry_link_ids"
+    assert s10["s02d_role_ids"]["inputs"] == {"entries": "${s02b_jira_list_project_roles.items}"}
+    groups = s10["s02e_role_groups"]
+    assert groups["skill_ref"] == {"skill_id": "mcp_jira_jira_get_project_role_groups",
+                                   "version": "1.0.0"}
+    assert groups["for_each"] == {"over": "${s02d_role_ids.kept}", "as": "project_role",
+                                  "max_items": 50, "gather": {"candidates": "actors",
+                                                              "groups": "actors.*.group"}}
+    # R-6: the exclusions are step DATA (params), never code
+    assert "Administrators" in s10["s02d_role_ids"]["params"]["exclude"]
+    assert groups["params"]["exclude_groups"] == ["jira-administrators"]
+    assert s10["s05b_notify"]["activity"] == "notify_send"
+    # R-13 / T-19: a definite FPT Chat failure is reported, never fails the granted run
+    assert s10["s05b_notify"]["config"] == {"channel": "fptchat", "recipients": ["owner"],
+                                            "on_failure": "report"}
+    assert "guard" not in s10["s05b_notify"]  # R-13: told whatever the outcome
+    # R-17 + T-20 (ADR-0099): the requester needs no PAT to start, so no "Kết nối của tôi"
+    # chip after a confirm; the guide card comes only with a run waiting for a PAT
+    assert "next_steps" not in wf["definition"]
+
+
+def test_sr10_the_one_suggestion_is_granted_and_writes_follow_the_one_approval():
+    from services.runtime.specs.guard_algebra import implied_by
+
+    s10 = _steps(_pack(), S10)
     approval = s10["s03_approval"]["guard"]
-    tailieu_only = {"doc_group": "doc-x", "s02a_jira_get_user_access": {"skipped": True},
-                    "s02d_confluence_get_user_groups": {"skipped": True}}
-    assert (ev(jira, tailieu_only), ev(group, tailieu_only), ev(conf, tailieu_only),
-            ev(tailieu, tailieu_only)) == (False, False, False, True)
-    missing = {"jira_project": "TADS", "jira_group": "dx-members", "space_key": "SP",
-               "doc_group": "doc-x",
-               "s02a_jira_get_user_access": {"found": False},
-               "s02d_confluence_get_user_groups": {"items": [], "found": False}}
-    assert not any(ev(g, missing) for g in (jira, group, conf, tailieu))  # no grant at all
-    found = {**missing, "s02a_jira_get_user_access": {"name": "90001", "found": True,
-                                                      "groups": ["tads-members"]},
-             "s02d_confluence_get_user_groups": {"items": ["confluence-users"], "found": True},
-             "s02c_role_id": {"matched": [{"name": "Developers", "id": "10001"}]}}
-    assert all(ev(g, found) for g in (jira, group, conf, tailieu))
-    # 1.3.2: an existing Confluence account with NO group is found (x-agentos-presence)
-    no_group = {**found, "s02d_confluence_get_user_groups": {"items": [], "found": True}}
-    assert all(ev(g, no_group) for g in (jira, group, conf, tailieu))
-    no_role = {**found, "s02c_role_id": {"matched": []}}
-    assert not any(ev(g, no_role) for g in (jira, group, conf, tailieu))  # R-16: no grant
-    # R-19: already in the requested Jira group ⇒ no phiếu, no grant at all
-    member = {**found, "jira_group": "tads-members"}
-    assert not any(ev(g, member) for g in (approval, jira, group, conf, tailieu))
-    # R-19: group only (no project) ⇒ the group write alone; project only ⇒ the role write alone
-    group_only = {k: v for k, v in found.items() if k not in ("jira_project", "s02c_role_id")}
-    assert (ev(jira, group_only), ev(group, group_only)) == (False, True)
-    project_only = {k: v for k, v in found.items() if k != "jira_group"}
-    assert (ev(jira, project_only), ev(group, project_only)) == (True, False)
-    # R-20: nothing requested ⇒ no phiếu (and so no grant)
-    assert ev(approval, {"issue_key": "AMS-1", "username": "90001"}) is False
-    # R-21: the comment (and the no-ticket `unless`) need every requested grant SEEN by its
-    # read-back; the read-backs themselves are guarded like the write they check
-    comment = s10["s05a_jira_add_comment"]
-    unless = comment["degrade_when_skipped"]["unless"]
-    cases = comment["degrade_when_skipped"]["cases"][5:]
-    for sid, write in (("s04e_jira_get_project_role", jira), ("s04f_role_actor", jira),
-                       ("s04g_jira_get_user_access", group),
-                       ("s04h_confluence_get_user_groups", conf)):
-        assert s10[sid]["guard"] == write, sid
-    granted = {**found, "issue_key": "AMS-1", "group": "g1",
-               "s04e_jira_get_project_role": {"id": 10001, "name": "Developers",
-                                              "actors": [{"name": "90001"}]},
-               "s04f_role_actor": {"matched": [{"name": "90001", "display_name": None}]},
-               "s04g_jira_get_user_access": {"name": "90001", "found": True,
-                                             "groups": ["tads-members", "dx-members"]},
-               "s04h_confluence_get_user_groups": {"items": ["confluence-users", "g1"],
-                                                   "found": True}}
-    assert ev(comment["guard"], granted) is True
-    assert [eval_guard_tristate(c["when"], granted) for c in cases] == [False, False, False]
-    not_seen = (
-        ("role", {**granted, "s04f_role_actor": {"matched": []}}),
-        ("group", {**granted, "s04g_jira_get_user_access": {"name": "90001", "found": True,
-                                                           "groups": ["tads-members"]}}),
-        ("conf", {**granted, "s04h_confluence_get_user_groups": {"items": [], "found": True}}))
-    for i, (_label, vars_) in enumerate(not_seen):
-        assert ev(comment["guard"], vars_) is False  # no "đã phân quyền" comment
-        assert [eval_guard_tristate(c["when"], vars_) for c in cases] == [i == n for n in range(3)]
-        assert eval_guard_tristate(unless, {**vars_, "issue_key": None}) is False  # degrades
-    assert eval_guard_tristate(unless, {**granted, "issue_key": None}) is True  # no ticket, seen
-    # a run that stopped before the approval (read-backs skipped) raises no R-21 sentence
-    stopped = {**missing, "issue_key": "AMS-1", "group": "g1",
-               **{k: {"skipped": True, "guard": "x"} for k in (
-                   "s04e_jira_get_project_role", "s04f_role_actor", "s04g_jira_get_user_access",
-                   "s04h_confluence_get_user_groups")}}
-    assert [eval_guard_tristate(c["when"], stopped) for c in cases] == [False, False, False]
+    for sid in ("s04a_jira_add_user_to_project_role", "s04b_jira_add_user_to_group",
+                "s04c_confluence_add_user_to_group", "s04d_grant_user_access",
+                "s05a_jira_add_comment"):
+        assert implied_by(approval, s10[sid]["guard"]), sid  # mcp_gate: implied
+    assert s10["s04b_jira_add_user_to_group"]["params"] == {
+        "group": "${jira_group || s02e_role_groups.groups.0}", "username": "${username}"}
+    for read, write in (("s04e_jira_get_project_role", "s04a_jira_add_user_to_project_role"),
+                        ("s04f_role_actor", "s04a_jira_add_user_to_project_role"),
+                        ("s04g_jira_get_user_access", "s04b_jira_add_user_to_group"),
+                        ("s04h_confluence_get_user_groups",
+                         "s04c_confluence_add_user_to_group")):
+        assert s10[read]["guard"] == s10[write]["guard"], read  # R-21 read-back unchanged
+
+
+#: T-20 / ADR-0099 (owner option A): who each SR-10.1 MCP step acts as.
+S10_STRATEGIES = {
+    "s01_jira_get_issue": "skill_owner_secret",
+    "s02a_jira_get_user_access": "skill_owner_secret",
+    "s02b_jira_list_project_roles": "skill_owner_secret",
+    "s02e_role_groups": "skill_owner_secret",
+    "s02f_confluence_get_user_groups": "skill_owner_secret",
+    "s02g_confluence_list_spaces": "skill_owner_secret",     # R-20/G3: the space exists
+    "s02h_get_user_access": "skill_owner_secret",            # Tailieu (unchanged)
+    "s04a_jira_add_user_to_project_role": "approver_pat",
+    "s04b_jira_add_user_to_group": "approver_pat",
+    "s04c_confluence_add_user_to_group": "approver_pat",
+    "s04d_grant_user_access": "skill_owner_secret",          # Tailieu (unchanged)
+    "s04e_jira_get_project_role": "skill_owner_secret",
+    "s04g_jira_get_user_access": "skill_owner_secret",
+    "s04h_confluence_get_user_groups": "skill_owner_secret",
+    "s05a_jira_add_comment": "runner_pat",                   # the AMS-ticket comment
+}
+
+
+def test_sr10_reads_use_the_owners_connection_and_writes_the_approvers_pat():
+    """T-20 (ADR-0099): every READ runs on the owner's bound connection — the requester
+    needs no PAT; every grant keeps the approver's PAT; the ticket comment the runner's.
+    The strategy is pack DATA per server (``_seed_usage_strategies``), so a read and a
+    write never share a server."""
+    pack = _pack()
+    strategy = {s["server_key"]: s["token_strategy"] for s in pack["mcp_servers"]}
+    usages = _mcp_steps(S10)
+    assert {sid: strategy[server] for sid, (server, _tool) in usages.items()} == S10_STRATEGIES
+    tools = _tool_index(pack)
+    for sid, ref in usages.items():
+        effects = tools[ref].get("effects")
+        if S10_STRATEGIES[sid] == "approver_pat":
+            assert effects == "write", sid
+        if effects == "read":
+            assert S10_STRATEGIES[sid] == "skill_owner_secret", sid
+    # the suggestion steps test a key every contract has (T-20: never the presence key a
+    # catalog row older than its contract lacks — s02d was skipped silently on kind)
+    s10 = _steps(pack, S10)
+    for sid in ("s02d_role_ids", "s02e_role_groups"):
+        assert "s02b_jira_list_project_roles.items" in s10[sid]["guard"], sid
+    assert "s02b_jira_list_project_roles.found" not in json.dumps(_wf(pack, S10))
+
+
+def test_sr10_installs_on_a_catalog_row_older_than_its_contract():
+    """T-20 (2): the tenant's ``jira_list_project_roles`` row predates the presence key
+    ``found`` (pack_tools: a catalog row is used as is). SR-10.1 must still install, and
+    the generic check (``pack_checks.check_result_refs``) refuses a guard that reads it."""
+    from services.runtime.workforce_seed import pack_checks
+
+    pack = _pack()
+    contract = _tool_index(pack)
+    old = dict(contract[("jira", "jira_list_project_roles")])
+    schema = old["output_schema"]
+    old["output_schema"] = {k: v for k, v in schema.items() if k != "x-agentos-presence"}
+    old["output_schema"]["properties"] = {k: v for k, v in schema["properties"].items()
+                                          if k != "found"}
+    row = {("jira", "jira_list_project_roles"): {**old, "_source": "catalog"}}
+    tools = {**contract, **row}
+    definition = compiled_definition(pack, S10)
+    pack_checks.check_result_refs(definition, tools)  # 1.9.3 reads .items only
+    stale = json.loads(json.dumps(definition).replace(
+        "s02b_jira_list_project_roles.items", "s02b_jira_list_project_roles.found"))
+    with pytest.raises(ValueError, match="s02b_jira_list_project_roles.found"):
+        pack_checks.check_result_refs(stale, tools)
+
+
+def test_sr10_each_system_declares_why_its_part_is_left_out():
+    """R-7/R-8: the per-system writes declare ``degrade_when_skipped`` (T-7 says the reason
+    in chat before the AMS decides); R-9: Jira already granted is EXPECTED (``unless``)."""
+    s10 = _steps(_pack(), S10)
+    jira = s10["s04a_jira_add_user_to_project_role"]["degrade_when_skipped"]
+    conf = s10["s04c_confluence_add_user_to_group"]["degrade_when_skipped"]
+    assert [c["reason"].split(".")[0] for c in jira["cases"]] == [
+        "Không tìm thấy tài khoản ${username} trên Jira",
+        "Project ${jira_project} không có vai trò '${jira_role}'",
+        "Không đọc được vai trò của project ${jira_project} trên Jira (không có project này, "
+        "hoặc kết nối tra cứu của AMS chưa xem được nó) nên chưa tra được vai trò '${jira_role}' "
+        "— phần Jira chưa gửi đi duyệt",
+        "Vai trò Jira '${jira_role}' cần đi cùng project Jira"]
+    assert [c["reason"] for c in conf["cases"]] == [
+        "Không thấy space Confluence «${space_key}» (không có space này, hoặc kết nối tra cứu "
+        "của AMS chưa xem được nó) — phần Confluence chưa gửi đi duyệt.",
+        "Không tìm thấy tài khoản ${username} trên Confluence. Người này cần đăng nhập "
+        "Confluence (https://confluence.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại»."]
+    # G2: the never-logged-in sentences say where to log in and how to re-check
+    assert jira["cases"][0]["reason"] == (
+        "Không tìm thấy tài khoản ${username} trên Jira. Người này cần đăng nhập Jira "
+        "(https://reqs.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».")
+    assert conf["unless"] == ("not space_key or (space_key and s02g_confluence_list_spaces."
+                              "spaces.0 and s02f_confluence_get_user_groups.found)")
+    comment = [c["reason"].split(" — ")[0]
+               for c in s10["s05a_jira_add_comment"]["degrade_when_skipped"]["cases"]]
+    assert comment[:3] == [
+        "AMS đã duyệt nhưng chưa chọn hệ thống nào (project/group Jira, space Confluence hay "
+        "group Tailieu)",
+        "AMS đã duyệt nhưng chưa chọn group hay vai trò Jira cho project ${jira_project}",
+        "AMS đã duyệt nhưng chưa chọn group Confluence cho space ${space_key}"]
+
+
+def _s10_vars(**over) -> dict:
+    found = {"name": "90001", "found": True, "groups": ["jira-software-users", "tads-members"]}
+    base = {"username": "90001", "jira_project": "TADS", "jira_group": None, "jira_role": None,
+            "space_key": None, "group": None, "doc_group": None, "issue_key": None,
+            "s02a_jira_get_user_access": found,
+            "s02b_jira_list_project_roles": {"items": [{"key": "Users", "value": "x/10000"}],
+                                             "found": True},
+            "s02c_role_id": {"matched": []},
+            "s02e_role_groups": {"groups": ["bo-fptshop", "bo-longchau"]},
+            "s02f_confluence_get_user_groups": {"skipped": True}}
+    return {**base, **over}
+
+
+@pytest.mark.parametrize(("label", "over", "approval", "group_write", "granted"), [
+    ("4 suggestions, none chosen", {}, True, False, None),
+    ("one suggestion ⇒ granted", {"s02e_role_groups": {"groups": ["mau-trien-khai"]}},
+     True, True, "mau-trien-khai"),
+    ("AMS chose a group", {"jira_group": "bo-longchau"}, True, True, "bo-longchau"),
+    ("AMS cleared the one suggestion", {"jira_group": "",
+                                        "s02e_role_groups": {"groups": ["mau-trien-khai"]}},
+     True, False, None),
+    ("already in the one suggestion (R-9)",
+     {"s02e_role_groups": {"groups": ["tads-members"]}}, False, False, None),
+    ("project the runner cannot read", {"s02b_jira_list_project_roles": {"items": [],
+                                                                         "found": False},
+                                        "s02e_role_groups": {"groups": []}},
+     True, False, None),
+    ("never logged in to Jira", {"s02a_jira_get_user_access": {"found": False},
+                                 "jira_group": "dx-members"}, False, False, None),
+])
+def test_sr10_guards_on_the_shared_evaluator(label, over, approval, group_write, granted):
+    from services.runtime.executor import _resolve_value
+    from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
+
+    s10 = _steps(_pack(), S10)
+    vars_ = _s10_vars(**over)
+    assert eval_guard_tristate(s10["s03_approval"]["guard"], vars_) is approval, label
+    write = s10["s04b_jira_add_user_to_group"]
+    assert eval_guard_strict(write["guard"], vars_,
+                             raise_with=lambda m, **_: RuntimeError(m)) is group_write
+    if granted:
+        assert _resolve_value(write["params"]["group"], vars_) == granted
+
+
+_SKIPPED = {"skipped": True}
+_NOTHING = {"jira_project": None, "s02a_jira_get_user_access": _SKIPPED,
+            "s02b_jira_list_project_roles": _SKIPPED, "s02e_role_groups": _SKIPPED}
+_SPACE = {**_NOTHING, "space_key": "MAUSPACE", "access_request": "MAUSPACE",
+          "s02f_confluence_get_user_groups": {"found": True, "items": []}}
+
+
+@pytest.mark.parametrize(("label", "over", "approval", "writes"), [
+    # G6 (owner 2026-10-28): a description alone reaches the AMS, who picks on the card
+    ("description only ⇒ phiếu", {**_NOTHING, "access_request": "xin quyền xem dự án mẫu"},
+     True, set()),
+    ("nothing at all ⇒ stop", {**_NOTHING, "access_request": None}, False, set()),
+    ("description + the AMS picked a group",
+     {**_NOTHING, "access_request": "xin quyền", "jira_group": "dx-members",
+      "s02a_jira_get_user_access": {"name": "90001", "found": True, "groups": []}},
+     True, {"s04b_jira_add_user_to_group"}),
+    # G3: the space is checked in the run (owner's connection) before the approval
+    ("space found", {**_SPACE, "group": "nhom-mau-xem",
+                     "s02g_confluence_list_spaces": {"spaces": [{"key": "MAUSPACE"}]}},
+     True, {"s04c_confluence_add_user_to_group"}),
+    ("space not found ⇒ no phiếu", {**_SPACE, "group": "nhom-mau-xem",
+                                    "s02g_confluence_list_spaces": {"spaces": []}},
+     False, set()),
+])
+def test_sr10_a_description_alone_reaches_the_ams_and_writes_still_need_a_value(
+        label, over, approval, writes):
+    """G6 + G3: the approval's guard sends a description-only request to the AMS; a known
+    system still needs its account (and its space) found; no write runs without the
+    approval's guard AND a chosen value; nothing chosen ⇒ no "đã phân quyền" comment."""
+    from services.runtime.specs.guard import eval_guard_tristate
+
+    s10 = _steps(_pack(), S10)
+    vars_ = _s10_vars(**over)
+    assert eval_guard_tristate(s10["s03_approval"]["guard"], vars_) is approval, label
+    grants = ("s04a_jira_add_user_to_project_role", "s04b_jira_add_user_to_group",
+              "s04c_confluence_add_user_to_group", "s04d_grant_user_access")
+    vars_ = {**vars_, "s04g_jira_get_user_access": _SKIPPED,
+             "s04h_confluence_get_user_groups": _SKIPPED, "s04f_role_actor": _SKIPPED}
+    ran = {sid for sid in grants if eval_guard_tristate(s10[sid]["guard"], vars_) is True}
+    assert ran == writes, label
+    comment = eval_guard_tristate(s10["s05a_jira_add_comment"]["guard"],
+                                  {**vars_, "issue_key": "AMS-1"})
+    assert comment is not True or writes, label  # never a comment for nothing granted
+
+
+def _derive(name: str, link: str):
+    """The input's OWN declaration read on the mock (the hub's view), as the requester."""
+    from services.runtime.intent import slot_derive as sd
+    from services.tests._golden_fake_engine import GoldenMocks
+
+    mocks = GoldenMocks({})
+    derive = sd.parse(_s10_inputs()[name][sd.DERIVE_KEY])
+    return sd.derive_from_link(link, derive, HOSTS[derive.hosts_config],
+                               lambda step, args: mocks.run(step.server, step.tool, args,
+                                                            key=None))
+
+
+@pytest.mark.parametrize(("name", "link", "value"), [
+    ("jira_project", TADS_LINK, "TADS"),
+    ("jira_project", "https://reqs.frt.vn/projects/MAUONE/issues", "MAUONE"),
+    ("access_request", TADS_LINK, "TADS-65703"),
+    ("space_key", "https://confluence.frt.vn/display/MAUSPACE/Trang+mau", "MAUSPACE"),
+    ("space_key", "https://confluence.frt.vn/spaces/MAUSPACE/overview", "MAUSPACE"),
+    # the owner's real shape (spaceKey on the query) — the page read wins when both exist
+    ("space_key", "https://confluence.frt.vn/pages/viewpage.action?pageId=900102"
+                  "&spaceKey=MAUSPACE&title=Huong+dan", "MAUSPACE"),
+    ("space_key", "https://confluence.frt.vn/pages/viewpage.action?pageId=900102", "MAUSPACE"),
+    ("access_request", "https://confluence.frt.vn/pages/viewpage.action?pageId=900102",
+     "Hướng dẫn không gian mẫu"),
+    ("jira_project", "https://confluence.frt.vn/display/MAUSPACE/x", None),  # other host
+])
+def test_sr10_a_pasted_link_gives_the_inputs_it_declares(name, link, value):
+    assert _derive(name, link) == (value, None)
+
+
+def test_sr10_a_space_from_a_link_is_not_read_in_the_chat_but_checked_in_the_run():
+    """R-20/G3 (owner 2026-10-28): the chat takes the space from the link as is — no
+    chat-time read as the requester (who may have no PAT); the workflow checks it exists
+    with the owner's read connection (s02g, confluence_list_spaces) before the approval."""
+    assert _derive("space_key", "https://confluence.frt.vn/display/NOSPACE/Trang") == (
+        "NOSPACE", None)
+    derive = _s10_inputs()["space_key"]["x-agentos-derive"]
+    assert [s["tool"] for s in derive["from_tool"]] == ["confluence_get_page"]
+    assert not any(s.get("verify") for s in derive["from_tool"])
+    s10 = _steps(_pack(), S10)
+    check = s10["s02g_confluence_list_spaces"]
+    assert (check["guard"], check["params"]) == ("space_key", {"space_key": "${space_key}"})
+    assert "s02g_confluence_list_spaces.spaces.0" in s10["s03_approval"]["guard"]
+
+
+def test_sr10_a_pasted_ticket_never_fills_the_request_ticket_and_the_form_asks_two_fields():
+    """OQ-7 + R-2 + R-20: a pasted business ticket is the TARGET (jira_project), never
+    issue_key; with the link's inputs given the chat form holds exactly the TWO required
+    fields still empty: the account and the reason. The optional reference is never asked
+    in the chat nor read from it (a second link would only make the target ambiguous —
+    slot_derive asks again), so it is given on the full form only."""
+    from datetime import date
+
+    from services.runtime.ai.chat_card_form import form_from_definition
+    from services.runtime.intent.slots import fill_deterministic, spec_from_input
+
+    definition = _wf(_pack(), S10)["definition"]
+    specs = [s for s in map(spec_from_input, definition["inputs"]) if s is not None]
+    given = {"jira_project": _derive("jira_project", TADS_LINK)[0],
+             "access_request": _derive("access_request", TADS_LINK)[0]}
+    text = (f"em cần quyền xem {TADS_LINK}, anh A đã đồng ý miệng, tham chiếu "
+            "https://reqs.frt.vn/browse/MAUREF-7")
+    filled = fill_deterministic(specs, text, today=date(2026, 10, 28), given=given)
+    assert "issue_key" not in filled.params and "project_key" not in filled.params
+    assert not {"request_reason", "reference"} & set(filled.params)  # typed, never guessed
+    missing = [s.name for s in specs if s.required and s.name not in filled.params]
+    assert missing == ["username", "request_reason"]
+    card = form_from_definition(definition, form_id=f"workflow:{S10}", turn_id="t1",
+                                plan_hash="h", title="x", params=filled.params,
+                                today=date(2026, 10, 28), only=missing)
+    assert [f["name"] for f in card["fields"]] == ["username", "request_reason"]
+    space = {**filled.params, "space_key": "MAUSPACE"}  # the AMS picks the Confluence group
+    card = form_from_definition(definition, form_id=f"workflow:{S10}", turn_id="t1",
+                                plan_hash="h", title="x", params=space,
+                                today=date(2026, 10, 28), only=missing)
+    assert [f["name"] for f in card["fields"]] == ["username", "request_reason"]
+    assert "x-agentos-derive" not in _s10_inputs()["username"]  # QĐ-1: typed, never derived
+
+
+def test_sr10_the_reason_is_required_and_the_reference_is_optional_display_only():
+    """R-20: a required free-text reason + an optional free-format reference. Neither is
+    editable on the card; the reference is read by no step (OQ-7 — the system never reads
+    or comments on it; issue_key stays the request ticket the s05a comment goes to)."""
+    inputs = _s10_inputs()
+    required = {n for n, i in inputs.items() if i.get("required")}
+    assert required == {"username", "access_request", "request_reason"}
+    reason, ref = inputs["request_reason"], inputs["reference"]
+    assert (reason["type"], reason["required"], ref["type"], ref["required"]) == (
+        "string", True, "string", False)
+    assert reason["label"].startswith("Lý do / căn cứ")
+    assert ref["label"] == "Ticket hoặc link tham chiếu (tuỳ chọn)"
+    assert "x-agentos-derive" not in reason and "x-agentos-derive" not in ref
+    steps = _steps(_pack(), S10)
+    editable = steps["s03_approval"]["editable_inputs"]
+    names = {e if isinstance(e, str) else e["name"] for e in editable}
+    assert not {"request_reason", "reference"} & names
+    summary = steps["s03_approval"]["payload"]["summary"]
+    assert "Lý do / căn cứ: ${request_reason}" in summary
+    assert "${reference || 'không có'}" in summary
+    readers = [sid for sid, s in steps.items() if sid != "s03_approval"
+               and re.search(r"\breference\b", json.dumps(
+                   {k: s.get(k) for k in ("guard", "params", "inputs", "for_each")}))]
+    assert readers == []  # no tool step ever gets the reference
+    assert steps["s05a_jira_add_comment"]["params"]["issue_key"] == "${issue_key}"
+
+
+@pytest.mark.parametrize(("typed", "refused"), [
+    ("31184", False), ("DatNM11", False), ("nv.mau-01_x", False),
+    ("datnm11@fpt.com", True), ("Nguyễn Văn A", True), ("", False)])
+def test_sr10_the_account_field_refuses_an_email_with_the_inputs_own_reason(typed, refused):
+    """G1: FRT = employee code (digits), FSO = username (e.g. DatNM11); an email is refused
+    on the form with the input's own sentence (generic x-agentos-pattern-reason)."""
+    from services.runtime.ai.chat_card_form import value_problems
+
+    problems = value_problems(_wf(_pack(), S10)["definition"], {"username": typed})
+    assert ("username" in problems) is refused
+    if refused:
+        assert problems["username"].endswith(
+            "Nhập mã số (FRT) hoặc username (FSO), không phải email.")
+
+
+def test_sr10_the_w1_hand_off_carries_the_new_required_reason():
+    """R-20 × WF-W1-01: a new REQUIRED input of SR-10.1 joins the dispatcher contract
+    (``derive_dispatch`` would otherwise map it to an extraction field W1 never fills ⇒
+    the hand-off refused at run time, ``HandoffInputInvalid``). On the ticket path the
+    basis IS the ticket: W1 maps it deterministically (key + summary), never an LLM guess."""
+    w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
+    wf = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
+    step = next(s for s in wf["definition"]["steps"]
+                if S10 in ((s.get("params") or {}).get("allowed_targets") or []))
+    passed = step["params"]["handoff_inputs"]
+    required = {n for n, i in _s10_inputs().items() if i.get("required")}
+    assert required <= set(passed)
+    assert passed["request_reason"] == "Theo ticket ${ticket.key}: ${s01a_jira_get_issue.summary}"
+    assert "reference" not in passed  # optional, never carried
+
+
+def test_sr10_the_approver_edits_the_oq8_inputs_with_choices_from_the_system():
+    """R-10 / OQ-8: jira_group, jira_project, jira_role, space_key, group, doc_group (never
+    the account). Each choices source picks on the mock as the hub answers it (lists of
+    TEXTS use value/label "." — mcp_options.ITSELF)."""
+    from services.runtime.approval_amendments import editable_entries, suggested_values
+    from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY, parse_source, pick
+    from services.tests._golden_fake_engine import GoldenMocks
+
+    entries = editable_entries(_steps(_pack(), S10)["s03_approval"])
+    assert list(entries) == ["jira_group", "jira_project", "jira_role", "space_key", "group",
+                             "doc_group"]
+    mocks = GoldenMocks({})
+    picked = {}
+    for name, entry in entries.items():
+        raw = entry.get(OPTIONS_FROM_KEY)
+        if raw is None:
+            continue
+        args = {raw["search"]: q for q in ["bo"] if raw.get("search") == "query"}
+        if raw.get("search") == "space_key":
+            args = {"space_key": "MAUSPACE"}
+        out = mocks.run(raw["server"], raw["tool"], args, key=None)
+        picked[name] = [v for v, _ in pick(out, parse_source(raw, default_server=None))]
+    assert "bo-longchau" in picked["jira_group"] and all("bo" in g for g in picked["jira_group"])
+    assert picked["space_key"] == ["MAUSPACE"]
+    assert "nhom-mau-xem" in picked["group"]
+    board = {"s02e_role_groups": {"groups": ["bo-fptshop", "bo-longchau", "bo-fptshop"]}}
+    assert suggested_values(entries["jira_group"], board) == ["bo-fptshop", "bo-longchau"]
+    assert suggested_values(entries["jira_group"], {"s02e_role_groups": {"skipped": True}}) == []
+    assert suggested_values(entries["group"], board) is None  # declares none
+
+
+def test_sr10_the_confluence_group_still_rides_the_w1_hand_off():
+    """The group is no longer required_with the space (the AMS chooses it — R-6), yet a
+    W1 ticket naming it still hands it over (handoff_carried: the cross-pack contract
+    is unchanged)."""
+    group = _s10_inputs()["group"]
+    assert group["required_with"] == [] and group["handoff_carried"] is True
+    w2 = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
+    assert any(i["name"] == "group" and i.get("handoff_only")
+               for w in w2["workflows"] for i in w["definition"]["inputs"])
+
+
+# ── the generator keys T-8 needed (generic, fail loud) ──────────────────────
+
+
+def test_generator_binding_after_and_notify_fail_loud_on_bad_data():
+    import _pack_from_template_parts as parts
+    import _pack_from_template_rows as rows
+    from _pack_from_template_build import BuildError, load_library, mcp_key
+
+    library = load_library(PACKS)
+    roles = next(d for d in library if d.skill_id == "mcp_jira_jira_list_project_roles")
+    base = [("mapped", roles, [mcp_key("jira", "jira_list_project_roles")], None)]
+    good = {"after": {"jira.jira_list_project_roles": [
+        {"definition": "entry_link_ids", "suffix": "role_ids", "title": "t"}]}}
+    out = parts.after_parts(base, good, library, "mapped", mcp_key, BuildError)
+    assert [p[1].skill_id for p in out] == ["mcp_jira_jira_list_project_roles", "entry_link_ids"]
+    assert parts.suffix(out[1][3], None) == "role_ids"
+    for bad in ({"after": {"jira.jira_get_issue": good["after"]["jira.jira_list_project_roles"]}},
+                {"after": {"jira.jira_list_project_roles": [{"definition": "entry_link_ids"}]}},
+                {"after": {"jira.jira_list_project_roles": [
+                    {"definition": "no_such_def", "suffix": "x", "title": "t"}]}},
+                {"after": []}):
+        with pytest.raises(BuildError):
+            parts.after_parts(base, bad, library, "mapped", mcp_key, BuildError)
+    channels = {"notify:fpt-chat": "fptchat"}
+    assert rows.with_reviewed_notify(["k"], {"notify": "notify:fpt-chat"}, channels,
+                                     BuildError) == ["k", "notify:fpt-chat"]
+    with pytest.raises(BuildError):
+        rows.with_reviewed_notify(["k"], {"notify": "notify:mail"}, channels, BuildError)
+
+
+def test_finish_refuses_a_non_bool_handoff_carried():
+    from _pack_from_template_finish import FinishError, _merge_inputs
+
+    with pytest.raises(FinishError, match="handoff_carried"):
+        _merge_inputs([{"name": "g", "type": "string"}],
+                      [{"name": "g", "handoff_carried": "yes"}], "w")
 
 
 # ── PG: install → publish refused → bind → published ────────────────────────

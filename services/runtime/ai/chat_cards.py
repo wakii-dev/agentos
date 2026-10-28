@@ -19,21 +19,23 @@ passes ``chat_card_schema.validate_card``, so an impossible card cannot ship.
 """
 from __future__ import annotations
 
-from datetime import date
 from typing import Any, Iterable, Mapping, Sequence
 
 from .chat_card_schema import (
     CARD_APPROVAL, CARD_CITATION, CARD_CLARIFY, CARD_CONFIRM, CARD_ERROR_RECOVERY,
-    CARD_FORM, CARD_HELD, CARD_NEXT_STEPS, CARD_PERMISSION_REQUEST, CARD_RUN_RESULT,
+    CARD_HELD, CARD_NEXT_STEPS, CARD_PERMISSION_REQUEST, CARD_RUN_RESULT,
     CARD_RUN_STATUS, CARD_SHEET_PREVIEW, CARD_THINKING, CARD_WORK_PLAN,
     MANAGER_SOURCES, RUN_PHASES, SHEET_PREVIEW_MAX_SAMPLE_ROWS, card_clarify_reason,
     validate_card,
+)
+# The typed form (plan §2.4) is built in ``chat_card_form`` — one builder, re-exported.
+from .chat_card_form import (  # noqa: F401
+    MAX_FIELDS, form_from_definition, missing_form, value_problems,
 )
 from .chat_card_values import _coerce, _default_of, _field_type, derive_date  # noqa: F401
 
 #: Hard caps so one odd definition cannot produce an unrenderable card.
 MAX_NEXT_STEPS = 4
-MAX_FIELDS = 24
 MAX_ROWS = 12
 #: Snippet ceiling for a value echoed into a confirm row.
 ROW_VALUE_CHARS = 120
@@ -204,94 +206,6 @@ def next_steps_from_candidates(
     return next_steps(options, turn_id)
 
 
-# ── typed form (plan §2.4) ───────────────────────────────────────────────────
-
-def _build_field(
-    spec: Mapping[str, Any], *, params: Mapping[str, Any], text: str,
-    today: date,
-) -> dict[str, Any]:
-    name = str(spec.get("name") or spec.get("key") or "").strip()
-    field_type = _field_type(spec.get("type"))
-    required = not (spec.get("required") is False or spec.get("optional") is True)
-    source = "default"
-    note: str | None = None
-    if name in params and params[name] not in (None, ""):
-        value: Any = params[name]
-        source = "user"
-    elif field_type == "date":
-        derived = derive_date(text, today=today)
-        value = derived.isoformat() if derived else ""
-        if derived is not None:
-            source = "derived"
-            note = ("Suy ra từ câu của anh chị, tính theo múi giờ của đơn vị — "
-                    "anh chị sửa được.")
-        else:
-            value = _default_of(spec, today=today) or ""
-    else:
-        value = _default_of(spec, today=today)
-    field: dict[str, Any] = {
-        "name": name, "type": field_type,
-        "label": str(spec.get("label") or spec.get("title") or name),
-        "required": bool(required), "value": _coerce(value, field_type),
-        "source": source,
-    }
-    if note:
-        field["note"] = note
-    for key in ("min", "max", "max_length"):
-        if spec.get(key) is not None:
-            try:
-                as_float = field_type == "number" and key != "max_length"
-                field[key] = float(spec[key]) if as_float else int(spec[key])
-            except (TypeError, ValueError):
-                pass
-    values = spec.get("values") or spec.get("enum")
-    if isinstance(values, list) and values:
-        field["values"] = [str(v) for v in values]
-    return field
-
-
-def form_from_definition(
-    definition: Mapping[str, Any] | None, *, form_id: str, turn_id: str,
-    plan_hash: str, title: str, params: Mapping[str, Any] | None = None,
-    text: str = "", today: date, submit_label: str = "Tiếp tục",
-) -> dict[str, Any]:
-    """The typed form for a workflow, built from ``definition_json.inputs``.
-
-    The definition is the contract (``intent/plan.py::_workflow_schema`` reads
-    the SAME list to decide what is required), so form and plan cannot disagree
-    about what the work needs. Fields flagged ``advanced`` in the data go to the
-    ``advanced`` bucket — friendly-first (rules.md §3.5).
-
-    A ``source:"upload"`` input is reconciled to the FORM's file type through the
-    SAME helper the Portal run form uses (``spec_inputs.normalize_upload_input_types``),
-    so the two surfaces agree and there is no second upload→file rule here
-    (spec cowork-run-form-file-upload R-3). The skill_spec's runtime ``type``
-    (``table``/``file[]``) is left untouched — only the form contract is mapped.
-    """
-    inputs = (definition or {}).get("inputs")
-    if isinstance(inputs, list) and isinstance(definition, Mapping):
-        from .spec_inputs import normalize_upload_input_types
-        inputs = normalize_upload_input_types(dict(definition), inputs)
-    fields: list[dict[str, Any]] = []
-    advanced: list[dict[str, Any]] = []
-    for spec in (inputs if isinstance(inputs, list) else []):
-        if isinstance(spec, str):
-            spec = {"name": spec}
-        if not isinstance(spec, Mapping):
-            continue
-        built = _build_field(spec, params=params or {}, text=text, today=today)
-        if not built["name"]:
-            continue
-        bucket = advanced if spec.get("advanced") else fields
-        if len(bucket) < MAX_FIELDS:
-            bucket.append(built)
-    return validate_card({
-        "card": CARD_FORM, "form_id": str(form_id), "turn_id": str(turn_id),
-        "plan_hash": str(plan_hash), "title": str(title),
-        "submit_label": str(submit_label), "fields": fields,
-        "advanced": advanced})
-
-
 # ── confirm / run / approval ─────────────────────────────────────────────────
 
 def _labels_of(definition: Mapping[str, Any] | None) -> dict[str, str]:
@@ -306,8 +220,21 @@ def _labels_of(definition: Mapping[str, Any] | None) -> dict[str, str]:
 
 #: ``plan.context_refs["slot_sources"]`` values that were read from the turn, not typed
 #: into a form (spec capability-registry R-9 / T-11).
-AUTO_FILLED_SOURCES = ("text", "model")
+#: ``"link"`` = derived from a pasted link (``intent/slot_derive.SOURCE_LINK``, spec
+#: access-request-chat-self-service R-4/R-5) — said as such, so the person checks it.
+AUTO_FILLED_SOURCES = ("text", "model", "link")
 AUTO_FILLED_SUFFIX = " (em hiểu từ câu chat — anh chị kiểm lại)"
+#: The suffix per source; a source without its own wording uses :data:`AUTO_FILLED_SUFFIX`.
+AUTO_FILLED_SUFFIXES: dict[str, str] = {
+    "link": " (em suy ra từ link — anh chị kiểm lại)",
+}
+
+
+def auto_filled_suffix(source: str | None) -> str:
+    """The confirm-row suffix of a value the platform filled itself, else ``""``."""
+    if source not in AUTO_FILLED_SOURCES:
+        return ""
+    return AUTO_FILLED_SUFFIXES.get(str(source), AUTO_FILLED_SUFFIX)
 
 
 def confirm_from_plan(
@@ -331,8 +258,7 @@ def confirm_from_plan(
     # light-tier proposal, intent/slots.py) is flagged, so the person checks it first.
     sources = dict((getattr(plan, "context_refs", {}) or {}).get("slot_sources") or {})
     pairs = ([(str(r["label"]), r["value"]) for r in rows] if rows is not None
-             else [(labels.get(name, name) + (AUTO_FILLED_SUFFIX if sources.get(name)
-                                              in AUTO_FILLED_SOURCES else ""), value)
+             else [(labels.get(name, name) + auto_filled_suffix(sources.get(name)), value)
                    for name, value in shown_params(plan).items()])  # R-4: label of a code
     shown = [{"label": label, "value": str(value)[:ROW_VALUE_CHARS]}
              for label, value in pairs[:MAX_ROWS]]
@@ -483,9 +409,12 @@ def approval_from_row(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 __all__ = [
-    "MAX_FIELDS", "MAX_NEXT_STEPS", "MAX_ROWS", "approval", "approval_from_row",
+    "AUTO_FILLED_SOURCES", "AUTO_FILLED_SUFFIX", "AUTO_FILLED_SUFFIXES", "MAX_FIELDS",
+    "MAX_NEXT_STEPS", "MAX_ROWS", "approval", "approval_from_row", "auto_filled_suffix",
     "citation", "citations_from_kb", "clarify", "confirm_from_plan",
-    "derive_date", "error_recovery", "form_from_definition", "held", "next_steps",
+    "derive_date", "error_recovery", "form_from_definition", "held", "missing_form",
+    "next_steps",
     "next_steps_from_candidates", "next_steps_from_definition", "permission_request",
-    "run_status", "sheet_preview", "thinking", "with_row_details", "work_plan",
+    "run_status", "sheet_preview", "thinking", "value_problems", "with_row_details",
+    "work_plan",
 ]

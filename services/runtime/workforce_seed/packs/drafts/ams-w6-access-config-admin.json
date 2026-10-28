@@ -38,7 +38,8 @@
   "mcp_servers": [
     {
       "allow_tools": [
-        "confluence_get_user_groups"
+        "confluence_get_user_groups",
+        "confluence_list_spaces"
       ],
       "delegation_level": "L0",
       "display_name": "Confluence (aegis, đọc)",
@@ -934,7 +935,41 @@
             "depends_on": [
               "s02c_role_id"
             ],
-            "id": "s02d_confluence_get_user_groups",
+            "id": "s02d_role_ids",
+            "params": {
+              "exclude": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "entry_link_ids",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.4",
+            "title": "Các vai trò của project Jira đích (trừ vai quản trị)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_role_ids"
+            ],
+            "id": "s02e_role_groups",
+            "params": {
+              "exclude_groups": "TODO_AUTHOR",
+              "project_key": "TODO_AUTHOR",
+              "role_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_project_role_groups",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.5",
+            "title": "Group đang đứng trong từng vai trò (gợi ý cho AMS)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02e_role_groups"
+            ],
+            "id": "s02f_confluence_get_user_groups",
             "params": {
               "username": "TODO_AUTHOR"
             },
@@ -942,15 +977,31 @@
               "skill_id": "mcp_confluence_confluence_get_user_groups",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.4",
-            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.4)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.6",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.6)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02d_confluence_get_user_groups"
+              "s02f_confluence_get_user_groups"
             ],
-            "id": "s02e_get_user_access",
+            "id": "s02g_confluence_list_spaces",
+            "params": {
+              "space_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_confluence_confluence_list_spaces",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.7",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.7)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02g_confluence_list_spaces"
+            ],
+            "id": "s02h_get_user_access",
             "params": {
               "username": "TODO_AUTHOR"
             },
@@ -958,14 +1009,14 @@
               "skill_id": "mcp_doc_library_get_user_access",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.5",
-            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.5)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.8",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.8)",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s02e_get_user_access"
+              "s02h_get_user_access"
             ],
             "guard": "True",
             "id": "s03_approval",
@@ -1131,10 +1182,27 @@
             "type": "ai_generated"
           },
           {
+            "activity": "notify_send",
+            "config": {
+              "channel": "fptchat",
+              "recipients": [
+                "owner"
+              ]
+            },
             "depends_on": [
               "s05a_jira_add_comment"
             ],
-            "id": "s05b_handoff",
+            "id": "s05b_notify",
+            "inputs": {},
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
+            "type": "activity"
+          },
+          {
+            "depends_on": [
+              "s05b_notify"
+            ],
+            "id": "s05c_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -1146,8 +1214,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.3",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.3)",
             "type": "ai_generated"
           }
         ],

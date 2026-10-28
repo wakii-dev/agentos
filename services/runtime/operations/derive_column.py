@@ -334,10 +334,16 @@ def _apply_plan(
         # ``col`` dict alias — or an expr that reaches a spaced/Vietnamese header via
         # ``col['Ký hiệu HĐ']`` would fail the probe with a spurious "col not defined"
         # and abort the whole op (the no-typing builder's headline spaced-column case).
+        # A frame with NO column and no row (an upstream list that came back ``[]``: no
+        # shape at all, e.g. a project whose roles the reader may not see) has nothing to
+        # check a column name against — every derivation of zero rows is zero cells, the
+        # same per-row parity the row filters keep (``_conditions_vectorised``).
+        untyped_empty = not columns and out.empty
         probe_row = {name: None for name in columns}
         probe_ctx = {**probe_row, "col": _ProbeCols(probe_row)}
         try:
-            ctx.expr.evaluate(body, probe_ctx)
+            if not untyped_empty:
+                ctx.expr.evaluate(body, probe_ctx)
         except ExprSecurityError as exc:
             raise OperationError(
                 f"derivation {out_name!r} expr {body!r} failed: {exc} "

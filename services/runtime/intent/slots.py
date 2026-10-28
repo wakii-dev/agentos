@@ -44,6 +44,17 @@ SOURCE_MODEL = "model"
 
 _MONTH_FORMATS = ("month", "year-month", "yyyy-mm")
 
+#: ``definition.inputs`` item flag ``handoff_only: true`` (spec
+#: access-request-chat-self-service R-3): the input exists only so a dispatcher hand-off
+#: can pass it (the generator's ``widen_contracts`` sets it). Chat never asks for it,
+#: never reads it from a turn, never shows it on a form card ⇒ no slot. The ONE name —
+#: the generator and ``workforce_seed.pack_checks`` import it from here.
+HANDOFF_ONLY_KEY = "handoff_only"
+#: Input / JSON-Schema property keyword: the sentence a person reads when a typed value
+#: does not match the input's ``pattern`` (spec access-request-chat-self-service R-20/G1)
+#: — data of the target, so no surface writes its own refusal per input.
+PATTERN_REASON_KEY = "x-agentos-pattern-reason"
+
 
 @dataclass(frozen=True)
 class SlotSpec:
@@ -62,6 +73,8 @@ class SlotSpec:
     options_from: Mapping[str, Any] | None = field(default=None, compare=False)
     #: Display label of each ``choices`` member (same order); ``()`` = the value is shown.
     labels: tuple[str, ...] = ()
+    #: :data:`PATTERN_REASON_KEY` as declared ("" = the generic "chưa đúng định dạng").
+    pattern_reason: str = field(default="", compare=False)
 
     @property
     def kind(self) -> str:
@@ -110,10 +123,11 @@ def _options_from(raw: Mapping[str, Any]) -> Mapping[str, Any] | None:
 
 
 def spec_from_input(item: Any) -> SlotSpec | None:
-    """A workflow ``definition.inputs`` item (string or object) as a :class:`SlotSpec`."""
+    """A workflow ``definition.inputs`` item (string or object) as a :class:`SlotSpec`;
+    ``None`` = no slot (no name, or a :data:`HANDOFF_ONLY_KEY` input)."""
     if isinstance(item, str):
         return SlotSpec(name=item) if item.strip() else None
-    if not isinstance(item, Mapping):
+    if not isinstance(item, Mapping) or item.get(HANDOFF_ONLY_KEY) is True:
         return None
     name = str(item.get("name") or item.get("key") or "").strip()
     if not name:
@@ -128,7 +142,8 @@ def spec_from_input(item: Any) -> SlotSpec | None:
         fmt=str(item.get("format") or ""),
         max_length=int(max_length) if isinstance(max_length, int) else None,
         description=str(item.get("label") or item.get("description") or ""),
-        options_from=_options_from(item))
+        options_from=_options_from(item),
+        pattern_reason=str(item.get(PATTERN_REASON_KEY) or ""))
 
 
 def spec_from_property(name: str, prop: Any, *, required: bool) -> SlotSpec:
@@ -143,7 +158,8 @@ def spec_from_property(name: str, prop: Any, *, required: bool) -> SlotSpec:
         fmt=str(prop.get("format") or ""),
         max_length=prop.get("maxLength") if isinstance(prop.get("maxLength"), int) else None,
         description=str(prop.get("title") or prop.get("description") or ""),
-        options_from=_options_from(prop))
+        options_from=_options_from(prop),
+        pattern_reason=str(prop.get(PATTERN_REASON_KEY) or ""))
 
 
 @dataclass(frozen=True)
@@ -291,7 +307,8 @@ def fill(specs: Sequence[SlotSpec], text: str, *, tenant_id: str,
 
 
 __all__ = [
-    "KIND_DATE", "KIND_ENUM", "KIND_NONE", "KIND_NUMBER", "KIND_PATTERN", "KIND_TEXT",
+    "HANDOFF_ONLY_KEY", "KIND_DATE", "KIND_ENUM", "KIND_NONE", "KIND_NUMBER", "KIND_PATTERN",
+    "KIND_TEXT",
     "SOURCE_CALLER", "SOURCE_MODEL", "SOURCE_TEXT", "SlotFill", "SlotSpec",
     "candidate_values", "fill", "fill_deterministic", "spec_from_input",
     "spec_from_property", "tenant_today",

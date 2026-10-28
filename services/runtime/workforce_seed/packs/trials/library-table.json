@@ -552,6 +552,45 @@
           }
         ]
       }
+    },
+    {
+      "skill_id": "entry_link_ids",
+      "version": "1.0.0",
+      "params": {
+        "exclude": [
+          "Administrators"
+        ]
+      },
+      "inputs": {
+        "entries": [
+          {
+            "key": "Administrators",
+            "value": "https://jira.mock.test/rest/api/2/project/10317/role/10002"
+          },
+          {
+            "key": "Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/10317/role/10001"
+          },
+          {
+            "key": "Project Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10200"
+          }
+        ]
+      },
+      "expect": {
+        "kept": [
+          {
+            "key": "Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/10317/role/10001",
+            "id": "10001"
+          },
+          {
+            "key": "Project Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10200",
+            "id": "10200"
+          }
+        ]
+      }
     }
   ]
 }

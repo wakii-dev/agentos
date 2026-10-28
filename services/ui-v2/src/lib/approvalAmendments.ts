@@ -1,0 +1,145 @@
+/**
+ * AMS sửa trên phiếu trước khi duyệt (spec access-request-chat-self-service R-10, OQ-8).
+ *
+ * ĐÂY LÀ CHỖ DUY NHẤT của FE giữ hợp đồng với phía server (T-5: `routes_approvals.py`,
+ * `_approval_options.py`). Tách khỏi `approvalsApi.ts` vì file đó đã sát budget 500 LOC
+ * (rules §6.2); `approvalsApi.ts` chỉ thêm trường `amendments` vào thân `decide`.
+ *
+ * Hợp đồng FE đang giả định (đối chiếu với T-5 — sửa ở ĐÂY nếu server khác):
+ *  A1. Phiếu mang `editable_inputs: ApprovalEditableField[]` (trên dòng phiếu của
+ *      `GET /approvals`; chấp nhận cả `payload.editable_inputs`). Mỗi ô cùng hình với ô
+ *      của thẻ form chat (`chat_cards._build_field`): `{name, type, label, required, value,
+ *      note?, values?, max_length?}` + `has_options: true` khi đầu vào khai
+ *      `x-agentos-options-from` (lựa chọn nạp từ server) + `suggested?: string[]` (ứng viên
+ *      quy trình đề xuất, vd group trong vai trò project — R-11).
+ *  A2. `GET /approvals/{approval_id}/options/{input_name}?q=&limit=` → `{items:[{value,
+ *      label}], has_more?, reason?}` — server đọc tool bằng PAT của NGƯỜI DUYỆT, tìm theo `q`.
+ *  A3. `POST /approvals/{id}/decide` thêm `amendments: {tên ô: giá trị chuỗi}` — chỉ gửi
+ *      khi Đồng ý và có ô đổi; không đổi ⇒ thân y như cũ (byte-identical).
+ *  A4. Giá trị sai ⇒ `422` kèm `fields: {tên ô: câu tiếng Việt}` (ở gốc thân lỗi hoặc
+ *      trong `detail`), hiện ngay dưới ô.
+ *  A5. Sau khi sửa, lượt chạy kiểm lại điều kiện của phiếu; không đạt ⇒ KHÔNG bước ghi
+ *      nào chạy và phiếu được MỞ LẠI (phiếu mới) mang lý do ở `payload.amendment_problem`
+ *      (`runtime/approval_amendments.PROBLEM_KEY`) — hộp duyệt phải hiện câu đó.
+ */
+import { ApiError, call, qs } from "@/lib/http";
+import type { Approval } from "@/lib/approvalsApi";
+
+export type ApprovalAmendments = Record<string, string>;
+
+export interface ApprovalEditableField {
+  name: string;
+  type: string;
+  label: string;
+  required: boolean;
+  /** Giá trị hiện tại của lượt chạy (điền sẵn). */
+  value: string | number | boolean | null;
+  note?: string | null;
+  /** Lựa chọn cố định (ô `enum`). */
+  values?: string[];
+  max_length?: number | null;
+  /** `true` ⇒ lựa chọn nạp từ server (A2), có tìm. */
+  has_options?: boolean;
+  /** Ứng viên quy trình đề xuất; giá trị ngoài danh sách ⇒ gắn cờ, KHÔNG chặn (R-11). */
+  suggested?: string[];
+}
+
+export interface ApprovalOption {
+  value: string;
+  label: string;
+}
+
+export interface ApprovalOptionsPage {
+  items: ApprovalOption[];
+  has_more?: boolean;
+  /** Lý do server không nạp được danh sách (vd người duyệt chưa có PAT) — `null` khi nạp được. */
+  reason?: string | null;
+}
+
+/** Số lựa chọn mỗi lần tìm — đủ để chọn, không biến ô chọn thành bảng. */
+export const APPROVAL_OPTIONS_LIMIT = 20;
+
+export const OFF_SUGGESTED_LABEL = "Ngoài danh sách đề xuất";
+
+/** Dòng của ô chọn dùng nguyên chữ đã gõ (danh sách chỉ là đề xuất — R-11, T-22). */
+export const USE_TYPED_LABEL = "Dùng giá trị đã gõ";
+
+/** Lỗi khi bấm Đồng ý mà ô chọn còn chữ đã gõ chưa chọn — không âm thầm bỏ chữ đó. */
+export function unpickedTermError(term: string): string {
+  return `Anh chị đã gõ «${term.trim()}» nhưng chưa chọn — bấm «${USE_TYPED_LABEL}» hoặc xoá ô tìm.`;
+}
+
+function isField(value: unknown): value is ApprovalEditableField {
+  if (!value || typeof value !== "object") return false;
+  const f = value as Record<string, unknown>;
+  return typeof f.name === "string" && f.name.trim() !== "" && typeof f.label === "string";
+}
+
+/** Ô sửa được của phiếu (A1), đọc phòng thủ: phần tử sai hình bị bỏ, không làm vỡ hộp duyệt. */
+export function editableInputsOf(approval: Approval | null | undefined): ApprovalEditableField[] {
+  const own = (approval as { editable_inputs?: unknown } | null | undefined)?.editable_inputs;
+  const raw = own ?? approval?.payload?.editable_inputs;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isField).map((f) => ({
+    ...f,
+    type: typeof f.type === "string" ? f.type : "text",
+    required: f.required === true,
+    values: Array.isArray(f.values) ? f.values.filter((v): v is string => typeof v === "string") : undefined,
+    suggested: Array.isArray(f.suggested) ? f.suggested.filter((v): v is string => typeof v === "string") : undefined,
+  }));
+}
+
+/** Khoá lý do của phiếu mở lại (A5) — mirror `approval_amendments.PROBLEM_KEY`. */
+export const AMENDMENT_PROBLEM_KEY = "amendment_problem";
+
+/** Lý do phiếu được mở lại sau khi sửa (A5), `null` khi không có. */
+export function amendmentProblemOf(approval: Approval | null | undefined): string | null {
+  const raw = approval?.payload?.[AMENDMENT_PROBLEM_KEY];
+  return typeof raw === "string" && raw.trim() !== "" ? raw.trim() : null;
+}
+
+/** Giá trị đang có của ô dưới dạng chuỗi (hợp đồng `amendments` là chuỗi). */
+export function currentValue(field: ApprovalEditableField): string {
+  return field.value === null || field.value === undefined ? "" : String(field.value);
+}
+
+/** Chỉ các ô ĐÃ đổi so với giá trị của lượt chạy (A3). */
+export function changedAmendments(
+  fields: ApprovalEditableField[], edits: ApprovalAmendments,
+): ApprovalAmendments {
+  const out: ApprovalAmendments = {};
+  for (const field of fields) {
+    const next = edits[field.name];
+    if (next !== undefined && next.trim() !== currentValue(field).trim()) out[field.name] = next.trim();
+  }
+  return out;
+}
+
+/** Cờ R-11: quy trình có ứng viên và giá trị không nằm trong số đó. */
+export function isOffSuggested(field: ApprovalEditableField, value: string): boolean {
+  const list = field.suggested ?? [];
+  return list.length > 0 && value.trim() !== "" && !list.includes(value.trim());
+}
+
+/** `422` theo ô (A4) → `{tên ô: câu}`; lỗi khác ⇒ `{}` (hiện ở câu lỗi chung). */
+export function amendmentFieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.status !== 422) return {};
+  try {
+    const body = JSON.parse(error.body) as { fields?: unknown; detail?: { fields?: unknown } };
+    const fields = body.fields ?? (body.detail && typeof body.detail === "object" ? body.detail.fields : null);
+    if (!fields || typeof fields !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(fields as Record<string, unknown>).filter(([, v]) => typeof v === "string"),
+    ) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export const approvalAmendmentsApi = {
+  /** A2 — lựa chọn của một ô sửa được, tìm theo `q`. */
+  options(approvalId: string, inputName: string, q: string): Promise<ApprovalOptionsPage> {
+    const path = `/approvals/${encodeURIComponent(approvalId)}/options/${encodeURIComponent(inputName)}`;
+    return call(`${path}${qs({ q: q || null, limit: APPROVAL_OPTIONS_LIMIT })}`);
+  },
+};

@@ -99,9 +99,12 @@ def route_turn(
 
 def guard_form_values(
     conn: Any, *, values: Mapping[str, Any], fields: Sequence[Mapping[str, Any]],
-    tenant_id: str, turn_id: str,
+    tenant_id: str, turn_id: str, surface: str = SURFACE_COWORK,
 ) -> str | None:
     """Judge the free-text values of a submitted form. ``None`` ⇒ allow.
+
+    ``surface`` = the chat surface the form was posted on (Portal Tím passes
+    ``kb_chat``): its own guard policy applies (spec access-request-chat-self-service R-1).
 
     Returns the refusal copy when any value is blocked, so the caller emits a
     ``held`` card and dispatches nothing. Values are judged TOGETHER (one guard
@@ -117,7 +120,7 @@ def guard_form_values(
         return None
     text = "\n".join(parts)
     try:
-        verdict = check_input(text, conn=conn, surface=SURFACE_COWORK,
+        verdict = check_input(text, conn=conn, surface=surface,
                               tenant_id=tenant_id, turn_id=turn_id)
     except Exception as exc:  # noqa: BLE001 — end-user surface ⇒ fail CLOSED
         logger.warning("cowork turn %s: input guard unavailable, blocking: %s",
@@ -205,6 +208,25 @@ def workflow_context(conn: Any, workflow_id: str, tenant_id: str) -> dict[str, A
             "definition": definition if isinstance(definition, dict) else {}}
 
 
+def prior_turn_text(conn: Any, *, tenant_id: str, principal_sub: str, turn_id: str | None) -> str:
+    """The (redacted) text of the person's OWN earlier turn — the sentence a form answers.
+
+    A form asks only what is missing (access-request-chat-self-service R-2): the gateway
+    re-derives the rest from that turn's ``intent_event`` text (``""`` if none); form values win.
+    """
+    from services.runtime.intent.schema_ddl import TABLE_EVENT
+
+    if conn is None or not turn_id:
+        return ""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT text_redacted FROM {TABLE_EVENT} WHERE tenant_id = %s AND turn_id = %s"
+            " AND principal_sub = %s ORDER BY id DESC LIMIT 1",
+            (tenant_id, str(turn_id), principal_sub))
+        row = cur.fetchone()
+    return str((row or {}).get("text_redacted") or "")
+
+
 def _kb_answer(
     conn: Any, *, principal: Any, tenant_id: str, question: str, turn_id: str,
     cowork_conversation_id: str | None = None,
@@ -267,8 +289,11 @@ def run_turn(
     open_teach: Callable[[str], str] | None = None,
     turn_context: Any = None, on_context: Callable[[Any], TurnResult] | None = None,
     conversation_id: str | None = None, principal_token: str | None = None,
+    of_turn: str | None = None,
 ) -> TurnResult:
     """One Cowork turn → the text and cards the stream should emit.
+
+    ``of_turn`` = the turn a form answers; its sentence is re-read (:func:`prior_turn_text`).
 
     ``label`` is the intent label a chip or a form posted back (``None`` for a
     free-text turn); it is validated by the gateway against the caller's own
@@ -314,6 +339,7 @@ def run_turn(
     context = definition_of(conn, label, tenant_id) if label else {}
     definition = context.get("definition") or {}
 
+    submitted, problems = dict(values or {}), {}
     if kind == "form" and values:
         refusal = guard_form_values(
             conn, values=values, fields=definition.get("inputs") or (),
@@ -321,11 +347,15 @@ def run_turn(
         if refusal:
             return TurnResult(turn, cards=(
                 cards.held("guard_blocked", refusal),))
+        problems = cards.value_problems(definition, submitted)
+        text = text or prior_turn_text(conn, tenant_id=tenant_id, turn_id=of_turn,
+                                       principal_sub=str(getattr(principal, "username", "")))
 
     outcome = route_turn(
         conn, principal=principal, text=text or allowed.title_of(label or ""),
         tenant_id=tenant_id, turn_id=turn, chosen_label=label,
-        inputs=dict(values or {}) or None, allowed=allowed, context=turn_context,
+        inputs={k: v for k, v in submitted.items() if k not in problems} or None,
+        allowed=allowed, context=turn_context,
         principal_token=principal_token)  # R-4: read-tool choices load as the requester
     plan = outcome.plan
 
@@ -356,17 +386,18 @@ def run_turn(
                 and plan.label_source == "context")):
         return on_context(outcome)
 
+    asks = plan is not None and bool(definition) and (problems or (
+        outcome.outcome == OUTCOME_CLARIFY and outcome.reason == "missing_params"))
+    form = cards.missing_form(  # R-2: only what is still missing (one rule, both surfaces)
+        definition, plan, title=str(context.get("name") or plan.target), text=text,
+        today=today, submitted=submitted if kind == "form" else None,
+        problems=problems, turn_id=outcome.turn_id) if asks else None
+    if form is not None:
+        notes = " ".join(problems.values())
+        return TurnResult(outcome.turn_id, cards=(form,),
+                          text=f"{outcome.question} {notes}".strip()
+                          if outcome.outcome == OUTCOME_CLARIFY else notes)
     if outcome.outcome == OUTCOME_CLARIFY:
-        if outcome.reason == "missing_params" and plan is not None and definition:
-            from services.runtime.intent.slot_options import shown_params, with_choices
-
-            form = cards.form_from_definition(
-                with_choices(definition, plan), form_id=plan.target,
-                turn_id=outcome.turn_id, plan_hash=plan.plan_hash,
-                title=str(context.get("name") or plan.target),
-                params=shown_params(plan), text=text, today=today)
-            return TurnResult(outcome.turn_id, text=outcome.question,
-                              cards=(form,))
         return TurnResult(outcome.turn_id, text=outcome.question, cards=(
             cards.clarify(turn_id=outcome.turn_id, reason=outcome.reason,
                           question=outcome.question,

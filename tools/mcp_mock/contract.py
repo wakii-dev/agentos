@@ -148,6 +148,40 @@ def check_reflects(tool: dict[str, Any], where: str) -> None:
                 f"{at}.append: {bad} are not list fields of the answer (have {sorted(fields)})")
 
 
+#: A list tool's declaration of how one argument narrows its list (semantics:
+#: ``answers.apply_filter``): ``{"argument", "list", "match", "field"?}``.
+FIXTURE_FILTER_KEY = "fixture_filter"
+FILTER_MATCHES = ("substring", "equals")
+
+
+def check_fixture_filter(tool: dict[str, Any], where: str) -> None:
+    """Fixture contract of a tool's :data:`FIXTURE_FILTER_KEY` block (``validate_fixture``):
+    a declared input, a list the default answer has, a known match, and ``field`` exactly
+    when the list holds objects (each of which carries it)."""
+    spec = tool.get(FIXTURE_FILTER_KEY)
+    if spec is None:
+        return
+    at = f"{where}.{FIXTURE_FILTER_KEY}"
+    if not isinstance(spec, dict) or not {"argument", "list", "match"} <= set(spec) \
+            or not set(spec) <= {"argument", "list", "match", "field"}:
+        raise FixtureContractError(f"{at}: keys must be argument, list, match (+ field)")
+    if spec["argument"] not in ((tool.get("input_schema") or {}).get("properties") or {}):
+        raise FixtureContractError(f"{at}: {spec['argument']!r} is not an input")
+    if spec["match"] not in FILTER_MATCHES:
+        raise FixtureContractError(f"{at}: match must be one of {FILTER_MATCHES}")
+    default = (tool.get("fixtures") or {}).get("default")
+    items = default if isinstance(default, list) and spec["list"] == ARRAY_FIELD else (
+        default.get(spec["list"]) if isinstance(default, dict) else None)
+    if not isinstance(items, list) or not items:
+        raise FixtureContractError(f"{at}: fixtures.default has no non-empty list "
+                                   f"{spec['list']!r}")
+    objects = all(isinstance(i, dict) for i in items)
+    if objects != ("field" in spec) or (objects and not all(spec["field"] in i for i in items)) \
+            or (not objects and not all(isinstance(i, str) for i in items)):
+        raise FixtureContractError(f"{at}: a list of objects needs a field every item has; "
+                                   "a list of strings takes no field")
+
+
 def check_unreflected_modes(tool: dict[str, Any], where: str) -> None:
     """Fixture contract of :data:`UNREFLECTED_MODES_KEY` (``validate_fixture``)."""
     modes = tool.get(UNREFLECTED_MODES_KEY)
@@ -337,6 +371,7 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
                 f"{where}: {OFF_CONTRACT_KEY} must name existing non-default modes")
         check_reflects(tool, where)
         check_unreflected_modes(tool, where)
+        check_fixture_filter(tool, where)
         for label, output in (_canned_outputs(tool) if wire["output_schema"] else ()):
             try:
                 jsonschema.validate(output, tool["output_schema"])
@@ -418,6 +453,7 @@ __all__ = [
     "missing_credential", "GATEWAY_FORBIDDEN_STATUS", "gateway_credential_refusal",
     "DELEGATION_META_KEY", "DRY_RUN_PREFIX", "FixtureContractError", "MockToolError", "TOOL_ERROR_KEY",
     "REFLECTS_KEY", "UNREFLECTED_MODES_KEY", "check_reflects", "check_unreflected_modes",
+    "FIXTURE_FILTER_KEY", "FILTER_MATCHES", "check_fixture_filter",
     "declares_audit_ref", "tool_error_text",
     "expected_annotations", "tool_annotations", "tool_meta",
     "WIRE_DEFAULTS", "validate_fixture", "wire_of", "wire_tool",

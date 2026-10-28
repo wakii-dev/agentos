@@ -95,6 +95,36 @@ def _read_value(store: Any, tenant_id: str, key: str) -> str | None:
     return val if val not in (None, "") else None
 
 
+def list_prefixed(store: Any, tenant_id: str, prefix: str) -> dict[str, str]:
+    """Every non-empty ``tenant_config`` value of ``tenant_id`` whose key starts with
+    ``prefix`` (``LIKE`` with ``%``/``_``/``\\`` escaped — ``intent.derive_hosts.`` itself
+    contains ``_``). Cached under the same ``tenant_config`` namespace as :func:`get_value`
+    (key ``<tenant>\\x1f<prefix>*``), so :func:`set_value`'s tenant-slice invalidation covers it.
+    Missing table (pre-migration) ⇒ ``{}``."""
+    pattern = (prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+               + "%")
+
+    def _loader() -> dict[str, str]:
+        sql = ("SELECT key, value FROM tenant_config WHERE tenant_id = %s "
+               "AND key LIKE %s ESCAPE '\\'")
+        try:
+            with store._conn() as c:
+                rows = store._fetchall(c, sql, (tenant_id, pattern))
+        except _DB_ERRORS:
+            return {}
+        return {str(dict(r)["key"]): str(dict(r)["value"]) for r in rows or ()
+                if dict(r).get("value") not in (None, "")}
+
+    try:
+        from .sot_cache import cached_get
+
+        return cached_get("tenant_config", f"{tenant_id}\x1f{prefix}*", _loader)
+    except Exception as exc:  # noqa: BLE001 - cache layer unavailable → read DB directly
+        logger.debug("tenant_config: cache unavailable for (%s, %s*), reading DB: %s",
+                     tenant_id, prefix, exc)
+        return _loader()
+
+
 def set_value(store: Any, tenant_id: str, key: str, value: Any) -> None:
     """Idempotent upsert of ``value`` into ``tenant_config`` for ``(tenant_id,
     key)`` (parameterised). ``value`` is coerced to ``str`` — the column is TEXT,

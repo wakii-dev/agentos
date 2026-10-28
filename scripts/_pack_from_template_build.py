@@ -117,6 +117,7 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
     kind = _row_kind(row)
     keys = FLOW.with_audience_key(row, FLOW.with_notify_key(
         row, [k for k, _ in INVENTORY.definition_keys(row)], flow, channels), flow)
+    keys = ROWS.with_reviewed_notify(keys, CATALOG.reviewed(row), channels, BuildError)
     binding = CATALOG.bind(row)
     tt = int(row["tt"])
     rec0 = {"wf": row["wf"], "tt": tt, "worker": row["worker"], "row_keys": keys,
@@ -156,6 +157,7 @@ def _steps(row: dict, prev: str | None, library: list[LibDef], src: str, hints: 
     if channel:
         parts = ROWS.device_parts(parts, row, flow.cfg, NEW)
     parts = PARTS.extend(parts, row, flow, wf_ctx, library, (MAPPED, NEW), BuildError)
+    parts = PARTS.after_parts(parts, CATALOG.reviewed(row), library, MAPPED, mcp_key, BuildError)
     out: list[tuple[dict, dict]] = []
     for (status, d, part, special), (prefix, ref_tt) in zip(
             parts, STEPS.part_ids(tt, len(parts)), strict=True):

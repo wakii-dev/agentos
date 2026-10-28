@@ -1,7 +1,7 @@
 {
   "server_key": "confluence",
   "display_name": "Confluence — đọc (aegis, mock)",
-  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'confluence' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Confluence-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer. R-21 (spec mcp-aegis-jira-confluence, 2026-10-27): a READ tool declares `reflects` — the writes of the SAME platform run (X-AgentOS-Run) it shows afterwards, across servers (a grant made on jira-admin / confluence-admin is seen by the next read of jira / confluence in that run, so a verifying workflow can confirm it); a WRITE tool declares `unreflected_modes` — fixture modes under which the write is accepted (answered, counted, ledgered) but NEVER visible to a later read: the 'written but not visible' branch. Nothing is reflected across runs or without a run.",
+  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'confluence' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Confluence-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer. R-21 (spec mcp-aegis-jira-confluence, 2026-10-27): a READ tool declares `reflects` — the writes of the SAME platform run (X-AgentOS-Run) it shows afterwards, across servers (a grant made on jira-admin / confluence-admin is seen by the next read of jira / confluence in that run, so a verifying workflow can confirm it); a WRITE tool declares `unreflected_modes` — fixture modes under which the write is accepted (answered, counted, ledgered) but NEVER visible to a later read: the 'written but not visible' branch. Nothing is reflected across runs or without a run. Spec access-request-chat-self-service R-6 / T-13 (live probe 2026-10-28): + the list tools confluence_list_groups / confluence_list_spaces (read, L0). Only X-Confluence-Token is required (X-Confluence-Username is NOT, verified live — OQ-12).",
   "credential_headers": [
     "X-Confluence-Token"
   ],
@@ -168,6 +168,16 @@
           "version": 3,
           "body": "<p>Nội dung trang mẫu.</p>"
         }
+      },
+      "fixture_by_argument": "page_id",
+      "fixture_overrides": {
+        "900102": {
+          "id": "900102",
+          "title": "Hướng dẫn không gian mẫu",
+          "space": "MAUSPACE",
+          "version": 1,
+          "body": "<p>Trang mẫu trong MAUSPACE.</p>"
+        }
       }
     },
     {
@@ -225,6 +235,9 @@
       "fixture_overrides": {
         "90099": {
           "$tool_error": "call failed, status: 404, response: {\"statusCode\":404,\"message\":\"No user found with key : null.\"}"
+        },
+        "90005": {
+          "$tool_error": "call failed, status: 404, response: {\"statusCode\":404,\"message\":\"No user found with key : null.\"}"
         }
       },
       "reflects": [
@@ -238,6 +251,206 @@
           }
         }
       ]
+    },
+    {
+      "name": "confluence_list_groups",
+      "description": "Liệt kê group Confluence (có phân trang limit/start; không có tham số tìm). Gồm cả group hệ thống/AD.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Số mục tối đa"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Vị trí bắt đầu (phân trang)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "start": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "x-agentos-note": "Live 2026-10-28: {start, size, groups:[str]}, system/AD groups included (e.g. \"account operators\", \"administrators\"), no search argument. Mock: limit/start are not applied."
+      },
+      "fixtures": {
+        "default": {
+          "start": 0,
+          "size": 9,
+          "groups": [
+            "account operators",
+            "administrators",
+            "confluence-administrators",
+            "confluence-users",
+            "tads-space-readers",
+            "nhom-mau-xem",
+            "bo-fptshop",
+            "bo-longchau",
+            "dx-members"
+          ]
+        }
+      }
+    },
+    {
+      "name": "confluence_list_spaces",
+      "description": "Liệt kê space Confluence (mã, tên, loại, đường dẫn); lọc theo mã space hoặc loại, có phân trang limit/start. Dùng để kiểm một space có tồn tại không.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Số mục tối đa"
+          },
+          "space_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9~][A-Za-z0-9_~-]{0,63}$",
+            "description": "Mã space, ví dụ MAUSPACE"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Vị trí bắt đầu (phân trang)"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "global",
+              "personal"
+            ],
+            "description": "Loại space"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "spaces"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "start": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "spaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-agentos-note": "Live 2026-10-28: {start, size, spaces:[{key, name, type, url:\"/spaces/KEY/overview\"}]}. Mock: fixture_filter equals on space_key (no space_key ⇒ every space; an unknown key ⇒ spaces: [], size 0); type/limit/start are not applied."
+      },
+      "fixtures": {
+        "default": {
+          "start": 0,
+          "size": 4,
+          "spaces": [
+            {
+              "key": "MAUSPACE",
+              "name": "Không gian mẫu",
+              "type": "global",
+              "url": "/spaces/MAUSPACE/overview"
+            },
+            {
+              "key": "TADS",
+              "name": "Tài liệu dự án mẫu TADS",
+              "type": "global",
+              "url": "/spaces/TADS/overview"
+            },
+            {
+              "key": "AMS",
+              "name": "Hỗ trợ ứng dụng (mẫu)",
+              "type": "global",
+              "url": "/spaces/AMS/overview"
+            },
+            {
+              "key": "~90001",
+              "name": "Nhân viên Mẫu 01",
+              "type": "personal",
+              "url": "/spaces/~90001/overview"
+            }
+          ]
+        }
+      },
+      "fixture_filter": {
+        "argument": "space_key",
+        "list": "spaces",
+        "field": "key",
+        "match": "equals"
+      }
     }
   ],
   "wire": {

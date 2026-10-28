@@ -147,8 +147,11 @@ def _owner_secret_tools() -> dict[str, set[str]]:
     out: dict[str, set[str]] = {}
     for f in packs.glob("*.json"):
         pack = json.loads(f.read_text(encoding="utf-8"))
+        # transport='aegis' servers never go through agentgateway (spec mcp-aegis-inside
+        # R-1, ADR-0095), so their owner reads (ADR-0099) need no gateway rule here.
         owner = {s["server_key"] for s in pack.get("mcp_servers") or []
-                 if s.get("token_strategy") == "skill_owner_secret"}
+                 if s.get("token_strategy") == "skill_owner_secret"
+                 and s.get("transport") != "aegis"}
         if not owner:
             continue
         for server, tool in tool_index(pack):

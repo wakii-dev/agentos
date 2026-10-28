@@ -350,3 +350,11 @@ class SessionVault(
         if isinstance(encrypted, memoryview):
             encrypted = bytes(encrypted)
         return self._dec(encrypted)
+
+
+def runtime_vault() -> SessionVault:
+    """The vault a runtime door uses when its caller holds none — the same construction
+    as the tool activity (``activities/mcp_call``). A call door that reads a person's PAT
+    or an owner secret (``mcp_person_pat``, ``mcp_credentials_call``) needs it; passing
+    ``None`` makes the hub refuse ("không có vault", access-request-chat-self-service T-20)."""
+    return SessionVault()

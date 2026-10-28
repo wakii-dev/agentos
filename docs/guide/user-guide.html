@@ -735,6 +735,17 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Nhấp <kbd>Phê duyệt</kbd> hoặc <kbd>Từ chối</kbd>.</li>
 </ol>
 
+<h3 id="approvals-amend">Sửa thông tin trên phiếu trước khi duyệt</h3>
+<p>Một số quy trình cho phép người duyệt <b>sửa vài ô</b> trước khi đồng ý (ví dụ phiếu cấp quyền Jira/Confluence: nhóm quyền, project, vai trò, space — không sửa được tài khoản người được cấp). Khi phiếu có các ô này, hộp duyệt có thêm phần <b>Sửa trước khi duyệt</b>.</p>
+<ol class="steps">
+  <li>Mỗi ô đã điền sẵn giá trị của lần chạy. Ô có danh sách chọn: gõ vài chữ để <b>tìm</b> — danh sách lấy trực tiếp từ hệ thống gốc bằng kết nối cá nhân của chính anh chị (cần đăng ký ở <a href="#my-connections">Kết nối của tôi</a>).</li>
+  <li>Dưới ô hiện <b>Đề xuất</b> (các nhóm quy trình gợi ý, ví dụ nhóm đang có trong vai trò của project). Chọn giá trị ngoài danh sách này ⇒ thấy nhãn <b>Ngoài danh sách đề xuất</b> — vẫn duyệt được, nhãn chỉ để lưu ý. Danh sách chọn cũng chỉ là đề xuất: giá trị không có trong danh sách (hoặc khi danh sách không tải được) thì gõ vào ô tìm rồi bấm dòng <b>Dùng giá trị đã gõ</b> — chữ gõ mà chưa chọn thì <kbd>Đồng ý duyệt</kbd> báo lỗi ngay dưới ô, không âm thầm bỏ qua; giá trị đó được ghi vết là ngoài danh sách và vẫn được kiểm lại khi chạy (sai group ⇒ phiếu báo chưa thấy group, nhờ AMS kiểm trực tiếp).</li>
+  <li>Chọn lý do, nhập ghi chú rồi bấm <kbd>Đồng ý duyệt</kbd>. Chỉ các ô <b>đã đổi</b> được gửi; giá trị mới được kiểm lại theo quy định của quy trình, và mỗi thay đổi được ghi vết (ai, lúc nào, cũ → mới).</li>
+  <li>Giá trị không hợp lệ ⇒ phiếu <b>chưa</b> được duyệt, lý do hiện ngay dưới ô đó. <kbd>Từ chối</kbd> không gửi giá trị đã sửa.</li>
+  <li>Sau khi duyệt, lượt chạy kiểm lại điều kiện của phiếu với giá trị mới. Không còn đủ điều kiện (ví dụ tài khoản đã có sẵn group vừa chọn) ⇒ <b>không bước ghi nào chạy</b>, phiếu được <b>mở lại</b> và lý do hiện ở khung vàng đầu phần sửa — anh chị sửa lại giá trị hoặc <kbd>Từ chối</kbd>.</li>
+</ol>
+<p><b>Lý do và tham chiếu của người xin.</b> Phiếu cấp quyền Jira/Confluence ghi <b>Lý do / căn cứ</b> người xin đã nhập (bắt buộc, ví dụ <i>"anh A đã đồng ý miệng, chưa có ticket"</i>) và <b>Tham chiếu</b> (tuỳ chọn — mã ticket hoặc link). Link <code>http(s)://…</code> trong phần mô tả phiếu <b>bấm được</b>, mở ở tab mới; mã ticket trần (ví dụ <code>ABC-123</code>) chỉ là chữ. Hệ thống <b>không đọc và không bình luận</b> lên ticket/link tham chiếu — chỉ để anh chị mở xem rồi tự quyết. Hai ô này không sửa được trên phiếu. Yêu cầu <b>chưa nêu hệ thống nào</b> (chỉ có mô tả/link) vẫn tới phiếu: anh chị đọc yêu cầu rồi chọn project/group Jira hoặc space/group Confluence ở phần <b>Sửa trước khi duyệt</b>; duyệt mà không chọn gì thì không cấp gì.</p>
+
 <h3>Xem lịch sử &amp; quyết định đa cấp</h3>
 <ol class="steps">
   <li>Tại chi tiết phê duyệt, xem <b>Quorum Progress</b> — số người đã ký trên số người cần thiết (ví dụ <b>2/3 đã duyệt</b>).</li>
@@ -1762,6 +1773,29 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 </ol>
 <h3>Khi Tím hỏi lại</h3>
 <p>Câu hỏi khớp nhiều mục quy định thì Tím đưa danh sách mục để anh chị chọn. Nếu không mục nào đúng, bấm lựa chọn cuối <b>"Không phải mấy trường hợp trên — Tím trả lời theo mục sát nhất nha"</b>: Tím trả lời theo mục gần nhất thay vì hỏi lại mãi.</p>
+<h3 id="kb-chat-form">Giao việc qua chat: điền nốt thông tin ngay trong chat</h3>
+<p>Khi câu của anh chị là một <b>việc</b> (ví dụ chạy một quy trình) mà còn thiếu thông tin, Tím hiện một <b>thẻ biểu mẫu ngay trong chat</b> — chỉ gồm những ô <b>còn phải điền</b>; thông tin Tím đã hiểu từ câu chat không bị hỏi lại.</p>
+<ol>
+  <li>Điền các ô trên thẻ (ô có dấu <b>*</b> là bắt buộc). Ô Tím tự điền sẵn có dòng ghi chú bên dưới (ví dụ <i>"Em suy ra từ link anh chị đã dán — anh chị sửa được."</i>) — sửa nếu chưa đúng.</li>
+  <li>Bấm nút trên thẻ (thường là <b>Tiếp tục</b>). Tím kiểm lại từng giá trị theo đúng quy định của quy trình.</li>
+  <li>Đúng hết ⇒ Tím hiện <b>thẻ xác nhận</b>; bấm <b>Đồng ý</b> để chạy hoặc <b>Thôi</b> để bỏ. Có ô chưa đúng ⇒ thẻ biểu mẫu hiện lại, giữ giá trị anh chị đã gõ và ghi lý do ngay dưới ô.</li>
+  <li>Cần nhập nhiều hơn (các ô tuỳ chọn)? Bấm link <b>Mở biểu mẫu đầy đủ</b> dưới thẻ để mở trang chạy quy trình.</li>
+</ol>
+<p>Nếu anh chị chưa có vai được phép khởi chạy việc, bấm <b>Đồng ý</b> sẽ không chạy gì — Tím trả lời bằng một câu hướng dẫn (cần nhờ quản trị gán vai nào), không báo lỗi khó hiểu.</p>
+<h3 id="kb-chat-access-request">Xin quyền Jira/Confluence qua chat</h3>
+<ol>
+  <li>Gõ như nói chuyện, kèm link trang anh chị cần vào, ví dụ: <i>"em cần quyền xem https://reqs.frt.vn/browse/TADS-65703"</i>. Từ link, Tím tự biết project/space cần cấp quyền.</li>
+  <li>Thẻ biểu mẫu chỉ hỏi phần còn thiếu — thường là hai ô bắt buộc: <b>tài khoản Jira/Confluence của người cần quyền</b> và <b>Lý do / căn cứ</b> (ví dụ ai đã đồng ý). Tài khoản là mã số (FRT) hoặc username (FSO) — gõ email thì form báo ngay. Điền rồi bấm <b>Tiếp tục</b>. Muốn kèm <b>ticket hoặc link tham chiếu</b> (tuỳ chọn) thì mở form đầy đủ (<b>Chạy quy trình</b>) — chat không hỏi và không tự lấy ô này.</li>
+  <li>Xem lại thẻ xác nhận rồi bấm <b>Đồng ý</b>. Việc được gửi cho AMS duyệt; AMS chọn nhóm quyền phù hợp — anh chị không cần biết "group" là gì.</li>
+</ol>
+<p><b>Chưa đăng ký kết nối Jira/Confluence?</b> Tím đọc thông tin bằng mã truy cập cá nhân (PAT) của chính anh chị. Nếu chưa có, chat hiện thẻ <b>"Anh chị cần đăng ký kết nối trước"</b> với 3 bước và nút <b>Mở Kết nối của tôi</b> (xem <a href="#my-connections">Kết nối của tôi</a>). Đăng ký xong quay lại chat: việc đang chờ tự chạy tiếp, không phải gõ lại.</p>
+<h3 id="kb-chat-run-follow">Theo dõi việc đã gửi ngay trong hội thoại</h3>
+<ol>
+  <li>Bấm <b>Đồng ý</b> xong, Tím ở lại cùng hội thoại: dòng <b>"Đang theo dõi lượt chạy…"</b> và thẻ trạng thái lượt chạy cập nhật trực tiếp (bước đang làm, link <b>Xem lượt chạy</b>).</li>
+  <li>Khi việc dừng chờ người duyệt, Tím viết một tin vào hội thoại: đã gửi đi duyệt, người duyệt là ai, và phần nào <b>chưa làm được</b> (kèm lý do) — anh chị biết ngay, không phải đợi người duyệt. Chưa có hội thoại thì Tím mở hội thoại mới mang tên việc.</li>
+  <li>Khi việc xong (hoặc dừng giữa chừng), kết quả là một tin trong <b>chính hội thoại này</b>. Đang mở hội thoại thì tin kết quả tự hiện khi lượt chạy xong, không cần tải lại trang (hội thoại tự kiểm lại khoảng 10–30 giây một lần, trong tối đa 30 phút và chỉ khi tab đang mở); mở lại hội thoại lúc nào cũng thấy thẻ kết quả. Tin về lượt chạy không mang nhãn <b>Không đủ căn cứ</b> — nội dung tin đã nói chuyện gì xảy ra.</li>
+  <li>Việc dừng giữa chừng vì thiếu kết nối? Đăng ký ở <a href="#my-connections">Kết nối của tôi</a> rồi bấm nút <b>"Em đăng nhập rồi, kiểm lại"</b> dưới tin kết quả: Tím chạy lại <b>đúng yêu cầu cũ</b> (cùng thông tin, cùng người xin) và theo dõi tiếp. Bấm lại nút đó không chạy hai lần. Nếu việc trước còn đang chạy hoặc chờ duyệt, hay yêu cầu không còn khớp, Tím nói rõ lý do thay vì chạy.</li>
+</ol>
 <h3>Câu trả lời bị giữ lại</h3>
 <p>Nếu câu trả lời không xác minh được với văn bản gốc, Tím <b>không</b> đưa nội dung chưa chắc: bóng chat hiện nhãn <b>Không xác minh được</b> kèm đầu mối liên hệ. Câu hỏi về việc riêng của anh chị (ví dụ số ngày phép còn lại) hiện nhãn <b>Việc cần thao tác</b> — kho văn bản không trả lời thay hệ thống nhân sự.</p>
 <h3>Đánh giá câu trả lời</h3>
@@ -2930,6 +2964,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li><b>Dùng mô hình quyết định để chọn việc</b> (mặc định <b>tắt</b>): tắt thì hệ thống chọn bằng so khớp ví dụ và hỏi lại khi chưa chắc. Chỉ bật khi báo cáo so sánh mô hình (bake-off) đã có một mô hình chuyên dụng đạt cổng chọn; mô hình ngôn ngữ tổng quát không bao giờ được dùng để chọn việc (ADR-0094).</li>
   <li><b>Cho mô hình đề xuất thông tin còn thiếu từ câu chat</b> (mặc định <b>tắt</b>): máy luôn tự đọc ngày (hôm nay, hôm qua, 25/10/2026…), kỳ (tháng trước, T9/2026…), mã đúng định dạng và lựa chọn trong danh sách trước. Bật thì mô hình nhỏ đề xuất thêm trường chữ/số còn thiếu; giá trị phải có trong câu và đúng định dạng, không thì hệ thống hỏi lại. Câu có hai cách hiểu (hai ngày, hai mã) luôn được hỏi lại. Trên thẻ <b>Xác nhận</b>, giá trị máy đọc từ câu chat có ghi chú “em hiểu từ câu chat — anh chị kiểm lại”.</li>
 </ul>
+<p><b>Máy chủ được đọc link</b> (<code>intent.derive_hosts.&lt;tên&gt;</code>): mỗi tên nguồn link (<code>hosts_config</code>) mà một quy trình đã phát hành của chuỗi khai trên ô đầu vào (khoá <code>x-agentos-derive</code>, ví dụ <code>jira</code>, <code>confluence</code>) hiện thành một dòng, nhãn là tên khoá. Nhập các máy chủ được phép dạng <code>host</code> hoặc <code>host:port</code>, cách nhau bởi dấu phẩy (ví dụ <code>reqs.frt.vn</code>), rồi bấm <b>Lưu</b>: người dùng dán link của các máy chủ này vào chat thì hệ thống tự đọc ô đó (ví dụ project Jira) từ link, và dãy số trong link (mã trang, mã ticket) không bị che như số giấy tờ. Để trống (mặc định) là <b>không đọc link nào</b>. Một mục sai dạng (có <code>https://</code>, có đường dẫn, ký tự lạ) bị từ chối, chưa lưu gì. Script/E2E đặt cùng khoá qua <code>PUT /admin/intent-settings</code> (<code>value: null</code> = bỏ), có ghi kiểm toán như các dòng khác.</p>
 <ol>
   <li>Chọn <b>Chuỗi (tenant)</b>. Cột <b>Nguồn</b> cho biết giá trị đang dùng là <b>Mặc định</b> hay <b>Đã lưu trên Portal</b>.</li>
   <li>Chọn chế độ ngôn ngữ trong danh sách, hoặc nhập số khoảng cách, rồi bấm <b>Lưu</b> trên dòng đó; hai công tắc bật/tắt lưu ngay khi tích ô <b>Bật</b>. Số ngoài khoảng cho phép bị chặn ngay dưới ô nhập, chưa lưu gì.</li>

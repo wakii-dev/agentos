@@ -627,3 +627,161 @@ def test_sheet_preview_column_kinds_are_the_sheet_profile_kinds():
     kinds = {sheet_profile._cell_kind(v) for v in (
         None, "", "https://posts.example.test/p/1", 12, "1,5", "01/10/2026", "chữ", True)}
     assert kinds == set(schema.SHEET_COLUMN_KINDS)
+
+
+# ── R-2 / R-3: the in-chat form asks only what is missing (spec ─────────────
+#    access-request-chat-self-service) ─────────────────────────────────────────
+
+#: An access-request-shaped definition (generic: no workflow named in code).
+ACCESS_DEFINITION = {"inputs": [
+    {"name": "username", "type": "string", "label": "Tên đăng nhập", "required": True,
+     "pattern": "^[A-Za-z0-9._]{3,32}$"},
+    {"name": "jira_project", "type": "string", "label": "Project Jira", "required": False},
+    {"name": "jira_group", "type": "string", "label": "Group Jira", "required": False,
+     "required_with": ["jira_project"]},
+    {"name": "access_request", "type": "text", "label": "Quyền cần xin", "required": True,
+     "max_length": 20},
+    {"name": "priority", "type": "enum", "label": "Mức ưu tiên", "required": False,
+     "values": ["normal", "urgent"]},
+    {"name": "w1_ticket", "type": "string", "label": "Ticket bàn giao", "required": False,
+     "advanced": True, "handoff_only": True},
+]}
+
+
+def _form(definition, **kw):
+    return cards.form_from_definition(
+        definition, form_id="workflow:wf_access", turn_id="turn_1",
+        plan_hash="sha256:1", title="Xin quyền", today=TODAY, **kw)
+
+
+def test_only_missing_inputs_become_fields_and_advanced_stays_empty():
+    """R-2: the number of fields = the number of missing inputs. RED when ``only`` is
+    ignored (every input would be a field, optional and advanced ones included)."""
+    card = _form(LEAVE_DEFINITION, only=("start_date", "leave_type"), params={"days": 2})
+    assert [f["name"] for f in card["fields"]] == ["start_date", "leave_type"]
+    assert card["advanced"] == []          # advanced input asked ⇒ a plain field
+    _jsonschema_validate(card)
+
+
+def test_a_required_with_input_is_asked_only_once_its_partner_is_given():
+    """R-2: ``required_with`` is asked when the partner is filled and it is not."""
+    off = _form(ACCESS_DEFINITION, only=("username",), params={})
+    assert [f["name"] for f in off["fields"]] == ["username"]
+    on = _form(ACCESS_DEFINITION, only=("username",), params={"jira_project": "TADS"})
+    by_name = {f["name"]: f for f in on["fields"]}
+    assert list(by_name) == ["username", "jira_group"]
+    assert by_name["jira_group"]["required"] is True
+    filled = _form(ACCESS_DEFINITION, only=("username",),
+                   params={"jira_project": "TADS", "jira_group": "bo-fptshop"})
+    assert [f["name"] for f in filled["fields"]] == ["username"]
+
+
+def test_a_handoff_only_input_is_never_a_field_in_any_mode():
+    """R-3: chat never shows a hand-off input — not in ``fields``, not in ``advanced``,
+    not even when a caller names it in ``only``. RED when the flag is not read."""
+    for card in (_form(ACCESS_DEFINITION),
+                 _form(ACCESS_DEFINITION, only=("username", "w1_ticket"))):
+        names = [f["name"] for f in (*card["fields"], *card["advanced"])]
+        assert "w1_ticket" not in names and "username" in names
+
+
+def test_submitted_values_are_checked_against_the_inputs_own_contract():
+    problems = cards.value_problems(ACCESS_DEFINITION, {
+        "username": "x y!", "access_request": "a" * 21, "priority": "sometime",
+        "jira_project": "TADS", "w1_ticket": "anything", "unknown": "z"})
+    assert set(problems) == {"username", "access_request", "priority"}
+    assert "Tên đăng nhập" in problems["username"]
+    assert cards.value_problems(ACCESS_DEFINITION, {
+        "username": "DatNM11", "access_request": "xem TADS", "priority": "urgent"}) == {}
+
+
+def test_a_pattern_miss_reads_the_inputs_own_reason_when_it_declares_one():
+    """R-20/G1: ``x-agentos-pattern-reason`` is the sentence of a ``pattern`` miss (data of
+    the input, no surface-specific text); without it the generic sentence stays."""
+    from services.runtime.intent.slots import PATTERN_REASON_KEY
+
+    definition = {"inputs": [{**ACCESS_DEFINITION["inputs"][0],
+                              PATTERN_REASON_KEY: "Nhập mã số hoặc username, không phải email."}]}
+    assert cards.value_problems(definition, {"username": "a.b@example.test"}) == {
+        "username": "«Tên đăng nhập»: Nhập mã số hoặc username, không phải email."}
+    assert cards.value_problems(definition, {"username": "DatNM11"}) == {}
+    generic = cards.value_problems(ACCESS_DEFINITION, {"username": "a.b@example.test"})
+    assert "chưa đúng định dạng" in generic["username"]
+
+
+def test_the_re_asked_form_keeps_the_persons_values_and_names_the_refused_one():
+    """A re-ask after a submission: missing + submitted + refused inputs, the refused
+    value prefilled with the reason as its note — no value lost between two forms."""
+    plan = _Plan(target="workflow:wf_access", params={"access_request": "xem TADS"})
+    plan.missing = ("username",)
+    plan.context_refs = {}
+    card = cards.missing_form(
+        ACCESS_DEFINITION, plan, title="Xin quyền", text="", today=TODAY,
+        submitted={"username": "x y!", "access_request": "xem TADS"},
+        problems={"username": "«Tên đăng nhập» chưa đúng định dạng."})
+    by_name = {f["name"]: f for f in card["fields"]}
+    assert list(by_name) == ["username", "access_request"]
+    assert by_name["username"]["value"] == "x y!"
+    assert by_name["username"]["note"] == "«Tên đăng nhập» chưa đúng định dạng."
+    assert by_name["access_request"]["value"] == "xem TADS"
+    assert card["turn_id"] == plan.turn_id and card["form_id"] == "workflow:wf_access"
+
+
+def test_the_portal_form_card_shape_is_pinned_field_by_field():
+    """Boundary (rules §8.5): the exact JSON the Portal FE (``KbFormCard``) consumes."""
+    plan = _Plan(target="workflow:wf_access", plan_hash="sha256:ab12", turn_id="kbt_1")
+    plan.missing = ("username",)
+    plan.context_refs = {}
+    card = cards.missing_form(ACCESS_DEFINITION, plan, title="Xin quyền", text="",
+                              today=TODAY)
+    assert card == {
+        "card": "form", "form_id": "workflow:wf_access", "turn_id": "kbt_1",
+        "plan_hash": "sha256:ab12", "title": "Xin quyền", "submit_label": "Tiếp tục",
+        "fields": [{"name": "username", "type": "text", "label": "Tên đăng nhập",
+                    "required": True, "value": "", "source": "default"}],
+        "advanced": []}
+    _jsonschema_validate(card)
+
+
+def test_cowork_asks_only_the_missing_inputs_too(monkeypatch):
+    """OQ-10: one rule on both surfaces — Cowork's ``run_turn`` passes ``plan.missing``.
+    RED when Cowork goes back to the every-input form."""
+    from services.runtime.ai import surface_cowork
+
+    plan = _Plan(target="workflow:wf_access", params={"access_request": "xem TADS"})
+    plan.missing, plan.context_refs, plan.gate = ("username",), {}, "ask"
+    outcome = type("O", (), {"outcome": "clarify", "reason": "missing_params",
+                             "turn_id": "turn_c1", "question": "Em cần thêm.",
+                             "options": (), "plan": plan, "t0_top": ()})()
+    allowed = type("A", (), {"labels": (plan.target,), "titles": {},
+                             "title_of": lambda self, label: label})()
+    monkeypatch.setattr(surface_cowork, "definition_of", lambda conn, label, tenant: {
+        "name": "Xin quyền", "definition": ACCESS_DEFINITION})
+    monkeypatch.setattr(surface_cowork, "route_turn", lambda conn, **kw: outcome)
+    monkeypatch.setattr("services.runtime.intent.context.allowed_labels",
+                        lambda conn, principal, **kw: allowed)
+    result = surface_cowork.run_turn(
+        object(), principal=object(), tenant_id="fptshop", kind="text",
+        text="xin quyền xem TADS", label=None, today=TODAY)
+    (form,) = result.cards
+    assert [f["name"] for f in form["fields"]] == ["username"] and form["advanced"] == []
+    assert form["turn_id"] == "turn_c1"
+
+
+def test_the_shared_form_card_fixture_is_a_valid_server_card():
+    """ONE fixture for both sides of the form card boundary (spec
+    access-request-chat-self-service R-1): the Portal vitest renders
+    ``services/ui-v2/src/lib/__fixtures__/kb-form-card.json`` and the server schema must
+    accept it unchanged — a field renamed on either side turns one of the two suites red."""
+    import json
+    from pathlib import Path
+
+    fixture = json.loads((Path(__file__).resolve().parents[2] / "services" / "ui-v2" / "src"
+                          / "lib" / "__fixtures__" / "kb-form-card.json").read_text("utf-8"))
+    assert schema.validate_card(dict(fixture)) == fixture
+    built = cards.form_from_definition(
+        {"inputs": [{"name": "username", "label": "Tên đăng nhập", "type": "string"}]},
+        form_id=fixture["form_id"], turn_id=fixture["turn_id"], plan_hash=fixture["plan_hash"],
+        title=fixture["title"], today=date(2026, 10, 28), only=["username"])
+    assert set(built) == set(fixture)
+    assert [set(f) for f in built["fields"]] == [set(f) for f in fixture["fields"]]

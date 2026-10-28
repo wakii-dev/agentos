@@ -17,7 +17,7 @@ import { ChatSwitchNotice } from "@/components/kb/ChatSwitchNotice";
 import { ConversationList } from "@/components/kb/ConversationList";
 import { ScopeBanner } from "@/components/kb/ScopeBanner";
 import { TimGreeting } from "@/components/kb/TimGreeting";
-import { useKbChat } from "@/components/kb/useKbChat";
+import { liveCards, useKbChat } from "@/components/kb/useKbChat";
 import { useTranscriptScroll } from "@/components/kb/useTranscriptScroll";
 
 /** Nhãn "Áp dụng cho" của CHÍNH tin đó (persist trên kb_message.scope_id). */
@@ -32,6 +32,12 @@ function questionBefore(messages: KbMessage[], index: number): string {
     if (messages[i].role === "user") return messages[i].content;
   }
   return "";
+}
+
+/** Thẻ của tin về lượt chạy (R-12, `next_step.cards`) — mở lại hội thoại vẫn thấy kết quả. */
+function messageCards(m: KbMessage) {
+  const cards = m.role === "assistant" ? m.next_step?.cards : null;
+  return Array.isArray(cards) ? cards : null;
 }
 
 function detailErrorMessage(error: unknown): string {
@@ -168,6 +174,9 @@ export function KbChatPage() {
                 onPickSection={(option) =>
                   chat.resendWithSection(questionBefore(messages, index), option)
                 }
+                cards={messageCards(m)}
+                onRecheck={chat.recheckRun}
+                cardsDisabled={streaming}
               />
             ))}
 
@@ -193,8 +202,11 @@ export function KbChatPage() {
                   onPickSection={(option) =>
                     chat.resendWithSection(chat.live?.question ?? "", option)
                   }
-                  cards={chat.live.done?.cards ?? []}
+                  cards={liveCards(chat.live)}
                   onPickIntent={(label) => chat.resendWithIntent(chat.live?.question ?? "", label)}
+                  onSubmitForm={(title, form) => chat.submitForm(title, form)}
+                  onConfirm={chat.confirmRun}
+                  onRecheck={chat.recheckRun}
                 />
               </>
             )}

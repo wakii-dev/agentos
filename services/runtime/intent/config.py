@@ -18,6 +18,7 @@ turn, so there is deliberately no module-level cache (test (f) in SDD 3.10).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 # The per-tenant tunable readers live in `services.api.config_tunables`; they are
@@ -60,6 +61,12 @@ KEY_DECISION_ENABLED = "intent.decision_enabled"
 #: slots the deterministic pass left empty, schema-checked and grounded in the turn.
 #: Default OFF: deterministic filling + asking needs no model.
 KEY_SLOT_MODEL_FILL = "intent.slot_model_fill"
+#: Hosts a pasted link may come from for a slot to be read out of it (spec
+#: access-request-chat-self-service R-4): ``intent.derive_hosts.<name>`` = comma/space
+#: separated host names (``host`` or ``host:port``), where ``<name>`` is the
+#: ``x-agentos-derive.from_url.hosts_config`` of the input. Unset ⇒ NO host is allowed
+#: (nothing is derived — fail-closed: a link from an undeclared host is never read).
+KEY_DERIVE_HOSTS_PREFIX = "intent.derive_hosts."
 
 #: Defaults = today's measured values on the v2 closed-label router.
 DEFAULT_TAU_ROUTE = 0.82
@@ -152,6 +159,67 @@ def _tenant_card_language_mode(tenant_id: str | None) -> str:
     return DEFAULT_CARD_LANGUAGE_MODE
 
 
+_HOSTS_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+_HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}"
+                   r"[a-z0-9])?)*(?::[0-9]{1,5})?")
+
+
+def is_derive_hosts_name(name: str | None) -> bool:
+    """``name`` may be the ``<name>`` of ``intent.derive_hosts.<name>``."""
+    return bool(_HOSTS_NAME.fullmatch(name or ""))
+
+
+def derive_host_entries(text: str | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """``(hosts, malformed)`` of one ``intent.derive_hosts.<name>`` value — comma/space
+    separated, lower-cased, each entry checked against the ONE host rule (``host`` or
+    ``host:port``); hosts de-duplicated in order. Shared by :func:`derive_hosts` and the
+    admin write door (``intent_admin_settings``)."""
+    entries = [e for e in re.split(r"[\s,]+", (text or "").strip().lower()) if e]
+    return (tuple(dict.fromkeys(e for e in entries if _HOST.fullmatch(e))),
+            tuple(e for e in entries if not _HOST.fullmatch(e)))
+
+
+def derive_hosts(tenant_id: str | None, name: str) -> frozenset[str]:
+    """The hosts ``intent.derive_hosts.<name>`` allows (lower-case). Read on every call
+    (no cache, like :func:`load`). A malformed name or entry is refused LOUDLY (ERROR log
+    + ``agentos_intent_errors_total{stage="config"}``) and allows nothing."""
+    import logging
+
+    from .metrics import count_error
+
+    log = logging.getLogger("agentos.runtime.intent.config")
+    if not is_derive_hosts_name(name):
+        count_error("config", "derive_hosts")
+        log.error("x-agentos-derive hosts_config %r is not a valid name", name)
+        return frozenset()
+    hosts, malformed = derive_host_entries(
+        _tenant_text(KEY_DERIVE_HOSTS_PREFIX + name, tenant_id))
+    for entry in malformed:
+        count_error("config", "derive_hosts")
+        log.error("tenant %s: %s%s has a malformed host %r — ignored", tenant_id,
+                  KEY_DERIVE_HOSTS_PREFIX, name, entry)
+    return frozenset(hosts)
+
+
+def all_derive_hosts(tenant_id: str | None) -> frozenset[str]:
+    """Every host any ``intent.derive_hosts.<name>`` of the tenant allows — what the
+    redactor keeps digit ids inside (spec access-request-chat-self-service T-16, rule 2).
+    Each entry goes through :func:`derive_hosts` (same loud refusal). Store unavailable ⇒
+    empty: the safe side, digits in links stay masked as before."""
+    if not tenant_id:
+        return frozenset()
+    try:
+        from services.api.app import get_store
+        from services.runtime.tenant_config_store import list_prefixed
+
+        keys = list_prefixed(get_store(), tenant_id, KEY_DERIVE_HOSTS_PREFIX)
+    except Exception:  # noqa: BLE001 - best-effort like _tenant_config_value; masks more
+        return frozenset()
+    hosts: set[str] = set()
+    for key in keys:
+        hosts |= derive_hosts(tenant_id, key[len(KEY_DERIVE_HOSTS_PREFIX):])
+    return frozenset(hosts)
+
 
 @dataclass(frozen=True)
 class IntentSettings:
@@ -210,7 +278,8 @@ def load(tenant_id: str | None) -> IntentSettings:
 __all__ = [
     "DEFAULT_CARD_LANGUAGE_MODE", "KEY_CARD_LANGUAGE_MODE", "card_language_modes",
     "DEFAULT_DECISION_ENABLED", "DEFAULT_SLOT_MODEL_FILL", "KEY_DECISION_ENABLED",
-    "KEY_SLOT_MODEL_FILL",
+    "KEY_SLOT_MODEL_FILL", "KEY_DERIVE_HOSTS_PREFIX", "all_derive_hosts", "derive_hosts",
+    "derive_host_entries", "is_derive_hosts_name",
     "DEFAULT_EFFECTFUL_MARGIN", "KEY_EFFECTFUL_MARGIN",
     "DEFAULT_LEARN_FROM_CONFIRMED", "DEFAULT_MARGIN_CLARIFY", "DEFAULT_T1_CLARIFY_FLOOR",
     "KEY_T1_CLARIFY_FLOOR", "DEFAULT_TAU_ROUTE",
