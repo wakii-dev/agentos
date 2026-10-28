@@ -26,6 +26,11 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query
 
 from ._acting_tenant import acting_payload, resolve_acting_tenant
+from services.runtime.dataset_read_access import (
+    parse_workflow_definition,
+    requires_raw_dataset_read,
+)
+
 from ._dataset_read_access import stamp_raw_dataset_grant
 from ._lifecycle_permissions import has_lifecycle_permission, require_lifecycle_permission
 from ._workflows_lifecycle_state import needs_approver
@@ -98,7 +103,15 @@ async def publish_workflow(
             f"Publish ở phạm vi {wf.get('visibility')} cần người duyệt (quyền workflow.publish_wide)"))
     if _no_owner := missing_owner_reason(wf):
         raise workflow_problem("VALIDATION_ERROR", scope="workflow", resource_id=wf_id, detail=_no_owner)
-    definition = stamp_raw_dataset_grant(p, wf.get("definition", wf.get("definition_json", {})))
+    raw = wf.get("definition", wf.get("definition_json", {}))
+    # A raw-dataset grant is stamped from the caller's HOME-tenant role, and the runtime
+    # refuses a grant whose tenant is not the workflow's — so a cross-tenant publish of
+    # such a workflow would "succeed" while every scheduled run is denied. Refuse it here.
+    if acting and requires_raw_dataset_read(parse_workflow_definition(raw)):
+        raise workflow_problem("PERMISSION_DENIED", scope="workflow", resource_id=wf_id, detail=(
+            "Quy trình đọc dữ liệu dataset thô: người publish phải thuộc chính tenant "
+            f"{wf.get('tenant_id')} (quyền datasets.raw_read ở tenant đó)."))
+    definition = stamp_raw_dataset_grant(p, raw)
     now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
     try:
         with store._conn() as c:

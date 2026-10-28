@@ -89,6 +89,30 @@ def test_unreadable_persisted_sample_fails_closed(monkeypatch):
     assert "Bravo" in issues[0]["message"]
 
 
+def test_unsampled_portal_source_does_not_fail_closed(monkeypatch):
+    """Review P1: an upload + portal-recording team where only the UPLOAD has a durable
+    sample (the portal's data comes from the recording replay) must still be judged on the
+    upload — not refused SOURCE_SAMPLE_UNVERIFIED for a portal sample that never exists.
+    Real resolver; only the object-store read is stubbed. An UPLOAD source without its
+    sample still fails closed."""
+    csv = "BankTransactionId,DebitAmount\nFT1,1\nFT1,2\nFT2,3\n".encode()
+    monkeypatch.setattr(resolver, "get_source_sample_bytes", lambda *_a, **_k: csv)
+    sources = [{"name": "Bravo", "kind": "file"}, {"name": "Cổng ngân hàng", "kind": "portal"}]
+    spec = {"intake": {"sources": sources},
+            "source_samples": {"Bravo": {"kind": "upload", "content_kind": "table",
+                                         "files": [{"filename": "b.csv"}]}}}
+    definition = {"steps": [{"id": "join_step", "config": {"skill_spec": {
+        "inputs": [{"name": "bravo_upload", "source": "upload"}],
+        "operations": JOIN_DEF["steps"][0]["config"]["skill_spec"]["operations"]}}}]}
+    issues = sample_data_contract_issues({"intake_spec": spec}, "t1", "s1", definition)
+    assert [i["code"] for i in issues] == ["JOIN_KEY_NOT_UNIQUE"], issues
+
+    spec["intake"]["sources"].append({"name": "Sổ phụ", "kind": "file"})  # no sample
+    issues = sample_data_contract_issues({"intake_spec": spec}, "t1", "s1", definition)
+    assert [i["code"] for i in issues] == ["SOURCE_SAMPLE_UNVERIFIED"], issues
+    assert "Sổ phụ" in issues[0]["message"]
+
+
 # ── the real activate door, publish gate OFF ─────────────────────────────────
 
 def test_activate_refuses_duplicate_join_key_with_publish_gate_off(

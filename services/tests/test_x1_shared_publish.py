@@ -121,3 +121,20 @@ def test_the_publish_gate_still_applies_across_tenants(env):
 
 def test_malformed_tenant_is_refused(env):
     assert _publish(env, WF_AWAY, OWNER, tenant="Bad Tenant!").status_code in (404, 422)
+
+
+def test_cross_tenant_publish_of_a_raw_dataset_workflow_is_refused(env):
+    """The raw-dataset grant is stamped from the caller's HOME role and the runtime refuses
+    a grant whose tenant is not the workflow's: a cross-tenant publish would look green
+    while every scheduled run is denied — refuse it loudly instead."""
+    _, conn = env
+    raw = {**DEFINITION, "steps": [*DEFINITION.get("steps", []),
+                                   {"id": "read_raw", "skill_type": "dataset_source"}]}
+    with conn.cursor() as cur:
+        cur.execute("UPDATE workflows SET definition_json = %s::jsonb WHERE id = %s",
+                    (json.dumps(raw), WF_AWAY))
+    conn.commit()
+    resp = _publish(env, WF_AWAY, OWNER, tenant=AWAY)
+    assert resp.status_code == 403, resp.text
+    assert "datasets.raw_read" in resp.text
+    assert _row(conn, WF_AWAY)["status"] == "draft" and _audits(conn, WF_AWAY) == []

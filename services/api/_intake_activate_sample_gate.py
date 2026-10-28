@@ -15,6 +15,12 @@ contract gate blocks on (``_teams_contract._HARD_CONTRACT_CODES``):
   being activated, so the checks above cannot be proven (fail-closed, resolvable by
   re-uploading the sample).
 
+A FETCH source (portal recording / api) with no stand-in sample is not read: its data
+comes from the recording replay, never from an upload (the trial resolver skips it for the
+same reason), so it is not "a sample that cannot be re-read" and must not fail the gate —
+its frame is simply absent from the checks. An UPLOAD source without its durable sample
+still fails closed (``SOURCE_SAMPLE_UNVERIFIED``).
+
 No durable sample manifest ⇒ ``[]`` (``NEEDS_SAMPLE_PREFLIGHT`` owns the never-sampled case).
 A chain with no join and no derive skips the sample read entirely (nothing to check).
 """
@@ -62,7 +68,8 @@ def sample_data_contract_issues(
     from ._intake_routes_helpers import _INTAKE_SPEC_KEY
     from ._source_sample_manifest import normalize_source_samples
     from ._source_sample_resolver import (
-        SourceSampleResolutionError, bind_persisted_samples, load_persisted_samples,
+        SourceSampleResolutionError, _source_contracts, bind_persisted_samples,
+        load_persisted_samples,
     )
 
     spec = sess.get(_INTAKE_SPEC_KEY) if isinstance(sess, dict) else None
@@ -71,8 +78,13 @@ def sample_data_contract_issues(
     if not isinstance(definition, dict) or not _needs_sample_check(definition):
         return []
     try:
+        manifest = normalize_source_samples(spec)
+        contracts = _source_contracts(spec)
+        unsampled_fetch = {name for name, c in contracts.items()
+                           if c.kind in {"portal", "api"} and name not in manifest}
         bundle = load_persisted_samples(
             spec, tenant_id, session_id, phase="dry_run", row_cap=dry_run_row_cap(spec),
+            source_names=(set(contracts) - unsampled_fetch) if unsampled_fetch else None,
         )
         frames = bind_persisted_samples(bundle, definition).frames_by_source
     except SourceSampleResolutionError as exc:
