@@ -452,7 +452,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(ipc_teach::on_window_event)
+        .on_window_event(ipc::approval_window::on_window_event)
         .invoke_handler(tauri::generate_handler![
             ipc_device::device_status,
             ipc_device::device_link,

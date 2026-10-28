@@ -26,7 +26,7 @@ workflow outside the caller's reach is a 404, never a 403 that would confirm it 
 HO-shared workers (X1): every owner route takes an optional ``tenant`` (query; ``tenant``
 in the register body) naming the tenant of ONE instance of the worker family. Allowed for
 ``mcp.credential.admin`` and for the owner of that family
-(``view.acting_tenant`` → ``mcp_credentials_shared.may_act_in_tenant``); 404 otherwise.
+(``_acting_tenant.acting_tenant`` → ``mcp_credentials_shared.may_act_in_tenant``); 404 otherwise.
 The writers' audit rows then carry ``acting_tenant`` (the caller's home tenant).
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import _mcp_credentials_view as view
+from . import _acting_tenant as x1, _mcp_credentials_view as view
 from ._admin_helpers import normalize_tenant_slug_or_problem
 from .auth import Principal, require_permission, tenant_of
 from .errors import canonical_errors
@@ -69,9 +69,9 @@ def _tenant(conn, p: Principal, requested: str | None, *, worker_id: str | None 
     """``(target tenant, acting_tenant for the audit)`` of an owner request (X1)."""
     home = tenant_of(p)
     admin = _can_admin(p) if can_admin is None else can_admin
-    target = view.acting_tenant(conn, user=p.username, home=home, requested=requested,
-                                can_admin=admin, worker_id=worker_id)
-    return target, view.acting_payload(home, target)
+    target = x1.acting_tenant(conn, user=p.username, home=home, requested=requested,
+                              can_admin=admin, worker_id=worker_id)
+    return target, x1.acting_payload(home, target)
 
 
 _TENANT_Q = Query(None, max_length=63, description="Tenant of an HO-shared worker instance")

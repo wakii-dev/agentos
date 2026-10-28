@@ -18,6 +18,9 @@ describe("failureCodeLabel", () => {
     );
     expect(failureCodeLabel("reason_unparseable")).toBe("Máy báo lỗi nhưng mã lỗi không đọc được.");
     expect(failureCodeLabel("step_1_element_not_actionable:network_busy")).toMatch(/chưa sẵn sàng để thao tác/);
+    // TD-2211: the extension's input read-back codes.
+    expect(failureCodeLabel("step_3_date_readback_mismatch")).toMatch(/không giữ đúng ngày/);
+    expect(failureCodeLabel("step_3_input_readback_mismatch")).toMatch(/không giữ đúng giá trị/);
   });
 
   it("mã lạ ⇒ câu chung kèm mã; vắng ⇒ không có câu", () => {

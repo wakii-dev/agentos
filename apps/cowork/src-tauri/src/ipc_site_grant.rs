@@ -27,7 +27,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{Emitter as _, Manager as _};
+use tauri::{Emitter, Manager as _};
 use url::Url;
 
 use crate::http::safe_id;
@@ -174,6 +174,7 @@ pub async fn site_grant_review(
         .ok_or_else(|| IpcError::Host(format!("window_missing:{APPROVAL_WINDOW}")))?;
     app.emit_to(APPROVAL_WINDOW, SITE_GRANT_REVIEW_EVENT, &prompt)
         .map_err(|e| IpcError::Host(format!("emit:{e}")))?;
+    crate::ipc::approval_window::showing(crate::ipc::approval_window::Shown::SiteGrant(prompt));
     window
         .show()
         .and_then(|()| window.set_focus())
@@ -204,14 +205,29 @@ pub async fn site_grant_decide_native(
             return Err(err);
         }
     }
-    let decided = SiteDecided {
+    let decided = answer(prompt, allow);
+    announce(&app, &decided)?;
+    Ok(decided)
+}
+
+/// The answer to a question taken from [`PENDING`] — the ONE shape for "Cho phép",
+/// "Không" and closing the decision window (TD-1936, `crate::ipc::approval_window`).
+pub fn answer(prompt: SitePrompt, granted: bool) -> SiteDecided {
+    SiteDecided {
         request_id: prompt.request_id,
         origin: prompt.origin,
-        granted: allow,
-    };
-    app.emit_to(MAIN_WINDOW, SITE_GRANT_DECIDED_EVENT, &decided)
-        .map_err(|e| IpcError::Host(format!("emit:{e}")))?;
-    Ok(decided)
+        granted,
+    }
+}
+
+/// Tells the main window what the person answered ([`SITE_GRANT_DECIDED_EVENT`]).
+pub fn announce<R: tauri::Runtime>(
+    emitter: &impl Emitter<R>,
+    decided: &SiteDecided,
+) -> Result<(), IpcError> {
+    emitter
+        .emit_to(MAIN_WINDOW, SITE_GRANT_DECIDED_EVENT, decided)
+        .map_err(|e| IpcError::Host(format!("emit:{e}")))
 }
 
 /// One live read grant, as the main window lists it.

@@ -184,6 +184,14 @@ def dry_run_for_session(
     if dup_findings:
         return {"ok": False, "issues": non_unique_join_key_issues(dup_findings),
                 "join_key_duplicates": dup_findings, **healed}
+    # TD-0207: arithmetic on a column the REAL sample holds as text dies mid-chain — refuse
+    # it up front, naming the column + the convert step (deterministic, no LLM token needed).
+    from ._intake_derive_operand_types import text_arithmetic_derives, text_arithmetic_issues
+
+    text_math = text_arithmetic_derives(resolved["definition"], frames)
+    if text_math:
+        return {"ok": False, "issues": text_arithmetic_issues(text_math),
+                "text_arithmetic": text_math, **healed}
     return {**run_dry_run(
         resolved["definition"], expanded,
         expected=expected, golden_keys=golden_keys, golden_tolerance=golden_tolerance,

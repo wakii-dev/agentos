@@ -128,7 +128,7 @@ const TAB_LOST = "Mất kết nối với tab trình duyệt — giữ tab mở 
 
 /**
  * Câu tiếng Việt cho các HỌ mã lỗi mà tiện ích Cowork thật sự phát ra (`apps/cowork-extension/src`
- * `replay.ts` · `replay-job.ts` · `account-check.ts` · `steps.ts` · `cdp.ts`; host lọc ở
+ * `replay.ts` · `input-fill.ts` · `replay-job.ts` · `account-check.ts` · `steps.ts` · `cdp.ts`; host lọc ở
  * `test_replay.rs::reason_code`). Khoá = mã đã bỏ tiền tố `step_<n>_` và phần sau `:`.
  */
 const FAILURE_CODE_LABELS: Record<string, string> = {
@@ -137,6 +137,8 @@ const FAILURE_CODE_LABELS: Record<string, string> = {
   no_selector: "Bước này không còn cách nhận ra nút/ô trên trang — ghi lại bước này.",
   select_failed: "Không chọn được giá trị trong ô chọn.",
   result_empty: "Ô cần đọc kết quả đang trống.",
+  date_readback_mismatch: "Ô ngày không giữ đúng ngày cần nhập (có thể vẫn là ngày mặc định của trang) — đã dừng, không tìm/tải theo ngày sai.",
+  input_readback_mismatch: "Ô nhập không giữ đúng giá trị vừa gõ — đã dừng, kiểm tra lại ô này hoặc ghi lại bước.",
   url_missing: "Bước mở trang thiếu địa chỉ.",
   download_timeout: "Chờ quá lâu mà không thấy file tải về.",
   download_watcher_missing: "Không theo dõi được lượt tải file trên trình duyệt.",

@@ -39,10 +39,10 @@ beforeEach(() => {
   resetForTest();
   chrome = installFakeChrome();
   const answer = page({ text: "OK" });
-  chrome.evaluate = (expression) =>
+  chrome.evaluate = (expression, field) =>
     expression.includes("getBoundingClientRect") && expression.includes('"#gui"')
       ? SUBMIT
-      : answer(expression);
+      : answer(expression, field);
   connectHost();
 });
 

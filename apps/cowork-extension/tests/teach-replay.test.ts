@@ -22,7 +22,7 @@ import { replay } from "../src/replay";
 import { MAX_SCREENSHOT_BASE64, captureFailure } from "../src/screenshot";
 import { parseSteps } from "../src/steps";
 import { connectHost, handleHostMessage, liveKind, resetForTest } from "../src/sw";
-import { LOGIN_WANTED, fakeCdp, page } from "./fake-cdp";
+import { type FakeField, LOGIN_WANTED, fakeCdp, page } from "./fake-cdp";
 import { type FakeChrome, installFakeChrome, removeFakeChrome } from "./fake-chrome";
 
 const css = (value: string) => [{ strategy: "css", value }];
@@ -44,14 +44,14 @@ let frame = 0;
 /** The page: the account badge reads `badge`, everything else as `page()`. */
 function pageWithAccount(badge: string | null) {
   const answer = page({ text: "OK" });
-  return (expression: string): unknown => {
+  return (expression: string, field?: FakeField): unknown => {
     if (expression.includes("getBoundingClientRect") && expression.includes('"#gui"')) {
       return SUBMIT;
     }
     if (expression.includes("innerText") && expression.includes('"#account"')) {
       return badge;
     }
-    return answer(expression);
+    return answer(expression, field);
   };
 }
 
@@ -223,7 +223,8 @@ describe("a test replay (R-6)", () => {
     chrome.screenshot = "/9j/AAAA";
     const steps = [STEPS[0], { seq: 7, action: "click", timeout_seconds: 1, selectors: css("#gone") }];
     const answerGone = pageWithAccount("x");
-    chrome.evaluate = (e) => (e.includes('"#gone"') && e.includes("getBoundingClientRect") ? null : answerGone(e));
+    chrome.evaluate = (e, field) =>
+      e.includes('"#gone"') && e.includes("getBoundingClientRect") ? null : answerGone(e, field);
     const id = await host("replay.start", { steps, test_mode: true, screenshot_on_failure: true });
     expect(answer(id)).toEqual({
       status: "failed",

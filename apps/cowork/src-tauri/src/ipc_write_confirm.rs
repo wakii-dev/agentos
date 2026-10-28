@@ -78,6 +78,7 @@ pub async fn write_confirm_review(
         .ok_or_else(|| IpcError::Host(format!("window_missing:{APPROVAL_WINDOW}")))?;
     app.emit_to(APPROVAL_WINDOW, WRITE_REVIEW_EVENT, row)
         .map_err(|e| IpcError::Host(format!("emit:{e}")))?;
+    crate::ipc::approval_window::showing(crate::ipc::approval_window::Shown::WriteConfirm);
     window
         .show()
         .and_then(|()| window.set_focus())

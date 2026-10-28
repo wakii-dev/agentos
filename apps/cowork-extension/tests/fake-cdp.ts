@@ -9,17 +9,28 @@
  */
 import type { CdpEvent, CdpListener, CdpSession } from "../src/cdp";
 
+/**
+ * The one text field a replay types into (TD-2211): `Input.insertText` appends
+ * to `value` — as Chrome inserts at the caret — and the `input-fill` clear and
+ * read-back probes act on it through [`page`].
+ */
+export type FakeField = { value: string };
+
 export type FakeCdp = CdpSession & {
   /** Every `send(method, params)` in order. */
   readonly sent: Array<{ method: string; params?: Record<string, unknown> }>;
   /** Pushes a protocol event to every listener. */
   emit(event: CdpEvent): void;
   /** Answers the next `Runtime.evaluate` whose expression matches. */
-  onEvaluate(answer: (expression: string) => unknown): void;
+  onEvaluate(answer: (expression: string, field: FakeField) => unknown): void;
+  /** The field `Input.insertText` writes to. */
+  readonly field: FakeField;
   detached: boolean;
 };
 
-export function fakeCdp(options: { evaluate?: (expression: string) => unknown } = {}): FakeCdp {
+export function fakeCdp(
+  options: { evaluate?: (expression: string, field: FakeField) => unknown } = {},
+): FakeCdp {
   const listeners = new Set<CdpListener>();
   const sent: Array<{ method: string; params?: Record<string, unknown> }> = [];
   let evaluator = options.evaluate ?? (() => null);
@@ -27,16 +38,20 @@ export function fakeCdp(options: { evaluate?: (expression: string) => unknown } 
   const session: FakeCdp = {
     tabId: 7,
     sent,
+    field: { value: "" },
     detached: false,
     async send(method, params) {
       sent.push({ method, params });
       if (method === "Runtime.evaluate") {
         const expression = String((params as { expression?: string })?.expression ?? "");
-        const value = evaluator(expression);
+        const value = evaluator(expression, session.field);
         if (value instanceof Error) {
           return { exceptionDetails: { text: value.message } };
         }
         return { result: { value } };
+      }
+      if (method === "Input.insertText") {
+        session.field.value += String((params as { text?: string })?.text ?? "");
       }
       return {};
     },
@@ -79,8 +94,25 @@ export function page(options: {
   text?: string | null;
   /** The actionability probe's answer for a found element that is not actionable. */
   blocked?: "hidden" | "disabled" | "unstable";
+  /**
+   * The typed-into field (TD-2211). Default: a plain input — clear empties
+   * it, the read-back shows what it holds. `keeps` models a picker that
+   * ignores clear and typing and keeps showing that value; `shows` re-renders
+   * what it holds (a picker displaying a date in its own format).
+   */
+  field?: { keeps?: string; shows?: (held: string) => string };
 }) {
-  return (expression: string): unknown => {
+  return (expression: string, field: FakeField = { value: "" }): unknown => {
+    if (expression.includes("input-fill:clear")) {
+      field.value = "";
+      return true;
+    }
+    if (expression.includes("input-fill:readback")) {
+      if (options.field?.keeps !== undefined) {
+        return options.field.keeps;
+      }
+      return options.field?.shows ? options.field.shows(field.value) : field.value;
+    }
     if (expression.includes("innerText")) {
       return options.text === undefined ? "  Số hoá đơn:\n  0001234 " : options.text;
     }
