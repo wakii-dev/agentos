@@ -12,16 +12,25 @@
  *     server giữ phạm vi của hội thoại (R-30). FE chỉ gửi khi người dùng vừa chọn.
  *  4. `rewrite` cho biết câu nối tiếp đã được hiểu thành câu nào (R-29) — hiện ra
  *     để người dùng sửa được nếu hiểu sai.
+ *  5. "Đồng ý" trên thẻ xác nhận chạy và chip "kiểm lại" (access-request-chat-self-service
+ *     R-8/R-12) theo dõi lượt chạy NGAY trong hội thoại: stream `card` (thẻ `run_status`
+ *     cập nhật trực tiếp) → `done` (tin về lượt chạy đã GHI vào hội thoại — có
+ *     `message_id`, và có thể là hội thoại MỚI). Kết thúc đi đúng đường của `send`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/http";
 import { kbApi } from "@/lib/kbApi";
 import { CHAT_SWITCH_KEYS } from "@/lib/kbChatSwitchLabels";
+import type { SseEvent } from "@/lib/sse";
 import { formatApiError } from "@/lib/teachErrors";
 import type {
-  KbClarifyOption, KbDone, KbMessage, KbProgress, KbScopeOption,
+  KbChatForm, KbClarifyOption, KbConfirmCard, KbDone, KbMessage, KbNextStepOption, KbProgress,
+  KbRunStatusCard, KbScopeOption,
 } from "@/lib/kbTypes";
+import { confirmIdempotencyKey } from "@/components/kb/IntentCards";
+import { RUN_FOLLOW, recheckIdempotencyKey } from "@/components/kb/IntentRunCards";
+import { transcriptMessages, useRunResultPoll } from "@/components/kb/runResultPoll";
 
 export interface LiveTurn {
   question: string;
@@ -34,6 +43,24 @@ export interface LiveTurn {
   standaloneQuestion: string;
   done: KbDone | null;
   streaming: boolean;
+  /**
+   * Thẻ `run_status` mới nhất khi đang theo dõi lượt chạy (frame `card`, R-8) — hiện tới
+   * khi `done` mang tin kết quả. `undefined`/`null` với lượt hỏi đáp thường.
+   */
+  runCard?: KbRunStatusCard | null;
+}
+
+/** Một lượt theo dõi lượt chạy: "Đồng ý"/"Thôi" trên thẻ xác nhận, hoặc chip kiểm lại. */
+type RunFollowRequest =
+  | { kind: "confirm"; card: KbConfirmCard; decision: "approve" | "cancel" }
+  | { kind: "recheck"; option: KbNextStepOption };
+
+const STREAM_BROKEN = "Phiên trả lời bị gián đoạn — vui lòng thử lại.";
+
+/** Thẻ của lượt tạm: thẻ của `done`, hoặc thẻ `run_status` đang cập nhật khi theo dõi. */
+export function liveCards(live: LiveTurn | null) {
+  if (live?.done) return live.done.cards;
+  return live?.runCard ? [live.runCard] : [];
 }
 
 export function conversationKey(id: string) {
@@ -62,7 +89,7 @@ export function friendlyStreamError(err: unknown): string {
     }
     return "Bạn gửi hơi nhanh — vui lòng chờ một chút rồi thử lại.";
   }
-  return formatApiError(err, "Phiên trả lời bị gián đoạn — vui lòng thử lại.");
+  return formatApiError(err, STREAM_BROKEN);
 }
 
 export function useKbChat(conversationId: string | undefined, onConversationCreated: (id: string) => void) {
@@ -72,6 +99,11 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
    *  (tạm dừng). Không dùng số tin: trang mới nhất có cỡ cố định nên số tin có thể không tăng. */
   const sentAfterIdRef = useRef<KbMessage["id"] | null>(null);
   const [live, setLive] = useState<LiveTurn | null>(null);
+  /** Lượt tạm hiện tại cho callback (trả lại thẻ xác nhận khi theo dõi lỗi trước khi chạy). */
+  const liveRef = useRef<LiveTurn | null>(null);
+  useEffect(() => {
+    liveRef.current = live;
+  }, [live]);
   const [streamError, setStreamError] = useState<string>("");
   const [pinnedScope, setPinnedScope] = useState<KbScopeOption | null>(null);
   /**
@@ -116,7 +148,11 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
    * transcript co lại còn một trang. Giữ "cũ hơn" ở hướng `next` thì lần nạp lại
    * tự xâu đúng: trang mới nhất được làm mới, các cửa sổ cũ TRƯỢT theo nên không
    * hở một khoảng tin ở giữa — và các trang đã bấm "Xem tin cũ hơn" vẫn còn.
+   *
+   * Còn lượt chạy chưa kết thúc ⇒ nạp lại theo nhịp để tin kết quả tới sau cửa sổ chuyển
+   * tiếp tự hiện (R-12 — luật ở `runResultPoll.ts`).
    */
+  const runResultPoll = useRunResultPoll(conversationId);
   const detail = useInfiniteQuery({
     queryKey: conversationKey(conversationId ?? ""),
     queryFn: ({ pageParam }) =>
@@ -124,6 +160,8 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.older_cursor ?? undefined,
     enabled: !!conversationId,
+    refetchInterval: runResultPoll,
+    refetchIntervalInBackground: false,
   });
   const myScopes = useQuery({
     queryKey: ["kb", "scopes", "mine"],
@@ -131,15 +169,8 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     staleTime: 5 * 60 * 1000,
   });
 
-  /**
-   * Các trang transcript đã tải, ghép lại theo thứ tự thời gian. `pages[0]` là
-   * trang MỚI NHẤT (xem ghi chú ở query trên), nên phải đảo thứ tự TRANG rồi mới
-   * nối — trong một trang thì server đã trả theo thứ tự tăng.
-   */
-  const messages = useMemo<KbMessage[]>(
-    () => [...(detail.data?.pages ?? [])].reverse().flatMap((page) => page.messages),
-    [detail.data],
-  );
+  /** Các trang transcript đã tải, ghép lại theo thứ tự thời gian (`transcriptMessages`). */
+  const messages = useMemo<KbMessage[]>(() => transcriptMessages(detail.data), [detail.data]);
   /** Phạm vi đang ghi trên hội thoại — đọc ở trang mới nhất (trang nào cũng mang). */
   const detailScope = detail.data?.pages[0]?.scope ?? null;
 
@@ -195,10 +226,33 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
   }, []);
 
   const lastMessageId = messages[messages.length - 1]?.id ?? null;
+  /**
+   * Sau `done`: nạp lại danh sách hội thoại; hội thoại MỚI ⇒ đổi URL (lượt tạm được giữ
+   * tới khi transcript có đúng `message_id` — effect ở trên); cùng hội thoại ⇒ nạp lại
+   * transcript. Không có id ⇒ giữ lượt tạm trên màn.
+   */
+  const settle = useCallback(
+    async (done: KbDone | null) => {
+      if (!done?.conversation_id) return;
+      await qc.invalidateQueries({ queryKey: ["kb", "conversations"] });
+      // Công tắc có thể vừa tắt / bật: làm tươi thông báo tạm dừng của màn chat (R-41).
+      void qc.invalidateQueries({ queryKey: CHAT_SWITCH_KEYS.notice });
+      if (done.conversation_id !== conversationId) {
+        onConversationCreated(done.conversation_id);
+        return;
+      }
+      await qc.invalidateQueries({ queryKey: conversationKey(done.conversation_id) });
+    },
+    [conversationId, onConversationCreated, qc],
+  );
+
   const send = useCallback(
     async (
       message: string,
-      extra: { scopeId?: number | null; sectionId?: number | null; intentLabel?: string | null } = {},
+      extra: {
+        scopeId?: number | null; sectionId?: number | null; intentLabel?: string | null;
+        form?: KbChatForm;
+      } = {},
     ) => {
       const question = message.trim();
       if (!question) return;
@@ -224,6 +278,8 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
             // Lựa chọn trên thẻ hỏi lại của Cổng ý định (R-1) — chỉ gửi khi có;
             // server kiểm lại nhãn theo quyền của người hỏi.
             ...(extra.intentLabel ? { intent_label: extra.intentLabel } : {}),
+            // Giá trị thẻ form trong chat (access-request-chat-self-service R-1).
+            ...(extra.form ? { form: extra.form } : {}),
             // Chủ động BỎ chọn phạm vi ⇒ phải nói rõ, vì `scope_id: null` chỉ có
             // nghĩa "không nêu" và server sẽ dùng phạm vi đang giữ (R-30).
             clear_scope: scopeTouched && !pinnedScope && extra.scopeId == null,
@@ -265,7 +321,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
               if (done.scope) chooseScope(done.scope);
             } else if (frame.event === "error") {
               const data = frame.data as { message_vi?: string } | null;
-              failed = data?.message_vi || "Phiên trả lời bị gián đoạn — vui lòng thử lại.";
+              failed = data?.message_vi || STREAM_BROKEN;
             }
           },
           controller.signal,
@@ -280,20 +336,92 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
         setLive(null);
         return;
       }
-      const done = result.done;
-      if (!done?.conversation_id) return; // không có id ⇒ giữ lượt tạm trên màn
-      await qc.invalidateQueries({ queryKey: ["kb", "conversations"] });
-      // Công tắc có thể vừa tắt / bật: làm tươi thông báo tạm dừng của màn chat (R-41).
-      void qc.invalidateQueries({ queryKey: CHAT_SWITCH_KEYS.notice });
-      if (done.conversation_id !== conversationId) {
-        // Hội thoại mới: đổi URL ⇒ query detail nạp lịch sử; lượt tạm được giữ
-        // tới khi transcript có đúng message_id (effect ở trên).
-        onConversationCreated(done.conversation_id);
+      await settle(result.done);
+    },
+    [chooseScope, conversationId, lastMessageId, pinnedScope, scopeTouched, settle],
+  );
+
+  /**
+   * Theo dõi lượt chạy trong hội thoại (R-8/R-12). Lượt tạm hiện dòng "đang theo dõi" +
+   * thẻ `run_status` cập nhật theo frame `card`; `done` thay bằng tin kết quả (đã ghi vào
+   * hội thoại). Bị từ chối TRƯỚC stream (problem+json: 404/409/422) ⇒ câu tiếng Việt của
+   * server + trả lại lượt cũ (thẻ xác nhận bấm lại được — cùng khoá chống trùng).
+   */
+  const follow = useCallback(
+    async (request: RunFollowRequest) => {
+      const before = liveRef.current;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      sentAfterIdRef.current = lastMessageId;
+      setStreamError("");
+      const question = request.kind === "recheck"
+        ? request.option.label
+        : before?.question || request.card.title;
+      setLive({
+        question, text: "", toolNote: RUN_FOLLOW.following, progress: null,
+        standaloneQuestion: "", done: null, streaming: true, runCard: null,
+      });
+      const result: { done: KbDone | null; started: boolean } = { done: null, started: false };
+      let failed = "";
+      const onEvent = (frame: SseEvent) => {
+        if (frame.event === "card") {
+          const card = frame.data as KbRunStatusCard | null;
+          if (card?.card !== "run_status") return;
+          result.started = true;
+          setLive((prev) => (prev ? { ...prev, runCard: card } : prev));
+        } else if (frame.event === "done") {
+          const done = frame.data as KbDone;
+          result.done = done;
+          setLive((prev) => (prev
+            ? { ...prev, text: done.reply, done, toolNote: "", streaming: false }
+            : prev));
+        } else if (frame.event === "error") {
+          failed = (frame.data as { message_vi?: string } | null)?.message_vi || STREAM_BROKEN;
+        }
+      };
+      const conversation = conversationId ?? null;
+      try {
+        if (request.kind === "confirm") {
+          const { card, decision } = request;
+          await kbApi.confirmFollow(
+            { turn_id: card.turn_id, plan_hash: card.plan_hash, decision, follow: true,
+              conversation_id: conversation },
+            confirmIdempotencyKey(card), onEvent, controller.signal,
+          );
+        } else {
+          await kbApi.recheck(
+            { chip_id: request.option.id, conversation_id: conversation },
+            recheckIdempotencyKey(request.option.id), onEvent, controller.signal,
+          );
+        }
+      } catch (err) {
+        failed = friendlyStreamError(err);
+      }
+      if (controller.signal.aborted) return;
+      if (!failed && !result.done) failed = STREAM_BROKEN;
+      if (failed) {
+        setStreamError(failed);
+        // Đã có lượt chạy ⇒ giữ thẻ của nó (link trang lượt chạy); chưa ⇒ trả lượt cũ.
+        setLive((prev) => (result.started && prev
+          ? { ...prev, toolNote: "", streaming: false }
+          : before));
         return;
       }
-      await qc.invalidateQueries({ queryKey: conversationKey(done.conversation_id) });
+      await settle(result.done);
     },
-    [chooseScope, conversationId, lastMessageId, onConversationCreated, pinnedScope, qc, scopeTouched],
+    [conversationId, lastMessageId, settle],
+  );
+
+  const confirmRun = useCallback(
+    (card: KbConfirmCard, decision: "approve" | "cancel") =>
+      follow({ kind: "confirm", card, decision }),
+    [follow],
+  );
+
+  const recheckRun = useCallback(
+    (option: KbNextStepOption) => follow({ kind: "recheck", option }),
+    [follow],
   );
 
   /** Chọn phạm vi cho câu hỏi mơ hồ: ghim chip + hỏi lại ĐÚNG câu hỏi đó. */
@@ -317,6 +445,12 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     [send],
   );
 
+  /** Gửi thẻ form trong chat: một lượt mới, nhãn = tiêu đề thẻ, giá trị đi trong `form`. */
+  const submitForm = useCallback(
+    (title: string, form: KbChatForm) => send(title, { form }),
+    [send],
+  );
+
   const stop = useCallback(() => {
     abortRef.current?.abort();
     setLive(null);
@@ -332,6 +466,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     conversations, conversationItems, detail, messages, detailScope, myScopes,
     live, streamError, activeScope,
     conversationQuery, searchConversations: setConversationQuery,
-    send, resendWithScope, resendWithSection, resendWithIntent, stop, chooseScope,
+    send, resendWithScope, resendWithSection, resendWithIntent, submitForm, stop, chooseScope,
+    confirmRun, recheckRun,
   };
 }

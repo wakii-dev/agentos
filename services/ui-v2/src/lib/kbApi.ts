@@ -11,7 +11,7 @@
  */
 import { call, qs } from "@/lib/http";
 import { streamSse, type SseEvent } from "@/lib/sse";
-import type { KbConfirmRequest, KbConfirmResult, KbConversationDetail, KbConversationPage, KbDocumentSource, KbFeedbackReason, KbIngestJob, KbMyScopesResponse, KbOcrReviewDecision, KbScope, KbUploadAccepted, KbUploadInput } from "@/lib/kbTypes";
+import type { KbChatForm, KbConfirmRequest, KbConversationDetail, KbConversationPage, KbDocumentSource, KbFeedbackReason, KbIngestJob, KbMyScopesResponse, KbOcrReviewDecision, KbRecheckRequest, KbScope, KbUploadAccepted, KbUploadInput } from "@/lib/kbTypes";
 import type { KbCategory, KbCategoryListResponse, KbDocumentContentPage, KbDocumentDependents, KbDocumentFilters, KbDocumentLinkInput, KbDocumentLinkResult, KbDocumentPage, KbDocumentPatch, KbDocumentPatchResult, KbLifecycleDocumentDetail, KbOcrReviewLifecycleResult } from "@/lib/kbDocTypes";
 
 /**
@@ -101,6 +101,12 @@ export interface KbChatRequest {
   clear_scope?: boolean;
   /** Lựa chọn trên thẻ hỏi lại của Cổng ý định — server kiểm lại theo quyền. */
   intent_label?: string | null;
+  /**
+   * Giá trị của thẻ form trong chat (spec access-request-chat-self-service R-1). Khi có,
+   * `message` chỉ là nhãn của lượt (tiêu đề thẻ); server kiểm lại từng giá trị theo
+   * hợp đồng đầu vào của quy trình và trả lượt kế (thẻ xác nhận, form lại kèm lý do, hoặc giữ lại).
+   */
+  form?: KbChatForm;
 }
 
 export const kbApi = {
@@ -112,14 +118,35 @@ export const kbApi = {
   },
 
   /**
-   * "Đồng ý"/"Thôi" trên thẻ xác nhận chạy (spec tax-reconciliation-onboarding R-1).
-   * Cùng cửa `plan_hash` với Cowork; `Idempotency-Key` để bấm lại không chạy hai lần.
+   * "Đồng ý"/"Thôi" trên thẻ xác nhận chạy (spec tax-reconciliation-onboarding R-1), có
+   * theo dõi lượt chạy ngay trong hội thoại (access-request-chat-self-service R-8/R-12):
+   * `follow: true` ⇒ stream `card` (thẻ `run_status` mỗi lần đổi) → `done` (tin về lượt
+   * chạy, đã ghi vào hội thoại) | `error`. Cùng cửa `plan_hash` với Cowork;
+   * `Idempotency-Key` để bấm lại không chạy hai lần (server phát lại đúng lượt đã chạy).
+   * Lỗi trước stream (404/409/403) là problem+json ⇒ `ApiError`.
    */
-  async confirmPlan(body: KbConfirmRequest, idempotencyKey: string): Promise<KbConfirmResult> {
-    const r = await call<{ ok: boolean; data: KbConfirmResult }>(`/kb/chat/confirm`, {
-      method: "POST", body, headers: { "Idempotency-Key": idempotencyKey },
+  confirmFollow(
+    body: KbConfirmRequest, idempotencyKey: string, onEvent: (e: SseEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return streamSse(`/kb/chat/confirm`, {
+      method: "POST", body, signal, onEvent, headers: { "Idempotency-Key": idempotencyKey },
     });
-    return r.data;
+  },
+
+  /**
+   * Chip "Em đăng nhập rồi, kiểm lại" (`recheck:<run_id>`, R-8): chạy lại đúng yêu cầu
+   * của lượt chạy cũ, trả cùng stream như `confirmFollow`. Bị từ chối TRƯỚC stream
+   * (problem+json ⇒ `ApiError`): 422 chip sai, 404 không phải lượt của mình, 409 lượt
+   * trước còn chạy/chờ duyệt hoặc yêu cầu không còn khớp.
+   */
+  recheck(
+    body: KbRecheckRequest, idempotencyKey: string, onEvent: (e: SseEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return streamSse(`/kb/chat/recheck`, {
+      method: "POST", body, signal, onEvent, headers: { "Idempotency-Key": idempotencyKey },
+    });
   },
 
   /**

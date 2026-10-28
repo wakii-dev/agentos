@@ -13,6 +13,7 @@ an id, a skill) goes to the generator. Shape::
                               "credential_system", "credential_headers"}}},
      "workflows": {"<id>": {"deploy": false | absent, "status", "data_purpose",
                             "data_classes", "intent", "golden", "triggers",
+                            "next_steps" (into ``definition``: chips after a confirm),
                             "approver_role" (of the generated notice approvals),
                             "inputs": [{"name", …attrs}],          # merged by name
                             "steps": {"<step id>": {"params" (merged by key),
@@ -20,6 +21,8 @@ an id, a skill) goes to the generator. Shape::
                                       config), "approver_role", "guard",
                                       "degrade_when_skipped", "inputs", "for_each",
                                       "payload" (merged by key, an approval card),
+                                      "editable_inputs" (an approval: the inputs the
+                                      approver may change on the card, R-10),
                                       "omit": true (drop a generated step the owner does
                                       not want; refused while another step needs it)}}}}}
 
@@ -30,9 +33,11 @@ an ``ho_shared`` deployment narrows to the tenants of the deployed workflows
 (``deployment.workflow_tenants``). Across ALL finished packs (``widen_contracts``): a
 dispatcher handoff (target bound at run time, ``allowed_targets``) must hand every
 target the SAME inputs, so each target declares the union of the targets' required
-inputs — its own stay required, the others are added optional (advanced). A templated
-notice in a workflow declaring personal data gets an approval before it
-(``_pack_from_template_notice``, TD-2035).
+inputs — its own stay required, the others are added optional (advanced) and flagged
+``handoff_only: true`` (only the hand-off passes them: chat never asks for, reads nor
+shows one — ``intent.slots.spec_from_input``; spec access-request-chat-self-service
+R-3). A templated notice in a workflow declaring personal data gets an approval before
+it (``_pack_from_template_notice``, TD-2035).
 """
 from __future__ import annotations
 
@@ -43,6 +48,8 @@ from pathlib import Path
 
 import _pack_from_template_notice as NOTICE
 
+from services.runtime.intent.slots import HANDOFF_ONLY_KEY
+
 PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_params", "tables",
              "mcp_servers"}
 #: Authored values of a generated server entry (merged by ``server_key``; the tools and the
@@ -51,13 +58,22 @@ SERVER_KEYS = {"display_name", "token_strategy", "transport", "base_url", "crede
                "credential_headers"}
 WORKER_KEYS = {"owner_sub"}
 WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
-           "triggers", "inputs", "steps", "version", NOTICE.APPROVER_ROLE}
+           "triggers", "inputs", "steps", "version", "next_steps", NOTICE.APPROVER_ROLE}
+#: Workflow keys whose authored value belongs INSIDE ``definition`` (the definition
+#: compiler owns them: ``next_steps`` = the chips the chat offers after a confirm,
+#: ``ai/chat_cards.next_steps_from_definition``).
+DEFINITION_KEYS = {"next_steps"}
 STEP_KEYS = {"params", "config", "approver_role", "guard", "degrade_when_skipped",
-             "inputs", "for_each", "derive", "payload", "omit"}
+             "inputs", "for_each", "derive", "payload", "editable_inputs", "omit"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
 PUBLISHED_ROUTES = "published_routes"
 _DERIVE = "_derive"
+#: Authored input flag (bool): an OPTIONAL input every hand-off to this workflow must be
+#: able to carry (``widen_contracts``) — spec access-request-chat-self-service T-8: an
+#: input that stopped being ``required_with`` its partner (the approver picks it on the
+#: card) is still handed over when a ticket names it.
+HANDOFF_CARRIED_KEY = "handoff_carried"
 MARKERS = ("TODO_AUTHOR", "TODO_NEW_SKILL")
 _DYNAMIC = re.compile(r"^\$\{[^}]+\}$")
 
@@ -87,6 +103,10 @@ def _merge_inputs(generated: list, authored: list, where: str) -> list:
     untyped = [i["name"] for i in out if not i.get("type")]
     if untyped:
         raise FinishError(f"{where}: input(s) {untyped} have no type")
+    bad = [i["name"] for i in out
+           if HANDOFF_CARRIED_KEY in i and not isinstance(i[HANDOFF_CARRIED_KEY], bool)]
+    if bad:
+        raise FinishError(f"{where}: input(s) {bad}: {HANDOFF_CARRIED_KEY} must be true/false")
     return out
 
 
@@ -129,8 +149,42 @@ def _apply_steps(steps: list, authored: dict, where: str) -> None:
     _omit_steps(steps, omit, where)
 
 
+def authored_reads(pack: dict) -> dict[str, set]:
+    """``{server: tools}`` the AUTHORED data of the deployed workflows reads with no step of
+    its own: ``x-agentos-derive.from_tool`` and ``x-agentos-options-from`` on an input, and
+    ``x-agentos-options-from`` on an approval's ``editable_inputs`` entry (access-request-
+    chat-self-service T-8). The pack must declare them (``pack_checks`` refuses a derive
+    tool it does not declare; a picker's tool must be installed to be called)."""
+    from services.runtime.intent.slot_derive import DERIVE_KEY
+    from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY
+
+    out: dict[str, set] = {}
+
+    def add(server, tool) -> None:
+        if isinstance(server, str) and isinstance(tool, str) and server and tool:
+            out.setdefault(server, set()).add(tool)
+
+    for wf in pack["workflows"]:
+        items = list(wf["definition"].get("inputs") or [])
+        for step in wf["definition"]["steps"]:
+            if step.get("type") == "approval":
+                items += [e for e in step.get("editable_inputs") or [] if isinstance(e, dict)]
+        for item in items:
+            source = item.get(OPTIONS_FROM_KEY) if isinstance(item, dict) else None
+            if isinstance(source, dict):
+                add(source.get("server"), source.get("tool"))
+            derive = item.get(DERIVE_KEY) if isinstance(item, dict) else None
+            steps = (derive or {}).get("from_tool") if isinstance(derive, dict) else None
+            for read in ([steps] if isinstance(steps, dict) else steps or []):
+                if isinstance(read, dict):
+                    add(read.get("server"), read.get("tool"))
+    return out
+
+
 def _servers(pack: dict, library: list, level_of) -> list:
-    """The draft's servers cut to the tools the deployed steps still call."""
+    """The draft's servers cut to the tools the deployed steps still call, plus the reads
+    the authored data makes on a server a step already calls (:func:`authored_reads` — a
+    read never raises the server's level, which stays the steps' own)."""
     defs = {(d.skill_id, d.version): d for d in library}
     used: dict[str, set] = {}
     for wf in pack["workflows"]:
@@ -139,13 +193,17 @@ def _servers(pack: dict, library: list, level_of) -> list:
             d = defs.get((ref.get("skill_id"), ref.get("version")))
             if d is not None and d.mcp_server:
                 used.setdefault(d.mcp_server, set()).update(d.tools)
+    reads = authored_reads(pack)
+    stray = sorted(set(reads) - set(used))
+    if stray:
+        raise FinishError(f"authored reads on server(s) {stray} that no deployed step calls")
     out = []
     for server in pack.get("mcp_servers") or []:
-        tools = sorted(set(server["allow_tools"]) & used.get(server["server_key"], set()))
+        key = server["server_key"]
+        tools = sorted(set(server["allow_tools"]) & used.get(key, set()))
         if tools:
-            out.append({**server, "allow_tools": tools,
-                        "delegation_level": max(level_of(server["server_key"], t)
-                                                for t in tools)})
+            out.append({**server, "allow_tools": sorted(set(tools) | reads.get(key, set())),
+                        "delegation_level": max(level_of(key, t) for t in tools)})
     return out
 
 
@@ -217,6 +275,8 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> di
             elif key == "inputs":
                 wf["definition"]["inputs"] = _merge_inputs(
                     wf["definition"].get("inputs"), value, where)
+            elif key in DEFINITION_KEYS:
+                wf["definition"][key] = copy.deepcopy(value)
             elif key != "deploy":
                 wf[key] = copy.deepcopy(value)
         NOTICE.gate_personal_notices(wf, library, catalog, cfg, FinishError)
@@ -247,11 +307,14 @@ def _author_servers(servers: list, authored: dict, stem: str) -> list:
 
 
 def _required(wf: dict) -> list[dict]:
-    """The inputs a hand-off must be able to carry: required (no default) or required
+    """The inputs a hand-off must be able to carry: required (no default), required
     together with another input (``required_with``, spec mcp-aegis-jira-confluence R-15 —
-    the run-start gate asks for it whenever its partner is given)."""
+    the run-start gate asks for it whenever its partner is given), or an optional input
+    the author flags :data:`HANDOFF_CARRIED_KEY` (a value a ticket may name that is
+    otherwise chosen later — e.g. the approver picks it on the card)."""
     return [i for i in wf["definition"].get("inputs") or []
-            if (i.get("required") or i.get("required_with")) and i.get("default") is None]
+            if (i.get("required") or i.get("required_with") or i.get(HANDOFF_CARRIED_KEY))
+            and i.get("default") is None]
 
 
 def widen_contracts(packs: dict[str, dict]) -> None:
@@ -278,7 +341,7 @@ def widen_contracts(packs: dict[str, dict]) -> None:
                     declared = {i["name"] for i in by_id[t]["definition"].get("inputs") or []}
                     extra = [{"name": i["name"], "type": i.get("type") or "string",
                               "label": i.get("label") or i["name"], "required": False,
-                              "advanced": True,
+                              "advanced": True, HANDOFF_ONLY_KEY: True,
                               "note": f"Đầu vào chuyển giao chung từ {wf['id']} — quy "
                                       "trình này không dùng."}
                              for name, i in union.items() if name not in declared]

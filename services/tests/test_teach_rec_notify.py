@@ -88,12 +88,12 @@ def fptchat(monkeypatch):
     return sent, state
 
 
-def _run(store, run_id: str, *, initiator: str = OWNER) -> dict:
+def _run(store, run_id: str, *, initiator: str = OWNER, **config) -> dict:
     from services.runtime.activities.notify_send import notify_send
 
     ctx = {"run_id": run_id, "task_id": STEP, "store": store, "initiator": initiator,
            "inputs": {}, "vars": {"chain": TENANT}}
-    return asyncio.run(notify_send(ctx, _step_config={"channel": "fptchat"}))
+    return asyncio.run(notify_send(ctx, _step_config={"channel": "fptchat", **config}))
 
 
 def _audits(store, run_id: str, prefix: str) -> list[dict]:
@@ -255,6 +255,87 @@ def test_unsupported_channel_is_refused():
     ctx = {"run_id": "r", "task_id": STEP, "initiator": OWNER, "inputs": {}}
     with pytest.raises(ValueError, match="NOTIFY_CHANNEL_UNSUPPORTED"):
         asyncio.run(notify_send(ctx, _step_config={"channel": "email"}))
+
+
+# ── on_failure: report (rule 12; spec access-request-chat-self-service R-13) ──────
+
+def _row(store, run_id: str) -> dict:
+    with store._conn() as c:
+        return dict(store._fetchone(c, "SELECT status, error FROM notify_sends "
+                                       "WHERE run_id=%s", (run_id,)))
+
+
+def _attempt(monkeypatch, attempt: int, maximum: int) -> None:
+    """Run the activity as Temporal attempt ``attempt`` of a ``maximum``-attempt policy."""
+    import types
+
+    from temporalio import activity
+
+    monkeypatch.setattr(activity, "in_activity", lambda: True)
+    monkeypatch.setattr(activity, "info", lambda: types.SimpleNamespace(
+        attempt=attempt, retry_policy=types.SimpleNamespace(maximum_attempts=maximum)))
+
+
+def test_report_mode_turns_a_refused_last_send_into_a_failed_receipt(pg_store, fptchat,
+                                                                      monkeypatch):
+    """Red when rule 12 is removed (the step raises NOTIFY_SEND_FAILED and fails the run
+    after the work it reports on was done) — and the report is visible: row, audit, metric."""
+    sent, state = fptchat
+    run_id = _seed(pg_store)
+    state["status"] = 500
+    _attempt(monkeypatch, 3, 3)
+    before = _metric("agentos_notify_send_total", channel="fptchat", outcome="reported")
+    receipt = _run(pg_store, run_id, on_failure="report")["notify_receipt"]
+    assert (receipt["status"], receipt["error"]) == ("failed", "NOTIFY_SEND_FAILED")
+    assert len(sent) == 1 and _row(pg_store, run_id)["status"] == "failed"
+    assert _metric("agentos_notify_send_total", channel="fptchat",
+                   outcome="reported") == before + 1
+    (audit,) = _audits(pg_store, run_id, "notify.send.failed")
+    assert audit["payload_json"]["on_failure"] == "report"
+
+
+def test_report_mode_still_fails_an_attempt_a_retry_follows(pg_store, fptchat, monkeypatch):
+    """Not the last attempt ⇒ the failure is not definite: the step raises, the row stays
+    ``failed`` so the Temporal retry may send (rule 4 unchanged)."""
+    _sent, state = fptchat
+    run_id = _seed(pg_store)
+    state["status"] = 500
+    _attempt(monkeypatch, 1, 3)
+    with pytest.raises(RuntimeError, match="NOTIFY_SEND_FAILED"):
+        _run(pg_store, run_id, on_failure="report")
+
+
+def test_report_mode_reports_nobody_to_address(pg_store, fptchat):
+    sent, _ = fptchat
+    run_id = _seed(pg_store, owner_email=None)
+    receipt = _run(pg_store, run_id, on_failure="report")["notify_receipt"]
+    assert (receipt["status"], receipt["error"]) == ("failed", "NOTIFY_NO_RECIPIENT")
+    assert sent == [] and _row(pg_store, run_id) == {"status": "failed",
+                                                     "error": "no_recipient"}
+
+
+def test_report_mode_reports_a_directory_that_cannot_answer(pg_store, fptchat, monkeypatch):
+    from services.runtime.activities import notify_send as ns
+
+    def unavailable(username):
+        raise ns.NotifyDirectoryUnavailable("NOTIFY_DIRECTORY_UNAVAILABLE: not set",
+                                            permanent=True)
+
+    monkeypatch.setattr(ns, "_keycloak_email", unavailable)
+    run_id = _seed(pg_store, owner_email=None)
+    with pytest.raises(ns.NotifyDirectoryUnavailable):  # default ``fail``: unchanged
+        _run(pg_store, run_id)
+    receipt = _run(pg_store, run_id, on_failure="report")["notify_receipt"]
+    assert (receipt["status"], receipt["error"]) == ("failed", "NOTIFY_DIRECTORY_UNAVAILABLE")
+    assert _row(pg_store, run_id) == {"status": "failed", "error": "directory_unavailable"}
+
+
+def test_an_unknown_on_failure_is_refused():
+    from services.runtime.activities.notify_send import notify_send
+
+    ctx = {"run_id": "r", "task_id": STEP, "initiator": OWNER, "inputs": {}}
+    with pytest.raises(ValueError, match="NOTIFY_ON_FAILURE_INVALID"):
+        asyncio.run(notify_send(ctx, _step_config={"channel": "fptchat", "on_failure": "x"}))
 
 
 # ── S1-I (S1-E request 1): extras are an L3 external write for the R-5 gate ──

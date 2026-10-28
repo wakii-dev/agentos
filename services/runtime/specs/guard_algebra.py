@@ -76,18 +76,24 @@ def implied_by(condition: str | None, guard: str | None) -> bool:
     return bool(need) and bool(have) and need <= have
 
 
-def referenced_roots(expr: str | None) -> set[str]:
-    """The first segment of every name ``expr`` reads (``s02a.name`` → ``s02a``; both
-    operands of ``a || b``) — string literals and boolean keywords excluded."""
-    roots: set[str] = set()
+def referenced_names(expr: str | None) -> set[str]:
+    """Every dotted name ``expr`` reads (``s02a.name``, both operands of ``a || b``),
+    as written — string literals and boolean keywords excluded."""
+    names: set[str] = set()
     for match in _NAME_RE.finditer(str(expr or "")):
         if match.lastgroup != "name":
             continue
         for operand in match.group(0).split("||"):
-            root = operand.strip().split(".", 1)[0]
-            if root and root not in _KEEP:
-                roots.add(root)
-    return roots
+            name = operand.strip().rstrip(".")
+            if name and name.split(".", 1)[0] not in _KEEP:
+                names.add(name)
+    return names
 
 
-__all__ = ["guard_conjuncts", "implied_by", "referenced_roots"]
+def referenced_roots(expr: str | None) -> set[str]:
+    """The first segment of every name ``expr`` reads (``s02a.name`` → ``s02a``; both
+    operands of ``a || b``) — string literals and boolean keywords excluded."""
+    return {name.split(".", 1)[0] for name in referenced_names(expr)}
+
+
+__all__ = ["guard_conjuncts", "implied_by", "referenced_names", "referenced_roots"]

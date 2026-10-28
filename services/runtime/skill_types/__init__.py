@@ -371,7 +371,6 @@ register_skill_type(
         },
     },
 )
-
 register_skill_type(
     "narrative",
     display_name="Tường thuật AI",
@@ -438,10 +437,11 @@ register_skill_type(
             "timeout_hours": {"type": "number", "default": 24},
             "require_note": {"type": "boolean", "default": False},
             "trust_signals": {"type": "array", "items": {"type": "string"}},
+            # access-request-chat-self-service R-10 (runtime/approval_amendments.py)
+            "editable_inputs": {"type": "array", "items": {"type": ["string", "object"]}},
         },
     },
 )
-
 register_skill_type(
     "transform",
     display_name="Chuẩn hoá dữ liệu",
@@ -521,10 +521,11 @@ register_skill_type(
             "recipients": {"type": "array", "items": {"type": "string"}},
             "template": {"type": "string"},
             "trigger_on": {"type": "string", "enum": ["success", "failure", "always"], "default": "always"},
+            # a definite send failure: ``fail`` the step (default) | ``report`` it, run goes on
+            "on_failure": {"type": "string", "enum": ["fail", "report"], "default": "fail"},
         },
     },
 )
-
 register_skill_type(
     "sentinel",
     display_name="Giám sát liên tục",
@@ -543,7 +544,6 @@ register_skill_type(
         },
     },
 )
-
 register_skill_type(
     "evaluator",
     display_name="Đánh giá chất lượng",

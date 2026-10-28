@@ -1,0 +1,403 @@
+"""R-4 / R-5 (spec access-request-chat-self-service) — inputs read out of a pasted link.
+
+Red when reverted:
+  * a link is ONE ``url`` candidate: a code / number / date inside it is not offered as
+    another value (a pasted ticket never fills an issue-code slot by accident);
+  * 8 Jira/Confluence link forms give the right project / space / page id through the
+    DATA declared ``x-agentos-derive`` (no use-case code); a host the tenant did not
+    declare gives nothing; the hosts come from ``intent.derive_hosts.<name>``;
+  * a ``pageId`` link reads the space through a READ tool as the requester; a failed
+    read (404) or a space the system does not list leaves the slot asked with a reason;
+  * two links naming different values ask; a link value wins over a word of the text;
+  * a caller value always wins; one (tool, arguments) is called once per turn;
+  * a declaration can never bind the person's login, and the gateway never fills the
+    account from it (QĐ-1); a non-read tool is refused before any call;
+  * the S0 redactor keeps the link and the account codes the turn carries.
+Synthetic hosts and data only.
+"""
+from __future__ import annotations
+
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+
+from services.runtime.intent import config as intent_config
+from services.runtime.intent import gateway as intent_gateway
+from services.runtime.intent import slot_derive, slot_options, slots
+from services.runtime.intent.slot_derive import DERIVE_KEY, DeriveSpecError
+from services.runtime.intent.slot_values import extract
+from services.runtime.intent.slots import fill_deterministic, spec_from_input
+from services.runtime.tools.mcp_client_hub import McpCallError
+
+JIRA = "jira.example.test"
+WIKI = "wiki.example.test"
+HOSTS = {"jira": frozenset({JIRA}), "confluence": frozenset({WIKI})}
+
+D_PROJECT = {"from_url": {"hosts_config": "jira",
+                          "path": ["/browse/{value}-{_}", "/projects/{value}/"]}}
+D_SPACE = {"from_url": {"hosts_config": "confluence",
+                        "path": ["/display/{value}", "/spaces/{value}/"]},
+           "from_tool": [
+               {"server": "confluence", "tool": "confluence_get_page",
+                "args": {"page_id": "{query.pageId}"}, "take": "/space"},
+               {"server": "confluence", "tool": "confluence_list_spaces",
+                "args": {"space_key": "{value}"}, "take": "/spaces/*/key",
+                "verify": True}]}
+D_PAGE = {"from_url": {"hosts_config": "confluence",
+                       "path": ["/spaces/{_}/pages/{value}/"], "query": "pageId"}}
+DECLARED = {"jira_project": D_PROJECT, "space_key": D_SPACE, "page_id": D_PAGE}
+
+SPECS = (
+    spec_from_input({"name": "username", "label": "Tài khoản", "max_length": 128}),
+    spec_from_input({"name": "jira_project", "label": "Project Jira", "required": False,
+                     "pattern": "^[A-Z][A-Z0-9_]{1,9}$"}),
+    spec_from_input({"name": "space_key", "label": "Space Confluence", "required": False,
+                     "pattern": "^~?[A-Z][A-Z0-9_]{0,63}$"}),
+    spec_from_input({"name": "page_id", "label": "Trang", "required": False,
+                     "pattern": "^[1-9][0-9]{0,19}$"}),
+)
+PAGES = {"900101": {"id": "900101", "title": "Mẫu", "space": "TADS"}}
+SPACES = {"TADS", "ABC"}
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    seen: list = []
+
+    async def fake(conn, step, args, **kw):
+        seen.append((step.tool, dict(args), kw))
+        if step.tool == "confluence_get_page":
+            if args["page_id"] not in PAGES:
+                raise McpCallError("Không tìm thấy trang.", reason="not_found")
+            return PAGES[args["page_id"]]
+        key = args["space_key"]
+        hit = [s for s in SPACES if s.casefold() == key.casefold()]
+        return {"start": 0, "size": len(hit), "spaces": [
+            {"key": s, "name": s, "type": "global", "url": f"/spaces/{s}/overview"}
+            for s in hit]}
+
+    monkeypatch.setattr(slot_derive, "call_read_tool", fake)
+    monkeypatch.setattr(slot_derive, "tenant_today", lambda tenant_id: date(2026, 10, 28))
+    return seen
+
+
+def _derive(text, given=None, declared=DECLARED, hosts=HOSTS):
+    return slot_derive.prepare(
+        None, SPECS, label="workflow:wf", tenant_id="t1", text=text, given=given,
+        principal_token="tok", principal_sub="u1", declarations=declared,
+        hosts_of=lambda tenant, name: hosts.get(name, frozenset()))
+
+
+def _filled(text, **kw):
+    derived = _derive(text, **kw)
+    filled = derived.settle(fill_deterministic(SPECS, text, today=date(2026, 10, 28),
+                                               given=derived.given))
+    return derived, filled
+
+
+# --- the url candidate ----------------------------------------------------------------
+
+def test_a_link_is_one_url_value_and_nothing_inside_it_is_another():
+    found = extract("xem https://jira.example.test/browse/TADS-65703/2026-10-01, nhé "
+                    "TADS-1", today=date(2026, 10, 28))
+    assert [f.value for f in found.urls] == [
+        "https://jira.example.test/browse/TADS-65703/2026-10-01"]
+    assert [f.value for f in found.tokens] == ["xem", "nh", "TADS-1"]
+    assert found.dates == () and found.numbers == ()
+
+
+def test_a_ticket_link_no_longer_fills_an_issue_code_slot():
+    spec = spec_from_input({"name": "issue_key", "pattern": "^[A-Z]+-[0-9]+$"})
+    filled = fill_deterministic((spec,), "em cần quyền https://jira.example.test/browse/"
+                                "TADS-65703", today=date(2026, 10, 28))
+    assert filled.params == {}
+
+
+def test_a_redaction_mark_ends_the_link():
+    found = extract("https://wiki.example.test/pages/viewpage.action?pageId=«TAXID_1»",
+                    today=date(2026, 10, 28))
+    assert [f.value for f in found.urls] == [
+        "https://wiki.example.test/pages/viewpage.action?pageId="]
+
+
+# --- 8 link forms -----------------------------------------------------------------------
+
+@pytest.mark.parametrize("link, expected", [
+    (f"https://{JIRA}/browse/TADS-65703", {"jira_project": "TADS"}),
+    (f"https://{JIRA}/browse/TADS-65703?focusedCommentId=10#c", {"jira_project": "TADS"}),
+    (f"https://{JIRA}/projects/TADS/issues/TADS-1", {"jira_project": "TADS"}),
+    ("http://JIRA.example.test:8443/browse/ABC-12.", {"jira_project": "ABC"}),
+    (f"https://{WIKI}/display/TADS/Quy+trinh", {"space_key": "TADS"}),
+    (f"https://{WIKI}/spaces/ABC/pages/987654/Title", {"space_key": "ABC",
+                                                       "page_id": "987654"}),
+    (f"https://{WIKI}/spaces/abc/overview", {"space_key": "ABC"}),
+    (f"https://{WIKI}/pages/viewpage.action?pageId=900101", {"space_key": "TADS",
+                                                            "page_id": "900101"}),
+])
+def test_eight_link_forms_give_the_declared_values(calls, link, expected):
+    derived, filled = _filled(f"em cần quyền xem {link} giúp em")
+    assert {k: v for k, v in filled.params.items()} == expected
+    assert {filled.sources[k] for k in expected} == {slot_derive.SOURCE_LINK}
+    assert derived.reasons == {}
+    assert "username" not in filled.params
+
+
+def test_a_host_the_tenant_did_not_declare_gives_nothing(calls):
+    derived, filled = _filled("xem https://jira.other.test/browse/TADS-1 và "
+                              "https://evil.test/display/TADS")
+    assert filled.params == {} and derived.reasons == {} and calls == []
+
+
+@pytest.mark.parametrize("link", [
+    f"https://evil.test\\@{JIRA}/browse/TADS-1",   # a browser goes to evil.test (Pass 1)
+    f"https://user@{JIRA}/browse/TADS-1",           # a link naming a user is not read
+    f"https://{JIRA}.evil.test/browse/TADS-1",      # suffix
+    f"https://x.{JIRA}/browse/TADS-1",              # another host
+])
+def test_a_spoofed_host_gives_nothing(calls, link):
+    derived, filled = _filled(f"xem {link}")
+    assert filled.params == {} and derived.reasons == {} and calls == []
+
+
+def test_a_malformed_pattern_never_breaks_the_turn(calls):
+    spec = spec_from_input({"name": "jira_project", "pattern": "([A-Z"})
+    assert slot_derive._checked(spec, "TADS") is None  # refused, not re.error
+
+
+# --- the declaration is checked when the pack is loaded (fail loud, Pass 1) -------------
+
+def _pack_tools(effects="read", level="L0"):
+    decl = {"effects": effects, "delegation_level": level}
+    return {("confluence", "confluence_get_page"): decl,
+            ("confluence", "confluence_list_spaces"): decl}
+
+
+def test_the_pack_check_accepts_a_declared_read():
+    from services.runtime.workforce_seed.pack_checks import check_derive_declarations
+
+    check_derive_declarations({"inputs": [{"name": "space_key", DERIVE_KEY: D_SPACE},
+                                          {"name": "page_id", DERIVE_KEY: D_PAGE}]},
+                              _pack_tools())
+
+
+@pytest.mark.parametrize("raw, tools, words", [
+    ({"from_url": {"hosts_config": "jira"}}, {}, "không khai cách lấy"),
+    (D_SPACE, {}, "does not declare"),
+    (D_SPACE, None, "không phải công cụ đọc"),
+])
+def test_the_pack_check_refuses_a_bad_declaration(raw, tools, words):
+    from services.runtime.workforce_seed.pack_checks import check_derive_declarations
+
+    tools = _pack_tools(effects="write", level="L3") if tools is None else tools
+    with pytest.raises(ValueError, match=words):
+        check_derive_declarations({"inputs": [{"name": "x", DERIVE_KEY: raw}]}, tools)
+
+
+def test_no_declared_host_means_nothing_is_read(calls):
+    derived, filled = _filled(f"xem https://{JIRA}/browse/TADS-1", hosts={})
+    assert filled.params == {}
+
+
+def test_hosts_come_from_the_tenant_setting(monkeypatch):
+    stored = {"intent.derive_hosts.jira": f"{JIRA}, Jira2.example.test:8080 bad_host!"}
+    monkeypatch.setattr(intent_config, "_tenant_text", lambda key, t: stored.get(key))
+    assert intent_config.derive_hosts("t1", "jira") == frozenset(
+        {JIRA, "jira2.example.test:8080"})
+    assert intent_config.derive_hosts("t1", "confluence") == frozenset()
+    assert intent_config.derive_hosts("t1", "../x") == frozenset()
+
+
+# --- reads as the requester -------------------------------------------------------------
+
+def test_a_page_link_reads_the_space_as_the_requester_once(calls):
+    text = (f"xem https://{WIKI}/pages/viewpage.action?pageId=900101 và "
+            f"https://{WIKI}/pages/viewpage.action?pageId=900101")
+    _, filled = _filled(text)
+    assert filled.params["space_key"] == "TADS"
+    assert [c[0] for c in calls] == ["confluence_get_page", "confluence_list_spaces"]
+    assert calls[0][2] == {"tenant_id": "t1", "principal_token": "tok",
+                           "principal_sub": "u1", "worker_id": None}  # no conn: no worker
+
+
+def test_a_link_that_cannot_be_read_is_not_replaced_by_a_word(calls):
+    text = f"xem XYZ https://{WIKI}/display/NOPE"  # "XYZ" alone fits the space slot
+    space = (SPECS[2],)
+    assert fill_deterministic(space, text, today=date(2026, 10, 28)).params == {
+        "space_key": "XYZ"}  # what the text filler would take on its own
+    derived = slot_derive.prepare(
+        None, space, label="workflow:wf", tenant_id="t1", text=text, given=None,
+        principal_token="tok", declarations=DECLARED,
+        hosts_of=lambda tenant, name: HOSTS.get(name, frozenset()))
+    filled = derived.settle(fill_deterministic(space, text, today=date(2026, 10, 28),
+                                               given=derived.given))
+    assert filled.params == {} and "space_key" in derived.reasons
+
+
+def test_a_failed_read_leaves_the_slot_asked_with_a_reason(calls):
+    derived, filled = _filled(f"xem https://{WIKI}/pages/viewpage.action?pageId=404404")
+    assert "space_key" not in filled.params
+    assert "«Space Confluence»" in derived.reasons["space_key"]
+    assert "Không tìm thấy trang" in derived.reasons["space_key"]
+    assert filled.params == {"page_id": "404404"}  # the id itself is in the link
+
+
+def test_a_space_the_system_does_not_list_is_not_taken(calls):
+    derived, filled = _filled(f"xem https://{WIKI}/display/NOPE/Trang")
+    assert "space_key" not in filled.params
+    assert "không thấy «NOPE»" in derived.reasons["space_key"]
+
+
+# --- ambiguity, conflicts, caller ---------------------------------------------------------
+
+def test_two_links_naming_different_values_ask(calls):
+    derived, filled = _filled(f"https://{JIRA}/browse/TADS-1 https://{JIRA}/browse/ABC-2")
+    assert "jira_project" not in filled.params
+    assert "nhiều «Project Jira»" in derived.reasons["jira_project"]
+
+
+def test_two_links_naming_the_same_value_are_one(calls):
+    _, filled = _filled(f"https://{JIRA}/browse/TADS-1 và https://{JIRA}/browse/TADS-2")
+    assert filled.params == {"jira_project": "TADS"}
+
+
+def test_the_link_wins_over_a_word_of_the_text(calls):
+    _, filled = _filled(f"xem XYZ https://{WIKI}/display/ABC")  # "XYZ" fits space_key
+    assert filled.params["space_key"] == "ABC"
+    assert filled.sources["space_key"] == slot_derive.SOURCE_LINK
+
+
+def test_a_caller_value_wins_over_the_link(calls):
+    _, filled = _filled(f"https://{JIRA}/browse/TADS-1", given={"jira_project": "ABC"})
+    assert filled.params["jira_project"] == "ABC"
+    assert filled.sources["jira_project"] == slots.SOURCE_CALLER
+
+
+def test_a_value_the_slot_refuses_is_not_taken(calls):
+    derived, filled = _filled(f"https://{JIRA}/browse/tads-1")
+    assert "jira_project" not in filled.params
+    assert "không đúng định dạng" in derived.reasons["jira_project"]
+
+
+def test_reasons_join_the_options_reasons_for_the_question(calls):
+    derived, filled = _filled(f"https://{WIKI}/display/NOPE")
+    refs = derived.context_refs(filled, {slot_options.REASONS_KEY: {"kind": "x"}})
+    assert set(refs[slot_options.REASONS_KEY]) == {"kind", "space_key"}
+
+
+# --- declarations: fail loud, never the login ---------------------------------------------
+
+@pytest.mark.parametrize("raw", [
+    {},
+    {"from_url": {"path": ["/browse/{value}"]}},
+    {"from_url": {"hosts_config": "jira", "path": ["browse/{value}"]}},
+    {"from_url": {"hosts_config": "jira", "path": ["/browse/{_}"]}},
+    {"from_url": {"hosts_config": "jira"}},
+    {"from_url": {"hosts_config": "jira"}, "from_tool": {
+        "server": "jira", "tool": "jira_get_user", "args": {"u": "{principal.username}"},
+        "take": "/name"}},
+    {"from_url": {"hosts_config": "jira"}, "from_tool": {
+        "server": "jira", "tool": "t", "args": {"u": "{value}"}, "take": "name"}},
+])
+def test_a_malformed_declaration_is_refused(raw):
+    with pytest.raises(DeriveSpecError):
+        slot_derive.parse(raw)
+
+
+def test_a_malformed_declaration_derives_nothing_at_turn_time(calls):
+    derived = _derive(f"https://{JIRA}/browse/TADS-1",
+                      declared={"jira_project": {"from_url": {"hosts_config": "jira"}}})
+    assert derived.derived == () and derived.reasons == {}
+
+
+def test_a_tool_that_is_not_a_no_approval_read_is_refused_before_any_call(monkeypatch):
+    from services.runtime.tools import mcp_client_hub, mcp_options, mcp_policy
+
+    monkeypatch.setattr(mcp_policy, "resolve_tool_policy", lambda conn, **kw: SimpleNamespace(
+        effects="write", delegation_level="L1"))
+
+    async def never(*a, **kw):
+        raise AssertionError("the hub must not be called")
+
+    monkeypatch.setattr(mcp_client_hub, "call_tool", never)
+    step = slot_derive.parse(D_SPACE).steps[0]
+    with pytest.raises(mcp_options.OptionsSourceError):
+        slot_options._run(slot_derive.call_read_tool(
+            None, step, {"page_id": "1"}, tenant_id="t1", principal_token="tok",
+            principal_sub="u1"))
+
+
+# --- through the gateway (PG) --------------------------------------------------------------
+
+TENANT = "fptshop"
+
+
+class DatNM11:
+    username = "DatNM11"
+    departments = ("ops",)
+    tenant_id = TENANT
+    roles = ("finance.operator",)
+    groups = ()
+    domain = "ops"
+    is_admin = False
+
+
+@pytest.fixture
+def derive_db(pg_conn, monkeypatch, calls):
+    import json
+
+    from services.api.config_flags import get_embedding_dim
+    from services.runtime.intent.schema_ddl import apply_to
+
+    apply_to(pg_conn, get_embedding_dim())
+    inputs = [
+        {"name": "username", "label": "Tài khoản", "max_length": 128},
+        {"name": "jira_project", "label": "Project Jira", "required": False,
+         "pattern": "^[A-Z][A-Z0-9_]{1,9}$", DERIVE_KEY: D_PROJECT},
+        {"name": "space_key", "label": "Space Confluence", "required": False,
+         "pattern": "^~?[A-Z][A-Z0-9_]{0,63}$", DERIVE_KEY: D_SPACE},
+    ]
+    with pg_conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO workflows (id, tenant_id, name, description, owner_sub,"
+            " visibility, status, definition_json) VALUES ('wf_access', %s, 'Xin quyền',"
+            " '', %s, 'tenant', 'published', %s::jsonb) ON CONFLICT (id) DO NOTHING",
+            (TENANT, "finance.lead", json.dumps({"inputs": inputs})))
+    pg_conn.commit()
+    monkeypatch.setattr(slots, "tenant_today", lambda tenant_id, now=None: date(2026, 10, 28))
+    monkeypatch.setattr(intent_config, "derive_hosts",
+                        lambda tenant, name: HOSTS.get(name, frozenset()))
+    return pg_conn
+
+
+def _turn(conn, text, inputs=None):
+    return intent_gateway.gateway_turn(
+        conn, principal=DatNM11(), surface="cowork", text=text, tenant_id=TENANT,
+        chosen_label="workflow:wf_access", inputs=inputs, audit=False,
+        principal_token="tok")
+
+
+def test_the_gateway_reads_the_project_from_the_link_and_asks_the_account(derive_db):
+    outcome = _turn(derive_db, f"em cần quyền xem https://{JIRA}/browse/TADS-65703")
+    assert outcome.outcome == intent_gateway.OUTCOME_CLARIFY
+    assert outcome.plan.params == {"jira_project": "TADS"}
+    assert outcome.plan.missing == ("username",)  # never the login (DatNM11)
+    assert outcome.plan.context_refs["slot_sources"] == {"jira_project": "link"}
+
+
+def test_the_gateway_asks_the_space_with_the_reason_when_the_read_fails(derive_db):
+    outcome = _turn(derive_db, f"xem https://{WIKI}/pages/viewpage.action?pageId=404404",
+                    inputs={"username": "31184"})
+    assert outcome.outcome == intent_gateway.OUTCOME_PLAN
+    assert outcome.plan.params == {"username": "31184"}
+    assert "Space Confluence" in outcome.plan.context_refs[
+        slot_options.REASONS_KEY]["space_key"]
+
+
+def test_the_redactor_keeps_links_and_account_codes(derive_db):
+    for text in (f"em cần quyền xem https://{JIRA}/browse/TADS-65703 cho tài khoản 31184",
+                 f"em cần quyền xem https://{WIKI}/display/TADS/Trang tài khoản DatNM11",
+                 f"em cần quyền xem https://{WIKI}/pages/viewpage.action?pageId=900101"):
+        redacted, _, blocked = intent_gateway._guard_and_redact(
+            derive_db, text, surface="cowork", tenant_id=TENANT, turn_id="turn_t")
+        assert not blocked and redacted == text

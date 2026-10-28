@@ -165,6 +165,16 @@ def test_empty_frame_with_valid_columns_succeeds():
     assert len(out) == 0
 
 
+def test_an_untyped_empty_frame_derives_zero_cells():
+    # A list that came back ``[]`` (no column, no row — e.g. a project whose roles the
+    # reader cannot see, access-request-chat-self-service T-8) has no shape to check a
+    # column against: zero rows in, zero rows out, the derived column declared. A TYPED
+    # empty frame still fails closed on a missing column (the test above).
+    out = _run({"derivations": [{"as": "id", "expr": "regex_extract(col['value'], "
+                                                    "'[0-9]+$')"}]}, pd.DataFrame([]))
+    assert list(out.columns) == ["id"] and len(out) == 0
+
+
 def test_ordered_derivation_missing_column_on_empty_frame_fails_closed():
     # A later derivation referencing a MISSING column (not one an earlier derivation
     # produced) must fail-closed even on an empty frame.

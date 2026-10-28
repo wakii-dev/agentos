@@ -121,6 +121,7 @@ from .trigger_cursor import apply_postgres as _apply_trigger_cursor_postgres
 from .capability_cards import apply_postgres as _apply_capability_cards_postgres
 from .pack_tables import apply_postgres as _apply_pack_tables_postgres
 from .pack_sync_state import apply_postgres as _apply_pack_sync_state_postgres
+from .approval_amendments import apply_postgres as _apply_approval_amendments_postgres
 from .workflow_data_classes import apply_postgres as _apply_workflow_data_classes
 from .run_outcome import apply_postgres as _apply_run_outcome
 from .worker_persona_per_tenant import apply_postgres as _apply_worker_persona_per_tenant_postgres
@@ -434,15 +435,14 @@ def _apply_all(conn) -> None:
     _apply_mcp_endpoints_postgres(conn)
     _apply_vendor_profiles_postgres(conn)  # mcp-external-gateway T-4: vendors as data
     _apply_vendor_oauth_postgres(conn)  # mcp-external-gateway T-8: OAuth state rows
-    # digital-worker-factory T-5: ticket_poll cursor (stub until Stage 0C lands).
-    _apply_trigger_cursor_postgres(conn)
+    _apply_trigger_cursor_postgres(conn)  # digital-worker-factory T-5: ticket_poll cursor
     _apply_capability_cards_postgres(conn)  # capability-registry T-4b (stub until R1)
     _apply_pack_tables_postgres(conn)  # digital-worker-factory S1c-data: pack tables
     _apply_pack_sync_state_postgres(conn)  # pack-sync-after-deploy T-2: per-pack state
+    _apply_approval_amendments_postgres(conn)  # access-request-chat-self-service R-10
     _apply_workflow_data_classes(conn)  # factory GOV2: declared data classes
     _apply_run_outcome(conn)  # AD-S5-4: business outcome of a succeeded run
-    # digital-worker-factory OQ-1b: persona names unique per tenant (stub until B-lib2).
-    _apply_worker_persona_per_tenant_postgres(conn)
+    _apply_worker_persona_per_tenant_postgres(conn)  # factory OQ-1b: persona unique/tenant
     _apply_unattributed_worker_postgres(conn)  # TD-0373: owner-less invocations' FK target
     # Device layer (v3-device-execution O-1, tax-reconciliation-onboarding R-4).
     _apply_device_layer_postgres(conn)

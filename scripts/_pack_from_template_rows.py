@@ -56,6 +56,27 @@ def _norm(text: str) -> str:
     return " ".join(str(text or "").split()).casefold()
 
 
+#: Reviewed-binding key: the row also tells the run's owner on a configured channel.
+NOTIFY_KEY = "notify"
+
+
+def with_reviewed_notify(keys: list[str], reviewed: dict | None, channels: dict,
+                         error: type[Exception]) -> list[str]:
+    """Reviewed notify (binding ``notify: "<notify_channels key>"``, access-request-chat-
+    self-service T-8 / R-13): a row whose template type is not ``notify`` but whose result
+    the person who started the run must hear (e.g. "ghi kết quả" of a self-service request)
+    also gets the platform notify step — the same ``notify:<channel>`` key a notify row
+    carries, so ``cover`` makes it the canonical notify part. A key that is not a
+    configured channel fails loud."""
+    key = (reviewed or {}).get(NOTIFY_KEY)
+    if key is None:
+        return keys
+    if not isinstance(key, str) or key not in channels:
+        raise error(f"binding {NOTIFY_KEY!r} = {key!r}: not a key of config notify_channels "
+                    f"{sorted(channels)}")
+    return keys if key in keys else [*keys, key]
+
+
 def pin_definitions(parts: list, reviewed: dict | None, definition, mcp_key) -> list:
     """Reviewed definition choice (binding ``definitions``: ``{"<server>.<tool>": skill_id}``):
     a part answering exactly that tool uses the named definition instead of the default

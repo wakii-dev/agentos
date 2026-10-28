@@ -4,8 +4,12 @@ Pinned (red when the property is broken):
   * ``library-atlassian-aegis``: one definition = one tool = one job on the five aegis
     servers, ``mcp_<server>_<tool>``, the platform contract's labels (read L0 / write L3),
     every tool argument a declared input; ``jira_get_project_role`` (it lists every member
-    of a role — data minimisation) is defined ONLY to read a grant back after the workflow
-    made it (R-21), never bound before a grant; each passes the contract trial
+    of a role — data minimisation) has two jobs: ``mcp_jira_jira_get_project_role`` (every
+    actor) ONLY reads a grant back after the workflow made it (R-21), and — since 1.5.0
+    (spec access-request-chat-self-service R-6, OQ-13) —
+    ``mcp_jira_jira_get_project_role_groups`` reads before a grant with the hub keeping only
+    group actors (``keep_items``; pinned in test_project_role_groups.py); each passes the
+    contract trial
     on the mock (the answer read AS THE HUB reads it: a bare array → items, a declared
     name → value map → entries, a 204 write promising no field);
   * ``entry_link_id`` (library-table): the role id is taken by NAME, deterministically; an
@@ -63,8 +67,11 @@ def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
     for e in entries:
         server, (tool,) = e["mcp_server"], e["tools"]
         t = _tool(server, tool)
-        assert e["skill_id"] == f"mcp_{server.replace('-', '_')}_{tool}"
-        assert e["spec"]["provenance"]["library_key"] == f"mcp:{server}.{tool}"
+        # one tool = one job: a second job on the same tool is suffixed in both names
+        job = e["skill_id"].removeprefix(f"mcp_{server.replace('-', '_')}_{tool}")
+        assert job in ("", "_groups"), e["skill_id"]
+        assert e["spec"]["provenance"]["library_key"] == f"mcp:{server}.{tool}" + \
+            job.replace("_", ".")
         assert (e["status"], e["version"], e["credential"]) == ("published", "1.0.0", "required")
         assert e["delegation_level"] == t["delegation_level"]
         (op,) = e["spec"]["operations"]
@@ -75,17 +82,23 @@ def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
             assert (op["kind"], op["params"]["source"], e["delegation_level"]) == \
                 ("fetch", "mcp", "L0")
         props = set(t["input_schema"]["properties"])
-        assert set(op["params"]["arguments"]) == props == {i["name"] for i in e["spec"]["inputs"]}
+        # a const input never reaches the tool: it fills what the hub keeps (keep_items)
+        args = {i["name"] for i in e["spec"]["inputs"] if i.get("source") != "const"}
+        assert set(op["params"]["arguments"]) == props == args, e["skill_id"]
+        assert (op["params"].get("keep_items") is None) == (args == {
+            i["name"] for i in e["spec"]["inputs"]}), e["skill_id"]
         must = set(t["input_schema"].get("required") or [])
-        assert {i["name"] for i in e["spec"]["inputs"] if i["required"]} == must, e["skill_id"]
+        assert {i["name"] for i in e["spec"]["inputs"]
+                if i["required"] and i["name"] in args} == must, e["skill_id"]
 
 
 def test_the_role_members_read_exists_only_to_read_a_grant_back():
-    """R-21: ``jira_get_project_role`` lists every member of a role, so SR-10.1 binds it
-    ONLY after its own grant (the bindings row #4, never the look-up row #2), and the
-    definition declares the follow-up that keeps just the employee code granted."""
-    entry = next(e for e in _entries() if e["tools"] == ["jira_get_project_role"])
-    assert entry["skill_id"] == "mcp_jira_jira_get_project_role"
+    """R-21: ``mcp_jira_jira_get_project_role`` answers every member of a role, so SR-10.1
+    binds it ONLY after its own grant (the bindings row #4, never the look-up row #2), and
+    the definition declares the follow-up that keeps just the employee code granted. The
+    read BEFORE a grant is the other definition of the tool, the groups only (1.5.0)."""
+    entry = next(e for e in _entries() if e["skill_id"] == "mcp_jira_jira_get_project_role")
+    assert "keep_items" not in entry["spec"]["operations"][0]["params"]  # every actor
     follow = entry["spec"]["provenance"]["follow_up"]["steps"]
     assert [(s["definition"], s["suffix"], s["inputs"], s["author_inputs"]) for s in follow] == [
         ("entry_by_name", "role_actor", {"entries": "${@self.actors}"}, ["name"])]
@@ -95,8 +108,9 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     assert list(bound) == ["SR-10.1#4"]  # the grant row, after every write
     assert bound["SR-10.1#4"]["tools"]["jira"] == ["jira_get_project_role", "jira_get_user_access"]
     # 1.1.0 W1-01 search/update, 1.2.0 R-21, 1.3.0 W1-02 transitions (ams-w1-02-aegis),
-    # 1.4.0 W1-02 edit fields + W1-01 attachment text (jira-files)
-    assert load_pack(PACK_ID)["pack_version"] == "1.4.0"
+    # 1.4.0 W1-02 edit fields + W1-01 attachment text (jira-files), 1.5.0 the groups read
+    # (R-6 of the child spec) + the space existence read (R-20/G3 of the child spec)
+    assert load_pack(PACK_ID)["pack_version"] == "1.5.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
@@ -200,7 +214,8 @@ def _actors(name: str) -> list[dict]:
 
     from services.runtime.specs.interpreter import Interpreter
 
-    actors = _tool("jira", "jira_get_project_role")["fixtures"]["default"]["actors"]
+    # a role holding people AND groups (TADS "Project Developers", T-13 mock data)
+    actors = _tool("jira", "jira_get_project_role")["fixture_overrides"]["10200"]["actors"]
     spec = bind_usage(_entry_by_name(), {})
     result = asyncio.run(Interpreter().run_skill_spec(
         spec, {"entries": pd.DataFrame(actors), "name": name},
@@ -210,9 +225,9 @@ def _actors(name: str) -> list[dict]:
 
 def test_the_granted_actor_is_found_by_name_never_guessed(mock):
     assert trial(mock, _entry_by_name())
-    assert [a["name"] for a in _actors("90002")] == ["90002"]
-    assert [a["type"] for a in _actors("tads-developers")] == ["atlassian-group-role-actor"]
-    assert _actors("9000") == [] and _actors("") == []  # a prefix is not a match
+    assert [a["name"] for a in _actors("90011")] == ["90011"]
+    assert [a["type"] for a in _actors("bo-longchau")] == ["atlassian-group-role-actor"]
+    assert _actors("9001") == [] and _actors("") == []  # a prefix is not a match
 
 
 def test_an_empty_role_read_back_yields_no_actor_never_an_error():

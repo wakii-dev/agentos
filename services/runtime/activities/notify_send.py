@@ -48,6 +48,15 @@ Rules, in the order they are applied
 11. The user directory cannot answer (admin client not configured, Keycloak not
     reachable) → the step fails ``NOTIFY_DIRECTORY_UNAVAILABLE`` naming the cause —
     a deployment fault is never reported as "the owner has no address".
+12. ``config.on_failure`` (the ``notify`` skill type's ``config_schema``, opt-in per step;
+    spec access-request-chat-self-service R-13): ``fail`` (default) keeps rules 10/11 and
+    ``NOTIFY_SEND_FAILED`` exactly. ``report``: a DEFINITE failure — no recipient, the
+    directory unavailable (a missing setting, or an outage on the last attempt), a refused
+    send on the LAST attempt of the activity's retry policy — does not fail the step: the
+    ``notify_sends`` row is settled ``failed``, ``notify.send.failed`` audited (with
+    ``on_failure``), ``agentos_notify_send_total{outcome="reported"}`` counted, a WARNING
+    logged, and a ``failed`` receipt (``error`` = the code) returned — the run goes on
+    (degrade-to-resolvable: visible in the row, audit, metric, receipt, never silent).
 """
 from __future__ import annotations
 
@@ -71,6 +80,9 @@ PREPARE_BASE_DELAY_S = 0.5
 _PERMANENT_ERRORS: tuple[type[BaseException], ...] = (ValueError, PermissionError)
 #: ``send_text`` outcome → the step status (anything else is a definite refusal).
 _STATUS_BY_OUTCOME = {"sent": "sent", "disabled": "skipped", "ambiguous": "ambiguous"}
+#: ``config.on_failure`` values (rule 12); the metric outcome of a reported failure.
+ON_FAILURE_FAIL, ON_FAILURE_REPORT = "fail", "report"
+OUTCOME_REPORTED = "reported"
 
 
 def _config(ctx: dict, step_config: dict | None) -> dict:
@@ -80,6 +92,40 @@ def _config(ctx: dict, step_config: dict | None) -> dict:
 
 def _receipt(status: str, **extra: Any) -> dict[str, Any]:
     return {OUTPUT: {"status": status, **extra}}
+
+
+def _on_failure(config: dict) -> str:
+    value = str(config.get("on_failure") or ON_FAILURE_FAIL)
+    if value not in (ON_FAILURE_FAIL, ON_FAILURE_REPORT):
+        raise ValueError(f"NOTIFY_ON_FAILURE_INVALID: on_failure {value!r} is not one of "
+                         f"{ON_FAILURE_FAIL!r}, {ON_FAILURE_REPORT!r}")
+    return value
+
+
+def _last_attempt() -> bool:
+    """True when no Temporal retry follows this attempt: ``attempt`` reached the retry
+    policy's ``maximum_attempts`` (0 = unlimited ⇒ never the last). Outside an activity
+    (the dev executor's single in-process call) there is no retry ⇒ True."""
+    from temporalio import activity
+
+    if not activity.in_activity():
+        return True
+    info = activity.info()
+    maximum = info.retry_policy.maximum_attempts if info.retry_policy else 0
+    return maximum > 0 and info.attempt >= maximum
+
+
+def _reported(*, run_id: str, step_id: str, channel: str, code: str,
+              outcome: str, recipients_count: int) -> dict[str, Any]:
+    """Rule 12: the definite failure is reported (row + audit already written by the
+    caller), counted and logged; the step returns a ``failed`` receipt."""
+    from services.notifications.service import count_send
+
+    count_send(channel, OUTCOME_REPORTED)
+    logger.warning("notify_send: %s (%s) for step %s of run %s — reported, the run goes "
+                   "on (on_failure=report)", code, outcome, step_id, run_id)
+    return _receipt("failed", channel=channel, error=code, outcome=outcome,
+                    recipients_count=recipients_count, message_id=None)
 
 
 async def _with_retry(what: str, fn: Callable[[], Any], *, run_id: str, step_id: str) -> Any:
@@ -311,6 +357,8 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **kwargs: 
     step_id = str(ctx.get("task_id") or ACTIVITY)
     config = _config(ctx, _step_config)
     channel = str(config.get("channel") or CHANNEL_DEFAULT)
+    on_failure = _on_failure(config)
+    report = on_failure == ON_FAILURE_REPORT
     if ctx.get("initiator") == "trial":
         return _receipt("dry_run", channel=channel)
     if channel != CHANNEL_DEFAULT:
@@ -337,15 +385,23 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **kwargs: 
         return _duplicate(store, **ledger, previous=previous)
     try:
         plan = await _with_retry("prepare", lambda: _prepare(store, run, **keys), **keys)
-    except NotifyDirectoryUnavailable:
+    except NotifyDirectoryUnavailable as exc:
         count_send(channel, "directory_unavailable")
         store.audit(event_type="notify.send.failed", run_id=run_id, tenant_id=tenant_id,
                     payload={"step_id": step_id, "channel": channel,
-                             "outcome": "directory_unavailable"})
-        raise
+                             "outcome": "directory_unavailable", "on_failure": on_failure})
+        if not (report and (exc.permanent or _last_attempt())):
+            raise
+        plan = {"directory_unavailable": True}
     previous = await _with_retry("claim", lambda: _claim(store, **ledger), **keys)
     if previous in ("sent", "sending"):  # another attempt claimed it meanwhile
         return _duplicate(store, **ledger, previous=previous)
+    if plan.get("directory_unavailable"):  # rule 12: reported, the row says why
+        await _with_retry("settle", lambda: _settle(
+            store, **keys, status="failed", count=0, message_id=None,
+            error="directory_unavailable"), **keys)
+        return _reported(**keys, channel=channel, code="NOTIFY_DIRECTORY_UNAVAILABLE",
+                         outcome="directory_unavailable", recipients_count=0)
 
     if plan.get("disabled"):
         # A config decision (the tenant/env has FPT Chat off), not a failure: the step
@@ -363,7 +419,11 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **kwargs: 
             store, **keys, status="failed", count=0, message_id=None,
             error="no_recipient"), **keys)
         store.audit(event_type="notify.send.failed", run_id=run_id, tenant_id=tenant_id,
-                    payload={"step_id": step_id, "channel": channel, "outcome": "no_recipient"})
+                    payload={"step_id": step_id, "channel": channel, "outcome": "no_recipient",
+                             "on_failure": on_failure})
+        if report:  # no recipient is definite (a ValueError is never retried)
+            return _reported(**keys, channel=channel, code="NOTIFY_NO_RECIPIENT",
+                             outcome="no_recipient", recipients_count=0)
         raise ValueError(f"NOTIFY_NO_RECIPIENT: step {step_id!r} of run {run_id!r} has no "
                          f"recipient (owner address unknown, no extra recipient)")
 
@@ -378,13 +438,17 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **kwargs: 
     store.audit(event_type=f"notify.send.{status}", run_id=run_id, tenant_id=tenant_id,
                 payload={"step_id": step_id, "channel": channel, "outcome": result.outcome,
                          "recipients_count": len(emails), "extras_count": plan["extras_count"],
-                         "trace_id": result.trace_id})
+                         "trace_id": result.trace_id,
+                         **({"on_failure": on_failure} if status == "failed" else {})})
     if status == "failed":
+        if report and _last_attempt():  # rule 12: no retry follows ⇒ definite
+            return _reported(**keys, channel=channel, code="NOTIFY_SEND_FAILED",
+                             outcome=result.outcome, recipients_count=len(emails))
         # Retryable: the row is ``failed``, so the Temporal retry may send.
         raise RuntimeError(f"NOTIFY_SEND_FAILED: {result.outcome} ({result.error})")
     return _receipt(status, channel=channel, recipients_count=len(emails),
                     message_id=result.message_id)
 
 
-__all__ = ["ACTIVITY", "OUTPUT", "PREPARE_ATTEMPTS", "extras_approved", "notify_send",
-           "resolve_recipients"]
+__all__ = ["ACTIVITY", "ON_FAILURE_FAIL", "ON_FAILURE_REPORT", "OUTCOME_REPORTED", "OUTPUT",
+           "PREPARE_ATTEMPTS", "extras_approved", "notify_send", "resolve_recipients"]

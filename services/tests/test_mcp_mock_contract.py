@@ -592,10 +592,12 @@ AEGIS_ATLASSIAN = {
         "jira_get_transitions": ["issue_key"], "jira_get_edit_fields": ["issue_key"],
         "jira_get_user_access": ["username"],
         "jira_list_project_roles": ["project_key"],
-        "jira_get_project_role": ["project_key", "role_id"]}),
+        "jira_get_project_role": ["project_key", "role_id"],
+        "jira_list_groups": [], "jira_list_projects": []}),  # R-6 list tools, live 2026-10-28
     "confluence": ("X-Confluence-Token", {
         "confluence_search": ["cql"], "confluence_get_page": ["page_id"],
-        "confluence_get_user_groups": ["username"]}),
+        "confluence_get_user_groups": ["username"],
+        "confluence_list_groups": [], "confluence_list_spaces": []}),
     "jira-write": ("X-Jira-Token", {
         "jira_add_comment": ["issue_key", "comment_body"],
         "jira_create_issue": ["project_key", "issue_type", "summary"],

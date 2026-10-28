@@ -18,6 +18,12 @@ produce nothing on purpose.
 Matching runs on the accent-folded lowercase text (``text_utils.strip_accents_vi``
 keeps the length, so spans line up with the original); codes and quoted text are cut
 from the ORIGINAL characters so case is never rewritten.
+
+A pasted link (``http(s)://…``, spec access-request-chat-self-service R-4) is ONE value
+of kind ``url``: its characters are claimed first, so nothing inside it (a ticket code,
+a date in a path, a page id) is offered as a separate token, number or date — a link
+names what the person wants to reach, and only a declared ``x-agentos-derive`` rule
+(:mod:`.slot_derive`) may read a slot value out of it.
 """
 from __future__ import annotations
 
@@ -56,13 +62,17 @@ _RANGE_GAP = re.compile(r"^\s*(?:den|toi|-|–|—)\s*(?:ngay\s*)?$")
 _NUMBER = re.compile(r"(?<![\w.,/-])(\d{1,9})(?![\w.,/-])")
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 _QUOTED = re.compile(r"\"([^\"]{1,200})\"|“([^”]{1,200})”")
+#: A link the person pasted: scheme + everything up to whitespace, a quote, an angle
+#: bracket or a redaction mark. Sentence punctuation stuck to its end is not part of it.
+_URL = re.compile(r"https?://[^\s<>\"'«»“”]+", re.IGNORECASE)
+_URL_TAIL = ".,;:!?)]}'"
 
 
 @dataclass(frozen=True)
 class Found:
     """One value proven from the turn. ``span`` is ``(start, end)`` in the text."""
 
-    kind: str  # date | month | number | token | quoted
+    kind: str  # date | month | number | token | quoted | url
     value: object
     span: tuple[int, int]
 
@@ -76,6 +86,8 @@ class Candidates:
     numbers: tuple[Found, ...] = ()
     tokens: tuple[Found, ...] = ()
     quoted: tuple[Found, ...] = ()
+    #: Pasted links, in order of appearance (value = the link as written).
+    urls: tuple[Found, ...] = ()
     #: ``(first, second)`` date pair written as a range ``từ A đến B`` (A ≤ B).
     date_range: tuple[str, str] | None = None
     #: Count of date / month mentions that are not a value (``tuần trước``, ``tháng 8``).
@@ -116,6 +128,16 @@ class _Spans:
 
     def take(self, start: int, end: int) -> None:
         self._taken.append((start, end))
+
+
+def _urls(original: str, spans: _Spans) -> list[Found]:
+    out: list[Found] = []
+    for match in _URL.finditer(original):
+        start, value = match.start(), match.group(0).rstrip(_URL_TAIL)
+        if len(value) > len("https://") and spans.free(start, start + len(value)):
+            spans.take(start, start + len(value))
+            out.append(Found("url", value, (start, start + len(value))))
+    return out
 
 
 def _bare_mai(original: str, folded: str, spans: _Spans, today: date) -> list[Found]:
@@ -206,6 +228,7 @@ def extract(text: str, *, today: date) -> Candidates:
     original = _SENTINEL.sub(lambda m: " " * len(m.group(0)), text or "")
     folded = fold(original)
     spans = _Spans()
+    urls = _urls(original, spans)  # first: nothing inside a link is another value
     dates = _dates(original, folded, spans, today)
     months = _months(folded, spans, today)
     dates += _day_month(folded, spans, today)
@@ -219,8 +242,8 @@ def extract(text: str, *, today: date) -> Candidates:
     vague_dates = sum(1 for m in _VAGUE_DATE.finditer(folded) if spans.free(*m.span()))
     vague_months = sum(1 for m in _VAGUE_MONTH.finditer(folded) if spans.free(*m.span()))
     return Candidates(tuple(dates), tuple(months), tuple(numbers), tuple(tokens),
-                      tuple(quoted), _range(folded, dates), vague_dates, vague_months,
-                      folded)
+                      tuple(quoted), tuple(urls), _range(folded, dates), vague_dates,
+                      vague_months, folded)
 
 
 __all__ = ["Candidates", "Found", "extract", "fold"]

@@ -45,12 +45,28 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
+/**
+ * Dấu ô bắt buộc: sao đỏ (token `text-status-err`) chỉ để nhìn — `aria-hidden` — và chữ
+ * "(bắt buộc)" chỉ cho trình đọc màn hình. Một chỗ cho mọi form (thẻ chat, phiếu duyệt).
+ */
+export function RequiredMark() {
+  return (
+    <>
+      <span aria-hidden="true" className="text-status-err"> *</span>
+      <span className="sr-only"> (bắt buộc)</span>
+    </>
+  );
+}
+
 export function Field({
-  label, id, children, hint,
-}: { label: string; id: string; children: ReactNode; hint?: string }) {
+  label, id, children, hint, required,
+}: { label: string; id: string; children: ReactNode; hint?: string; required?: boolean }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-ink">{label}</label>
+      <label htmlFor={id} className="text-sm font-medium text-ink">
+        {label}
+        {required && <RequiredMark />}
+      </label>
       {children}
       {hint && <p className="text-xs text-muted">{hint}</p>}
     </div>

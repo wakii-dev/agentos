@@ -109,8 +109,9 @@ def test_a_text_turn_renders_the_form_from_the_plan_target(patched):
         "the date is computed by CODE from the person's own words")
     assert names["start_date"]["source"] == "derived"
     assert names["days"]["required"] is True
-    # The technical field stays in `advanced` (friendly-first).
-    assert [f["name"] for f in form["advanced"]] == ["leave_type"]
+    # Only what is still missing is asked (access-request-chat-self-service R-2 / OQ-10):
+    # the missing technical field is a field, nothing goes to `advanced`.
+    assert form["advanced"] == [] and "leave_type" in names
     assert LABEL in patched, "the definition must be looked up by plan.target"
 
 

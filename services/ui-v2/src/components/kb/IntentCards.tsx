@@ -5,28 +5,41 @@
  * `chat_card` (cùng hợp đồng với Cowork), FE chỉ vẽ. Thẻ lạ bị bỏ qua — chữ của
  * lượt (`done.reply`) vẫn hiện, lượt không vỡ.
  *
- * - `confirm`    → "Đồng ý"/"Thôi" gọi `POST /kb/chat/confirm` (cửa `plan_hash` chung).
+ * - `confirm`    → "Đồng ý"/"Thôi" ⇒ `onConfirm`: hook gọi `POST /kb/chat/confirm` với
+ *                  `follow: true` và theo dõi lượt chạy NGAY trong hội thoại (R-8/R-12).
  * - `run_status` → trạng thái + link `/runs/:id`.
- * - `next_steps` → link trong Portal (mở phiên Dạy việc, danh sách lượt chạy…).
+ * - `approval`   → phiếu duyệt lượt chạy đang chờ (tin về lượt chạy, R-8).
+ * - `next_steps` → link trong Portal (mở phiên Dạy việc, danh sách lượt chạy…), và chip
+ *                  `recheck:<run_id>` "Em đăng nhập rồi, kiểm lại" ⇒ `onRecheck` (R-8).
  * - `clarify`    → các lựa chọn; bấm ⇒ hỏi lại đúng câu đó kèm `intent_label`.
  * - `held`       → không vẽ thêm: câu giữ lại đã là chữ của lượt (`done.reply`).
+ * - `form`       → ô còn thiếu ngay trong chat (access-request-chat-self-service R-1);
+ *                  gửi ⇒ lượt chat kế qua `onSubmitForm`.
+ * - Chờ kết nối cá nhân (R-17): `run_status` ở `awaiting_login`, hoặc link `next_steps`
+ *   tới "Kết nối của tôi" ⇒ thẻ hướng dẫn 3 bước.
  */
-import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, PlayCircle } from "lucide-react";
-import { kbApi } from "@/lib/kbApi";
 import { INTENT_CARD, runPhaseCls } from "@/lib/kbLabels";
 import type {
-  KbChatCard, KbConfirmCard, KbConfirmResult, KbIntentClarifyCard, KbNextStepsCard,
+  KbChatCard, KbChatForm, KbConfirmCard, KbIntentClarifyCard, KbNextStepOption, KbNextStepsCard,
   KbRunStatusCard,
 } from "@/lib/kbTypes";
 import { Badge, Button } from "@/components/ui";
+import { IntentFormCard } from "@/components/kb/IntentFormCard";
+import { IntentConnectionGuide, isConnectionsLink } from "@/components/kb/IntentConnectionGuide";
+import { ApprovalView, RecheckChips, isRecheckChip } from "@/components/kb/IntentRunCards";
 
 export interface IntentCardsProps {
   cards: KbChatCard[] | null | undefined;
   /** Người dùng chọn một lựa chọn trên thẻ hỏi lại. */
   onPickIntent?: (label: string) => void;
+  /** Người dùng gửi thẻ form: nhãn lượt (tiêu đề thẻ) + giá trị (R-1). */
+  onSubmitForm?: (title: string, form: KbChatForm) => void;
+  /** "Đồng ý"/"Thôi" trên thẻ xác nhận chạy — vắng ⇒ nút bị khoá (bề mặt không chạy được). */
+  onConfirm?: (card: KbConfirmCard, decision: "approve" | "cancel") => void;
+  /** Chip "Em đăng nhập rồi, kiểm lại" (`recheck:<run_id>`) — vắng ⇒ không vẽ chip. */
+  onRecheck?: (option: KbNextStepOption) => void;
   disabled?: boolean;
 }
 
@@ -37,7 +50,7 @@ export function confirmIdempotencyKey(card: KbConfirmCard): string {
 
 export function RunStatusView({ card }: { card: KbRunStatusCard }) {
   const steps = INTENT_CARD.steps(card.step_index, card.steps_total);
-  return (
+  const status = (
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-card-2 px-3 py-2 text-sm text-ink"
       data-card="run_status">
       <Badge className={runPhaseCls(card.phase)}>{card.status_text}</Badge>
@@ -49,28 +62,17 @@ export function RunStatusView({ card }: { card: KbRunStatusCard }) {
       </Link>
     </div>
   );
+  // R-17: lượt chạy chờ người xin đăng ký kết nối cá nhân ⇒ nói rõ phải làm gì.
+  if (card.phase !== "awaiting_login") return status;
+  return <div className="flex flex-col gap-2">{status}<IntentConnectionGuide /></div>;
 }
 
-function ConfirmView({ card, disabled }: { card: KbConfirmCard; disabled?: boolean }) {
-  const [result, setResult] = useState<KbConfirmResult | null>(null);
-  const confirm = useMutation({
-    mutationFn: (decision: "approve" | "cancel") =>
-      kbApi.confirmPlan({ turn_id: card.turn_id, plan_hash: card.plan_hash, decision },
-        confirmIdempotencyKey(card)),
-    onSuccess: setResult,
-  });
-  if (result?.cancelled) return <p className="text-sm text-muted">{INTENT_CARD.cancelled}</p>;
-  if (result?.card) {
-    return (
-      <div className="flex flex-col gap-2">
-        {result.reply
-          ? <p className="whitespace-pre-line text-sm text-ink" data-confirm-reply>{result.reply}</p>
-          : <p className="text-sm text-ink">{INTENT_CARD.started}</p>}
-        <RunStatusView card={result.card} />
-      </div>
-    );
-  }
-  const busy = confirm.isPending || !!disabled;
+function ConfirmView({ card, onConfirm, disabled }: {
+  card: KbConfirmCard; onConfirm?: IntentCardsProps["onConfirm"]; disabled?: boolean;
+}) {
+  // Bấm ⇒ hook thay lượt này bằng lượt theo dõi lượt chạy (thẻ `run_status` cập nhật
+  // trực tiếp rồi tin kết quả); lỗi trước khi chạy ⇒ hook trả lại thẻ này để bấm lại.
+  const busy = !onConfirm || !!disabled;
   return (
     <div className="rounded-xl border border-line bg-card-2 p-3" data-card="confirm">
       <p className="text-sm font-semibold text-ink">{card.title}</p>
@@ -85,18 +87,16 @@ function ConfirmView({ card, disabled }: { card: KbConfirmCard; disabled?: boole
         </dl>
       )}
       <div className="mt-3 flex gap-2">
-        <Button type="button" disabled={busy} onClick={() => confirm.mutate("approve")}
+        <Button type="button" disabled={busy} onClick={() => onConfirm?.(card, "approve")}
           aria-label={`${card.confirm_label}: ${card.title}`}>
           <PlayCircle className="h-4 w-4" aria-hidden="true" />
-          {confirm.isPending ? INTENT_CARD.confirming : card.confirm_label}
+          {card.confirm_label}
         </Button>
-        <Button type="button" variant="ghost" disabled={busy} onClick={() => confirm.mutate("cancel")}>
+        <Button type="button" variant="ghost" disabled={busy}
+          onClick={() => onConfirm?.(card, "cancel")}>
           {card.cancel_label}
         </Button>
       </div>
-      {confirm.isError && (
-        <p role="alert" className="mt-2 text-xs text-status-err">{INTENT_CARD.confirmFailed}</p>
-      )}
     </div>
   );
 }
@@ -115,9 +115,28 @@ export function isPortalPath(path: string): boolean {
     && /^(\/[A-Za-z0-9_-]{1,128}(\.[A-Za-z0-9_-]{1,128})*){1,8}$/.test(path);
 }
 
-function NextStepsView({ card }: { card: KbNextStepsCard }) {
+function NextStepsView({ card, onRecheck, disabled }: {
+  card: KbNextStepsCard; onRecheck?: IntentCardsProps["onRecheck"]; disabled?: boolean;
+}) {
   const links = card.options.filter((o) => o.kind === "link" && isPortalPath(o.id));
-  if (!links.length) return null;
+  // R-17: link tới "Kết nối của tôi" thành thẻ hướng dẫn 3 bước, không chỉ là một chip.
+  const connect = links.find((o) => isConnectionsLink(o.id));
+  const chips = links.filter((o) => o !== connect);
+  // R-8: chip kiểm lại chỉ vẽ khi bề mặt bấm được (chip lạ ⇒ bỏ qua, không đoán).
+  const rechecks = onRecheck ? card.options.filter(isRecheckChip) : [];
+  if (!links.length && !rechecks.length) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      {connect && <IntentConnectionGuide to={connect.id} />}
+      {chips.length > 0 && <NextStepChips links={chips} />}
+      {onRecheck && rechecks.length > 0 && (
+        <RecheckChips options={rechecks} onRecheck={onRecheck} disabled={disabled} />
+      )}
+    </div>
+  );
+}
+
+function NextStepChips({ links }: { links: KbNextStepsCard["options"] }) {
   return (
     <div className="flex flex-wrap gap-2" data-card="next_steps">
       {links.map((o) => (
@@ -147,7 +166,9 @@ function ClarifyView({ card, onPick, disabled }: {
   );
 }
 
-export function IntentCards({ cards, onPickIntent, disabled }: IntentCardsProps) {
+export function IntentCards({
+  cards, onPickIntent, onSubmitForm, onConfirm, onRecheck, disabled,
+}: IntentCardsProps) {
   if (!cards?.length) return null;
   return (
     <div className="mt-3 flex flex-col gap-2">
@@ -155,13 +176,22 @@ export function IntentCards({ cards, onPickIntent, disabled }: IntentCardsProps)
         const key = `${card.card}-${index}`;
         switch (card.card) {
           case "confirm":
-            return <ConfirmView key={key} card={card} disabled={disabled} />;
+            return <ConfirmView key={key} card={card} onConfirm={onConfirm} disabled={disabled} />;
           case "run_status":
             return <RunStatusView key={key} card={card} />;
+          case "approval":
+            return <ApprovalView key={key} card={card} />;
           case "next_steps":
-            return <NextStepsView key={key} card={card} />;
+            return (
+              <NextStepsView key={key} card={card} onRecheck={onRecheck} disabled={disabled} />
+            );
           case "clarify":
             return <ClarifyView key={key} card={card} onPick={onPickIntent} disabled={disabled} />;
+          case "form":
+            return (
+              <IntentFormCard key={`${key}-${card.turn_id}`} card={card} disabled={disabled}
+                onSubmit={onSubmitForm} />
+            );
           case "held":
             return null; // the same copy is already the turn's text (`done.reply`)
           default:

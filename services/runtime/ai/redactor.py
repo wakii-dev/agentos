@@ -15,6 +15,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
+from .redactor_entities import blank_links, in_declared_link, link_spans
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,8 @@ class RedactionPolicy:
     #: the END-USER turn by :func:`conversational_policy`, or per (domain, feature) as
     #: DATA via the store's ``extra.ner_required`` (no redeploy).
     ner_required: bool = False
-
+    #: T-16: caller-declared hosts whose link digit ids stay (``redactor_entities`` Links).
+    link_hosts: frozenset[str] = frozenset()
 
 
 # ---------------------------------------------------------------------------
@@ -293,11 +295,12 @@ def _gazetteer_for(tenant_id: str) -> Any:
         return None
 
 
-def _find_identities(text: str, gazetteer: Any = None) -> list[tuple[str, str, int, int]]:
-    """Return list of (category, value, start, end)."""
+def _find_identities(text: str, gazetteer: Any = None,
+                     link_hosts: frozenset[str] = frozenset()) -> list[tuple[str, str, int, int]]:
+    """Return list of (category, value, start, end); links: ``redactor_entities``."""
     findings: list[tuple[str, str, int, int]] = []
-
-    for m in _RE_VN_NAME.finditer(text):
+    links = link_spans(text)
+    for m in _RE_VN_NAME.finditer(blank_links(text, links)):
         # A name never crosses a line break: on a form the next line's label ("Ngày sinh")
         # was swallowed into the token, so the value restored from it was
         # "Con Mẫu Một\n\nNgày" (E2E-4b HR-10). The pattern applies per line: each
@@ -317,12 +320,13 @@ def _find_identities(text: str, gazetteer: Any = None) -> list[tuple[str, str, i
 
     for m in _RE_CCCD.finditer(text):
         val = m.group(1)
-        if len(val) == 12:
+        if len(val) == 12 and not in_declared_link("CCCD", *m.span(), links, link_hosts):
             findings.append(("CCCD", val, m.start(), m.end()))
 
     for m in _RE_MST.finditer(text):
         val = m.group(1)
-        if len(val.replace("-", "")) in (10, 13):
+        if (len(val.replace("-", "")) in (10, 13)
+                and not in_declared_link("TAXID", *m.span(), links, link_hosts)):
             findings.append(("TAXID", val, m.start(), m.end()))
 
     for m in _RE_INVOICE.finditer(text):
@@ -390,7 +394,7 @@ class Redactor:
         """
         payload_str = json.dumps(payload) if isinstance(payload, dict) else payload
         original_str = json.dumps(original) if isinstance(original, dict) else str(original)
-        identities = _find_identities(original_str, _gazetteer_for(tenant_id))
+        identities = _find_identities(original_str, _gazetteer_for(tenant_id), policy.link_hosts)
         for _cat, value, _s, _e in identities:
             if policy.mask_identity and value in payload_str:
                 raise AssertionError(f"Identity leak detected: {value!r} found in redacted payload")
@@ -401,13 +405,13 @@ class Redactor:
         # inherits the behaviour unchanged.
         gazetteer = _gazetteer_for(token_map.tenant_id)
         if policy.mask_identity:
-            text = self._mask_identities(text, token_map, gazetteer)
+            text = self._mask_identities(text, token_map, gazetteer, policy.link_hosts)
         if policy.mask_sample_values:
             text = self._mask_values(text, token_map)
         if policy.use_presidio_ner:
             # §4 fail-closed: ``ner_required`` ⇒ an unavailable NER layer raises.
             text = run_ner(text, token_map, required=policy.ner_required,
-                           gazetteer=gazetteer)
+                           gazetteer=gazetteer, link_hosts=policy.link_hosts)
         return text
 
     def _redact_dict(self, data: dict, policy: RedactionPolicy, token_map: TokenMap) -> dict:
@@ -446,9 +450,9 @@ class Redactor:
                 result.append(item)
         return result
 
-    def _mask_identities(self, text: str, token_map: TokenMap,
-                         gazetteer: Any = None) -> str:
-        findings = _find_identities(text, gazetteer)
+    def _mask_identities(self, text: str, token_map: TokenMap, gazetteer: Any = None,
+                         link_hosts: frozenset[str] = frozenset()) -> str:
+        findings = _find_identities(text, gazetteer, link_hosts)
         for cat, value, start, end in findings:
             token = token_map.get_or_create(cat, value)
             text = text[:start] + token + text[end:]

@@ -6,6 +6,7 @@ import { ApprovalsPage } from "@/pages/Approvals";
 import { approvalsApi, type Approval } from "@/lib/approvalsApi";
 import { deviceWriteApi } from "@/lib/deviceWriteApi";
 import { api } from "@/lib/api";
+import { ApiError } from "@/lib/http";
 import type { RunDetail } from "@/lib/types";
 
 // Giữ nguyên nhãn + bộ bóc lỗi thật (muốn test CẢ chúng); chỉ chặn phần mạng.
@@ -300,5 +301,27 @@ describe("ApprovalsPage — tiêu đề phiếu không tự đặt tên (R-13)",
     expect(await screen.findByText("Một ca làm cần anh/chị duyệt")).toBeTruthy();
     await waitFor(() => expect(api.getRun).toHaveBeenCalled());
     expect(screen.queryByText(/S03|s03_approval/)).toBeNull();
+  });
+});
+
+describe("Phiếu duyệt — sửa trước khi duyệt (access-request-chat-self-service R-10)", () => {
+  const EDITABLE = {
+    ...PENDING, approvals: 0, required: 1,
+    editable_inputs: [{ name: "jira_project", type: "text", label: "Project Jira", required: false, value: "TADS" }],
+  } as Approval;
+
+  it("ô đã sửa đi vào thân decide; 422 theo ô hiện dưới đúng ô", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([EDITABLE]);
+    vi.mocked(approvalsApi.decide).mockRejectedValueOnce(new ApiError(422, "Unprocessable",
+      JSON.stringify({ detail: { error: "VALIDATION_ERROR", fields: { jira_project: "Không có project «NOPE» trên Jira." } } })));
+    renderPage();
+    await openAndFillReason();
+    fireEvent.change(screen.getByLabelText("Project Jira"), { target: { value: "NOPE" } });
+    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+    await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", {
+      status: "approved", reason_category: "compliance",
+      reason_note: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ.", amendments: { jira_project: "NOPE" },
+    }));
+    expect(await screen.findByText("Không có project «NOPE» trên Jira.")).toBeTruthy();
   });
 });

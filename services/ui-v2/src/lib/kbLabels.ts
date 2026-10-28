@@ -76,11 +76,7 @@ export const SCOPE_BANNER = {
  * của lượt do BE soạn (`done.reply`); ở đây chỉ là nhãn nút / trạng thái thẻ.
  */
 export const INTENT_CARD = {
-  confirming: "Đang gửi việc…",
-  started: "Đã gửi việc. Theo dõi kết quả ở trang lượt chạy.",
-  cancelled: "Đã bỏ qua việc này.",
   openRun: "Xem lượt chạy",
-  confirmFailed: "Chưa gửi được việc — anh chị thử lại giúp em.",
   clarifyGroup: "Chọn việc anh chị muốn làm",
   steps: (done: number, total: number) => (total ? `Bước ${done}/${total}` : ""),
 } as const;
@@ -162,12 +158,21 @@ export function isPausedTurn(verdict: KbVerdict | null | undefined, tier: string
   return verdict === "paused" || tier === TIER_PAUSED;
 }
 
+/**
+ * Lượt của Cổng ý định (`services/api/_intent_chat.py :: TIER_INTENT`, tin về lượt chạy
+ * `kb_run_message.TIER`). `verdict="abstained"` ở đây là tin bị guard giữ lại, câu "anh chị
+ * chưa có quyền", hay thẻ chờ thao tác — KHÔNG phải câu tra cứu thiếu căn cứ. Chữ của lượt
+ * (`reply`) + thẻ đã nói đủ chuyện gì xảy ra, nên KHÔNG gắn nhãn (access-request-chat-self-service
+ * R-8/R-12): "Không đủ căn cứ" trên tin kết quả lượt chạy là nói sai.
+ */
+export const TIER_INTENT = "intent";
+
 export function verdictLabel(
   verdict: KbVerdict | null | undefined, tier?: string | null,
 ): KbLabel | null {
   // Lượt tạm dừng có nhãn cả khi `verdict` NULL (hàng transcript mở lại).
   if (isPausedTurn(verdict, tier)) return TIER_VERDICT[TIER_PAUSED];
-  if (!verdict || verdict === "answered") return null;
+  if (!verdict || verdict === "answered" || tier === TIER_INTENT) return null;
   // `tier` là tham số THÊM: chỗ gọi cũ (một đối số) giữ nguyên hành vi.
   if (tier && TIER_VERDICT[tier]) return TIER_VERDICT[tier];
   return VERDICT[verdict] ?? { text: verdict, cls: NEUTRAL };

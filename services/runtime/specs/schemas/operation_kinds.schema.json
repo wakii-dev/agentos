@@ -505,6 +505,18 @@
         "tool": { "$ref": "#/$defs/mcpToolName", "description": "`mcp` source: the read tool on that server." },
         "arguments": { "type": "object", "description": "`mcp` source: tool arguments; `${ref}` and `{{runtime.<key>}}` values bind run inputs / upstream outputs." },
         "idempotency": { "$ref": "#/$defs/mcpIdempotency" },
+        "keep_items": {
+          "type": "object",
+          "required": ["field", "where"],
+          "additionalProperties": false,
+          "description": "`mcp` source: the items of the answer's array `field` this read may keep — applied AT THE HUB before the ledger, the audit and the step output (data minimisation, `tools/mcp_keep_items`; spec access-request-chat-self-service R-6). `where` = allow-list (every key's value one of its values), `drop` = then drop when any key's value is listed, `select` = the kept item becomes exactly these keys ('<item key>' or '/<answer key>'). A value list may be one `${ref}` a usage parameter fills.",
+          "properties": {
+            "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+            "where": { "type": "object", "minProperties": 1, "additionalProperties": { "type": ["array", "string"] } },
+            "drop": { "type": "object", "minProperties": 1, "additionalProperties": { "type": ["array", "string"] } },
+            "select": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" } }
+          }
+        },
         "auth": {
           "type": "object",
           "description": "API auth config. The raw secret is NEVER stored here — only secret_ref (a vault key). Per-type field validity is enforced in the canonicalizer/route layer.",

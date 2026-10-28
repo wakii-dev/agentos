@@ -18,9 +18,13 @@ export interface TypedRunFieldProps {
   disabled?: boolean;
   onChange: (value: RunFieldValue) => void;
   onBlur?: () => void;
+  /** Vẽ dấu bắt buộc (sao đỏ + chữ cho trình đọc màn hình) cạnh nhãn. */
+  markRequired?: boolean;
 }
 
-export function TypedRunField({ input, value, error, disabled, onChange, onBlur }: TypedRunFieldProps) {
+export function TypedRunField({
+  input, value, error, disabled, onChange, onBlur, markRequired,
+}: TypedRunFieldProps) {
   const id = `run-${input.name}`;
   const type = fieldType(input);
   const rule = ruleOf(input);
@@ -73,7 +77,7 @@ export function TypedRunField({ input, value, error, disabled, onChange, onBlur 
   }
 
   return (
-    <Field id={id} label={input.label || input.name} hint={fieldHint(input)}>
+    <Field id={id} label={input.label || input.name} hint={fieldHint(input)} required={markRequired}>
       {control}
       {error && <p id={errorId} className="text-xs text-status-err" role="alert">{error}</p>}
     </Field>

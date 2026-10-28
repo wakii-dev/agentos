@@ -69,6 +69,11 @@ logger = logging.getLogger("agentos.runtime.tools.mcp_gate")
 
 #: The activity a tool-calling step dispatches (``activities/mcp_call.py``).
 MCP_ACTIVITY = "mcp_call"
+#: Keys the ``mcp_call`` activity sets on a step result BESIDE the tool's own (flattened)
+#: keys (``activities.mcp_call._result``; pinned by a test). A guard may read them on any
+#: MCP step; every other key must be one the tool's contract declares (pack_checks).
+MCP_RESULT_ENVELOPE = frozenset({"ok", "output", "idempotency_key", "server", "tool",
+                                 "latency_ms", "delegation_level", "reused"})
 #: Key on a compiled step naming the skill/op it came from (``ai/mcp_step``).
 MCP_ORIGIN_KEY = "mcp_for"
 #: Same provenance on a machine step (``ai/device_step``); R-8 gates the ``tool_call`` one.
@@ -405,6 +410,7 @@ def activation_block_reason(definition: dict, *, tenant_id: str, store: Any) -> 
 
 __all__ = [
     "DEVICE_ORIGIN_KEY", "ERR_APPROVAL_REQUIRED", "ERR_BINDING", "ERR_UNRESOLVED", "MCP_ACTIVITY",
+    "MCP_RESULT_ENVELOPE",
     "MCP_OP_EFFECTS", "MCP_ORIGIN_KEY", "McpGateError", "NOTIFY_ACTIVITY", "READ_DEFAULT_LEVEL",
     "ToolLookup", "activation_block_reason", "assert_mcp_gate", "db_notify_extra_levels",
     "db_tool_lookup",

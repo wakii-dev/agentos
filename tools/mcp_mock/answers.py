@@ -11,6 +11,7 @@ import copy
 from typing import Any
 
 from . import DEFAULT_MODE, MockFixtureError  # defined before ``__init__`` imports this module
+from .contract import FIXTURE_FILTER_KEY, tool_error_text
 from .records import RecordError
 from .records import answer as record_answer
 from .reflects import apply_reflects
@@ -30,6 +31,9 @@ def resolve_output(
     2. a seeded record (``records.py``) that answers this call;
     2b. ``fixture_overrides[arguments[fixture_by_argument]]`` — per-employee answers;
     3. ``fixtures['default']``.
+
+    A 2b/3 answer is then narrowed by the tool's declared ``fixture_filter``
+    (:func:`apply_filter`) — a list the real system filters by an argument.
 
     Then, on top of whichever base answer was chosen, the ``writes`` of the call's run
     the tool declares it ``reflects`` (``reflects.run_writes``): the system as it is AFTER
@@ -70,11 +74,44 @@ def _base_output(entry: dict[str, Any], server_key: str, tool_name: str,
         selector = arguments.get(by_argument)
         override = (entry.get("fixture_overrides") or {}).get(selector)
         if override is not None:
-            return _copy(override)
+            return apply_filter(entry, arguments, _copy(override))
     if DEFAULT_MODE not in fixtures:
         raise MockFixtureError(
             f"tool {server_key}.{tool_name} has no 'default' fixture")
-    return _copy(fixtures[DEFAULT_MODE])
+    return apply_filter(entry, arguments, _copy(fixtures[DEFAULT_MODE]))
+
+
+def apply_filter(entry: dict[str, Any], arguments: dict[str, Any], output: Any) -> Any:
+    """``output`` with its declared list narrowed by one argument, as the real system does
+    (``fixture_filter``, checked by ``contract.check_fixture_filter``): ``substring`` keeps
+    the items containing the value, ignoring case (Jira group search: ``query="bo"``);
+    ``equals`` keeps the items exactly equal to it (Confluence ``space_key``). An item is a
+    string, or the ``field`` of an object. A ``total`` / ``size`` beside the list follows the
+    result. The argument absent (``None``) ⇒ unfiltered; a tool error is left alone."""
+    spec = entry.get(FIXTURE_FILTER_KEY)
+    wanted = arguments.get(spec["argument"]) if spec else None
+    if wanted is None or tool_error_text(output) is not None:
+        return output
+    wanted = str(wanted)
+    holder = output if isinstance(output, dict) else None
+    items = holder.get(spec["list"]) if holder is not None else output
+    if not isinstance(items, list):
+        return output
+
+    def keep(item: Any) -> bool:
+        value = str(item.get(spec["field"]) if isinstance(item, dict) else item)
+        if spec["match"] == "substring":
+            return wanted.casefold() in value.casefold()
+        return value == wanted
+
+    kept = [item for item in items if keep(item)]
+    if holder is None:
+        return kept
+    holder[spec["list"]] = kept
+    for count in ("total", "size"):
+        if count in holder:
+            holder[count] = len(kept)
+    return holder
 
 
 def _copy(output: Any) -> Any:
@@ -83,4 +120,4 @@ def _copy(output: Any) -> Any:
     return copy.deepcopy(output)
 
 
-__all__ = ["resolve_output"]
+__all__ = ["apply_filter", "resolve_output"]

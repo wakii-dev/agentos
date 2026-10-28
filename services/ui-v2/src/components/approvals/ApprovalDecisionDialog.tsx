@@ -10,6 +10,16 @@
  *
  * Lỗi của lần quyết định hiện NGAY TRONG hộp này (chỗ người dùng vừa bấm), đặc
  * biệt là 403 "tự duyệt việc của mình" — lời do backend viết, FE không diễn giải lại.
+ *
+ * Sửa trước khi duyệt (access-request-chat-self-service R-10): ô bước duyệt khai sửa được
+ * hiện ở `ApprovalAmendFields`; Đồng ý gửi kèm CHỈ các ô đã đổi (`amendments`). Từ chối
+ * không gửi giá trị sửa. Phiếu không khai ô nào ⇒ hộp và thân gửi y như cũ. Ô chọn còn chữ
+ * đã gõ mà chưa chọn ⇒ Đồng ý KHÔNG gửi: báo lỗi ngay dưới ô đó + đưa con trỏ về (T-22 —
+ * trước đây chữ đó bị bỏ âm thầm, phiếu duyệt không có giá trị nào).
+ *
+ * Link trong phần mô tả (R-20 của cùng spec — vd link tham chiếu người xin tự ghi) bấm
+ * được qua `Linkify` dùng chung: chỉ http(s), tab mới + `rel="noopener noreferrer"`,
+ * không dựng HTML từ chuỗi. Mã Jira trần (ABC-123) giữ là chữ — FE không biết host.
  */
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/sessions/Modal";
@@ -17,6 +27,12 @@ import { Badge, Button, ErrorNote, Field } from "@/components/ui";
 import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
+import { Linkify } from "@/components/kb/Linkify";
+import { ApprovalAmendFields } from "@/components/approvals/ApprovalAmendFields";
+import {
+  amendmentProblemOf, changedAmendments, editableInputsOf, unpickedTermError,
+  type ApprovalAmendments,
+} from "@/lib/approvalAmendments";
 import {
   REASON_CATEGORIES,
   REASON_CATEGORY_LABELS,
@@ -28,22 +44,39 @@ import {
 } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
 
+/** Đưa con trỏ về ô tìm của một ô sửa (Modal có thể portal ⇒ tìm trên cả document). */
+function focusPicker(name: string) {
+  const field = Array.from(document.querySelectorAll<HTMLElement>("[data-amend-field]"))
+    .find((el) => el.dataset.amendField === name);
+  field?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+}
+
 export function ApprovalDecisionDialog({
   approval,
   onClose,
   onDecide,
   deciding = false,
   errorMessage,
+  fieldErrors,
 }: {
   approval: Approval | null;
   onClose: () => void;
-  onDecide: (status: "approved" | "rejected", category: ReasonCategory, note: string) => void;
+  onDecide: (
+    status: "approved" | "rejected", category: ReasonCategory, note: string,
+    amendments?: ApprovalAmendments,
+  ) => void;
   deciding?: boolean;
   errorMessage?: string;
+  /** Lỗi theo ô sửa (422 `fields`) của lần gửi trước. */
+  fieldErrors?: Record<string, string>;
 }) {
   const [category, setCategory] = useState<ReasonCategory | "">("");
   const [note, setNote] = useState("");
+  const [edits, setEdits] = useState<ApprovalAmendments>({});
   const [showValidation, setShowValidation] = useState(false);
+  /** Chữ đang gõ chưa chọn của từng ô chọn có tìm + lỗi FE khi bấm Đồng ý lúc còn chữ đó. */
+  const [terms, setTerms] = useState<Record<string, string>>({});
+  const [termErrors, setTermErrors] = useState<Record<string, string>>({});
   const title = useApprovalTitle(approval);
 
   // Mở phiếu khác ⇒ xoá form cũ: giữ lý do của phiếu trước là một đường ghi sai
@@ -51,7 +84,10 @@ export function ApprovalDecisionDialog({
   useEffect(() => {
     setCategory("");
     setNote("");
+    setEdits({});
     setShowValidation(false);
+    setTerms({});
+    setTermErrors({});
   }, [approval?.approval_id]);
 
   if (!approval) return null;
@@ -61,14 +97,23 @@ export function ApprovalDecisionDialog({
   const settled = approval.status === "approved" || approval.status === "rejected";
   const st = approvalStatusLabel(approval.status);
   const risk = approval.payload?.risk ? RISK_LABELS[approval.payload.risk] : undefined;
+  const editable = editableInputsOf(approval);
+  const amendmentProblem = amendmentProblemOf(approval);
 
   function decide(status: "approved" | "rejected") {
     if (deciding) return;
-    if (!categoryValid || !noteValid) {
-      setShowValidation(true);
+    const unpicked = status === "approved"
+      ? editable.filter((f) => (terms[f.name] ?? "").trim() !== "") : [];
+    setTermErrors(Object.fromEntries(unpicked.map((f) => [f.name, unpickedTermError(terms[f.name])])));
+    if (!categoryValid || !noteValid) setShowValidation(true);
+    if (unpicked.length > 0) {
+      focusPicker(unpicked[0].name);
       return;
     }
-    onDecide(status, category as ReasonCategory, note.trim());
+    if (!categoryValid || !noteValid) return;
+    const amendments = status === "approved" ? changedAmendments(editable, edits) : {};
+    onDecide(status, category as ReasonCategory, note.trim(),
+      Object.keys(amendments).length > 0 ? amendments : undefined);
   }
 
   return (
@@ -92,13 +137,13 @@ export function ApprovalDecisionDialog({
         {/* Tóm tắt đã làm tiêu đề (phiếu không có `title`) ⇒ không lặp lại lần hai. */}
         {approval.payload?.summary && approval.payload.summary.trim() !== title && (
           <p className="rounded-xl bg-card-2 px-4 py-3 text-sm leading-6 text-ink">
-            {approval.payload.summary}
+            <Linkify text={approval.payload.summary} />
           </p>
         )}
         {approval.payload?.why && (
           <section>
             <h3 className="mb-1 text-sm font-semibold text-ink">Vì sao cần duyệt</h3>
-            <p className="text-sm leading-6 text-muted">{approval.payload.why}</p>
+            <p className="text-sm leading-6 text-muted"><Linkify text={approval.payload.why} /></p>
           </section>
         )}
         {approval.payload?.ai_summary?.text && (
@@ -119,6 +164,28 @@ export function ApprovalDecisionDialog({
             {approval.decided_at ? ` lúc ${fmtDateTime(approval.decided_at)}` : ""}.
             {approval.comment ? ` Ghi chú: ${approval.comment}` : ""}
           </p>
+        )}
+
+        {/* Phiếu mở lại sau khi sửa: lượt chạy kiểm lại thấy không còn đủ điều kiện (A5). */}
+        {!settled && amendmentProblem && (
+          <p className="rounded-xl bg-status-warn-bg px-4 py-3 text-sm leading-6 text-status-warn"
+            role="alert">
+            {amendmentProblem}
+          </p>
+        )}
+
+        {!settled && (
+          <ApprovalAmendFields approvalId={approval.approval_id} fields={editable} edits={edits}
+            fieldErrors={{ ...fieldErrors, ...termErrors }} disabled={deciding}
+            onChange={(name, value) => setEdits((all) => ({ ...all, [name]: value }))}
+            onTermChange={(name, term) => {
+              setTerms((all) => ({ ...all, [name]: term }));
+              setTermErrors((all) => {
+                const next = { ...all };
+                delete next[name];
+                return next;
+              });
+            }} />
         )}
 
         {!settled && (

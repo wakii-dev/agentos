@@ -3,7 +3,8 @@ import { CONVERSATION_PAGE_SIZE, MESSAGE_PAGE_SIZE, kbApi } from "@/lib/kbApi";
 // `BASE` giờ là `/bff/api` (T-36, ADR-0068): FE gọi core qua proxy của BFF.
 // Lấy từ http.ts thay vì hardcode để test nói về ĐƯỜNG DẪN của kbApi,
 // không về base của tầng dưới.
-import { BASE } from "@/lib/http";
+import { ApiError, BASE } from "@/lib/http";
+import type { SseEvent } from "@/lib/sse";
 import { FEEDBACK_PAGE_SIZE, kbFeedbackApi } from "@/lib/kbFeedbackApi";
 import { kbShorthandApi } from "@/lib/kbShorthandApi";
 
@@ -17,6 +18,18 @@ function jsonResponse(body: unknown): Response {
     json: async () => body,
     text: async () => JSON.stringify(body),
   } as unknown as Response;
+}
+
+/** Response SSE giả cho `streamSse` (ok/status/body). */
+function sseResponse(chunks: string[]): Response {
+  const enc = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      for (const chunk of chunks) c.enqueue(enc.encode(chunk));
+      c.close();
+    },
+  });
+  return { ok: true, status: 200, statusText: "OK", body, text: async () => "" } as unknown as Response;
 }
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -350,18 +363,49 @@ describe("kbApi.listConversations — tìm hội thoại (R-28)", () => {
     expect(new URL(url, "https://x.invalid").searchParams.get("q")).toBe("tăng lương 100%");
   });
 
-  it("xác nhận chạy (R-1): POST /kb/chat/confirm + Idempotency-Key, trả `data`", async () => {
-    const data = { cancelled: false, run_id: "run_1", workflow_id: "wf_1",
-      run_path: "/runs/run_1", card: null };
-    fetchMock.mockResolvedValue(jsonResponse({ ok: true, data }));
-    await expect(kbApi.confirmPlan(
-      { turn_id: "turn_a", plan_hash: "sha256:abcd1234", decision: "approve" }, "kb-turn_a-abcd",
-    )).resolves.toEqual(data);
+  it("xác nhận chạy có theo dõi (R-8/R-12): POST /kb/chat/confirm follow=true + Idempotency-Key, đọc stream", async () => {
+    fetchMock.mockResolvedValue(sseResponse([
+      'event: card\ndata: {"card":"run_status","run_id":"run_1"}\n\n',
+      'event: done\ndata: {"reply":"ok","message_id":"m1"}\n\n',
+    ]));
+    const events: SseEvent[] = [];
+    await kbApi.confirmFollow(
+      { turn_id: "turn_a", plan_hash: "sha256:abcd1234", decision: "approve", follow: true,
+        conversation_id: "kbc_1" },
+      "kb-turn_a-abcd", (e) => events.push(e),
+    );
     expect(lastCall()[0]).toBe(`${BASE}/kb/chat/confirm`);
     expect(lastCall()[1].method).toBe("POST");
-    expect((lastCall()[1].headers as Record<string, string>)["Idempotency-Key"]).toBe("kb-turn_a-abcd");
-    expect(JSON.parse(lastCall()[1].body as string)).toEqual(
-      { turn_id: "turn_a", plan_hash: "sha256:abcd1234", decision: "approve" });
+    const headers = lastCall()[1].headers as Record<string, string>;
+    expect(headers["Idempotency-Key"]).toBe("kb-turn_a-abcd");
+    expect(headers.Accept).toBe("text/event-stream");
+    expect(JSON.parse(lastCall()[1].body as string)).toEqual({ turn_id: "turn_a",
+      plan_hash: "sha256:abcd1234", decision: "approve", follow: true, conversation_id: "kbc_1" });
+    expect(events.map((e) => e.event)).toEqual(["card", "done"]);
+  });
+
+  it("kiểm lại (R-8): POST /kb/chat/recheck {chip_id, conversation_id} + Idempotency-Key", async () => {
+    fetchMock.mockResolvedValue(sseResponse(['event: done\ndata: {"reply":"ok"}\n\n']));
+    const events: SseEvent[] = [];
+    await kbApi.recheck({ chip_id: "recheck:run_1", conversation_id: null }, "kb-recheck:run_1",
+      (e) => events.push(e));
+    expect(lastCall()[0]).toBe(`${BASE}/kb/chat/recheck`);
+    expect((lastCall()[1].headers as Record<string, string>)["Idempotency-Key"])
+      .toBe("kb-recheck:run_1");
+    expect(JSON.parse(lastCall()[1].body as string))
+      .toEqual({ chip_id: "recheck:run_1", conversation_id: null });
+    expect(events).toEqual([{ event: "done", data: { reply: "ok" } }]);
+  });
+
+  it("kiểm lại bị từ chối TRƯỚC stream (409 problem+json) ⇒ ApiError mang thân lỗi", async () => {
+    const body = JSON.stringify({ detail: "Yêu cầu trước vẫn đang chạy hoặc chờ duyệt." });
+    fetchMock.mockResolvedValue({ ok: false, status: 409, statusText: "Conflict",
+      text: async () => body } as unknown as Response);
+    const err = await kbApi.recheck({ chip_id: "recheck:run_1" }, "k", () => undefined)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(409);
+    expect((err as ApiError).body).toBe(body);
   });
 });
 

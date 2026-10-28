@@ -156,6 +156,9 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
             pack_checks.check_degrade_declaration(step)
         pack_checks.check_ticket_triggers(definition, tools)
         pack_checks.check_option_sources(definition, tools)  # R-4
+        pack_checks.check_input_flags(definition)  # access-request-chat-self-service R-3
+        pack_checks.check_derive_declarations(definition, tools)  # ditto R-4/R-5
+        pack_checks.check_result_refs(definition, tools)  # ditto T-20: no silent skip
     except ValueError as exc:
         raise PackValidationError(str(exc)) from exc
     for step in definition["steps"]:
@@ -214,6 +217,18 @@ def _resolve_steps(store, conn, workflow: dict, tenant_id: str) -> tuple[list, l
     return steps, refs, deprecated
 
 
+def _newer_current(store, conn, wf_id: str, version: str) -> str | None:
+    """The version ``current_version_id`` points at when it is NEWER (semver order, build
+    metadata ignored) than the pack's ``version``; else ``None`` (install as usual)."""
+    from ..workflow_versions import semver
+
+    row = store._fetchone(
+        conn, "SELECT wv.version FROM workflows w JOIN workflow_versions wv "
+              "ON wv.id = w.current_version_id WHERE w.id = ?", (wf_id,))
+    current = str(row["version"]) if row is not None else ""
+    return current if semver.parse(current) > semver.parse(version) else None
+
+
 def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
                    worker_id: str, tools: dict) -> dict:
     steps, skill_refs, deprecated = _resolve_steps(store, conn, workflow, tenant_id)
@@ -243,6 +258,10 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         raise PackValidationError(
             f"workflow {wf_id!r} uses deprecated definition(s) {deprecated} — point the "
             "step at the replacement")
+    # TD-2219: a current version NEWER than the pack's (a table republish, the Publish
+    # button) is kept — the pack version is only recorded in workflow_versions; the
+    # version / definition / status / current_version_id of the row are never lowered.
+    newer = _newer_current(store, conn, wf_id, version)
 
     store._exec(
         conn,
@@ -258,13 +277,14 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         " worker_id = EXCLUDED.worker_id, visibility = EXCLUDED.visibility, "
         # same-version re-install (every api boot) keeps the owner's lifecycle state
         # (E2E-3: restarts unpublished the AMS pilots); a new version re-enters as tested
-        " status = CASE WHEN workflows.version = EXCLUDED.version "
+        " status = CASE WHEN ? OR workflows.version = EXCLUDED.version "
         "          THEN workflows.status ELSE EXCLUDED.status END, "
-        " version = EXCLUDED.version, "
+        " version = CASE WHEN ? THEN workflows.version ELSE EXCLUDED.version END, "
         " owner_role = EXCLUDED.owner_role, "
         # a person re-assigned in the Portal keeps it; only an unowned row takes the pack's
         " owner_sub = COALESCE(NULLIF(workflows.owner_sub, ''), EXCLUDED.owner_sub), "
-        " definition_json = EXCLUDED.definition_json, "
+        " definition_json = CASE WHEN ? THEN workflows.definition_json "
+        "                   ELSE EXCLUDED.definition_json END, "
         " data_classes = EXCLUDED.data_classes, updated_at = NOW()",
         (wf_id, tenant_id, workflow.get("name") or wf_id,
          workflow.get("description") or "", workflow.get("domain") or "",
@@ -280,7 +300,8 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
          worker_id,
          str((pack.get("worker") or {}).get("owner_sub") or "").strip(),
          # GOV2: the declared classes the LLM guard + retention read (not in the hash)
-         store._json(sorted(set(workflow.get("data_classes") or [])))),
+         store._json(sorted(set(workflow.get("data_classes") or []))),
+         newer is not None, newer is not None, newer is not None),
     )
     if existing is None:
         # TD-0441: the ONE writer of workflow_versions (§13.1.3) — same id shape,
@@ -297,14 +318,20 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         )["version_id"]
     else:
         version_id = str(existing["id"])
-    store._exec(
-        conn, "UPDATE workflows SET current_version_id = ? WHERE id = ?",
-        (version_id, wf_id))
+    if newer is None:
+        store._exec(
+            conn, "UPDATE workflows SET current_version_id = ? WHERE id = ?",
+            (version_id, wf_id))
+    else:
+        logger.info("workflow %s keeps newer version %s; pack %s %s recorded only",
+                    wf_id, newer, pack["pack_id"], version)
     _seed_usage_strategies(store, conn, pack, tenant_id, wf_id, definition)  # AD-S5-1
     result = {"workflow_id": wf_id, "published": False, "reason": "", "skill_refs": len(skill_refs)}
     kept = store._fetchone(conn, "SELECT status FROM workflows WHERE id = ?", (wf_id,))["status"]
     wants = (workflow.get("status") or "published") == "published"
-    if wants and kept != "tested":  # owner's state kept: never re-publish a deprecated one
+    if wants and newer is not None and kept != "published":  # never publish the older one
+        result["reason"] = f"kept: newer version {newer} ({kept})"
+    elif wants and kept != "tested":  # owner's state kept: never re-publish a deprecated one
         result.update(published=kept == "published", reason=f"kept: {kept}" * (kept != "published"))
     elif wants:
         from ..workflow_versions import PublishRefused, set_published

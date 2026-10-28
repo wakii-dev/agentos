@@ -337,6 +337,10 @@ async def handle_approval(executor, wf, step, ctx, RunStatus) -> dict:
         # reject) decision — partial approves never wake the run.
         decision = await bus.wait(f"approval:{approval_id}")
         executor.store.set_run_status(ctx.run_id, RunStatus.RUNNING.value)
+        if getattr(step, "editable_inputs", None):  # R-10: amended values re-checked first
+            from .approval_amendments import settle_in_process
+            approval_id, decision = await settle_in_process(
+                executor, wf, step, ctx, approval_id, decision, RunStatus)
 
     # MA-2: insert reviewer contribution for human approval
     executor._insert_approval_contribution(ctx, step, decision)

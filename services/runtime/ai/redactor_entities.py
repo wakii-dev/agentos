@@ -31,9 +31,11 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ._vn_lexicon import _ANY_DIACRITIC, _fold
 
@@ -116,5 +118,85 @@ def is_non_pii_entity(span: str) -> bool:
                if len(c.split()) >= MIN_ENTITY_WORDS)
 
 
-__all__ = ["DATA_FILE", "MIN_ENTITY_WORDS", "data_version", "is_non_pii_entity",
-           "tenant_names"]
+# ---------------------------------------------------------------------------
+# Links (spec access-request-chat-self-service R-5 / T-16)
+# ---------------------------------------------------------------------------
+# A pasted ``http(s)`` link is ONE atomic span, the same span the intent layer reads a
+# value out of (``intent/slot_values._URL``; ``«»`` are allowed here because a value
+# mask of an EARLIER layer may already sit inside the link). Two rules, every surface:
+#
+# 1. a NAME / PERSON span never covers a link — the regex layer scans a view with the
+#    links blanked, the NER layer keeps only the part of a hit outside every link, and
+#    the language gate ignores a link's words ("https", "browse" are not English
+#    evidence). A name next to a link still masks; the link itself is never cut.
+# 2. a digit identifier (:data:`LINK_NUMERIC_CATEGORIES`) wholly inside a link whose
+#    host the CALLER declares (``RedactionPolicy.link_hosts``) is that system's id
+#    (a page / issue / filter id), not personal data, and stays. No declared host ⇒
+#    digits in links mask exactly as before; outside links nothing changes.
+_LINK = re.compile(r"https?://[^\s<>\"'“”]+", re.IGNORECASE)
+_LINK_TAIL = ".,;:!?)]}'"
+#: Stand-in for a link's characters in the blanked view: neither a word character nor
+#: whitespace, so ``\b`` / ``\s+`` cannot join the words on either side into one name.
+_BLANK = "\x1f"
+#: Categories of rule 2 — the regex layer's CCCD / MST and the NER layer's phone.
+LINK_NUMERIC_CATEGORIES = frozenset({"CCCD", "TAXID", "PHONE_NUMBER"})
+
+
+def link_spans(text: str) -> list[tuple[int, int, str]]:
+    """``(start, end, host)`` of each link in ``text`` (host lower-case, ``""`` when
+    the link has none; ``host:port`` when a port is given)."""
+    out: list[tuple[int, int, str]] = []
+    for m in _LINK.finditer(text or ""):
+        value = m.group(0).rstrip(_LINK_TAIL)
+        if len(value) <= len("https://"):
+            continue
+        try:
+            parts = urlsplit(value)
+            host, port = (parts.hostname or "").lower(), parts.port
+        except ValueError:  # malformed netloc: still one link, never a trusted one
+            host, port = "", None
+        if host and ("@" in parts.netloc or "\\" in value):
+            # ``user@host`` / a ``\\``: parsers disagree on the host (a browser reads
+            # ``https://a\\@b/`` as host ``a``) — one link, never a declared one
+            host, port = "", None
+        out.append((m.start(), m.start() + len(value), f"{host}:{port}" if port else host))
+    return out
+
+
+def blank_links(text: str, links: list[tuple[int, int, str]]) -> str:
+    """``text`` with every link's characters replaced by :data:`_BLANK` (same offsets)."""
+    for start, end, _host in links:
+        text = text[:start] + _BLANK * (end - start) + text[end:]
+    return text
+
+
+def outside_links(start: int, end: int,
+                  links: list[tuple[int, int, str]]) -> list[tuple[int, int]]:
+    """The sub-spans of ``[start, end)`` that no link covers (rule 1)."""
+    parts, cursor = [], start
+    for l_start, l_end, _host in sorted(links):
+        if l_end <= cursor or l_start >= end:
+            continue
+        if l_start > cursor:
+            parts.append((cursor, l_start))
+        cursor = max(cursor, l_end)
+    if cursor < end:
+        parts.append((cursor, end))
+    return parts
+
+
+def in_declared_link(category: str, start: int, end: int,
+                     links: list[tuple[int, int, str]], hosts: frozenset[str]) -> bool:
+    """True when a ``category`` hit at ``[start, end)`` is a digit id inside a link on a
+    declared host (rule 2) — the caller then keeps it in the clear. Port-aware like
+    ``intent/slot_derive.link_bindings``: ``host`` or ``host:port`` may be declared."""
+    if not hosts or category not in LINK_NUMERIC_CATEGORIES:
+        return False
+    return any(l_start <= start and end <= l_end and host
+               and (host in hosts or host.split(":", 1)[0] in hosts)
+               for l_start, l_end, host in links)
+
+
+__all__ = ["DATA_FILE", "LINK_NUMERIC_CATEGORIES", "MIN_ENTITY_WORDS", "blank_links",
+           "data_version", "in_declared_link", "is_non_pii_entity", "link_spans",
+           "outside_links", "tenant_names"]

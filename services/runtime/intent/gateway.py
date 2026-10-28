@@ -31,7 +31,7 @@ from typing import Any, Mapping, Sequence
 
 from . import config as intent_config
 from . import decision as t1
-from . import router, slot_options, slots, stage_a, stage_a_decide, stage_b
+from . import router, slot_derive, slot_options, slots, stage_a, stage_a_decide, stage_b
 from .context import AllowedLabels, allowed_labels
 from .gate import GateDecision, effect_and_level, policy_gate
 from .labels import FALLBACK_LABEL, is_effectful_prefix, kind_of, split
@@ -135,8 +135,8 @@ def _guard_and_redact(
     # corpus, so masking sample VALUES too would strip the very words that
     # identify the work ("đối soát MBBank"). Same policy shape the finetuning
     # dataset builder uses (``RedactionPolicy(domain=…, feature=…)``).
-    policy = RedactionPolicy(domain="platform", feature="intent.gateway",
-                             mask_identity=True)
+    policy = RedactionPolicy(domain="platform", feature="intent.gateway", mask_identity=True,
+                             link_hosts=intent_config.all_derive_hosts(tenant_id))
     redacted, _ = Redactor().redact(text, policy, tenant_id=tenant_id)
     blocked = getattr(verdict, "action", "allow") != "allow"
     return str(redacted), verdict, blocked
@@ -330,15 +330,19 @@ def gateway_turn(
     fields, inputs, option_refs = slot_options.prepare(
         conn, schema.fields, label=label, tenant_id=tenant_id, given=inputs,
         principal_token=principal_token, principal_sub=sub)
-    filled = slots.fill(fields, redacted, tenant_id=tenant_id, given=inputs,
-                        model_fill=settings.slot_model_fill)
+    # R-4/R-5 (access-request-chat-self-service): `x-agentos-derive` inputs read from a link.
+    derived = slot_derive.prepare(
+        conn, fields, label=label, tenant_id=tenant_id, text=redacted, given=inputs,
+        principal_token=principal_token, principal_sub=sub)
+    filled = derived.settle(slots.fill(fields, redacted, tenant_id=tenant_id,
+                                       given=derived.given, model_fill=settings.slot_model_fill))
     effects, level = effect_and_level(label, kind=kind_of(label))
     plan = compile_plan(
         label=label, turn_id=turn, label_source=label_source,
         confidence=verdict_t0.score if label_source != "t1"
         else max((t1_payload or {}).get("probs", {}).values(), default=0.0),
         schema=schema, inputs=filled.params, effects=effects, delegation_level=level,
-        context_refs={**filled.context_refs(), **option_refs} if fields else None)
+        context_refs=derived.context_refs(filled, option_refs) if fields else None)
 
     # S5 — gate.
     gate = policy_gate(plan, allowed=allowed, policy_decision=policy_decision)

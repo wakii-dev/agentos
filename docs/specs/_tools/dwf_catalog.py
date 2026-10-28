@@ -128,6 +128,7 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
     ]),
     ("confluence", "Confluence (aegis, đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
         ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),
+        ("confluence_list_spaces", R, "L0", "space_key?, type?, limit?, start?", "start, size, spaces[{key, name, type, url}] (rỗng = không có space đó)"),
     ]),
     ("jira-write", "Jira (aegis, ghi)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
         ("jira_add_comment", W, "L3", "issue_key, comment_body", "id, created"),
